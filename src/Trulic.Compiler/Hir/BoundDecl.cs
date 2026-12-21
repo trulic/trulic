@@ -359,7 +359,7 @@ internal sealed record BoundExample(SyntaxNode Syntax, string Name, BoundTypeRef
     : BoundNode(Syntax);
 
 /// <summary>A <c>verify</c> block: its rows, the requirements it <c>fulfills</c>, and its doc comment.</summary>
-internal sealed record BoundVerify(SyntaxNode Syntax, string Name, ImmutableArray<BoundVerifyRow> Rows, ImmutableArray<string> Fulfills, string? Doc)
+internal sealed record BoundVerify(SyntaxNode Syntax, string Name, ImmutableArray<BoundVerifyRow> Rows, ImmutableArray<string> Fulfills, string? Doc, string? Because = null)
     : BoundNode(Syntax);
 
 /// <summary>One row of a <c>verify</c> or <c>forall</c> block: the inputs, each with the slot it binds into, and the
@@ -457,6 +457,8 @@ internal sealed record BoundExpectation(
     BoundExpr? Rejects,
     ImmutableArray<BoundExpr>? Emits) : BoundNode(Syntax)
 {
+    public bool NeverRejects { get; init; }
+    public bool ObservesRejection => NeverRejects || Rejects is not null;
     public VerifyExpectationSyntax? WrittenSyntax => Synthesized ? null : SyntaxView.Of(Syntax) as VerifyExpectationSyntax;
 
     /// <summary>The Boolean condition of an <c>assert</c> law, which applies the subject itself; null for every other
@@ -522,7 +524,7 @@ internal sealed record BoundForall(
     BoundExpr? Where,
     ImmutableArray<BoundVerifyRow> Rows,
     ImmutableArray<string> Fulfills,
-    string? Doc) : BoundNode(Syntax);
+    string? Doc, string? Because = null) : BoundNode(Syntax);
 
 /// <summary>A <c>forall</c> binder. <see cref="Declared"/> is its type as written or inherited from the parameter of the
 /// same name; <see cref="Type"/> is that type bound, or the one type its uses give it. <see cref="UsedAtTwoTypes"/>

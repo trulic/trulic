@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.66",
+      "const": "0.67",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -427,6 +427,38 @@
         "because": {
           "type": "string",
           "description": "The `because \"…\"` rationale."
+        }
+      }
+    },
+    "claimDomainCall": {
+      "type": "object",
+      "description": "A call that must return a value for the assertion to apply.",
+      "required": [
+        "target",
+        "row",
+        "line",
+        "column"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "type": "string",
+          "description": "The qualified name of the function or command."
+        },
+        "row": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The assertion number within the block, from one."
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The source line of the call, from one."
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The source column of the call, from one."
         }
       }
     },
@@ -1513,6 +1545,19 @@
         },
         {
           "type": "object",
+          "description": "The subject must succeed for each input that reaches it.",
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "neverRejects"
+            }
+          }
+        },
+        {
+          "type": "object",
           "description": "An `assert` law of a forall claim: a Boolean condition that applies the subject itself, with `it(…)` or by its name. The assertion's `inputs` is empty.",
           "required": [
             "kind",
@@ -1698,12 +1743,13 @@
     },
     "forallClaim": {
       "type": "object",
-      "description": "A `verify … forall` block. It binds a list of `forall` quantifiers, optionally restricts the domain via `where`, and carries one or more assertions: a row whose `compares` expectation may use `==`, `!=`, `<`, `<=`, `>`, or `>=`, or an `assert` law, whose expectation is `law`.",
+      "description": "A `verify … forall` block binds inputs and can restrict them with `where`. Each assertion checks a value, a rejection kind, the absence of rejection, or a Boolean law.",
       "required": [
         "name",
         "result",
         "bindings",
-        "assertions"
+        "assertions",
+        "narrowedBy"
       ],
       "additionalProperties": false,
       "properties": {
@@ -1742,6 +1788,17 @@
           "items": {
             "type": "string"
           }
+        },
+        "because": {
+          "type": "string",
+          "description": "The author's reason for the block, from its `because` clause."
+        },
+        "narrowedBy": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/claimDomainCall"
+          },
+          "description": "Calls whose rejection excludes an input from a value assertion. Row numbers start at one."
         }
       },
       "allOf": [
@@ -4740,6 +4797,10 @@
           "items": {
             "type": "string"
           }
+        },
+        "because": {
+          "type": "string",
+          "description": "The author's reason for the block, from its `because` clause."
         }
       },
       "allOf": [

@@ -1,7 +1,7 @@
-error[TRULIC1001]: a `rejects` row cannot sit inside a `forall` block, because a universal claim states a value, not a rejection
-  --> forall-rejects-row.trulic:13:9
+error[TRULIC1001]: a universal rejection claim names only an error kind
+  --> forall-rejects-row.trulic:14:31
    |
-13 |     (n) rejects Fault.Negative
-   |         ^^^^^^^
+14 |     (n) rejects Fault.Negative(n)
+   |                               ^
    |
-help: move the row to a `verify` block without `forall`: `verify "..." { (input) rejects Error.Kind }`
+help: check the payload in a concrete `verify` row

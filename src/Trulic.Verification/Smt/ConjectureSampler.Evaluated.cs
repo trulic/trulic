@@ -169,6 +169,15 @@ public sealed partial class ConjectureSampler
                     {
                         outcome = bound.Row(row);
                     }
+                    catch (SampleCheckRejectedException rejected) when (TransitionClaimFunctions.IsClaimFunction(rejected.Function.Declared))
+                    {
+                        var expected = _scope.Declared.Rows[row].Expectation;
+                        if (!expected.ObservesRejection) continue;
+                        var actual = TransitionClaimFunctions.RejectionKindOf(rejected.Check.Rejects);
+                        outcome = expected.Rejects is { } error && actual is not null
+                            && actual == TransitionClaimFunctions.RejectionKindOf(error)
+                            ? CoreForallRowOutcome.Held : CoreForallRowOutcome.Failed;
+                    }
                     catch (Exception rejected) when (rejected is SampleCheckRejectedException or SampleLandingRejectedException or CoreForallRejectionException
                         || _run.LandingOf(rejected) is { OutsideBodies: true })
                     {

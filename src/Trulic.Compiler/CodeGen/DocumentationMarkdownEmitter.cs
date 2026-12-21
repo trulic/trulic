@@ -1350,6 +1350,7 @@ public static partial class DocumentationMarkdownEmitter
                 sb.Append(reader.Passage(DocEvidenceLinks.BlockAnchor(anchorBase, block), "Examples", v.Result));
             page.Label(v.Name);
             AppendDocSummary(sb, v.Docs);
+            if (v.Because is { } reason) sb.Append(" — because ").Append(EscapeInline(reason));
             if (v.Result is ClaimResult.Verified && v.Assertions.Any(a => a.Example?.Result is not ClaimResult.Verified))
                 sb.Append(" _[").Append(page.BadgeMark).Append(v.Result.Label()).Append("]_ — block only");
             else
@@ -1429,11 +1430,14 @@ public static partial class DocumentationMarkdownEmitter
             sb.Append("- ").Append(page.Reader?.Passage(claimAnchor, "Claim", claim.Result) ?? page.AnchorAt(claimAnchor));
             page.Label(claim.Name);
             AppendDocSummary(sb, claim.Docs);
+            if (claim.Because is { } reason) sb.Append(" — because ").Append(EscapeInline(reason));
             AppendResult(page, claim.Result);
             sb.Append(" — `").Append(claim.Scope).Append('`');
             if (claim.Fulfills.Count > 0)
                 sb.Append(" — fulfills ").Append(page.References(claim.Fulfills));
             sb.Append('\n');
+            foreach (var call in claim.NarrowedBy)
+                sb.Append($"  - Row {call.Row} excludes inputs that {InlineCode(call.Target)} rejects (line {call.Line}, column {call.Column}).\n");
             if (claim.Result is ClaimResult.Proven { Assumptions: { } assumptions })
                 sb.Append("  - Assumption evidence: ").Append(assumptions).Append('\n');
             foreach (var assertion in claim.Assertions)
@@ -1924,6 +1928,7 @@ public static partial class DocumentationMarkdownEmitter
             DocPatternItem.Predicate predicate => ValueText(predicate.Condition),
             _ => throw new ArgumentOutOfRangeException(nameof(expected), item, "not a pattern item"),
         })) + " }" + EmitsText(matches.Emits),
+        DocExpected.NeverRejects => "never rejects",
         DocExpected.Rejects rejects => "rejects " + ValueText(rejects.Value),
         DocExpected.Law law => "assert " + ValueText(law.Condition),
         _ => throw new ArgumentOutOfRangeException(nameof(expected), expected, "not an expectation"),

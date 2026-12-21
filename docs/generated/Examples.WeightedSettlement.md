@@ -52,6 +52,7 @@ The exact entitlement remains available for accounting and audit.
 **Forall claims:**
 
 - <a id="/functions/Entitlement/forall/1"></a>**variable divisor** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (total, weight, totalWeight)`
+  - Row 1 excludes inputs that `Examples.WeightedSettlement.Entitlement` rejects (line 49, column 12).
   - law `it(total, weight, totalWeight) * totalWeight == total * weight`
 
 **Evidence:** 4 outcomes · 4 by rows · CC 3
@@ -117,6 +118,7 @@ Recipient order decides who receives the remainder; domain checks run on both ou
 **Forall claims:**
 
 - <a id="/functions/Allocate/forall/1"></a>**conservation** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (total, firstWeight, secondWeight)`
+  - Row 1 excludes inputs that `Examples.WeightedSettlement.Allocate` rejects (line 80, column 5).
   - `(total, firstWeight, secondWeight)` is { First + Second == total.Value } — inferred: `total: Money`, `firstWeight: Rational`, `secondWeight: Rational`
 
 **Evidence:** 4 outcomes · 4 by rows · CC 3

@@ -368,7 +368,7 @@ public class DocArtifactSchemaTests
     [Theory]
     [InlineData("claimResult", typeof(ClaimResult), 9)]
     [InlineData("value", typeof(DocValue), 2)]
-    [InlineData("expected", typeof(DocExpected), 4)]
+    [InlineData("expected", typeof(DocExpected), 5)]
     [InlineData("patternItem", typeof(DocPatternItem), 2)]
     public void ClosedSet_IsOneOfItsKinds(string definition, Type set, int cases)
     {
@@ -399,6 +399,7 @@ public class DocArtifactSchemaTests
                      """{"kind":"compares","op":"==","value":{"kind":"redacted"}}""",
                      """{"kind":"matches","items":[{"kind":"predicate","condition":{"kind":"redacted"}}]}""",
                      """{"kind":"matches","items":[{"kind":"predicate","condition":{"kind":"redacted"}}],"emits":[]}""",
+                     """{"kind":"neverRejects"}""",
                      $$$"""{"kind":"rejects","value":{{{value}}}}""",
                  })
             Assert.True(expected.Evaluate(JsonNode.Parse(valid)).IsValid, valid);

@@ -165,7 +165,7 @@ _Avoid_: blocked transition, denied transition, banned path.
 ### Verification
 
 **Verify block**:
-The `verify "Name" { ... }` construct attached to a function, alias, or `transitions` block that lists executable assertions. A function's blocks go last inside its body and never run with it. The subject determines which row forms apply; see [§6.1](docs/language-reference.md#61-the-verify-block).
+The `verify "Name" { ... }` construct attached to a function, alias, or `transitions` block that lists executable assertions. An optional `because` clause explains the examples or claim. A function's blocks go last inside its body and never run with it. The subject determines which row forms apply; see [§6.1](docs/language-reference.md#61-the-verify-block).
 _Avoid_: test, spec, unit test.
 
 **Verification obligation**:
@@ -185,7 +185,7 @@ A source measure of paths that sets no number of rows, with an optional project 
 _Avoid_: TCC (the retired name).
 
 **Forall claim**:
-A universal verification claim, written `verify "label" forall (…) [where …] { … }` on a function or in a `transitions` block. Z3 attempts it first; when Z3 refuses, the sampler tries examples, boundaries and random inputs. Its badge is **Proven**, **Sampled(N)**, **Failed**, **Unverified** or **Refused**; see [the discharge states](docs/language-reference.md#693-four-state-outcome).
+A universal verification claim, written `verify "label" forall (…) [where …] { … }` on a function or in a `transitions` block. A value assertion applies where its calls return. A rejection assertion checks the subject’s outcome before that restriction. Z3 attempts it first; when Z3 refuses, the sampler tries examples, boundaries and random inputs. Its badge is **Proven**, **Sampled(N)**, **Failed**, **Unverified** or **Refused**; see [the discharge states](docs/language-reference.md#693-four-state-outcome).
 _Avoid_: proof, conjecture (removed keywords).
 
 **Law**:

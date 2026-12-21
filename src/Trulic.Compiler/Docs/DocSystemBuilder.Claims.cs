@@ -68,7 +68,7 @@ public static partial class DocSystemBuilder
                         run?.Execution ?? DocExecution.Unknown, Observed(host, assertion, run)),
                 };
             })],
-            block.Fulfills.ToList());
+            block.Fulfills.ToList()) { Because = block.Because };
 
     private static DocExampleCapability[] ExampleCapabilities(
         BoundVerifyRow row, RowHost host, IReadOnlyDictionary<string, string>? defaults)
@@ -130,7 +130,11 @@ public static partial class DocSystemBuilder
             [.. block.Bindings.Select(binding => new DocBinding(binding.Name, binding.TypeSpelling))],
             block.Where is { } where ? scope.Disclose(where) : null,
             [.. block.Rows.Select(row => Assertion(scope, row, function, notAllowed: null, taken: null, transitionRows))],
-            block.Fulfills.ToList());
+            block.Fulfills.ToList())
+        {
+            Because = block.Because,
+            NarrowedBy = ClaimDomain.NarrowedBy(scope.Hir, block, target, function),
+        };
 
     private static ClaimResult ResultOf(ModuleScope scope, string target, string claimKind, SourceLocation location) =>
         scope.Context.Run.Claims is not { } claims ? new ClaimResult.NotRun()
@@ -402,6 +406,7 @@ public static partial class DocSystemBuilder
 
     private static DocExpected Expected(ModuleScope scope, BoundExpectation expectation, DisclosedRow shown)
     {
+        if (expectation.NeverRejects) return new DocExpected.NeverRejects();
         if (shown.Law is { } law)
             return new DocExpected.Law(Value(scope, law));
         if (shown.Equality is { } equality)

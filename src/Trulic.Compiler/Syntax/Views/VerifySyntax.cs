@@ -12,6 +12,8 @@ public sealed class VerifyBlockSyntax : SyntaxView
 
     public string? Name => Token(TokenKind.StringLiteral)?.Value;
 
+    public string? Because => FunctionDeclarationSyntax.BecauseText(Child(SyntaxKind.BecauseClause));
+
     public IReadOnlyList<VerifyRowSyntax> Assertions => _assertions ??= Children<VerifyRowSyntax>(SyntaxKind.VerifyRow);
 
     public IReadOnlyList<string> Fulfills => _fulfills ??= FunctionDeclarationSyntax.FulfillsReferences(Child(SyntaxKind.FulfillsClause));
@@ -29,6 +31,8 @@ public sealed class ForallBlockSyntax : SyntaxView
     internal ForallBlockSyntax(SyntaxNode node) : base(node) { }
 
     public string? Name => Token(TokenKind.StringLiteral)?.Value;
+
+    public string? Because => FunctionDeclarationSyntax.BecauseText(Child(SyntaxKind.BecauseClause));
 
     public IReadOnlyList<ForallBindingSyntax> Bindings =>
         _bindings ??= Child(SyntaxKind.ForallBindingList) is { } list ? ChildrenOf<ForallBindingSyntax>(list, SyntaxKind.ForallBinding) : [];
@@ -150,6 +154,8 @@ public sealed class VerifyExpectationSyntax : SyntaxView
     /// <summary>The items of <c>is { … }</c>, or null.</summary>
     public IReadOnlyList<FieldExpectationSyntax>? PatternItems =>
         _patternItems ??= Kind == SyntaxKind.IsPatternExpectation ? Children<FieldExpectationSyntax>(SyntaxKind.FieldExpectation) : null;
+
+    public bool NeverRejects => Kind == SyntaxKind.RejectsExpectation && Token(TokenKind.Never) is not null;
 
     public SyntaxView? RejectsValue => Kind == SyntaxKind.RejectsExpectation ? ValueAt(0) : null;
 

@@ -1520,6 +1520,12 @@ public sealed partial class Parser
             }
             while (depth > 0);
         }
+        while (Peek(offset).Kind == TokenKind.Newline) offset++;
+        if (IsContextual("because", offset) && Peek(offset + 1).Kind == TokenKind.StringLiteral)
+        {
+            offset += 2;
+            while (Peek(offset).Kind == TokenKind.Newline) offset++;
+        }
         return IsContextual("forall", offset);
     }
 
@@ -1574,15 +1580,30 @@ public sealed partial class Parser
 
     private void ParseVerifyHeader()
     {
-        ExpectVerifyName();
-        if (IsContextual("fulfills"))
-            ParseFulfillsClause();
+        ParseClaimHeader();
         if (IsContextual("forall"))
             throw Error(
                 "`forall` is only allowed on a function's or a `transitions` block's `verify` block",
                 Current,
                 help: "state the universal claim on the function or the transition it is about, or write example rows here: `verify \"...\" { ... }`");
         Expect(TokenKind.LBrace, "to open the verify block");
+    }
+
+    private void ParseClaimHeader()
+    {
+        ExpectVerifyName();
+        if (IsContextual("fulfills"))
+            ParseFulfillsClause();
+        if (NextPastNewlinesIsContextual("because"))
+        {
+            SkipNewlines();
+            using var clause = Node(SyntaxKind.BecauseClause);
+            AdvanceContextual(TokenKind.Because);
+            Expect(TokenKind.StringLiteral, "after `because` to state the reason");
+            SkipNewlines();
+        }
+        else if (NextPastNewlinesIsContextual("forall"))
+            SkipNewlines();
     }
 
     private void ExpectVerifyName() =>
@@ -1611,12 +1632,7 @@ public sealed partial class Parser
             Expect(TokenKind.RParen, "to close the verify inputs");
         }
         SkipNewlines();
-        if (forall && IsContextual("rejects"))
-            throw Error(
-                "a `rejects` row cannot sit inside a `forall` block, because a universal claim states a value, not a rejection",
-                Current,
-                help: "move the row to a `verify` block without `forall`: `verify \"...\" { (input) rejects Error.Kind }`");
-        ParseVerifyExpectation(VerifyExpectationSet.Full);
+        ParseVerifyExpectation(VerifyExpectationSet.Full, forall);
     }
 
     private void ParseVerifyInput()
@@ -1633,8 +1649,16 @@ public sealed partial class Parser
         _ = ParseExpr();
     }
 
-    private void ParseVerifyExpectation(VerifyExpectationSet set)
+    private void ParseVerifyExpectation(VerifyExpectationSet set, bool forall = false)
     {
+        if (forall && IsContextual("never"))
+        {
+            using var node = Node(SyntaxKind.RejectsExpectation);
+            AdvanceContextual(TokenKind.Never);
+            ExpectContextual("rejects", TokenKind.Rejects, "after `never` in a universal claim");
+            return;
+        }
+
         if (IsContextual("is"))
         {
             ParseIsExpectation(set);
@@ -1645,7 +1669,13 @@ public sealed partial class Parser
         {
             using var node = Node(SyntaxKind.RejectsExpectation);
             AdvanceContextual(TokenKind.Rejects);
+            var start = _pos;
             ParseExpectedPayload();
+            if (forall)
+                for (var i = start; i < _pos; i++)
+                    if (!IsAnyName(TokenAt(i).Kind) && TokenAt(i).Kind != TokenKind.Dot)
+                        throw Error("a universal rejection claim names only an error kind", TokenAt(i),
+                            help: "check the payload in a concrete `verify` row");
             return;
         }
 
@@ -1937,10 +1967,7 @@ public sealed partial class Parser
     {
         using var node = Node(SyntaxKind.VerifyForallBlock);
         AdvanceContextual(TokenKind.Verify); // verify
-        ExpectVerifyName();
-        if (IsContextual("fulfills"))
-            ParseFulfillsClause();
-
+        ParseClaimHeader();
         AdvanceContextual(TokenKind.Forall); // forall
         using (Node(SyntaxKind.ForallBindingList))
         {
@@ -2785,12 +2812,7 @@ public sealed partial class Parser
         }
 
         SkipNewlines();
-        if (forall && IsContextual("rejects"))
-            throw Error(
-                "a `rejects` row cannot sit inside a `forall` block, because a universal claim states a value, not a rejection",
-                Current,
-                help: "move the row to a `verify` block without `forall`: `verify \"...\" { Ship(Draft) rejects NotAllowed }`");
-        ParseVerifyExpectation(VerifyExpectationSet.Transition);
+        ParseVerifyExpectation(VerifyExpectationSet.Transition, forall);
     }
 
     private void ParseProjectionVerifyBlock()

@@ -639,7 +639,7 @@
     "verifyAttached": {
       "comment": "The same header, indented under the signature of an extern function or an alias. A function body's verification takes `#verify` through `#block`. See `#verify`.",
       "name": "meta.verify.attached.trulic",
-      "begin": "(?m)^\\s+(verify)\\b\\s+(\"(?:[^\"\\\\]|\\\\.)*\")(?:\\s+(fulfills\\s*\\(\\s*\"(?:[^\"\\\\]|\\\\.)*\"(?:\\s*,\\s*\"(?:[^\"\\\\]|\\\\.)*\")*\\s*\\)))?\\s*(\\{)",
+      "begin": "(?m)^\\s+(verify)\\b\\s+(\"(?:[^\"\\\\]|\\\\.)*\")(?:\\s+(fulfills\\s*\\(\\s*\"(?:[^\"\\\\]|\\\\.)*\"(?:\\s*,\\s*\"(?:[^\"\\\\]|\\\\.)*\")*\\s*\\)))?(?:\\s+(because)\\s+(\"(?:[^\"\\\\]|\\\\.)*\"))?\\s*(\\{)",
       "beginCaptures": {
         "1": {
           "name": "keyword.declaration.verify.trulic"
@@ -660,6 +660,17 @@
           ]
         },
         "4": {
+          "name": "keyword.control.trulic"
+        },
+        "5": {
+          "name": "string.quoted.double.trulic",
+          "patterns": [
+            {
+              "include": "#stringEscapes"
+            }
+          ]
+        },
+        "6": {
           "name": "punctuation.section.block.begin.trulic"
         }
       },
@@ -731,9 +742,9 @@
       "match": "\\b(it)\\b"
     },
     "verify": {
-      "comment": "The rule scopes a verify header on one line: the keyword, a required escape-aware label, an optional `fulfills(...)` list, and the opening brace — `DocBuilder.BuildVerifyBlock` writes the label, the list and the brace, and `Parser.ParseVerifyHeader` reads them. Every other layout — a header over two lines, a block with no label — falls to `#keywords` and the LSP's semantic tokens.",
+      "comment": "The rule scopes a verify header on one line: the keyword, a required escape-aware label, an optional `fulfills(...)` list, an optional reason, and the opening brace — `DocBuilder.BuildVerifyBlock` writes the label, the list and the brace, and `Parser.ParseVerifyHeader` reads them. Every other layout — a header over two lines, a block with no label — falls to `#keywords` and the LSP's semantic tokens.",
       "name": "meta.verify.trulic",
-      "begin": "(?m)^\\s*(verify)\\b\\s+(\"(?:[^\"\\\\]|\\\\.)*\")(?:\\s+(fulfills\\s*\\(\\s*\"(?:[^\"\\\\]|\\\\.)*\"(?:\\s*,\\s*\"(?:[^\"\\\\]|\\\\.)*\")*\\s*\\)))?\\s*(\\{)",
+      "begin": "(?m)^\\s*(verify)\\b\\s+(\"(?:[^\"\\\\]|\\\\.)*\")(?:\\s+(fulfills\\s*\\(\\s*\"(?:[^\"\\\\]|\\\\.)*\"(?:\\s*,\\s*\"(?:[^\"\\\\]|\\\\.)*\")*\\s*\\)))?(?:\\s+(because)\\s+(\"(?:[^\"\\\\]|\\\\.)*\"))?\\s*(\\{)",
       "beginCaptures": {
         "1": {
           "name": "keyword.declaration.verify.trulic"
@@ -754,6 +765,17 @@
           ]
         },
         "4": {
+          "name": "keyword.control.trulic"
+        },
+        "5": {
+          "name": "string.quoted.double.trulic",
+          "patterns": [
+            {
+              "include": "#stringEscapes"
+            }
+          ]
+        },
+        "6": {
           "name": "punctuation.section.block.begin.trulic"
         }
       },
@@ -772,7 +794,7 @@
     "forallBlock": {
       "comment": "A `verify` block with `forall` (#922). The rule scopes the header the formatter writes (`DocBuilder.BuildForall`), plus three shapes: a break after the bindings' `)` or after the `where` expression, a binding list that breaks after a comma, and an incomplete header while typing. Every other layout falls to `#keywords` and the LSP's semantic tokens. The `forall` after the label is what tells it from `#verify`, whose header ends at the `{`.",
       "name": "meta.forall.trulic",
-      "begin": "(?m)^\\s*(verify)\\b\\s+(\"(?:[^\"\\\\]|\\\\.)*\")(?:\\s+(fulfills\\s*\\(\\s*\"(?:[^\"\\\\]|\\\\.)*\"(?:\\s*,\\s*\"(?:[^\"\\\\]|\\\\.)*\")*\\s*\\)))?\\s+(forall)\\b\\s*\\(",
+      "begin": "(?m)^\\s*(verify)\\b\\s+(\"(?:[^\"\\\\]|\\\\.)*\")(?:\\s+(fulfills\\s*\\(\\s*\"(?:[^\"\\\\]|\\\\.)*\"(?:\\s*,\\s*\"(?:[^\"\\\\]|\\\\.)*\")*\\s*\\)))?(?:\\s+(because)\\s+(\"(?:[^\"\\\\]|\\\\.)*\"))?\\s+(forall)\\b\\s*\\(",
       "beginCaptures": {
         "1": {
           "name": "keyword.declaration.verify.trulic"
@@ -793,6 +815,17 @@
           ]
         },
         "4": {
+          "name": "keyword.control.trulic"
+        },
+        "5": {
+          "name": "string.quoted.double.trulic",
+          "patterns": [
+            {
+              "include": "#stringEscapes"
+            }
+          ]
+        },
+        "6": {
           "name": "keyword.control.trulic"
         }
       },

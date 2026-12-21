@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using Trulic.Compiler.Analysis;
 using System.Text.Json.Serialization;
 
 namespace Trulic.Compiler.Docs;
@@ -24,7 +25,7 @@ public sealed record DocSystem(
     [property: Description("The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier.")]
     IReadOnlyDictionary<string, string> Trackers)
 {
-    public const string ArtifactVersion = "0.66";
+    public const string ArtifactVersion = "0.67";
 
     [DocOptional]
     [Description("Cases of unions that functions emit or machines take as facts. Sorted by declaring module, union and case.")]
@@ -648,9 +649,14 @@ public sealed record DocVerification(
     ClaimResult Result,
     IReadOnlyList<DocAssertion> Assertions,
     [property: DocOptional]
-    IReadOnlyList<string> Fulfills);
+    IReadOnlyList<string> Fulfills)
+{
+    [DocOptional]
+    [Description("The author's reason for the block, from its `because` clause.")]
+    public string? Because { get; init; }
+}
 
-[Description("A `verify … forall` block. It binds a list of `forall` quantifiers, optionally restricts the domain via `where`, and carries one or more assertions: a row whose `compares` expectation may use `==`, `!=`, `<`, `<=`, `>`, or `>=`, or an `assert` law, whose expectation is `law`.")]
+[Description("A `verify … forall` block binds inputs and can restrict them with `where`. Each assertion checks a value, a rejection kind, the absence of rejection, or a Boolean law.")]
 public sealed record DocForallClaim(
     [property: Description("Label string written after the `verify` keyword.")]
     string Name,
@@ -669,6 +675,13 @@ public sealed record DocForallClaim(
     [property: DocOptional]
     IReadOnlyList<string> Fulfills)
 {
+    [DocOptional]
+    [Description("The author's reason for the block, from its `because` clause.")]
+    public string? Because { get; init; }
+
+    [Description("Calls whose rejection excludes an input from a value assertion. Row numbers start at one.")]
+    public IReadOnlyList<ClaimDomainCall> NarrowedBy { get; init; } = [];
+
     /// <summary>The scope as the page writes it, such as <c>forall (n: Integer) where n &gt; 0</c>.</summary>
     [JsonIgnore]
     public string Scope => "forall (" + string.Join(", ", Bindings.Select(b => b.Type is null ? b.Name : $"{b.Name}: {b.Type}")) + ")"
@@ -781,6 +794,7 @@ public sealed record DocRowInput(
 [JsonDerivedType(typeof(Compares), "compares")]
 [JsonDerivedType(typeof(Matches), "matches")]
 [JsonDerivedType(typeof(Rejects), "rejects")]
+[JsonDerivedType(typeof(NeverRejects), "neverRejects")]
 [JsonDerivedType(typeof(Law), "law")]
 public abstract record DocExpected
 {
@@ -803,6 +817,9 @@ public abstract record DocExpected
 
     [Description("The row rejects with a value: `rejects value`.")]
     public sealed record Rejects(DocValue Value) : DocExpected;
+
+    [Description("The subject must succeed for each input that reaches it.")]
+    public sealed record NeverRejects : DocExpected;
 
     [Description("An `assert` law of a forall claim: a Boolean condition that applies the subject itself, with `it(…)` or by its name. The assertion's `inputs` is empty.")]
     public sealed record Law(

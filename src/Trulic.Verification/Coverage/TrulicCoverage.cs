@@ -589,7 +589,7 @@ public static class TrulicCoverage
         }
     }
 
-    private sealed record ClaimEvidence(IReadOnlyList<ClaimCredit> Claims, IReadOnlySet<OutcomeKey> Dead);
+    private sealed record ClaimEvidence(ClaimCredit[] Claims, IReadOnlySet<OutcomeKey> Dead);
 
     private readonly record struct Reach(int Rows, int Failed, int Unverified, int Proofs, int Samples, bool Dead)
     {
@@ -668,9 +668,9 @@ public static class TrulicCoverage
         var state = new WalkState(siteByLocation, rows, evidence, new LineAccumulator(), BoundDecisionSites.Of(fn));
         var chain = new List<Step>();
 
-        var entry = ReachOf(state, chain, 0);
         for (var clause = 0; clause < fn.Checks.Length; clause++)
         {
+            var entry = ReachOf(state, chain, 0);
             var reached = rows.Where(r => r.ReachedCheck(clause)).ToList();
             WalkDecision(fn.Checks[clause].Condition.Location, BranchSiteKind.Check, state, chain,
                 walkOutcomes: (_, ch) => Walk(fn.Checks[clause].Condition, state, ch));
@@ -680,6 +680,15 @@ public static class TrulicCoverage
                 Failed = reached.Count(r => r.Failed),
                 Unverified = reached.Count(r => r.Unverified),
             });
+            if (state.Evidence.Claims.Length > 0)
+            {
+                var condition = fn.Checks[clause].Condition;
+                var passing = new List<int>();
+                GuardLeaves.Of(condition, passing);
+                var onward = state.Evidence.Claims.Where(c => c.Reached is { } reached
+                    && passing.Any(id => reached.Contains(OutcomeKey.At(condition.Location, BranchSiteKind.Check, id)))).ToArray();
+                state = state with { Evidence = state.Evidence with { Claims = onward } };
+            }
         }
 
         if (fn.Body is { } body) Walk(body, state, chain);

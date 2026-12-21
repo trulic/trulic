@@ -125,7 +125,7 @@ internal sealed partial class CoreInterpreter
 
     /// <summary>Runs row <paramref name="index"/> of the block: its inputs, the function's body, then its value or
     /// <c>is { … }</c> expectation; or an <c>assert</c> law's condition, whose own calls apply the function. A
-    /// rejection of the function says nothing about the row.</summary>
+    /// rejection excludes an input only from a value comparison.</summary>
     internal CoreForallRowOutcome ForallRow(CoreForallScope scope, int index, Frame frame)
     {
         var row = scope.Block.Rows[index];
@@ -133,8 +133,8 @@ internal sealed partial class CoreInterpreter
         var expectation = row.Expectation;
         if (expectation.Law is { } law)
             return AsBool(Eval(law, frame), law) ? CoreForallRowOutcome.Held : CoreForallRowOutcome.Failed;
-        if (expectation.Rejects is not null || expectation.Emits is not null)
-            throw Refuse(row, "a forall row that expects a rejection or events");
+        if (expectation.Emits is not null)
+            throw Refuse(row, "a forall row that expects events");
         var function = scope.Function;
         var ctx = VerificationContext.Current ?? throw Refuse(row, "a sample outside a run");
         try
@@ -147,9 +147,27 @@ internal sealed partial class CoreInterpreter
             {
                 var outcome = ResultOf(result, row);
                 if (outcome.IsError)
-                    return CoreForallRowOutcome.Rejected;
+                {
+                    if (written.NeverRejects) return CoreForallRowOutcome.Failed;
+                    if (expectation.Rejects is not { } rejection) return CoreForallRowOutcome.Rejected;
+                    var check = new RowVerdict();
+                    var names = NamesOf(function.Module);
+                    if (function.Channels is { ListsChannels: true } channels)
+                        ChannelRejectsCheck(check, () => result, written, rejection, channels, names, frame);
+                    else
+                        RejectsCheck(check, () => result, written, rejection, function.Declared.RejectsName,
+                            function.Channels, names, function.Module, frame);
+                    return check.Held switch
+                    {
+                        true => CoreForallRowOutcome.Held,
+                        false => CoreForallRowOutcome.Failed,
+                        null => throw Refuse(row, "an unresolved rejection kind"),
+                    };
+                }
                 result = outcome.Value;
             }
+            if (written.NeverRejects) return CoreForallRowOutcome.Held;
+            if (written.Rejects is not null) return CoreForallRowOutcome.Failed;
             if (function.Emits)
                 result = OutcomeOf(result).Result;
 

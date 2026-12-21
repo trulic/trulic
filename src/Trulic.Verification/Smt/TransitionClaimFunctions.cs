@@ -34,8 +34,11 @@ internal static class TransitionClaimFunctions
     /// <summary>Whether the function named <paramref name="name"/> is one a claim builds for a transition.</summary>
     internal static bool IsHidden(string name) => name.StartsWith(HiddenPrefix, StringComparison.Ordinal);
 
-    /// <summary>Whether <paramref name="function"/> is a claim function this class builds. Its one check states which
-    /// inputs the transition accepts, not a rejection: an input that fails it is outside the claim (§6.9.6).</summary>
+    // A transition has one declared error channel and a separate refusal for an unlisted state.
+    internal static string? RejectionKindOf(BoundExpr error) =>
+        TransitionRejections.NamesNotAllowed(error) ? "NotAllowed"
+            : RejectionForms.Resolve(error) is { } form ? "." + form.Variant : null;
+
     internal static bool IsClaimFunction(BoundFunctionDecl function) => function.Synthesized && IsHidden(function);
 
     internal static IReadOnlyList<Claim> Build(BoundModule hir)
@@ -442,6 +445,36 @@ internal static class TransitionClaimFunctions
             SynthesizedAt = at,
             SynthesizedForm = BoundBlockForm.Block,
         };
+        var claimChecks = new List<BoundCheck>();
+        if (block.Rows.Any(row => row.Expectation.ObservesRejection))
+        {
+            // The first selected arrow owns the rejection, even if a later guard also holds.
+            BoundExpr selected = False();
+            BoundExpr listed = False();
+            foreach (var item in taken)
+            {
+                for (var i = 0; i < item.CheckConditions.Length; i++)
+                {
+                    var check = item.Arrow.Checks[i];
+                    var holds = Cond(selected, True(), Cond(item.When, item.CheckConditions[i], True(), at, boolType), at, boolType);
+                    claimChecks.Add(check with { Condition = holds, Rejects = Rebind(check.Rejects) });
+                }
+                listed = Or(listed, item.Source ?? True());
+                selected = Or(selected, item.When);
+            }
+            if (entry.OtherwiseRejects is { } otherwise)
+                claimChecks.Add(acceptsCheck with
+                {
+                    Condition = Cond(listed, selected, True(), at, boolType),
+                    Rejects = Rebind(otherwise),
+                });
+            if (claimChecks.Any(check => TransitionRejections.IsValuePayload(check.Rejects) || check.RejectionForm is null))
+                return Refuse("a transition rejects with a computed error whose kind this tier cannot identify");
+            claimChecks.Add(acceptsCheck with { Condition = selected });
+        }
+        else
+            claimChecks.Add(acceptsCheck);
+
         var function = new BoundFunctionDecl(
             Synthesis.NoSyntax,
             FunctionName(host, transitions.OverloadName(entry)),
@@ -453,7 +486,7 @@ internal static class TransitionClaimFunctions
             [],
             [],
             [],
-            [acceptsCheck],
+            [.. claimChecks],
             examples.Count == 0 ? [] : [new BoundVerify(Synthesis.NoSyntax, "examples", [.. examples], [], null)
             {
                 Synthesized = true,

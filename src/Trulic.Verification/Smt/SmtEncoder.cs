@@ -40,6 +40,7 @@ internal sealed partial class SmtEncoder : IDisposable
     private List<BoolExpr>? _rowPassedChecks;
 
     private bool _inRowPattern;
+    private bool _claimingRejection;
 
     private List<(string? Callee, int Line)>? _rejectionArmLines;
 
@@ -931,7 +932,7 @@ internal sealed partial class SmtEncoder : IDisposable
         List<int>? floors = null, BoolExpr? guard = null,
         List<UnsatCoreAssumption>? tracked = null,
         List<(BoundCheck Clause, Environment Frame)>? sources = null,
-        string? owner = null)
+        BoundFunctionDecl? owner = null)
     {
         foreach (var check in checks)
         {
@@ -947,6 +948,7 @@ internal sealed partial class SmtEncoder : IDisposable
             if (owner is not null)
                 ReadCheckPayload(check, env, b, [.. _rowPassedChecks ?? [], .. assumptions]);
             var assumption = guard is null ? b : (BoolExpr)_ctx.MkImplies(guard, b);
+            if (owner is not null) RecordFailedCheck(owner, check, assumption);
             assumptions.Add(assumption);
             tracked?.Add(new UnsatCoreAssumption(
                 assumption,
@@ -957,7 +959,7 @@ internal sealed partial class SmtEncoder : IDisposable
             floors?.Add(_exprEncoder.OverflowObligations.Count);
             // A copy: the callee body binds its locals into the same frame.
             sources?.Add((check, env.Fork()));
-            if (sources is not null) _calleeCheckOwners.Add(owner ?? "");
+            if (sources is not null) _calleeCheckOwners.Add(owner?.Name ?? "");
         }
     }
 
@@ -1164,6 +1166,9 @@ internal sealed partial class SmtEncoder : IDisposable
                 trackedLandingPreconditions,
                 regions);
         }
+        var inputCalleeEnd = _calleeCheckAssumptions.Count;
+        _claimingRejection = assertion.Expectation.ObservesRejection;
+        if (_claimingRejection) _rejectionArms = [];
         var rowPreconditions = new List<BoolExpr>(landingPreconditions);
         var trackedRowPreconditions = new List<UnsatCoreAssumption>(trackedLandingPreconditions);
         foreach (var check in Function.Checks)
@@ -1187,6 +1192,7 @@ internal sealed partial class SmtEncoder : IDisposable
             {
                 _rowPassedChecks = null;
             }
+            RecordFailedCheck(Function, check, b);
             rowPreconditions.Add(b);
             trackedRowPreconditions.Add(new UnsatCoreAssumption(
                 b,
@@ -1199,18 +1205,19 @@ internal sealed partial class SmtEncoder : IDisposable
         var passedRowChecks = new List<BoolExpr>(rowPreconditions);
         var bodyStart = _exprEncoder.OverflowObligations.Count;
         var rejecting = Rejecting(Function);
-        _rejectionArms = rejecting ? new List<(BoolExpr, string?)>() : null;
+        if (!_claimingRejection) _rejectionArms = rejecting ? [] : null;
         _modelledLandings.Clear();
         Expr lhsValue;
         List<(BoolExpr When, string? Kind)> arms;
         _rowPassedChecks = passedRowChecks;
         try
         {
-            lhsValue = EncodeFunctionBody(Function, callEnv);
+            lhsValue = EncodeFunctionBody(Function, callEnv, needsValue: !_claimingRejection);
             arms = _rejectionArms ?? [];
         }
         finally
         {
+            _claimingRejection = false;
             _rejectionArms = null;
             _rowPassedChecks = null;
         }
@@ -1219,13 +1226,13 @@ internal sealed partial class SmtEncoder : IDisposable
             bodyStart, _exprEncoder.OverflowObligations.Count, passedRowChecks, CalleeChecksSince(calleeMark)));
 
         var expectation = assertion.Expectation;
-        if (expectation.Rejects is { } rejected)
+        if (expectation.ObservesRejection)
             return EncodeRejectsRow(
                 assertion,
-                rejected,
-                callEnv,
+                expectation.Rejects,
                 arms,
                 calleeMark,
+                inputCalleeEnd,
                 landingPreconditions,
                 trackedLandingPreconditions,
                 regions);
@@ -1375,13 +1382,24 @@ internal sealed partial class SmtEncoder : IDisposable
             rejects);
     }
 
+    private string? RejectionKindOf(BoundFunctionDecl owner, BoundExpr error) =>
+        TransitionClaimFunctions.IsClaimFunction(owner) ? TransitionClaimFunctions.RejectionKindOf(error)
+            : RejectionForms.Resolve(error) is { } form ? KindIn(ChannelsOf(owner), form, ScopeOf(owner))?.Identity : null;
+
+    // Evaluate the payload first. A call in it can reject before the enclosing check does.
+    private void RecordFailedCheck(BoundFunctionDecl owner, BoundCheck check, BoolExpr holds)
+    {
+        if (_claimingRejection)
+            _rejectionArms!.Add((_ctx.MkNot(holds), RejectionKindOf(owner, check.Rejects)));
+    }
+
     private RowEncoding EncodeRejectsRow(
         BoundVerifyRow assertion,
-        BoundExpr rejected,
-        Environment callEnv,
-        List<(BoolExpr When, string? Kind)> bodyArms,
+        BoundExpr? rejected,
+        List<(BoolExpr When, string? Kind)> arms,
         int calleeMark,
-        IReadOnlyList<BoolExpr> landingPreconditions,
+        int inputCalleeEnd,
+        List<BoolExpr> landingPreconditions,
         IReadOnlyList<UnsatCoreAssumption> trackedLandingPreconditions,
         List<DefectRegion> regions)
     {
@@ -1389,31 +1407,12 @@ internal sealed partial class SmtEncoder : IDisposable
             throw new EncoderUnknownException("a `rejects` row is not a comparison of two calls");
         if (assertion.Expectation.RejectsForm is { HasPayload: true })
             throw new EncoderUnknownException("the `rejects` row states a payload, which the SMT tier does not compare");
-        var channels = ChannelsOf(Function);
-        _channelFrames.Add((channels, ScopeOf(Function)));
-        string? wanted;
-        var arms = new List<(BoolExpr When, string? Kind)>();
-        try
-        {
-            wanted = KindIdentity(rejected);
-            BoolExpr passed = _ctx.MkTrue();
-            foreach (var check in Function.Checks)
-            {
-                if (Encode(check.Condition, callEnv) is not BoolExpr holds)
-                    throw new EncoderUnknownException("`check` precondition did not encode as Boolean");
-                arms.Add((_ctx.MkAnd(passed, _ctx.MkNot(holds)), KindIdentity(check.Rejects)));
-                passed = _ctx.MkAnd(passed, holds);
-            }
-            foreach (var arm in bodyArms)
-                arms.Add((_ctx.MkAnd(passed, arm.When), arm.Kind));
-        }
-        finally
-        {
-            _channelFrames.RemoveAt(_channelFrames.Count - 1);
-        }
-        if (wanted is null)
+        var wanted = rejected is null ? null : RejectionKindOf(Function, rejected);
+        if (rejected is not null && wanted is null)
             throw new EncoderUnknownException("the `rejects` row names a rejection the function's clause does not carry");
 
+        if (rejected is not null && arms.Any(arm => arm.Kind is null))
+            throw new EncoderUnknownException("a rejection has a computed kind this tier cannot identify");
         var first = new List<BoolExpr>();
         BoolExpr earlier = _ctx.MkFalse();
         foreach (var arm in arms)
@@ -1422,20 +1421,19 @@ internal sealed partial class SmtEncoder : IDisposable
                 first.Add(_ctx.MkAnd(_ctx.MkNot(earlier), arm.When));
             earlier = _ctx.MkOr(earlier, arm.When);
         }
-        var comparison = Disjoin(first);
+        var comparison = assertion.Expectation.NeverRejects ? _ctx.MkNot(earlier) : Disjoin(first);
 
         var preconditions = new List<BoolExpr>(landingPreconditions);
         var tracked = new List<UnsatCoreAssumption>(trackedLandingPreconditions);
+        // Input expressions must return before the subject can run. Its own callees can reject the subject.
+        preconditions.AddRange(_calleeCheckAssumptions.GetRange(calleeMark, inputCalleeEnd - calleeMark));
+        tracked.AddRange(_calleeCheckEvidence.GetRange(calleeMark, inputCalleeEnd - calleeMark));
         if (_calleeCheckAssumptions.Count > calleeMark)
         {
-            preconditions.AddRange(
-                _calleeCheckAssumptions.GetRange(calleeMark, _calleeCheckAssumptions.Count - calleeMark));
             _calleeCheckAssumptions.RemoveRange(calleeMark, _calleeCheckAssumptions.Count - calleeMark);
             _calleeCheckFloors.RemoveRange(calleeMark, _calleeCheckFloors.Count - calleeMark);
             _calleeCheckSources.RemoveRange(calleeMark, _calleeCheckSources.Count - calleeMark);
             _calleeCheckOwners.RemoveRange(calleeMark, _calleeCheckOwners.Count - calleeMark);
-            tracked.AddRange(
-                _calleeCheckEvidence.GetRange(calleeMark, _calleeCheckEvidence.Count - calleeMark));
             _calleeCheckEvidence.RemoveRange(calleeMark, _calleeCheckEvidence.Count - calleeMark);
         }
         var goal = preconditions.Count == 0
@@ -1482,6 +1480,8 @@ internal sealed partial class SmtEncoder : IDisposable
             else if (item.Predicate is { } predicate)
             {
                 var scope = new Dictionary<string, Expr>(env.Table, StringComparer.Ordinal);
+                if (ScalarMemberPatterns.IsScalar(resultType))
+                    scope["value"] = result;
                 if (resultType is not null && _analysis.AggregateEqualityFor(resultType) is { } record)
                     foreach (var name in record.DeclaredFields)
                         scope[name] = _exprEncoder.Project(result, name);
@@ -1718,7 +1718,7 @@ internal sealed partial class SmtEncoder : IDisposable
         };
     }
 
-    private Expr EncodeFunctionBody(BoundFunctionDecl fn, Environment env)
+    private Expr EncodeFunctionBody(BoundFunctionDecl fn, Environment env, bool needsValue = true)
     {
         if (fn.Body is null)
         {
@@ -1733,12 +1733,13 @@ internal sealed partial class SmtEncoder : IDisposable
         _bodyDepth++;
         try
         {
-            var value = EncodeBlock(fn.Body, env, BaseTypeNameOf(fn.ReturnType))
-                ?? throw new EncoderUnknownException(
+            var value = EncodeBlock(fn.Body, env, BaseTypeNameOf(fn.ReturnType));
+            if (value is null && needsValue)
+                throw new EncoderUnknownException(
                     $"`{fn.Name}` rejects on every path, so the tier has no value to compare");
             if (channels is { IsEmpty: false })
                 RefuseUnmodelledLandings(fn, channels);
-            return value;
+            return value ?? _ctx.MkFalse();
         }
         finally
         {
@@ -2186,7 +2187,7 @@ internal sealed partial class SmtEncoder : IDisposable
         {
             AssumeChecks(
                 callee.Checks, callEnv, _calleeCheckAssumptions, _calleeCheckFloors,
-                _exprEncoder.CurrentPathGuard(), _calleeCheckEvidence, _calleeCheckSources, callee.Name);
+                _exprEncoder.CurrentPathGuard(), _calleeCheckEvidence, _calleeCheckSources, callee);
         }
 
         if (!_inlining.Add(callee.Name))

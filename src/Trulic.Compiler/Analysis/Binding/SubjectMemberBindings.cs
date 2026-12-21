@@ -17,6 +17,8 @@ internal sealed class SubjectMemberBindings
         var bound = subject is null ? null : analysis.BindPredicateSubject(subject);
         var fields = RecordFields(bound, analysis);
         var members = DeclaredFields(fields, bound, analysis);
+        if (bound is not null && ScalarMemberPatterns.ScalarOf(bound, analysis) is not null)
+            members["value"] = ScopeType.Of(bound);
         var payload = PayloadFields(bound, analysis);
         foreach (var (name, type) in payload ?? [])
             members[name] = ScopeType.Of(type);

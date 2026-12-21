@@ -8,6 +8,7 @@ using Trulic.Cli.ProofChecking;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification;
@@ -487,11 +488,15 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             }
         }
 
+        var domains = settings.Verbose && run.Analysis is { } analysis ? ClaimDomain.Index(analysis) : null;
         foreach (var result in run.Results)
         {
             if (failures.ContainsKey(result) || !settings.Verbose && !ResultOutput.PrintsByDefault(result))
                 continue;
             ResultOutput.RenderResult(withheld.GetValueOrDefault(result, result), displayRoot);
+            if (domains?.TryGetValue((result.TargetFunction, result.Line, result.Column), out var calls) == true)
+                foreach (var call in calls)
+                    AnsiConsole.WriteLine($"       row {call.Row} excludes inputs that {call.Target} rejects (line {call.Line}, column {call.Column})");
         }
         foreach (var claim in run.SkippedClaims)
             ResultOutput.RenderSkipped(claim, displayRoot);

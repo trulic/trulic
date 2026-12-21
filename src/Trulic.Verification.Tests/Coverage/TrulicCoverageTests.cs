@@ -1609,6 +1609,78 @@ public class TrulicCoverageTests : IDisposable
     ];
 
     [Fact]
+    public void ARejectionProofReachesTheFailedCheckWithoutAnExampleForThatBranch()
+    {
+        var run = RunSource("Check.trulic", """
+            module Test
+            error E { Invalid }
+            pure Check(n: Integer): Integer
+              rejects E
+              check n >= 0 rejects E.Invalid
+              check n <= 10 rejects E.Invalid
+            {
+              return n
+              verify "works" {
+                (-1) rejects E.Invalid
+                (0) == 0
+                (10) == 10
+              }
+              verify "large" forall (n) where n > 10 { (n) rejects E.Invalid }
+            }
+            """);
+        var fn = Assert.Single(TrulicCoverage.Compute(run));
+        Assert.Equal([
+            (5, 0, CoverageEvidence.ByExample),
+            (5, 1, CoverageEvidence.ByExample),
+            (6, 0, CoverageEvidence.ByProofOnly),
+            (6, 1, CoverageEvidence.ByExample),
+        ], fn.Outcomes.Select(o => (o.Key.Line, o.Key.OutcomeId, o.Evidence)));
+        Assert.Equal(0, Assert.Single(fn.Lines, line => line.Line == 8).ProofHits);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+    }
+
+    [Theory]
+    [InlineData("n >= 0 && n <= 10", "rejects E.Invalid", false, 0, 0)]
+    [InlineData("n >= 0 && n <= 10", "rejects E.Invalid", true, 0, 0)]
+    [InlineData("n < 0 || n > 5", "== n", false, 1, 0)]
+    [InlineData("n < 0 || n > 5", "== n", true, 0, 1)]
+    public void OnlyTheWholeCheckCanAdmitAClaimToTheBody(
+        string condition, string expectation, bool sample, int proofs, int samples)
+    {
+        var path = Path.Combine(_dir, "Check.trulic");
+        var scope = sample ? "n, s: Scope) where s.Items == s.Items &&" : "n) where";
+        var acceptsLarge = expectation == "== n";
+        File.WriteAllText(path, $$"""
+            module Test
+            error E { Invalid }
+            pure Check(n: Integer): Integer
+              rejects E
+              check {{condition}} rejects E.Invalid
+            {
+              return n
+              verify "examples" {
+                (-1) {{(acceptsLarge ? "== -1" : "rejects E.Invalid")}}
+                (0) {{(acceptsLarge ? "rejects E.Invalid" : "== 0")}}
+                (11) {{(acceptsLarge ? "== 11" : "rejects E.Invalid")}}
+              }
+              verify "large" forall ({{scope}} n > 10 { (n) {{expectation}} }
+            }
+            shape Scope { Items: List<Integer> }
+            """);
+        var cache = Path.Combine(_dir, "cache");
+        for (var build = 0; build < 2; build++)
+        {
+            var run = VerifyRunner.RunFiles([path], cacheRoot: cache);
+            Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+            var claim = Assert.Single(run.Results, VerificationStatePolicy.IsForall);
+            Assert.Equal(VerificationState.Verified, claim.State);
+            Assert.Equal(sample, claim.SampledCases is > 0);
+            var body = Assert.Single(Assert.Single(TrulicCoverage.Compute(run)).Lines, line => line.Line == 7);
+            Assert.Equal((proofs, samples), (body.ProofHits, body.SampledHits));
+        }
+    }
+
+    [Fact]
     public void ProvenForallClaim_CreditsTheOutcomeItsWhereReaches_ByProofOnly()
     {
         // The row takes the then side; Z3 finds an input of the claim's
