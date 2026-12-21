@@ -49,7 +49,7 @@ jobs:
           fi
           if [[ "$TAG" =~ ^v[0-9]+\.[0-9]+\.(0|[1-9][0-9]{0,3})$ ]]; then
             preview=false
-          elif [[ "$TAG" =~ ^v[0-9]+\.[1-9][0-9]*\.0-preview\.[1-9][0-9]{0,3}$ ]]; then
+          elif [[ "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.0-preview\.[1-9][0-9]{0,3}$ && "$TAG" != v0.0.* ]]; then
             preview=true
           else
             echo "::error::Specify a stable or preview tag."

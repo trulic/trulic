@@ -125,4 +125,4 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 
 ## Distribution
 
-- [0088. Keep one stable line while the next minor develops on main](0088-release-channels.md)
+- [0088. Keep one stable line while the next release develops on main](0088-release-channels.md)

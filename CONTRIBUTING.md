@@ -298,7 +298,7 @@ npm ci
 
 ## Releasing
 
-Develop the next minor release on `main`. Cut each preview from a commit on that branch.
+Develop the next release on `main`. Cut each preview from a commit on that branch.
 [ADR-0088](docs/adr/0088-release-channels.md) explains the policy. See [installation](docs/getting-started.md#previews-and-nightlies) to try a build.
 
 | Channel | Trigger | Distribution |
@@ -312,10 +312,14 @@ If that commit already has a nightly, the summary links to it.
 The workflow creates no tag or GitHub Release.
 
 [MinVer](https://github.com/adamralph/minver) uses the exact tag for releases.
-After a stable tag, development builds on `main` use the next minor, such as `0.5.0-alpha.0.4`.
+After a stable tag, development builds on `main` default to the next minor, such as `0.5.0-alpha.0.4`.
+To start a new major, tag its first preview on `main`, for example `v1.0.0-preview.1`.
+Development builds and nightlies then follow that major.
 Nightlies use the UTC date and run number, such as `0.5.0-nightly.20261221.1`.
 The VSIX file name includes the Trulic version. Stable extensions use that version.
-Use the previous minor for other extension builds. Reserve patches 0–9999 for stable releases.
+For previews and nightlies, use the previous minor for the extension.
+At a major change, use the last minor with a tag on `main` in the previous major.
+Reserve patches 0–9999 for stable releases.
 Add 10000 to the run number for a nightly or 50000 to the preview number for a preview.
 For example, Trulic `0.5.0-preview.1` carries extension `0.4.50001`.
 
@@ -337,15 +341,18 @@ They [check the workspace](.github/actions/verify-workspace/action.yml), compare
 
 ### Maintenance
 
-Support the latest stable minor until the next stable minor ships.
-For the first 0.4 fix, create `release/0.4` from `v0.4.0`. Keep development of 0.5 on `main`.
-The tag predates the push checks for `release/*`. Bring over the branch filters for .NET and VS Code when you create the branch.
+Support the latest stable line until the next stable minor or major ships.
+For the first patch to `X.Y`, create `release/X.Y` from `vX.Y.0`.
+Keep work on the next release on `main`.
 Fix the defect on `main` first when practical. Backport the fix and its regression test, then tag the patch on the maintenance branch.
 Follow the [security policy](SECURITY.md) for private fixes.
 
 Backport security fixes, incorrect generated logic, false verification success, crashes on valid source and installation failures.
 Assess severe performance regressions individually. Keep features, refactors and routine improvements on `main`.
-End 0.4 support at `v0.5.0`.
+
+For example, the first 0.4 fix starts `release/0.4` at `v0.4.0`. Support ends at `v0.5.0`.
+Only `v0.4.0` needs an extra step because it predates the push checks for `release/*`.
+Copy the .NET and VS Code branch filters from `main` when you create `release/0.4`.
 
 ### Website
 
