@@ -25,6 +25,7 @@
     <symbol id="book" viewBox="0 0 24 24"><path d="M12 6q-4-3-10-2v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15"/></symbol>
     <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4q0-2-2-2H4Q2 2 2 4v9q0 2 2 2h1"/></symbol>
     <symbol id="check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+    <symbol id="heart" viewBox="0 0 24 24"><path d="M12 20.5S2.5 15 2.5 8.6A4.9 4.9 0 0 1 12 6.4a4.9 4.9 0 0 1 9.5 2.2C21.5 15 12 20.5 12 20.5Z"/></symbol>
   </svg>
 
   <a class="skip" href="#walkthrough">Skip to walkthrough</a>
@@ -40,6 +41,9 @@
       <div class="tools">
         <a class="repo" href="https://github.com/trulic/trulic" aria-label="Trulic on GitHub">
           <svg><use href="#github"/></svg><span>GitHub</span>
+        </a>
+        <a class="repo" href="https://github.com/sponsors/trulic" aria-label="Sponsor Trulic">
+          <svg><use href="#heart"/></svg><span>Sponsor</span>
         </a>
         <div class="theme" role="radiogroup" aria-label="Color theme">
           <label title="Use system theme">
@@ -320,7 +324,7 @@
       <div class="wrap">
         <div class="intro">
           <h2>Start with <em>one rule.</em></h2>
-          <p>Use Git, access to the Trulic repository and the .NET 11 SDK (C# 15). Both paths run the CLI from source.</p>
+          <p>Install the Trulic CLI from NuGet. You need the .NET 11 SDK (C# 15).</p>
         </div>
         <div class="paths">
           <div class="card">
@@ -329,13 +333,13 @@
             <details>
               <summary>Show setup steps</summary>
               <p>Start in an empty directory.</p>
-              <pre><code>{{clone}}
-dotnet run --project trulic/src/Trulic.Cli -c Release -- init Shipping.Domain
+              <pre><code>dotnet tool install --global Trulic.Cli --version {{cli}}
+trulic init Shipping.Domain
 cd Shipping.Domain</code></pre>
               <p>Replace the contents of the new <code>domain/Sample.trulic</code> with this module.</p>
               <pre><code class="starter">{{sample}}</code></pre>
               <p>Run the compiler. Expect <code>{{diagnostic}}</code>.</p>
-              <pre><code>dotnet run --project ../trulic/src/Trulic.Cli -c Release -- compile --verbose --report cobertura=coverage.xml</code></pre>
+              <pre><code>trulic compile --verbose --report cobertura=coverage.xml</code></pre>
               <p>The policy sets the fee at $5 for 20 kg. Add <code>{{boundaryRow}}</code> inside <code>verify</code> and repeat the command. Read <code>docs/generated/Shipping.Parcels.md</code>.</p>
             </details>
           </div>
@@ -344,17 +348,31 @@ cd Shipping.Domain</code></pre>
             <p>Give your agent the policy. Review its proposed boundary case before it changes the example.</p>
             <details>
               <summary>Show agent prompt</summary>
-              <pre class="prompt"><code>Work in a new empty directory. Use Git and the .NET 11 SDK. Run these commands.
-{{clone}}
-dotnet run --project trulic/src/Trulic.Cli -c Release -- init Shipping.Domain
-Change into Shipping.Domain. Replace only the generated domain/Sample.trulic with a module named Shipping.Parcels. Adapt ParcelFee from ../trulic/examples/MutationUnderConstrained.trulic. Shipping costs $5 up to 20 kg and $12 over 20 kg. Verify only 10 kg and 30 kg initially.
+              <pre class="prompt"><code>Work in a new empty directory. Use the .NET 11 SDK. Run these commands.
+dotnet tool install --global Trulic.Cli --version {{cli}}
+trulic init Shipping.Domain
+Change into Shipping.Domain. Replace only the generated domain/Sample.trulic with a module named Shipping.Parcels. Adapt ParcelFee from {{raw}}/examples/MutationUnderConstrained.trulic. Shipping costs $5 up to 20 kg and $12 over 20 kg. Verify only 10 kg and 30 kg initially.
 
 Run this command from Shipping.Domain.
-dotnet run --project ../trulic/src/Trulic.Cli -c Release -- compile --verbose --report cobertura=coverage.xml
+trulic compile --verbose --report cobertura=coverage.xml
 
 Show me the branch coverage and explain why mutation analysis fails. Ask me to confirm the expected fee at the missing weight. Wait for my answer. Then add the confirmed example, rerun the command and show me the generated documentation and any remaining diagnostics.</code></pre>
             </details>
           </div>
+        </div>
+        <div class="packages">
+          <a class="card" href="https://www.nuget.org/packages/Trulic.Cli/{{cli}}">
+            <span class="eyebrow">NuGet</span><strong>Trulic.Cli</strong>
+            <span>The <code>trulic</code> command. It verifies rules, writes reports and generates documentation.</span>
+          </a>
+          <a class="card" href="https://www.nuget.org/packages/Trulic.SourceGenerator/{{cli}}">
+            <span class="eyebrow">NuGet</span><strong>Trulic.SourceGenerator</strong>
+            <span>Generates C# from your rules in <code>dotnet build</code>. <code>trulic init</code> adds the reference.</span>
+          </a>
+          <a class="card" href="https://marketplace.visualstudio.com/items?itemName=trulic.trulic">
+            <span class="eyebrow">VS Code</span><strong>Trulic extension</strong>
+            <span>Shows diagnostics and live verification results as you type. It uses the <code>trulic</code> CLI.</span>
+          </a>
         </div>
         <p class="caption">Trulic {{version}} is an early release. Expect breaking changes. <a href="{{source}}/docs/getting-started.md">Read the setup guide <svg class="small"><use href="#external"/></svg></a></p>
       </div>
@@ -364,7 +382,10 @@ Show me the branch coverage and explain why mutation analysis fails. Ask me to c
     <a class="brand" href="#top"><span class="mark"></span>Trulic</a>
     <a href="{{source}}/LICENSE">MIT License</a>
     <a href="{{source}}/docs/language-reference.md">Language reference</a>
+    <a href="https://www.nuget.org/packages/Trulic.Cli">NuGet <svg class="small"><use href="#external"/></svg></a>
+    <a href="https://marketplace.visualstudio.com/items?itemName=trulic.trulic">VS Code <svg class="small"><use href="#external"/></svg></a>
     <a href="https://github.com/trulic/trulic">GitHub <svg class="small"><use href="#external"/></svg></a>
+    <a href="https://github.com/sponsors/trulic">Sponsor <svg class="small"><use href="#external"/></svg></a>
   </footer>
   <template id="source-header"><div class="toolbar"><span class="mark"></span><span class="filename"></span> <span class="excerpt">Excerpt</span></div></template>
   <template id="copy-button"><button class="copy" aria-label="Copy code" title="Copy code"><span role="status"></span><svg><use href="#copy"/></svg></button></template>

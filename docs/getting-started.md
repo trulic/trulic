@@ -219,7 +219,7 @@ The VS Code extension provides language server support for `.trulic` files:
 - **Semantic tokens** — rich syntax highlighting beyond TextMate grammar
 - **Format Document** — the layout of `trulic compile fix`, with the `formatting` settings of `trulic.json`, for the unsaved text of one document. It applies no fix and formats whole documents only. Format on save follows `editor.formatOnSave`; `"[trulic]": { "editor.formatOnSave": true }` turns it on for Trulic alone
 
-1. Install the extension from `vscode-extension/` (press `F5` for dev host, or install the `.vsix`)
+1. Install [Trulic from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=trulic.trulic), or build it from `vscode-extension/` (press `F5` for a development host, or install the `.vsix`)
 2. Ensure `trulic` is on your PATH, or set `trulic.lspPath` in VS Code settings
 3. Open any `.trulic` file — the language server starts automatically
 
@@ -229,7 +229,13 @@ Use the standalone CLI to compile `.trulic` files outside a .NET project.
 The toolchain and generated code require the .NET 11 SDK and C# 15. The runtime,
 source generator and analyzers target `netstandard2.0` for Roslyn host compatibility.
 
-To install the CLI from source, pack it locally and install the package as a global tool.
+Install the CLI from NuGet as a global tool.
+
+```bash
+dotnet tool install --global Trulic.Cli
+```
+
+To install the CLI from source instead, pack it locally and install the package as a global tool.
 
 ```bash
 git clone https://github.com/trulic/trulic.git

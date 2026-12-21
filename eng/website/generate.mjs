@@ -103,14 +103,15 @@ ${base}${styles}
 function escape(value) {
   return String(value).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;");
 }
-const repo = "https://github.com/" + (process.env.GITHUB_REPOSITORY || "trulic/trulic");
+const slug = process.env.GITHUB_REPOSITORY || "trulic/trulic";
+const repo = "https://github.com/" + slug;
 const tag = "v" + version;
 const release = process.env.GITHUB_REF_TYPE === "tag";
 const ref = release ? tag : execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
-const clone = release ? `git clone --branch ${tag} ${repo}.git` : `git clone ${repo}.git\ngit -C trulic checkout ${ref}`;
 const run = process.env.GITHUB_RUN_ID;
 const fields = {
-  version: tag, tree: escape(repo + "/tree/" + ref), clone: escape(clone), source: escape(repo + "/blob/" + ref),
+  version: tag, cli: escape(version), tree: escape(repo + "/tree/" + ref), source: escape(repo + "/blob/" + ref),
+  raw: escape(`https://raw.githubusercontent.com/${slug}/${ref}`),
   runLink: run ? `<a href="${escape(repo + "/actions/runs/" + run)}">View verification run</a>` : "",
   sample: escape(before.code), correctedSample: escape(after.code), fixed: escape(fixed), json: escape(json),
   order: escape((excerpt("Orders", "  transitions on Status", "\n  }") + "\n  }").replace(/^  /gm, "")),

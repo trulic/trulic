@@ -5,6 +5,10 @@
   "version": "0.0.0",
   "publisher": "trulic",
   "license": "MIT",
+  "homepage": "https://trulic.io",
+  "sponsor": {
+    "url": "https://github.com/sponsors/trulic"
+  },
   "engines": {
     "vscode": "^1.90.0"
   },

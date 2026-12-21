@@ -4,8 +4,8 @@ Language support for Trulic — syntax highlighting, diagnostics, go-to-definiti
 
 ## Using the Extension
 
-1. Install the extension (see [Development](#development) or package a `.vsix`)
-2. Ensure `trulic` is on your PATH, or set `trulic.lspPath` in VS Code settings
+1. Install [Trulic from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=trulic.trulic), or build a local copy (see [Packaging](#packaging))
+2. Install the CLI with `dotnet tool install --global Trulic.Cli`, or set `trulic.lspPath` in VS Code settings
 3. Open any `.trulic` file — the language server starts automatically
 
 ### Formatting
