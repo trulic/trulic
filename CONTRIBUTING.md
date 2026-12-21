@@ -308,7 +308,8 @@ npm ci
    The site generator verifies the parcel fee example before and after the fix and builds the previews from the compiler output.
    A failed check blocks the draft.
 2. [Check both sign-ins](#trusted-publishing). Review and publish the draft. [Publish](.github/workflows/publish.yml) sends the attached packages to NuGet.org and the extension to the VS Code Marketplace.
-   GitHub Pages receives the approved website archive only for the latest stable release of a public repository. No job rebuilds the site at publication.
+   For the latest stable release of a public repository, **Publish** deploys the approved website archive after it publishes the packages and extension.
+   See [Website](#website) for independent updates.
 
 **The git tag is the single source of truth for every built version number.**
 [MinVer](https://github.com/adamralph/minver) stamps the .NET assemblies and
@@ -352,10 +353,19 @@ node eng/website/generate.mjs
 
 Open `bin/site/index.html` from the repository root. Git and the Trulic workspace ignore the generated site.
 
-After the repository becomes public, select **GitHub Actions** in **Settings → Pages → Build and deployment → Source**.
-Allow release tags to deploy to the `github-pages` environment. The site includes the full generated documentation and the example modules.
-To deploy an existing release or retry a deployment, run **Publish** with the latest stable tag and select **pages-only**.
-The release must include its verified site archive. A deployment never reads the current branch for website content.
+#### Deploy the website
+
+Select **GitHub Actions** in **Settings → Pages → Build and deployment → Source** for the public repository.
+Allow `main` and release tags to deploy to the `github-pages` environment.
+
+To publish website changes without a release, run [Deploy website](.github/workflows/website.yml) on `main` in GitHub Actions.
+The workflow takes the templates, assets and site generator from `main`.
+It installs the latest stable CLI from NuGet and builds the starter project.
+It verifies the examples and documentation in the workspace from that release.
+The source links and install commands refer to that release. If `main` or the latest release changes before deployment, start a new run.
+
+To restore the original site archive, run **Publish** with the latest stable tag and select **pages-only**.
+This replaces any later website changes. Neither option publishes packages or the extension.
 
 ### Trusted publishing
 
