@@ -396,6 +396,7 @@ public static class TransitionAnalyzer
         var analysis = hir.Analysis;
 
         diagnostics.AddRange(RetiredSpellings(transitions));
+        diagnostics.AddRange(DuplicateSignatures(hir.Name, declName, typeParams, transitions));
         diagnostics.AddRange(GeneratedMemberNames(declKind, declName, typeParams, transitions));
         diagnostics.AddRange(CommandUnionFieldNames(declKind, declName, typeParams, fields, transitions));
         diagnostics.AddRange(TransitionChains.Diagnose(declKind, declName, transitions));
@@ -762,6 +763,40 @@ public static class TransitionAnalyzer
                 "parameter",
                 DiagnosticSeverity.Error,
                 declLocation);
+        }
+    }
+
+    private static IEnumerable<Diagnostic> DuplicateSignatures(
+        string module, string host, ImmutableArray<string> typeParams, BoundTransitions block)
+    {
+        IEnumerable<(string Name, bool Creation, ImmutableArray<BoundParameter> Parameters, SourceLocation Site)> entries =
+            block.Decorating
+                ? block.Lent.Select(e => (e.Name, false, e.BoundParameters, e.Location))
+                : block.Entries.Select(e => (e.Name, e.IsCreation, e.Parameters, e.Location));
+        BoundType? receiver = null;
+        foreach (var group in entries.GroupBy(e => e.Name, StringComparer.Ordinal))
+        {
+            if (group.Count() < 2)
+                continue;
+            receiver ??= BoundType.Made(host, new BoundTypeIdentity.Declared(module, host),
+                [.. typeParams.Select(t => BoundType.Made(t, new BoundTypeIdentity.TypeParameter(module, host, t), [], block.Location))],
+                block.Location);
+            var seen = new List<BoundType[]>();
+            foreach (var entry in group)
+            {
+                if (entry.Parameters.Any(p => p.Type.Type is null))
+                    continue;
+                // All entries in the block have the same capability suffix.
+                var inputs = TransitionSurface.EntryArguments(entry.Creation, entry.Parameters.Length, 0)
+                    .Select(arg => arg.Kind == TransitionSurface.EntryArgumentKind.State ? receiver : entry.Parameters[arg.Index].Type.Type!)
+                    .ToArray();
+                if (seen.Any(previous => previous.SequenceEqual(inputs, CoverageTypeComparer.Instance)))
+                    yield return new Diagnostic(DiagnosticCodes.DuplicateDeclaration,
+                        $"Transition '{entry.Name}' on '{host}' already takes ({string.Join(", ", inputs.Select(t => t.Name.Format()))}). "
+                            + "Change the name or parameter types.", DiagnosticSeverity.Error, entry.Site);
+                else
+                    seen.Add(inputs);
+            }
         }
     }
 

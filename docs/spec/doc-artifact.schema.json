@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.64",
+      "const": "0.65",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -657,12 +657,17 @@
       "type": "object",
       "required": [
         "name",
+        "key",
         "params"
       ],
       "additionalProperties": false,
       "properties": {
         "name": {
           "type": "string"
+        },
+        "key": {
+          "type": "string",
+          "description": "The command key in the graph and coverage table. Overloads include parameter types and mark creation with init."
         },
         "params": {
           "type": "array",
@@ -777,7 +782,7 @@
         },
         "command": {
           "type": "string",
-          "description": "The transition's name."
+          "description": "The command key from stateCommands."
         },
         "allowed": {
           "type": "boolean",
@@ -2622,7 +2627,7 @@
         },
         "name": {
           "type": "string",
-          "description": "Named transition (e.g. `Fail`)."
+          "description": "The command key for this rejection."
         },
         "rejects": {
           "type": "string",
@@ -3934,7 +3939,7 @@
           "items": {
             "type": "string"
           },
-          "description": "The block's commands, in order of first declaration."
+          "description": "The command keys in declaration order."
         },
         "rows": {
           "type": "array",
@@ -3975,7 +3980,7 @@
         },
         "name": {
           "type": "string",
-          "description": "The transition or fact the arrow belongs to."
+          "description": "The command key or fact name for this arrow."
         },
         "pattern": {
           "type": "string",

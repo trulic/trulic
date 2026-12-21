@@ -497,6 +497,10 @@ public sealed class DocsReviewRegressionTests : IDisposable
         Assert.Contains("<a href=\"https://example.com/rates\">Example link</a> in <code>cents</code>. Use <code>a|b</code>.", html);
     }
 
+    private static XElement[] CommandRoutes(string html) =>
+        html.Split('\n').Where(line => line.StartsWith("<section class=\"route\">", StringComparison.Ordinal))
+            .Select(line => XElement.Parse(line.Replace("<br>", "<br/>", StringComparison.Ordinal), LoadOptions.PreserveWhitespace)).ToArray();
+
     [Fact]
     public void RefusedCommandsRetainEveryArgument()
     {
@@ -531,11 +535,14 @@ public sealed class DocsReviewRegressionTests : IDisposable
         string[] calls = ["Pay(Draft, 1)", "Pay(Done, 12345)", "Pay(Done, 67890)", "Pay(Draft, 1, 2)", "Pay(Pending, 1, 2)", "Start(Draft)"];
         Assert.Equal(calls, rows.Select(row => row.Element("a")!.Attribute("data-input")!.Value));
         Assert.Equal(calls, rows.Select(row => row.Element("code")!.Value));
-        const string warning = "<p class=\"gap\">This command has multiple signatures. The state table groups them by name. Check each example for the arguments used.</p>";
-        var routes = html.Split("<section class=\"route\">").Skip(1).Select(part => part.Split("</section>")[0]).ToList();
-        Assert.Equal(2, routes.Count);
-        Assert.Single(routes, route => route.Contains("data-command=\"Pay\"") && route.Contains(warning));
-        Assert.Single(routes, route => route.Contains("data-command=\"Start\"") && !route.Contains(warning));
+        var routes = CommandRoutes(html);
+        Assert.Equal(new[] { "Pay(Integer)", "Pay(Integer, Integer)", "Start" },
+            routes.Select(route => route.Element("h4")!.Attribute("data-command")!.Value));
+        Assert.Equal(new[] { "Pay(Integer)", "Pay(Integer,-Integer)", "Start" }.Select(key => "m-Shop.Orders/unions/Status/command/" + key),
+            routes.Select(route => route.Element("h4")!.Attribute("id")!.Value));
+        Assert.Equal(new[] { "Pay(n: Integer)", "Pay(n: Integer, m: Integer)", "Start" },
+            routes.Select(route => route.Element("pre")!.Value));
+        Assert.Equal(new[] { calls[0], calls[4], calls[5] }, routes.Select(route => route.Descendants("a").Single().Value));
         string[] refusals = ["Pay(Done, 12345) is not allowed while Done", "Pay(Done, 67890) is not allowed while Done",
             "Pay(Draft, 1, 2) is not allowed while Draft"];
         var md = File.ReadAllLines(Path.Combine(_root, "docs", "generated", "Shop.Orders.md"));
@@ -775,8 +782,7 @@ public sealed class DocsReviewRegressionTests : IDisposable
     public void TheCommandShowsItsOwnChecksAndRunsAndTheUnexercisedArrow()
     {
         var html = File.ReadAllText(Path.Combine(Build("Checks"), "index.html"));
-        var routes = html.Split('\n').Where(line => line.StartsWith("<section class=\"route\">", StringComparison.Ordinal))
-            .Select(line => XElement.Parse(line.Replace("<br>", "<br/>", StringComparison.Ordinal), LoadOptions.PreserveWhitespace)).ToArray();
+        var routes = CommandRoutes(html);
         Assert.Contains("<option>Draft</option>", html);
         Assert.Equal(new[] { "Draft", "Draft", "Draft" },
             routes.SelectMany(route => route.Elements("p")).Select(p => p.Attribute("data-from")?.Value));

@@ -168,11 +168,71 @@ public sealed class DocsTransitionCoverageTests
         Assert.True(CellOf(module.GetProperty("shapes")[0], "Open", "Shut").GetProperty("uncertified").GetBoolean());
     }
 
-    /// <summary>
-    /// Two transitions under one name file their chains' rows apart, by the
-    /// overload's place in the block (#744, PR 2): a refused overload's chain
-    /// still marks the cell both overloads share.
-    /// </summary>
+    [Fact]
+    public void ACreationOverloadCitesItsOwnRowFromInit()
+    {
+        var (_, module) = Compile("""
+            module Shop.Move
+            union State {
+              Open
+              Shut
+              transitions {
+                Move: init => Open
+                Move(n: Integer): Open => Shut
+                verify "moves" {
+                  Move() == Open
+                  Move(Open, 1) == Shut
+                }
+              }
+            }
+            """, "Shop.Move");
+        var cells = module.GetProperty("unions")[0].GetProperty("transitionCoverage").GetProperty("cells").EnumerateArray();
+        Assert.Equal(new[] { ("init", "State_moves_Case1"), ("Open", "State_moves_Case2") },
+            cells.Where(c => c.GetProperty("allowed").GetBoolean()).Select(c =>
+                (c.GetProperty("state").GetString()!, Assert.Single(c.GetProperty("arrows")[0].GetProperty("references").EnumerateArray())
+                    .GetProperty("entry").GetString()!)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void OnlyTheExercisedSignatureCitesTheExample(bool reverse)
+    {
+        const string one = "Take(n: Integer): Open => Shut";
+        const string two = "Take(n: Integer, m: Integer): Open => Shut";
+        var (md, module) = Compile($$"""
+            module Shop.Stock
+            union State {
+              Open
+              Shut
+              transitions {
+                {{(reverse ? two : one)}}
+                {{(reverse ? one : two)}}
+                verify "stock" {
+                  Take(Open, 1) == Shut
+                }
+              }
+            }
+            """, "Shop.Stock");
+        var state = module.GetProperty("unions")[0];
+        var coverage = state.GetProperty("transitionCoverage");
+        string[] columns = reverse ? ["Take(Integer, Integer)", "Take(Integer)"] : ["Take(Integer)", "Take(Integer, Integer)"];
+        Assert.Equal(columns, coverage.GetProperty("commands").EnumerateArray().Select(c => c.GetString()));
+        Assert.Equal(columns, state.GetProperty("transitionGraph").GetProperty("stateCommands").EnumerateArray().Select(c => c.GetProperty("key").GetString()));
+        Assert.Equal(columns, state.GetProperty("transitionGraph").GetProperty("transitions").EnumerateArray().Select(c => c.GetProperty("name").GetString()));
+        Assert.Equal(4, coverage.GetProperty("cells").GetArrayLength());
+        foreach (var column in columns)
+        {
+            var arrow = Assert.Single(CellOf(state, "Open", column).GetProperty("arrows").EnumerateArray());
+            Assert.Equal(column == "Take(Integer)" ? 1 : 0, arrow.GetProperty("references").GetArrayLength());
+        }
+        var table = md.Split("**Commands by state:**")[1].TrimStart().Split("\n\n")[0].Split('\n');
+        Assert.Equal($"| State | `{columns[0]}` | `{columns[1]}` |", table[0]);
+        const string bare = "→ `Shut` (plain arrow; no row owed)";
+        const string cited = bare + " \\[[\"stock\", row 1](Shop.Stock.md#/unions/State/verify/1/row/1)\\]";
+        Assert.Equal(reverse ? $"| `Open` | {bare} | {cited} |" : $"| `Open` | {cited} | {bare} |", table[2]);
+    }
+
     [Fact]
     public void AnOverloadedTransitionsCell_OverARefusedChain_IsUncertified()
     {
@@ -205,7 +265,10 @@ public sealed class DocsTransitionCoverageTests
             """, "Test.Docs.Overloaded");
 
         var row = md.Split('\n').Single(line => line.StartsWith("| `Off` |", StringComparison.Ordinal));
-        Assert.EndsWith("(uncertified) |", row);
-        Assert.True(CellOf(module.GetProperty("unions")[0], "Off", "Go").GetProperty("uncertified").GetBoolean());
+        Assert.Equal(5, row.Split('|').Length);
+        Assert.EndsWith("(uncertified) ", row.Split('|')[2]);
+        Assert.DoesNotContain("uncertified", row.Split('|')[3]);
+        Assert.False(CellOf(module.GetProperty("unions")[0], "Off", "Go(String, Integer)").TryGetProperty("uncertified", out _));
+        Assert.True(CellOf(module.GetProperty("unions")[0], "Off", "Go(String)").GetProperty("uncertified").GetBoolean());
     }
 }
