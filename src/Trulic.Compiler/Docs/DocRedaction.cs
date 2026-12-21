@@ -132,8 +132,7 @@ internal sealed class DocRedaction
                 Results.ProtectReceiver(row);
             if (row.Query is not null)
                 continue;
-            var output = new WrittenResult(value => Fields.HideResult(row, value),
-                carried is null ? null : new(carried.Fields, StringComparer.Ordinal), carried?.Whole == true);
+            var output = new WrittenResult(value => Fields.HideResult(row, value));
             var index = block.IndexCalledBy(row);
             if (index >= 0 && row.Inputs.Length > 0 && HirBinder.Unwrap(row.Inputs[0].Value) is BoundCall call)
                 ProtectCommandRow(module, block, record, index, row, call, carried, output);
@@ -174,8 +173,11 @@ internal sealed class DocRedaction
         }
         if (!block.Decorating && block.Entries[index].OtherwiseRejects is { } otherwise)
             ProtectRejections([row], [otherwise], Results.FlowOf(module, parameters, record, arguments, carried));
+        if (arrows.Length == 0 && carried is not null)
+            output.Include(carried.Fields, carried.Whole);
         foreach (var arrow in arrows)
         {
+            output.Retain(carried, arrow, block.TargetField);
             var flows = Results.FlowOf(module, parameters, record, arguments, carried, arrow);
             ProtectRejections([row], arrow.Checks.Select(check => check.Rejects), flows);
             foreach (var update in arrow.Updates)
@@ -217,10 +219,24 @@ internal sealed class DocRedaction
         }
     }
 
-    private sealed class WrittenResult(Action<BoundExpr> hide, HashSet<string>? names = null, bool whole = false)
+    private sealed class WrittenResult(Action<BoundExpr> hide)
     {
-        private readonly HashSet<string> _names = names ?? new(StringComparer.Ordinal);
-        private bool _whole = whole;
+        private readonly HashSet<string> _names = new(StringComparer.Ordinal);
+        private bool _whole;
+
+        public void Retain(ProtectedState? input, BoundTransitionArrow arrow, string? governed)
+        {
+            if (input is null || arrow.Target is not null && governed is null)
+                return;
+            _whole |= input.Whole;
+            foreach (var name in input.Fields)
+            {
+                if (arrow.Target is not null && name == governed)
+                    continue;
+                if (!arrow.Updates.Any(update => update.Path is [var field] && field == name))
+                    _names.Add(name);
+            }
+        }
 
         public ProtectedState? State => _whole || _names.Count > 0 ? new(_names, _whole) : null;
 

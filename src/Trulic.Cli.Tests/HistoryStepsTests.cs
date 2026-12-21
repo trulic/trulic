@@ -122,6 +122,44 @@ public sealed class HistoryStepsTests : IDisposable
     }
 
     [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AResetShowsItsPublicReplacementEvenWhenTheInputWasProtected(bool fact)
+    {
+        var (exit, output) = Compile($$"""
+            module Secrets
+            tag Secret propagates redacts
+            @Secret
+            const Pin: Integer = 987654321
+            union Notice { Wipe }
+            shape Log {
+              Count: Integer
+              Tag: Integer
+              transitions {
+                init { Count: Pin, Tag: 1 }
+                {{(fact ? "Notice { Wipe: _ => with { Count: 0, Tag: 5 } }" : "Reset: _ => with { Count: 0, Tag: 5 }")}}
+                verify "solo" {
+                  {{(fact ? "[Notice.Wipe]" : "Reset(Log { Count: Pin, Tag: 1 })")}} == Log { Count: 0, Tag: 5 }
+                }
+                verify "history" {
+                  {{(fact ? "[Notice.Wipe]" : "Reset(Log { Count: Pin, Tag: 1 })")}} is { Tag: 5 }
+                  and Read() == 0
+                }
+              }
+            }
+            pure Read(log: Log): Integer {
+              return log.Count
+              verify "empty" { (Log { Count: 0, Tag: 1 }) == 0 }
+            }
+            """);
+        Assert.True(exit == 0, output);
+        var page = Page("Secrets.md");
+        Assert.Contains("== Log { Count: 0, Tag: 5 }", page);
+        Assert.Contains("and Read()` == 0 _[verified]_", page);
+        Assert.DoesNotContain("987654321", page);
+    }
+
+    [Theory]
     [InlineData("command")]
     [InlineData("rejection")]
     [InlineData("facts")]
@@ -232,6 +270,7 @@ public sealed class HistoryStepsTests : IDisposable
               transitions {
                 init Empty
                 Put(n: @Secret Integer): Empty => Full { Count: n, Label: 12 }
+                Keep: Full { Count: n, Label: m } => Full { Count: n, Label: m }
                 Relabel: Full { Count: n, Label: _ } => Full { Count: n, Label: Replace(n) }
                 Event {
                   Label: Full { Count: n, Label: _ } => Full { Count: n, Label: Replace(n) }
@@ -241,12 +280,14 @@ public sealed class HistoryStepsTests : IDisposable
                   Put(Empty, 918274) == Store.Full { Count: 918274, Label: 12 }
                   then Relabel == Store.Full { Count: 918274, Label: 12 }
                   then [Event.Label] == Store.Full { Count: 918274, Label: 12 }
+                  then Keep == Store.Full { Count: 918274, Label: 12 }
                 }
               }
             }
             """);
         Assert.True(exit == 0, output);
         using var docs = JsonDocument.Parse(Page("docs.json"));
+        Assert.Contains("then Keep()` == Store.Full { Count: [redacted], Label: 12 }", Page("Secrets.md"));
         var quotes = docs.RootElement.GetProperty("modules")[0].GetProperty("functions")[0].GetProperty("callers").GetProperty("quotes");
         Assert.Equal(new[]
         {

@@ -1681,10 +1681,12 @@ public static partial class TaintAnalyzer
                 scope.FactPayload = (binding.Name, payload);
             foreach (var position in pattern.Case.Positions)
             {
-                if (position.Field is not { } field || !payload.TryGetValue(field.Name, out var carried))
+                if (position.Field is not { } field)
                     continue;
                 var selected = new HashSet<string>(direct);
-                selected.UnionWith(carried);
+                if (payload.TryGetValue(field.Name, out var carried))
+                    selected.UnionWith(carried);
+                selected.UnionWith(field.TagNames.Where(context.IsPropagating));
                 BindArmPattern(position.Pattern, selected, selected, position.Pattern.Slot, context, scope);
             }
         }
