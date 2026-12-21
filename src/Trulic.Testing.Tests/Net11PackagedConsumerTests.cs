@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -50,6 +51,8 @@ public sealed class Net11PackagedConsumerTests
                 .Where(p => !p.EndsWith(".snupkg", StringComparison.OrdinalIgnoreCase))
                 .Single();
             var version = Path.GetFileNameWithoutExtension(genPackage)["Trulic.SourceGenerator.".Length..];
+            AssertSymbolsMatchAssemblies(genPackage);
+            AssertSymbolsMatchAssemblies(Path.Combine(feedDir, $"Trulic.Runtime.{version}.nupkg"));
 
             // 2. Scaffold a fresh domain project using the built CLI (`trulic init`).
             var initRun = DotnetCli.Run($"\"{cliAssembly}\" init \"{domainDir}\" --name Orders.Domain", workDir);
@@ -381,5 +384,21 @@ public sealed class Net11PackagedConsumerTests
         {
             try { Directory.Delete(workDir, recursive: true); } catch { }
         }
+    }
+
+    private static void AssertSymbolsMatchAssemblies(string packagePath)
+    {
+        using var package = ZipFile.OpenRead(packagePath);
+        using var symbols = ZipFile.OpenRead(Path.ChangeExtension(packagePath, ".snupkg"));
+        var expected = package.Entries
+            .Where(e => e.Name.StartsWith("Trulic.", StringComparison.Ordinal) && e.Name.EndsWith(".dll", StringComparison.Ordinal))
+            .Select(e => Path.ChangeExtension(e.FullName, ".pdb"))
+            .Order(StringComparer.Ordinal).ToArray();
+        var actual = symbols.Entries
+            .Where(e => e.Name.EndsWith(".pdb", StringComparison.Ordinal))
+            .Select(e => e.FullName)
+            .Order(StringComparer.Ordinal).ToArray();
+        Assert.NotEmpty(expected);
+        Assert.Equal(expected, actual);
     }
 }

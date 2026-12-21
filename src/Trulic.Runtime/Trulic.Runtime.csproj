@@ -18,7 +18,8 @@
   </ItemGroup>
   <Target Name="_BundleHostAnalyzers">
     <ItemGroup>
-      <TfmSpecificPackageFile Include="..\Trulic.Analyzers\bin\$(Configuration)\netstandard2.0\Trulic.Analyzers.dll">
+      <_TrulicAssembly Include="..\Trulic.Analyzers\bin\$(Configuration)\netstandard2.0\Trulic.Analyzers.dll" />
+      <TfmSpecificPackageFile Include="@(_TrulicAssembly);@(_TrulicAssembly->'%(RelativeDir)%(Filename).pdb')">
         <PackagePath>analyzers/dotnet/cs</PackagePath>
       </TfmSpecificPackageFile>
     </ItemGroup>
