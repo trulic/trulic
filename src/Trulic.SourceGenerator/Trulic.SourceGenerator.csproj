@@ -62,7 +62,8 @@
        the analyzer risks assembly-load conflicts. -->
   <Target Name="_BundleAnalyzerAssemblies">
     <ItemGroup>
-      <TfmSpecificPackageFile Include="$(OutputPath)*.dll"
+      <_TrulicAssembly Include="$(OutputPath)Trulic.*.dll" />
+      <TfmSpecificPackageFile Include="$(OutputPath)*.dll;@(_TrulicAssembly->'%(RelativeDir)%(Filename).pdb')"
                               Exclude="$(OutputPath)Microsoft.CodeAnalysis*.dll;$(OutputPath)System.*.dll">
         <PackagePath>analyzers/dotnet/cs</PackagePath>
       </TfmSpecificPackageFile>
