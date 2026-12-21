@@ -650,6 +650,33 @@ public sealed class ProjectReferenceCompileTests : IDisposable
     }
 
     [Fact]
+    public void ExcludingTheOnlyEmitterRemovesTheEventViewButKeepsTheUnion()
+    {
+        Write("trulic.json", """{ "projects": ["Lib", "Copy"] }""");
+        Write("Lib/trulic.json", "{}");
+        Write("Lib/Events.trulic", "module Events\nunion Notice { Sent, Lost }");
+        Write("Lib/Sales.trulic", """
+            module Sales
+            import Events
+            pure Send(): Integer {
+              emit Notice.Sent
+              return 1
+              verify "sent" { () == 1 emits [Notice.Sent] }
+            }
+            """);
+        Write("Copy/trulic.json", "{}");
+        Write("Copy/Sales.trulic", "module Sales\ntype Amount: Integer");
+
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+
+        Assert.Equal(1, exit);
+        Assert.Contains("TRULIC2060 Copy/Sales.trulic(1,1)", ErrorLines(output).Replace('\\', '/'), StringComparison.Ordinal);
+        Assert.False(File.Exists(Generated("Sales.md")));
+        Assert.False(File.Exists(Generated("EVENT-FLOW.md")));
+        Assert.DoesNotContain("EVENT-FLOW.md", File.ReadAllText(Generated("Events.md")), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void AWorkspaceBuild_WritesOneSetOfReports_WithPathsFromTheWorkspace()
     {
         Workspace();

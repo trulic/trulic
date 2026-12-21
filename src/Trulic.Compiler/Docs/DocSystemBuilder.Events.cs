@@ -92,10 +92,11 @@ public static partial class DocSystemBuilder
     {
         var kept = new HashSet<string>(modules.Select(m => m.Name), StringComparer.Ordinal);
         var unavailable = new HashSet<string>(status?.UnavailableModules.Select(m => m.Name) ?? [], StringComparer.Ordinal);
+        static (string Module, string Kind, string Name) Key(DocEventSite t) => (t.Module, t.Kind, t.Name);
         // A referenced declaration can have a page in another member of this workspace.
         List<DocEventSite> Sites(IEnumerable<DocEventSite> sites) =>
             [.. sites.Where(t => !unavailable.Contains(t.Module))
-                .GroupBy(t => (t.Module, t.Kind, t.Name))
+                .GroupBy(Key)
                 .Select(g => g.FirstOrDefault(t => t.Anchor is not null) ?? g.First())
                 .OrderBy(t => t.Module, StringComparer.Ordinal).ThenBy(t => t.Kind, StringComparer.Ordinal)
                 .ThenBy(t => t.Name, StringComparer.Ordinal)];
@@ -103,10 +104,11 @@ public static partial class DocSystemBuilder
         foreach (var group in rows.Where(e => !unavailable.Contains(e.Module)).GroupBy(e => (e.Module, e.Union, e.Case)))
         {
             var emitters = Sites(group.SelectMany(e => e.Emitters));
+            var known = new HashSet<(string, string, string)>(emitters.Select(Key));
             merged.Add(group.First() with
             {
                 Emitters = emitters,
-                PossibleEmitters = Sites(group.SelectMany(e => e.PossibleEmitters)).Except(emitters).ToList(),
+                PossibleEmitters = Sites(group.SelectMany(e => e.PossibleEmitters).Where(t => !known.Contains(Key(t)))),
                 Handlers = Sites(group.SelectMany(e => e.Handlers)),
             });
         }
@@ -118,6 +120,7 @@ public static partial class DocSystemBuilder
         if (documented is not null)
         {
             var local = new HashSet<(string Module, string Union)>(rows
+                .Where(e => e.Emitters.Count + e.PossibleEmitters.Count + e.Handlers.Count > 0)
                 .Where(e => documented.Contains(e.Module)
                     || e.Emitters.Concat(e.PossibleEmitters).Concat(e.Handlers).Any(t => documented.Contains(t.Module)))
                 .Select(e => (e.Module, e.Union)));

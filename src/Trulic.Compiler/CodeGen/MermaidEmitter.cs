@@ -74,6 +74,18 @@ public static class MermaidEmitter
     {
         // The bundled Mermaid parser limits each graph to 500 edges and 50,000 characters.
         const string header = "flowchart LR\n";
+        const int maxLength = 50_000;
+        static string EventLabel(string name, string id)
+        {
+            var label = DiagramLabel(name);
+            // Two labels, their ids and the edge must fit even in an empty graph.
+            if (label.Length <= (maxLength - 128) / 2) return label;
+            var start = char.IsHighSurrogate(name[31]) ? 31 : 32;
+            var end = name.Length - 16;
+            if (char.IsLowSurrogate(name[end])) end++;
+            return DiagramLabel($"{name.Substring(0, start)}…{name.Substring(end)} ({id})");
+        }
+
         var graphs = new List<string>();
         var graph = new StringBuilder(header);
         var ids = new Dictionary<DocEventSite, string>();
@@ -83,7 +95,7 @@ public static class MermaidEmitter
         {
             var row = events[i];
             var id = $"e{i}";
-            var label = $"    {id}([{DiagramLabel(row.QualifiedName)}])\n";
+            var label = $"    {id}([{EventLabel(row.QualifiedName, id)}])\n";
             if (row.Emitters.Count + row.PossibleEmitters.Count + row.Handlers.Count == 0)
                 Add(null, null);
             if (row.HostSupplied) Add(null, "-->");
@@ -96,9 +108,9 @@ public static class MermaidEmitter
                 var node = "host";
                 if (site is not null && !ids.TryGetValue(site, out node))
                     ids[site] = node = $"n{ids.Count}";
-                var declaration = site is null ? "    host[\"Host\"]\n" : $"    {node}[{DiagramLabel(site.Module + "." + site.Name)}]\n";
+                var declaration = site is null ? "    host[\"Host\"]\n" : $"    {node}[{EventLabel(site.Module + "." + site.Name, node)}]\n";
                 var edge = arrow is null ? "" : incoming ? $"    {node} {arrow} {id}\n" : $"    {id} {arrow} {node}\n";
-                if (edges == 500 || (graph.Length > header.Length && graph.Length + label.Length + declaration.Length + edge.Length > 50000))
+                if (edges == 500 || graph.Length + label.Length + declaration.Length + edge.Length > maxLength)
                 {
                     graphs.Add(graph.ToString());
                     graph.Clear().Append(header);

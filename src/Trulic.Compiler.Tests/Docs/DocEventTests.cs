@@ -175,17 +175,19 @@ public sealed class DocEventTests
         ], DocumentationMarkdownEmitter.Emit(docs, docs.Modules.Single()).Split('\n').Where(line => line.Contains("Notice.List", StringComparison.Ordinal)));
     }
 
-    [Fact]
-    public void LargeDiagramsKeepEachPossibleEdgeWithinTheOfflineLimit()
+    [Theory]
+    [InlineData(22, 23, 0)]
+    [InlineData(300, 1, 175)]
+    public void LargeDiagramsKeepEachPossibleEdgeWithinTheOfflineLimit(int caseCount, int functionCount, int suffixLength)
     {
-        var cases = Enumerable.Range(0, 22).Select(i => $"Case{i}").ToArray();
-        var functions = Enumerable.Range(0, 23).Select(i => $"Send{i}").ToArray();
+        var cases = Enumerable.Range(0, caseCount).Select(i => $"Case{i}" + new string('A', suffixLength)).ToArray();
+        var functions = Enumerable.Range(0, functionCount).Select(i => $"Send{i}").ToArray();
         var source = "module Shop\nunion Notice { " + string.Join(", ", cases) + " }\n" +
             string.Join("\n", functions.Select(f => $$"""
                 pure {{f}}(message: Notice): Integer {
                   emit message
                   return 1
-                  verify "sent" { (Notice.Case0) == 1 emits [Notice.Case0] }
+                  verify "sent" { (Notice.{{cases[0]}}) == 1 emits [Notice.{{cases[0]}}] }
                 }
                 """));
         var page = DocumentationMarkdownEmitter.EmitEvents(Build([source]).System)!;
@@ -194,6 +196,7 @@ public sealed class DocEventTests
         var edges = new List<string>();
         foreach (var diagram in diagrams)
         {
+            Assert.InRange(diagram.Length, 1, 50_000);
             var lines = diagram.Split('\n').Select(l => l.Trim()).ToArray();
             var labels = lines.Where(l => l.Contains('[', StringComparison.Ordinal))
                 .ToDictionary(l => l.Split('[')[0].TrimEnd('('), l => l.Split('"')[1]);
@@ -207,6 +210,39 @@ public sealed class DocEventTests
         }
         Assert.Equal(cases.SelectMany(c => functions.Select(f => $"Shop.{f} Shop.Notice.{c}")).Order(StringComparer.Ordinal),
             edges.Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void OversizedNamesStayCompleteInTheTableAndDistinctInTheDiagram()
+    {
+        var source = "module Shop\nunion Notice { Sent }\n";
+        var names = new[] { "One", "Two" }.Select(s => "Send" + new string('A', 50_000) + s).ToArray();
+        foreach (var name in names)
+            source += $$"""
+                pure {{name}}(): Integer {
+                  emit Notice.Sent
+                  return 1
+                  verify "sent" { () == 1 emits [Notice.Sent] }
+                }
+
+                """;
+        var page = DocumentationMarkdownEmitter.EmitEvents(Build([source]).System)!;
+        var parts = page.Split("```mermaid\n");
+        Assert.Equal(2, parts.Length);
+        foreach (var name in names)
+            Assert.Contains($"[Shop.{name}]", parts[0], StringComparison.Ordinal);
+        var diagram = parts[1].Split("```")[0];
+        Assert.InRange(diagram.Length, 1, 50_000);
+        var prefix = "Shop.Send" + new string('A', 23);
+        var suffix = new string('A', 13);
+        Assert.Equal([
+            "flowchart LR",
+            "    e0([\"Shop.Notice.Sent\"])",
+            $"    n0[\"{prefix}…{suffix}One (n0)\"]",
+            "    n0 --> e0",
+            $"    n1[\"{prefix}…{suffix}Two (n1)\"]",
+            "    n1 --> e0",
+        ], diagram.TrimEnd().Split('\n'));
     }
 
     [Fact]
