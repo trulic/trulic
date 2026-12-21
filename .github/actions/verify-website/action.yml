@@ -10,3 +10,7 @@ runs:
     - name: Verify the walkthrough and generate the site
       shell: bash
       run: node eng/website/generate.mjs
+
+    - name: Check that the workspace still accepts the source tree after site generation
+      shell: bash
+      run: '"$TRULIC_CLI" compile fix --check'

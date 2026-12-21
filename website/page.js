@@ -37,7 +37,7 @@ function clone(id) {
 }
 
 function highlight(row, line) {
-  const tokens = /"[^"]*"|\b(?:module|pure|verify|forall|return|type|check|rejects|transitions|on|init|never|ever|because|let|rounded|by|table|is)\b|\b[A-Z]\w*\b|\b\d+(?:\.\d+)?\b/g;
+  const tokens = /"[^"]*"|\b(?:module|pure|verify|forall|return|type|check|rejects|transitions|on|init|never|ever|because|let|rounded|by|match|is)\b|\b[A-Z]\w*\b|\b\d+(?:\.\d+)?\b/g;
   let start = 0;
   for (const match of line.matchAll(tokens)) {
     const token = match[0];
@@ -56,7 +56,7 @@ function renderCode(code, text, fixed = false) {
   for (const line of text.split("\n")) {
     const row = document.createElement("span");
     row.className = "row";
-    if (fixed && line.trim() === document.getElementById("suggestion").textContent) row.classList.add("added");
+    if (fixed && line.trim() === document.getElementById("boundary-row").textContent) row.classList.add("added");
     highlight(row, line);
     code.append(row);
   }
@@ -102,7 +102,7 @@ for (const block of document.querySelectorAll(".source")) {
   const toolbar = clone("source-header");
   toolbar.querySelector(".filename").textContent = block.dataset.file;
   if (code === trial) toolbar.querySelector(".excerpt").remove();
-  addCopyButton(toolbar, code, "Copy code");
+  addCopyButton(toolbar, code, code === trial ? "Copy module" : "Copy excerpt");
   block.prepend(toolbar);
   renderCode(code, code.textContent);
 }
@@ -110,7 +110,8 @@ for (const panel of document.querySelectorAll("[data-module]")) {
   const links = document.createElement("div");
   links.className = "caption resource-links";
   const source = document.createElement("a");
-  source.textContent = "Full module";
+  source.textContent = "Download standalone module";
+  source.download = "";
   source.href = "examples/" + panel.querySelector(".source").dataset.file;
   const docs = document.createElement("a");
   docs.textContent = "Open generated HTML";

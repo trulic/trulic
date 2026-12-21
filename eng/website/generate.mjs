@@ -3,7 +3,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { publishedDocs, root, read } from "./docs.mjs";
-import { version, excerpt, fixed, parcelEvidence, walkthrough } from "./verify.mjs";
+import { version, boundaryRow, checkedDownload, declaration, excerpt, fixed, parcelEvidence, walkthrough } from "./verify.mjs";
 
 const { modules, build } = JSON.parse(read("docs/generated/docs.json"));
 assert.equal(build.outcome, "passed");
@@ -49,6 +49,19 @@ assert.deepEqual(payment.forallClaims.map(c => c.result.kind), ["proven"]);
 const { before, after } = walkthrough();
 assert.deepEqual(after.rows, parcel.rows);
 const json = JSON.stringify(parcel.fn, null, 2);
+const eligibility = declaration("Core", "pure ShippingFee(");
+const downloads = new Map();
+for (const name of ["MutationUnderConstrained", "MutationStrengthened", "Orders", "WeightedSettlement"]) {
+  const file = name + ".trulic";
+  downloads.set(file, checkedDownload(file, read("examples/" + file)));
+}
+// ShippingFee imports two aliases. Include their checks and examples in the standalone module.
+downloads.set("Core.trulic", checkedDownload("Core.trulic", [
+  "module Examples.Core",
+  excerpt("Shared", "type Money:", "\n\n"),
+  excerpt("Shared", "type ZipCode:", "\n\n"),
+  eligibility,
+].join("\n\n") + "\n"));
 
 const documentation = read("docs/generated/index.html");
 const styles = documentation.match(/<style>[\s\S]*?<\/style>/)?.[0];
@@ -100,14 +113,14 @@ const fields = {
   version: tag, tree: escape(repo + "/tree/" + ref), clone: escape(clone), source: escape(repo + "/blob/" + ref),
   runLink: run ? `<a href="${escape(repo + "/actions/runs/" + run)}">View verification run</a>` : "",
   sample: escape(before.code), correctedSample: escape(after.code), fixed: escape(fixed), json: escape(json),
-  order: escape(excerpt("Orders", "  transitions on Status", '    verify "lifecycle"').replace(/^  /gm, "")),
-  payment: escape(excerpt("WeightedSettlement", '  verify "conservation"', "\n}") + "\n}"),
-  eligibility: escape(excerpt("Core", "pure ShippingFee(", "\n}") + "\n}"),
+  order: escape((excerpt("Orders", "  transitions on Status", "\n  }") + "\n  }").replace(/^  /gm, "")),
+  payment: escape(declaration("WeightedSettlement", "pure Allocate(")),
+  eligibility: escape(eligibility),
   validation: escape(excerpt("Orders", "type Money:", "\ntype Rate:")),
   checks: escape(before.passes), coverage: escape(before.measured),
   diagnostic: escape(before.diagnostic.code), message: escape(before.diagnostic.message),
   failure: escape(before.verdict), success: escape(after.verdict), corrected: escape(after.passes),
-  suggestion: escape(before.variant.row),
+  boundaryRow: escape(boundaryRow),
   shippingDocs: preview("parcel.html", "Examples.MutationStrengthened", parcel.fn.name),
   orderDocs: preview("order.html", orders.name, "Order", true),
   paymentDocs: preview("payment.html", "Examples.WeightedSettlement", payment.name),
@@ -124,7 +137,8 @@ function render(template) {
 }
 const html = render("index.template.html");
 const examples = render("examples.template.html");
-const site = join(root, "artifacts/site");
+// The workspace skips bin, so the downloads cannot become source files on the next build.
+const site = join(root, "bin/site");
 rmSync(site, { recursive: true, force: true });
 mkdirSync(join(site, "examples"), { recursive: true });
 for (const path of ["assets", "style.css", "page.js"]) {
@@ -132,10 +146,7 @@ for (const path of ["assets", "style.css", "page.js"]) {
 }
 cpSync(join(root, "docs/generated/docs.json"), join(site, "docs/docs.json"));
 writeFileSync(join(site, "docs/index.html"), publishedDocs(documentation, fields.source));
-for (const file of ["MutationUnderConstrained", "MutationStrengthened", "Orders", "WeightedSettlement", "Core"]) {
-  const path = "examples/" + file + ".trulic";
-  cpSync(join(root, path), join(site, path));
-}
+for (const [file, source] of downloads) writeFileSync(join(site, "examples", file), source);
 writeFileSync(join(site, "index.html"), html);
 for (const [file, contents] of previews) writeFileSync(join(site, file), contents);
 writeFileSync(join(site, "examples/index.html"), examples);

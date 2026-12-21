@@ -78,7 +78,7 @@
       <div class="wrap">
         <div class="intro">
           <p class="eyebrow">Guided example · Recorded compiler results</p>
-          <h2>All tests pass. Both branches are covered.<br><em>Is your business rule correct?</em></h2>
+          <h2>Both examples pass. Both branches are covered.<br><em>What did the examples miss?</em></h2>
           <p>A parcel costs $5 to ship. Over 20 kg, it costs $12. Can you spot the missing case?</p>
         </div>
         <div class="walk card">
@@ -117,11 +117,11 @@
                 <p>Both examples still pass. Trulic reports a surviving mutation.</p>
                 <pre><code>{{diagnostic}}
 {{message}}</code></pre>
-                <p><strong>{{failure}}</strong> Only parcels over 20 kg pay $12. The suggested row matches the policy.</p>
+                <p><strong>{{failure}}</strong> Trulic suggests the missing weight and leaves the fee blank. What does the policy say about exactly 20 kg?</p>
               </div>
               <div role="tabpanel" id="fix" aria-labelledby="fix-tab">
                 <h3>The new example catches it</h3>
-                <p>Add <code id="suggestion">{{suggestion}}</code> and run the compiler again.</p>
+                <p>Only parcels over 20 kg pay $12. Add <code id="boundary-row">{{boundaryRow}}</code> and run the compiler again.</p>
                 <pre><code>{{corrected}}
 {{success}}</code></pre>
                 <a class="link" href="#living">See the generated HTML <svg><use href="#arrow"/></svg></a>
@@ -141,7 +141,7 @@
       <div>
         <h2>What the compiler won’t let you forget</h2>
         <p>A coverage report tells you which branches ran. Trulic also checks which outcomes need evidence and which changes your examples miss.</p>
-        <p>For claims about every input, Trulic can produce a proof or show a counterexample.</p>
+        <p>For a claim about every input, Trulic can prove the claim, find a counterexample, or report the limits of the check.</p>
         <a class="link" href="{{source}}/docs/design-philosophy.md">Read the design philosophy <svg><use href="#arrow"/></svg></a>
       </div>
       <div class="questions">
@@ -152,7 +152,7 @@
         </details>
         <details>
           <summary>Valid values and legal transitions</summary>
-          <p>Trulic checks constraints when you create a value. A command can change a state only through a declared transition. A <code>never ever</code> claim rules out every route between two states.</p>
+          <p>Trulic checks constraints when you construct a value. A command changes a governed state through a declared transition. A <code>never ever</code> claim checks for a forbidden route through that graph.</p>
         </details>
         <details>
           <summary>Predictable decisions and explicit failures</summary>
@@ -164,7 +164,8 @@
           <p><strong>Enforced</strong> rules constrain what you can write. For example, an undeclared rejection stops compilation.</p>
           <p><strong>Verified</strong> The listed examples passed.</p>
           <p><strong>Proven</strong> The claim holds for every input within its scope and assumptions.</p>
-          <p><strong>Sampled</strong> The check covers only the inputs the sampler tried. Trulic reports inconclusive results separately.</p>
+          <p><strong>Sampled</strong> The check covers only the inputs the sampler tried.</p>
+          <p>A refused check gives no verdict on the claim. A build can pass with a refusal. Read the report for the checks Trulic could not complete.</p>
         </details>
         <details>
           <summary>What Trulic cannot guarantee</summary>
@@ -267,7 +268,7 @@
         </div>
 
         <div id="eligibility" role="tabpanel" aria-labelledby="eligibility-tab" data-module="Examples.Core">
-          <p>Who qualifies for free shipping? A decision table covers the ZIP code, the minimum subtotal and the fallback fee.</p>
+          <p>ZIP code 10001 qualifies for free shipping at $100 or more. The first matching row sets the fee.</p>
           <div class="comparison card">
             <div class="source" data-file="Core.trulic">
               <pre><code>{{eligibility}}</code></pre>
@@ -277,7 +278,7 @@
         </div>
 
         <div id="validation" role="tabpanel" aria-labelledby="validation-tab" data-module="Commerce.Orders">
-          <p>Accept a free order, but reject a negative price before it can enter a calculation.</p>
+          <p>A price of zero is valid. A negative price fails the check when you create a <code>Money</code> value.</p>
           <div class="comparison card">
             <div class="source" data-file="Orders.trulic">
               <pre><code>{{validation}}</code></pre>
@@ -293,7 +294,7 @@
             <p><strong>Events and projections</strong>Emit domain events and use them to build read models.</p>
             <p><strong>Time and capabilities</strong>Supply a fixed instant to replay a deadline or an overdue decision.</p>
             <p><strong>Governance</strong>Use typed tags to track sensitive data and redact secret examples in generated documentation.</p>
-            <p><strong>Editor support</strong>See verification results in VS Code. Trace values in a failed example and apply suggested fixes.</p>
+            <p><strong>Editor support</strong>See verification results in VS Code. Compare expected and actual values when available. Quick fixes can draft examples for you to complete.</p>
           </div>
           <a class="link" href="{{source}}/docs/usage-guide.md">Explore the usage guide <svg><use href="#arrow"/></svg></a>
         </details>
@@ -319,7 +320,7 @@
       <div class="wrap">
         <div class="intro">
           <h2>Start with <em>one rule.</em></h2>
-          <p>Reproduce the parcel fee example in a fresh directory with Git and the .NET 11 SDK (C# 15). Both paths use the same CLI.</p>
+          <p>Use Git, access to the Trulic repository and the .NET 11 SDK (C# 15). Both paths run the CLI from source.</p>
         </div>
         <div class="paths">
           <div class="card">
@@ -335,7 +336,7 @@ cd Shipping.Domain</code></pre>
               <pre><code class="starter">{{sample}}</code></pre>
               <p>Run the compiler. Expect <code>{{diagnostic}}</code>.</p>
               <pre><code>dotnet run --project ../trulic/src/Trulic.Cli -c Release -- compile --verbose --report cobertura=coverage.xml</code></pre>
-              <p>Confirm the standard rate at 20 kg. Add <code>{{suggestion}}</code> inside <code>verify</code> and repeat the command. Read <code>docs/generated/Shipping.Parcels.md</code>.</p>
+              <p>The policy sets the fee at $5 for 20 kg. Add <code>{{boundaryRow}}</code> inside <code>verify</code> and repeat the command. Read <code>docs/generated/Shipping.Parcels.md</code>.</p>
             </details>
           </div>
           <div class="card">

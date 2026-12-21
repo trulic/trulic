@@ -29,10 +29,36 @@ export function excerpt(file, start, end) {
   return source.slice(first, last).trimEnd();
 }
 
-const rule = file => excerpt(file, "pure ParcelFee(", "\n}") + "\n}";
+export const declaration = (file, start) => excerpt(file, start, "\n}") + "\n}";
+const rule = file => declaration(file, "pure ParcelFee(");
 const initial = rule("MutationUnderConstrained");
 export const fixed = rule("MutationStrengthened");
+export const boundaryRow = "(20) == 5";
 const starter = code => "module Shipping.Parcels\n\n" + code.replace(/^ +/gm, spaces => spaces.repeat(2)) + "\n";
+
+// Each download must work without the repository's other modules or mutation baseline.
+export function checkedDownload(file, source) {
+  const project = mkdtempSync(join(tmpdir(), "trulic-download-"));
+  try {
+    writeFileSync(join(project, "trulic.json"), JSON.stringify({ docs: { formats: ["markdown", "json"] } }));
+    const path = join(project, file);
+    writeFileSync(path, source);
+    // The starter uses four spaces. The repository uses two, so line breaks can change too.
+    run(project, ["compile", "fix"]);
+    const weak = file === "MutationUnderConstrained.trulic";
+    const output = run(project, ["compile"], weak ? 1 : 0);
+    assert.doesNotMatch(output, /\bWRN TRULIC\d+/, output);
+    const { build, modules } = JSON.parse(readFileSync(join(project, "docs/generated/docs.json"), "utf8"));
+    assert.equal(build.outcome, weak ? "failed" : "passed", output);
+    assert.deepEqual((build.diagnostics ?? []).map(d => d.code), weak ? ["TRULIC3017"] : [], output);
+    assert.equal(modules.length, 1, file);
+    if (weak || file === "MutationStrengthened.trulic") parcelEvidence(modules[0], !weak);
+    console.log("%s: %s", file, build.outcome + (weak ? " as expected (TRULIC3017)" : ""));
+    return readFileSync(path, "utf8");
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+}
 
 export function parcelEvidence(module, strengthened) {
   const fn = module.functions.find(f => f.name === "ParcelFee");
@@ -95,11 +121,12 @@ export function walkthrough() {
 
     const before = compile(starter(initial), false);
     assert.deepEqual(before.variant.comparedInput, [{ name: "weightKg", display: "20" }]);
-    assert.equal(before.variant.row, "(20) == 5");
-    assert.equal(fixed.replace("    " + before.variant.row + "\n", ""), initial);
+    assert.equal(before.variant.row, boundaryRow);
+    assert.equal(fixed.replace("    " + boundaryRow + "\n", ""), initial);
     const after = compile(starter(fixed), true);
-    console.log("ParcelFee: both branches covered, TRULIC3017 suggests %s, all %d rows pass after the fix.",
-      before.variant.row, after.rows.length);
+    assert.ok(before.diagnostic.message.includes("(20) == ___"), before.diagnostic.message);
+    console.log("ParcelFee: both branches covered, TRULIC3017 identifies 20 kg, all %d rows pass after the fix.",
+      after.rows.length);
     return { before, after };
   } finally {
     rmSync(scratch, { recursive: true, force: true });
