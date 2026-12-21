@@ -83,13 +83,13 @@ public static class CompletionProvider
     /// client's latest text (<see cref="EditorDraft"/>). Throws <see cref="OperationCanceledException"/> when the
     /// request is cancelled or the text changes while it runs.</summary>
     internal static IReadOnlyList<CompletionItem> GetCompletions(
-        TrulicWorkspace workspace, string uri, int line, int column, CancellationToken token)
+        TrulicWorkspace workspace, string uri, int line, int column, CancellationToken token) =>
+        EditorDraft.Read(workspace, uri, line, column,
+            draft => Complete(draft?.Snapshot ?? workspace.Snapshot(uri), draft, line, column), writtenFirst: false, token);
+
+    private static List<CompletionItem> Complete(DocumentSnapshot? snapshot, EditorDraft? draft, int line, int column)
     {
-        ArgumentNullException.ThrowIfNull(workspace);
         var completions = new List<CompletionItem>();
-        var draft = EditorDraft.At(workspace, uri, line, column, token);
-        // Every step reads this one snapshot, so the tokens, the names and the typed module come from one version.
-        var snapshot = draft?.Snapshot ?? workspace.Snapshot(uri);
         if (draft is not null)
             (line, column) = (draft.Start.Line, draft.Start.Column);
         var tokens = snapshot?.Tokens ?? [];
@@ -343,7 +343,7 @@ public static class CompletionProvider
         if (entry.Syntax is null)
             return null;
         foreach (var scope in snapshot.Scope)
-            if (scope.Bound is { } declaring && declaring.Analysis.Module.Name == entry.ModuleName
+            if (scope.BoundFor(entry.ModuleName) is { } declaring
                 && declaring.Node(entry.Syntax.Node) is BoundFunctionDecl function)
                 return declaring.SuccessTypeOf(function);
         return null;

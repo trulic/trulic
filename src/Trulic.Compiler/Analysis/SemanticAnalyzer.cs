@@ -75,6 +75,13 @@ public sealed class SemanticAnalyzer
         ProjectBoundaries? projects = null) =>
         AnalyzeCore(modules, config, modulePaths, configDirectory, preconditionAdvice: true, projects: projects);
 
+    internal static (IReadOnlyList<ParsedModule> Modules, IReadOnlyList<ModuleDiagnostic> Diagnostics) ResolveIdentities(
+        IReadOnlyList<ParsedModule> modules, IReadOnlyList<string> paths, Config.TrulicProjectConfig? config,
+        string? configDirectory, ProjectBoundaries? projects) =>
+        projects is null
+            ? ModuleIdentityResolver.Resolve(modules, paths, config, configDirectory)
+            : projects.ResolveIdentities(modules, paths);
+
     internal static AnalysisResult AnalyzeWithoutPreconditionAdvice(IReadOnlyList<ParsedModule> modules) =>
         AnalyzeCore(modules, null, null, null, preconditionAdvice: false);
 
@@ -201,9 +208,7 @@ public sealed class SemanticAnalyzer
 
         var (resolvedModules, identityDiagnostics) = change is not null
             ? (modules, System.Array.Empty<ModuleDiagnostic>())
-            : projects is not null
-                ? projects.ResolveIdentities(modules, modulePaths ?? System.Array.Empty<string>())
-                : ModuleIdentityResolver.Resolve(modules, modulePaths ?? System.Array.Empty<string>(), config, configDirectory);
+            : ResolveIdentities(modules, modulePaths ?? System.Array.Empty<string>(), config, configDirectory, projects);
         var projectOf = projects?.ByModule(resolvedModules, modulePaths);
         if (projects is not null)
             config = projects.WithReferencePrefixes(config, resolvedModules, modulePaths);

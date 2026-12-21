@@ -12,6 +12,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax.Views;
+using Trulic.Compiler.Syntax.Tree;
 using Trulic.Verification.Internal;
 using Trulic.Verification.Smt;
 using Policy = Trulic.Verification.MutationPolicy;
@@ -1464,61 +1465,29 @@ internal sealed class MutationRunner : IMutationRunner
     private static readonly HashSet<ModuleVcClaim> LandingAndInvariantClaims =
         [ModuleVcClaim.AliasLanding, ModuleVcClaim.InvariantPreservation];
 
-    private static bool HasAnyRoundingCheck(IReadOnlyList<ParsedModule> modules)
-    {
-        foreach (var module in HirBinder.Bind(modules))
+    private static IEnumerable<CheckClauseSyntax> TypeChecks(IReadOnlyList<ParsedModule> modules) =>
+        modules.SelectMany(module => module.Declarations).SelectMany(declaration => declaration switch
         {
-            foreach (var decl in module.Declarations)
-            {
-                var checks = decl switch
-                {
-                    BoundTypeAliasDecl a => a.Checks,
-                    BoundRecordDecl r => r.Checks,
-                    _ => ImmutableArray<BoundCheck>.Empty,
-                };
-                for (var c = 0; c < checks.Length; c++)
-                    if (ContainsRoundedNode(checks[c].Condition)) return true;
-            }
-        }
-        return false;
-    }
+            TypeAliasDeclarationSyntax alias => alias.Checks,
+            RecordDeclarationSyntax record => record.Checks,
+            _ => [],
+        });
 
-    private static bool ContainsRoundedNode(BoundNode node) =>
-        HirWalk.DescendantsAndSelf(node).OfType<BoundRounded>().Any();
+    private static bool HasAnyRoundingCheck(IReadOnlyList<ParsedModule> modules) =>
+        TypeChecks(modules).Any(check => check.Condition?.Node.DescendantNodesAndSelf()
+            .Any(node => node.Kind == SyntaxKind.RoundedExpression) == true);
 
-    private static bool HasAnyCheckedType(IReadOnlyList<ParsedModule> modules)
-    {
-        foreach (var module in HirBinder.Bind(modules))
-        {
-            foreach (var decl in module.Declarations)
-            {
-                switch (decl)
-                {
-                    case BoundTypeAliasDecl { Checks.Length: > 0 }:
-                    case BoundRecordDecl { Checks.Length: > 0 }:
-                        return true;
-                }
-            }
-        }
-        return false;
-    }
+    private static bool HasAnyCheckedType(IReadOnlyList<ParsedModule> modules) => TypeChecks(modules).Any();
 
     private static bool TargetLandingRejected(
         List<ParsedModule> modules, IReadOnlyList<string> modulePaths, MutationVariant variant,
         LogicHasher.BaselineHashState? baselineHashState,
         CancellationToken cancellationToken)
     {
-        if (!HasAnyCheckedType(modules))
-            return false;
         var target = variant.TargetFqn;
-        bool Named(string name) => string.Equals($"{variant.Module.Name}.{name}", target, StringComparison.Ordinal);
-        var variantHir = HirBinder.Bind(variant.Module, [variant.Module]);
-        var typeTarget = variantHir.Declarations.Any(declaration => declaration switch
-        {
-            BoundTypeAliasDecl alias => Named(alias.Name),
-            BoundRecordDecl { Checks.Length: > 0 } record => Named(record.Name),
-            _ => false,
-        });
+        var typeTarget = variant.Module.Declarations.Any(declaration =>
+            declaration is TypeAliasDeclarationSyntax or RecordDeclarationSyntax { Checks.Count: > 0 }
+            && $"{variant.Module.Name}.{declaration.Name}" == target);
         var judged = new HashSet<string>(StringComparer.Ordinal) { variant.Module.Name };
         if (typeTarget)
         {

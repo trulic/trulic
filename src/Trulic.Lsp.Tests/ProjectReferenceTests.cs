@@ -100,6 +100,24 @@ public sealed class ProjectReferenceTests : IDisposable
     }
 
     [Fact]
+    public void EditorHelp_ResolvesAnOpenCallWithTheReferencedProjectsModulePrefix()
+    {
+        LibAndApp(Money.Replace("module Lib.Money", "module Money", StringComparison.Ordinal));
+        Write("Lib/trulic.json", """{ "module_names": { "mode": "folders", "prefix": "Lib" } }""");
+        var (workspace, _) = Open("App");
+        var uri = Uri("App/Orders.trulic");
+        const string call = "  return Add(b: b, ";
+        workspace.ReceiveText(uri, Orders.Replace("  return Add(a, b)", call, StringComparison.Ordinal), version: 2);
+
+        var items = CompletionProvider.GetCompletions(workspace, uri, 7, call.Length + 1);
+        var help = SignatureHelpProvider.GetSignatureHelp(workspace, uri, 7, call.Length + 1, CancellationToken.None);
+
+        Assert.Equal(["a:"], items.Select(item => item.Label));
+        Assert.Equal("Add(a: Amount, b: Amount): Amount", help?.Label);
+        Assert.Equal(0, help?.ActiveParameter);
+    }
+
+    [Fact]
     public void TheAnalysisSnapshot_MarksTheReferencesModulesReadOnly()
     {
         LibAndApp();

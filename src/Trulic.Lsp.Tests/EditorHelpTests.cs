@@ -181,6 +181,43 @@ public class EditorHelpTests
             [.. Complete(source).Where(item => item.Rank == CompletionRank.Label).Select(item => item.Label).Order(StringComparer.Ordinal)];
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Help_Allocations_Stay_Local_When_Unrelated_Modules_Grow(bool completion)
+    {
+        var (workspace, line, column) = Open(Shipping);
+        var small = Allocated();
+        for (var i = 0; i < 16; i++)
+            workspace.OpenDocument($"file:///Other{i}.trulic", $"module Dx.Other{i}\n"
+                + "pure Other(n: Integer): Integer { return n + 1\n verify \"one\" { (0) == 1 }\n}");
+
+        var large = Allocated();
+        Assert.True(large < 3 * small, $"Help allocated {small} bytes alone and {large} bytes with unrelated modules.");
+
+        long Allocated()
+        {
+            Request();
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            Request();
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        void Request()
+        {
+            if (completion)
+            {
+                var items = CompletionProvider.GetCompletions(workspace, Uri, line, column);
+                Assert.Equal(["kg:", "rush:"], items.Where(item => item.Rank == CompletionRank.Label).Select(item => item.Label));
+            }
+            else
+            {
+                var help = SignatureHelpProvider.GetSignatureHelp(workspace, Uri, line, column, CancellationToken.None);
+                Assert.Equal("Charge(kg: Integer, rush: Boolean): Integer", help?.Label);
+            }
+        }
+    }
+
     [Fact]
     public void An_Imported_Function_Shows_Its_Own_Parameters()
     {

@@ -186,7 +186,7 @@ internal sealed record ActiveCall(
             return SubjectOf(module, call) is { } subject ? (subject, module, true, false) : default;
         if (bound.Target is not BoundDeclarationSymbol target)
             return default;
-        foreach (var candidate in snapshot.Scope.Select(scope => scope.Bound).Prepend(module))
+        foreach (var candidate in snapshot.Scope.Select(scope => scope.BoundFor(target.Module)).Prepend(module))
         {
             if (candidate is null || candidate.Analysis.Module.Name != target.Module)
                 continue;

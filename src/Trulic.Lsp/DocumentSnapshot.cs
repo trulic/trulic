@@ -4,9 +4,21 @@ using Trulic.Compiler.Syntax.Views;
 namespace Trulic.Lsp;
 
 /// <summary>One module that an analysis run read: its URI, its parse and the typed module the run bound for it.
-/// <paramref name="Bound"/> is null when the run bound no module for it.</summary>
-internal sealed record ScopeModule(string Uri, SourceModule Source, BoundModule? Bound)
+/// <see cref="Bound"/> is null when the run bound no module for it.</summary>
+internal sealed class ScopeModule(string uri, SourceModule source, BoundModule? bound)
 {
+    private readonly Lazy<BoundModule>? _draft;
+
+    internal ScopeModule(string uri, SourceModule source, Func<BoundModule> bind)
+        : this(uri, source, (BoundModule?)null) => _draft = new(bind);
+
+    public string Uri { get; } = uri;
+    public SourceModule Source { get; } = source;
+    public BoundModule? Bound => bound ?? _draft?.Value;
+
+    public BoundModule? BoundFor(string name) =>
+        (bound?.Analysis.Module.Name ?? Source.Name) == name ? Bound : null;
+
     /// <summary>The version of the document, or null when the client gave none.</summary>
     public int? Version { get; init; }
 }

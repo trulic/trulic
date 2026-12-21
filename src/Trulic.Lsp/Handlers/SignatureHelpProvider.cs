@@ -17,10 +17,13 @@ internal static class SignatureHelpProvider
     /// outside one. A row and an <c>it(…)</c> call list the capabilities the subject declares after its
     /// parameters, because only they can state one.</summary>
     public static SignatureHelpResult? GetSignatureHelp(
-        TrulicWorkspace workspace, string uri, int line, int column, CancellationToken token)
+        TrulicWorkspace workspace, string uri, int line, int column, CancellationToken token) =>
+        EditorDraft.Read(workspace, uri, line, column,
+            draft => Signature(draft, new SourceLocation(line, column)), writtenFirst: true, token);
+
+    private static SignatureHelpResult? Signature(EditorDraft? draft, SourceLocation cursor)
     {
-        if (EditorDraft.At(workspace, uri, line, column, token, writtenFirst: true) is not { } draft
-            || ActiveCall.At(draft.Snapshot, draft.Hole ?? new SourceLocation(line, column)) is not { } call)
+        if (draft is null || ActiveCall.At(draft.Snapshot, draft.Hole ?? cursor) is not { } call)
             return null;
         var label = new StringBuilder(call.Name).Append('(');
         var offsets = new List<(int, int)>();

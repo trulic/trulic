@@ -47,9 +47,12 @@ internal sealed partial class HirBinder
         var scope = modules.Any(other => ReferenceEquals(other, module))
             ? modules
             : [module, .. modules];
-        var analysis = ModuleAnalysis.Build(module, scope);
-        return new HirBinder(module, analysis).BindModule(static () => []);
+        return Bind(module, scope, TransitionDecoration.Fold(scope));
     }
+
+    /// <summary>Bind one member of a scope whose transition fold the caller shares across requests for different modules.</summary>
+    internal static BoundModule Bind(ParsedModule module, IReadOnlyList<ParsedModule> scope, TransitionFold fold) =>
+        BindOver(module, ModuleAnalysis.Build(module, scope, fold));
 
     /// <summary>The typed IR of <paramref name="module"/> read from <paramref name="analysis"/>, an analysis of that
     /// module as it stands, such as one a check of another module's type is read with.</summary>
