@@ -155,9 +155,10 @@ public static class MoveEngine
 
         // 5. Build the edits
         plan.Add(sourceUri, span.Removal());
+        var imports = new ImportRewrites();
 
         if (sourceStillUses)
-            EnsureImport(plan, sourceUri, sourceTree, sourceModule, targetModuleName, [declName]);
+            EnsureImport(plan, imports, sourceUri, sourceTree, sourceModule, targetModuleName, [declName]);
 
         foreach (var import in sourceModule.Imports)
         {
@@ -174,7 +175,7 @@ public static class MoveEngine
             var mergedBy6b = sourceStillUses && path == targetModuleName;
 
             if (!stillUsed && usedByMovedDeclaration && !mergedBy6b)
-                plan.Add(sourceUri, SyntaxEdits.Remove(import.Node), import.Node);
+                imports.Set(sourceUri, import, null);
         }
 
         var neededImports = new List<(string Module, IReadOnlyCollection<string> Names)>();
@@ -200,10 +201,10 @@ public static class MoveEngine
             var invalidImport = targetModule!.Imports.FirstOrDefault(
                 i => i.ModulePath == sourceName && i.TypeList.Contains(declName));
             if (invalidImport is not null)
-                RewriteWithout(plan, targetUri!, invalidImport, declName);
+                RewriteWithout(imports, targetUri!, invalidImport, declName);
 
             foreach (var (module, names) in neededImports)
-                EnsureImport(plan, targetUri!, targetTree, targetModule!, module, names);
+                EnsureImport(plan, imports, targetUri!, targetTree, targetModule!, module, names);
 
             plan.Add(targetUri!, RefactorSpan.Content(targetTree).InsertAfter(span.TextWith(targetTree.Lines.LineBreak)));
         }
@@ -227,8 +228,8 @@ public static class MoveEngine
 
             if (selectivelyImportsDecl && alreadyImportsTarget)
             {
-                RewriteWithout(plan, referencingUri, sourceImport!, declName);
-                EnsureImport(plan, referencingUri, referencingTree, referencingModule, targetModuleName, [declName]);
+                RewriteWithout(imports, referencingUri, sourceImport!, declName);
+                EnsureImport(plan, imports, referencingUri, referencingTree, referencingModule, targetModuleName, [declName]);
             }
             else if (selectivelyImportsDecl)
             {
@@ -237,7 +238,7 @@ public static class MoveEngine
                 var node = sourceImport.Node;
                 if (remaining.Count > 0)
                 {
-                    plan.Add(referencingUri, RewriteImport(node, FormatSelectiveImport(sourceName, sourceImport.Alias, remaining)), node);
+                    imports.Set(referencingUri, sourceImport, remaining);
                     plan.AddLineAfter(referencingUri, node, newImportText);
                 }
                 else
@@ -247,9 +248,11 @@ public static class MoveEngine
             }
             else
             {
-                EnsureImport(plan, referencingUri, referencingTree, referencingModule, targetModuleName, [declName]);
+                EnsureImport(plan, imports, referencingUri, referencingTree, referencingModule, targetModuleName, [declName]);
             }
         }
+
+        imports.AddTo(plan);
 
         if (plan.Unlocated)
             return MoveOutcome.NotADeclaration();
@@ -379,7 +382,7 @@ public static class MoveEngine
         SyntaxEdits.CommentIn(node.Tree, node.Span.Start, node.Span.End) is null ? SyntaxEdits.Replace(node, text) : null;
 
     private static void EnsureImport(
-        EditPlan plan, string uri, SyntaxTree tree, ModuleSyntax module,
+        EditPlan plan, ImportRewrites imports, string uri, SyntaxTree tree, ModuleSyntax module,
         string moduleName, IEnumerable<string> names)
     {
         var wanted = names.Where(n => n.Length > 0).ToList();
@@ -394,15 +397,16 @@ public static class MoveEngine
             i => i.ModulePath == moduleName && i.TypeList.Count > 0);
         if (existing is not null)
         {
-            var merged = existing.TypeList
+            var kept = imports.NamesOf(existing);
+            var merged = (kept ?? [])
                 .Concat(wanted)
                 .Distinct(StringComparer.Ordinal)
                 .OrderBy(n => n, StringComparer.Ordinal)
                 .ToList();
-            if (merged.Count == existing.TypeList.Count)
+            if (kept is not null && merged.Count == kept.Count)
                 return; // every wanted name is already imported
 
-            plan.Add(uri, RewriteImport(existing.Node, FormatSelectiveImport(moduleName, existing.Alias, merged)), existing.Node);
+            imports.Set(uri, existing, merged);
             return;
         }
 
@@ -410,12 +414,36 @@ public static class MoveEngine
             FormatSelectiveImport(moduleName, null, wanted.OrderBy(n => n, StringComparer.Ordinal)));
     }
 
-    private static void RewriteWithout(EditPlan plan, string uri, ImportSyntax import, string name)
+    private static void RewriteWithout(ImportRewrites imports, string uri, ImportSyntax import, string name)
     {
-        var node = import.Node;
-        var remaining = import.TypeList.Where(n => n != name).ToList();
-        plan.Add(uri, remaining.Count > 0 ? RewriteImport(node, FormatSelectiveImport(import.ModulePath ?? "", import.Alias, remaining))
-            : SyntaxEdits.Remove(node), node);
+        var remaining = (imports.NamesOf(import) ?? []).Where(n => n != name).ToList();
+        imports.Set(uri, import, remaining.Count > 0 ? remaining : null);
+    }
+
+    /// <summary>The names each changed selective import keeps, or null for an import the move removes. Every change
+    /// to one import goes into one edit, so two changes of one import never overlap.</summary>
+    private sealed class ImportRewrites
+    {
+        private readonly Dictionary<SyntaxNode, (string Uri, ImportSyntax Import, IReadOnlyList<string>? Names)> _changed = [];
+
+        public IReadOnlyList<string>? NamesOf(ImportSyntax import) =>
+            _changed.TryGetValue(import.Node, out var changed) ? changed.Names : import.TypeList;
+
+        public void Set(string uri, ImportSyntax import, IReadOnlyList<string>? names) =>
+            _changed[import.Node] = (uri, import, names);
+
+        public void AddTo(EditPlan plan)
+        {
+            foreach (var (uri, import, names) in _changed.Values)
+            {
+                if (names is not null && names.SequenceEqual(import.TypeList, StringComparer.Ordinal))
+                    continue;
+                var node = import.Node;
+                plan.Add(uri, names is null
+                    ? SyntaxEdits.Remove(node)
+                    : RewriteImport(node, FormatSelectiveImport(import.ModulePath ?? "", import.Alias, names)), node);
+            }
+        }
     }
 
     private static string FormatSelectiveImport(string modulePath, string? alias, IEnumerable<string> names)
