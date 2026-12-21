@@ -123,6 +123,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.BareVariantOneUnion",
         "docs/language-reference.md#Docs.CaseList",
         "docs/language-reference.md#Docs.ChainedDivision",
+        "docs/language-reference.md#Docs.CommandEvents",
         "docs/language-reference.md#Docs.Constants",
         "docs/language-reference.md#Docs.ContextualVerification",
         "docs/language-reference.md#Docs.DecimalDivision",
@@ -391,6 +392,7 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.BareVariantOneUnion", 1),
         ("docs/language-reference.md#Docs.CaseList", 3),
         ("docs/language-reference.md#Docs.ChainedDivision", 4),
+        ("docs/language-reference.md#Docs.CommandEvents", 1),
         ("docs/language-reference.md#Docs.Constants", 5),
         ("docs/language-reference.md#Docs.ContextualVerification", 3),
         // §4.8.7's two measured division figures: the reference states them as

@@ -1742,7 +1742,27 @@ internal static class MutationVariantGenerator
             foreach (var arm in entry.Clauses is { } clauses ? [clauses] : entry.Arrows)
             {
                 if (arm.Events.IsEmpty) continue;
-                AddEventEdits(ctx, arm, [.. arm.Events.Select(value => new BoundEmit(value.Syntax.Parent!, value))],
+                if (entry.Clauses is { Events.Length: 1, Checks.IsEmpty: true, Updates.IsEmpty: true, Fulfills.IsEmpty: true }
+                    && transitions.WrittenSyntax is { } block)
+                {
+                    var value = arm.Events[0];
+                    var emit = new BoundEmit(value.Syntax.FirstAncestor(SyntaxKind.EmitStatement)!, value);
+                    if (entry.Parameters.IsEmpty)
+                    {
+                        var original = StructuralHir.Transitions(block);
+                        var without = original with { Entries = [.. original.Entries.Where(e => e.Syntax != entry.Syntax)] };
+                        Emit(ctx, transitions, without, MutationOp.EventDeletion, targetFqn,
+                            AstShape.Format(value), "(removed)", emit.Location, emit.End, source => source.Replace(entry, ""));
+                    }
+                    else
+                    {
+                        // A bare decoration cannot parse. A metadata clause keeps the extra parameters without a runtime effect.
+                        Emit(ctx, arm, arm with { Events = [] }, MutationOp.EventDeletion, targetFqn,
+                            AstShape.Format(value), "(removed)", emit.Location, emit.End, source => source.Replace(emit, "fulfills(\"\")"));
+                    }
+                    continue;
+                }
+                AddEventEdits(ctx, arm, [.. arm.Events.Select(value => new BoundEmit(value.Syntax.FirstAncestor(SyntaxKind.EmitStatement)!, value))],
                     targetFqn, edited => arm with
                     {
                         Syntax = Synthesis.NoSyntax, Synthesized = true,

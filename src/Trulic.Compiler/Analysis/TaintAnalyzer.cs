@@ -66,6 +66,24 @@ public static partial class TaintAnalyzer
             AnalyzeFunction(func, ctx, diagnostics);
         }
 
+        var records = hir.DeclarationsOf<BoundRecordDecl>().Where(r => r.Transitions is not null)
+            .ToDictionary(r => r.Transitions!.Syntax);
+        foreach (var owner in BoundTransitionOwner.Of(hir))
+        {
+            records.TryGetValue(owner.Block.Syntax, out var record);
+            var parameters = owner.Lent?.BoundParameters ?? owner.Command?.Parameters ?? [];
+            foreach (var arrow in owner.Arrows)
+            {
+                var locals = ArrowScope(ctx, parameters, record, arrow, null, null, [], null);
+                if (arrow.Target is { } target)
+                    WalkExpression(target, null, ctx, locals, null, diagnostics);
+                if (record is not null && !arrow.Updates.IsEmpty)
+                    CheckFieldAssignments(record.Name, arrow.Updates, null, ctx, locals, diagnostics);
+                foreach (var value in arrow.WrittenValues)
+                    WalkExpression(value, null, ctx, locals, null, diagnostics);
+            }
+        }
+
         return diagnostics;
     }
 
@@ -414,6 +432,65 @@ public static partial class TaintAnalyzer
         }
     }
 
+    private static LocalScope ArrowScope(TaintContext context, IEnumerable<BoundParameter> parameters,
+        BoundRecordDecl? record, BoundTransitionArrow? arrow, IReadOnlyDictionary<string, BoundExpr>? arguments,
+        ProtectedResults.ProtectedState? carried, IReadOnlyCollection<string> protectedTags,
+        Dictionary<string, HashSet<string>>? payloadTags)
+    {
+        var locals = new LocalScope();
+        if (record is not null)
+            foreach (var field in record.Fields)
+            {
+                var tags = new HashSet<string>(field.Tags.Select(tag => tag.Name).Where(context.IsPropagating));
+                if (carried?.Has(field.Name) == true)
+                    tags.UnionWith(protectedTags);
+                locals.Bind(field.Name, tags, tags, context.Bind(field.Type));
+            }
+        if (arrow is { SourcePatterns.Length: > 0 })
+        {
+            var direct = new HashSet<string>();
+            if (carried?.Whole == true || record?.Transitions?.TargetField is { } field && carried?.Has(field) == true)
+                direct.UnionWith(protectedTags);
+            var payload = record is null ? payloadTags : null;
+            foreach (var source in arrow.SourcePatterns)
+                BindPayloadPattern(locals, source, direct, payload, source.Slot, context);
+        }
+        foreach (var parameter in parameters)
+        {
+            var tags = new HashSet<string>(parameter.Tags.Select(tag => tag.Name).Where(context.IsPropagating));
+            if (arguments is not null && arguments.TryGetValue(parameter.Name, out var value))
+                tags.UnionWith(InferExpressionTags(value, null, context, new LocalScope()));
+            locals.Bind(parameter.Name, tags, tags, context.Bind(parameter.Type));
+        }
+        return locals;
+    }
+
+    private static void BindPayloadPattern(LocalScope scope, BoundPattern pattern, HashSet<string> direct,
+        Dictionary<string, HashSet<string>>? payload, BoundType? type, TaintContext context)
+    {
+        if (payload is not { Count: > 0 })
+        {
+            BindArmPattern(pattern, direct, direct, type, context, scope);
+            return;
+        }
+        var tags = new HashSet<string>(direct);
+        foreach (var carried in payload.Values)
+            tags.UnionWith(carried);
+        BindArmPattern(pattern, tags, tags, type, context, scope);
+        if (pattern is BoundAsPattern binding)
+            scope.FactPayload = (binding.Name, payload);
+        foreach (var position in pattern.Case.Positions)
+        {
+            if (position.Field is not { } field)
+                continue;
+            var selected = new HashSet<string>(direct);
+            if (payload.TryGetValue(field.Name, out var carried))
+                selected.UnionWith(carried);
+            selected.UnionWith(field.TagNames.Where(context.IsPropagating));
+            BindArmPattern(position.Pattern, selected, selected, position.Pattern.Slot, context, scope);
+        }
+    }
+
     private static void AnalyzeFunction(
         BoundFunctionDecl func,
         TaintContext ctx,
@@ -435,7 +512,7 @@ public static partial class TaintAnalyzer
     private static void WalkBlock(
         BoundBlock block,
         bool isReturnPosition,
-        BoundFunctionDecl func,
+        BoundFunctionDecl? func,
         TaintContext ctx,
         LocalScope locals,
         HashSet<string>? declaredReturnTags,
@@ -448,7 +525,7 @@ public static partial class TaintAnalyzer
             return;
 
         WalkExpression(block.Result, func, ctx, locals, declaredReturnTags, diagnostics);
-        if (isReturnPosition && declaredReturnTags is not null)
+        if (isReturnPosition && func is not null && declaredReturnTags is not null)
         {
             CheckReturnPath(block.Result, func, ctx, locals, declaredReturnTags, diagnostics);
         }
@@ -457,7 +534,7 @@ public static partial class TaintAnalyzer
     private static void WalkMatchStatement(
         BoundMatch match,
         bool isReturnPosition,
-        BoundFunctionDecl func,
+        BoundFunctionDecl? func,
         TaintContext ctx,
         LocalScope locals,
         HashSet<string>? declaredReturnTags,
@@ -500,7 +577,7 @@ public static partial class TaintAnalyzer
 
     private static void WalkStatement(
         BoundStmt stmt,
-        BoundFunctionDecl func,
+        BoundFunctionDecl? func,
         TaintContext ctx,
         LocalScope locals,
         HashSet<string>? declaredReturnTags,
@@ -518,7 +595,7 @@ public static partial class TaintAnalyzer
 
             case BoundReturn ret:
                 WalkExpression(ret.Value, func, ctx, locals, declaredReturnTags, diagnostics);
-                if (declaredReturnTags is not null)
+                if (func is not null && declaredReturnTags is not null)
                     CheckReturnPath(ret.Value, func, ctx, locals, declaredReturnTags, diagnostics);
                 break;
 
@@ -552,7 +629,7 @@ public static partial class TaintAnalyzer
 
     private static void WalkExpression(
         BoundNode node,
-        BoundFunctionDecl func,
+        BoundFunctionDecl? func,
         TaintContext ctx,
         LocalScope locals,
         HashSet<string>? declaredReturnTags,
@@ -910,7 +987,7 @@ public static partial class TaintAnalyzer
 
     private static HashSet<string> ReceiverElementTags(
         BoundCall call,
-        BoundFunctionDecl func,
+        BoundFunctionDecl? func,
         TaintContext ctx,
         LocalScope locals)
     {
@@ -923,7 +1000,7 @@ public static partial class TaintAnalyzer
     private static void WalkLambda(
         BoundLambda lambda,
         HashSet<string> parameterTags,
-        BoundFunctionDecl func,
+        BoundFunctionDecl? func,
         TaintContext ctx,
         LocalScope locals,
         HashSet<string>? declaredReturnTags,
@@ -967,7 +1044,7 @@ public static partial class TaintAnalyzer
     private static void CheckFieldAssignments(
         string targetTypeName,
         IEnumerable<BoundExpr> assignments,
-        BoundFunctionDecl func,
+        BoundFunctionDecl? func,
         TaintContext ctx,
         LocalScope locals,
         List<Diagnostic> diagnostics,
@@ -1015,7 +1092,7 @@ public static partial class TaintAnalyzer
 
     private static void CheckVariantConstructionArgs(
         BoundCall call,
-        BoundFunctionDecl func,
+        BoundFunctionDecl? func,
         TaintContext ctx,
         LocalScope locals,
         List<Diagnostic> diagnostics)
@@ -1490,31 +1567,8 @@ public static partial class TaintAnalyzer
             ProtectedState? carried = null, BoundTransitionArrow? arrow = null)
         {
             var context = _modules[module.Name];
-            var locals = new LocalScope();
-            if (record is not null)
-                foreach (var field in record.Fields)
-                {
-                    var tags = new HashSet<string>(field.Tags.Select(tag => tag.Name).Where(context.IsPropagating));
-                    if (carried?.Has(field.Name) == true)
-                        tags.UnionWith(_protectedTags);
-                    locals.Bind(field.Name, tags, tags, context.Bind(field.Type));
-                }
-            if (arrow is { SourcePatterns.Length: > 0 })
-            {
-                var direct = new HashSet<string>();
-                if (carried?.Whole == true || record?.Transitions?.TargetField is { } field && carried?.Has(field) == true)
-                    direct.UnionWith(_protectedTags);
-                var payload = record is null ? ProtectedPayload(carried) : null;
-                foreach (var source in arrow.SourcePatterns)
-                    BindPayloadPattern(locals, source, direct, payload, source.Slot, context);
-            }
-            foreach (var parameter in parameters)
-            {
-                var tags = new HashSet<string>(parameter.Tags.Select(tag => tag.Name).Where(context.IsPropagating));
-                if (arguments is not null && arguments.TryGetValue(parameter.Name, out var value))
-                    tags.UnionWith(InferExpressionTags(value, null, context, new LocalScope()));
-                locals.Bind(parameter.Name, tags, tags, context.Bind(parameter.Type));
-            }
+            var locals = ArrowScope(context, parameters, record, arrow, arguments, carried, _protectedTags,
+                record is null && carried is not null ? ProtectedPayload(carried) : null);
             return value => InferExpressionTags(value, null, context, locals).Overlaps(_protectedTags);
         }
 
@@ -1663,32 +1717,6 @@ public static partial class TaintAnalyzer
                 payload[field.Name] = carried;
             }
             BindPayloadPattern(scope, head, [], payload, element.Type, context);
-        }
-
-        private static void BindPayloadPattern(LocalScope scope, BoundPattern pattern, HashSet<string> direct,
-            Dictionary<string, HashSet<string>>? payload, BoundType? type, TaintContext context)
-        {
-            if (payload is not { Count: > 0 })
-            {
-                BindArmPattern(pattern, direct, direct, type, context, scope);
-                return;
-            }
-            var tags = new HashSet<string>(direct);
-            foreach (var carried in payload.Values)
-                tags.UnionWith(carried);
-            BindArmPattern(pattern, tags, tags, type, context, scope);
-            if (pattern is BoundAsPattern binding)
-                scope.FactPayload = (binding.Name, payload);
-            foreach (var position in pattern.Case.Positions)
-            {
-                if (position.Field is not { } field)
-                    continue;
-                var selected = new HashSet<string>(direct);
-                if (payload.TryGetValue(field.Name, out var carried))
-                    selected.UnionWith(carried);
-                selected.UnionWith(field.TagNames.Where(context.IsPropagating));
-                BindArmPattern(position.Pattern, selected, selected, position.Pattern.Slot, context, scope);
-            }
         }
 
         public bool Contains(BoundFunctionDecl? function) =>

@@ -115,13 +115,13 @@ internal static class TransitionChains
 
     internal static bool IsPlain(
         TransitionArrowSyntax arrow, Func<SyntaxNode, string?>? entered = null, TransitionTargets.EnteredCases? cases = null) =>
-        arrow.Guard is null && arrow.WithUpdates.Count == 0 && arrow.Checks.Count == 0
+        arrow.Guard is null && arrow.WithUpdates.Count == 0 && arrow.Checks.Count == 0 && arrow.Events.Count == 0
         && arrow.TargetVariant is not (CallExpressionSyntax or ConstructExpressionSyntax or TernaryExpressionSyntax or MatchExpressionSyntax)
         && (arrow.TargetVariant is not { } target || (cases?.Of(arrow) ?? entered?.Invoke(target.Node)) is null);
 
     internal static bool IsPlain(
         BoundTransitionArrow arrow, Func<BoundExpr, string?>? entered = null, TransitionTargets.EnteredCases? cases = null) =>
-        arrow.Guard is null && arrow.Updates.Length == 0 && arrow.Checks.Length == 0
+        arrow.Guard is null && arrow.Updates.Length == 0 && arrow.Checks.Length == 0 && arrow.Events.IsEmpty
         && (arrow.Target is not { } target
             || (HirBinder.Unwrap(target) is not (BoundCall or BoundRecord or BoundConditional or BoundMatch)
                 && (cases?.Of(arrow) ?? entered?.Invoke(target)) is null));

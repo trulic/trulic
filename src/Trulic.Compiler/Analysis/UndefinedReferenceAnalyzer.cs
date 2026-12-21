@@ -1462,8 +1462,8 @@ public static class UndefinedReferenceAnalyzer
                         Walk(guard, Scope(scope), context);
                     foreach (var check in clauses.Checks)
                         WalkCheck(check, scope, context);
-                    foreach (var update in clauses.Updates)
-                        Walk(update.Value, scope, context);
+                    foreach (var value in clauses.WrittenValues)
+                        Walk(value, scope, context);
                 });
             }
         }
@@ -1490,8 +1490,8 @@ public static class UndefinedReferenceAnalyzer
                         Walk(guard, Scope(scope), context);
                     foreach (var check in ownClauses.Checks)
                         WalkCheck(check, scope, context);
-                    foreach (var update in ownClauses.Updates)
-                        Walk(update.Value, scope, context);
+                    foreach (var value in ownClauses.WrittenValues)
+                        Walk(value, scope, context);
                 }
                 if (entry.OtherwiseRejects is { } otherwise)
                     WalkRejection(otherwise, Scope(scope), context);

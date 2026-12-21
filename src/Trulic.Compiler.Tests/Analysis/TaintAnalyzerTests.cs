@@ -6,6 +6,33 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 public class TaintAnalyzerTests
 {
+    [Fact]
+    public void ACommandWarnsWhenItStoresAProtectedValueInAnUntaggedField()
+    {
+        var diagnostics = AnalyzeModule("""
+            module Test
+            tag Secret propagates redacts
+            union State {
+              Open, Shut(Value: Integer)
+              transitions {
+                init Open
+                Add(n: @Secret Integer): Open => State.Shut(n)
+              }
+            }
+            shape Log {
+              Count: Integer
+              @Secret
+              Pin: Integer
+              transitions {
+                init { Count: 0, Pin: 0 }
+                Add(n: @Secret Integer): _ => with { Count: n, Pin: n }
+              }
+            }
+            """);
+        Assert.Equal([(DiagnosticCodes.TagPropagationViolation, 7), (DiagnosticCodes.TagPropagationViolation, 16)],
+            diagnostics.Select(d => (d.Code, d.Location.Line)));
+    }
+
     private static IReadOnlyList<Diagnostic> AnalyzeModule(string source)
     {
         var module = TrulicParser.Parse(source);

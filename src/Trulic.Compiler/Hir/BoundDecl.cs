@@ -635,8 +635,8 @@ internal sealed record BoundTransitions(
     {
         if (!arrow.Inherited)
             return (arrow.Location, arrow.End);
-        var hasClauses = entry.Arrows.Any(a => a.Checks.Length > 0 || a.Updates.Length > 0 || a.Fulfills.Length > 0);
-        var isPlain = arrow.Checks.Length == 0 && arrow.Updates.Length == 0;
+        var hasClauses = entry.Arrows.Any(a => a.HasClausesOrLinks);
+        var isPlain = arrow.Checks.IsEmpty && arrow.Updates.IsEmpty && arrow.Events.IsEmpty;
         return (hasClauses ? entry.Location : Location, isPlain ? null : entry.End);
     }
 
@@ -822,7 +822,7 @@ internal sealed record BoundTransitions(
     /// as written, or for an arrow a decorating block took over, the entry that adds its clauses, else the block.</summary>
     public SourceLocation SiteOf(BoundTransitionEntry entry, BoundTransitionArrow arrow) =>
         !arrow.Inherited ? arrow.Location
-        : entry.Arrows.Any(a => a.Checks.Length > 0 || a.Updates.Length > 0 || a.Fulfills.Length > 0) ? entry.Location
+        : entry.Arrows.Any(a => a.HasClausesOrLinks) ? entry.Location
         : Location;
 
     /// <summary>The name <paramref name="entry"/> is told apart by among the block's transitions of its name: the
@@ -988,6 +988,7 @@ internal sealed record BoundTransitionArrow(
     bool FromAny) : BoundNode(Syntax)
 {
     public ImmutableArray<BoundExpr> Events { get; init; } = [];
+    public bool HasClausesOrLinks => !Checks.IsEmpty || !Updates.IsEmpty || !Fulfills.IsEmpty || !Events.IsEmpty;
     public IEnumerable<BoundExpr> WrittenValues => Updates.Select(u => u.Value).Concat(Events);
     public bool IsUnchanged => Target is null;
 

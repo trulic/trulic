@@ -164,6 +164,160 @@ public sealed class CommandEventTests : IDisposable
     }
 
     [Fact]
+    public void TheShapeCanRejectBeforeTheUnionEvaluatesAnEvent()
+    {
+        var (exit, output) = Compile("""
+            module Test
+            error Fault { Forbidden }
+            union Notice { First(N: Integer) }
+            union State {
+              Open, Shut
+              transitions {
+                init Open
+                Close(n: Integer): Open => Shut
+                  emits Notice.First(n + 1)
+              }
+            }
+            shape Box {
+              Status: State
+              transitions on Status {
+                Close(blocked: Boolean)
+                  check !blocked rejects Fault.Forbidden
+                verify "close" {
+                  Close(Box { Status: State.Open }, 9223372036854775807, true) rejects Fault.Forbidden
+                  Close(Box { Status: State.Open }, 1, false) is { Status: State.Shut } emits [Notice.First(2)]
+                }
+              }
+            }
+            """);
+        Assert.True(exit == 0, output);
+    }
+
+    [Fact]
+    public void AStateClaimStillChecksEventArithmetic()
+    {
+        var source = Commands.Replace("emits Notice.Added(n)", "emits Notice.Added(n + 1)", StringComparison.Ordinal)
+            .Replace("Notice.Added(2)", "Notice.Added(3)", StringComparison.Ordinal)
+            .Replace(" == Shut emits [Notice.Added(n), Notice.Closed]", " == Shut", StringComparison.Ordinal);
+        var (exit, output) = Compile(source);
+        Assert.True(exit == 1, output);
+        Assert.Contains("9223372036854775807", output);
+    }
+
+    [Fact]
+    public void AnAliasCanSupplyEveryCaseOfAnEventUnion()
+    {
+        var (exit, output) = Compile("""
+            module Test
+            union Notice { First, Last }
+            type NoticeAlias: Notice
+            union State {
+              Open, Shut
+              transitions {
+                init Open
+                Add(n: NoticeAlias): Open => Shut
+                  emits n
+                verify "add" {
+                  Add(Open, NoticeAlias(Notice.First)) == Shut emits [Notice.First]
+                }
+              }
+            }
+            """);
+        Assert.True(exit == 0, output);
+        using var docs = JsonDocument.Parse(Page("docs.json"));
+        var events = docs.RootElement.GetProperty("events").EnumerateArray().ToArray();
+        Assert.Equal(["First", "Last"], events.Select(e => e.GetProperty("case").GetString()));
+        Assert.All(events, e => Assert.Equal("Add", Assert.Single(e.GetProperty("possibleEmitters").EnumerateArray())
+            .GetProperty("command").GetString()));
+    }
+
+    [Theory]
+    [InlineData("Notice.Added { N: n, N: 2 }", "TRULIC2036")]
+    [InlineData("Notice.Moved(n, 0)", "TRULIC2067")]
+    [InlineData("Notice.Moved { From: n }", "TRULIC2070")]
+    [InlineData("Notice.Closed(n)", "TRULIC2096")]
+    public void TheArrowChecksTheEventConstructor(string value, string code)
+    {
+        var source = Commands.Replace("Added(N: Integer)", "Added(N: Integer), Moved(From: Integer, To: Integer)", StringComparison.Ordinal)
+            .Replace("emits Notice.Added(n)", $"emits {value}", StringComparison.Ordinal);
+        var (exit, output) = Compile(source);
+        Assert.True(exit == 1, output);
+        Assert.Contains(code, output);
+    }
+
+    [Theory]
+    [InlineData("(n > 0 ? Notice.Added(n) : Notice.Closed)", "Notice.Added(n)", "Notice.Closed")]
+    [InlineData("Notice.Added(n)", "Notice.Added { N: > 0 }", "Notice.Added(0)")]
+    [InlineData("Notice.Pair { A: n, B: 2 }", "Notice.Pair { A: n }", "Notice.Pair { A: 0 }")]
+    public void TheSamplerChecksComputedEventsAndPartialExpectations(string value, string expected, string atZero)
+    {
+        var source = $$"""
+            module Test
+            union Notice { Added(N: Integer), Closed, Pair(A: Integer, B: Integer) }
+            union State {
+              Open, Shut
+              transitions {
+                init Open
+                Add(n: Integer): Open => Shut
+                  emits {{value}}
+                verify "one" {
+                  Add(Open, 1) == Shut
+                  Add(Open, 0) == Shut emits [{{atZero}}]
+                }
+                verify "all" forall (n) where n > 0 {
+                  Add(Open, n) == Shut emits [{{expected}}]
+                }
+              }
+            }
+            """;
+        var (exit, output) = Compile(source);
+        Assert.True(exit == 0, output);
+        Assert.Contains("TRULIC3006", output);
+        var (failed, diagnostic) = Compile(source.Replace($"emits [{expected}]", "emits [Notice.Closed]", StringComparison.Ordinal));
+        Assert.True(failed == 1, diagnostic);
+        Assert.Contains("FAIL ", diagnostic);
+        Assert.Contains("forall_State_all", diagnostic);
+    }
+
+    [Fact]
+    public void AnEventPayloadMustPassItsAliasChecks()
+    {
+        var source = Commands.Replace("union Notice", "type Positive: Integer check value > 0 rejects Bad\nunion Notice", StringComparison.Ordinal)
+            .Replace("Added(N: Integer)", "Added(N: Positive)", StringComparison.Ordinal)
+            .Replace("emits Notice.Added(n)", "emits Notice.Added(-1)", StringComparison.Ordinal);
+        var (exit, output) = Compile(source);
+        Assert.True(exit == 1, output);
+        Assert.Contains("TRULIC2173", output);
+    }
+
+    [Fact]
+    public void AnEventClauseMakesTheArrowRequireEvidence()
+    {
+        var source = Creation[..Creation.IndexOf("verify", StringComparison.Ordinal)] + "}\n}";
+        var (exit, output) = Compile(source);
+        Assert.True(exit == 1, output);
+        Assert.Contains("TRULIC3005", output);
+        (exit, output) = Compile(Creation);
+        Assert.True(exit == 0, output);
+        Assert.DoesNotContain("emits `Notice.First` (plain arrow", Page("Test.md"));
+    }
+
+    [Fact]
+    public void TheShapeAlsoEmitsTheEventsOfItsImportedUnion()
+    {
+        var split = Decorated.IndexOf("shape Box", StringComparison.Ordinal);
+        File.WriteAllText(Path.Combine(_root, "Base.trulic"),
+            Decorated[..split].Replace("module Test", "module Base", StringComparison.Ordinal));
+        var (exit, output) = Compile("module Test\nimport Base\n" + Decorated[split..]);
+        Assert.True(exit == 0, output);
+        using var docs = JsonDocument.Parse(Page("docs.json"));
+        var events = docs.RootElement.GetProperty("events").EnumerateArray();
+        Assert.Equal(["First:Base.State.Close", "First:Test.Box.Close", "Last:Test.Box.Close"],
+            events.SelectMany(e => e.GetProperty("emitters").EnumerateArray()
+                .Select(s => $"{e.GetProperty("case")}:{s.GetProperty("module")}.{s.GetProperty("name")}.{s.GetProperty("command")}")));
+    }
+
+    [Fact]
     public void TheGuideShowsTheOrderedEventsOfEachCommand()
     {
         var (exit, output) = Compile(Commands);
@@ -191,7 +345,10 @@ public sealed class CommandEventTests : IDisposable
         Assert.True(exit == 0, output);
         using var docs = JsonDocument.Parse(Page("docs.json"));
         var variants = docs.RootElement.GetProperty("evidence").GetProperty("variants").EnumerateArray().ToList();
-        Assert.Equal(["EventDeletion", "EventReorder", "EventDeletion"], variants.Select(v => v.GetProperty("op").GetString()));
+        string[] edits = source == Function
+            ? ["EventDeletion", "EventReorder", "EventDeletion"]
+            : ["ArrowTargetSwap", "EventDeletion", "EventReorder", "EventDeletion"];
+        Assert.Equal(edits, variants.Select(v => v.GetProperty("op").GetString()));
         Assert.All(variants, v => Assert.Equal("DistinguishedByRowFailure", v.GetProperty("verdict").GetString()));
     }
 
@@ -203,6 +360,40 @@ public sealed class CommandEventTests : IDisposable
         var (failed, diagnostic) = Compile(Creation.Replace("emits [Notice.First]", "emits []", StringComparison.Ordinal));
         Assert.Equal(1, failed);
         Assert.Contains("events.Count = 1", diagnostic);
+    }
+
+    [Fact]
+    public void AnEmittingCommandKeepsWrittenCommandNamesAvailable()
+    {
+        var source = Creation.Replace("Close: Open", "Create__Run(flag: Boolean): init => Open\n    Close: Open", StringComparison.Ordinal)
+            .Replace("Create() == Open", "Create__Run(false) == Open\n      Create() == Open", StringComparison.Ordinal);
+        var (exit, output) = Compile(source);
+        Assert.True(exit == 0, output);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ADeletionCanRemoveTheOnlyClauseOnADecoratedCommand(bool addsParameter)
+    {
+        var source = Decorated.Replace("with { Count: Count + 1 }", "", StringComparison.Ordinal)
+            .Replace("Count: 2 } emits", "Count: 1, Status: State.Shut } emits", StringComparison.Ordinal)
+            .Replace("Count: 2", "Count: 1", StringComparison.Ordinal);
+        if (addsParameter)
+            source = source.Replace("Close(n: Integer):", "Close:", StringComparison.Ordinal)
+                .Replace("Close\n", "Close(n: Integer)\n", StringComparison.Ordinal);
+        var (exit, output) = Compile(source, "--update-baseline");
+        Assert.True(exit == 0, output);
+        using var docs = JsonDocument.Parse(Page("docs.json"));
+        var variants = docs.RootElement.GetProperty("evidence").GetProperty("variants").EnumerateArray().ToList();
+        Assert.Equal(
+            [
+                ("Test.Box", "VariantValueStep", "DistinguishedByAnalysis"),
+                ("Test.Box", "EventDeletion", "DistinguishedByRowFailure"),
+                ("Test.State", "ArrowTargetSwap", "DistinguishedByRowFailure"),
+                ("Test.State", "EventDeletion", "DistinguishedByRowFailure"),
+            ],
+            variants.Select(v => (v.GetProperty("subject").GetString(), v.GetProperty("op").GetString(), v.GetProperty("verdict").GetString())));
     }
 
     [Fact]
@@ -227,9 +418,10 @@ public sealed class CommandEventTests : IDisposable
                 init Open
                 Add(n: @Secret Integer): Open => Shut
                   emits Notice.Added(n)
+                  emits Notice.Added(423891)
                 Reset: Shut => Open
                 verify "add" {
-                  Add(Open, 987654321) == Shut emits [Notice.Added(987654321)]
+                  Add(Open, 987654321) == Shut emits [Notice.Added(987654321), Notice.Added(423891)]
                   then Reset == Open emits []
                   then Add(3) == Shut
                 }
@@ -239,5 +431,7 @@ public sealed class CommandEventTests : IDisposable
         Assert.True(exit == 0, output);
         foreach (var text in new[] { output, Page("Test.md"), Page("docs.json"), Page("index.html") })
             Assert.DoesNotContain("987654321", text);
+        Assert.Contains("emits [Notice.Added([redacted]), Notice.Added(423891)]", Page("Test.md"));
+        Assert.Single(output.Split('\n').Where(line => line.Contains("TRULIC2023", StringComparison.Ordinal)));
     }
 }

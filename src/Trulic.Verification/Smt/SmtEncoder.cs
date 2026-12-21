@@ -1222,10 +1222,10 @@ internal sealed partial class SmtEncoder : IDisposable
             _rowPassedChecks = null;
         }
         BoolExpr? eventsHold = null;
-        if (assertion.Expectation.Emits is { } events)
+        if (!Function.CommandEvents.IsEmpty || assertion.Expectation.Emits is not null)
         {
             _rowPassedChecks = passedRowChecks;
-            try { eventsHold = EncodeCommandEvents(events, callEnv, env); }
+            try { eventsHold = EncodeCommandEvents(assertion.Expectation.Emits, callEnv, env); }
             finally { _rowPassedChecks = null; }
         }
         var bodyCalleeEnd = _calleeCheckAssumptions.Count;
@@ -1468,11 +1468,11 @@ internal sealed partial class SmtEncoder : IDisposable
         };
     }
 
-    private BoolExpr EncodeCommandEvents(ImmutableArray<BoundExpr> expected, Environment inputs, Environment bindings)
+    private BoolExpr? EncodeCommandEvents(ImmutableArray<BoundExpr>? expected, Environment inputs, Environment bindings)
     {
         if (Function.CommandEvents.IsEmpty)
             throw new EncoderUnknownException("only command arrows have a static event list");
-        var wanted = expected.Select(value => Event(value, bindings)).ToArray();
+        var wanted = expected?.Select(value => Event(value, bindings)).ToArray() ?? [];
         var remaining = _ctx.MkTrue();
         var holds = _ctx.MkFalse();
         foreach (var (when, events) in Function.CommandEvents)
@@ -1499,7 +1499,7 @@ internal sealed partial class SmtEncoder : IDisposable
             finally { _exprEncoder.PopPathGuard(); }
             remaining = _ctx.MkAnd(remaining, _ctx.MkNot(guard));
         }
-        return holds;
+        return expected is null ? null : holds;
 
         (string Owner, Expr Value) Event(BoundExpr expression, Environment env)
         {
@@ -1507,11 +1507,11 @@ internal sealed partial class SmtEncoder : IDisposable
             if (value.Type is not { } type || _analysis.ResolveBaseType(type)?.Base is not { } union
                 || union.TypeArguments.Count > 0 || union.Identity is not BoundTypeIdentity.Declared id
                 || id.ModuleName != _hir.Name || value is BoundRecord { Items.IsEmpty: false })
-                throw new EncoderUnknownException("a generic, imported or pattern event payload requires sampling");
+                throw new EncoderRefusalException("a generic, imported or pattern event payload requires sampling", VerificationFailureReason.RefusedOperator);
             if (value is not BoundPath { Symbol: BoundVariantSymbol }
                 && PayloadCaseConstruction.Of(value, _analysis.EffectiveVariantsOf,
                     PayloadCaseConstruction.TableUnionOf(_hir), PayloadCaseConstruction.CallsOf(_analysis)) is null)
-                throw new EncoderUnknownException("an event without a complete case construction requires sampling");
+                throw new EncoderRefusalException("an event without a complete case construction requires sampling", VerificationFailureReason.RefusedOperator);
             return (id.Name, Encode(value, env, id.Name));
         }
     }

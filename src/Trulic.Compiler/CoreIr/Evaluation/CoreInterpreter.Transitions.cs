@@ -335,6 +335,11 @@ internal sealed partial class CoreInterpreter
             if (!Guard(check.Condition, frame))
                 return Rejected(machine, RejectionValue(check.Rejects, frame));
         }
+        return Succeeded(arm, operation, self, frame);
+    }
+
+    private Result<object?, object?> Succeeded(CoreTransitionArm arm, CoreOperation operation, object? self, Frame frame)
+    {
         var state = Success(arm, operation.State, self, frame);
         if (frame.Intents is not { } events)
             return Result.Ok<object?, object?>(state);
@@ -466,15 +471,7 @@ internal sealed partial class CoreInterpreter
             if (!Guard(check.Condition, frame))
                 return Result.Error<object?, object?>(RejectionValue(check.Rejects, frame));
         }
-        var state = Success(arm, operation.State, self, frame);
-        if (frame.Intents is not { } events)
-            return Result.Ok<object?, object?>(state);
-        foreach (var value in arm.Events)
-        {
-            var item = UnwrapAlias(Eval(value, frame), AliasHopsOf(value.Type, frame.Analysis));
-            events.Add(item as IDomainIntent ?? throw Refuse(value, "a command emitted a value that is no event"));
-        }
-        return Result.Ok<object?, object?>(new DomainOutcome<object?>(state, events));
+        return Succeeded(arm, operation, self, frame);
     }
 
     /// <summary>Takes <paramref name="facts"/> in order into <paramref name="state"/>, as the block's <c>Replay</c>

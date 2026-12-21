@@ -60,7 +60,6 @@ internal static class TransitionClaimFunctions
             foreach (var block in transitions.Forall)
             {
                 var subject = transitions.Decorating && declaration is BoundRecordDecl shape
-                    && block.Rows.Any(row => row.Expectation.Emits is not null)
                     ? transitions.Displayed(hir.GovernedUnion(shape)) : transitions;
                 var entry = EntryOf(block, subject);
                 var name = block.Rows.Select(RowEntryName).FirstOrDefault(n => n is not null);
@@ -503,7 +502,7 @@ internal static class TransitionClaimFunctions
             Synthesized = true,
             SynthesizedAt = at,
             SamplesDecoratedCommand = transitions.Decorating,
-            CommandEvents = block.Rows.Any(row => row.Expectation.Emits is not null)
+            CommandEvents = entry.Emits || block.Rows.Any(row => row.Expectation.Emits is not null)
                 ? [.. taken.Select(item => (item.When, item.Arrow.Events.Select(Rebind).ToImmutableArray()))]
                 : [],
         };

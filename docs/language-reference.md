@@ -9352,9 +9352,9 @@ and one row of a twelve-arm match leaves eleven arms owed
 
 #### Outcome owners and entry domains
 
-Each command is an outcome owner. Each fact group is one owner shared by its `Apply` and `Replay` routes. Every selected arrow and `otherwise` is an outcome; guards and checks retain a false/true pair for each short-circuit leaf. An outcome with logic needs evidence under TRULIC3005, even when another arrow enters the same state. Plain arrows count in the report but owe no evidence: they have no guard, update, payload or check. Missing evidence remains visible. A proven claim credits only outcomes satisfiable under its `where` domain. Dead-outcome analysis ranges over executable entry routes, including rejected calls, rather than a successful claim's restricted domain.
+Each command is an outcome owner. Each fact group is one owner shared by its `Apply` and `Replay` routes. Every selected arrow and `otherwise` is an outcome; guards and checks retain a false/true pair for each short-circuit leaf. An outcome with logic needs evidence under TRULIC3005, even when another arrow enters the same state. Plain arrows count in the report but owe no evidence: they have no guard, update, payload, event or check. Missing evidence remains visible. A proven claim credits only outcomes satisfiable under its `where` domain. Dead-outcome analysis ranges over executable entry routes, including rejected calls, rather than a successful claim's restricted domain.
 
-A check owner counts its check conditions and rejection expressions under §6.6.2. A command or fact group counts arrow alternatives, guards, checks, evaluated target/update expressions and local fallback rejection payloads. Inherited arrows contribute only the decorating owner's clauses. The `outcomeOwners` array in `docs.json` records each executable owner's target, kind and CC.
+A check owner counts its check conditions and rejection expressions under §6.6.2. A command or fact group counts arrow alternatives, guards, checks, expressions for targets, updates and events, and local fallback rejection payloads. Inherited arrows contribute only the decorating owner's clauses. The `outcomeOwners` array in `docs.json` records each executable owner's target, kind and CC.
 
 The report covers function bodies, function, alias, shape and entity checks, commands and fact groups.
 Outcome owner keys preserve the language's two declaration namespaces:
@@ -10337,8 +10337,10 @@ list. The host stores the state and outgoing events together. To rebuild
 only the state, use `Replay` (§3.6.1).
 
 A successful row can check the exact list with `emits [...]`, including
-`emits []` for no events. Omit the list to check only the state. See §6.9.6
-for universal claims and §7.5 for payload assertions.
+`emits []` for no events. Omit the list to compare only the state. The
+command still evaluates each payload, so a claim must account for arithmetic
+defects there. An arrow with events needs [outcome evidence](#outcome-owners-and-entry-domains).
+See §6.9.6 for universal claims and §7.5 for payload assertions.
 
 ## 7.4 Automatic Propagation
 
@@ -10741,7 +10743,7 @@ Propagation is structural: binary operators, branches of `?:` and `match` expres
 
 A name a `match` arm binds has the type its case narrows to (§3.5.3): over `union Pay(Card, Invoice)`, `Card c` binds a `Card`, so `c.Number` carries the tag `Card` puts on `Number`, as `card.Number` does, and a card that `Some(c)` unwraps from an `Option<Card>` case is a `Card` too. A field of an inline case bound whole, `Cash c => c.Note`, carries the field's tag and the subject's taint, as the same field bound by position, `Cash(note)`, does. A type case destructures through the fields of the type it holds, so `Card { Number: n }` binds `n` with the tag `Card` puts on `Number` and the subject's taint, a held entity's tagged field the same way, and a record pattern nested in it (`Holder { Inner: Card { Number: n } }`) reads the inner type's fields in turn.
 
-Data flowing into a field not tagged for it — a shape construct, a `with` update, or an event/error variant in an `emit`/`reject` — is reported as `TRULIC2023`:
+Data flowing into a field not tagged for it — a shape construct, a `with` update, or an event or error in `emit`, command `emits` or `reject` — is reported as `TRULIC2023`:
 
 ```trulic ignore
 union AuditEvent {

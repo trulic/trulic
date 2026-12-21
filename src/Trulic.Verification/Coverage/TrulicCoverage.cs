@@ -435,8 +435,7 @@ public static class TrulicCoverage
                     var values = new List<BoundExpr>();
                     if (!arrow.Inherited && arrow.Target is { } targetValue)
                         values.Add(targetValue);
-                    foreach (var update in arrow.Updates)
-                        values.Add(update.Value);
+                    values.AddRange(arrow.WrittenValues);
                     var positions = values.Select(value => value.Location.Line).ToHashSet();
                     var selected = OutcomeKey.At(owner.SiteOf(arrow).Location, BranchSiteKind.Arrow, 0);
                     foreach (var value in values)

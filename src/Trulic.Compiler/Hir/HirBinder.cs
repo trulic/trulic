@@ -584,8 +584,7 @@ internal sealed partial class HirBinder
                 _recordFields = _recordFields,
             }.BindArrow(writtenClauses)
             : boundDecoration?.Clauses;
-        var hasClausesOrLinks = clauses is not null
-            && (clauses.Checks.Length > 0 || clauses.Updates.Length > 0 || clauses.Fulfills.Length > 0 || !clauses.Events.IsEmpty);
+        var hasClausesOrLinks = clauses is { HasClausesOrLinks: true };
         var isPlain = clauses is null || (clauses.Checks.Length == 0 && clauses.Updates.Length == 0 && clauses.Events.IsEmpty);
         var arrowSiteLocation = !lent.Moves ? lent.Location
             : hasClausesOrLinks ? lent.Location

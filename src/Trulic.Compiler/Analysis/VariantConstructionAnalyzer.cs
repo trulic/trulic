@@ -1138,6 +1138,7 @@ public static class VariantConstructionAnalyzer
                 destination.Add(arrowNode.Checks[i]);
             for (var i = 0; i < arrowNode.Updates.Length; i++)
                 destination.Add(arrowNode.Updates[i]);
+            destination.AddRange(arrowNode.Events);
             return;
         }
         HirWalk.AppendChildren(node, destination);
@@ -1161,7 +1162,7 @@ public static class VariantConstructionAnalyzer
     {
         var expectations = new HashSet<BoundNode>(ByBoundReference.Instance);
         var rejections = new HashSet<BoundNode>(ByBoundReference.Instance);
-        foreach (var row in VerifyRows(hir))
+        foreach (var row in hir.Declarations.SelectMany(d => d.VerificationRows()))
         {
             var expected = row.Expectation;
             if (expected.Rejects is { } rejects)
@@ -1175,34 +1176,6 @@ public static class VariantConstructionAnalyzer
                     expectations.Add(HirBinder.Unwrap(emitted));
         }
         return (expectations, rejections);
-    }
-
-    private static IEnumerable<BoundVerifyRow> VerifyRows(BoundModule hir)
-    {
-        foreach (var decl in hir.Declarations)
-        {
-            switch (decl)
-            {
-                case BoundFunctionDecl fn:
-                    foreach (var block in fn.Verify)
-                        foreach (var row in block.Rows)
-                            yield return row;
-                    foreach (var block in fn.Forall)
-                        foreach (var row in block.Rows)
-                            yield return row;
-                    break;
-                case BoundRecordDecl { Transitions: { } transitions }:
-                    foreach (var block in transitions.Verify)
-                        foreach (var row in block.Rows)
-                            yield return row;
-                    break;
-                case BoundUnionDecl { Transitions: { } transitions }:
-                    foreach (var block in transitions.Verify)
-                        foreach (var row in block.Rows)
-                            yield return row;
-                    break;
-            }
-        }
     }
 
     private sealed class ByBoundReference : IEqualityComparer<BoundNode>

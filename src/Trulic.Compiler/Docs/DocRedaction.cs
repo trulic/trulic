@@ -176,21 +176,26 @@ internal sealed class DocRedaction
         }
         if (!block.Decorating && block.Entries[index].OtherwiseRejects is { } otherwise)
             ProtectRejections([row], [otherwise], Results.FlowOf(module, parameters, record, arguments, carried));
-        void ProtectEvents(BoundTransitionArrow arrow, Func<BoundExpr, bool> flows)
+        void ProtectEvents(BoundTransitionArrow arrow, Func<BoundExpr, bool> flows, int start)
         {
             foreach (var value in arrow.Events)
             {
                 var payload = new WrittenResult(Fields.HideValue);
                 payload.Add(value, flows);
                 payload.Protect(value);
-                foreach (var expected in row.Expectation.Emits ?? [])
-                    payload.Protect(expected);
+                if (row.Expectation.Emits is { } expected && start < expected.Length)
+                    payload.Protect(expected[start]);
+                start++;
             }
         }
+        var offsets = new HashSet<int>();
         if (block.Decorating && block.Lent[index].UnionEmits && record is not null
             && module.GovernedUnion(record)?.Transitions is { } union)
             foreach (var inherited in union.Entries[block.Lent[index].LentFrom].Arrows)
-                ProtectEvents(inherited, Results.FlowOf(module, parameters, record, arguments, carried, inherited));
+            {
+                ProtectEvents(inherited, Results.FlowOf(module, parameters, record, arguments, carried, inherited), 0);
+                offsets.Add(inherited.Events.Length);
+            }
         if (arrows.Length == 0 && carried is not null)
             output.Include(carried.Fields, carried.Whole);
         foreach (var arrow in arrows)
@@ -198,7 +203,8 @@ internal sealed class DocRedaction
             output.Retain(carried, arrow, block.TargetField);
             var flows = Results.FlowOf(module, parameters, record, arguments, carried, arrow);
             ProtectRejections([row], arrow.Checks.Select(check => check.Rejects), flows);
-            ProtectEvents(arrow, flows);
+            foreach (var start in offsets.DefaultIfEmpty())
+                ProtectEvents(arrow, flows, start);
             foreach (var update in arrow.Updates)
                 output.AddWrite(update, flows);
             if (arrow.Target is { } target)

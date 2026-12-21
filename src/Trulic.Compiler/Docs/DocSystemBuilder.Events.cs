@@ -60,8 +60,9 @@ public static partial class DocSystemBuilder
                         documented?.Contains(source.Name) == false ? null : machine.Target.Anchor)
                         { Command = TransitionCoverage.CommandKey(shown, entry) };
                     foreach (var value in entry.Arrows.SelectMany(a => a.Events))
-                        if (HirBinder.Unwrap(value).Type is { Identity: BoundTypeIdentity.Declared owner } type)
-                            commands.Add((owner.ModuleName, owner.Name, TransitionFacts.KnownCaseOf(value, type), site));
+                        if (HirBinder.Unwrap(value).Type is { } type
+                            && source.Analysis.ResolveBaseType(type)?.Base is { Identity: BoundTypeIdentity.Declared owner } domain)
+                            commands.Add((owner.ModuleName, owner.Name, TransitionFacts.KnownCaseOf(value, domain), site));
                 }
                 foreach (var group in block.Handles)
                     if (source.Analysis.VisibleTypeIdentity(group.Union) is { } owner)
