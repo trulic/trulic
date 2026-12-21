@@ -1524,14 +1524,20 @@ public class DocumentationJsonEmitterTests
               Open
               Shut
               transitions {
+                /// By count.
                 Take(n: Integer) {
                   Open => Shut when n >= 0
+                    because "Count"
                     check n != 0 rejects Refusal.Zero
+                    fulfills("REQ-1")
                   otherwise rejects Refusal.Negative
                 }
+                /// By label.
                 Take(s: String) {
                   Open => Shut when s != "?"
+                    because "Label"
                     check s != "" rejects Refusal.Empty
+                    fulfills("REQ-2")
                   otherwise rejects Refusal.Missing
                 }
               }
@@ -1539,12 +1545,19 @@ public class DocumentationJsonEmitterTests
             """);
         var analysis = SemanticAnalyzer.Analyze([module]);
         Assert.Empty(analysis.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
-        var state = DocSystemBuilder.Build([module], analysis).System.Modules.Single().Unions.Single();
+        var system = DocSystemBuilder.Build([module], analysis).System;
+        var state = system.Modules.Single().Unions.Single();
         var graph = state.TransitionGraph!;
         var cells = state.TransitionCoverage!.Cells.Where(c => c.Allowed).ToList();
         var expected = new[] { ("Take(Integer)", "Refusal.Zero", "Refusal.Negative"), ("Take(String)", "Refusal.Empty", "Refusal.Missing") };
         Assert.Equal(expected, cells.Select(c => (c.Command, c.Arrows.Single().Checks.Single().Rejects, c.Otherwise!)));
         Assert.Equal(expected, graph.Transitions.Select(t => (t.Name, t.Checks.Single().Rejects, graph.Otherwise.Single(o => o.Name == t.Name).Rejects)));
+        var keys = expected.Select(row => row.Item1).ToArray();
+        Assert.Equal(keys, graph.Notes.Select(note => note.Command));
+        Assert.Equal(keys, graph.Rationale.Select(reason => reason.Command));
+        Assert.Equal(keys, graph.Requirements.Select(requirement => requirement.Command));
+        Assert.Equal(new[] { "Take(Integer): Open -> Shut when n >= 0", "Take(String): Open -> Shut when s != \"?\"" },
+            system.Requirements.Select(requirement => requirement.FulfilledBy.Single().Transition));
         var anchors = cells.Select(c => c.Arrows.Single().Checks.Single().Anchor).ToArray();
         Assert.Equal(2, anchors.Distinct().Count());
         Assert.Equal(anchors, graph.Transitions.Select(t => t.Checks.Single().Anchor));

@@ -1642,7 +1642,7 @@ public static partial class DocumentationMarkdownEmitter
         {
             sb.Append("**State commands:**\n\n");
             foreach (var command in graph.StateCommands)
-                sb.Append("- ").Append(InlineCode(Signature(command.Name, command.Params))).Append('\n');
+                sb.Append("- ").Append(InlineCode(Signature(command))).Append('\n');
             sb.Append('\n');
         }
         page.Reader?.Commands(sb.Length, anchorBase, graph, coverage);
@@ -1731,7 +1731,10 @@ public static partial class DocumentationMarkdownEmitter
         return delimiter + text + delimiter;
     }
 
-    internal static string Signature(string name, IReadOnlyList<DocParam> parameters) =>
+    internal static string Signature(DocCommandSignature command) =>
+        Signature(command.Key.StartsWith("init ", StringComparison.Ordinal) ? "init " + command.Name : command.Name, command.Params);
+
+    private static string Signature(string name, IReadOnlyList<DocParam> parameters) =>
         parameters.Count == 0 ? name : $"{name}({string.Join(", ", parameters.Select(p => $"{p.Name}: {p.Type}"))})";
 
     private static void WriteRecordCommands(Page page, IReadOnlyList<DocCommand> commands, string anchorBase)

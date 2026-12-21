@@ -78,11 +78,11 @@ public sealed class DocsTransitionCoverageTests
         Assert.False(lockCell.TryGetProperty("uncertified", out _));
     }
 
-    private static (string Markdown, JsonElement Module) Compile(string module, string moduleName)
+    private static (string Markdown, JsonElement Module, string Html) Compile(string module, string moduleName)
     {
         var input = Path.Combine(Path.GetTempPath(), "trulic-coverage-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(input);
-        File.WriteAllText(Path.Combine(input, "trulic.json"), """{ "docs": { "formats": ["markdown", "json"] } }""");
+        File.WriteAllText(Path.Combine(input, "trulic.json"), """{ "docs": { "formats": ["markdown", "json", "html"] } }""");
         File.WriteAllText(Path.Combine(input, "Module.trulic"), module);
         var output = Path.Combine(input, "docs", "generated");
 
@@ -91,7 +91,7 @@ public sealed class DocsTransitionCoverageTests
 
         var md = File.ReadAllText(Path.Combine(output, moduleName + ".md"));
         var doc = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "docs.json")));
-        return (md, doc.RootElement.GetProperty("modules")[0].Clone());
+        return (md, doc.RootElement.GetProperty("modules")[0].Clone(), File.ReadAllText(Path.Combine(output, "index.html")));
     }
 
     /// <summary>Each generated link of the page reaches one anchor on it (#1383).</summary>
@@ -116,7 +116,7 @@ public sealed class DocsTransitionCoverageTests
     [Fact]
     public void ADecoratingShapesCell_OverARefusedUnionChain_IsUncertified()
     {
-        var (md, module) = Compile("""
+        var (md, module, _) = Compile("""
             module Test.Docs.Decorated
 
             union Door {
@@ -169,23 +169,52 @@ public sealed class DocsTransitionCoverageTests
     }
 
     [Fact]
+    public void AnExplicitCommandNameCannotTakeAnOverloadsEvidence()
+    {
+        var (_, module, _) = Compile("""
+            module Shop.Reserve
+            union State {
+              Open
+              Shut
+              transitions {
+                Take(n: Integer): Open => Shut
+                Take(n: Integer, m: Integer): Open => Shut
+                Take_0: Open => Shut
+                verify "stock" {
+                  Take(Open, 1) == Shut
+                  Take_0(Open) == Shut
+                }
+              }
+            }
+            """, "Shop.Reserve");
+        var cells = module.GetProperty("unions")[0].GetProperty("transitionCoverage").GetProperty("cells").EnumerateArray();
+        Assert.Equal(new[] { ("Take(Integer)", "State_stock_Case1"), ("Take(Integer, Integer)", ""), ("Take_0", "State_stock_Case2") },
+            cells.Where(c => c.GetProperty("allowed").GetBoolean()).Select(c =>
+                (c.GetProperty("command").GetString()!, string.Join(",", c.GetProperty("arrows")[0].GetProperty("references").EnumerateArray()
+                    .Select(r => r.GetProperty("entry").GetString())))));
+    }
+
+    [Fact]
     public void ACreationOverloadCitesItsOwnRowFromInit()
     {
-        var (_, module) = Compile("""
+        var (md, module, html) = Compile("""
             module Shop.Move
             union State {
               Open
               Shut
               transitions {
-                Move: init => Open
+                Move(n: Integer): init => Open
                 Move(n: Integer): Open => Shut
                 verify "moves" {
-                  Move() == Open
+                  Move(1) == Open
                   Move(Open, 1) == Shut
                 }
               }
             }
             """, "Shop.Move");
+        Assert.Equal("- `init Move(n: Integer)`\n- `Move(n: Integer)`", md.Split("**State commands:**\n\n")[1].Split("\n\n")[0]);
+        Assert.Equal(["init Move(n: Integer)", "Move(n: Integer)"],
+            Regex.Matches(html, "<pre class=\"contract\">([^<]+)</pre>").Select(m => m.Groups[1].Value));
         var cells = module.GetProperty("unions")[0].GetProperty("transitionCoverage").GetProperty("cells").EnumerateArray();
         Assert.Equal(new[] { ("init", "State_moves_Case1"), ("Open", "State_moves_Case2") },
             cells.Where(c => c.GetProperty("allowed").GetBoolean()).Select(c =>
@@ -200,7 +229,7 @@ public sealed class DocsTransitionCoverageTests
     {
         const string one = "Take(n: Integer): Open => Shut";
         const string two = "Take(n: Integer, m: Integer): Open => Shut";
-        var (md, module) = Compile($$"""
+        var (md, module, html) = Compile($$"""
             module Shop.Stock
             union State {
               Open
@@ -226,6 +255,10 @@ public sealed class DocsTransitionCoverageTests
             var arrow = Assert.Single(CellOf(state, "Open", column).GetProperty("arrows").EnumerateArray());
             Assert.Equal(column == "Take(Integer)" ? 1 : 0, arrow.GetProperty("references").GetArrayLength());
         }
+        var routes = DocsReviewRegressionTests.CommandRoutes(html);
+        Assert.Equal(columns, routes.Select(route => route.Element("h4")!.Value));
+        Assert.Equal("Open → ShutTake(Open, 1) · verified", routes[reverse ? 1 : 0].Element("p")!.Value);
+        Assert.Equal("Open → ShutAllowed by the rule · no verified example", routes[reverse ? 0 : 1].Element("p")!.Value);
         var table = md.Split("**Commands by state:**")[1].TrimStart().Split("\n\n")[0].Split('\n');
         Assert.Equal($"| State | `{columns[0]}` | `{columns[1]}` |", table[0]);
         const string bare = "→ `Shut` (plain arrow; no row owed)";
@@ -236,7 +269,7 @@ public sealed class DocsTransitionCoverageTests
     [Fact]
     public void AnOverloadedTransitionsCell_OverARefusedChain_IsUncertified()
     {
-        var (md, module) = Compile("""
+        var (md, module, _) = Compile("""
             module Test.Docs.Overloaded
 
             union Lamp {

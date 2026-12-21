@@ -791,9 +791,15 @@ public static class TransitionAnalyzer
                     .Select(arg => arg.Kind == TransitionSurface.EntryArgumentKind.State ? receiver : entry.Parameters[arg.Index].Type.Type!)
                     .ToArray();
                 if (seen.Any(previous => previous.SequenceEqual(inputs, CoverageTypeComparer.Instance)))
+                {
+                    // A lent entry without a local clause can point into the union's source file.
+                    var site = block.Decorating
+                        ? block.Entries.FirstOrDefault(e => e.Name == entry.Name)?.Location ?? block.Location
+                        : entry.Site;
                     yield return new Diagnostic(DiagnosticCodes.DuplicateDeclaration,
                         $"Transition '{entry.Name}' on '{host}' already takes ({string.Join(", ", inputs.Select(t => t.Name.Format()))}). "
-                            + "Change the name or parameter types.", DiagnosticSeverity.Error, entry.Site);
+                            + "Change the name or parameter types.", DiagnosticSeverity.Error, site);
+                }
                 else
                     seen.Add(inputs);
             }

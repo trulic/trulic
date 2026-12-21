@@ -204,7 +204,7 @@ internal sealed partial class ReaderPage(string id, DocEvidenceLinks links, stri
     }
 
     private static string Contract(DocCommandSignature signature) =>
-        $"<pre class=\"contract\">{Text(DocumentationMarkdownEmitter.Signature(signature.Name, signature.Params))}</pre>";
+        $"<pre class=\"contract\">{Text(DocumentationMarkdownEmitter.Signature(signature))}</pre>";
 
     private static string CommandId(string key) => key.Replace(' ', '-');
 

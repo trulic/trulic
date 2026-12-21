@@ -78,13 +78,13 @@ public static partial class DocSystemBuilder
             transitions.HoldsLent ? unionName : null,
             states,
             entered.StartStateOf(transitions),
-            [.. (transitions.Decorating
-                ? transitions.Lent.Where(lent => lent.Doc is not null).Select(lent => new DocTransitionNote(lent.Name, DocCommentNormalizer.Normalize(lent.Doc!)))
-                : transitions.Entries.Where(entry => entry.Doc is not null).Select(entry => new DocTransitionNote(entry.Name, DocCommentNormalizer.Normalize(entry.Doc!))))],
+            [.. shown.Entries.Where(entry => entry.Doc is not null).Select(entry =>
+                new DocTransitionNote(TransitionCoverage.CommandKey(shown, entry), DocCommentNormalizer.Normalize(entry.Doc!)))],
             Rationale(scope, shown, entered),
             [.. shown.Entries.SelectMany(entry => entry.Arrows
                 .Where(arrow => arrow.Fulfills.Length > 0)
-                .Select(arrow => new DocTransitionRequirement(entry.Name, GovernanceViews.FormatArrow(arrow, entered, scope.Disclose), arrow.Fulfills.ToList())))])
+                .Select(arrow => new DocTransitionRequirement(TransitionCoverage.CommandKey(shown, entry),
+                    GovernanceViews.FormatArrow(arrow, entered, scope.Disclose), arrow.Fulfills.ToList())))])
         {
             Docs = Docs(transitions.WrittenSyntax?.Doc?.Text),
             StateCommands = transitions.WholeRecord ? [] : [.. shown.Entries.Select(entry =>
@@ -263,10 +263,10 @@ public static partial class DocSystemBuilder
         foreach (var entry in shown.Entries)
         {
             if (entry.Rationale is { } stated)
-                lines.Add(new DocTransitionRationale(entry.Name, null, stated));
+                lines.Add(new DocTransitionRationale(TransitionCoverage.CommandKey(shown, entry), null, stated));
             foreach (var arrow in entry.Arrows)
                 if (arrow.Rationale is { } why)
-                    lines.Add(new DocTransitionRationale(entry.Name, GovernanceViews.FormatArrow(arrow, entered, scope.Disclose), why));
+                    lines.Add(new DocTransitionRationale(TransitionCoverage.CommandKey(shown, entry), GovernanceViews.FormatArrow(arrow, entered, scope.Disclose), why));
         }
         foreach (var group in shown.Handles)
             foreach (var fact in group.Facts)

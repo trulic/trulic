@@ -21,7 +21,8 @@ When the shape changes:
 ## 0.65 — Evidence for each command signature (#1835)
 
 - Each entry in `stateCommands` has a `key`. A unique command keeps its name. Overloads include the parameter types, as in `Take(Integer)`. An overloaded creation command starts with `init `.
-- Command edges, fallback rejections, and `transitionCoverage` use that key. Each overload has its own column, checks, citations, and certification status.
+- Command edges, notes, reasons, requirements, fallback rejections, and `transitionCoverage` use that key. Each overload has its own column, checks, citations, and certification status.
+- Evidence targets for overloads use `Name@position`. This keeps them distinct from written names such as `Take_0`.
 
 ## 0.64 — Named calculations before a result (#1678)
 

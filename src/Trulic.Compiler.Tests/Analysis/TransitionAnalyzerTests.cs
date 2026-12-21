@@ -4684,6 +4684,34 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
+    public void OverloadsThatCoincideOnAnImportedUnionPointToTheDecoratingBlock()
+    {
+        var result = SemanticAnalyzer.Analyze([
+            TrulicParser.Parse("""
+                module Shop.Boxes
+                union Box<T> {
+                  Empty
+                  Full
+                  transitions {
+                    Fill(x: T): Empty => Full
+                    Fill(x: Integer): Empty => Full
+                  }
+                }
+                """),
+            TrulicParser.Parse("""
+                module Shop.Crates
+                import Shop.Boxes
+                shape Crate {
+                  Box: Box<Integer>
+                  transitions on Box { }
+                }
+                """)]);
+        var error = Assert.Single(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(("TRULIC2003", 5, 3), (error.Code, error.Location.Line, error.Location.Column));
+        Assert.Equal("Transition 'Fill' on 'Crate' already takes (Crate, Integer). Change the name or parameter types.", error.Message);
+    }
+
+    [Fact]
     public void DuplicateCommandSignatureReportsTheSecondDeclaration()
     {
         var error = Assert.Single(RowErrors("Go(Off, 1) == On", "Go(y: Integer): Off => Dim"));

@@ -497,7 +497,7 @@ public sealed class DocsReviewRegressionTests : IDisposable
         Assert.Contains("<a href=\"https://example.com/rates\">Example link</a> in <code>cents</code>. Use <code>a|b</code>.", html);
     }
 
-    private static XElement[] CommandRoutes(string html) =>
+    internal static XElement[] CommandRoutes(string html) =>
         html.Split('\n').Where(line => line.StartsWith("<section class=\"route\">", StringComparison.Ordinal))
             .Select(line => XElement.Parse(line.Replace("<br>", "<br/>", StringComparison.Ordinal), LoadOptions.PreserveWhitespace)).ToArray();
 

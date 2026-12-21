@@ -606,10 +606,10 @@ public class TransitionChainGeneratorTests
             .ToList();
         Assert.Equal(
             [
-                ("vc.arrow.Light.Go_0.Off.0", "Test.Chains.Light.Go_0"),
-                ("vc.arrow.Light.Go_1.Off.0", "Test.Chains.Light.Go_1"),
-                ("vc.fallthrough.Light.Go_0.Off", "Test.Chains.Light.Go_0"),
-                ("vc.fallthrough.Light.Go_1.Off", "Test.Chains.Light.Go_1"),
+                ("vc.arrow.Light.Go@0.Off.0", "Test.Chains.Light.Go@0"),
+                ("vc.arrow.Light.Go@1.Off.0", "Test.Chains.Light.Go@1"),
+                ("vc.fallthrough.Light.Go@0.Off", "Test.Chains.Light.Go@0"),
+                ("vc.fallthrough.Light.Go@1.Off", "Test.Chains.Light.Go@1"),
             ],
             chains);
     }

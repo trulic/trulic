@@ -1073,11 +1073,11 @@ public sealed class HirBinderTests
         (string Target, string Host)[] expected =
         [
             ("Hir.Lending.Gate.Make", "Hir.Lending.Gate"),
-            ("Hir.Lending.Gate.Go_1", "Hir.Lending.Gate"),
-            ("Hir.Lending.Gate.Go_2", "Hir.Lending.Gate"),
+            ("Hir.Lending.Gate.Go@1", "Hir.Lending.Gate"),
+            ("Hir.Lending.Gate.Go@2", "Hir.Lending.Gate"),
             ("Hir.Lending.Gate.Shut", "Hir.Lending.Gate"),
-            ("Hir.Lending.Desk.Go_0", "Hir.Lending.Desk"),
-            ("Hir.Lending.Desk.Go_1", "Hir.Lending.Desk"),
+            ("Hir.Lending.Desk.Go@0", "Hir.Lending.Desk"),
+            ("Hir.Lending.Desk.Go@1", "Hir.Lending.Desk"),
             ("Hir.Lending.Desk.Shut", "Hir.Lending.Desk"),
         ];
         var bound = HirBinder.Bind(modules);
@@ -1098,7 +1098,7 @@ public sealed class HirBinderTests
         Assert.Throws<NotSupportedException>(() => ((IList<TransitionFold.Decoration>)fold.Unions[0].Decorations).Clear());
         Assert.Throws<NotSupportedException>(() => ((IList<TransitionFold.Union>)fold.Unions).Clear());
         Assert.Equal(3, desk.Transitions.Count());
-        Assert.Equal("Go_0", desk.NameOf(go));
+        Assert.Equal("Go@0", desk.NameOf(go));
     }
 
     private static IEnumerable<SyntaxView> Descendants(SyntaxView node) =>
