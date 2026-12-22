@@ -36,9 +36,16 @@ public static class OutcomeObligationRule
     {
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(coverage);
-        var byTarget = new Dictionary<string, FunctionCoverage>(StringComparer.Ordinal);
+        var byTarget = new Dictionary<string, FunctionCoverage>(coverage.Count, StringComparer.Ordinal);
+        var coveredModules = new HashSet<string>(StringComparer.Ordinal);
         foreach (var fn in coverage)
+        {
             byTarget.TryAdd(fn.Target, fn);
+            coveredModules.Add(fn.ModuleName);
+        }
+
+        if (byTarget.Count == 0)
+            return [];
 
         var boundModules = HirBinder.Bind(modules);
         DocDiagnosticRedaction? redaction = null;
@@ -68,16 +75,21 @@ public static class OutcomeObligationRule
 
         var rejections = PrivateRejectionObligations(modules, coverage, config, boundModules);
         var findings = new List<Finding>();
-        for (var i = 0; i < boundModules.Count; i++)
+        for (var i = 0; i < modules.Count; i++)
         {
+            if (!coveredModules.Contains(modules[i].Name)) continue;
             var module = boundModules[i];
-            var functions = BoundCheckOwner.Of(module)
-                .GroupBy(owner => owner.Target, StringComparer.Ordinal)
-                .Where(g => g.Count() == 1)
-                .Select(g => g.Single())
-                .Where(owner => owner.Evaluates);
-            foreach (var fn in functions)
+            var owners = BoundCheckOwner.Of(module);
+            var targetCounts = new Dictionary<string, int>(StringComparer.Ordinal);
+            var ownerList = new List<BoundCheckOwner>();
+            foreach (var owner in owners)
             {
+                ownerList.Add(owner);
+                targetCounts[owner.Target] = targetCounts.TryGetValue(owner.Target, out var c) ? c + 1 : 1;
+            }
+            foreach (var fn in ownerList)
+            {
+                if (!fn.Evaluates || targetCounts[fn.Target] != 1) continue;
                 var target = fn.Target;
                 if (!byTarget.TryGetValue(target, out var covered)) continue;
                 if (rejections.TryGetValue(target, out var rejectionObligations))
@@ -89,9 +101,7 @@ public static class OutcomeObligationRule
                         {
                             Help = rejectionObligations.MissingHelp?.GetValueOrDefault(missing),
                         }));
-                var untaken = covered.UnmetObligations().DistinctBy(o => o.Key)
-                    .OrderBy(o => o.Key.Line).ThenBy(o => o.Key.Column).ThenBy(o => o.Key.Kind).ThenBy(o => o.Key.OutcomeId)
-                    .ToList();
+                var untaken = CollectUntakenOutcomes(covered);
                 switch (Obligation.ObligationPolicyFunctions.JudgeRun(untaken.Count))
                 {
                     case Obligation.HappyPathObligation.Variants.UntakenOutcomes:
@@ -110,15 +120,22 @@ public static class OutcomeObligationRule
                 }
             }
         }
-        foreach (var (i, target, _) in TransitionOwners.TargetsByModule(boundModules))
-            if (byTarget.TryGetValue(target, out var covered))
-                foreach (var outcome in covered.UnmetObligations().DistinctBy(o => o.Key)
-                    .OrderBy(o => o.Key.Line).ThenBy(o => o.Key.Column).ThenBy(o => o.Key.Kind).ThenBy(o => o.Key.OutcomeId))
-                {
-                    var key = outcome.Key;
-                    findings.Add(Missing(i, target, outcome, $"{target}: {key.Kind} outcome {key.OutcomeId}",
-                        new SourceLocation(key.Line, key.Column)));
-                }
+        for (var i = 0; i < modules.Count; i++)
+        {
+            if (!coveredModules.Contains(modules[i].Name)) continue;
+            foreach (var owner in BoundTransitionOwner.Of(boundModules[i]))
+            {
+                var target = owner.Target;
+                if (byTarget.TryGetValue(target, out var covered))
+                    foreach (var outcome in covered.UnmetObligations().DistinctBy(o => o.Key)
+                        .OrderBy(o => o.Key.Line).ThenBy(o => o.Key.Column).ThenBy(o => o.Key.Kind).ThenBy(o => o.Key.OutcomeId))
+                    {
+                        var key = outcome.Key;
+                        findings.Add(Missing(i, target, outcome, $"{target}: {key.Kind} outcome {key.OutcomeId}",
+                            new SourceLocation(key.Line, key.Column)));
+                    }
+            }
+        }
         if (callerContext is not null)
         {
             findings = [.. findings.Select(f => !f.Reached && f.Key is { } key
@@ -160,12 +177,30 @@ public static class OutcomeObligationRule
     {
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(coverage);
-        var byTarget = coverage.GroupBy(f => f.Target, StringComparer.Ordinal)
-            .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
-        var measured = new Dictionary<string, FunctionObligations>(StringComparer.Ordinal);
-        var hirModules = boundModules ?? HirBinder.Bind(modules);
-        foreach (var hir in hirModules)
+        var byTarget = new Dictionary<string, FunctionCoverage>(coverage.Count, StringComparer.Ordinal);
+        var coveredModules = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var fn in coverage)
         {
+            byTarget.TryAdd(fn.Target, fn);
+            coveredModules.Add(fn.ModuleName);
+        }
+        var measured = new Dictionary<string, FunctionObligations>(StringComparer.Ordinal);
+        if (byTarget.Count == 0) return measured;
+        var hirModules = boundModules ?? HirBinder.Bind(modules);
+        for (var i = 0; i < modules.Count; i++)
+        {
+            if (!coveredModules.Contains(modules[i].Name)) continue;
+            var hir = hirModules[i];
+            var hasPrivateRejecting = false;
+            foreach (var decl in hir.Declarations)
+            {
+                if (decl is BoundFunctionDecl f && f.Body is not null && f.Visibility == Visibility.Private && f.Rejects.Length > 0)
+                {
+                    hasPrivateRejecting = true;
+                    break;
+                }
+            }
+            if (!hasPrivateRejecting) continue;
             var functions = hir.DeclarationsOf<BoundFunctionDecl>()
                 .GroupBy(f => hir.Name + "." + f.Name, StringComparer.Ordinal).Where(g => g.Count() == 1).Select(g => g.Single())
                 .Where(f => f.Body is not null && f.Visibility == Visibility.Private && f.Rejects.Length > 0
@@ -222,6 +257,39 @@ public static class OutcomeObligationRule
         return false;
     }
 
+    private static List<OutcomeCoverage> CollectUntakenOutcomes(FunctionCoverage covered)
+    {
+        var untaken = new List<OutcomeCoverage>();
+        HashSet<OutcomeKey>? seen = null;
+        var lines = covered.Lines;
+        for (var l = 0; l < lines.Count; l++)
+        {
+            var outcomes = lines[l].Outcomes;
+            for (var o = 0; o < outcomes.Count; o++)
+            {
+                var outcome = outcomes[o];
+                if (!outcome.RequiresEvidence || outcome.Evidence == CoverageEvidence.Dead || outcome.MeetsObligation)
+                    continue;
+                seen ??= new HashSet<OutcomeKey>();
+                if (seen.Add(outcome.Key))
+                    untaken.Add(outcome);
+            }
+        }
+        if (untaken.Count > 1)
+        {
+            untaken.Sort(static (a, b) =>
+            {
+                var c = a.Key.Line.CompareTo(b.Key.Line);
+                if (c != 0) return c;
+                c = a.Key.Column.CompareTo(b.Key.Column);
+                if (c != 0) return c;
+                c = a.Key.Kind.CompareTo(b.Key.Kind);
+                return c != 0 ? c : a.Key.OutcomeId.CompareTo(b.Key.OutcomeId);
+            });
+        }
+        return untaken;
+    }
+
     internal sealed class Decisions
     {
         private readonly Dictionary<(SourceLocation, BranchSiteKind), BoundNode> _at = new();
@@ -229,16 +297,17 @@ public static class OutcomeObligationRule
         public static Decisions Of(BoundCheckOwner fn, BoundModule hir)
         {
             var decisions = new Decisions();
+            var scratch = new List<BoundNode>(32);
             foreach (var check in fn.Checks)
             {
                 decisions._at.TryAdd((check.Condition.Location, BranchSiteKind.Check), check.Condition);
-                decisions.Visit(check.Condition);
+                decisions.Visit(check.Condition, scratch);
             }
-            if (fn.Body is not null) decisions.Visit(fn.Body);
+            if (fn.Body is not null) decisions.Visit(fn.Body, scratch);
             return decisions;
         }
 
-        private void Visit(BoundNode node)
+        private void Visit(BoundNode node, List<BoundNode> scratch)
         {
             var current = node is BoundExpr expr ? HirBinder.Unwrap(expr) : node;
             switch (current)
@@ -263,8 +332,12 @@ public static class OutcomeObligationRule
                     _at.TryAdd((table.Location, BranchSiteKind.Table), table);
                     break;
             }
-            foreach (var child in HirWalk.EvaluatedChildren(current))
-                Visit(child);
+            var start = scratch.Count;
+            HirWalk.AppendEvaluatedChildren(current, scratch);
+            var end = scratch.Count;
+            for (var i = start; i < end; i++)
+                Visit(scratch[i], scratch);
+            scratch.RemoveRange(start, end - start);
         }
 
         public (string What, SourceLocation At)? Describe(OutcomeKey key)

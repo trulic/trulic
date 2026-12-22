@@ -9,6 +9,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Trulic.Compiler.Tests" />
     <InternalsVisibleTo Include="Trulic.Benchmarks" />
+    <InternalsVisibleTo Include="Trulic.SourceGenerator" />
     <!-- The end-to-end gates derive their axes from the switches that own
          them. Those are SymbolTable's built-in name sets and VariantDomains'
          type-name switch. A compile-time reference fails the BUILD when an

@@ -638,8 +638,46 @@ public sealed class LiveVerificationCoordinator : IDisposable
         return merged;
     }
 
-    private static Dictionary<string, HashSet<string>> CallersOf(IReadOnlyList<ParsedModule> closure)
+    private const int CallersCachePerHead = 4;
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ParsedModule, List<CallersCacheEntry>> CallersCache = new();
+    private sealed record CallersCacheEntry(ParsedModule[] Modules, Dictionary<string, HashSet<string>> Callers);
+
+    private static bool SameModules(ParsedModule[] a, List<ParsedModule> b)
     {
+        if (a.Length != b.Count) return false;
+        for (var i = 0; i < a.Length; i++)
+            if (!ReferenceEquals(a[i], b[i]))
+                return false;
+        return true;
+    }
+
+    private static bool AnyTransitionsIn(List<ParsedModule> closure)
+    {
+        for (var i = 0; i < closure.Count; i++)
+        {
+            if (VariantDomains.TryModuleSyntax(closure[i]) is not { } syntax) continue;
+            var decls = syntax.Declarations;
+            for (var j = 0; j < decls.Count; j++)
+                if (TransitionOwnership.BlockOf(decls[j]) is not null)
+                    return true;
+        }
+        return false;
+    }
+
+    private static Dictionary<string, HashSet<string>> CallersOf(List<ParsedModule> closure)
+    {
+        if (closure.Count == 0) return new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        var head = closure[0];
+        if (CallersCache.TryGetValue(head, out var existing))
+        {
+            lock (existing)
+            {
+                for (var i = 0; i < existing.Count; i++)
+                    if (SameModules(existing[i].Modules, closure))
+                        return existing[i].Callers;
+            }
+        }
+
         var bodied = closure
             .SelectMany(m => CheckOwners.Of(m)
                 .Where(owner => owner.Evaluates)
@@ -648,16 +686,19 @@ public sealed class LiveVerificationCoordinator : IDisposable
         var edges = CallGraph.Build(closure).Edges;
         // Transition rows also reach functions referenced by guards and updates.
         var starts = bodied.ToDictionary(caller => caller, caller => (IEnumerable<string>)[caller], StringComparer.Ordinal);
-        var boundModules = HirBinder.Bind(closure);
-        foreach (var module in boundModules)
+        if (AnyTransitionsIn(closure))
         {
-            var analysis = module.Analysis;
-            foreach (var (name, block, _) in IncrementalDriver.TransitionRowOwners(module))
+            var boundModules = HirBinder.Bind(closure);
+            foreach (var module in boundModules)
             {
-                var references = LogicHasher.BoundReferences(block, analysis);
-                var key = $"{module.Name}.{name}";
-                IEnumerable<string> names = [.. references.Where(bodied.Contains)];
-                starts[key] = starts.TryGetValue(key, out var function) ? [.. function, .. names] : names;
+                var analysis = module.Analysis;
+                foreach (var (name, block, _) in IncrementalDriver.TransitionRowOwners(module))
+                {
+                    var references = LogicHasher.BoundReferences(block, analysis);
+                    var key = $"{module.Name}.{name}";
+                    IEnumerable<string> names = [.. references.Where(bodied.Contains)];
+                    starts[key] = starts.TryGetValue(key, out var function) ? [.. function, .. names] : names;
+                }
             }
         }
         var callers = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
@@ -682,6 +723,18 @@ public sealed class LiveVerificationCoordinator : IDisposable
                     callers[callee] = of = new HashSet<string>(StringComparer.Ordinal);
                 of.Add(caller);
             }
+        }
+
+        var snapshot = closure.ToArray();
+        var list = CallersCache.GetValue(head, static _ => []);
+        lock (list)
+        {
+            for (var i = 0; i < list.Count; i++)
+                if (SameModules(list[i].Modules, closure))
+                    return list[i].Callers;
+            list.Insert(0, new CallersCacheEntry(snapshot, callers));
+            if (list.Count > CallersCachePerHead)
+                list.RemoveRange(CallersCachePerHead, list.Count - CallersCachePerHead);
         }
         return callers;
     }
@@ -849,7 +902,7 @@ public sealed class LiveVerificationCoordinator : IDisposable
                 hashes[ownerTarget] = current[target].LogicHash;
             }
         }
-        var coverage = TrulicCoverage.Compute(modules, closurePaths, rows, sites, claims, dead)
+        var coverage = TrulicCoverage.ComputeForPrefix(modules, closurePaths, rows, sites, targetCount, claims, dead)
             .Where(f => hashes.ContainsKey(f.Target))
             .ToList();
         BeforeCallerContextCommit?.Invoke();

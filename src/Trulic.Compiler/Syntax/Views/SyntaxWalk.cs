@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Collections.Immutable;
+using System.Runtime.InteropServices;
 
 namespace Trulic.Compiler.Syntax.Views;
 
@@ -81,154 +83,163 @@ public static class SyntaxWalk
         }
     }
 
-    public static IEnumerable<SyntaxView> Children(SyntaxView view)
+    /// <summary>The direct child views of <paramref name="view"/>, in written order. A view reads them once.</summary>
+    public static ImmutableArray<SyntaxView> Children(SyntaxView view)
+    {
+        if (view.WalkedChildren is { } known) return ImmutableCollectionsMarshal.AsImmutableArray(known);
+        var children = new List<SyntaxView>();
+        AddChildren(view, children);
+        return ImmutableCollectionsMarshal.AsImmutableArray(view.WalkedChildren = children.Count == 0 ? [] : [.. children]);
+    }
+
+    private static void AddChildren(SyntaxView view, List<SyntaxView> into)
     {
         switch (view)
         {
             case ParenthesizedExpressionSyntax paren:
-                if (paren.Expression is not null) yield return paren.Expression;
+                if (paren.Expression is not null) into.Add(paren.Expression);
                 break;
             case ParenthesizedPatternSyntax parenPat:
-                if (parenPat.Pattern is not null) yield return parenPat.Pattern;
+                if (parenPat.Pattern is not null) into.Add(parenPat.Pattern);
                 break;
             case BlockSyntax block:
-                foreach (var s in block.Statements) yield return s;
+                into.AddRange(block.Statements);
                 break;
             case ExpressionStatementSyntax expr:
-                if (expr.Expression is not null) yield return expr.Expression;
+                if (expr.Expression is not null) into.Add(expr.Expression);
                 break;
             case ReturnStatementSyntax ret:
-                if (ret.Value is not null) yield return ret.Value;
+                if (ret.Value is not null) into.Add(ret.Value);
                 break;
             case LetStatementSyntax let:
-                if (let.Value is not null) yield return let.Value;
+                if (let.Value is not null) into.Add(let.Value);
                 break;
             case IfStatementSyntax ifs:
-                if (ifs.Condition is not null) yield return ifs.Condition;
-                if (ifs.ThenBlock is not null) yield return ifs.ThenBlock;
-                if (ifs.ElseBlock is not null) yield return ifs.ElseBlock;
-                else if (ifs.ElseIf is not null) yield return ifs.ElseIf;
+                if (ifs.Condition is not null) into.Add(ifs.Condition);
+                if (ifs.ThenBlock is not null) into.Add(ifs.ThenBlock);
+                if (ifs.ElseBlock is not null) into.Add(ifs.ElseBlock);
+                else if (ifs.ElseIf is not null) into.Add(ifs.ElseIf);
                 break;
             case MemberAccessExpressionSyntax member:
-                if (member.Object is not null) yield return member.Object;
+                if (member.Object is not null) into.Add(member.Object);
                 break;
             case MemberAccessPatternSyntax memberPat:
-                if (memberPat.Object is not null) yield return memberPat.Object;
+                if (memberPat.Object is not null) into.Add(memberPat.Object);
                 break;
             case BinaryExpressionSyntax bin:
-                if (bin.Left is not null) yield return bin.Left;
-                if (bin.Right is not null) yield return bin.Right;
+                if (bin.Left is not null) into.Add(bin.Left);
+                if (bin.Right is not null) into.Add(bin.Right);
                 break;
             case BinaryPatternSyntax binPat:
-                if (binPat.Left is not null) yield return binPat.Left;
-                if (binPat.Right is not null) yield return binPat.Right;
+                if (binPat.Left is not null) into.Add(binPat.Left);
+                if (binPat.Right is not null) into.Add(binPat.Right);
                 break;
             case UnaryExpressionSyntax una:
-                if (una.Operand is not null) yield return una.Operand;
+                if (una.Operand is not null) into.Add(una.Operand);
                 break;
             case UnaryPatternSyntax unaPat:
-                if (unaPat.Operand is not null) yield return unaPat.Operand;
+                if (unaPat.Operand is not null) into.Add(unaPat.Operand);
                 break;
             case TernaryExpressionSyntax ife:
-                if (ife.Condition is not null) yield return ife.Condition;
-                if (ife.ThenBranch is not null) yield return ife.ThenBranch;
-                if (ife.ElseBranch is not null) yield return ife.ElseBranch;
+                if (ife.Condition is not null) into.Add(ife.Condition);
+                if (ife.ThenBranch is not null) into.Add(ife.ThenBranch);
+                if (ife.ElseBranch is not null) into.Add(ife.ElseBranch);
                 break;
             case IndexExpressionSyntax idx:
-                if (idx.Collection is not null) yield return idx.Collection;
-                if (idx.Index is not null) yield return idx.Index;
+                if (idx.Collection is not null) into.Add(idx.Collection);
+                if (idx.Index is not null) into.Add(idx.Index);
                 break;
             case ListExpressionSyntax list:
-                foreach (var e in list.Elements) yield return e;
+                into.AddRange(list.Elements);
                 break;
             case ListPatternSyntax listPat:
-                foreach (var e in listPat.Elements) yield return e;
+                into.AddRange(listPat.Elements);
                 break;
             case VerifyFactSequenceSyntax seq:
-                foreach (var e in seq.Elements) yield return e;
+                into.AddRange(seq.Elements);
                 break;
             case TableExpressionSyntax table:
-                foreach (var v in table.InputVars) yield return v;
+                into.AddRange(table.InputVars);
                 foreach (var row in table.Rows)
                 {
-                    foreach (var p in row.Patterns) yield return p;
-                    if (row.Result is not null) yield return row.Result;
+                    into.AddRange(row.Patterns);
+                    if (row.Result is not null) into.Add(row.Result);
                 }
                 break;
             case SomeExpressionSyntax some:
-                if (some.Value is not null) yield return some.Value;
+                if (some.Value is not null) into.Add(some.Value);
                 break;
             case SomePatternSyntax somePat:
-                if (somePat.Value is not null) yield return somePat.Value;
+                if (somePat.Value is not null) into.Add(somePat.Value);
                 break;
             case ComparisonPatternSyntax cmpPat:
-                if (cmpPat.Right is not null) yield return cmpPat.Right;
+                if (cmpPat.Right is not null) into.Add(cmpPat.Right);
                 break;
             case BoundCasePatternSyntax binding:
-                if (binding.Case is not null) yield return binding.Case;
+                if (binding.Case is not null) into.Add(binding.Case);
                 if (binding.Arguments is { } bArgs)
-                    foreach (var arg in bArgs) yield return arg;
+                    into.AddRange(bArgs);
                 if (binding.Fields is { } bFields)
-                    foreach (var field in bFields) yield return field;
+                    into.AddRange(bFields);
                 break;
             case CasePayloadPatternSyntax payload:
-                if (payload.Target is not null) yield return payload.Target;
-                foreach (var arg in payload.Arguments) yield return arg;
+                if (payload.Target is not null) into.Add(payload.Target);
+                into.AddRange(payload.Arguments);
                 break;
             case RecordPatternSyntax recPat:
-                foreach (var field in recPat.Fields) yield return field;
+                into.AddRange(recPat.Fields);
                 break;
             case RoundedExpressionSyntax rounded:
-                if (rounded.Operand is not null) yield return rounded.Operand;
-                if (rounded.Increment is not null) yield return rounded.Increment;
+                if (rounded.Operand is not null) into.Add(rounded.Operand);
+                if (rounded.Increment is not null) into.Add(rounded.Increment);
                 break;
             case WithExpressionSyntax with:
-                if (with.Base is not null) yield return with.Base;
-                foreach (var a in with.Assignments) yield return a;
+                if (with.Base is not null) into.Add(with.Base);
+                into.AddRange(with.Assignments);
                 break;
             case FieldAssignmentSyntax field:
-                if (field.Key is not null) yield return field.Key;
-                if (field.Value is not null) yield return field.Value;
+                if (field.Key is not null) into.Add(field.Key);
+                if (field.Value is not null) into.Add(field.Value);
                 break;
             case IndexedFieldAssignmentSyntax indexed:
                 foreach (var seg in indexed.Segments)
-                    if (seg.Index is not null) yield return seg.Index;
-                if (indexed.Value is not null) yield return indexed.Value;
+                    if (seg.Index is not null) into.Add(seg.Index);
+                if (indexed.Value is not null) into.Add(indexed.Value);
                 break;
             case CallExpressionSyntax call:
-                if (call.Target is not null) yield return call.Target;
-                foreach (var arg in call.Arguments) yield return arg;
+                if (call.Target is not null) into.Add(call.Target);
+                into.AddRange(call.Arguments);
                 break;
             case ConstructExpressionSyntax ctor:
-                foreach (var a in ctor.Assignments) yield return a;
+                into.AddRange(ctor.Assignments);
                 break;
             case EmitStatementSyntax emit:
-                if (emit.Event is not null) yield return emit.Event;
+                if (emit.Event is not null) into.Add(emit.Event);
                 break;
             case RejectStatementSyntax rej:
-                if (rej.Error is not null) yield return rej.Error;
+                if (rej.Error is not null) into.Add(rej.Error);
                 break;
             case MatchExpressionSyntax match:
-                if (match.Subject is not null) yield return match.Subject;
+                if (match.Subject is not null) into.Add(match.Subject);
                 foreach (var arm in match.Arms)
                 {
-                    if (arm.Pattern is not null) yield return arm.Pattern;
-                    if (arm.Guard is not null) yield return arm.Guard;
-                    if (arm.Body is not null) yield return arm.Body;
+                    if (arm.Pattern is not null) into.Add(arm.Pattern);
+                    if (arm.Guard is not null) into.Add(arm.Guard);
+                    if (arm.Body is not null) into.Add(arm.Body);
                 }
                 break;
             case LambdaExpressionSyntax lambda:
-                if (lambda.Body is not null) yield return lambda.Body;
+                if (lambda.Body is not null) into.Add(lambda.Body);
                 break;
             case FieldExpectationSyntax fieldExp:
-                if (fieldExp.Value is not null) yield return fieldExp.Value;
-                if (fieldExp.Predicate is not null) yield return fieldExp.Predicate;
+                if (fieldExp.Value is not null) into.Add(fieldExp.Value);
+                if (fieldExp.Predicate is not null) into.Add(fieldExp.Predicate);
                 break;
             case FieldComparisonExpectationSyntax cmpExp:
-                if (cmpExp.Right is not null) yield return cmpExp.Right;
+                if (cmpExp.Right is not null) into.Add(cmpExp.Right);
                 break;
             case NestedFieldExpectationSyntax nestedExp:
-                foreach (var item in nestedExp.Items) yield return item;
+                into.AddRange(nestedExp.Items);
                 break;
         }
     }

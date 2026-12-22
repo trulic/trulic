@@ -14,6 +14,45 @@ public static class IntentInferrer
     public static HashSet<string> InferEventUnionNames(IReadOnlyList<ParsedModule> modules) =>
         InferEventUnionNames(modules, module => ModuleAnalysis.Build(module, modules), out _);
 
+    private static readonly IReadOnlyDictionary<string, string> EmptyEmits =
+        new Dictionary<string, string>(0, StringComparer.Ordinal);
+    private static readonly ConditionalWeakTable<ParsedModule, StrongBox<bool>> DirectFunctionEmitCache = new();
+    private static readonly ConditionalWeakTable<ParsedModule, StrongBox<bool>> AnyEmitCache = new();
+
+    internal static bool HasAnyEmit(ParsedModule module) =>
+        AnyEmitCache.GetValue(module, static m => new StrongBox<bool>(
+            m.SyntaxTree is { } tree && ContainsEmitStatement(tree.Root.Green))).Value;
+
+    internal static bool HasDirectFunctionEmits(ParsedModule module) =>
+        DirectFunctionEmitCache.GetValue(module, static m => new StrongBox<bool>(ComputeHasDirectFunctionEmits(m))).Value;
+
+    private static bool ComputeHasDirectFunctionEmits(ParsedModule module)
+    {
+        if (!HasAnyEmit(module) || VariantDomains.TryModuleSyntax(module) is not { } syntax)
+            return false;
+        var decls = syntax.Declarations;
+        for (var i = 0; i < decls.Count; i++)
+        {
+            if (decls[i] is FunctionDeclarationSyntax { Body: { } body }
+                && ContainsEmitStatement(body.Node.Green))
+                return true;
+        }
+        return false;
+    }
+
+    private static bool ContainsEmitStatement(GreenNode node)
+    {
+        if (node.Kind == SyntaxKind.EmitStatement)
+            return true;
+        var children = node.Children;
+        for (var i = 0; i < children.Length; i++)
+        {
+            if (children[i] is GreenNode child && ContainsEmitStatement(child))
+                return true;
+        }
+        return false;
+    }
+
     internal static HashSet<string> InferEventUnionNames(
         IReadOnlyList<ParsedModule> modules, Func<ParsedModule, ModuleAnalysis> analysisOf, out bool complete,
         Config.TrulicProjectConfig? declaringProjects = null)
@@ -22,7 +61,7 @@ public static class IntentInferrer
         var result = new HashSet<string>(StringComparer.Ordinal);
         foreach (var module in modules)
         {
-            if (VariantDomains.TryModuleSyntax(module) is not { } syntax)
+            if (!HasAnyEmit(module) || VariantDomains.TryModuleSyntax(module) is not { } syntax)
                 continue;
             var syntaxEmits = EmitStatementsOf(syntax);
             if (syntaxEmits.Count == 0) continue;
@@ -46,17 +85,25 @@ public static class IntentInferrer
         Func<ParsedModule, ModuleAnalysis> analysisOf, Config.TrulicProjectConfig? config)
     {
         var names = InferEventUnionNames(modules, analysisOf, out _, config);
-        foreach (var module in modules)
+        for (var i = 0; i < modules.Count; i++)
         {
+            var module = modules[i];
             if (VariantDomains.TryModuleSyntax(module) is not { } syntax) continue;
             ModuleAnalysis? analysis = null;
-            foreach (var entity in syntax.Declarations.OfType<EntityDeclarationSyntax>())
-                if (entity.Transitions is { } block)
-                    foreach (var group in block.Handles)
-                        if (group.Key.Count > 0 && group.Union is { } type
-                            && (analysis ??= analysisOf(module)).VisibleTypeIdentity(type) is { } union
-                            && config?.ProjectOf(module.Name) == config?.ProjectOf(union.ModuleName))
-                            names.Add($"{union.ModuleName}.{union.Name}");
+            var decls = syntax.Declarations;
+            for (var d = 0; d < decls.Count; d++)
+            {
+                if (decls[d] is not EntityDeclarationSyntax { Transitions: { } block }) continue;
+                var handles = block.Handles;
+                for (var h = 0; h < handles.Count; h++)
+                {
+                    var group = handles[h];
+                    if (group.Key.Count > 0 && group.Union is { } type
+                        && (analysis ??= analysisOf(module)).VisibleTypeIdentity(type) is { } union
+                        && config?.ProjectOf(module.Name) == config?.ProjectOf(union.ModuleName))
+                        names.Add($"{union.ModuleName}.{union.Name}");
+                }
+            }
         }
         return names;
     }
@@ -125,8 +172,30 @@ public static class IntentInferrer
     public static IReadOnlyDictionary<string, string> InferEmits(
         ParsedModule module,
         IReadOnlyList<ParsedModule>? allModules = null,
-        IReadOnlyDictionary<string, ParsedModule>? moduleLookup = null) =>
-        InferEmits(module, allModules, moduleLookup, new InferState());
+        IReadOnlyDictionary<string, ParsedModule>? moduleLookup = null)
+    {
+        if (!AnyDirectFunctionEmits(module, allModules, moduleLookup))
+            return EmptyEmits;
+        return InferEmits(module, allModules, moduleLookup, new InferState());
+    }
+
+    private static bool AnyDirectFunctionEmits(
+        ParsedModule module,
+        IReadOnlyList<ParsedModule>? allModules,
+        IReadOnlyDictionary<string, ParsedModule>? moduleLookup)
+    {
+        if (HasDirectFunctionEmits(module))
+            return true;
+        if (moduleLookup is not null)
+            return Scopes.GetValue(moduleLookup, static lookup => new LookupScope(lookup)).HasAnyDirectFunctionEmits;
+        if (allModules is not null)
+        {
+            for (var i = 0; i < allModules.Count; i++)
+                if (HasDirectFunctionEmits(allModules[i]))
+                    return true;
+        }
+        return false;
+    }
 
     private static IReadOnlyDictionary<string, string> InferEmits(
         ParsedModule module,
@@ -192,9 +261,21 @@ public static class IntentInferrer
         {
             _lookup = lookup;
             Externs = [.. lookup.Where(entry => HasExternFunction(entry.Value))];
+            var anyEmits = false;
+            foreach (var entry in lookup.Values)
+            {
+                if (HasDirectFunctionEmits(entry))
+                {
+                    anyEmits = true;
+                    break;
+                }
+            }
+            HasAnyDirectFunctionEmits = anyEmits;
         }
 
         public KeyValuePair<string, ParsedModule>[] Externs { get; }
+
+        public bool HasAnyDirectFunctionEmits { get; }
 
         public KeyValuePair<string, ParsedModule>[] ClosureOf(ParsedModule module)
         {
@@ -331,13 +412,17 @@ public static class IntentInferrer
         }
 
         var importedEmitters = new List<(FunctionDeclarationSyntax Function, string Type)>();
+        Dictionary<ParsedModule, IReadOnlyDictionary<string, string>>? ownerEmitsCache = null;
         foreach (var (func, owner) in visibleFunctions)
         {
             if (ReferenceEquals(owner, module) || func.Body is null
                 || directCandidates.Any(candidate => ReferenceEquals(candidate.Function, func))
                 || !IntentCallRoots(func).Any(HoldsACall))
                 continue;
-            if (InferEmits(owner, allModules, moduleLookup, state).TryGetValue(func.Name!, out var type))
+            ownerEmitsCache ??= new Dictionary<ParsedModule, IReadOnlyDictionary<string, string>>(ByReference.Instance);
+            if (!ownerEmitsCache.TryGetValue(owner, out var ownerEmits))
+                ownerEmitsCache[owner] = ownerEmits = InferEmits(owner, allModules, moduleLookup, state);
+            if (ownerEmits.TryGetValue(func.Name!, out var type))
                 importedEmitters.Add((func, type));
         }
 
@@ -437,10 +522,7 @@ public static class IntentInferrer
         var bound = new HashSet<string>(StringComparer.Ordinal);
         if (func.Body is not null)
         {
-            bound.UnionWith(HirReader.After.BindersUnder(
-                func.Body,
-                new Dictionary<string, string>(StringComparer.Ordinal),
-                analysis));
+            bound.UnionWith(HirReader.BindersUnder(func.Body));
         }
 
         foreach (var parameter in func.Params)

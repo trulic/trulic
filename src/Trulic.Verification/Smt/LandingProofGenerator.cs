@@ -724,7 +724,7 @@ internal static partial class LandingProofGenerator
         private readonly bool _proveOnly;
         private readonly List<BoolExpr> _baseFacts = new();
 
-        private readonly ISet<string> _rebound;
+        private readonly HashSet<string> _rebound;
 
         private readonly Dictionary<string, (Expr Term, List<BoolExpr> Facts)?> _inputs = new(StringComparer.Ordinal);
         private readonly Dictionary<BoundNode, (Expr Term, List<BoolExpr> Facts)?> _lets = new(SameSyntax.Instance);
@@ -738,7 +738,7 @@ internal static partial class LandingProofGenerator
             _sites = sites;
             _hir = hir;
             _proveOnly = proveOnly;
-            _rebound = hir.BindersUnder(root.Node, root.Scope);
+            _rebound = HirReader.BindersUnder(root.Node);
             _encoder = SmtEncoder.ForModuleVc(ctx, hir);
         }
 

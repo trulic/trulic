@@ -309,21 +309,23 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             }
 
             var modulesToEmit = (System.Collections.Generic.IReadOnlyList<ParsedModule>)parsedModules;
+            IncrementalProjectPipeline.Plan? emitPlan = null;
+            var emitMode = productionEmit ? EmitMode.Production : EmitMode.Verification;
             if (parsedModules.Count > 0)
             {
-                var result = SemanticAnalyzer.Analyze(parsedModules, config, modulePaths, configDirectory);
-                modulesToEmit = result.Modules;
+                emitPlan = IncrementalProjectPipeline.Analyze(parsedModules, modulePaths, config, configDirectory, emitMode);
+                modulesToEmit = emitPlan.ModulesToEmit;
                 var moduleSources = new System.Collections.Generic.Dictionary<string, (string Path, Microsoft.CodeAnalysis.Text.SourceText? Text)>(
                     System.StringComparer.Ordinal);
                 for (var i = 0; i < parsedModules.Count; i++)
                 {
                     var source = (modulePaths[i], moduleTexts[i]);
-                    if (i < result.Modules.Count && !moduleSources.ContainsKey(result.Modules[i].Name))
-                        moduleSources[result.Modules[i].Name] = source;
+                    if (i < modulesToEmit.Count && !moduleSources.ContainsKey(modulesToEmit[i].Name))
+                        moduleSources[modulesToEmit[i].Name] = source;
                     if (!moduleSources.ContainsKey(parsedModules[i].Name))
                         moduleSources[parsedModules[i].Name] = source;
                 }
-                foreach (var modDiag in result.ModuleDiagnostics)
+                foreach (var modDiag in emitPlan.ModuleDiagnostics)
                 {
                     if (modDiag.ModuleName is not null && moduleSources.TryGetValue(modDiag.ModuleName, out var source))
                         allDiagnostics.Add((modDiag.Diagnostic, source.Path, source.Text));
@@ -376,9 +378,10 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             if (hasErrors)
                 return;
 
-            foreach (var (hintName, sourceText) in
-                CodeGenPipeline.EmitProject(modulesToEmit, modulePaths, config,
-                    productionEmit ? EmitMode.Production : EmitMode.Verification))
+            var generated = emitPlan is not null
+                ? IncrementalProjectPipeline.Emit(emitPlan)
+                : CodeGenPipeline.EmitProject(modulesToEmit, modulePaths, config, emitMode);
+            foreach (var (hintName, sourceText) in generated)
             {
                 spc.AddSource(hintName, sourceText);
             }

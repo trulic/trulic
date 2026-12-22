@@ -19,8 +19,50 @@ namespace Trulic.Compiler.Hir;
 /// that one typing.</summary>
 internal sealed partial class HirBinder
 {
+    private const int BoundCachePerHead = 4;
+    private static readonly ConditionalWeakTable<ParsedModule, List<BoundCacheEntry>> BoundCache = new();
+    private sealed record BoundCacheEntry(ParsedModule[] Modules, BoundModuleList Bound);
+
+    private static bool SameModuleSequence(ParsedModule[] a, IReadOnlyList<ParsedModule> b)
+    {
+        if (a.Length != b.Count) return false;
+        for (var i = 0; i < a.Length; i++)
+            if (!ReferenceEquals(a[i], b[i]))
+                return false;
+        return true;
+    }
+
     /// <summary>The typed IR of every module of <paramref name="modules"/>, in order, each bound on first read.</summary>
-    public static IReadOnlyList<BoundModule> Bind(IReadOnlyList<ParsedModule> modules) => Bind(modules, static () => []);
+    public static IReadOnlyList<BoundModule> Bind(IReadOnlyList<ParsedModule> modules)
+    {
+        if (modules is null) throw new ArgumentNullException(nameof(modules));
+        if (modules.Count == 0) return Array.Empty<BoundModule>();
+
+        var head = modules[0];
+        if (BoundCache.TryGetValue(head, out var existing))
+        {
+            lock (existing)
+            {
+                for (var i = 0; i < existing.Count; i++)
+                    if (SameModuleSequence(existing[i].Modules, modules))
+                        return existing[i].Bound;
+            }
+        }
+
+        var snapshot = modules.ToArray();
+        var bound = new BoundModuleList(snapshot, static () => []);
+        var list = BoundCache.GetValue(head, static _ => []);
+        lock (list)
+        {
+            for (var i = 0; i < list.Count; i++)
+                if (SameModuleSequence(list[i].Modules, snapshot))
+                    return list[i].Bound;
+            list.Insert(0, new BoundCacheEntry(snapshot, bound));
+            if (list.Count > BoundCachePerHead)
+                list.RemoveRange(BoundCachePerHead, list.Count - BoundCachePerHead);
+        }
+        return bound;
+    }
 
     /// <summary>The typed IR of <paramref name="modules"/>, as <see cref="Bind(IReadOnlyList{ParsedModule})"/>, carrying
     /// the diagnostics <paramref name="result"/> reported for each.</summary>
@@ -44,10 +86,10 @@ internal sealed partial class HirBinder
     /// contain it.</summary>
     public static BoundModule Bind(ParsedModule module, IReadOnlyList<ParsedModule> modules)
     {
-        var scope = modules.Any(other => ReferenceEquals(other, module))
-            ? modules
-            : [module, .. modules];
-        return Bind(module, scope, TransitionDecoration.Fold(scope));
+        for (var i = 0; i < modules.Count; i++)
+            if (ReferenceEquals(modules[i], module))
+                return Bind(modules)[i];
+        return Bind([module, .. modules])[0];
     }
 
     /// <summary>Bind one member of a scope whose transition fold the caller shares across requests for different modules.</summary>

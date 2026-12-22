@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -8,10 +9,10 @@ namespace Trulic.Compiler.Analysis;
 
 internal sealed class ModuleAnalysisSet
 {
-    private readonly Dictionary<ParsedModule, ModuleAnalysis> _byModule;
+    private readonly Dictionary<ParsedModule, Lazy<ModuleAnalysis>> _byModule;
 
     private ModuleAnalysisSet(
-        IReadOnlyList<ParsedModule> modules, Dictionary<ParsedModule, ModuleAnalysis> byModule)
+        IReadOnlyList<ParsedModule> modules, Dictionary<ParsedModule, Lazy<ModuleAnalysis>> byModule)
     {
         Modules = modules;
         _byModule = byModule;
@@ -27,21 +28,26 @@ internal sealed class ModuleAnalysisSet
 
         var snapshot = Array.AsReadOnly(modules.ToArray());
         var fold = TransitionDecoration.Fold(snapshot);
-        var byModule = new Dictionary<ParsedModule, ModuleAnalysis>(ModuleIdentityComparer.Instance);
+        var shared = ModuleAnalysis.SharedSetContext.Create(snapshot, fold);
+        var byModule = new Dictionary<ParsedModule, Lazy<ModuleAnalysis>>(snapshot.Count, ModuleIdentityComparer.Instance);
         foreach (var module in snapshot)
-            byModule.Add(module, ModuleAnalysis.Build(module, snapshot, fold));
+        {
+            var captured = module;
+            byModule.Add(captured, new Lazy<ModuleAnalysis>(() => ModuleAnalysis.BuildShared(captured, shared)));
+        }
         return new ModuleAnalysisSet(snapshot, byModule) { TransitionFold = fold };
     }
 
     internal static ModuleAnalysisSet BuildSingle(
         IReadOnlyList<ParsedModule> modules, ParsedModule single, ModuleAnalysis analysis, ParsedModule? alias = null)
     {
-        var byModule = new Dictionary<ParsedModule, ModuleAnalysis>(alias is null ? 1 : 2, ModuleIdentityComparer.Instance)
+        var eager = new Lazy<ModuleAnalysis>(() => analysis);
+        var byModule = new Dictionary<ParsedModule, Lazy<ModuleAnalysis>>(alias is null ? 1 : 2, ModuleIdentityComparer.Instance)
         {
-            [single] = analysis,
+            [single] = eager,
         };
         if (alias is not null && !ReferenceEquals(alias, single))
-            byModule[alias] = analysis;
+            byModule[alias] = eager;
         return new ModuleAnalysisSet(modules, byModule);
     }
 
@@ -50,9 +56,12 @@ internal sealed class ModuleAnalysisSet
     internal static ModuleAnalysisSet Compose(
         IReadOnlyList<ParsedModule> modules, IEnumerable<(ParsedModule Module, ModuleAnalysis Analysis)> analyses)
     {
-        var byModule = new Dictionary<ParsedModule, ModuleAnalysis>(ModuleIdentityComparer.Instance);
+        var byModule = new Dictionary<ParsedModule, Lazy<ModuleAnalysis>>(ModuleIdentityComparer.Instance);
         foreach (var (module, analysis) in analyses)
-            byModule[module] = analysis;
+        {
+            var captured = analysis;
+            byModule[module] = new Lazy<ModuleAnalysis>(() => captured);
+        }
         return new ModuleAnalysisSet(modules, byModule);
     }
 
@@ -60,7 +69,7 @@ internal sealed class ModuleAnalysisSet
     /// index: the modules a caller passed, before the expansion this set analysed.</summary>
     internal ModuleAnalysisSet AnsweringFor(IReadOnlyList<ParsedModule> written)
     {
-        var byModule = new Dictionary<ParsedModule, ModuleAnalysis>(_byModule, ModuleIdentityComparer.Instance);
+        var byModule = new Dictionary<ParsedModule, Lazy<ModuleAnalysis>>(_byModule, ModuleIdentityComparer.Instance);
         for (var i = 0; i < written.Count && i < Modules.Count; i++)
             if (_byModule.TryGetValue(Modules[i], out var analysis) && !byModule.ContainsKey(written[i]))
                 byModule[written[i]] = analysis;
@@ -70,18 +79,18 @@ internal sealed class ModuleAnalysisSet
     public ModuleAnalysis For(ParsedModule module)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
-        if (_byModule.TryGetValue(module, out var analysis)) return analysis;
+        if (_byModule.TryGetValue(module, out var analysis)) return analysis.Value;
         throw new ArgumentException("The module does not belong to this analysis run.", nameof(module));
     }
 
     /// <summary>The analysis of <paramref name="module"/>, the same instance, if this run analyzed it.</summary>
-    internal ModuleAnalysis? TryFor(ParsedModule module) => _byModule.TryGetValue(module, out var analysis) ? analysis : null;
+    internal ModuleAnalysis? TryFor(ParsedModule module) => _byModule.TryGetValue(module, out var analysis) ? analysis.Value : null;
 
     internal ModuleAnalysis? TryForName(string moduleName)
     {
         foreach (var kv in _byModule)
             if (string.Equals(kv.Key.Name, moduleName, StringComparison.Ordinal))
-                return kv.Value;
+                return kv.Value.Value;
         return null;
     }
 

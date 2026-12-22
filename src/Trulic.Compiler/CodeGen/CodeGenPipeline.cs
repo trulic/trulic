@@ -146,6 +146,28 @@ public static class CodeGenPipeline
         return (orderedModules, orderedPaths);
     }
 
+    internal static IEnumerable<(string HintName, string SourceText)> EmitProject(
+        IReadOnlyList<ParsedModule> modules,
+        IReadOnlyList<string> modulePaths,
+        TrulicProjectConfig? config,
+        EmitMode mode,
+        Analysis.ModuleAnalysisSet? precomputedAnalyses)
+    {
+        if (modules is null) throw new System.ArgumentNullException(nameof(modules));
+        if (modulePaths is null) throw new System.ArgumentNullException(nameof(modulePaths));
+        if (modules.Count != modulePaths.Count)
+        {
+            throw new System.ArgumentException(
+                $"modules ({modules.Count}) and modulePaths ({modulePaths.Count}) must have the same length.",
+                nameof(modulePaths));
+        }
+        var production = mode == EmitMode.Production;
+        var branches = production ? null : new BranchTableSession(collectTables: false, branchIdSessionActive: true);
+        return EmitProjectFiles(modules, modulePaths, config,
+            computeLogicHashes: mode == EmitMode.Verification, mode, branches,
+            isProductionEmit: production, keepAllCheckParameters: false, emitOnly: null, precomputedAnalyses: precomputedAnalyses);
+    }
+
     private static List<(string HintName, string SourceText)> EmitProjectFiles(
         IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
@@ -155,18 +177,21 @@ public static class CodeGenPipeline
         BranchTableSession? branches,
         bool isProductionEmit,
         bool keepAllCheckParameters,
-        ISet<string>? emitOnly = null)
+        ISet<string>? emitOnly = null,
+        Analysis.ModuleAnalysisSet? precomputedAnalyses = null)
     {
         var (orderedModules, orderedPaths) = CanonicalOrder(modules, modulePaths);
         bool Emits(int k) => emitOnly is null || emitOnly.Contains(orderedModules[k].Name);
 
         var moduleLookup = CSharpEmitter.BuildModuleLookup(orderedModules);
-        var analyses = Analysis.ModuleAnalysisSet.Build(orderedModules);
+        var analyses = CanReuseAnalyses(precomputedAnalyses, orderedModules)
+            ? precomputedAnalyses!
+            : Analysis.ModuleAnalysisSet.Build(orderedModules);
         var eventUnionNames = Analysis.IntentInferrer.EventContracts(orderedModules, analyses.For, config);
         var calleeEmits = Analysis.ModuleVisibility.BuildCalleeEmits(orderedModules);
         var emitManifests = mode != EmitMode.Production;
         var targetHashes = emitManifests && computeLogicHashes && orderedModules.Any(ManifestSurface.HasVerifyRows)
-            ? Analysis.LogicHasher.ComputeTargetHashes(orderedModules)
+            ? Analysis.LogicHasher.ComputeTargetHashes(orderedModules, analyses)
             : EmptyTargetHashes;
 
         var emitted = new List<(string ModuleName, bool IsDomain, string HintName, string SourceText)>();
@@ -236,7 +261,17 @@ public static class CodeGenPipeline
     private static readonly IReadOnlyDictionary<string, ulong> EmptyTargetHashes =
         new Dictionary<string, ulong>(0);
 
-    private static List<(string HintName, string SourceText)> QualifyCollidingHints(
+    private static bool CanReuseAnalyses(Analysis.ModuleAnalysisSet? analyses, List<ParsedModule> orderedModules)
+    {
+        if (analyses is null || analyses.Modules.Count != orderedModules.Count)
+            return false;
+        for (var i = 0; i < orderedModules.Count; i++)
+            if (analyses.TryFor(orderedModules[i]) is null)
+                return false;
+        return true;
+    }
+
+    internal static List<(string HintName, string SourceText)> QualifyCollidingHints(
         List<(string ModuleName, bool IsDomain, string HintName, string SourceText)> emitted,
         Dictionary<string, int> domainHintCounts)
     {

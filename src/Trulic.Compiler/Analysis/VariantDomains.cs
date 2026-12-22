@@ -686,20 +686,100 @@ internal static class VariantDomains
         return resolution.IsAccessible && !resolution.IsContested ? resolution.Declaring : null;
     }
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<IReadOnlyDictionary<string, ParsedModule>, LookupTypeIndex> TypeIndices = new();
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ParsedModule, Dictionary<string, (DeclarationSyntax First, bool HasImportable, bool HasInaccessible)>> OwnDeclaredTypes = new();
+
+    private sealed class LookupTypeIndex
+    {
+        private readonly IReadOnlyDictionary<string, ParsedModule> _lookup;
+        internal readonly HashSet<string> AllDeclaredTypeNames;
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<(ParsedModule Owner, string Name), TypeOwnership> _ownershipCache = new(OwnerNameComparer.Instance);
+
+        internal LookupTypeIndex(IReadOnlyDictionary<string, ParsedModule> lookup)
+        {
+            _lookup = lookup;
+            AllDeclaredTypeNames = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var module in lookup.Values)
+            {
+                foreach (var name in DeclaredTypesOf(module).Keys)
+                    AllDeclaredTypeNames.Add(name);
+            }
+        }
+
+        internal TypeOwnership Resolve(ParsedModule owner, string name) =>
+            _ownershipCache.GetOrAdd((owner, name), key => ResolveUncached(key.Owner, key.Name, _lookup, qualifiedFrom: null));
+
+        private sealed class OwnerNameComparer : IEqualityComparer<(ParsedModule Owner, string Name)>
+        {
+            internal static readonly OwnerNameComparer Instance = new();
+
+            public bool Equals((ParsedModule Owner, string Name) x, (ParsedModule Owner, string Name) y) =>
+                ReferenceEquals(x.Owner, y.Owner) && string.Equals(x.Name, y.Name, StringComparison.Ordinal);
+
+            public int GetHashCode((ParsedModule Owner, string Name) obj) =>
+                unchecked((System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj.Owner) * 397)
+                    ^ StringComparer.Ordinal.GetHashCode(obj.Name));
+        }
+    }
+
+    private static Dictionary<string, (DeclarationSyntax First, bool HasImportable, bool HasInaccessible)> DeclaredTypesOf(ParsedModule module) =>
+        OwnDeclaredTypes.GetValue(module, static m =>
+        {
+            var map = new Dictionary<string, (DeclarationSyntax First, bool HasImportable, bool HasInaccessible)>(StringComparer.Ordinal);
+            if (TryModuleSyntax(m) is not { } syntax)
+                return map;
+            var decls = syntax.Declarations;
+            for (var i = 0; i < decls.Count; i++)
+            {
+                var declaration = decls[i];
+                if (DeclaredTypeName(declaration) is not { } name)
+                    continue;
+                var importable = IsImportable(declaration);
+                if (map.TryGetValue(name, out var existing))
+                {
+                    map[name] = (existing.First, existing.HasImportable || importable, existing.HasInaccessible || !importable);
+                }
+                else
+                {
+                    map[name] = (declaration, importable, !importable);
+                }
+            }
+            return map;
+        });
+
     internal static TypeOwnership ResolveTypeOwnership(
         ParsedModule owner, string name, IReadOnlyDictionary<string, ParsedModule> moduleLookup,
         ParsedModule? qualifiedFrom = null)
     {
+        if (qualifiedFrom is null)
+        {
+            var index = TypeIndices.GetValue(moduleLookup, static lookup => new LookupTypeIndex(lookup));
+            if (!index.AllDeclaredTypeNames.Contains(name))
+            {
+                return DeclaredTypesOf(owner).ContainsKey(name)
+                    ? new(owner, true, false)
+                    : new(null, false, false);
+            }
+            return index.Resolve(owner, name);
+        }
+
+        return ResolveUncached(owner, name, moduleLookup, qualifiedFrom);
+    }
+
+    private static TypeOwnership ResolveUncached(
+        ParsedModule owner, string name, IReadOnlyDictionary<string, ParsedModule> moduleLookup,
+        ParsedModule? qualifiedFrom)
+    {
         if (TryModuleSyntax(owner) is not { } ownerSyntax)
             return new(null, false, false);
 
-        if (FindDeclaredType(ownerSyntax, name) is { } localSyntax)
+        if (DeclaredTypesOf(owner).TryGetValue(name, out var local))
             return new(owner, qualifiedFrom is null || ReferenceEquals(owner, qualifiedFrom)
-                || IsImportable(localSyntax), false);
+                || IsImportable(local.First), false);
 
         ParsedModule? recovery = null;
-        var visible = new HashSet<ParsedModule>();
-        var inaccessible = new HashSet<ParsedModule>();
+        HashSet<ParsedModule>? visible = null;
+        HashSet<ParsedModule>? inaccessible = null;
 
         var imports = ownerSyntax.Imports;
         for (var i = 0; i < imports.Count; i++)
@@ -709,33 +789,41 @@ internal static class VariantDomains
                 || !moduleLookup.TryGetValue(path, out var imported)
                 || ReferenceEquals(imported, owner)
                 || (import.TypeList.Count > 0 && !import.TypeList.Contains(name, StringComparer.Ordinal))
-                || TryModuleSyntax(imported) is not { } importedSyntax)
+                || !DeclaredTypesOf(imported).TryGetValue(name, out var found))
                 continue;
-            var decls = importedSyntax.Declarations;
-            for (var j = 0; j < decls.Count; j++)
+            recovery ??= imported;
+            if (found.HasImportable)
             {
-                var declaration = decls[j];
-                if (!string.Equals(DeclaredTypeName(declaration), name, StringComparison.Ordinal))
-                    continue;
-                recovery ??= imported;
-                (IsImportable(declaration) ? visible : inaccessible).Add(imported);
+                visible ??= new HashSet<ParsedModule>();
+                visible.Add(imported);
+            }
+            if (found.HasInaccessible)
+            {
+                inaccessible ??= new HashSet<ParsedModule>();
+                inaccessible.Add(imported);
             }
         }
 
-        if (visible.Count == 1) return new(visible.Single(), true, false);
-        if (visible.Count > 1) return new(recovery, false, true) { HasVisibleContest = true };
-        return inaccessible.Count == 1 ? new(inaccessible.Single(), false, false)
-            : new(recovery, false, inaccessible.Count > 1);
+        if (visible is { Count: 1 })
+        {
+            foreach (var only in visible) return new(only, true, false);
+        }
+        if (visible is { Count: > 1 }) return new(recovery, false, true) { HasVisibleContest = true };
+        if (inaccessible is { Count: 1 })
+        {
+            foreach (var only in inaccessible) return new(only, false, false);
+        }
+        return new(recovery, false, inaccessible is { Count: > 1 });
     }
 
     internal static bool SameTypeOwner(ParsedModule left, ParsedModule right, string name,
         IReadOnlyDictionary<string, ParsedModule> modules)
     {
-        var a = TypeDeclaringModule(left, name, modules);
-        var b = TypeDeclaringModule(right, name, modules);
-        if (a is not null) return ReferenceEquals(a, b);
-        return b is null && SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true)
-            && !BindsTypeName(left, name, modules) && !BindsTypeName(right, name, modules);
+        var a = ResolveTypeOwnership(left, name, modules);
+        var b = ResolveTypeOwnership(right, name, modules);
+        if (a.Declaring is not null) return ReferenceEquals(a.Declaring, b.Declaring);
+        return b.Declaring is null && !a.IsContested && !b.IsContested
+            && SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true);
     }
 
     internal static IReadOnlyList<(WrittenType Base, ParsedModule Scope)> AliasBaseChain(

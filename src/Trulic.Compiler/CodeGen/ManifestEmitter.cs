@@ -29,6 +29,23 @@ internal sealed class ManifestEmitSession
     private CoreModule _core = null!;
     private RejectionScope? _names;
     private Dictionary<(SourceLocation, SourceLocation?), CoreVerifyRow> _rows = [];
+    private List<ManifestEmitter.LogicHashSlot>? _hashSlots;
+
+    internal ManifestEmitter.EmittedManifest? EmitWithHashSlots(
+        ParsedModule module,
+        IReadOnlyList<ParsedModule> importedModules,
+        string sourceFile,
+        TrulicProjectConfig? config,
+        IReadOnlyDictionary<string, ulong>? precomputedTargetHashes,
+        CSharpEmitter.PreparedModule? prepared)
+    {
+        _hashSlots = new List<ManifestEmitter.LogicHashSlot>();
+        foreach (var (hintName, sourceText) in Emit(module, importedModules, sourceFile, config, precomputedTargetHashes, prepared))
+        {
+            return new ManifestEmitter.EmittedManifest(hintName, sourceText, _hashSlots.ToArray());
+        }
+        return null;
+    }
 
     internal IEnumerable<(string HintName, string SourceText)> Emit(
         ParsedModule module,
@@ -156,7 +173,7 @@ internal sealed class ManifestEmitSession
     // ---------------------------------------------------------------- entries
 
     private void EmitVerifyEntry(
-        string entryName, string blockTitle, string sourceFile, SourceLocation at, string target, ulong logicHash,
+        string entryName, string blockTitle, string sourceFile, SourceLocation at, string target, string hashKey, ulong logicHash,
         Action run)
     {
         Line($"new {EmittedTypeNames.VerifyEntry}(");
@@ -167,7 +184,12 @@ internal sealed class ManifestEmitSession
             Line($"Line: {at.Line},");
             Line($"Column: {at.Column},");
             Line($"Block: \"{Escape(blockTitle)}\",");
-            Line($"LogicHash: {logicHash}UL,");
+            _w.Write("LogicHash: ");
+            var hashStart = _w.Length;
+            var hashText = logicHash.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            _w.Write(hashText);
+            _hashSlots?.Add(new ManifestEmitter.LogicHashSlot(hashStart, hashText.Length, hashKey));
+            _w.WriteLine("UL,");
             Line($"Run: ({EmittedTypeNames.VerificationRunContext} ctx) =>");
             using (_w.Block(closingSuffix: ","))
             {
@@ -210,7 +232,7 @@ internal sealed class ManifestEmitSession
             ? VerifyEntryNaming.ExampleEntryName(judged.OwnerName, example)
             : VerifyEntryNaming.SeedEntryName(judged.OwnerName);
         EmitVerifyEntry(
-            entryName, judged.ExampleName is null ? "init" : "example", sourceFile, judged.At, target, HashFor(targetHashes, target),
+            entryName, judged.ExampleName is null ? "init" : "example", sourceFile, judged.At, target, target, HashFor(targetHashes, target),
             () =>
             {
                 Line(judged.ExampleName is { } read
@@ -307,7 +329,7 @@ internal sealed class ManifestEmitSession
                 var row = RowOf(written);
                 EmitVerifyEntry(
                     VerifyEntryNaming.EntryName(func.Name, block.Name, i, block.Rows.Length), block.Name, sourceFile,
-                    written.Location, target, logicHash,
+                    written.Location, target, target, logicHash,
                     () => InRow(row, () => EmitFunctionRunBody(func, written.Expectation, row, emits)));
             }
         }
@@ -1142,7 +1164,8 @@ internal sealed class ManifestEmitSession
         BoundTypeAliasDecl alias, string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes)
     {
         var target = CheckOwners.CheckTarget(_hir.Name, alias.Name);
-        var logicHash = HashFor(targetHashes, CheckOwners.DeclarationTarget(target));
+        var hashKey = CheckOwners.DeclarationTarget(target);
+        var logicHash = HashFor(targetHashes, hashKey);
         foreach (var block in alias.Verify)
         {
             for (var i = 0; i < block.Rows.Length; i++)
@@ -1151,7 +1174,7 @@ internal sealed class ManifestEmitSession
                 var row = RowOf(written);
                 EmitVerifyEntry(
                     VerifyEntryNaming.AliasEntryName(alias.Name, block.Name, i, block.Rows.Length), block.Name, sourceFile,
-                    written.Location, target, logicHash,
+                    written.Location, target, hashKey, logicHash,
                     () => InRow(row, () => EmitAliasRunBody(alias, written.Expectation, row)));
             }
         }
@@ -1225,7 +1248,7 @@ internal sealed class ManifestEmitSession
                 var row = RowOf(written);
                 EmitVerifyEntry(
                     VerifyEntryNaming.EntryName(declName, block.Name, i, block.Rows.Length), block.Name, sourceFile,
-                    written.Location, target, logicHash,
+                    written.Location, target, target, logicHash,
                     () =>
                     {
                         string? state = null;

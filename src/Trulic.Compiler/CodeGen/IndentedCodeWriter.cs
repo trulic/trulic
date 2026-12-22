@@ -26,6 +26,8 @@ internal sealed class IndentedCodeWriter
 
     public int Level { get; private set; }
 
+    internal int Length => _text.Length;
+
     /// <summary>Appends <paramref name="text"/> to the current line, indenting it when it starts the line.</summary>
     public IndentedCodeWriter Write(string text)
     {

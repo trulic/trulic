@@ -23,10 +23,14 @@ internal sealed record MutationScope(
     IReadOnlySet<string> OutsideNames)
 {
     public static MutationScope Of(MutationBaseline baseline, int moduleIndex) =>
-        Of(baseline, moduleIndex, HostNamesOf(baseline.Modules, baseline.ModulePaths));
+        Of(baseline, moduleIndex, LinksOf(baseline.Modules, baseline.ModulePaths));
 
     public static MutationScope Of(
-        MutationBaseline baseline, int moduleIndex, IReadOnlyList<IReadOnlySet<int>> hostNames)
+        MutationBaseline baseline, int moduleIndex, IReadOnlyList<IReadOnlySet<int>> hostNames) =>
+        Of(baseline, moduleIndex, ModuleLinks.Of(baseline.Modules, hostNames));
+
+    public static MutationScope Of(
+        MutationBaseline baseline, int moduleIndex, ModuleLinks links)
     {
         ArgumentNullException.ThrowIfNull(baseline);
         return Of(
@@ -35,7 +39,7 @@ internal sealed record MutationScope(
             baseline.AbsolutePaths,
             baseline.ConfigDirectory,
             moduleIndex,
-            hostNames);
+            links);
     }
 
     public static MutationScope Of(
@@ -44,12 +48,22 @@ internal sealed record MutationScope(
         IReadOnlyList<string> absolutePaths,
         string? configDirectory,
         int moduleIndex,
-        IReadOnlyList<IReadOnlySet<int>> hostNames)
+        IReadOnlyList<IReadOnlySet<int>> hostNames) =>
+        Of(modules, modulePaths, absolutePaths, configDirectory, moduleIndex, ModuleLinks.Of(modules, hostNames));
+
+    public static MutationScope Of(
+        IReadOnlyList<ParsedModule> modules,
+        IReadOnlyList<string> modulePaths,
+        IReadOnlyList<string> absolutePaths,
+        string? configDirectory,
+        int moduleIndex,
+        ModuleLinks links)
     {
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(modulePaths);
         ArgumentNullException.ThrowIfNull(absolutePaths);
-        var indices = IndicesOf(modules, moduleIndex, hostNames);
+        ArgumentNullException.ThrowIfNull(links);
+        var indices = links.ScopeOf(moduleIndex);
         var run = RunIndicesOf(modules, indices);
         var runSet = run.ToHashSet();
         return new MutationScope(
@@ -101,6 +115,9 @@ internal sealed record MutationScope(
 
     public string Key => string.Join(",", Indices);
 
+    public static ModuleLinks LinksOf(IReadOnlyList<ParsedModule> modules, IReadOnlyList<string> modulePaths) =>
+        ModuleLinks.Of(modules, HostNamesOf(modules, modulePaths));
+
     public static IReadOnlyList<IReadOnlySet<int>> HostNamesOf(
         IReadOnlyList<ParsedModule> modules, IReadOnlyList<string> modulePaths)
     {
@@ -131,65 +148,6 @@ internal sealed record MutationScope(
     private static string LastSegment(string moduleName) => moduleName[(moduleName.LastIndexOf('.') + 1)..];
 
     internal static IReadOnlyList<int> IndicesOf(
-        IReadOnlyList<ParsedModule> modules, int moduleIndex, IReadOnlyList<IReadOnlySet<int>>? hostNames = null)
-    {
-        var byName = new Dictionary<string, int>(StringComparer.Ordinal);
-        for (var i = 0; i < modules.Count; i++)
-            byName.TryAdd(modules[i].Name, i);
-        IEnumerable<int> ImportsOf(int index) =>
-            (modules[index].SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax ? syntax.Imports : [])
-                .Select(import => import.ModulePath is { } path && byName.TryGetValue(path, out var target) ? target : -1)
-                .Where(target => target >= 0);
-
-        var affected = new HashSet<int> { moduleIndex };
-        bool added;
-        do
-        {
-            added = false;
-            for (var i = 0; i < modules.Count; i++)
-                if (!affected.Contains(i)
-                    && (ImportsOf(i).Any(affected.Contains) || hostNames?[i].Any(affected.Contains) == true))
-                    added |= affected.Add(i);
-        }
-        while (added);
-
-        var scope = new HashSet<int>(affected);
-        var pending = new Stack<int>(affected);
-        void AddImports()
-        {
-            while (pending.Count > 0)
-                foreach (var target in ImportsOf(pending.Pop()))
-                    if (scope.Add(target))
-                        pending.Push(target);
-        }
-        AddImports();
-
-        var boundModules = HirBinder.Bind(modules);
-        var injects = Enumerable.Range(0, modules.Count)
-            .Select(i => boundModules[i].DeclarationsOf<BoundFunctionDecl>()
-                .Select(f => ExternContracts.InjectedError(
-                    modules[i], f, name => byName.TryGetValue(name, out var target) ? modules[target] : null))
-                .OfType<(string Module, string Name)>()
-                .Select(target => target.Module)
-                .ToHashSet(StringComparer.Ordinal))
-            .ToList();
-        bool grew;
-        do
-        {
-            var names = scope.Select(i => modules[i].Name).ToHashSet(StringComparer.Ordinal);
-            grew = false;
-            for (var i = 0; i < modules.Count; i++)
-            {
-                if (scope.Contains(i) || !injects[i].Overlaps(names))
-                    continue;
-                scope.Add(i);
-                pending.Push(i);
-                AddImports();
-                grew = true;
-            }
-        }
-        while (grew);
-
-        return scope.Order().ToList();
-    }
+        IReadOnlyList<ParsedModule> modules, int moduleIndex, IReadOnlyList<IReadOnlySet<int>>? hostNames = null) =>
+        ModuleLinks.Of(modules, hostNames).ScopeOf(moduleIndex);
 }

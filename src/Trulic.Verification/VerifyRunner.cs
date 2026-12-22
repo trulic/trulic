@@ -466,6 +466,21 @@ public static class VerifyRunner
         IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths)
     {
+        var anyCandidate = false;
+        for (var i = 0; i < results.Count; i++)
+        {
+            var r = results[i];
+            if (r.Claim == ModuleVcClaim.None && (
+                VerifyEntryNaming.IsValueJudgement(r.EntryName)
+                || (r.State != VerificationState.Verified && r.Message is not null && r.ThrownValidation is { OwnerName.Length: > 0 })))
+            {
+                anyCandidate = true;
+                break;
+            }
+        }
+        if (!anyCandidate)
+            yield break;
+
         var paths = modulePaths.ToList();
         foreach (var result in results)
         {

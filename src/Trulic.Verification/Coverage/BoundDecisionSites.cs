@@ -43,13 +43,14 @@ internal sealed class BoundDecisionSites
     private static BoundDecisionSites Of(IReadOnlyList<BoundCheck> checks, BoundBlock? body)
     {
         var sites = new BoundDecisionSites();
+        var scratch = new List<BoundNode>(32);
         foreach (var check in checks)
         {
             sites.Checks.TryAdd(check.Condition.Location, check.Condition);
             sites.Ordered.Add((check.Condition.Location, BranchSiteKind.Check));
-            sites.Visit(check.Condition);
+            sites.Visit(check.Condition, scratch);
         }
-        if (body is not null) sites.Visit(body);
+        if (body is not null) sites.Visit(body, scratch);
         return sites;
     }
 
@@ -64,7 +65,7 @@ internal sealed class BoundDecisionSites
             ? OutcomeKey.At(Ordered[index].Location, Ordered[index].Kind, outcomeId)
             : null;
 
-    private void Visit(BoundNode node)
+    private void Visit(BoundNode node, List<BoundNode> scratch)
     {
         if (node is BoundExpr value)
             node = HirBinder.Unwrap(value);
@@ -102,8 +103,35 @@ internal sealed class BoundDecisionSites
                 if (Tables.TryAdd(table.Location, table)) Ordered.Add((table.Location, BranchSiteKind.Table));
                 break;
         }
-        foreach (var child in EvaluatedChildren(node))
-            Visit(child);
+        var start = scratch.Count;
+        AppendEvaluatedChildren(node, scratch);
+        var end = scratch.Count;
+        for (var i = start; i < end; i++)
+            Visit(scratch[i], scratch);
+        scratch.RemoveRange(start, end - start);
+    }
+
+    internal static void AppendEvaluatedChildren(BoundNode node, List<BoundNode> destination)
+    {
+        switch (node)
+        {
+            case BoundMatch match:
+                destination.Add(match.Subject);
+                for (var i = 0; i < match.Arms.Length; i++)
+                {
+                    var arm = match.Arms[i];
+                    if (arm.Guard is not null) destination.Add(arm.Guard);
+                    destination.Add(arm.Body);
+                }
+                break;
+            case BoundTable table:
+                for (var i = 0; i < table.Inputs.Length; i++) destination.Add(table.Inputs[i]);
+                for (var i = 0; i < table.Rows.Length; i++) destination.Add(table.Rows[i].Result);
+                break;
+            default:
+                HirWalk.AppendChildren(node, destination);
+                break;
+        }
     }
 
     /// <summary>The children of <paramref name="node"/> a run evaluates, as <c>SyntaxWalk.EvaluatedChildren</c> lists

@@ -35,7 +35,7 @@ internal static class LiveMutationPlanner
             return [];
 
         var absolutePaths = modulePaths.Select(VerificationPipeline.ResolveSourcePath).ToList();
-        var hostNames = MutationScope.HostNamesOf(modules, modulePaths);
+        var links = MutationScope.LinksOf(modules, modulePaths);
         var scopeByModule = new Dictionary<int, MutationScope>();
         var moduleIndexByName = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var i = 0; i < modules.Count; i++)
@@ -50,7 +50,7 @@ internal static class LiveMutationPlanner
 
             if (!scopeByModule.TryGetValue(moduleIndex, out var scope))
             {
-                scope = MutationScope.Of(modules, modulePaths, absolutePaths, configDirectory, moduleIndex, hostNames);
+                scope = MutationScope.Of(modules, modulePaths, absolutePaths, configDirectory, moduleIndex, links);
                 scopeByModule[moduleIndex] = scope;
             }
 
@@ -88,7 +88,7 @@ internal static class LiveMutationPlanner
             return affected;
 
         var absolutePaths = modulePaths.Select(VerificationPipeline.ResolveSourcePath).ToList();
-        var hostNames = MutationScope.HostNamesOf(modules, modulePaths);
+        var links = MutationScope.LinksOf(modules, modulePaths);
         var normalizedChanged = changedImplPaths
             .Select(VerificationPipeline.ResolveSourcePath)
             .ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -96,7 +96,7 @@ internal static class LiveMutationPlanner
         var boundModules = HirBinder.Bind(modules);
         for (var i = 0; i < modules.Count; i++)
         {
-            var scope = MutationScope.Of(modules, modulePaths, absolutePaths, configDirectory, i, hostNames);
+            var scope = MutationScope.Of(modules, modulePaths, absolutePaths, configDirectory, i, links);
             var scopeTouchesHost =
                 (changedHostModules is not null && scope.Modules.Any(m => changedHostModules.Contains(m.Name)))
                 || BoundImplFilesOf(scope.Modules, scope.ModulePaths).Any(normalizedChanged.Contains);

@@ -55,6 +55,7 @@ public sealed class TrulicWorkspace
         {
             _symbolGraph = null;
             _projects = null;
+            _incrementalBaseline = null;
             _referenceFailures.Clear();
             _admitted.Clear();
             RootPath = Path.GetFullPath(rootPath);
@@ -78,6 +79,7 @@ public sealed class TrulicWorkspace
         lock (_gate)
         {
             _symbolGraph = null;
+            _incrementalBaseline = null;
             RootPath = root.Directory;
             Exclude = root.Config.Exclude;
             _projectConfig = root.Config;
@@ -593,6 +595,44 @@ public sealed class TrulicWorkspace
         [.. byModule.Values.DistinctBy(scope => scope.Key, StringComparer.Ordinal).OrderBy(scope => scope.Key, StringComparer.Ordinal)];
 
     private IReadOnlyList<ParsedModule> _analyzedModules = [];
+    private IncrementalBaseline? _incrementalBaseline;
+
+    private sealed record IncrementalBaseline(
+        ParsedModule[] Modules,
+        string[] Uris,
+        TrulicProjectConfig? Config,
+        IncrementalAnalysis Scope,
+        IReadOnlyList<BoundModule> Hir,
+        Dictionary<string, SymbolTable> Tables,
+        IReadOnlyList<ModuleDiagnostic> ModuleDiagnostics);
+
+    private sealed class SingleReplacedBoundList(
+        IReadOnlyList<BoundModule> baseline,
+        int replacedIndex,
+        Func<BoundModule> buildReplaced) : IReadOnlyList<BoundModule>
+    {
+        private BoundModule? _replaced;
+
+        public int Count => baseline.Count;
+
+        public BoundModule this[int index] => index == replacedIndex ? GetReplaced() : baseline[index];
+
+        private BoundModule GetReplaced()
+        {
+            if (System.Threading.Volatile.Read(ref _replaced) is { } existing)
+                return existing;
+            var built = buildReplaced();
+            return System.Threading.Interlocked.CompareExchange(ref _replaced, built, null) ?? built;
+        }
+
+        public IEnumerator<BoundModule> GetEnumerator()
+        {
+            for (var i = 0; i < Count; i++)
+                yield return this[i];
+        }
+
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
     private Dictionary<string, AnalysisScope> _projectScopes = new(StringComparer.Ordinal);
     private IReadOnlyList<string> _analyzedUris = [];
     private IReadOnlyDictionary<string, SourceModule> _analyzedSources = new Dictionary<string, SourceModule>(StringComparer.Ordinal);
@@ -853,33 +893,56 @@ public sealed class TrulicWorkspace
             _analyzedModules = [];
             _analyzedUris = [];
             _analyzedSources = new Dictionary<string, SourceModule>(StringComparer.Ordinal);
+            _incrementalBaseline = null;
             return;
         }
         var moduleUris = _documents.Where(d => d.Value.Module is not null).Select(d => d.Key).ToList();
 
-        var tables = BuildSymbolTables(modules);
+        Dictionary<string, SymbolTable> tables;
+        IReadOnlyList<ParsedModule> resultModules;
+        IReadOnlyList<ModuleDiagnostic> moduleDiagnostics;
+        IReadOnlyList<BoundModule> hir;
+        IReadOnlyList<IReadOnlyList<PreconditionRewrite>>? rewrites;
 
-        var analysisResult = SemanticAnalyzer.Analyze(modules, _projectConfig);
-        _analyzedModules = analysisResult.Modules;
+        if (TryAnalyzeIncrementally(modules, moduleUris, out var incTables, out var incModules,
+            out var incDiagnostics, out var incHir, out var incRewrites))
+        {
+            tables = incTables;
+            resultModules = incModules;
+            moduleDiagnostics = incDiagnostics;
+            hir = incHir;
+            rewrites = incRewrites;
+        }
+        else
+        {
+            tables = BuildSymbolTables(modules);
+            var analysisResult = SemanticAnalyzer.Analyze(modules, _projectConfig);
+            resultModules = analysisResult.Modules;
+            moduleDiagnostics = analysisResult.ModuleDiagnostics;
+            hir = analysisResult.Hir;
+            rewrites = analysisResult.PreconditionRewrites;
+            UpdateIncrementalBaseline(modules, moduleUris, tables, analysisResult, hir);
+        }
+
+        _analyzedModules = resultModules;
         _analyzedUris = moduleUris;
         _analyzedSources = _documents.Where(d => d.Value.Source is not null)
             .ToDictionary(d => d.Key, d => d.Value.Source!, StringComparer.Ordinal);
-        var hir = analysisResult.Hir;
         var hirByUri = new Dictionary<string, (IReadOnlyList<BoundModule>, int)>(StringComparer.Ordinal);
         for (var i = 0; i < moduleUris.Count && i < hir.Count; i++)
             hirByUri[moduleUris[i]] = (hir, i);
         IReadOnlyList<(string Uri, SourceModule Source)> wholeRun = [.. moduleUris.Select(u => (u, _documents[u].Source!))];
 
         var rewritesByUri = new Dictionary<string, IReadOnlyList<PreconditionRewrite>>(StringComparer.Ordinal);
-        if (analysisResult.PreconditionRewrites is { } rewrites)
-            for (var i = 0; i < moduleUris.Count; i++)
+        if (rewrites is not null)
+            for (var i = 0; i < moduleUris.Count && i < rewrites.Count; i++)
                 rewritesByUri[moduleUris[i]] = rewrites[i];
 
         var diagsByModule = new Dictionary<string, List<Diagnostic>>();
         foreach (var module in modules)
             diagsByModule[module.Name] = new List<Diagnostic>();
 
-        foreach (var moduleDiagnostic in analysisResult.ModuleDiagnostics)
+        foreach (var moduleDiagnostic in moduleDiagnostics)
         {
             if (moduleDiagnostic.ModuleName is not null
                 && diagsByModule.TryGetValue(moduleDiagnostic.ModuleName, out var moduleDiags))
@@ -926,6 +989,123 @@ public sealed class TrulicWorkspace
                 PreconditionRewrites = rewritesByUri.GetValueOrDefault(uri) ?? [],
             };
         }
+    }
+
+    private bool TryAnalyzeIncrementally(
+        List<ParsedModule> modules,
+        List<string> moduleUris,
+        out Dictionary<string, SymbolTable> tables,
+        out IReadOnlyList<ParsedModule> resultModules,
+        out IReadOnlyList<ModuleDiagnostic> moduleDiagnostics,
+        out IReadOnlyList<BoundModule> hir,
+        out IReadOnlyList<IReadOnlyList<PreconditionRewrite>>? rewrites)
+    {
+        tables = null!;
+        resultModules = null!;
+        moduleDiagnostics = null!;
+        hir = null!;
+        rewrites = null;
+
+        var baseline = _incrementalBaseline;
+        if (baseline is null
+            || modules.Count < 2
+            || baseline.Modules.Length != modules.Count
+            || !ReferenceEquals(baseline.Config, _projectConfig))
+            return false;
+
+        var changedIdx = -1;
+        for (var i = 0; i < modules.Count; i++)
+        {
+            if (!string.Equals(baseline.Uris[i], moduleUris[i], StringComparison.Ordinal)
+                || !string.Equals(baseline.Modules[i].Name, modules[i].Name, StringComparison.Ordinal))
+                return false;
+            if (!ReferenceEquals(baseline.Modules[i], modules[i]))
+            {
+                if (changedIdx >= 0) return false;
+                changedIdx = i;
+            }
+        }
+
+        if (changedIdx < 0)
+        {
+            tables = baseline.Tables;
+            resultModules = baseline.Modules;
+            moduleDiagnostics = baseline.ModuleDiagnostics;
+            hir = baseline.Hir;
+            rewrites = baseline.Scope.Baseline.PreconditionRewrites;
+            return true;
+        }
+
+        var changedMod = modules[changedIdx];
+        var incResult = baseline.Scope.Analyze(changedIdx, changedMod, out _, preconditionAdvice: true);
+        if (incResult is null)
+            return false;
+
+        // If the edited function changed line count and baseline diagnostics exist below it in the same file, fall back
+        // so those diagnostics carry their shifted line numbers.
+        if (incResult.ChangedDeclarationIndex >= 0
+            && VariantDomains.TryModuleSyntax(baseline.Modules[changedIdx]) is { } beforeSyntax
+            && VariantDomains.TryModuleSyntax(changedMod) is { } afterSyntax
+            && incResult.ChangedDeclarationIndex < beforeSyntax.Declarations.Count
+            && incResult.ChangedDeclarationIndex < afterSyntax.Declarations.Count)
+        {
+            var beforeEnd = beforeSyntax.Declarations[incResult.ChangedDeclarationIndex].End;
+            var afterEnd = afterSyntax.Declarations[incResult.ChangedDeclarationIndex].End;
+            if (beforeEnd.Line != afterEnd.Line)
+            {
+                var baseDiags = baseline.ModuleDiagnostics;
+                for (var i = 0; i < baseDiags.Count; i++)
+                {
+                    if (string.Equals(baseDiags[i].ModuleName, changedMod.Name, StringComparison.Ordinal)
+                        && baseDiags[i].Diagnostic.Location.Line > beforeEnd.Line)
+                        return false;
+                }
+            }
+        }
+
+        var updatedTables = new Dictionary<string, SymbolTable>(baseline.Tables.Count, StringComparer.Ordinal);
+        foreach (var kv in baseline.Tables)
+            updatedTables[kv.Key] = kv.Value;
+        if (updatedTables.TryGetValue(changedMod.Name, out var oldTable))
+            updatedTables[changedMod.Name] = oldTable.CloneWithReplacedModuleFunctions(changedMod);
+
+        tables = updatedTables;
+        resultModules = incResult.Modules;
+        moduleDiagnostics = incResult.ModuleDiagnostics;
+        hir = new SingleReplacedBoundList(
+            baseline.Hir,
+            changedIdx,
+            () => HirBinder.BindOver(changedMod, ModuleAnalysis.Build(changedMod, incResult.Modules)));
+        rewrites = incResult.PreconditionRewrites;
+        return true;
+    }
+
+    private void UpdateIncrementalBaseline(
+        List<ParsedModule> modules,
+        List<string> moduleUris,
+        Dictionary<string, SymbolTable> tables,
+        AnalysisResult analysisResult,
+        IReadOnlyList<BoundModule> hir)
+    {
+        if (modules.Count < 2)
+        {
+            _incrementalBaseline = null;
+            return;
+        }
+        var scope = IncrementalAnalysis.FromBaseline(modules, _projectConfig, analysisResult);
+        if (scope.Unavailable is not null)
+        {
+            _incrementalBaseline = null;
+            return;
+        }
+        _incrementalBaseline = new IncrementalBaseline(
+            [.. modules],
+            [.. moduleUris],
+            _projectConfig,
+            scope,
+            hir,
+            tables,
+            analysisResult.ModuleDiagnostics);
     }
 
     /// <summary>Per-module symbol tables with import resolution.</summary>

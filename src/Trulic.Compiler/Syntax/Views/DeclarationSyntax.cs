@@ -9,13 +9,16 @@ public sealed class ModuleSyntax : SyntaxView
     private string[]? _implPaths;
     private IReadOnlyList<ImportSyntax>? _imports;
     private IReadOnlyList<DeclarationSyntax>? _declarations;
+    private Dictionary<string, List<DeclarationSyntax>>? _types;
+    private int _transitionBlocks = -1;
+    private string? _name;
 
     internal ModuleSyntax(SyntaxNode node) : base(node) { }
 
     /// <summary>The module of <paramref name="tree"/>, or null when the tree has none.</summary>
     public static ModuleSyntax? Of(SyntaxTree tree) => Of(tree.Root.ChildNode(SyntaxKind.Module)) as ModuleSyntax;
 
-    public string? Name => Dotted(Header?.ChildNode(SyntaxKind.QualifiedName));
+    public string? Name => _name ??= Dotted(Header?.ChildNode(SyntaxKind.QualifiedName));
 
     public bool IsExtern => Header?.ChildToken(TokenKind.Extern) is not null;
 
@@ -49,6 +52,49 @@ public sealed class ModuleSyntax : SyntaxView
 
     public RationaleSyntax? Rationale => Child<RationaleSyntax>(SyntaxKind.Rationale);
 
+    /// <summary>Whether a declaration of the module has a <c>transitions</c> block.</summary>
+    internal bool DeclaresTransitions
+    {
+        get
+        {
+            if (_transitionBlocks < 0)
+            {
+                var count = 0;
+                var decls = Declarations;
+                for (var i = 0; i < decls.Count; i++)
+                {
+                    if (decls[i] is RecordDeclarationSyntax { Transitions: not null } or UnionDeclarationSyntax { Transitions: not null })
+                        count++;
+                }
+                _transitionBlocks = count;
+            }
+            return _transitionBlocks > 0;
+        }
+    }
+
+    /// <summary>The declarations of a type or a tag named <paramref name="name"/>, in declaration order.</summary>
+    internal IReadOnlyList<DeclarationSyntax> TypesNamed(string name)
+    {
+        var types = System.Threading.Volatile.Read(ref _types);
+        if (types is null)
+        {
+            types = new Dictionary<string, List<DeclarationSyntax>>(StringComparer.Ordinal);
+            var declarations = Declarations;
+            for (var i = 0; i < declarations.Count; i++)
+            {
+                if (declarations[i] is not (RecordDeclarationSyntax or UnionDeclarationSyntax or EnumDeclarationSyntax
+                        or ErrorDeclarationSyntax or TraitDeclarationSyntax or TypeAliasDeclarationSyntax or TagDeclarationSyntax)
+                    || declarations[i].Name is not { } declared)
+                    continue;
+                if (!types.TryGetValue(declared, out var named))
+                    types[declared] = named = new List<DeclarationSyntax>(1);
+                named.Add(declarations[i]);
+            }
+            types = System.Threading.Interlocked.CompareExchange(ref _types, types, null) ?? types;
+        }
+        return types.TryGetValue(name, out var found) ? found : Array.Empty<DeclarationSyntax>();
+    }
+
     private SyntaxNode? Header => Child(SyntaxKind.ModuleHeader);
 }
 
@@ -56,10 +102,11 @@ public sealed class ModuleSyntax : SyntaxView
 public sealed class ImportSyntax : SyntaxView
 {
     private string[]? _typeList;
+    private string? _modulePath;
 
     internal ImportSyntax(SyntaxNode node) : base(node) { }
 
-    public string? ModulePath => Dotted(Child(SyntaxKind.QualifiedName));
+    public string? ModulePath => _modulePath ??= Dotted(Child(SyntaxKind.QualifiedName));
 
     public string? Alias => Token(TokenKind.As) is null ? null : Token(TokenKind.TypeIdentifier)?.Value;
 
