@@ -397,7 +397,8 @@ When a website change reaches `main`, [GitHub Actions](.github/workflows/dotnet-
 Private repositories and forks skip automatic deployment.
 The site uses the templates, assets and generator from `main`. Its examples, generated documentation and default install commands match the latest stable release.
 
-If `main` or the latest release changes before publication, the [deployment](.github/workflows/deploy-website.yml) stops.
+If another website change reaches `main` first, its run takes over. Unrelated commits do not interrupt automatic deployment.
+The [deployment](.github/workflows/deploy-website.yml) stops if the latest release changes. A manual deployment also stops if `main` changes.
 To retry or publish manually, run [Deploy website](.github/workflows/website.yml) on `main`. It rebuilds and publishes the stable site.
 
 To restore the original site archive, run **Publish** with the latest stable tag and select **pages-only**.

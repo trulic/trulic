@@ -2,6 +2,7 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sys
 
 
 WEBSITE_PREFIXES = ("website/", "eng/website/", ".github/actions/verify-website/")
@@ -84,6 +85,17 @@ def decode_paths(raw):
     return raw.decode("utf-8").rstrip("\0").split("\0") if raw else []
 
 
+def changed_paths(revision):
+    # Disable rename detection so both the removed and added paths select lanes.
+    return decode_paths(subprocess.check_output([
+        "git", "diff", "--name-only", "--no-renames", "-z", revision, "--",
+    ]))
+
+
+def website_changed(paths):
+    return any(path.startswith(WEBSITE_PREFIXES) or path in WEBSITE_FILES for path in paths)
+
+
 def main():
     event = os.environ["GITHUB_EVENT_NAME"]
     paths = []
@@ -98,16 +110,10 @@ def main():
             event = "workflow_dispatch"
         else:
             revision = f'{payload["before"]}..{payload["after"]}'
-        # Disable rename detection so both the removed and added paths select lanes.
         if revision is not None:
-            raw = subprocess.check_output([
-                "git", "diff", "--name-only", "--no-renames", "-z", revision, "--",
-            ])
-            paths = decode_paths(raw)
+            paths = changed_paths(revision)
     result = dict(zip(("net", "docs", "extension", "dogfood"), select(paths, event)))
-    result["website"] = event == "workflow_dispatch" or any(
-        path.startswith(WEBSITE_PREFIXES) or path in WEBSITE_FILES for path in paths
-    )
+    result["website"] = event == "workflow_dispatch" or website_changed(paths)
     result["run"] = result[os.environ["CI_LANE"]]
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         for lane, enabled in result.items():
@@ -116,4 +122,7 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:2] == ["--website-changed"]:
+        print(str(website_changed(changed_paths(sys.argv[2]))).lower())
+    else:
+        main()

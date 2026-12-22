@@ -22,18 +22,38 @@ jobs:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
+      - uses: actions/checkout@v4
+        if: github.event_name == 'push'
+        with:
+          persist-credentials: false
+
       - name: Check that the site and release are still current
+        id: check
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ inputs.tag }}
         run: |
           test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .visibility)" = public
-          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ||
-                "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" != "$TAG" ]]; then
-            echo "::error::main or the latest release changed. Start a new deployment."
+          main=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
+          if [[ "$main" != "$GITHUB_SHA" ]]; then
+            if [[ "$GITHUB_EVENT_NAME" != push ]]; then
+              echo "::error::main changed. Start a new deployment."
+              exit 1
+            fi
+            git fetch --depth=1 origin "$main"
+            changed=$(python3 .github/ci/select-changes.py --website-changed "$GITHUB_SHA..$main")
+            if [[ "$changed" == true ]]; then
+              echo "::notice::A newer website change on main supersedes this deployment."
+              exit 0
+            fi
+          fi
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" != "$TAG" ]]; then
+            echo "::error::The latest release changed. Start a new deployment."
             exit 1
           fi
+          echo "publish=true" >> "$GITHUB_OUTPUT"
 
       - name: Publish the verified site
+        if: steps.check.outputs.publish == 'true'
         id: deploy
         uses: actions/deploy-pages@v4
