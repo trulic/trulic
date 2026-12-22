@@ -142,7 +142,7 @@ internal static class ClaimCrossCheck
     internal static (CrossCheck Check, ConjectureSampler.Result Sample) SampleProof(
         BoundForall block, BoundFunctionDecl fn, BoundModule hir, ulong seed)
     {
-        var sample = ConjectureSampler.Sample(block, fn, hir, seed);
+        var sample = ConjectureSampler.Sample(block, fn, hir, seed, reuse: false);
         var check = sample.Outcome switch
         {
             ConjectureSampler.Outcome.Verified => new CrossCheck(

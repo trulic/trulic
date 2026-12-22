@@ -80,6 +80,54 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         """;
 
     [Fact]
+    public void VariantStopsAfterTheFirstVerifiedClaimFlipsButTheProjectChecksBoth()
+    {
+        var source = ProofTierSource.Replace("verify \"zero stays zero\"", """
+            verify "not negative" forall (n) {
+                  (n) >= 0
+                }
+                verify "zero stays zero"
+            """, StringComparison.Ordinal);
+        var baseline = Baseline(source);
+        var variant = TrulicParser.Parse(source.Replace("return 1", "return -1", StringComparison.Ordinal));
+        var project = Trulic.Verification.Smt.ProofConjectureDispatcher.Run([variant], baseline.ModulePaths);
+        Assert.Equal([VerificationState.Failed, VerificationState.Verified], project.Results.Select(r => r.State));
+        Assert.Single(project.ClaimOutcomes);
+
+        var rerun = MutationRunner.RerunForallClaims(baseline, [variant], 0, "Sign", default);
+        var first = Assert.Single(rerun.Results);
+        Assert.Equal(project.Results[0].EntryName, first.EntryName);
+        Assert.Equal(VerificationState.Failed, first.State);
+        Assert.Equal(CrossCheckKind.Confirmed, first.CrossCheck?.Kind);
+
+        var last = MutationRunner.RerunForallClaims(baseline, [variant], 0, "Sign", default,
+            new HashSet<string> { project.Results[1].EntryName });
+        var held = Assert.Single(last.Results);
+        Assert.Equal(VerificationState.Verified, held.State);
+        Assert.Equal(CrossCheckKind.Confirmed, held.CrossCheck?.Kind);
+        Assert.Empty(last.ClaimOutcomes);
+    }
+
+    [Fact]
+    public void SampledVariantKeepsTheVerdictWithoutProjectCoverage()
+    {
+        var source = ProofTierSource.Replace("forall (n) where n == 0",
+            "forall (n, scope: Scope) where n == 0 && scope.Values == scope.Values", StringComparison.Ordinal)
+            + "\nshape Scope { Values: List<Integer> }";
+        var baseline = Baseline(source);
+        var project = Trulic.Verification.Smt.ProofConjectureDispatcher.Run(
+            baseline.Modules, baseline.ModulePaths, targetHashes: baseline.TargetHashes);
+        var claim = Assert.Single(project.Results);
+        Assert.Equal(VerificationState.Verified, claim.State);
+        Assert.True(claim.SampledCases > 0);
+        Assert.Single(Assert.Single(project.ClaimOutcomes).Value);
+
+        var variant = MutationRunner.RerunForallClaims(baseline, baseline.Modules, 0, "Sign", default);
+        Assert.Equal(claim, Assert.Single(variant.Results));
+        Assert.Empty(variant.ClaimOutcomes);
+    }
+
+    [Fact]
     public void ProofTier_OffByDefault_LeavesTheVariantIndistinguishable()
     {
         var baseline = Baseline(ProofTierSource);

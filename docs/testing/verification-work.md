@@ -64,3 +64,19 @@ Managed allocation includes the counters and excludes worker processes.
   `scalarPairs` covers scalar tuples and payload-free cases with exact comparison, including the scale of a Decimal.
   `repeatPairs` counts repeats within one original and variant pair.
   Preserve the ordered inputs, checks of admission and independent [mutation evidence](../adr/0019-mutation-analysis-native-model.md) when testing reuse.
+
+## Compare with reuse off
+
+Repeat the same command in another fresh copy with `TRULIC_VERIFICATION_REUSE=off`.
+This disables [reuse within samples](../adr/0095-reuse-in-samples.md). The proof and mutation caches still apply.
+Compare the same cache states. Run both copies with `TRULIC_SMT_SOLVER=cross-check` to check internal answers against Z3.
+
+- `reuse` counts consumers that share a completed call. `avoidedCalls` includes the nested calls they save.
+  Each side of a comparison starts fresh. Each assertion of a sampled claim still checks its own expectation.
+- `CheckClaims` counts variants for which the build reruns at least one verified claim after the examples.
+  `CompareResults` counts variants that reach the equivalence check.
+  `StopDistinguished` and `StopEquivalent` count settled variants.
+  The other variants stay open after evidence loss, lack of an independent example, a scope limit or an unresolved comparison.
+- `variantNeedsVerdictOnly` counts proofs that need no outcome credit on a variant.
+  Compare `variantClaim.outcome.query` with the earlier build to measure the requests this saves.
+  The project still makes its own outcome queries.

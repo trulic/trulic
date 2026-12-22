@@ -126,7 +126,7 @@ internal sealed partial class CoreInterpreter
     /// <summary>Runs row <paramref name="index"/> of the block: its inputs, the function's body, then its value or
     /// <c>is { … }</c> expectation; or an <c>assert</c> law's condition, whose own calls apply the function. A
     /// rejection excludes an input only from a value comparison.</summary>
-    internal CoreForallRowOutcome ForallRow(CoreForallScope scope, int index, Frame frame)
+    internal CoreForallRowOutcome ForallRow(CoreForallScope scope, int index, Frame frame, Func<int, object?[], object?>? subject)
     {
         var row = scope.Block.Rows[index];
         var written = scope.Declared.Rows[index].Expectation;
@@ -141,7 +141,9 @@ internal sealed partial class CoreInterpreter
         {
             using var inputs = new RowValues();
             var arguments = PrepareRow(ctx, function, row, frame, inputs);
-            var result = InvokeBody(function, arguments, frame.Capabilities);
+            var result = subject is not null && frame.Capabilities is { Count: 0 }
+                ? subject(index, arguments)
+                : InvokeBody(function, arguments, frame.Capabilities);
             var returnsResult = function.Declared.Synthesized ? function.Rejects : function.Declared.ReturnsResult;
             if (returnsResult)
             {

@@ -1373,17 +1373,16 @@ internal sealed class MutationRunner : IMutationRunner
         ref Policy.MutationOutcome outcome,
         CancellationToken cancellationToken)
     {
-        if (options.IncludeProofTier && outcome is Policy.MutationOutcome.Variants.Indistinguishable)
+        var work = VerificationWork.Current.Value;
+        var next = Policy.MutationPolicyFunctions.Plan(outcome, options.IncludeProofTier, options.CheckEquivalence);
+        if (next is Policy.NextCheck.Variants.CheckClaims)
         {
             outcome = MutationOutcomePolicy.ApplyProofTier(
                 outcome, ProofTierDistinguishes(baseline, substituted, moduleIndex, variant, cancellationToken));
+            next = Policy.MutationPolicyFunctions.Plan(outcome, false, options.CheckEquivalence);
         }
-
-        if (!options.CheckEquivalence
-            || outcome is not Policy.MutationOutcome.Variants.Indistinguishable)
-        {
-            return null;
-        }
+        if (next is not Policy.NextCheck.Variants.CompareResults) return null;
+        work?.Decision(variant.TargetFqn, nameof(Policy.NextCheck.Variants.CompareResults));
 
         var eqScope = EquivalenceChecker.ImportClosureOf(baseline.Modules[moduleIndex], baseline.Modules);
         using var workScope = VerificationWork.Current.Value?.Scope("equivalence");
@@ -1411,19 +1410,11 @@ internal sealed class MutationRunner : IMutationRunner
             .ToList();
         if (baselineProofs.Count == 0) return false;
 
+        VerificationWork.Current.Value?.Decision(variant.TargetFqn, nameof(Policy.NextCheck.Variants.CheckClaims));
         using var workScope = VerificationWork.Current.Value?.Scope("variantClaim");
-        var output = RerunForallClaims(baseline, substituted, moduleIndex, targetName, cancellationToken);
-
-        var byEntry = output.Results.ToDictionary(r => r.EntryName, r => r, StringComparer.Ordinal);
-        foreach (var baselineProof in baselineProofs)
-        {
-            if (byEntry.TryGetValue(baselineProof.EntryName, out var rerun)
-                && MutationOutcomePolicy.ProofFlipDistinguishes(rerun.State))
-            {
-                return true;
-            }
-        }
-        return false;
+        var output = RerunForallClaims(baseline, substituted, moduleIndex, targetName, cancellationToken,
+            baselineProofs.Select(r => r.EntryName).ToHashSet(StringComparer.Ordinal));
+        return output.Results.Any(r => MutationOutcomePolicy.ProofFlipDistinguishes(r.State));
     }
 
     internal static ProofConjectureDispatcher.Output RerunForallClaims(
@@ -1431,10 +1422,11 @@ internal sealed class MutationRunner : IMutationRunner
         IReadOnlyList<ParsedModule> substituted,
         int moduleIndex,
         string targetName,
-        CancellationToken cancellationToken) =>
-        ProofConjectureDispatcher.RunForTarget(
+        CancellationToken cancellationToken,
+        IReadOnlySet<string>? verified = null) =>
+        ProofConjectureDispatcher.RunForVariant(
             substituted, baseline.ModulePaths,
-            substituted[moduleIndex].Name, targetName,
+            substituted[moduleIndex].Name, targetName, verified,
             targetHashes: baseline.TargetHashes,
             cancellationToken: cancellationToken);
 
@@ -1445,8 +1437,16 @@ internal sealed class MutationRunner : IMutationRunner
         int disqualifiedCount,
         int executedRowCount,
         bool siteReached,
-        EquivalenceAssessment? equivalenceAssessment) =>
-        new(variant,
+        EquivalenceAssessment? equivalenceAssessment)
+    {
+        if (VerificationWork.Current.Value is { } work)
+        {
+            var reason = outcome is Policy.MutationOutcome.Variants.Indistinguishable && equivalenceAssessment is not null
+                ? "open" + equivalenceAssessment.Verdict
+                : Policy.MutationPolicyFunctions.Plan(outcome, false, false).GetType().Name;
+            work.Decision(variant.TargetFqn, reason);
+        }
+        return new(variant,
             MutationOutcomePolicy.FromPolicy(outcome),
             oracleRowCount,
             disqualifiedCount,
@@ -1454,6 +1454,7 @@ internal sealed class MutationRunner : IMutationRunner
             siteReached,
             MutationOutcomePolicy.CountsInDenominator(outcome),
             equivalenceAssessment);
+    }
 
     internal static Trulic.Compiler.Config.TrulicProjectConfig? VariantAnalysisConfig(
         Trulic.Compiler.Config.TrulicProjectConfig? config)

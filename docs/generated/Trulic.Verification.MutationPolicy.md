@@ -30,14 +30,15 @@ _Project: `src/Trulic.Verification`_
 - all executed row loss states · `ExecutedRowReason` · verified
 - all reuse states · `ReuseEvidence` · verified
 - every outcome's column · `ProgressTallyOf` · verified
+- Each check needs an open question and permission to run · `Plan` · verified
 
-**Evidence in this build** · source `b8bc60e37cd4`
+**Evidence in this build** · source `1c9be0b05796`
 
 - **Build:** passed
-- **Examples:** 105 passed ([SignalOf](Trulic.Verification.MutationPolicy.md#/declarations/function/5369676e616c4f66) 12, [CombineSignals](Trulic.Verification.MutationPolicy.md#/declarations/function/436f6d62696e655369676e616c73) 9, [Classify](Trulic.Verification.MutationPolicy.md#/declarations/function/436c617373696679) 7, [ProofFlipDistinguishes](Trulic.Verification.MutationPolicy.md#/declarations/function/50726f6f66466c697044697374696e67756973686573) 4, [ApplyProofTier](Trulic.Verification.MutationPolicy.md#/declarations/function/4170706c7950726f6f6654696572) 5, [GuidanceForComparison](Trulic.Verification.MutationPolicy.md#/declarations/function/47756964616e6365466f72436f6d70617269736f6e) 7, [ApplyEquivalence](Trulic.Verification.MutationPolicy.md#/declarations/function/4170706c794571756976616c656e6365) 6, [ChannelCountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/4368616e6e656c436f756e7473496e44656e6f6d696e61746f72) 4, [MutateMeasurementLoss](Trulic.Verification.MutationPolicy.md#/declarations/function/4d75746174654d6561737572656d656e744c6f7373) 7, [SurfacesContractDiagnostic](Trulic.Verification.MutationPolicy.md#/declarations/function/5375726661636573436f6e7472616374446961676e6f73746963) 7, [CountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/436f756e7473496e44656e6f6d696e61746f72) 8, [ExecutedRowReason](Trulic.Verification.MutationPolicy.md#/declarations/function/4578656375746564526f77526561736f6e) 4, [ReuseEvidence](Trulic.Verification.MutationPolicy.md#/declarations/function/526575736545766964656e6365) 16, [ProgressTallyOf](Trulic.Verification.MutationPolicy.md#/declarations/function/50726f677265737354616c6c794f66) 9)
+- **Examples:** 115 passed ([SignalOf](Trulic.Verification.MutationPolicy.md#/declarations/function/5369676e616c4f66) 12, [CombineSignals](Trulic.Verification.MutationPolicy.md#/declarations/function/436f6d62696e655369676e616c73) 9, [Classify](Trulic.Verification.MutationPolicy.md#/declarations/function/436c617373696679) 7, [ProofFlipDistinguishes](Trulic.Verification.MutationPolicy.md#/declarations/function/50726f6f66466c697044697374696e67756973686573) 4, [ApplyProofTier](Trulic.Verification.MutationPolicy.md#/declarations/function/4170706c7950726f6f6654696572) 5, [GuidanceForComparison](Trulic.Verification.MutationPolicy.md#/declarations/function/47756964616e6365466f72436f6d70617269736f6e) 7, [ApplyEquivalence](Trulic.Verification.MutationPolicy.md#/declarations/function/4170706c794571756976616c656e6365) 6, [ChannelCountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/4368616e6e656c436f756e7473496e44656e6f6d696e61746f72) 4, [MutateMeasurementLoss](Trulic.Verification.MutationPolicy.md#/declarations/function/4d75746174654d6561737572656d656e744c6f7373) 7, [SurfacesContractDiagnostic](Trulic.Verification.MutationPolicy.md#/declarations/function/5375726661636573436f6e7472616374446961676e6f73746963) 7, [CountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/436f756e7473496e44656e6f6d696e61746f72) 8, [ExecutedRowReason](Trulic.Verification.MutationPolicy.md#/declarations/function/4578656375746564526f77526561736f6e) 4, [ReuseEvidence](Trulic.Verification.MutationPolicy.md#/declarations/function/526575736545766964656e6365) 16, [ProgressTallyOf](Trulic.Verification.MutationPolicy.md#/declarations/function/50726f677265737354616c6c794f66) 9, [Plan](Trulic.Verification.MutationPolicy.md#/declarations/function/506c616e) 10)
 - **Forall claims:** none
-- **Outcomes:** 66 of 66 with passing evidence (66 by examples: [SignalOf](Trulic.Verification.MutationPolicy.md#/declarations/function/5369676e616c4f66) 5, [CombineSignals](Trulic.Verification.MutationPolicy.md#/declarations/function/436f6d62696e655369676e616c73) 5, [Classify](Trulic.Verification.MutationPolicy.md#/declarations/function/436c617373696679) 7, [ProofFlipDistinguishes](Trulic.Verification.MutationPolicy.md#/declarations/function/50726f6f66466c697044697374696e67756973686573) 2, [ApplyProofTier](Trulic.Verification.MutationPolicy.md#/declarations/function/4170706c7950726f6f6654696572) 4, [GuidanceForComparison](Trulic.Verification.MutationPolicy.md#/declarations/function/47756964616e6365466f72436f6d70617269736f6e) 9, [ApplyEquivalence](Trulic.Verification.MutationPolicy.md#/declarations/function/4170706c794571756976616c656e6365) 5, [ChannelCountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/4368616e6e656c436f756e7473496e44656e6f6d696e61746f72) 2, [MutateMeasurementLoss](Trulic.Verification.MutationPolicy.md#/declarations/function/4d75746174654d6561737572656d656e744c6f7373) 10, [SurfacesContractDiagnostic](Trulic.Verification.MutationPolicy.md#/declarations/function/5375726661636573436f6e7472616374446961676e6f73746963) 2, [CountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/436f756e7473496e44656e6f6d696e61746f72) 3, [ExecutedRowReason](Trulic.Verification.MutationPolicy.md#/declarations/function/4578656375746564526f77526561736f6e) 6, [ProgressTallyOf](Trulic.Verification.MutationPolicy.md#/declarations/function/50726f677265737354616c6c794f66) 6)
-- **Mutations:** [64 variants](Trulic.Verification.MutationPolicy.md#/evidence) · 60 detected · 4 equivalent
+- **Outcomes:** 75 of 75 with passing evidence (75 by examples: [SignalOf](Trulic.Verification.MutationPolicy.md#/declarations/function/5369676e616c4f66) 5, [CombineSignals](Trulic.Verification.MutationPolicy.md#/declarations/function/436f6d62696e655369676e616c73) 5, [Classify](Trulic.Verification.MutationPolicy.md#/declarations/function/436c617373696679) 7, [ProofFlipDistinguishes](Trulic.Verification.MutationPolicy.md#/declarations/function/50726f6f66466c697044697374696e67756973686573) 2, [ApplyProofTier](Trulic.Verification.MutationPolicy.md#/declarations/function/4170706c7950726f6f6654696572) 4, [GuidanceForComparison](Trulic.Verification.MutationPolicy.md#/declarations/function/47756964616e6365466f72436f6d70617269736f6e) 9, [ApplyEquivalence](Trulic.Verification.MutationPolicy.md#/declarations/function/4170706c794571756976616c656e6365) 5, [ChannelCountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/4368616e6e656c436f756e7473496e44656e6f6d696e61746f72) 2, [MutateMeasurementLoss](Trulic.Verification.MutationPolicy.md#/declarations/function/4d75746174654d6561737572656d656e744c6f7373) 10, [SurfacesContractDiagnostic](Trulic.Verification.MutationPolicy.md#/declarations/function/5375726661636573436f6e7472616374446961676e6f73746963) 2, [CountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/436f756e7473496e44656e6f6d696e61746f72) 3, [ExecutedRowReason](Trulic.Verification.MutationPolicy.md#/declarations/function/4578656375746564526f77526561736f6e) 6, [ProgressTallyOf](Trulic.Verification.MutationPolicy.md#/declarations/function/50726f677265737354616c6c794f66) 6, [Plan](Trulic.Verification.MutationPolicy.md#/declarations/function/506c616e) 9)
+- **Mutations:** [74 variants](Trulic.Verification.MutationPolicy.md#/evidence) · 70 detected · 4 equivalent
 - **Trust:** none
 
 ## Functions
@@ -591,6 +592,49 @@ The tally column of a variant's result, for the progress a build shows.
 - `ProgressTally.Equivalent -> ProgressTally.Other` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.ProgressTallyOf` ["every outcome's column", row 8](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/8), `Trulic.Verification.MutationPolicy.ProgressTallyOf` ["every outcome's column", row 9](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/9)
 - `ProgressTally.Other -> ProgressTally.Killed` (occurrence 2) caught by `Trulic.Verification.MutationPolicy.ProgressTallyOf` ["every outcome's column", row 6](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/6), `Trulic.Verification.MutationPolicy.ProgressTallyOf` ["every outcome's column", row 7](Trulic.Verification.MutationPolicy.md#/functions/ProgressTallyOf/verify/1/row/7)
 
+<a id="/declarations/function/506c616e"></a>
+
+### `pure Plan`(outcome: [MutationOutcome](Trulic.Verification.MutationPolicy.md#/declarations/union/4d75746174696f6e4f7574636f6d65), claims: `Boolean`, compare: `Boolean`): [NextCheck](Trulic.Verification.MutationPolicy.md#/declarations/union/4e657874436865636b)
+
+**Rule:** cases of `outcome`
+
+| case | result | shown by |
+|---|---|---|
+| `Distinguished(_)` | `NextCheck.StopDistinguished` | ["Each check needs an open question and permission to run", row 1](Trulic.Verification.MutationPolicy.md#/functions/Plan/verify/1/row/1), ["Each check needs an open question and permission to run", row 2](Trulic.Verification.MutationPolicy.md#/functions/Plan/verify/1/row/2) |
+| `Equivalent(_)` | `NextCheck.StopEquivalent` | ["Each check needs an open question and permission to run", row 3](Trulic.Verification.MutationPolicy.md#/functions/Plan/verify/1/row/3), ["Each check needs an open question and permission to run", row 4](Trulic.Verification.MutationPolicy.md#/functions/Plan/verify/1/row/4) |
+| `NoIndependentOracle` | `NextCheck.OpenWithoutOracle` | ["Each check needs an open question and permission to run", row 5](Trulic.Verification.MutationPolicy.md#/functions/Plan/verify/1/row/5) |
+| `Unassessed` | `NextCheck.OpenAfterLoss` | ["Each check needs an open question and permission to run", row 6](Trulic.Verification.MutationPolicy.md#/functions/Plan/verify/1/row/6) |
+| `Indistinguishable` | `claims ? NextCheck.CheckClaims : (compare ? NextCheck.CompareResults : NextCheck.OpenOutsideScope)` | ["Each check needs an open question and permission to run", row 10](Trulic.Verification.MutationPolicy.md#/functions/Plan/verify/1/row/10), ["Each check needs an open question and permission to run", row 7](Trulic.Verification.MutationPolicy.md#/functions/Plan/verify/1/row/7), ["Each check needs an open question and permission to run", row 8](Trulic.Verification.MutationPolicy.md#/functions/Plan/verify/1/row/8), ["Each check needs an open question and permission to run", row 9](Trulic.Verification.MutationPolicy.md#/functions/Plan/verify/1/row/9) |
+
+**Verified behaviors:**
+
+- **Each check needs an open question and permission to run** _[verified]_ — listed examples checked
+  - <a id="/functions/Plan/verify/1/row/1"></a>`(MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), claims: true, compare: true)` == NextCheck.StopDistinguished _[verified]_ — returned a value
+  - <a id="/functions/Plan/verify/1/row/2"></a>`(MutationOutcome.Distinguished(DistinguishedBy.ByProof), claims: false, compare: true)` == NextCheck.StopDistinguished _[verified]_ — returned a value
+  - <a id="/functions/Plan/verify/1/row/3"></a>`(MutationOutcome.Equivalent(EquivalenceEvidence.Proved), claims: true, compare: true)` == NextCheck.StopEquivalent _[verified]_ — returned a value
+  - <a id="/functions/Plan/verify/1/row/4"></a>`(MutationOutcome.Equivalent(EquivalenceEvidence.Exhaustive), claims: false, compare: true)` == NextCheck.StopEquivalent _[verified]_ — returned a value
+  - <a id="/functions/Plan/verify/1/row/5"></a>`(MutationOutcome.NoIndependentOracle, claims: true, compare: true)` == NextCheck.OpenWithoutOracle _[verified]_ — returned a value
+  - <a id="/functions/Plan/verify/1/row/6"></a>`(MutationOutcome.Unassessed, claims: true, compare: true)` == NextCheck.OpenAfterLoss _[verified]_ — returned a value
+  - <a id="/functions/Plan/verify/1/row/7"></a>`(MutationOutcome.Indistinguishable, claims: true, compare: true)` == NextCheck.CheckClaims _[verified]_ — returned a value
+  - <a id="/functions/Plan/verify/1/row/8"></a>`(MutationOutcome.Indistinguishable, claims: true, compare: false)` == NextCheck.CheckClaims _[verified]_ — returned a value
+  - <a id="/functions/Plan/verify/1/row/9"></a>`(MutationOutcome.Indistinguishable, claims: false, compare: true)` == NextCheck.CompareResults _[verified]_ — returned a value
+  - <a id="/functions/Plan/verify/1/row/10"></a>`(MutationOutcome.Indistinguishable, claims: false, compare: false)` == NextCheck.OpenOutsideScope _[verified]_ — returned a value
+
+**Evidence:** 9 outcomes · 9 by rows · CC 7
+
+**Mutation:** 10 variants · 10 by rows
+
+- `(claims: Boolean, compare: Boolean) -> (compare: Boolean, claims: Boolean)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Plan` ["Each check needs an open question and permission to run", row 8](Trulic.Verification.MutationPolicy.md#/functions/Plan/verify/1/row/8), `Trulic.Verification.MutationPolicy.Plan` ["Each check needs an open question and permission to run", row 9](Trulic.Verification.MutationPolicy.md#/functions/Plan/verify/1/row/9)
+- `NextCheck.StopDistinguished -> NextCheck.StopEquivalent` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Plan` ["Each check needs an open question and permission to run", row 1](Trulic.Verification.MutationPolicy.md#/functions/Plan/verify/1/row/1), `Trulic.Verification.MutationPolicy.Plan` ["Each check needs an open question and permission to run", row 2](Trulic.Verification.MutationPolicy.md#/functions/Plan/verify/1/row/2)
+- `NextCheck.StopEquivalent -> NextCheck.OpenWithoutOracle` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Plan` ["Each check needs an open question and permission to run", row 3](Trulic.Verification.MutationPolicy.md#/functions/Plan/verify/1/row/3), `Trulic.Verification.MutationPolicy.Plan` ["Each check needs an open question and permission to run", row 4](Trulic.Verification.MutationPolicy.md#/functions/Plan/verify/1/row/4)
+- `NextCheck.OpenWithoutOracle -> NextCheck.OpenAfterLoss` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Plan` ["Each check needs an open question and permission to run", row 5](Trulic.Verification.MutationPolicy.md#/functions/Plan/verify/1/row/5)
+- `NextCheck.OpenAfterLoss -> NextCheck.OpenOutsideScope` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Plan` ["Each check needs an open question and permission to run", row 6](Trulic.Verification.MutationPolicy.md#/functions/Plan/verify/1/row/6)
+- `claims ? … -> !claims ? …` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Plan` ["Each check needs an open question and permission to run", row 10](Trulic.Verification.MutationPolicy.md#/functions/Plan/verify/1/row/10), `Trulic.Verification.MutationPolicy.Plan` ["Each check needs an open question and permission to run", row 7](Trulic.Verification.MutationPolicy.md#/functions/Plan/verify/1/row/7), `Trulic.Verification.MutationPolicy.Plan` ["Each check needs an open question and permission to run", row 8](Trulic.Verification.MutationPolicy.md#/functions/Plan/verify/1/row/8), `Trulic.Verification.MutationPolicy.Plan` ["Each check needs an open question and permission to run", row 9](Trulic.Verification.MutationPolicy.md#/functions/Plan/verify/1/row/9)
+- `NextCheck.CheckClaims -> NextCheck.CompareResults` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Plan` ["Each check needs an open question and permission to run", row 7](Trulic.Verification.MutationPolicy.md#/functions/Plan/verify/1/row/7), `Trulic.Verification.MutationPolicy.Plan` ["Each check needs an open question and permission to run", row 8](Trulic.Verification.MutationPolicy.md#/functions/Plan/verify/1/row/8)
+- `compare ? … -> !compare ? …` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Plan` ["Each check needs an open question and permission to run", row 10](Trulic.Verification.MutationPolicy.md#/functions/Plan/verify/1/row/10), `Trulic.Verification.MutationPolicy.Plan` ["Each check needs an open question and permission to run", row 9](Trulic.Verification.MutationPolicy.md#/functions/Plan/verify/1/row/9)
+- `NextCheck.CompareResults -> NextCheck.StopDistinguished` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Plan` ["Each check needs an open question and permission to run", row 9](Trulic.Verification.MutationPolicy.md#/functions/Plan/verify/1/row/9)
+- `NextCheck.OpenOutsideScope -> NextCheck.CheckClaims` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.Plan` ["Each check needs an open question and permission to run", row 10](Trulic.Verification.MutationPolicy.md#/functions/Plan/verify/1/row/10)
+
 ## Unions
 
 <a id="/declarations/union/526f775374617465"></a>
@@ -732,6 +776,20 @@ The column of a running mutation tally a variant's result counts in.
 - **`Equivalent`** — A proof or an exhaustive comparison established equivalence.
 - **`Other`** — Analysis rejected the variant, no row could judge it, or the run lost it. The result says nothing about the rows.
 
+<a id="/declarations/union/4e657874436865636b"></a>
+
+### `NextCheck`
+
+Only a survivor needs another independent check.
+
+- **`CheckClaims`**
+- **`CompareResults`**
+- **`StopDistinguished`**
+- **`StopEquivalent`**
+- **`OpenWithoutOracle`**
+- **`OpenAfterLoss`**
+- **`OpenOutsideScope`**
+
 ## Enums
 
 <a id="/declarations/enum/4571756976616c656e636553616d706c696e67"></a>
@@ -749,9 +807,9 @@ Fixed equivalence sampling constants; no project configuration overrides them.
 
 ## Module evidence
 
-**Evidence:** 66 outcomes · 66 by rows · CC 51
+**Evidence:** 75 outcomes · 75 by rows · CC 58
 
-**Mutation:** 64 variants · 60 by rows · 4 equivalent (Z3)
+**Mutation:** 74 variants · 70 by rows · 4 equivalent (Z3)
 
 ## Trust
 

@@ -104,7 +104,7 @@ public sealed partial class ConjectureSampler
     internal static EquivalenceAssessment SampleEquivalence(
         BoundFunctionDecl original, BoundFunctionDecl candidate, BoundModule originalHir, BoundModule candidateHir,
         EquivalenceSeeds seeds, ulong seed, int count, CancellationToken cancellationToken,
-        Action? sampleStarted = null, string? aliasOwner = null)
+        Action? sampleStarted = null, string? aliasOwner = null, bool reuse = true)
     {
         var attempted = 0;
         var compared = 0;
@@ -129,7 +129,7 @@ public sealed partial class ConjectureSampler
         try
         {
             sampleStarted?.Invoke();
-            var sides = new EvaluatedSides(original, candidate, originalHir, candidateHir, aliasOwner, cancellationToken);
+            var sides = new EvaluatedSides(original, candidate, originalHir, candidateHir, aliasOwner, cancellationToken, reuse);
             var generators = new List<ValueGen>();
             foreach (var parameter in original.Parameters)
             {
@@ -184,8 +184,8 @@ public sealed partial class ConjectureSampler
                 if (!generators.Select((gen, index) => sides.Admits(gen, tuple[index]!)).All(valid => valid))
                 { excluded++; continue; }
                 observe?.Invoke(tuple);
-                var left = sides.Original(arguments);
-                var right = sides.Candidate(arguments);
+                var left = sides.Original(arguments, attempted);
+                var right = sides.Candidate(arguments, attempted);
                 if (left.Kind == SubjectOutcomeKind.Unknown || right.Kind == SubjectOutcomeKind.Unknown)
                 { lost++; return Refused(UnknownComparison(left, right)); }
                 compared++;

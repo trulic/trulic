@@ -20,19 +20,19 @@ public sealed partial class ConjectureSampler
 
         public EvaluatedSides(
             BoundFunctionDecl original, BoundFunctionDecl candidate, BoundModule originalHir, BoundModule candidateHir,
-            string? aliasOwner, CancellationToken cancellationToken)
+            string? aliasOwner, CancellationToken cancellationToken, bool reuse = false)
         {
-            _original = new EquivalenceSide(original, originalHir, aliasOwner, cancellationToken);
-            _candidate = new Lazy<EquivalenceSide>(() => new EquivalenceSide(candidate, candidateHir, aliasOwner, cancellationToken));
+            _original = new EquivalenceSide(original, originalHir, aliasOwner, cancellationToken, reuse);
+            _candidate = new Lazy<EquivalenceSide>(() => new EquivalenceSide(candidate, candidateHir, aliasOwner, cancellationToken, reuse));
         }
 
         /// <summary>Whether <paramref name="value"/>, drawn by <paramref name="gen"/>, passes every check of the type
         /// <paramref name="gen"/> draws, at every level.</summary>
         public bool Admits(ValueGen gen, object value) => _original.Admits(gen, value);
 
-        public SubjectOutcome Original(IReadOnlyDictionary<string, object> arguments) => _original.Observe(arguments);
+        public SubjectOutcome Original(IReadOnlyDictionary<string, object> arguments, int draw = 0) => _original.Observe(arguments, draw);
 
-        public SubjectOutcome Candidate(IReadOnlyDictionary<string, object> arguments) => _candidate.Value.Observe(arguments);
+        public SubjectOutcome Candidate(IReadOnlyDictionary<string, object> arguments, int draw = 0) => _candidate.Value.Observe(arguments, draw);
 
         public SubjectOutcome OriginalCondition(int clause, IReadOnlyDictionary<string, object> arguments) =>
             _original.Condition(clause, arguments);
@@ -51,8 +51,9 @@ public sealed partial class ConjectureSampler
         private readonly CancellationToken _cancellationToken;
         private readonly SampleProgram _program;
         private readonly CoreProgramFunction _core;
+        private readonly SampleRun.Observations? _observations;
 
-        public EquivalenceSide(BoundFunctionDecl function, BoundModule hir, string? aliasOwner, CancellationToken cancellationToken)
+        public EquivalenceSide(BoundFunctionDecl function, BoundModule hir, string? aliasOwner, CancellationToken cancellationToken, bool reuse = false)
         {
             _function = function;
             _hir = hir;
@@ -61,6 +62,7 @@ public sealed partial class ConjectureSampler
             _program = SampleProgram.For(hir, function);
             _core = _program.Program.Function(hir.Name, function.Name)
                 ?? throw new InvalidOperationException($"`{function.Name}` has no core IR to run");
+            if (reuse) _observations = SampleRun.Observations.For(_core);
         }
 
         private SampleRun NewRun() => new(_program, _core.Target, _cancellationToken);
@@ -94,14 +96,17 @@ public sealed partial class ConjectureSampler
                 ? new Dictionary<string, object?>(StringComparer.Ordinal) { ["Collation"] = CanonicalCapabilityDefaults.Collation }
                 : null;
 
-        public SubjectOutcome Observe(IReadOnlyDictionary<string, object> arguments)
+        public SubjectOutcome Observe(IReadOnlyDictionary<string, object> arguments, int draw = 0)
         {
             var run = NewRun();
             return run.Run(() =>
             {
                 try
                 {
-                    var result = run.Evaluator.CallBody(_core, Arguments(run, arguments), Capabilities());
+                    var values = Arguments(run, arguments);
+                    var result = _observations is null
+                        ? run.Evaluator.CallBody(_core, values, Capabilities())
+                        : _observations.Invoke(run, draw, values);
                     if (_core.Rejects)
                     {
                         var outcome = result is Result<object?, object?> returned

@@ -499,3 +499,37 @@ pure ProgressTallyOf(outcome: MutationOutcome): ProgressTally {
     (MutationOutcome.Equivalent(EquivalenceEvidence.Exhaustive)) == ProgressTally.Equivalent
   }
 }
+
+/// Only a survivor needs another independent check.
+union NextCheck {
+  CheckClaims
+  CompareResults
+  StopDistinguished
+  StopEquivalent
+  OpenWithoutOracle
+  OpenAfterLoss
+  OpenOutsideScope
+}
+
+pure Plan(outcome: MutationOutcome, claims: Boolean, compare: Boolean): NextCheck {
+  return match outcome {
+    Distinguished(_) => NextCheck.StopDistinguished
+    Equivalent(_) => NextCheck.StopEquivalent
+    NoIndependentOracle => NextCheck.OpenWithoutOracle
+    Unassessed => NextCheck.OpenAfterLoss
+    Indistinguishable => claims ? NextCheck.CheckClaims : (compare ? NextCheck.CompareResults : NextCheck.OpenOutsideScope)
+  }
+
+  verify "Each check needs an open question and permission to run" {
+    (MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), claims: true, compare: true) == NextCheck.StopDistinguished
+    (MutationOutcome.Distinguished(DistinguishedBy.ByProof), claims: false, compare: true) == NextCheck.StopDistinguished
+    (MutationOutcome.Equivalent(EquivalenceEvidence.Proved), claims: true, compare: true) == NextCheck.StopEquivalent
+    (MutationOutcome.Equivalent(EquivalenceEvidence.Exhaustive), claims: false, compare: true) == NextCheck.StopEquivalent
+    (MutationOutcome.NoIndependentOracle, claims: true, compare: true) == NextCheck.OpenWithoutOracle
+    (MutationOutcome.Unassessed, claims: true, compare: true) == NextCheck.OpenAfterLoss
+    (MutationOutcome.Indistinguishable, claims: true, compare: true) == NextCheck.CheckClaims
+    (MutationOutcome.Indistinguishable, claims: true, compare: false) == NextCheck.CheckClaims
+    (MutationOutcome.Indistinguishable, claims: false, compare: true) == NextCheck.CompareResults
+    (MutationOutcome.Indistinguishable, claims: false, compare: false) == NextCheck.OpenOutsideScope
+  }
+}

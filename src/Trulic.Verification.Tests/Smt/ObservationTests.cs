@@ -1,0 +1,177 @@
+using System.Numerics;
+using System.Text.Json;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
+using Trulic.Verification.Mutation;
+using Trulic.Verification.Smt;
+using Xunit;
+
+namespace Trulic.Verification.Tests.Smt;
+
+public sealed class ObservationTests
+{
+    private sealed class Work : VerificationWork, IDisposable
+    {
+        private readonly VerificationWork? _previous = Current.Value;
+
+        public Work() => Current.Value = this;
+        public List<string> Calls { get; } = [];
+        public List<(int? Consumer, int? Source)> Reused { get; } = [];
+        public void Dispose() => Current.Value = _previous;
+
+        internal override IDisposable Scope(string phase) => new EmptyScope();
+        private sealed class EmptyScope : IDisposable { public void Dispose() { } }
+        internal override void Count(string operation, int count = 1) { }
+        internal override Action<object?[]> StartComparison() => _ => { };
+        internal override void Call(string function, object?[] arguments, int capabilityCount, bool evaluator) =>
+            Calls.Add(function);
+        internal override void Decision(string target, string reason, int? consumer = null, int? source = null)
+        {
+            if (reason == "reuse") Reused.Add((consumer, source));
+        }
+    }
+
+    private static (BoundModule Module, BoundFunctionDecl Function) Bind(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Empty(errors);
+        var hir = EngineModules.Bind(module);
+        return (hir, hir.DeclarationsOf<BoundFunctionDecl>().Single(fn => fn.Name == "Rate"));
+    }
+
+    [Theory]
+    [InlineData("== 5", ConjectureSampler.Outcome.Verified)]
+    [InlineData("!= 5", ConjectureSampler.Outcome.Failed)]
+    public void OneCallAnswersTwoAssertions(string expectation, ConjectureSampler.Outcome expected)
+    {
+        var (hir, fn) = Bind($$"""
+            module Test.Fees
+            pure Rate(n: Integer): Integer {
+              return n > 20 ? 12 : 5
+
+              verify "small" { (10) == 5 }
+              verify "rate" forall (n) {
+                (n) <= 12
+                (n) {{expectation}}
+              }
+            }
+            """);
+        var claim = fn.Forall.Single();
+        using var work = new Work();
+        var sample = ConjectureSampler.Sample(claim, fn, hir, 1, 1);
+        Assert.Equal(expected, sample.Outcome);
+        Assert.Equal([1, 1], sample.AcceptedPerAssertion);
+        Assert.Equal(["Test.Fees.Rate"], work.Calls);
+        Assert.Equal([(1, 0)], work.Reused);
+
+        work.Calls.Clear();
+        var control = ConjectureSampler.Sample(claim, fn, hir, 1, 1, reuse: false);
+        Assert.Equal(JsonSerializer.Serialize(control), JsonSerializer.Serialize(sample));
+        Assert.Equal(control.AcceptedPerAssertion, sample.AcceptedPerAssertion);
+        Assert.Equal(["Test.Fees.Rate", "Test.Fees.Rate"], work.Calls);
+        if (expected == ConjectureSampler.Outcome.Verified)
+        {
+            Assert.Single(sample.Taken!);
+            return;
+        }
+
+        work.Calls.Clear();
+        var proof = ClaimCrossCheck.SampleProof(claim, fn, hir, 1);
+        Assert.Equal(CrossCheckKind.Disputed, proof.Check.Kind);
+        Assert.Equal(["Test.Fees.Rate", "Test.Fees.Rate"], work.Calls);
+        work.Calls.Clear();
+        var replay = ConjectureSampler.Replay(claim, fn, hir, new Dictionary<string, object> { ["n"] = new BigInteger(10) });
+        Assert.Equal(ConjectureSampler.ReplayKind.Falsified, replay.Kind);
+        Assert.Equal(["Test.Fees.Rate", "Test.Fees.Rate"], work.Calls);
+        Assert.Single(work.Reused);
+    }
+
+    [Fact]
+    public void ARejectedInputCanStillAnswerARejectionAssertion()
+    {
+        var (hir, fn) = Bind("""
+            module Test.Rejections
+            error E { Bad }
+            pure Rate(n: Integer): Integer rejects E
+              check n > 0 rejects E.Bad
+            {
+              return n
+
+              verify "bad" { (0) rejects E.Bad }
+              verify "good" { (1) == 1 }
+              verify "domain" forall (n) {
+                (n) == n
+                (n) rejects E.Bad
+              }
+            }
+            """);
+        using var work = new Work();
+        var sample = ConjectureSampler.Sample(fn.Forall.Single(), fn, hir, 1, 1);
+        Assert.Equal(ConjectureSampler.Outcome.Refused, sample.Outcome);
+        Assert.Equal(ConjectureSampler.Decline.AssertionUnreached, sample.Declined);
+        Assert.Equal([0, 1], sample.AcceptedPerAssertion);
+        Assert.Empty(work.Reused);
+        Assert.Equal(2, work.Calls.Count);
+    }
+
+    [Fact]
+    public void CapabilitiesRequireFreshCalls()
+    {
+        var (hir, fn) = Bind("""
+            module Test.Fees
+            contextual Rate(n: Integer): Boolean
+              using [Collation]
+            {
+              return ["b", "a"].sort(value => value, Collation) == ["a", "b"]
+
+              verify "example" { (1) == true }
+              verify "order" forall (n) {
+                (n) == true
+                (n) != false
+              }
+            }
+            """);
+        using var work = new Work();
+        var sample = ConjectureSampler.Sample(fn.Forall.Single(), fn, hir, 1, 1);
+        Assert.Equal(ConjectureSampler.Outcome.Verified, sample.Outcome);
+        Assert.Empty(work.Reused);
+        Assert.Equal(2, work.Calls.Count);
+    }
+
+    [Fact]
+    public void EachSideAndEachNewProgramStartsFresh()
+    {
+        const string source = """
+            module Test.Fees
+            private pure BaseRate(): Integer { return 5 }
+            pure Rate(n: Boolean): Integer {
+              return n ? BaseRate() : 1
+
+              verify "low" { (false) == 1 }
+            }
+            """;
+        var (hir, fn) = Bind(source);
+        var (changed, variant) = Bind(source.Replace("return 5", "return 6", StringComparison.Ordinal));
+        using var work = new Work();
+        EquivalenceAssessment Compare(BoundModule right, BoundFunctionDecl candidate, bool reuse) =>
+            ConjectureSampler.SampleEquivalence(fn, candidate, hir, right, EquivalenceSeeds.None, 1, 10, default, reuse: reuse);
+        var sample = Compare(hir, fn, true);
+        Assert.Equal(EquivalenceVerdict.Refused, sample.Verdict);
+        Assert.Equal(10, sample.Sampling!.Compared);
+        Assert.Equal(4, work.Calls.Count(name => name == "Test.Fees.Rate"));
+        Assert.Equal(2, work.Calls.Count(name => name == "Test.Fees.BaseRate"));
+        Assert.Equal(16, work.Reused.Count);
+        work.Calls.Clear();
+        var control = Compare(hir, fn, false);
+        Assert.Equal(JsonSerializer.Serialize(control), JsonSerializer.Serialize(sample));
+        Assert.Equal(20, work.Calls.Count(name => name == "Test.Fees.Rate"));
+        work.Calls.Clear();
+        var difference = Compare(changed, variant, true);
+        Assert.Equal(EquivalenceVerdict.Disproved, difference.Verdict);
+        Assert.Equal(2, work.Calls.Count(name => name == "Test.Fees.BaseRate"));
+        Assert.Equal(true, difference.Arguments!["n"]);
+    }
+}
