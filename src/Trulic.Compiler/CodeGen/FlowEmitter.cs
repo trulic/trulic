@@ -15,25 +15,8 @@ internal static class FlowEmitter
                 && TransitionFacts.Participates(VariantDomains.TryModuleSyntax(m)))
             .OrderBy(m => m.Name, StringComparer.Ordinal).First();
 
-    // A project can publish the event contract before a project that references it supplies an emitter.
-    internal static void AddKeyedEvents(IReadOnlyList<ParsedModule> modules,
-        Func<ParsedModule, ModuleAnalysis> analysisOf, HashSet<string> names)
-    {
-        foreach (var module in modules)
-        {
-            if (VariantDomains.TryModuleSyntax(module) is not { } syntax) continue;
-            ModuleAnalysis? analysis = null;
-            foreach (var entity in syntax.Declarations.OfType<EntityDeclarationSyntax>())
-                if (entity.Transitions is { } block)
-                    foreach (var group in block.Handles)
-                        if (group.Key.Count > 0 && group.Union is { } type
-                            && (analysis ??= analysisOf(module)).VisibleTypeIdentity(type) is { } union)
-                            names.Add($"{union.ModuleName}.{union.Name}");
-        }
-    }
-
     internal static string NamespaceOf(ParsedModule owner, TrulicProjectConfig? config) =>
-        EmitNamespaceResolver.Resolve(owner, config) + ".Generated";
+        EmitNamespaceResolver.Resolve(owner, config) + ".__Trulic";
 
     internal static string Emit(CSharpEmitter.PreparedModule prepared, CodeGenSession session)
     {

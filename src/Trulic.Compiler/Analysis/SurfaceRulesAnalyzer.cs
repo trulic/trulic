@@ -896,7 +896,7 @@ internal static class SurfaceRulesAnalyzer
     }
 
     internal static IEnumerable<Diagnostic> EventValues(
-        BoundModule hir, HashSet<string> eventUnions, bool eventUnionsKnown)
+        BoundModule hir, HashSet<string> eventUnions, bool eventUnionsKnown, HashSet<string>? contracts)
     {
         var analysis = hir.Analysis;
         var functions = hir.DeclarationsOf<BoundFunctionDecl>().Where(fn => fn.Body is not null)
@@ -911,8 +911,15 @@ internal static class SurfaceRulesAnalyzer
         foreach (var emitted in functions.Concat(events))
         {
             var value = HirBinder.Unwrap(emitted);
-            if (value.Type is not { } type || EmittedUnion(type, analysis) is not null)
+            if (value.Type is not { } type) continue;
+            if (EmittedUnion(type, analysis) is { } declared)
+            {
+                if (contracts is not null && !contracts.Contains(IntentInferrer.QualifiedName(declared)))
+                    yield return new Diagnostic(DiagnosticCodes.NotAnEvent,
+                        $"The project that declares '{IntentInferrer.QualifiedName(declared)}' must emit it or take it in a keyed fact group before another project can emit it.",
+                        DiagnosticSeverity.Error, value.Location);
                 continue;
+            }
             var msg = ErrorOf(type, analysis) is { } err
                 ? $"`emit` takes an event, and {Spelled(value)} is a case of the error `{err}`: an error is rejected, never emitted"
                 : $"`emit` takes an event, and {Spelled(value)} is a value of `{HirInferredTypes.Spell(type)}`: "

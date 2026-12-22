@@ -537,6 +537,9 @@ public sealed class SemanticAnalyzer
             eventUnions = IntentInferrer.InferEventUnionNames(modules, writtenAnalyses.For, out eventUnionsKnown);
         else
             (eventUnions, eventUnionsKnown) = (change.Scope.EventUnions, change.Scope.EventUnionsKnown);
+        var contracts = config?.ReferenceProjects is { Count: > 0 }
+            ? IntentInferrer.EventContracts(modules, writtenAnalyses.For, config)
+            : null;
         // A help that quotes a row or a definition hides what the guide hides (§9.6).
         var hiddenSource = new Docs.DocHiddenSource(hir);
         // The retired row forms quote the row's expected value, which the binding shows to be hidden or not.
@@ -560,7 +563,7 @@ public sealed class SemanticAnalyzer
             var moduleName = inputs[moduleIndex].Name;
             AddModuleDiagnostics(moduleName, VariantConstructionAnalyzer.Analyze(hir[moduleIndex], hiddenSource));
             AddModuleDiagnostics(moduleName, SurfaceRulesAnalyzer.EventValues(
-                hir[moduleIndex], eventUnions, eventUnionsKnown));
+                hir[moduleIndex], eventUnions, eventUnionsKnown, contracts));
             AddModuleDiagnostics(moduleName, RejectionRowAnalyzer.Analyze(hir[moduleIndex], hiddenSource));
             AddModuleDiagnostics(moduleName, SurfaceRulesAnalyzer.VerifyExpectations(hir[moduleIndex]));
             AddModuleDiagnostics(moduleName, hir[moduleIndex].Facts.CallLabelErrors);

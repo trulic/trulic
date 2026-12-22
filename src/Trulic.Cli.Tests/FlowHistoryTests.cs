@@ -147,6 +147,45 @@ public sealed class FlowHistoryTests : IDisposable
         Assert.Contains("Duplicate subject identity", duplicate.Output);
     }
 
+    [Theory]
+    [InlineData("Date", "Year", "")]
+    [InlineData("Wrapped", "Year", "shape Stamp { Year: Integer }\ntype Wrapped: Stamp")]
+    public void AKeyMustBeAFieldOnTheHeldValue(string type, string key, string declarations)
+    {
+        var source = $$"""
+            module Calendar
+            {{declarations}}
+            union Tick({{type}})
+            union Phase { Ready }
+            entity Entry {
+              Id: Integer
+              Status: Phase
+              transitions on Status {
+                Tick by {{key}} {
+                  {{type}}: init => Ready
+                  {{type}}: _ => unchanged
+                }
+              }
+            }
+            """;
+        var result = Compile(source);
+        Assert.Equal(1, result.Exit);
+        Assert.Contains("TRULIC2006", result.Output);
+        Assert.Contains($"Tick.{type}.{key}", result.Output);
+        Assert.DoesNotContain("TRULIC0001", result.Output);
+    }
+
+    [Fact]
+    public void AFixtureMustBeAnEntityWithoutAnAliasWrapper()
+    {
+        var source = Shop.Replace("module Shop", "module Shop\ntype Alias: Order", StringComparison.Ordinal)
+            .Replace("given [Order { Id: 1, Status: OrderState.Draft }", "given [Alias(Order { Id: 1, Status: OrderState.Draft })", StringComparison.Ordinal);
+        var result = Compile(source);
+        Assert.Equal(1, result.Exit);
+        Assert.Contains("TRULIC2006", result.Output);
+        Assert.Contains("project entity", result.Output);
+    }
+
     [Fact]
     public void ATypeCaseSuppliesTheKeyFromItsRecord()
     {

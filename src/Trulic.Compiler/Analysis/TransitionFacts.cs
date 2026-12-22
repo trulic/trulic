@@ -41,7 +41,7 @@ internal static class TransitionFacts
         foreach (var item in row.Participants)
             if (item.Type is not { Identity: BoundTypeIdentity.Declared owner } type
                 || config?.ProjectOf(owner.ModuleName) != config?.ProjectOf(hir.Name)
-                || hir.Analysis.ResolvedDeclarationOf(type)?.Declaration is not EntityDeclarationSyntax { TypeParams.Count: 0 })
+                || hir.Analysis.DeclarationOf(type)?.Declaration is not EntityDeclarationSyntax { TypeParams.Count: 0 })
                 yield return new Diagnostic(DiagnosticCodes.InvalidTransitionState,
                     "Give a non-generic project entity for each instance in a flow.", DiagnosticSeverity.Error, item.Location);
     }
@@ -69,8 +69,9 @@ internal static class TransitionFacts
                     var field = fields.FirstOrDefault(f => f.Name == group.Identity[i]);
                     if (field?.Type.Type is { } expected &&
                         (analysis.CaseTypeOf(union, name, analysis.VariantInjectionScope()) is not { } held ||
+                            (analysis.UnionOfCase(held) is null && analysis.DeclarationOf(held)?.Declaration is not (RecordDeclarationSyntax or TraitDeclarationSyntax)) ||
                             analysis.MemberTypeOf(held, group.Key[i]) is not { } actual || !ModuleAnalysis.SameType(actual, expected)))
-                        yield return Error(group, $"The key '{group.Union.Head}.{name}.{group.Key[i]}' must have type '{field.Type.Spelling}' for {owner}.{field.Name}.");
+                        yield return Error(group, $"The key '{group.Union.Head}.{name}.{group.Key[i]}' must have type '{field.Type.Spelling}' for {owner}.{field.Name}. Name a field directly on the case or its record or trait.");
                 }
             var closed = false;
             foreach (var (_, arrow) in ArrowsOf(group, name).Where(pair => pair.Arrow.FromInit))

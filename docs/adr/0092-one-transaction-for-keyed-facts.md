@@ -8,6 +8,9 @@ date: 2026-12-22
 A payment can name one of several orders. An example that directs the payment to an order can pass even when production selects the wrong one.
 The [flow](../language-reference.md#keyed-facts-and-transactions) must make that choice in both runs ([#1580](https://github.com/trulic/trulic/issues/1580)).
 
+Each project owns its queue. A reference cannot change an assembly that another project already built.
+The project that declares a union must therefore establish its event contract before another project can emit it.
+
 Each machine owns its changes and refusals. The fact arrow that accepts a change can emit its consequences.
 A separate rule that sends a command would have to repeat the conditions for that change.
 The complete identity gives each recipient one address. A search on a different field could match several instances.

@@ -12,14 +12,7 @@ public static class CSharpEmitter
         => ModuleVisibility.BuildModuleLookup(modules);
 
     public static HashSet<string> BuildEventUnionNames(IReadOnlyList<ParsedModule> modules)
-        => BuildEventUnionNames(modules, module => ModuleAnalysis.Build(module, modules));
-
-    internal static HashSet<string> BuildEventUnionNames(IReadOnlyList<ParsedModule> modules, Func<ParsedModule, ModuleAnalysis> analysisOf)
-    {
-        var names = IntentInferrer.InferEventUnionNames(modules, analysisOf, out _);
-        FlowEmitter.AddKeyedEvents(modules, analysisOf, names);
-        return names;
-    }
+        => IntentInferrer.EventContracts(modules, m => ModuleAnalysis.Build(m, modules), null);
 
     public static IEnumerable<(string HintName, string SourceText)> Emit(
         ParsedModule module,
@@ -287,7 +280,7 @@ public static class CSharpEmitter
         }
 
         var eventNames = eventUnionNames
-            ?? BuildEventUnionNames(allModules ?? (IReadOnlyList<ParsedModule>)[module]);
+            ?? IntentInferrer.EventContracts(variantModules, m => ModuleAnalysis.Build(m, variantModules), config);
 
         var calleeCapabilities =
             ModuleVisibility.VisibleCalleeCapabilities(module, allModules, lookupForNamespaces);

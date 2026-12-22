@@ -55,6 +55,10 @@ public class FlowExecutionTests
             }
             """,
             """
+            module Audit.Generated
+            shape Flow { Number: Integer }
+            """,
+            """
             module Audit
             import Events
             entity Log {
@@ -92,7 +96,7 @@ public class FlowExecutionTests
             using Stock;
             using Events;
             using Trulic.Runtime;
-            using Audit.Generated;
+            using Audit.__Trulic;
 
             public static class Probe
             {
@@ -188,6 +192,7 @@ public class FlowExecutionTests
         const string later = """
             module Later
             import Earlier
+            shape Generated { V: Integer }
             entity Shipment {
               Id: Integer
               Status: Status
@@ -216,7 +221,7 @@ public class FlowExecutionTests
                 public static object[] Run()
                 {
                     var command = OrderTransitions.Pay(OrderTransitions.Initial);
-                    var result = Later.Generated.Flow.Run([], command, _ => {});
+                    var result = Later.__Trulic.Flow.Run([], command, _ => {});
                     return [result.Failure, result.Steps.Single().Recipient];
                 }
             }
@@ -231,6 +236,11 @@ public class FlowExecutionTests
         var emitted = CodeGenPipeline.EmitProject([analysis.Modules[0]], [paths[0]], null, EmitMode.Production).ToList();
         emitted.AddRange(CodeGenPipeline.EmitProject(analysis.Modules, paths, config, EmitMode.Production, new HashSet<string> { "Later" }));
         Assert.Equal<object?>([null, "Later.Shipment"], ExecuteHost(emitted, host));
+
+        var plain = earlier[..earlier.IndexOf("entity Receipt", StringComparison.Ordinal)];
+        var unmarked = SemanticAnalyzer.Analyze([TrulicParser.Parse(plain), TrulicParser.Parse(later)],
+            modulePaths: paths, projects: projects);
+        Assert.Contains(unmarked.Diagnostics, d => d.Code == "TRULIC2189" && d.Message.Contains("Earlier.Notice", StringComparison.Ordinal));
 
         var invalid = later.Replace("emits Notice.Paid(Id)", """
             emits Notice.Paid(Id)

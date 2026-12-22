@@ -162,7 +162,7 @@ public static class CodeGenPipeline
 
         var moduleLookup = CSharpEmitter.BuildModuleLookup(orderedModules);
         var analyses = Analysis.ModuleAnalysisSet.Build(orderedModules);
-        var eventUnionNames = CSharpEmitter.BuildEventUnionNames(orderedModules, analyses.For);
+        var eventUnionNames = Analysis.IntentInferrer.EventContracts(orderedModules, analyses.For, config);
         var calleeEmits = Analysis.ModuleVisibility.BuildCalleeEmits(orderedModules);
         var emitManifests = mode != EmitMode.Production;
         var targetHashes = emitManifests && computeLogicHashes && orderedModules.Any(ManifestSurface.HasVerifyRows)
@@ -327,7 +327,7 @@ public static class CodeGenPipeline
             _canIncremental = true;
             _baselineLookup = CSharpEmitter.BuildModuleLookup(_orderedModules);
             var baselineAnalyses = Analysis.ModuleAnalysisSet.Build(_orderedModules);
-            _baselineEventUnionNames = CSharpEmitter.BuildEventUnionNames(_orderedModules, baselineAnalyses.For);
+            _baselineEventUnionNames = Analysis.IntentInferrer.EventContracts(_orderedModules, baselineAnalyses.For, config);
             _baselineCalleeEmits = Analysis.ModuleVisibility.BuildCalleeEmits(_orderedModules);
 
             var n = _orderedModules.Length;
@@ -514,7 +514,7 @@ public static class CodeGenPipeline
             HashSet<string> eventUnionNames;
             if (anyChangedReachesEmit)
             {
-                eventUnionNames = CSharpEmitter.BuildEventUnionNames(ordered);
+                eventUnionNames = Analysis.IntentInferrer.EventContracts(ordered, m => Analysis.ModuleAnalysis.Build(m, ordered), _config);
                 if (!eventUnionNames.SetEquals(_baselineEventUnionNames!))
                     return EmitFallback(variantModules, variantPaths);
             }

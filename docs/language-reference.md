@@ -4030,6 +4030,8 @@ shape CustomerDashboard {
 A fact group on a non-generic entity can name a key, as in `PaymentEvent by OrderId { … }`.
 Name one distinct event field for each part of the recipient's identity, in identity order.
 For example, `by ShopId, OrderId` can select `Order(Shop, Id)`. Every case must supply each field with the corresponding type (`TRULIC2006`).
+Use a named payload field or a field on the record or trait that a type case holds.
+A computed property such as `Date.Year` or a field behind an alias cannot supply the key.
 Groups without `by` take facts from the host.
 
 On an existing instance the usual arrows apply. `_` never selects an absent instance.
@@ -4045,8 +4047,8 @@ It checks all events from the list in order. A fact row without `emits` checks r
 `Replay` folds the facts into state without evaluation or delivery of the outgoing events.
 
 Use `Flow.Run(initial, command, commit, limit)` with the result of an entity command that returns events.
-Each project puts `Flow` in the `Generated` namespace under the first module with a keyed group or a transaction history, in qualified name order.
-For example, `Commerce.Fulfilment` supplies `Commerce.Fulfilment.Generated.Flow`. Referenced projects have separate queues.
+Each project puts `Flow` in the reserved `__Trulic` namespace under the first module with a keyed group or a transaction history, in qualified name order.
+For example, `Commerce.Fulfilment` supplies `Commerce.Fulfilment.__Trulic.Flow`. Referenced projects have separate queues.
 Supply a consistent snapshot of the other instances. The command supplies its own result.
 The generated queue takes each event in emission order, visits all keyed recipients in the compiled project in qualified name order,
 and appends each new event at the end. Each delivery sees the changes of earlier steps.
@@ -4058,6 +4060,7 @@ The result lists attempted deliveries and any failure. The transaction covers on
 
 In a concrete `verify` block, add `given [instances] expect [instances]` after a successful command expectation.
 The command row checks its own result and can check its direct events. Supply the other starting instances in `given`.
+Each instance in `given` or `expect` must be a non-generic entity of this project. Supply it directly, without an alias wrapper.
 Do not repeat the command subject in `given`. List each other final instance once in `expect`, including new instances.
 If delivery changes the subject again, include its final state in `expect`. Otherwise the command result must match its final state.
 Order does not matter.
@@ -10537,8 +10540,9 @@ verify "Order Submission" {
 A function that emits events (§7.4) returns `DomainOutcome<T>` to the host.
 `Result` holds the value and `Intents` holds the ordered outputs. Events
 implement `IDomainEvent`, which extends `IDomainIntent`. Read `outcome.Events`
-to select the events. A keyed group also gives its union the event interface,
-so a different project can emit its cases. The group alone supplies no evidence of an emission.
+to select the events. The project that declares the union must emit a case or take the union in a keyed group
+to give it the event interface. Otherwise a different project that emits it gets **TRULIC2189**.
+A keyed group alone supplies no evidence of an emission.
 A function that can also reject returns
 `Result<DomainOutcome<T>, E>`. A rejection carries no intents.
 
