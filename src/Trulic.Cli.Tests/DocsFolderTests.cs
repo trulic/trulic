@@ -346,17 +346,37 @@ public sealed class DocsFolderTests : IDisposable
                 (n) == false
               }
             }
+            error E { Bad }
+            @Secret
+            const Threshold: Integer = 53951
+            type Big: Integer
+              check value >= Threshold rejects E.Bad
+              verify "big" {
+                (60000) == 60000
+                (1) rejects E.Bad
+              }
+            pure Rate(n: Integer): Integer {
+              return n
+              verify "identity" { (1) == 1 }
+              verify "bound" forall (n: Big) { (n) == n + 1 }
+            }
             """);
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", "--verbose",
             "--report", "junit=cases.xml", "--report", "trx=cases.trx");
         Assert.Equal(1, exit);
-        Assert.Contains("FAIL", output, StringComparison.Ordinal);
+        var lines = output.ReplaceLineEndings("\n").Split('\n');
+        Assert.Equal(["  FAIL M.trulic(7,3) Policy.Fraud.IsPin", "  FAIL M.trulic(23,3) forall_Rate_bound"],
+            lines.Where(line => line.StartsWith("  FAIL ", StringComparison.Ordinal)));
+        Assert.Equal(["       assertion row 1 (line 23) is falsifiable — counter-example: [redacted]",
+            "       cross-checked: Z3's counterexample fails when run: [redacted]"],
+            lines.SkipWhile(line => !line.EndsWith(" forall_Rate_bound", StringComparison.Ordinal)).Skip(1).Take(2));
         var folder = Path.Combine(root, "docs", "generated");
         foreach (var text in Directory.GetFiles(folder).Select(File.ReadAllText).Concat(
             [output, File.ReadAllText(Path.Combine(root, "cases.xml")), File.ReadAllText(Path.Combine(root, "cases.trx"))]))
         {
             Assert.DoesNotContain("917338", text, StringComparison.Ordinal);
             Assert.DoesNotContain("private replay", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("53951", text, StringComparison.Ordinal);
         }
         Assert.Contains("class=\"open-claims\"", File.ReadAllText(Path.Combine(folder, "index.html")), StringComparison.Ordinal);
     }

@@ -613,6 +613,34 @@ public sealed class ExplorationTests
         Assert.Equal(secret, search.Withheld);
     }
 
+    [Theory]
+    [InlineData("type Big: Integer check value >= Threshold rejects E.Bad", "let b: Big = n", "b")]
+    [InlineData("shape Item { Amount: Integer\ncheck Amount >= Threshold rejects E.Bad }", "let item = Item { Amount: n }", "item.Amount")]
+    [InlineData("type Big: Integer check value >= Threshold rejects E.Bad\npure Make(n: Integer): Big rejects E { return n\nverify \"both\" { (60000) == 60000\n(1) rejects E.Bad } }", "let b = Make(n)", "b")]
+    public void ProtectTypeChecksInsideTheBody(string declaration, string step, string amount)
+    {
+        var (hir, fn) = Bind($$"""
+            error E { Bad }
+            tag Credential redacts
+            @Credential
+            const Threshold: Integer = 53951
+            {{declaration}}
+            pure Rate(n: Integer): Integer rejects E {
+              {{step}}
+              if ({{amount}} > 100000) { return 7 }
+              return 0
+              verify "high" {
+                (200000) == 7
+                (1) rejects E.Bad
+              }
+            }
+            """);
+        var key = new OutcomeKey(fn.Location.Line + 2, 3, BranchSiteKind.If, 0);
+        var search = Explore(fn, hir, new(8, 42) { Missing = [key] });
+        Assert.Contains(search.Trials, t => t.Taken.Contains(key));
+        Assert.True(search.Withheld);
+    }
+
     [Fact]
     public void ProtectChecksInsideAListOfRecords()
     {

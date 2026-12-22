@@ -457,9 +457,8 @@ internal sealed class DocRedaction
         bool Visit(BoundModule owner, BoundDecl rule)
         {
             if (!seen.Add(rule.Syntax)) return false;
-            if (rule is BoundFunctionDecl function && (Implementations.Contains(owner.Name + "." + function.Name)
-                || function.Parameters.Any(p => Input(owner, p.Type.Type)))) return true;
-            if (rule is BoundTypeAliasDecl alias && Input(owner, alias.Base.Type)) return true;
+            if (rule is BoundFunctionDecl && (Implementations.Contains(owner.Name + "." + rule.Name)
+                || !Results.IsEmpty && Decides(owner, rule))) return true;
             return Reads(owner, rule);
         }
 
@@ -468,6 +467,7 @@ internal sealed class DocRedaction
             if (root is BoundCheck check && HidesCondition(owner, null, check)) return true;
             foreach (var node in HirWalk.DescendantsAndSelf(root))
             {
+                if (BoundModule.TypeOf(node) is { } type && Input(owner, type)) return true;
                 if (node is BoundConstReference { Symbol: BoundDeclarationSymbol constant } && Results.Contains(constant))
                     return true;
                 if (node is BoundCall call && Callee(owner, call) is var (other, callee) && Visit(other, callee))
@@ -476,22 +476,16 @@ internal sealed class DocRedaction
             return false;
         }
 
-        bool Input(BoundModule owner, BoundType? type)
+        bool Input(BoundModule owner, BoundType type)
         {
-            if (type is null) return false;
-            if (type.TypeArguments.Any(t => Input(owner, t))) return true;
+            foreach (var argument in type.TypeArguments)
+                if (Input(owner, argument)) return true;
             if (owner.Analysis.DeclarationOf(type) is not { } found) return false;
             var source = owner.Declaring(found.Module);
             if (source.Node(found.Declaration) is not BoundDecl item || !seen.Add(item.Syntax)) return false;
-            return item switch
-            {
-                BoundTypeAliasDecl alias => alias.Checks.Any(c => Reads(source, c)) || Input(source, alias.Base.Type),
-                BoundRecordDecl record => record.Checks.Any(c => Reads(source, c))
-                    || record.Fields.Any(f => Input(source, f.Type.Type)),
-                BoundUnionDecl union => union.TypeCases.Any(c => Input(source, c.Type))
-                    || union.Variants.Any(v => v.Fields.Any(f => Input(source, f.Type.Type))),
-                _ => false,
-            };
+            // Only construction and validation affect the value. The type's own examples and claims run separately.
+            return HirWalk.Children(item).Any(child => child is BoundCheck or BoundTypeRef or BoundField or BoundVariant
+                && Reads(source, child));
         }
     }
 

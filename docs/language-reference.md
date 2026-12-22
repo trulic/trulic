@@ -10998,10 +10998,11 @@ non-configurable policy:
   `if`, a `?:`, a match subject, pattern or guard, an input of a decision table, or a
   `check` condition. A call
   to such a function protects the inputs of the caller too.
-  A generated input can reveal a threshold from a parameter type, a nested
-  field or a list element. The same protection applies when a check on
-  that type reads a protected value. The build also withholds generated
-  inputs when the function or a helper reads a protected constant.
+  A generated input can reveal a threshold from a type check.
+  The build checks the types of parameters, expressions and claim bindings,
+  including nested fields and list elements. It withholds generated inputs
+  when a type check depends on a protected value or a function in the
+  call chain reads a protected constant.
   In these cases the `TRULIC3005` hint names no input.
   Neither `compile fix` nor the editor adds the row. A
   `forall` claim or a module claim of such a function keeps its verdict, its
