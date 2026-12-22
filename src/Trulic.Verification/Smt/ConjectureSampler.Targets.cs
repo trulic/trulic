@@ -80,6 +80,7 @@ public sealed partial class ConjectureSampler
 
     private static object? Threshold(BoundExpr bound, BoundModule hir, TargetSet targets)
     {
+        if (bound is BoundLiteral { Kind: LiteralKind.Boolean } boolean) return boolean.Value == "true";
         if (bound is BoundConstReference { Symbol: BoundDeclarationSymbol symbol }
             && !targets.Protected.Contains(symbol) && hir.TryConstantValue(symbol, out var held)) return held;
         if (bound is BoundBinary { Operator: "/" } division && SignedNumeral(division.Left) is { } numerator
@@ -100,7 +101,10 @@ public sealed partial class ConjectureSampler
         var values = new List<object>();
         foreach (var node in targets.Nodes)
         {
-            if (name == "Boolean" && node is BoundExpr read && Slot(read) == slot) values.Add(true);
+            if (name == "Boolean" && node is BoundUnary { Operator: "!" } negated && Slot(negated.Operand) == slot)
+                values.Add(false);
+            if (name == "Boolean" && node is BoundExpr read && Slot(read) == slot && values.Count == 0)
+                values.Add(true);
             if (node is not BoundBinary { Operator: "<" or "<=" or ">" or ">=" or "==" or "!=" } test)
                 continue;
             var reverse = Slot(test.Right) == slot;
@@ -116,7 +120,11 @@ public sealed partial class ConjectureSampler
             var upper = reverse ? test.Operator == "<" : test.Operator == ">";
             var constant = Threshold(bound, hir, targets);
             if (constant is null) continue;
-            if (name == "Boolean" && constant is bool flag) { values.Add(flag); continue; }
+            if (name == "Boolean" && constant is bool flag)
+            {
+                values.Add(test.Operator == "!=" ? !flag : flag);
+                continue;
+            }
             if (!IsExactNumber(constant)) continue;
             var number = ToRational(constant);
             if (name == "Rational") values.Add(number);

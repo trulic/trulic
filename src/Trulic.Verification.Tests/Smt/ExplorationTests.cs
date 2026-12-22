@@ -584,4 +584,35 @@ public sealed class ExplorationTests
         Assert.True(search.Withheld);
         Assert.Equal(8, search.Checked);
     }
+
+    [Fact]
+    public void KeepNegatedAndExplicitlyFalseConditionsSatisfied()
+    {
+        const string source = """
+            shape Flags {
+              A: Boolean
+              B: Boolean
+              C: Boolean
+              D: Boolean
+              E: Boolean
+              F: Boolean
+              N: Integer
+            }
+            pure Rate(flags: Flags): Boolean {
+              return !flags.A && flags.B == false && flags.C
+
+              verify "off" {
+                (Flags { A: false, B: false, C: false, D: false, E: false, F: false, N: 0 }) == false
+              }
+            }
+            """;
+        var (hir, fn) = Bind(source);
+        var (changed, _) = Bind(source.Replace("flags.C", "flags.D", StringComparison.Ordinal));
+        var search = Explore(fn, hir, new(6, 42) { Variant = changed });
+        var trial = Assert.Single(search.Trials, t => t.Differs);
+        var fields = Assert.IsType<RecordValue>(trial.Input.Values["flags"]).Fields;
+        Assert.Equal([false, false, true, false], new[] { fields["A"], fields["B"], fields["C"], fields["D"] });
+        Assert.Equal(true, trial.Result!.Value.Value);
+        Assert.Equal(false, trial.Variant!.Value.Value);
+    }
 }
