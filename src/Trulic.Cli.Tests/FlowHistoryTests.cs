@@ -171,7 +171,7 @@ public sealed class FlowHistoryTests : IDisposable
         var result = Compile(source);
         Assert.Equal(1, result.Exit);
         Assert.Contains("TRULIC2006", result.Output);
-        Assert.Contains($"Tick.{type}.{key}", result.Output);
+        Assert.Contains($"The key 'Tick.{type}.{key}' must name a field", result.Output);
         Assert.DoesNotContain("TRULIC0001", result.Output);
     }
 

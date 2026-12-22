@@ -54,7 +54,7 @@ internal sealed class ManifestEmitSession
         _analysis = analysis;
         _hir = hir;
         if (hir.DeclarationsOf<BoundEntityDecl>().Any(e => e.Transitions?.Verify.Any(v => v.Rows.Any(r => r.GivenCount.HasValue)) == true))
-            _session.FlowNamespace = FlowEmitter.NamespaceOf(FlowEmitter.Owner(module, scope ?? [module], config), config);
+            _session.FlowNamespace = EmitNamespaceResolver.FlowOf(module, scope ?? [module], config).Namespace;
         _core = prepared?.Core ?? CoreLowerer.Lower(hir);
         _session.UseCore(_core);
         _rows = CoreWalk.DescendantsAndSelf(_core).OfType<CoreVerifyRow>()

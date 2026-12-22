@@ -67,11 +67,14 @@ internal static class TransitionFacts
                 for (var i = 0; i < group.Key.Length; i++)
                 {
                     var field = fields.FirstOrDefault(f => f.Name == group.Identity[i]);
-                    if (field?.Type.Type is { } expected &&
-                        (analysis.CaseTypeOf(union, name, analysis.VariantInjectionScope()) is not { } held ||
-                            (analysis.UnionOfCase(held) is null && analysis.DeclarationOf(held)?.Declaration is not (RecordDeclarationSyntax or TraitDeclarationSyntax)) ||
-                            analysis.MemberTypeOf(held, group.Key[i]) is not { } actual || !ModuleAnalysis.SameType(actual, expected)))
-                        yield return Error(group, $"The key '{group.Union.Head}.{name}.{group.Key[i]}' must have type '{field.Type.Spelling}' for {owner}.{field.Name}. Name a field directly on the case or its record or trait.");
+                    if (field?.Type.Type is not { } expected) continue;
+                    var key = $"The key '{group.Union.Head}.{name}.{group.Key[i]}'";
+                    if (analysis.CaseTypeOf(union, name, analysis.VariantInjectionScope()) is not { } held ||
+                        (analysis.UnionOfCase(held) is null && analysis.DeclarationOf(held)?.Declaration is not (RecordDeclarationSyntax or TraitDeclarationSyntax)) ||
+                        analysis.MemberTypeOf(held, group.Key[i]) is not { } actual)
+                        yield return Error(group, $"{key} must name a field on the case or the shape, entity or trait it holds.");
+                    else if (!ModuleAnalysis.SameType(actual, expected))
+                        yield return Error(group, $"{key} must have type '{field.Type.Spelling}' for {owner}.{field.Name}.");
                 }
             var closed = false;
             foreach (var (_, arrow) in ArrowsOf(group, name).Where(pair => pair.Arrow.FromInit))

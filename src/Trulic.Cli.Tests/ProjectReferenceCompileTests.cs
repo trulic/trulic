@@ -32,6 +32,38 @@ public sealed class ProjectReferenceCompileTests : IDisposable
         return full;
     }
 
+    [Fact]
+    public void TwoProjectsCannotPublishTheSameFlowType()
+    {
+        Write("Lib/trulic.json", """{ "namespace_prefix": "Vendor" }""");
+        Write("App/trulic.json", """{ "references": ["../Lib"] }""");
+        const string handler = """
+            entity Receipt {
+              Id: Integer
+              Status: Phase
+              transitions on Status {
+                Notice by Id {
+                  Paid: init => Ready
+                  Paid: _ => unchanged
+                }
+              }
+            }
+            """;
+        Write("Lib/Shop.trulic", """
+            module Shop
+            union Notice { Paid(Id: Integer) }
+            union Phase { Ready }
+
+            """ + handler);
+        Write("App/Shop.trulic", "module Vendor.Shop\nimport Shop\n" +
+            handler.Replace("Receipt", "Shipment", StringComparison.Ordinal));
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile");
+        Assert.Equal(1, exit);
+        Assert.Contains("TRULIC2045", output);
+        Assert.Contains("Vendor.Shop.__Trulic.Flow", output);
+        Assert.DoesNotContain("TRULIC0001", output);
+    }
+
     private const string Money = """
         module Lib.Money
 

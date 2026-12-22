@@ -10,14 +10,6 @@ namespace Trulic.Compiler.CodeGen;
 
 internal static class FlowEmitter
 {
-    internal static ParsedModule Owner(ParsedModule module, IReadOnlyList<ParsedModule> modules, TrulicProjectConfig? config) =>
-        modules.Where(m => config?.ProjectOf(m.Name) == config?.ProjectOf(module.Name)
-                && TransitionFacts.Participates(VariantDomains.TryModuleSyntax(m)))
-            .OrderBy(m => m.Name, StringComparer.Ordinal).First();
-
-    internal static string NamespaceOf(ParsedModule owner, TrulicProjectConfig? config) =>
-        EmitNamespaceResolver.Resolve(owner, config) + ".__Trulic";
-
     internal static string Emit(CSharpEmitter.PreparedModule prepared, CodeGenSession session)
     {
         var modules = prepared.AllModules ?? [prepared.Module];

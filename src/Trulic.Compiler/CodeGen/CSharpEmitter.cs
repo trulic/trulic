@@ -11,9 +11,6 @@ public static class CSharpEmitter
     public static IReadOnlyDictionary<string, ParsedModule> BuildModuleLookup(IReadOnlyList<ParsedModule> modules)
         => ModuleVisibility.BuildModuleLookup(modules);
 
-    public static HashSet<string> BuildEventUnionNames(IReadOnlyList<ParsedModule> modules)
-        => IntentInferrer.EventContracts(modules, m => ModuleAnalysis.Build(m, modules), null);
-
     public static IEnumerable<(string HintName, string SourceText)> Emit(
         ParsedModule module,
         IReadOnlyList<ParsedModule>? allModules = null,
@@ -231,9 +228,9 @@ public static class CSharpEmitter
         var entities = hir.DeclarationsOf<Hir.BoundEntityDecl>().ToList();
         if (entities.Count > 0 && TransitionFacts.Participates(VariantDomains.TryModuleSyntax(module)))
         {
-            var owner = FlowEmitter.Owner(module, variantModules, config);
-            session.FlowNamespace = FlowEmitter.NamespaceOf(owner, config);
-            if (owner.Name == module.Name)
+            var flow = EmitNamespaceResolver.FlowOf(module, variantModules, config);
+            session.FlowNamespace = flow.Namespace;
+            if (flow.Owner.Name == module.Name)
                 yield return ($"__TrulicFlow.{module.Name}.g.cs", FlowEmitter.Emit(prepared, session));
         }
         var functions = hir.DeclarationsOf<Hir.BoundFunctionDecl>().ToList();

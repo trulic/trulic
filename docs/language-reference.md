@@ -4030,7 +4030,7 @@ shape CustomerDashboard {
 A fact group on a non-generic entity can name a key, as in `PaymentEvent by OrderId { … }`.
 Name one distinct event field for each part of the recipient's identity, in identity order.
 For example, `by ShopId, OrderId` can select `Order(Shop, Id)`. Every case must supply each field with the corresponding type (`TRULIC2006`).
-Use a named payload field or a field on the record or trait that a type case holds.
+Use a named payload field or a field on the shape, entity or trait that a type case holds.
 A computed property such as `Date.Year` or a field behind an alias cannot supply the key.
 Groups without `by` take facts from the host.
 
@@ -4049,6 +4049,8 @@ It checks all events from the list in order. A fact row without `emits` checks r
 Use `Flow.Run(initial, command, commit, limit)` with the result of an entity command that returns events.
 Each project puts `Flow` in the reserved `__Trulic` namespace under the first module with a keyed group or a transaction history, in qualified name order.
 For example, `Commerce.Fulfilment` supplies `Commerce.Fulfilment.__Trulic.Flow`. Referenced projects have separate queues.
+If a folder puts a module in the namespace of the generated flow type or below it, the compiler reports `TRULIC2194`.
+If two projects generate the same flow type, the compiler reports `TRULIC2045`. Give the projects distinct namespace prefixes.
 Supply a consistent snapshot of the other instances. The command supplies its own result.
 The generated queue takes each event in emission order, visits all keyed recipients in the compiled project in qualified name order,
 and appends each new event at the end. Each delivery sees the changes of earlier steps.

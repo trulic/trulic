@@ -43,10 +43,31 @@ public static class EmitNamespaceCollisionAnalyzer
                 declBySyntax[syntax] = module;
             }
         }
-        return Analyze(
+        var diagnostics = Analyze(
             syntaxes,
             config,
-            emitsManifest: syntax => HasVerifyOrClaim(syntax) || ManifestSurface.EmitsManifest(declBySyntax[syntax], modules));
+            emitsManifest: syntax => HasVerifyOrClaim(syntax) || ManifestSurface.EmitsManifest(declBySyntax[syntax], modules)).ToList();
+
+        // Folder-derived segments can contain the double underscore that the lexer reserves.
+        foreach (var flows in EmitNamespaceResolver.Flows(modules, config).GroupBy(f => f.Namespace, StringComparer.Ordinal))
+        {
+            var type = flows.Key + ".Flow";
+            if (flows.Count() > 1)
+                foreach (var flow in flows)
+                    diagnostics.Add(new ModuleDiagnostic(flow.Owner.Name, new Diagnostic(DiagnosticCodes.CrossModuleTypeCollision,
+                        $"Multiple projects generate '{type}'. Give each project a distinct namespace prefix.",
+                        DiagnosticSeverity.Error, VariantDomains.TryModuleSyntax(flow.Owner)!.Location)));
+            foreach (var syntax in syntaxes)
+            {
+                var module = declBySyntax[syntax];
+                var name = EmitNamespaceResolver.Resolve(module, config);
+                if (name == type || name.StartsWith(type + ".", StringComparison.Ordinal))
+                    diagnostics.Add(new ModuleDiagnostic(module.Name, new Diagnostic(DiagnosticCodes.ReservedEmitNamespace,
+                        $"Module '{module.Name}' needs a namespace that conflicts with the generated type '{type}'. Rename the folder or module.",
+                        DiagnosticSeverity.Error, syntax.Location)));
+            }
+        }
+        return diagnostics;
     }
 
     internal static IReadOnlyList<ModuleDiagnostic> Analyze(
