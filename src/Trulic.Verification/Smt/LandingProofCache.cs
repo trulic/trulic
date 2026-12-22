@@ -44,6 +44,7 @@ public sealed class LandingProofCache
         {
             if (!_cache.TryGetClaim(Store(module), key, out var claim))
                 return null;
+            VerificationWork.Current.Value?.Count("landingHit");
             return new VerificationResult(
                 EntryName: claim.EntryName,
                 SourceFile: claim.SourceFile,

@@ -187,6 +187,7 @@ internal sealed class ExecutionStage : IDisposable
         }
 
         using var ms = new System.IO.MemoryStream();
+        VerificationWork.Current.Value?.Count("emit");
         var emitResult = compilation.Emit(ms, cancellationToken: cancellationToken);
         if (!emitResult.Success)
         {
@@ -457,6 +458,7 @@ internal sealed class ExecutionStage : IDisposable
                             });
                             var frozenComp = VerificationPipeline.CreateCompilation(frozenTrees, references);
                             using var frozenMs = new System.IO.MemoryStream();
+                            VerificationWork.Current.Value?.Count("emit");
                             if (frozenComp.Emit(frozenMs, cancellationToken: cancellationToken).Success)
                             {
                                 _precompiledOtherPe = frozenMs.ToArray();
@@ -603,6 +605,7 @@ internal sealed class ExecutionStage : IDisposable
                 return VerificationPipeline.EmitAndLoad(compilation, Array.Empty<SyntaxTree>(), cancellationToken, purityScopeHintNames: null);
 
             using var ms = new System.IO.MemoryStream();
+            VerificationWork.Current.Value?.Count("emit");
             var emitResult = compilation.Emit(ms, cancellationToken: cancellationToken);
             if (!emitResult.Success)
             {

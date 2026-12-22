@@ -169,6 +169,7 @@ public sealed partial class ConjectureSampler
                 }
             }
             var random = new Random(unchecked((int)(seed ^ (seed >> 32))));
+            var observe = VerificationWork.Current.Value?.StartComparison();
             for (; attempted < count;)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -182,6 +183,7 @@ public sealed partial class ConjectureSampler
                     .ToDictionary(pair => pair.Name, pair => pair.Value, StringComparer.Ordinal);
                 if (!generators.Select((gen, index) => sides.Admits(gen, tuple[index]!)).All(valid => valid))
                 { excluded++; continue; }
+                observe?.Invoke(tuple);
                 var left = sides.Original(arguments);
                 var right = sides.Candidate(arguments);
                 if (left.Kind == SubjectOutcomeKind.Unknown || right.Kind == SubjectOutcomeKind.Unknown)

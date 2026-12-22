@@ -133,6 +133,7 @@ internal sealed class CapturingRunContext
 
     public int EnterCall(string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities)
     {
+        VerificationWork.Current.Value?.Call(function, arguments, capabilityNames.Length);
         if (!_recordCalls) return -1;
         var parent = _open.Count > 0 ? _open[_open.Count - 1] : -1;
         var call = _calls.Count;

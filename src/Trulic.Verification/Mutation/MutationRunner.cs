@@ -152,6 +152,7 @@ internal sealed class MutationRunner : IMutationRunner
         MutationBaseline baseline, MutationRunOptions options, CancellationToken cancellationToken)
     {
         cancellationToken.ThrowIfCancellationRequested();
+        using var workScope = VerificationWork.Current.Value?.Scope("mutation");
         var oracle = new MutationOracleIndex(baseline, options.IncludeHostCallEdges);
         List<MutationVariant>? catalog = baseline.SkippedRows.Count > 0 || baseline.UntakenOutcomes.Count > 0 ? [] : null;
         var ordered = OrderedVariants(baseline, options, oracle, catalog);
@@ -1145,6 +1146,7 @@ internal sealed class MutationRunner : IMutationRunner
                 };
             }
             // The evaluator binds over the typing this analysis did, so a variant costs no second typing (ADR-0049).
+            using var workScope = VerificationWork.Current.Value?.Scope("variant");
             var evaluated = MutationEvaluatorStage.RunVariant(
                 runModules, scope.RunModulePaths, variantConfig, typed, selected, out var refusal, cancellationToken);
             return new Pending(moduleIndex, variant, scope, substituted, runModules, selected, qualified.Count, disqualifiedCount)
@@ -1384,6 +1386,7 @@ internal sealed class MutationRunner : IMutationRunner
         }
 
         var eqScope = EquivalenceChecker.ImportClosureOf(baseline.Modules[moduleIndex], baseline.Modules);
+        using var workScope = VerificationWork.Current.Value?.Scope("equivalence");
         var assessment = _equivalenceProver.Check(
             baseline.Modules[moduleIndex], eqScope, variant, cancellationToken);
         outcome = MutationOutcomePolicy.ApplyEquivalence(outcome, assessment.Verdict);
@@ -1408,6 +1411,7 @@ internal sealed class MutationRunner : IMutationRunner
             .ToList();
         if (baselineProofs.Count == 0) return false;
 
+        using var workScope = VerificationWork.Current.Value?.Scope("variantClaim");
         var output = RerunForallClaims(baseline, substituted, moduleIndex, targetName, cancellationToken);
 
         var byEntry = output.Results.ToDictionary(r => r.EntryName, r => r, StringComparer.Ordinal);

@@ -176,6 +176,7 @@ internal static class MutationGateRunner
         }
 
         var reusedVariantCount = reused.Sum(target => currentMeasurements[target].Details!.Count);
+        VerificationWork.Current.Value?.Count("reusedVariants", reusedVariantCount);
         // A hint hides what the guide hides; binding for it waits for the first hint.
         var redaction = new Lazy<DocMutationRedaction>(() => new DocMutationRedaction(baseline.Modules));
         string Edit(MutationVariant site) => redaction.Value.ShowsEdit(site) ? RenderedEdit(site) : DocRedaction.Placeholder;
