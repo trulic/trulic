@@ -378,6 +378,8 @@ A failed verification can still replace the guide with a failure report. Inspect
 If replacement fails, the previous guide can remain. Stop publication even if the files exist.
 Keep reports, source downloads and backup folders separate. A rebuild cannot revoke copies you already distributed.
 
+For a large guide, [measure how long readers wait to open the file and find a rule](../src/Trulic.Benchmarks/OfflineGuide/README.md).
+
 ### Pin the CLI version with `dotnet-tools.json`
 
 The packed `.nupkg` also works through a tool manifest, which pins one version for every machine. Add the folder that holds the package as a NuGet source in your repo's `nuget.config`:
