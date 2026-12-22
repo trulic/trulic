@@ -47,18 +47,22 @@ The scripts took 3.60 MB in every file, including the smallest.
 
 | Embedded guide (MB) | Listings | Examples | Evidence | Search attributes | Scripts | Other |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| Repository | 0.42 | 0.49 | 1.36 | 0.16 | 3.60 | 0.88 |
-| 32,768 examples | 1.40 | 5.78 | 2.07 | 1.26 | 3.60 | 0.07 |
-| 1,024 modules | 0.79 | 1.74 | 1.77 | 0.39 | 3.60 | 2.90 |
+| Repository | 0.42 | 0.55 | 1.44 | 0.16 | 3.60 | 0.74 |
+| 32,768 examples | 1.40 | 5.78 | 2.08 | 1.26 | 3.60 | 0.06 |
+| 1,024 modules | 0.79 | 1.74 | 2.50 | 0.39 | 3.60 | 2.17 |
 
 [Byte counts](sizes.csv) split the original UTF-8 by markup. The filters and search use names, tags, example inputs and other attributes.
 I assigned the bytes for those attributes to search first, even inside another group.
 The browser builds the index from these attributes and page text. There is no separate index file.
 
-I counted source folds as listings and example folds as examples.
-The evidence group includes proofs, coverage, mutation results, matrices, caller panels and evidence links in `shown-by` groups.
-Each nested group takes its own bytes. Other text, styles, structure and inline references stay in the remainder.
-Scripts include the diagram renderer and reader controls. A switch of mode can also change the text or links outside a source fold.
+I counted source panels as listings. Examples include the example panels and tables of verified inputs and results.
+Evidence includes each module’s evidence summary, proofs, coverage, mutations, command matrices, caller panels and links that show which examples reached a branch.
+It includes the reports for trust, unresolved comparisons, extern justifications and obligations.
+Each nested group takes its own bytes. Rule tables and their inline example links stay in “Other” with styles, navigation, prose and other markup.
+Scripts include the diagram renderer and reader controls.
+The total difference between modes also includes changes outside the source panels.
+For example, the repository guide shows 107 tables of verified inputs with source embedded and 89 with source off.
+Both guides retain the same 1,494 examples.
 
 ## What the numbers mean
 
@@ -89,7 +93,7 @@ The largest builds can take several minutes. Let other CPU-intensive tasks finis
 
 ```sh
 set -e
-work=$(mktemp -d)
+work=$(mktemp -d /private/tmp/trulic-study.XXXXXXXX)
 mkdir "$work/repo"
 git archive 711c196fb57bd340839962972d30bc81a0a24fbf | tar -xf - -C "$work/repo"
 cp src/Trulic.Benchmarks/OfflineGuide/*.mjs "$work/"

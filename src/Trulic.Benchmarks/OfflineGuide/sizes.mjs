@@ -3,10 +3,12 @@ import { readFileSync } from 'node:fs';
 import { SAXParser } from 'parse5-sax-parser';
 
 const groups = new Map([
-  ['listing', 'listings'], ['examples', 'examples'],
-  ...['proofs', 'coverage', 'catches', 'matrix', 'callers', 'evidence', 'shown-by'].map(c => [c, 'evidence']),
+  ['listing', 'listings'], ['examples', 'examples'], ['checked', 'examples'],
+  ...['proofs', 'coverage', 'catches', 'matrix', 'callers', 'evidence', 'evidence-summary', 'shown-by']
+    .map(c => [c, 'evidence']),
 ]);
-const search = new Set(['data-name', 'data-reqs', 'data-tags', 'data-trust', 'data-capabilities',
+const reports = new Set(['trust-report', 'unresolved-comparisons', 'extern-justifications', 'obligation-map']);
+const search = new Set(['data-name', 'data-reqs', 'data-tags', 'data-trust', 'data-missing', 'data-capabilities',
   'data-command', 'data-passage', 'data-verdict', 'data-input', 'data-result']);
 
 export function sizes(path) {
@@ -25,7 +27,9 @@ export function sizes(path) {
   const parser = new SAXParser({ sourceCodeLocationInfo: true });
   parser.on('startTag', ({ tagName, attrs, sourceCodeLocation: loc }) => {
     const classes = attrs.find(a => a.name === 'class')?.value.split(/\s+/) ?? [];
-    const key = tagName === 'script' ? 'scripts' : classes.map(c => groups.get(c)).find(Boolean);
+    const id = attrs.find(a => a.name === 'id')?.value;
+    const key = tagName === 'script' ? 'scripts'
+      : reports.has(id) ? 'evidence' : classes.map(c => groups.get(c)).find(Boolean);
     if (key || stack.at(-1)?.name === tagName) {
       count(loc.startOffset);
       stack.push({ name: tagName, section });
