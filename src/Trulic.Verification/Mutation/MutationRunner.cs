@@ -168,9 +168,9 @@ internal sealed class MutationRunner : IMutationRunner
         // Stopwatch ticks each variant's workers spent, summed over the phases.
         var spent = new long[ordered.Count];
         progress?.Planned(ordered.Select(o => o.Variant).ToList());
-        var hostNames = MutationScope.HostNamesOf(baseline.Modules, baseline.ModulePaths);
+        var links = MutationScope.LinksOf(baseline.Modules, baseline.ModulePaths);
         var scopes = ordered.Select(o => o.ModuleIndex).Distinct()
-            .ToDictionary(m => m, m => MutationScope.Of(baseline, m, hostNames));
+            .ToDictionary(m => m, m => MutationScope.Of(baseline, m, links));
         var forwardScopes = scopes.Keys.ToDictionary(m => m, m => BuildForwardScope(baseline, m));
         var cache = options.CacheRoot is null ? null : MutationOutcomeCache.ForRoot(options.CacheRoot);
         var anyCheckedTypes = ordered.Count > 0 && HasAnyCheckedType(baseline.Modules);

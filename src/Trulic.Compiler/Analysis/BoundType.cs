@@ -87,12 +87,17 @@ internal sealed record BoundType
     }
 }
 
-internal sealed record ResolvedBoundType(
-    BoundType Declared,
-    BoundType Base,
-    IReadOnlyList<BoundType> AliasPath)
+/// <summary>A type with the type its aliases end at. A type that names no alias is its own base.</summary>
+internal sealed class ResolvedBoundType(BoundType declared, BoundType @base, IReadOnlyList<BoundType>? aliasPath)
 {
-    public int AliasHops => AliasPath.Count - 1;
+    public BoundType Declared { get; } = declared;
+
+    public BoundType Base { get; } = @base;
+
+    /// <summary>The types from <see cref="Declared"/> to <see cref="Base"/>, both included.</summary>
+    public IReadOnlyList<BoundType> AliasPath => aliasPath ?? [Declared];
+
+    public int AliasHops => aliasPath is null ? 0 : aliasPath.Count - 1;
 }
 
 internal sealed record BoundTypeConversion(

@@ -24,11 +24,28 @@ public static class DocOutcomeOwners
     {
         var analyses = analysis.Analyses
             ?? throw new System.InvalidOperationException("the analysis holds no module analyses");
-        var complexities = new Dictionary<string, int>(System.StringComparer.Ordinal);
-        foreach (var module in analyses.Modules)
-            foreach (var owner in Of(module, analyses.For(module)))
-                complexities[owner.Target] = owner.Cc;
-        return complexities;
+        return analysis.GetOrComputeComplexities(() =>
+        {
+            var complexities = new Dictionary<string, int>(System.StringComparer.Ordinal);
+            var hir = analysis.Hir;
+            if (hir.Count == analyses.Modules.Count)
+            {
+                var sameModules = true;
+                for (var i = 0; i < hir.Count; i++)
+                    if (!ReferenceEquals(hir[i].Syntax, analyses.Modules[i])) { sameModules = false; break; }
+                if (sameModules)
+                {
+                    for (var i = 0; i < hir.Count; i++)
+                        foreach (var owner in Of(hir[i]))
+                            complexities[owner.Target] = owner.Cc;
+                    return complexities;
+                }
+            }
+            foreach (var module in analyses.Modules)
+                foreach (var owner in Of(module, analyses.For(module)))
+                    complexities[owner.Target] = owner.Cc;
+            return complexities;
+        });
     }
 
     internal static int ComplexityOf(IReadOnlyDictionary<string, int> complexities, string target) =>

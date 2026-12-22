@@ -25,14 +25,10 @@ internal static class BoundNames
             }
         }
 
-        var analysis = ModuleAnalysis.BuildWithoutCallReturnTypes(module, [module]);
-
         foreach (var root in ExpressionRootEnumerator.Enumerate(module, modules?.ToArray()))
         {
-            foreach (var bound in root.Scope.Keys)
-                names.Add(bound);
-            foreach (var bound in HirReader.After.BindersUnder(root.Node, root.Scope, analysis))
-                names.Add(bound);
+            names.UnionWith(root.Scope.Keys);
+            names.UnionWith(HirReader.BindersUnder(root.Node));
         }
 
         return names;

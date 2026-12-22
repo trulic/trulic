@@ -394,14 +394,6 @@ internal sealed partial class BoundModule
     public IReadOnlyList<BoundSite> SitesIn(CodeRoot root, Func<SyntaxView, bool> select) =>
         HirReader.After.Collect(root, Analysis, select);
 
-    /// <summary>The names <paramref name="root"/> binds below itself: its <c>let</c>s, lambda parameters and pattern
-    /// binders.</summary>
-    public ISet<string> BindersUnder(SyntaxView root, IReadOnlyDictionary<string, string> scope) =>
-        HirReader.After.BindersUnder(root, scope, Analysis);
-
-    public ISet<string> BindersUnder(SyntaxNode root, IReadOnlyDictionary<string, string> scope) =>
-        SyntaxView.Of(root) is { } view ? BindersUnder(view, scope) : new HashSet<string>(StringComparer.Ordinal);
-
     /// <summary>A decision-table column <paramref name="input"/> read at a site with <paramref name="scope"/>: the type
     /// name it is declared with, and the column as written for a label. A <c>self.</c> field read names the field.</summary>
     public (string? TypeName, string Label) TableColumn(SyntaxView input, IReadOnlyDictionary<string, string> scope)

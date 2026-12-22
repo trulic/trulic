@@ -1489,11 +1489,11 @@ internal sealed class LiveMutationCoordinator : IDisposable
             return;
 
         var absolutePaths = modulePaths.Select(VerificationPipeline.ResolveSourcePath).ToList();
-        var hostNames = MutationScope.HostNamesOf(modules, modulePaths);
+        var links = MutationScope.LinksOf(modules, modulePaths);
         for (var i = 0; i < modules.Count; i++)
         {
             if (!owned.Contains(modules[i].Name)) continue;
-            var scope = MutationScope.Of(modules, modulePaths, absolutePaths, configDirectory, i, hostNames);
+            var scope = MutationScope.Of(modules, modulePaths, absolutePaths, configDirectory, i, links);
             var implFiles = LiveMutationPlanner.BoundImplFilesOf(scope.Modules, scope.ModulePaths);
             if (implFiles.Count == 0) continue;
 

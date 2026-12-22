@@ -372,12 +372,52 @@ public static partial class LogicHasher
         return true;
     }
 
+    internal static (IReadOnlyDictionary<string, ulong> TargetHashes, DeclContribution[][] PerModule)
+        ComputeTargetHashesWithContributions(IReadOnlyList<ParsedModule> modules, ModuleAnalysisSet analyses)
+    {
+        var written = Written(modules);
+        var perModule = new DeclContribution[written.Count][];
+        if (written.Count >= 4)
+        {
+            System.Threading.Tasks.Parallel.For(0, written.Count, i =>
+                perModule[i] = ComputeModuleContributions(
+                    written[i], analyses.For(written[i]), includeLogic: true, includeSpecified: false));
+        }
+        else
+        {
+            for (var i = 0; i < written.Count; i++)
+                perModule[i] = ComputeModuleContributions(
+                    written[i], analyses.For(written[i]), includeLogic: true, includeSpecified: false);
+        }
+        var (ownHash, refs) = AssembleReferenceGraph(perModule, specified: false);
+        return (new SourceHashes(TransitiveHashes(ownHash, refs), written), perModule);
+    }
+
+    internal static (IReadOnlyDictionary<string, ulong> TargetHashes, DeclContribution[][] PerModule)
+        ComputeTargetHashesForSingleBodyEdit(
+            IReadOnlyList<ParsedModule> modules,
+            int changedIndex,
+            ModuleAnalysis changedAnalysis,
+            DeclContribution[][] baselinePerModule)
+    {
+        var written = Written(modules);
+        var perModule = (DeclContribution[][])baselinePerModule.Clone();
+        perModule[changedIndex] = ComputeModuleContributions(
+            written[changedIndex], changedAnalysis, includeLogic: true, includeSpecified: false);
+        var (ownHash, refs) = AssembleReferenceGraph(perModule, specified: false);
+        return (new SourceHashes(TransitiveHashes(ownHash, refs), written), perModule);
+    }
+
     public static IReadOnlyDictionary<string, ulong> ComputeTargetHashes(
         IReadOnlyList<ParsedModule> modules) =>
-        GetOrComputeCached(TargetHashCache, modules, static ms =>
+        ComputeTargetHashes(modules, precomputedAnalyses: null);
+
+    internal static IReadOnlyDictionary<string, ulong> ComputeTargetHashes(
+        IReadOnlyList<ParsedModule> modules, ModuleAnalysisSet? precomputedAnalyses) =>
+        GetOrComputeCached(TargetHashCache, modules, ms =>
         {
             var written = Written(ms);
-            var (ownHash, refs) = BuildWrittenReferenceGraph(written, specified: false);
+            var (ownHash, refs) = BuildWrittenReferenceGraph(written, specified: false, precomputedAnalyses);
             return new SourceHashes(TransitiveHashes(ownHash, refs), written);
         });
 
@@ -458,14 +498,15 @@ public static partial class LogicHasher
     private static IReadOnlyDictionary<string, ulong> ComputeRowHashesCore(IReadOnlyList<ParsedModule> modules)
     {
         var written = Written(modules);
-        var (ownHash, refs) = BuildWrittenReferenceGraph(written, specified: false);
+        var analyses = ModuleAnalysisSet.Build(written);
+        var (ownHash, refs) = BuildWrittenReferenceGraph(written, specified: false, analyses);
         var targetHashes = TransitiveHashes(ownHash, refs);
 
         var specification = new Dictionary<string, ulong>(StringComparer.Ordinal);
         var examples = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         foreach (var module in written)
         {
-            var analysis = ModuleAnalysis.Build(module, written);
+            var analysis = analyses.For(module);
             foreach (var (bound, name) in NamedDeclarations(module, analysis))
                 RecordDeclarationRowHashes(module.Name, name, bound, analysis, targetHashes, specification, examples);
         }
@@ -562,9 +603,10 @@ public static partial class LogicHasher
         ComputeTargetAndSpecifiedHashes(IReadOnlyList<ParsedModule> modules)
     {
         var written = Written(modules);
+        var analyses = ModuleAnalysisSet.Build(written);
         var perModule = new DeclContribution[written.Count][];
         for (var i = 0; i < written.Count; i++)
-            perModule[i] = ComputeModuleContributions(written[i], written, includeLogic: true, includeSpecified: true);
+            perModule[i] = ComputeModuleContributions(written[i], analyses.For(written[i]), includeLogic: true, includeSpecified: true);
         var (ownHash, refs) = AssembleReferenceGraph(perModule, specified: false);
         var (specifiedOwnHash, specifiedRefs) = AssembleReferenceGraph(perModule, specified: true);
         return (new SourceHashes(TransitiveHashes(ownHash, refs), written),
@@ -660,6 +702,7 @@ public static partial class LogicHasher
                 }
             }
 
+            var sharedAnalyses = ModuleAnalysisSet.Build(_baseline);
             _baselineContributions = new DeclContribution[_baseline.Length][];
             _baselineAnalyses = new ModuleAnalysis[_baseline.Length];
             _baselineTypeSignatures = new TypeDeclSignature[_baseline.Length];
@@ -668,9 +711,10 @@ public static partial class LogicHasher
             {
                 System.Threading.Tasks.Parallel.For(0, _baseline.Length, i =>
                 {
+                    var analysis = sharedAnalyses.For(_baseline[i]);
+                    _baselineAnalyses[i] = analysis;
                     _baselineContributions[i] = ComputeModuleContributions(
-                        _baseline[i], _baseline, includeLogic: true, includeSpecified: true,
-                        out _baselineAnalyses[i]);
+                        _baseline[i], analysis, includeLogic: true, includeSpecified: true);
                     _baselineTypeSignatures[i] = TypeDeclSignature.Of(_baseline[i]);
                     _baselineImportFingerprints[i] = ImportFingerprint(_baseline[i]);
                 });
@@ -679,9 +723,10 @@ public static partial class LogicHasher
             {
                 for (var i = 0; i < _baseline.Length; i++)
                 {
+                    var analysis = sharedAnalyses.For(_baseline[i]);
+                    _baselineAnalyses[i] = analysis;
                     _baselineContributions[i] = ComputeModuleContributions(
-                        _baseline[i], _baseline, includeLogic: true, includeSpecified: true,
-                        out _baselineAnalyses[i]);
+                        _baseline[i], analysis, includeLogic: true, includeSpecified: true);
                     _baselineTypeSignatures[i] = TypeDeclSignature.Of(_baseline[i]);
                     _baselineImportFingerprints[i] = ImportFingerprint(_baseline[i]);
                 }
@@ -1481,7 +1526,7 @@ public static partial class LogicHasher
         }
     }
 
-    private readonly struct DeclContribution
+    internal readonly struct DeclContribution
     {
         internal readonly string Qualified;
         internal readonly ulong LogicHash;
@@ -1524,6 +1569,15 @@ public static partial class LogicHasher
         bool includeLogic,
         bool includeSpecified) =>
         ComputeModuleContributions(module, modules, includeLogic, includeSpecified, out _);
+
+    private static DeclContribution[] ComputeModuleContributions(
+        ParsedModule module,
+        ModuleAnalysis analysis,
+        bool includeLogic,
+        bool includeSpecified) =>
+        ComputeContributions(
+            module.Name, NamedDeclarations(module, analysis), analysis, ImportFingerprint(module),
+            includeLogic, includeSpecified);
 
     private static DeclContribution[] ComputeModuleContributions(
         ParsedModule module,
@@ -1643,12 +1697,23 @@ public static partial class LogicHasher
     }
 
     private static (Dictionary<string, ulong> OwnHash, Dictionary<string, HashSet<string>> Refs)
-        BuildWrittenReferenceGraph(List<ParsedModule> modules, bool specified)
+        BuildWrittenReferenceGraph(List<ParsedModule> modules, bool specified, ModuleAnalysisSet? precomputedAnalyses = null)
     {
         var isSpecified = specified;
+        var analyses = precomputedAnalyses ?? ModuleAnalysisSet.Build(modules);
         var perModule = new DeclContribution[modules.Count][];
-        for (var i = 0; i < modules.Count; i++)
-            perModule[i] = ComputeModuleContributions(modules[i], modules, includeLogic: !isSpecified, includeSpecified: isSpecified);
+        if (modules.Count >= 4)
+        {
+            System.Threading.Tasks.Parallel.For(0, modules.Count, i =>
+                perModule[i] = ComputeModuleContributions(
+                    modules[i], analyses.For(modules[i]), includeLogic: !isSpecified, includeSpecified: isSpecified));
+        }
+        else
+        {
+            for (var i = 0; i < modules.Count; i++)
+                perModule[i] = ComputeModuleContributions(
+                    modules[i], analyses.For(modules[i]), includeLogic: !isSpecified, includeSpecified: isSpecified);
+        }
         return AssembleReferenceGraph(perModule, specified: isSpecified);
     }
 

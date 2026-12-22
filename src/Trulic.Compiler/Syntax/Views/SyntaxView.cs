@@ -17,6 +17,9 @@ public abstract class SyntaxView : IEquatable<SyntaxView>
     private SourceLocation? _location;
     private SourceLocation? _end;
 
+    /// <summary>The children that <see cref="SyntaxWalk"/> reads once for this view.</summary>
+    internal SyntaxView[]? WalkedChildren;
+
     private protected SyntaxView(SyntaxNode node)
     {
         Node = node;

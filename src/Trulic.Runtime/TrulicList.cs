@@ -8,16 +8,19 @@ namespace Trulic.Runtime;
 
 public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>, IFormattable, IHeldValues
 {
-    private readonly ImmutableList<T>? _items;
+    private static readonly T[] EmptyArray = Array.Empty<T>();
+    private readonly T[]? _items;
 
-    private ImmutableList<T> Items => _items ?? ImmutableList<T>.Empty;
+    private T[] Items => _items ?? EmptyArray;
 
-    private TrulicList(ImmutableList<T> items)
+    internal T[] RawItems => _items ?? EmptyArray;
+
+    private TrulicList(T[] items)
     {
         _items = items;
     }
 
-    public int Length => Items.Count;
+    public int Length => Items.Length;
 
     // No-null element policy (#475): list elements are never null, rejected at
     // every write boundary with an exception naming the parameter — the same
@@ -25,7 +28,12 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
     public TrulicList<T> Add(T item)
     {
         if (item is null) throw new ArgumentNullException(nameof(item));
-        return new(Items.Add(item));
+        var src = Items;
+        var copy = new T[src.Length + 1];
+        if (src.Length > 0)
+            Array.Copy(src, copy, src.Length);
+        copy[src.Length] = item;
+        return new(copy);
     }
 
     /// <summary>
@@ -35,10 +43,13 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
     /// collection kinds (#393); the checked-throw path is the
     /// <see cref="this[long]">indexer</see>.
     /// </summary>
-    public Option<T> Get(long index) =>
-        index >= 0 && index < Length
-            ? Option.Some(Items[(int)index])
+    public Option<T> Get(long index)
+    {
+        var items = Items;
+        return index >= 0 && index < items.Length
+            ? Option.Some(items[(int)index])
             : Option.None<T>();
+    }
 
     /// <summary>
     /// Direct indexed access — the checked-throw path. Indices are Trulic
@@ -64,15 +75,21 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
     public TrulicList<T> SetItem(long index, T value)
     {
         if (value is null) throw new ArgumentNullException(nameof(value));
-        return new(Items.SetItem(CheckIndex(index), value));
+        var idx = CheckIndex(index);
+        var src = Items;
+        var copy = new T[src.Length];
+        Array.Copy(src, copy, src.Length);
+        copy[idx] = value;
+        return new(copy);
     }
 
     private int CheckIndex(long index)
     {
-        if (index < 0 || index >= Length)
+        var length = Items.Length;
+        if (index < 0 || index >= length)
             throw new ArgumentOutOfRangeException(
                 nameof(index), index,
-                $"Index {index} is out of bounds for a list of length {Length}.");
+                $"Index {index} is out of bounds for a list of length {length}.");
         return (int)index;
     }
 
@@ -101,9 +118,10 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
     /// </summary>
     public bool Contains(T item)
     {
-        foreach (var candidate in Items)
+        var items = Items;
+        for (var i = 0; i < items.Length; i++)
         {
-            if (TrulicEquality.AreEqual(candidate, item)) return true;
+            if (TrulicEquality.AreEqual(items[i], item)) return true;
         }
         return false;
     }
@@ -111,42 +129,60 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
     /// <summary>Keeps each element's first occurrence under Trulic declared equality.</summary>
     public TrulicList<T> Distinct()
     {
-        if (Items.Count < 2) return this;
+        var items = Items;
+        if (items.Length < 2) return this;
 
         var seen = new HashSet<T>(TrulicEquality.Comparer<T>());
-        var result = ImmutableList.CreateBuilder<T>();
-        foreach (var item in Items)
+        var dupAt = -1;
+        for (var i = 0; i < items.Length; i++)
         {
+            if (!seen.Add(items[i]))
+            {
+                dupAt = i;
+                break;
+            }
+        }
+        if (dupAt < 0) return this;
+
+        var result = new List<T>(dupAt);
+        for (var i = 0; i < dupAt; i++)
+            result.Add(items[i]);
+        for (var i = dupAt + 1; i < items.Length; i++)
+        {
+            var item = items[i];
             if (seen.Add(item)) result.Add(item);
         }
-        return new(result.ToImmutable());
+        return new(result.ToArray());
     }
 
-    public IEnumerator<T> GetEnumerator() => Items.GetEnumerator();
+    public IEnumerator<T> GetEnumerator() => ((IEnumerable<T>)Items).GetEnumerator();
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
     void IHeldValues.ValidateInput(string parameter)
     {
-        foreach (var item in Items)
-            HostInput.Require(item, parameter);
+        var items = Items;
+        for (var i = 0; i < items.Length; i++)
+            HostInput.Require(items[i], parameter);
     }
 
     void IHeldValues.RecheckHeld()
     {
         var walk = EntryVerify.For<T>();
         if (walk is null) return;
-        foreach (var item in Items)
-            walk(item);
+        var items = Items;
+        for (var i = 0; i < items.Length; i++)
+            walk(items[i]);
     }
 
     public bool Equals(TrulicList<T> other)
     {
-        if (Length != other.Length) return false;
-        using var left = Items.GetEnumerator();
-        using var right = other.Items.GetEnumerator();
-        while (left.MoveNext() && right.MoveNext())
+        var left = Items;
+        var right = other.Items;
+        if (left.Length != right.Length) return false;
+        if (ReferenceEquals(left, right)) return true;
+        for (var i = 0; i < left.Length; i++)
         {
-            if (!TrulicEquality.AreEqual(left.Current, right.Current)) return false;
+            if (!TrulicEquality.AreEqual(left[i], right[i])) return false;
         }
         return true;
     }
@@ -156,9 +192,10 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
 
     public override int GetHashCode()
     {
+        var items = Items;
         var hash = 17;
-        foreach (var item in Items)
-            hash = hash * 31 + TrulicEquality.HashOf(item);
+        for (var i = 0; i < items.Length; i++)
+            hash = hash * 31 + TrulicEquality.HashOf(items[i]);
         return hash;
     }
 
@@ -174,12 +211,21 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
     public override string ToString() => ToString(null, CultureInfo.InvariantCulture);
 
     /// <inheritdoc cref="ToString()"/>
-    public string ToString(string? format, IFormatProvider? formatProvider) =>
-        $"[{string.Join(", ", Items.Select(item => InvariantFormat.FormatValue(item, format, formatProvider)))}]";
+    public string ToString(string? format, IFormatProvider? formatProvider)
+    {
+        var items = Items;
+        if (items.Length == 0) return "[]";
+        var formatted = new string[items.Length];
+        for (var i = 0; i < items.Length; i++)
+            formatted[i] = InvariantFormat.FormatValue(items[i], format, formatProvider);
+        return $"[{string.Join(", ", formatted)}]";
+    }
 
     public static implicit operator TrulicList<T>(ImmutableList<T> list)
     {
         if (list is null) throw new ArgumentNullException(nameof(list));
+        if (list.Count == 0) return CreateEmpty();
+        var array = new T[list.Count];
         // The conversion is a write boundary too (#475): generated code
         // funnels LINQ results through it. A null element is only
         // representable when default(T) is null, so the scan is skipped
@@ -194,27 +240,40 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
                     throw new ArgumentException(
                         $"Item at index {i} is null; TrulicList items must be non-null.",
                         nameof(list));
-                i++;
+                array[i++] = item;
             }
         }
-        return new(list);
+        else
+        {
+            list.CopyTo(array);
+        }
+        return new(array);
     }
 
-    internal static TrulicList<T> CreateEmpty() => new(ImmutableList<T>.Empty);
+    internal static TrulicList<T> CreateEmpty() => new(EmptyArray);
+
+    internal static TrulicList<T> CreateOwned(T[] items) =>
+        items.Length == 0 ? CreateEmpty() : new(items);
 
     internal static TrulicList<T> CreateFrom(T[] items)
     {
         if (items is null) throw new ArgumentNullException(nameof(items));
-        for (var i = 0; i < items.Length; i++)
+        if (items.Length == 0) return CreateEmpty();
+        if (default(T) is null)
         {
-            // No-null element policy (#475): ArgumentException naming the real
-            // parameter plus the offending index, matching TrulicMap.CreateFrom.
-            if (items[i] is null)
-                throw new ArgumentException(
-                    $"Item at index {i} is null; TrulicList items must be non-null.",
-                    nameof(items));
+            for (var i = 0; i < items.Length; i++)
+            {
+                // No-null element policy (#475): ArgumentException naming the real
+                // parameter plus the offending index, matching TrulicMap.CreateFrom.
+                if (items[i] is null)
+                    throw new ArgumentException(
+                        $"Item at index {i} is null; TrulicList items must be non-null.",
+                        nameof(items));
+            }
         }
-        return new(ImmutableList.Create(items));
+        var copy = new T[items.Length];
+        Array.Copy(items, copy, items.Length);
+        return new(copy);
     }
 }
 
@@ -240,21 +299,64 @@ public static class TrulicList
     public static TrulicList<T> From<T>(IEnumerable<T> items)
     {
         if (items is null) throw new ArgumentNullException(nameof(items));
-        return items.ToImmutableList();
+        if (items is TrulicList<T> existing) return existing;
+        T[] array;
+        if (items is ICollection<T> collection)
+        {
+            if (collection.Count == 0) return Empty<T>();
+            array = new T[collection.Count];
+            collection.CopyTo(array, 0);
+        }
+        else
+        {
+            array = items.ToArray();
+            if (array.Length == 0) return Empty<T>();
+        }
+        if (default(T) is null)
+        {
+            for (var i = 0; i < array.Length; i++)
+            {
+                if (array[i] is null)
+                    throw new ArgumentException(
+                        $"Item at index {i} is null; TrulicList items must be non-null.",
+                        nameof(items));
+            }
+        }
+        return TrulicList<T>.CreateOwned(array);
     }
 
     /// <summary>Concatenates one nested list level in outer-then-inner order.</summary>
     public static TrulicList<T> Flatten<T>(TrulicList<TrulicList<T>> lists)
     {
-        ImmutableList<T>.Builder? result = null;
-        foreach (var list in lists)
+        var outer = lists.RawItems;
+        var total = 0;
+        var nonEmptyIndex = -1;
+        var nonEmptyCount = 0;
+        for (var i = 0; i < outer.Length; i++)
         {
-            if (list.Length == 0) continue;
-            result ??= ImmutableList.CreateBuilder<T>();
-            foreach (var item in list)
-                result.Add(item);
+            var len = outer[i].Length;
+            if (len > 0)
+            {
+                total = checked(total + len);
+                nonEmptyIndex = i;
+                nonEmptyCount++;
+            }
         }
-        return result is null ? Empty<T>() : result.ToImmutable();
+        if (total == 0) return Empty<T>();
+        if (nonEmptyCount == 1) return outer[nonEmptyIndex];
+
+        var result = new T[total];
+        var offset = 0;
+        for (var i = 0; i < outer.Length; i++)
+        {
+            var inner = outer[i].RawItems;
+            if (inner.Length > 0)
+            {
+                Array.Copy(inner, 0, result, offset, inner.Length);
+                offset += inner.Length;
+            }
+        }
+        return TrulicList<T>.CreateOwned(result);
     }
 
     /// <summary>
@@ -273,6 +375,6 @@ public static class TrulicList
         var items = new T[checked((int)count)];
         for (var i = 0; i < items.Length; i++)
             items[i] = item;
-        return TrulicList<T>.CreateFrom(items);
+        return TrulicList<T>.CreateOwned(items);
     }
 }

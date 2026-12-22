@@ -79,6 +79,12 @@ internal sealed class IncrementalAnalysis
     /// body does not change.</summary>
     internal NumericNarrowingAnalyzer.VisibleAliases VisibleAliasesOf(int moduleIndex) => _visibleAliases[moduleIndex].Value;
 
+    internal static IncrementalAnalysis FromBaseline(
+        IReadOnlyList<ParsedModule> modules,
+        Config.TrulicProjectConfig? config,
+        AnalysisResult baseline) =>
+        new(modules, config, baseline, UnavailableFor(modules, baseline, config));
+
     /// <summary>Analyzes <paramref name="modules"/> in full, as <see cref="SemanticAnalyzer"/>'s mutation analysis
     /// does, and keeps what a change to one function body is analyzed against.</summary>
     public static IncrementalAnalysis Of(
@@ -135,12 +141,14 @@ internal sealed class IncrementalAnalysis
         ModuleAnalysisSet Typed)
     {
         public IReadOnlyList<Diagnostic> Diagnostics { get; } = [.. ModuleDiagnostics.Select(report => report.Diagnostic)];
+        internal int ChangedDeclarationIndex { get; init; } = -1;
+        internal IReadOnlyList<IReadOnlyList<PreconditionRewrite>>? PreconditionRewrites { get; init; }
     }
 
     /// <summary>Analyzes the program with the module at <paramref name="moduleIndex"/> replaced by
     /// <paramref name="changed"/>. Returns null, with the reason in <paramref name="fullBecause"/>, when the change is
     /// not one function body of that module with its signature and verify blocks unchanged.</summary>
-    public Result? Analyze(int moduleIndex, ParsedModule changed, out string? fullBecause)
+    public Result? Analyze(int moduleIndex, ParsedModule changed, out string? fullBecause, bool preconditionAdvice = false)
     {
         if (changed is null) throw new ArgumentNullException(nameof(changed));
         fullBecause = Unavailable;
@@ -187,7 +195,7 @@ internal sealed class IncrementalAnalysis
         var skeleton = changed with { SyntaxTree = skeletonTree };
         var program = _baseline.Modules.ToArray();
         program[moduleIndex] = skeleton;
-        var analysis = SemanticAnalyzer.AnalyzeChange(program, _config, new Change(this, moduleIndex, declarationIndex));
+        var analysis = SemanticAnalyzer.AnalyzeChange(program, _config, new Change(this, moduleIndex, declarationIndex), preconditionAdvice);
 
         var writtenFn = writtenSyntax.Declarations[declarationIndex];
         IReadOnlyList<(SourceLocation Start, SourceLocation End)> span = [(changedStart, changedEnd)];
@@ -216,7 +224,28 @@ internal sealed class IncrementalAnalysis
         var typed = ModuleAnalysisSet.Compose(
             modules,
             modules.Where((_, k) => k != moduleIndex).Select(module => (module, _baseline.Analyses!.For(module))));
-        return new Result(diagnostics, modules, typed);
+        IReadOnlyList<IReadOnlyList<PreconditionRewrite>>? mergedRewrites = null;
+        if (_baseline.PreconditionRewrites is not null || analysis.PreconditionRewrites is not null)
+        {
+            var rewrites = new IReadOnlyList<PreconditionRewrite>[modules.Length];
+            for (var k = 0; k < modules.Length; k++)
+            {
+                if (k == moduleIndex)
+                    rewrites[k] = analysis.PreconditionRewrites is { } changedRewrites && moduleIndex < changedRewrites.Count
+                        ? changedRewrites[moduleIndex]
+                        : Array.Empty<PreconditionRewrite>();
+                else
+                    rewrites[k] = _baseline.PreconditionRewrites is { } baseRewrites && k < baseRewrites.Count
+                        ? baseRewrites[k]
+                        : Array.Empty<PreconditionRewrite>();
+            }
+            mergedRewrites = rewrites;
+        }
+        return new Result(diagnostics, modules, typed)
+        {
+            ChangedDeclarationIndex = declarationIndex,
+            PreconditionRewrites = mergedRewrites,
+        };
     }
 
     /// <summary>The baseline symbol tables, with the table of <paramref name="skeleton"/>'s module reading its

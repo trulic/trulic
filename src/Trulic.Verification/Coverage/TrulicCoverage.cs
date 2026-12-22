@@ -151,36 +151,53 @@ public sealed record RowOutcomes(VerificationResult Row, IReadOnlyDictionary<str
         foreach (var (target, sites) in branchTables)
             foreach (var site in sites)
                 siteById[site.BranchId] = (target, site);
-        var rows = new List<RowOutcomes>();
+        var rows = new List<RowOutcomes>(results.Count);
         foreach (var row in results)
         {
             if (!Ran(row)) continue;
-            var taken = new Dictionary<string, HashSet<OutcomeKey>>(StringComparer.Ordinal);
-            foreach (var step in row.BranchPath ?? [])
+            var taken = new Dictionary<string, IReadOnlySet<OutcomeKey>>(StringComparer.Ordinal);
+            var path = row.BranchPath;
+            if (path is { Count: > 0 })
             {
-                if (!siteById.TryGetValue(step.BranchId, out var at)) continue;
-                if (!taken.TryGetValue(at.Target, out var set))
-                    taken[at.Target] = set = new HashSet<OutcomeKey>();
-                set.Add(OutcomeKey.At(at.Site.Location, at.Site.Kind, step.OutcomeId));
-            }
-            var path = row.BranchPath ?? [];
-            var callTaken = new List<IReadOnlySet<OutcomeKey>>();
-            foreach (var call in row.Calls ?? [])
-            {
-                var from = Math.Clamp(call.PathFrom, 0, path.Count);
-                var to = Math.Clamp(call.PathTo, from, path.Count);
-                var own = new HashSet<OutcomeKey>();
-                for (var i = from; i < to; i++)
+                for (var p = 0; p < path.Count; p++)
                 {
-                    // A callee's steps inside the span belong to the callee.
-                    if (siteById.TryGetValue(path[i].BranchId, out var at)
-                        && string.Equals(at.Target, call.Function, StringComparison.Ordinal))
-                        own.Add(OutcomeKey.At(at.Site.Location, at.Site.Kind, path[i].OutcomeId));
+                    var step = path[p];
+                    if (!siteById.TryGetValue(step.BranchId, out var at)) continue;
+                    if (!taken.TryGetValue(at.Target, out var existing))
+                    {
+                        var set = new HashSet<OutcomeKey>();
+                        taken[at.Target] = set;
+                        set.Add(OutcomeKey.At(at.Site.Location, at.Site.Kind, step.OutcomeId));
+                    }
+                    else
+                    {
+                        ((HashSet<OutcomeKey>)existing).Add(OutcomeKey.At(at.Site.Location, at.Site.Kind, step.OutcomeId));
+                    }
                 }
-                callTaken.Add(own);
             }
-            rows.Add(new RowOutcomes(row, taken.ToDictionary(
-                kv => kv.Key, kv => (IReadOnlySet<OutcomeKey>)kv.Value, StringComparer.Ordinal))
+            var calls = row.Calls;
+            var callTaken = calls is { Count: > 0 } ? new List<IReadOnlySet<OutcomeKey>>(calls.Count) : [];
+            if (calls is { Count: > 0 })
+            {
+                var pathCount = path?.Count ?? 0;
+                for (var c = 0; c < calls.Count; c++)
+                {
+                    var call = calls[c];
+                    var from = Math.Clamp(call.PathFrom, 0, pathCount);
+                    var to = Math.Clamp(call.PathTo, from, pathCount);
+                    var own = new HashSet<OutcomeKey>();
+                    for (var i = from; i < to; i++)
+                    {
+                        // A callee's steps inside the span belong to the callee.
+                        var step = path![i];
+                        if (siteById.TryGetValue(step.BranchId, out var at)
+                            && string.Equals(at.Target, call.Function, StringComparison.Ordinal))
+                            own.Add(OutcomeKey.At(at.Site.Location, at.Site.Kind, step.OutcomeId));
+                    }
+                    callTaken.Add(own);
+                }
+            }
+            rows.Add(new RowOutcomes(row, taken)
             {
                 CallTaken = callTaken,
             });
@@ -290,7 +307,28 @@ public static class TrulicCoverage
         IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> sites,
         IReadOnlyList<ClaimCredit>? claims = null,
         IReadOnlyDictionary<string, IReadOnlySet<OutcomeKey>>? deadOutcomes = null,
-        AnalysisResult? semantic = null)
+        AnalysisResult? semantic = null) =>
+        ComputeCore(modules, modulePaths, rows, sites, claims, deadOutcomes, semantic, maxModuleCount: null);
+
+    internal static IReadOnlyList<FunctionCoverage> ComputeForPrefix(
+        IReadOnlyList<ParsedModule> modules,
+        IReadOnlyList<string> modulePaths,
+        IReadOnlyList<RowOutcomes> rows,
+        IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> sites,
+        int maxModuleCount,
+        IReadOnlyList<ClaimCredit>? claims = null,
+        IReadOnlyDictionary<string, IReadOnlySet<OutcomeKey>>? deadOutcomes = null) =>
+        ComputeCore(modules, modulePaths, rows, sites, claims, deadOutcomes, semantic: null, maxModuleCount: maxModuleCount);
+
+    private static List<FunctionCoverage> ComputeCore(
+        IReadOnlyList<ParsedModule> modules,
+        IReadOnlyList<string> modulePaths,
+        IReadOnlyList<RowOutcomes> rows,
+        IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> sites,
+        IReadOnlyList<ClaimCredit>? claims,
+        IReadOnlyDictionary<string, IReadOnlySet<OutcomeKey>>? deadOutcomes,
+        AnalysisResult? semantic,
+        int? maxModuleCount)
     {
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(modulePaths);
@@ -333,7 +371,8 @@ public static class TrulicCoverage
         var boundModules = semanticHir is null && precomputedAnalyses is null && modules.Count > 0
             ? Trulic.Compiler.Hir.HirBinder.Bind(modules)
             : null;
-        for (int i = 0; i < modules.Count; i++)
+        var moduleLimit = maxModuleCount is { } limit ? Math.Min(limit, modules.Count) : modules.Count;
+        for (int i = 0; i < moduleLimit; i++)
         {
             var module = modules[i];
             var hir = semanticHir is not null
@@ -358,25 +397,65 @@ public static class TrulicCoverage
                         });
                     continue;
                 }
-                var ends = fn.Body is { } body ? StatementEnds(body) : new Dictionary<int, int>();
-                var runs = (rowsByTarget.GetValueOrDefault(target) ?? [])
-                    .Select(r => RowRun.Of(r.Row, r.Credited, target, ends, fn.Checks))
-                    .OrderBy(r => r.Own ? 0 : 1)
-                    .ToList();
+                var ends = fn.Body is { } body ? StatementEnds(body) : EmptyEnds;
+                var targetRows = rowsByTarget.GetValueOrDefault(target);
+                List<RowRun> runs;
+                if (targetRows is null || targetRows.Count == 0)
+                {
+                    runs = EmptyRowRuns;
+                }
+                else
+                {
+                    runs = new List<RowRun>(targetRows.Count);
+                    for (var r = 0; r < targetRows.Count; r++)
+                        runs.Add(RowRun.Of(targetRows[r].Row, targetRows[r].Credited, target, ends, fn.Checks));
+                    if (runs.Count > 1)
+                        runs.Sort(static (a, b) => (a.Own ? 0 : 1).CompareTo(b.Own ? 0 : 1));
+                }
 
                 var decisions = sites.GetValueOrDefault(target)
                     ?? Array.Empty<EmittedBranchSite>();
-                var dead = new HashSet<OutcomeKey>(deadOutcomes?.GetValueOrDefault(target) ?? noDead);
-                dead.UnionWith(FallOffOutcomes.Of(fn.Body, hir, decisions));
-                var evidence = new ClaimEvidence([.. claimsByTarget[target]], dead);
+                var decisionSites = BoundDecisionSites.Of(fn);
+                var baseDead = deadOutcomes?.GetValueOrDefault(target);
+                IReadOnlySet<OutcomeKey> dead;
+                if (decisionSites.Matches.Count == 0)
+                {
+                    dead = baseDead ?? noDead;
+                }
+                else
+                {
+                    var deadSet = baseDead is { Count: > 0 } ? new HashSet<OutcomeKey>(baseDead) : new HashSet<OutcomeKey>();
+                    FallOffOutcomes.AddFromMatches(decisionSites.Matches.Values, deadSet, hir, decisions);
+                    dead = deadSet;
+                }
+                var targetClaims = claims is { Count: > 0 } ? claimsByTarget[target].ToArray() : Array.Empty<ClaimCredit>();
+                var evidence = new ClaimEvidence(targetClaims, dead);
+                var rowsRanBody = 0;
+                var runSummaries = runs.Count == 0
+                    ? Array.Empty<(VerificationResult, IReadOnlyList<(CallRecord, IReadOnlySet<OutcomeKey>)>)>()
+                    : new (VerificationResult, IReadOnlyList<(CallRecord, IReadOnlySet<OutcomeKey>)>)[runs.Count];
+                for (var r = 0; r < runs.Count; r++)
+                {
+                    var run = runs[r];
+                    var calls = run.Calls;
+                    var callRuns = run.CallRuns;
+                    var entered = false;
+                    var callPairs = new (CallRecord, IReadOnlySet<OutcomeKey>)[calls.Count];
+                    for (var c = 0; c < calls.Count; c++)
+                    {
+                        if (calls[c].BodyEntered) entered = true;
+                        callPairs[c] = (calls[c], callRuns[c].Outcomes);
+                    }
+                    if (entered) rowsRanBody++;
+                    runSummaries[r] = (run.Row, callPairs);
+                }
                 coverage.Add(new FunctionCoverage(
                     target, module.Name, path,
-                    CollectLines(fn, decisions, runs, evidence))
+                    CollectLines(fn, decisions, runs, evidence, decisionSites))
                 {
                     CyclomaticComplexity = Complexity(target),
-                    RowsThatRanBody = runs.Count(r => r.Calls.Any(call => call.BodyEntered)),
-                    Runs = [.. runs.Select(r => (r.Row, (IReadOnlyList<(CallRecord, IReadOnlySet<OutcomeKey>)>)
-                        [.. r.Calls.Zip(r.CallRuns, (call, ran) => (call, ran.Outcomes))]))],
+                    RowsThatRanBody = rowsRanBody,
+                    Runs = runSummaries,
                 });
             }
             TransitionTargets.EnteredCases? enteredCases = null;
@@ -462,20 +541,57 @@ public static class TrulicCoverage
         return coverage;
     }
 
+    private static readonly Dictionary<int, int> EmptyEnds = new();
+    private static readonly List<RowRun> EmptyRowRuns = new();
+
     private sealed record CallRun(int RanThrough, int LeftAt, IReadOnlySet<OutcomeKey> Outcomes, int? Clause, int From, int To)
     {
         public bool Ran(int line, List<Step> chain, (int Line, int Column, BranchSiteKind Kind)? site)
         {
             if (Clause is not null && (line < From || line > To)) return false;
-            if (line > RanThrough && !(site is { } recorded && Outcomes.Any(k => k.Line == recorded.Line && k.Column == recorded.Column && k.Kind == recorded.Kind))
-                && !chain.Any(s => s.Key.Kind == BranchSiteKind.Check)
-                && !(RanThrough == 0 && Outcomes.Any(k => k.Kind == BranchSiteKind.Check) && chain.Any(s => Outcomes.Contains(s.Key)))) return false;
-            foreach (var step in chain)
+            if (line > RanThrough
+                && !(site is { } recorded && HasSiteOutcome(Outcomes, recorded.Line, recorded.Column, recorded.Kind))
+                && !ChainHasCheck(chain)
+                && !(RanThrough == 0 && HasCheckOutcome(Outcomes) && ChainHitsOutcome(chain, Outcomes)))
+                return false;
+            for (var i = 0; i < chain.Count; i++)
             {
-                if (!Outcomes.Contains(step.Key)) return false;
+                if (!Outcomes.Contains(chain[i].Key)) return false;
             }
             return site is not { } at || line <= LeftAt
-                || Outcomes.Any(k => k.Line == at.Line && k.Column == at.Column && k.Kind == at.Kind);
+                || HasSiteOutcome(Outcomes, at.Line, at.Column, at.Kind);
+        }
+
+        private static bool HasSiteOutcome(IReadOnlySet<OutcomeKey> outcomes, int line, int column, BranchSiteKind kind)
+        {
+            foreach (var k in outcomes)
+                if (k.Line == line && k.Column == column && k.Kind == kind)
+                    return true;
+            return false;
+        }
+
+        private static bool HasCheckOutcome(IReadOnlySet<OutcomeKey> outcomes)
+        {
+            foreach (var k in outcomes)
+                if (k.Kind == BranchSiteKind.Check)
+                    return true;
+            return false;
+        }
+
+        private static bool ChainHasCheck(List<Step> chain)
+        {
+            for (var i = 0; i < chain.Count; i++)
+                if (chain[i].Key.Kind == BranchSiteKind.Check)
+                    return true;
+            return false;
+        }
+
+        private static bool ChainHitsOutcome(List<Step> chain, IReadOnlySet<OutcomeKey> outcomes)
+        {
+            for (var i = 0; i < chain.Count; i++)
+                if (outcomes.Contains(chain[i].Key))
+                    return true;
+            return false;
         }
     }
 
@@ -540,6 +656,7 @@ public static class TrulicCoverage
     {
         var ends = new Dictionary<int, int>();
         var statementMatches = new HashSet<BoundMatch>(ReferenceEqualityComparer.Instance);
+        var scratch = new List<BoundNode>(32);
         Visit(body, statementArm: false);
         return ends;
 
@@ -554,8 +671,12 @@ public static class TrulicCoverage
             var match = node as BoundMatch;
             var armsAreStatements = match is not null && statementMatches.Contains(match);
             var arm = node as BoundMatchArm;
-            foreach (var child in HirWalk.Children(node))
+            var start = scratch.Count;
+            HirWalk.AppendChildren(node, scratch);
+            var childEnd = scratch.Count;
+            for (var i = start; i < childEnd; i++)
             {
+                var child = scratch[i];
                 var unwrapped = child is BoundExpr childExpr ? HirBinder.Unwrap(childExpr) : child;
                 var statement = isBlock
                     || (statementArm && arm is not null && ReferenceEquals(arm.Body, child)
@@ -567,6 +688,7 @@ public static class TrulicCoverage
                     ends[child.Location.Line] = Math.Max(ends.GetValueOrDefault(child.Location.Line), end);
                 last = Math.Max(last, end);
             }
+            scratch.RemoveRange(start, childEnd - start);
             return last;
         }
 
@@ -609,7 +731,7 @@ public static class TrulicCoverage
             public readonly List<OutcomeCoverage> Outcomes = new();
         }
 
-        private readonly SortedDictionary<int, Entry> _lines = new();
+        private readonly Dictionary<int, Entry> _lines = new();
 
         private Entry? Merge(int line, Reach reach)
         {
@@ -626,23 +748,36 @@ public static class TrulicCoverage
 
         public void AddLine(int line, Reach reach) => Merge(line, reach);
 
-        public void AddBranchLine(int line, Reach reach, IReadOnlyList<OutcomeCoverage> outcomes)
+        public void AddBranchLine(int line, Reach reach, OutcomeCoverage[] outcomes)
         {
             if (Merge(line, reach) is not { } entry) return;
-            entry.Covered += outcomes.Count(o => o.Evidence == CoverageEvidence.ByExample);
-            entry.Total += outcomes.Count(o => o.Evidence != CoverageEvidence.Dead);
+            for (var i = 0; i < outcomes.Length; i++)
+            {
+                var evidence = outcomes[i].Evidence;
+                if (evidence == CoverageEvidence.ByExample) entry.Covered++;
+                if (evidence != CoverageEvidence.Dead) entry.Total++;
+            }
             entry.Outcomes.AddRange(outcomes);
         }
 
-        public List<LineCoverage> ToLines() =>
-            _lines.Select(kv => new LineCoverage(kv.Key, kv.Value.Hits, kv.Value.Covered, kv.Value.Total)
+        public List<LineCoverage> ToLines()
+        {
+            var result = new List<LineCoverage>(_lines.Count);
+            foreach (var kv in _lines)
             {
-                ProofHits = kv.Value.Proofs,
-                SampledHits = kv.Value.Samples,
-                UnverifiedHits = kv.Value.Unverified,
-                Evidence = new Reach(kv.Value.Hits, 0, kv.Value.Unverified, kv.Value.Proofs, kv.Value.Samples, kv.Value.AllDead).Evidence,
-                Outcomes = [.. kv.Value.Outcomes],
-            }).ToList();
+                var v = kv.Value;
+                result.Add(new LineCoverage(kv.Key, v.Hits, v.Covered, v.Total)
+                {
+                    ProofHits = v.Proofs,
+                    SampledHits = v.Samples,
+                    UnverifiedHits = v.Unverified,
+                    Evidence = new Reach(v.Hits, 0, v.Unverified, v.Proofs, v.Samples, v.AllDead).Evidence,
+                    Outcomes = v.Outcomes.Count == 0 ? Array.Empty<OutcomeCoverage>() : v.Outcomes.ToArray(),
+                });
+            }
+            result.Sort(static (a, b) => a.Line.CompareTo(b.Line));
+            return result;
+        }
     }
 
     private readonly record struct Step(OutcomeKey Key);
@@ -652,32 +787,45 @@ public static class TrulicCoverage
         IReadOnlyList<RowRun> Rows,
         ClaimEvidence Evidence,
         LineAccumulator Lines,
-        BoundDecisionSites Decisions);
+        BoundDecisionSites Decisions,
+        List<BoundNode> Scratch);
 
     private static List<LineCoverage> CollectLines(
         BoundCheckOwner fn,
         IReadOnlyList<EmittedBranchSite> sites,
         IReadOnlyList<RowRun> rows,
-        ClaimEvidence evidence)
+        ClaimEvidence evidence,
+        BoundDecisionSites decisionSites)
     {
-        var siteByLocation = new Dictionary<(int, int, BranchSiteKind), EmittedBranchSite>();
-        foreach (var site in sites)
+        var siteByLocation = new Dictionary<(int, int, BranchSiteKind), EmittedBranchSite>(sites.Count);
+        for (var i = 0; i < sites.Count; i++)
+        {
+            var site = sites[i];
             siteByLocation[(site.Location.Line, site.Location.Column, site.Kind)] = site;
+        }
 
-        var state = new WalkState(siteByLocation, rows, evidence, new LineAccumulator(), BoundDecisionSites.Of(fn));
-        var chain = new List<Step>();
+        var state = new WalkState(siteByLocation, rows, evidence, new LineAccumulator(), decisionSites, new List<BoundNode>(32));
+        var chain = new List<Step>(16);
 
         for (var clause = 0; clause < fn.Checks.Length; clause++)
         {
             var entry = ReachOf(state, chain, 0);
-            var reached = rows.Where(r => r.ReachedCheck(clause)).ToList();
+            int reachedRows = 0, reachedFailed = 0, reachedUnverified = 0;
+            for (var r = 0; r < rows.Count; r++)
+            {
+                var row = rows[r];
+                if (!row.ReachedCheck(clause)) continue;
+                if (row.Unverified) reachedUnverified++;
+                else reachedRows++;
+                if (row.Failed) reachedFailed++;
+            }
             WalkDecision(fn.Checks[clause].Condition.Location, BranchSiteKind.Check, state, chain,
                 walkOutcomes: (_, ch) => Walk(fn.Checks[clause].Condition, state, ch));
             state.Lines.AddLine(fn.Checks[clause].Condition.Location.Line, entry with
             {
-                Rows = reached.Count(r => !r.Unverified),
-                Failed = reached.Count(r => r.Failed),
-                Unverified = reached.Count(r => r.Unverified),
+                Rows = reachedRows,
+                Failed = reachedFailed,
+                Unverified = reachedUnverified,
             });
             if (state.Evidence.Claims.Length > 0)
             {
@@ -698,8 +846,11 @@ public static class TrulicCoverage
         WalkState state, List<Step> chain, int line, (int Line, int Column, BranchSiteKind Kind)? site)
     {
         int rows = 0, failed = 0, unverified = 0;
-        foreach (var row in Reaching(state, chain, line, site))
+        var all = state.Rows;
+        for (var i = 0; i < all.Count; i++)
         {
+            var row = all[i];
+            if (!row.Ran(line, chain, site)) continue;
             if (row.Unverified) unverified++;
             else rows++;
             if (row.Failed) failed++;
@@ -707,40 +858,70 @@ public static class TrulicCoverage
         return (rows, failed, unverified);
     }
 
-    private static IEnumerable<RowRun> Reaching(
-        WalkState state, List<Step> chain, int line, (int Line, int Column, BranchSiteKind Kind)? site = null)
-    {
-        foreach (var row in state.Rows)
-        {
-            if (row.Ran(line, chain, site)) yield return row;
-        }
-    }
-
     private static IReadOnlyList<VerificationResult> ThroughCallers(
         WalkState state, List<Step> chain, int line, CoverageEvidence evidence)
     {
-        if (evidence != CoverageEvidence.ByExample) return [];
-        var finished = Reaching(state, chain, line).Where(r => !r.Unverified).ToList();
-        return finished.Any(r => r.Own) ? [] : [.. finished.Select(r => r.Row)];
+        if (evidence != CoverageEvidence.ByExample) return Array.Empty<VerificationResult>();
+        var all = state.Rows;
+        List<VerificationResult>? callers = null;
+        for (var i = 0; i < all.Count; i++)
+        {
+            var row = all[i];
+            if (row.Unverified || !row.Ran(line, chain, null)) continue;
+            if (row.Own) return Array.Empty<VerificationResult>();
+            callers ??= new List<VerificationResult>();
+            callers.Add(row.Row);
+        }
+        return callers is null ? Array.Empty<VerificationResult>() : callers;
     }
 
-    private static int ClaimCount(WalkState state, List<Step> chain, bool sampled) =>
-        state.Evidence.Claims.Count(claim =>
-            claim.Sampled == sampled
-            && claim.Reached is { } reached
-            && chain.All(step => reached.Contains(step.Key)));
+    private static int ClaimCount(WalkState state, List<Step> chain, bool sampled)
+    {
+        var claims = state.Evidence.Claims;
+        if (claims.Length == 0) return 0;
+        var count = 0;
+        for (var i = 0; i < claims.Length; i++)
+        {
+            var claim = claims[i];
+            if (claim.Sampled != sampled || claim.Reached is not { } reached) continue;
+            var allIn = true;
+            for (var s = 0; s < chain.Count; s++)
+            {
+                if (!reached.Contains(chain[s].Key))
+                {
+                    allIn = false;
+                    break;
+                }
+            }
+            if (allIn) count++;
+        }
+        return count;
+    }
 
     private static Reach ReachOf(
         WalkState state, List<Step> chain, int line, (int Line, int Column, BranchSiteKind Kind)? site = null)
     {
         var (rows, failed, unverified) = HitCount(state, chain, line, site);
+        var dead = false;
+        var deadSet = state.Evidence.Dead;
+        if (deadSet.Count > 0)
+        {
+            for (var i = 0; i < chain.Count; i++)
+            {
+                if (deadSet.Contains(chain[i].Key))
+                {
+                    dead = true;
+                    break;
+                }
+            }
+        }
         return new(
             rows,
             failed,
             unverified,
             ClaimCount(state, chain, sampled: false),
             ClaimCount(state, chain, sampled: true),
-            chain.Any(step => state.Evidence.Dead.Contains(step.Key)));
+            dead);
     }
 
     private static void AddLine(WalkState state, int line, List<Step> chain) =>
@@ -753,11 +934,11 @@ public static class TrulicCoverage
         switch (node)
         {
             case BoundBlock { Form: BoundBlockForm.Block } block:
-                var currentChain = chain;
+                var savedChainCount = chain.Count;
                 foreach (var stmt in block.Statements)
                 {
-                    AddLine(state, stmt.Location.Line, currentChain);
-                    Walk(stmt, state, currentChain);
+                    AddLine(state, stmt.Location.Line, chain);
+                    Walk(stmt, state, chain);
                     if (stmt is BoundIf guard
                         && state.SiteByLocation.TryGetValue(
                             (guard.Location.Line, guard.Location.Column, BranchSiteKind.If), out var guardSite))
@@ -765,23 +946,25 @@ public static class TrulicCoverage
                         var thenExits = Exits(guard.Then, state);
                         var elseExits = guard.Else is not null && Exits(guard.Else, state);
                         if (thenExits)
-                            currentChain = Extend(currentChain, guardSite, 0);
+                            chain.Add(new Step(OutcomeKey.At(guardSite.Location, guardSite.Kind, 0)));
                         if (elseExits)
-                            currentChain = Extend(currentChain, guardSite, 1);
+                            chain.Add(new Step(OutcomeKey.At(guardSite.Location, guardSite.Kind, 1)));
                         foreach (var decision in state.Decisions.Ifs.Values)
                             if (decision is BoundIf { Else: null } continuation
                                 && !ReferenceEquals(continuation, guard)
                                 && ReferenceEquals(state.Decisions.After(continuation, then => Exits((BoundBlock)then, state)).Owner, guard)
                                 && state.SiteByLocation.TryGetValue(
                                     (continuation.Location.Line, continuation.Location.Column, BranchSiteKind.If), out var site))
-                                currentChain = Extend(currentChain, site, 0);
+                                chain.Add(new Step(OutcomeKey.At(site.Location, site.Kind, 0)));
                     }
                 }
                 if (block.Result is not null)
                 {
-                    AddLine(state, block.Result.Location.Line, currentChain);
-                    Walk(block.Result, state, currentChain);
+                    AddLine(state, block.Result.Location.Line, chain);
+                    Walk(block.Result, state, chain);
                 }
+                if (chain.Count > savedChainCount)
+                    chain.RemoveRange(savedChainCount, chain.Count - savedChainCount);
                 break;
 
             case BoundIf ifs:
@@ -800,12 +983,14 @@ public static class TrulicCoverage
                     walkOutcomes: (site, ch) =>
                     {
                         WalkCondition(ife.Condition, state, ch);
-                        var thenChain = Extend(ch, site, 1);
-                        AddLine(state, ife.Then.Location.Line, thenChain);
-                        Walk(ife.Then, state, thenChain);
-                        var elseChain = Extend(ch, site, 0);
-                        AddLine(state, ife.Else.Location.Line, elseChain);
-                        Walk(ife.Else, state, elseChain);
+                        PushStep(ch, site, 1);
+                        AddLine(state, ife.Then.Location.Line, ch);
+                        Walk(ife.Then, state, ch);
+                        PopStep(ch, site);
+                        PushStep(ch, site, 0);
+                        AddLine(state, ife.Else.Location.Line, ch);
+                        Walk(ife.Else, state, ch);
+                        PopStep(ch, site);
                     });
                 break;
 
@@ -816,13 +1001,14 @@ public static class TrulicCoverage
                         Walk(match.Subject, state, ch);
                         for (int i = 0; i < match.Arms.Length; i++)
                         {
-                            if (site is not null && !site.Outcomes.Any(outcome => outcome.OutcomeId == i))
+                            if (site is not null && !HasOutcomeId(site.Outcomes, i))
                                 continue;
                             var arm = match.Arms[i];
-                            var armChain = Extend(ch, site, i);
-                            AddLine(state, arm.Location.Line, armChain);
                             if (arm.Guard is not null) WalkGuard(arm.Guard, state, ch);
-                            Walk(arm.Body, state, armChain);
+                            PushStep(ch, site, i);
+                            AddLine(state, arm.Location.Line, ch);
+                            Walk(arm.Body, state, ch);
+                            PopStep(ch, site);
                         }
                     });
                 break;
@@ -834,21 +1020,47 @@ public static class TrulicCoverage
                         foreach (var input in table.Inputs) Walk(input, state, ch);
                         for (int i = 0; i < table.Rows.Length; i++)
                         {
-                            if (site is not null && !site.Outcomes.Any(outcome => outcome.OutcomeId == i))
+                            if (site is not null && !HasOutcomeId(site.Outcomes, i))
                                 continue;
                             var row = table.Rows[i];
-                            var rowChain = Extend(ch, site, i);
-                            AddLine(state, row.Location.Line, rowChain);
-                            Walk(row.Result, state, rowChain);
+                            PushStep(ch, site, i);
+                            AddLine(state, row.Location.Line, ch);
+                            Walk(row.Result, state, ch);
+                            PopStep(ch, site);
                         }
                     });
                 break;
 
             default:
-                foreach (var child in HirWalk.Children(node))
-                    Walk(child, state, chain);
+                var scratch = state.Scratch;
+                var start = scratch.Count;
+                HirWalk.AppendChildren(node, scratch);
+                var end = scratch.Count;
+                for (var i = start; i < end; i++)
+                    Walk(scratch[i], state, chain);
+                scratch.RemoveRange(start, end - start);
                 break;
         }
+    }
+
+    private static bool HasOutcomeId(IReadOnlyList<BranchOutcome> outcomes, int outcomeId)
+    {
+        for (var i = 0; i < outcomes.Count; i++)
+            if (outcomes[i].OutcomeId == outcomeId)
+                return true;
+        return false;
+    }
+
+    private static void PushStep(List<Step> chain, EmittedBranchSite? site, int outcomeId)
+    {
+        if (site is not null)
+            chain.Add(new Step(OutcomeKey.At(site.Location, site.Kind, outcomeId)));
+    }
+
+    private static void PopStep(List<Step> chain, EmittedBranchSite? site)
+    {
+        if (site is not null)
+            chain.RemoveAt(chain.Count - 1);
     }
 
     private static void WalkCondition(BoundExpr condition, WalkState state, List<Step> chain)
@@ -866,8 +1078,9 @@ public static class TrulicCoverage
     private static void WalkOutcome(
         BoundBlock block, EmittedBranchSite? site, int outcomeId, WalkState state, List<Step> chain)
     {
-        var outcomeChain = Extend(chain, site, outcomeId);
-        Walk(block, state, outcomeChain);
+        PushStep(chain, site, outcomeId);
+        Walk(block, state, chain);
+        PopStep(chain, site);
     }
 
     private static void WalkDecision(
@@ -879,20 +1092,37 @@ public static class TrulicCoverage
             state, chain, location.Line, site is null ? null : (site.Location.Line, site.Location.Column, site.Kind));
         if (site is not null)
         {
-            var outcomes = site.Outcomes
-                .Select(o =>
+            var siteOutcomes = site.Outcomes;
+            var outcomes = new OutcomeCoverage[siteOutcomes.Count];
+            for (var i = 0; i < siteOutcomes.Count; i++)
+            {
+                var o = siteOutcomes[i];
+                var key = OutcomeKey.At(site.Location, site.Kind, o.OutcomeId);
+                chain.Add(new Step(key));
+                var taken = ReachOf(state, chain, location.Line);
+                IReadOnlyList<VerificationResult> failedRows;
+                if (taken.Failed == 0)
                 {
-                    var outcomeChain = Extend(chain, site, o.OutcomeId);
-                    var taken = ReachOf(state, outcomeChain, location.Line);
-                    return new OutcomeCoverage(OutcomeKey.At(site.Location, site.Kind, o.OutcomeId), taken.Evidence)
-                    {
-                        ObligationEvidence = taken.ObligationEvidence,
-                        FailedRows = taken.Failed == 0 ? [] :
-                            [.. Reaching(state, outcomeChain, location.Line).Where(r => r.Failed).Select(r => r.Row)],
-                        ThroughCallers = ThroughCallers(state, outcomeChain, location.Line, taken.Evidence),
-                    };
-                })
-                .ToList();
+                    failedRows = Array.Empty<VerificationResult>();
+                }
+                else
+                {
+                    var failed = new List<VerificationResult>(taken.Failed);
+                    var all = state.Rows;
+                    for (var r = 0; r < all.Count; r++)
+                        if (all[r].Failed && all[r].Ran(location.Line, chain, null))
+                            failed.Add(all[r].Row);
+                    failedRows = failed;
+                }
+                var throughCallers = ThroughCallers(state, chain, location.Line, taken.Evidence);
+                chain.RemoveAt(chain.Count - 1);
+                outcomes[i] = new OutcomeCoverage(key, taken.Evidence)
+                {
+                    ObligationEvidence = taken.ObligationEvidence,
+                    FailedRows = failedRows,
+                    ThroughCallers = throughCallers,
+                };
+            }
             state.Lines.AddBranchLine(location.Line, reach, outcomes);
         }
         else
@@ -900,12 +1130,6 @@ public static class TrulicCoverage
             state.Lines.AddLine(location.Line, reach);
         }
         walkOutcomes(site, chain);
-    }
-
-    private static List<Step> Extend(List<Step> chain, EmittedBranchSite? site, int outcomeId)
-    {
-        if (site is null) return chain;
-        return new List<Step>(chain) { new(OutcomeKey.At(site.Location, site.Kind, outcomeId)) };
     }
 
     private static bool Exits(BoundBlock block, WalkState state) =>

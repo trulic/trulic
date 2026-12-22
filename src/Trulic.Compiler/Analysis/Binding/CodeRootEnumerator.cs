@@ -49,12 +49,37 @@ internal static class CodeRootEnumerator
         public CodeRoot[] Roots { get; } = roots;
     }
 
+    private sealed class StandaloneRoots
+    {
+        public CodeRoot[]? WithoutBoundaryParser;
+        public CodeRoot[]? WithBoundaryParser;
+    }
+
+    private static readonly ConditionalWeakTable<ParsedModule, StandaloneRoots> StandaloneCache = new();
     private static readonly ConditionalWeakTable<ParsedModule, List<RootCacheEntry>> EnumerateCache = new();
 
     public static IEnumerable<CodeRoot> Enumerate(
         ParsedModule module, IReadOnlyList<ParsedModule>? modules = null, bool boundaryParser = false, TransitionFold? fold = null)
     {
+        var syntax = VariantDomains.TryModuleSyntax(module);
         var skipCache = ReferenceEquals(fold, TransitionFold.WithoutFold);
+
+        // Modules without transitions depend only on their own parse, not on the surrounding program list.
+        if (!skipCache && (syntax is null || !syntax.DeclaresTransitions))
+        {
+            var standalone = StandaloneCache.GetOrCreateValue(module);
+            var cached = boundaryParser
+                ? System.Threading.Volatile.Read(ref standalone.WithBoundaryParser)
+                : System.Threading.Volatile.Read(ref standalone.WithoutBoundaryParser);
+            if (cached is not null)
+                return cached;
+
+            var built = BuildRoots(module, syntax, modules, boundaryParser, TransitionFold.Empty);
+            if (boundaryParser)
+                return System.Threading.Interlocked.CompareExchange(ref standalone.WithBoundaryParser, built, null) ?? built;
+            return System.Threading.Interlocked.CompareExchange(ref standalone.WithoutBoundaryParser, built, null) ?? built;
+        }
+
         var entries = skipCache ? null : EnumerateCache.GetOrCreateValue(module);
         if (entries is not null)
         {
@@ -77,11 +102,7 @@ internal static class CodeRootEnumerator
         }
 
         var resolvedFold = fold ?? TransitionDecoration.Fold(modules is { Count: > 0 } ? modules : [module]);
-        var list = new List<CodeRoot>();
-        if (module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax)
-            foreach (var decl in syntax.Declarations)
-                list.AddRange(Enumerate(module, decl, modules, boundaryParser, resolvedFold));
-        var roots = list.ToArray();
+        var roots = BuildRoots(module, syntax, modules, boundaryParser, resolvedFold);
         if (entries is not null)
         {
             var key = modules is null || modules.Count == 0 ? Array.Empty<ParsedModule>() : modules.ToArray();
@@ -96,6 +117,17 @@ internal static class CodeRootEnumerator
             }
         }
         return roots;
+    }
+
+    private static CodeRoot[] BuildRoots(
+        ParsedModule module, ModuleSyntax? syntax, IReadOnlyList<ParsedModule>? modules, bool boundaryParser, TransitionFold resolvedFold)
+    {
+        if (syntax is null)
+            return Array.Empty<CodeRoot>();
+        var list = new List<CodeRoot>();
+        foreach (var decl in syntax.Declarations)
+            list.AddRange(Enumerate(module, decl, modules, boundaryParser, resolvedFold));
+        return list.ToArray();
     }
 
     private static bool SameModules(ParsedModule[] cached, IReadOnlyList<ParsedModule>? modules)

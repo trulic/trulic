@@ -32,6 +32,16 @@ public record AnalysisResult(
 
     private HirCache? _hir;
 
+    private IReadOnlyDictionary<string, int>? _complexities;
+
+    internal IReadOnlyDictionary<string, int> GetOrComputeComplexities(Func<IReadOnlyDictionary<string, int>> build)
+    {
+        if (System.Threading.Volatile.Read(ref _complexities) is { } cached)
+            return cached;
+        var built = build();
+        return System.Threading.Interlocked.CompareExchange(ref _complexities, built, null) ?? built;
+    }
+
     /// <summary>The typed IR the analysis bound and ran its passes over, one per module the caller passed.</summary>
     internal IReadOnlyList<Hir.BoundModule>? Bound { get; init; }
 
@@ -95,8 +105,9 @@ public sealed class SemanticAnalyzer
     /// <summary>The analysis of <paramref name="program"/>, a full analysis's program with one function body
     /// changed, over the changed module only (<see cref="IncrementalAnalysis"/>).</summary>
     internal static AnalysisResult AnalyzeChange(
-        IReadOnlyList<ParsedModule> program, Config.TrulicProjectConfig? config, IncrementalAnalysis.Change change) =>
-        AnalyzeCore(program, config, null, null, preconditionAdvice: false, change);
+        IReadOnlyList<ParsedModule> program, Config.TrulicProjectConfig? config, IncrementalAnalysis.Change change,
+        bool preconditionAdvice = false) =>
+        AnalyzeCore(program, config, null, null, preconditionAdvice: preconditionAdvice, change);
 
     internal static bool PreconditionAdviceCanReject(Config.TrulicProjectConfig? config) =>
         config is not null && (
@@ -449,11 +460,15 @@ public sealed class SemanticAnalyzer
         foreach (var i in TargetIndices())
             AddModuleDiagnostics(inputs[i].Name, SureLandingAnalyzer.Analyze(hir[i], judge));
 
-        var boundEnteredReaders = hir.Select(TransitionTargets.EnteredBy).ToList();
+        var boundEnteredReaders = change is null
+            ? hir.Select(TransitionTargets.EnteredBy).ToList()
+            : null;
         foreach (var index in TargetIndices())
         {
             var moduleName = inputs[index].Name;
-            var entered = TransitionTargets.EnteredByAny(boundEnteredReaders[index], boundEnteredReaders);
+            var entered = boundEnteredReaders is not null
+                ? TransitionTargets.EnteredByAny(boundEnteredReaders[index], boundEnteredReaders)
+                : TransitionTargets.EnteredBy(hir[index]);
             AddModuleDiagnostics(moduleName, TransitionFacts.Participants(hir[index], config));
             AddModuleDiagnostics(moduleName, TransitionAnalyzer.CheckExhaustiveness(
                 hir[index], tables[moduleName], entered, TransitionTargets.CallsBy(hir[index])));
@@ -464,7 +479,9 @@ public sealed class SemanticAnalyzer
 
         foreach (var index in TargetIndices())
         {
-            var entered = TransitionTargets.EnteredByAny(boundEnteredReaders[index], boundEnteredReaders);
+            var entered = boundEnteredReaders is not null
+                ? TransitionTargets.EnteredByAny(boundEnteredReaders[index], boundEnteredReaders)
+                : TransitionTargets.EnteredBy(hir[index]);
             AddModuleDiagnostics(inputs[index].Name, TransitionGraphAnalyzer.Analyze(hir[index], entered));
         }
 
@@ -541,7 +558,10 @@ public sealed class SemanticAnalyzer
             ? IntentInferrer.EventContracts(modules, writtenAnalyses.For, config)
             : null;
         // A help that quotes a row or a definition hides what the guide hides (§9.6).
-        var hiddenSource = new Docs.DocHiddenSource(hir);
+        // IncrementalAnalysis declines programs with tag declarations, so only the changed module needs inspection.
+        var hiddenSource = change is null
+            ? new Docs.DocHiddenSource(hir)
+            : new Docs.DocHiddenSource([hir[change.ModuleIndex]]);
         // The retired row forms quote the row's expected value, which the binding shows to be hidden or not.
         foreach (var i in TargetIndices())
         {

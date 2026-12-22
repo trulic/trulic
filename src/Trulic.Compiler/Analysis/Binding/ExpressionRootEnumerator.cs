@@ -90,12 +90,31 @@ internal static class ExpressionRootEnumerator
         public ExpressionRoot[] Roots { get; } = roots;
     }
 
+    private sealed class StandaloneRoots
+    {
+        private readonly System.Collections.Concurrent.ConcurrentDictionary<RootFilter, ExpressionRoot[]> _byFilter = new();
+
+        public ExpressionRoot[] GetOrAdd(RootFilter filter, Func<ExpressionRoot[]> factory) =>
+            _byFilter.TryGetValue(filter, out var existing) ? existing : _byFilter.GetOrAdd(filter, _ => factory());
+    }
+
+    private static readonly ConditionalWeakTable<ParsedModule, StandaloneRoots> StandaloneCache = new();
     private static readonly ConditionalWeakTable<ParsedModule, List<RootCacheEntry>> RootsCache = new();
 
     private static ExpressionRoot[] Roots(
         ParsedModule module, RootFilter filter, IReadOnlyList<ParsedModule>? modules, TransitionFold? fold = null)
     {
+        var syntax = VariantDomains.TryModuleSyntax(module);
         var skipCache = ReferenceEquals(fold, TransitionFold.WithoutFold);
+
+        // Modules without transitions depend only on their own parse, not on the surrounding program list.
+        if (!skipCache && (syntax is null || !syntax.DeclaresTransitions))
+        {
+            return StandaloneCache.GetOrCreateValue(module).GetOrAdd(
+                filter,
+                () => BuildRoots(module, filter, modules, TransitionFold.Empty));
+        }
+
         var entries = skipCache ? null : RootsCache.GetOrCreateValue(module);
         if (entries is not null)
         {
@@ -118,18 +137,7 @@ internal static class ExpressionRootEnumerator
         }
 
         var resolvedFold = fold ?? TransitionDecoration.Fold(modules is { Count: > 0 } ? modules : [module]);
-        var list = new List<ExpressionRoot>();
-        foreach (var root in CodeRootEnumerator.Enumerate(module, modules, fold: resolvedFold))
-            list.Add(new ExpressionRoot(root.Node, root.Scope, root.Types)
-            {
-                HostFields = root.HostFields,
-                SecondaryOverload = root.SecondaryOverload,
-            });
-        foreach (var root in ConstantRoots(module))
-            list.Add(root);
-        foreach (var root in NonExecutableRoots(module, filter, resolvedFold))
-            list.Add(root);
-        var roots = list.ToArray();
+        var roots = BuildRoots(module, filter, modules, resolvedFold);
         if (entries is not null)
         {
             var key = modules is null || modules.Count == 0 ? Array.Empty<ParsedModule>() : modules.ToArray();
@@ -144,6 +152,23 @@ internal static class ExpressionRootEnumerator
             }
         }
         return roots;
+    }
+
+    private static ExpressionRoot[] BuildRoots(
+        ParsedModule module, RootFilter filter, IReadOnlyList<ParsedModule>? modules, TransitionFold resolvedFold)
+    {
+        var list = new List<ExpressionRoot>();
+        foreach (var root in CodeRootEnumerator.Enumerate(module, modules, fold: resolvedFold))
+            list.Add(new ExpressionRoot(root.Node, root.Scope, root.Types)
+            {
+                HostFields = root.HostFields,
+                SecondaryOverload = root.SecondaryOverload,
+            });
+        foreach (var root in ConstantRoots(module))
+            list.Add(root);
+        foreach (var root in NonExecutableRoots(module, filter, resolvedFold))
+            list.Add(root);
+        return list.ToArray();
     }
 
     private static bool SameModules(ParsedModule[] cached, IReadOnlyList<ParsedModule>? modules)

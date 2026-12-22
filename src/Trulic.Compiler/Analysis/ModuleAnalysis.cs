@@ -738,10 +738,110 @@ internal sealed class ModuleAnalysis
         }
     }
 
-    private static IEnumerable<VariantDomain> VisibleVariantOwners(
-        ParsedModule module, Dictionary<string, ParsedModule> byName)
+    private static readonly HashSet<string> EmptyStringSet = new(StringComparer.Ordinal);
+    private static readonly HashSet<(string Module, string Name)> EmptyModuleFunctionSet = new();
+
+    internal sealed class SharedSetContext
     {
-        var scope = VariantDomains.InjectionScope.Build(byName.Values.ToList());
+        internal IReadOnlyList<ParsedModule> Snapshot { get; }
+        internal ParsedModule[] SnapshotArray { get; }
+        internal TransitionFold Fold { get; }
+        internal Dictionary<string, ParsedModule> ByName { get; }
+        internal bool HasAnyDirectFunctionEmits { get; }
+
+        private readonly Lazy<(HashSet<string> Aggregates, HashSet<string> NonAggregates)> _declaredKinds;
+        private readonly Lazy<VariantDomains.InjectionScope> _injectionScope;
+        private readonly Lazy<(Dictionary<SyntaxNode, ParsedModule> Scopes, Dictionary<SyntaxNode, BoundTypeIdentity.TypeParameter> TypeParameters)> _allTypeScopes;
+        private readonly ConcurrentDictionary<ParsedModule, IReadOnlyDictionary<string, string>> _emitsByModule = new(ByReference.Instance);
+
+        private SharedSetContext(
+            IReadOnlyList<ParsedModule> snapshot,
+            ParsedModule[] snapshotArray,
+            TransitionFold fold,
+            Dictionary<string, ParsedModule> byName,
+            bool hasAnyDirectFunctionEmits)
+        {
+            Snapshot = snapshot;
+            SnapshotArray = snapshotArray;
+            Fold = fold;
+            ByName = byName;
+            HasAnyDirectFunctionEmits = hasAnyDirectFunctionEmits;
+            _declaredKinds = new Lazy<(HashSet<string>, HashSet<string>)>(() => CollectDeclaredKinds(snapshot));
+            _injectionScope = new Lazy<VariantDomains.InjectionScope>(() => VariantDomains.InjectionScope.Build([.. byName.Values]));
+            _allTypeScopes = new Lazy<(Dictionary<SyntaxNode, ParsedModule>, Dictionary<SyntaxNode, BoundTypeIdentity.TypeParameter>)>(() =>
+            {
+                var scopes = BuildTypeScopes(snapshot, byName, fold, out var typeParameters);
+                return (scopes, typeParameters);
+            });
+        }
+
+        internal static SharedSetContext Create(IReadOnlyList<ParsedModule> snapshot, TransitionFold fold)
+        {
+            var array = snapshot is ParsedModule[] arr ? arr : snapshot.ToArray();
+            var byName = new Dictionary<string, ParsedModule>(array.Length, StringComparer.Ordinal);
+            var anyEmits = false;
+            for (var i = 0; i < array.Length; i++)
+            {
+                var m = array[i];
+                if (!byName.ContainsKey(m.Name))
+                    byName[m.Name] = m;
+                if (!anyEmits && IntentInferrer.HasDirectFunctionEmits(m))
+                    anyEmits = true;
+            }
+            return new SharedSetContext(snapshot, array, fold, byName, anyEmits);
+        }
+
+        internal HashSet<string> DeclaredAggregates => _declaredKinds.Value.Aggregates;
+        internal HashSet<string> DeclaredNonAggregates => _declaredKinds.Value.NonAggregates;
+        internal VariantDomains.InjectionScope InjectionScope => _injectionScope.Value;
+        internal (Dictionary<SyntaxNode, ParsedModule> Scopes, Dictionary<SyntaxNode, BoundTypeIdentity.TypeParameter> TypeParameters) AllTypeScopes => _allTypeScopes.Value;
+
+        internal IReadOnlyDictionary<string, string> EmitsFor(ParsedModule module) =>
+            !HasAnyDirectFunctionEmits
+                ? EmptyEmitsDict
+                : _emitsByModule.GetOrAdd(module, m => IntentInferrer.InferEmits(m, Snapshot, ByName));
+
+        private static readonly IReadOnlyDictionary<string, string> EmptyEmitsDict =
+            new Dictionary<string, string>(0, StringComparer.Ordinal);
+
+        private sealed class ByReference : IEqualityComparer<ParsedModule>
+        {
+            public static readonly ByReference Instance = new();
+            public bool Equals(ParsedModule? x, ParsedModule? y) => ReferenceEquals(x, y);
+            public int GetHashCode(ParsedModule obj) => RuntimeHelpers.GetHashCode(obj);
+        }
+    }
+
+    private static (HashSet<string> Aggregates, HashSet<string> NonAggregates) CollectDeclaredKinds(
+        IReadOnlyList<ParsedModule> allModules)
+    {
+        var declaredAggregates = new HashSet<string>(StringComparer.Ordinal);
+        var declaredNonAggregates = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var m in allModules)
+        {
+            foreach (var decl in DeclarationsOf(m))
+            {
+                switch (decl)
+                {
+                    case ShapeDeclarationSyntax { Name: { } n }: declaredAggregates.Add(n); break;
+                    case EntityDeclarationSyntax { Name: { } n }: declaredAggregates.Add(n); break;
+                    case UnionDeclarationSyntax { Name: { } n }: declaredNonAggregates.Add(n); break;
+                    case EnumDeclarationSyntax { Name: { } n }: declaredNonAggregates.Add(n); break;
+                    case ErrorDeclarationSyntax { Name: { } n }: declaredNonAggregates.Add(n); break;
+                    case TraitDeclarationSyntax { Name: { } n }: declaredNonAggregates.Add(n); break;
+                    case TypeAliasDeclarationSyntax { Name: { } n }: declaredNonAggregates.Add(n); break;
+                }
+            }
+        }
+        return (declaredAggregates, declaredNonAggregates);
+    }
+
+    internal static ModuleAnalysis BuildShared(ParsedModule module, SharedSetContext shared) =>
+        Build(module, shared.Snapshot, withCallReturnTypes: true, transitionFold: shared.Fold, computeFold: false, shared: shared);
+
+    private static IEnumerable<VariantDomain> VisibleVariantOwners(
+        ParsedModule module, Dictionary<string, ParsedModule> byName, VariantDomains.InjectionScope scope)
+    {
         foreach (var u in VisibleUnions(module, byName))
             if (VariantDomains.DomainOf(module.Name, u, scope) is { } domain)
                 yield return domain;
@@ -813,11 +913,11 @@ internal sealed class ModuleAnalysis
 
     private static ModuleAnalysis Build(
         ParsedModule module, IReadOnlyList<ParsedModule> allModules, bool withCallReturnTypes,
-        TransitionFold? transitionFold, bool computeFold)
+        TransitionFold? transitionFold, bool computeFold, SharedSetContext? shared = null)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (allModules is null) throw new ArgumentNullException(nameof(allModules));
-        var fold = transitionFold ?? (computeFold ? TransitionDecoration.Fold(allModules) : TransitionFold.Empty);
+        var fold = shared?.Fold ?? transitionFold ?? (computeFold ? TransitionDecoration.Fold(allModules) : TransitionFold.Empty);
         var moduleDecls = DeclarationsOf(module);
         var functions = moduleDecls
             .OfType<FunctionDeclarationSyntax>()
@@ -834,14 +934,31 @@ internal sealed class ModuleAnalysis
         var exampleTypes = new Dictionary<string, ExampleType>(StringComparer.Ordinal);
         var fieldAliasBase = new Dictionary<string, string>(StringComparer.Ordinal);
 
-        var byName = new Dictionary<string, ParsedModule>(StringComparer.Ordinal);
-        foreach (var m in allModules)
+        Dictionary<string, ParsedModule> byName;
+        if (shared is not null)
         {
-            if (!byName.ContainsKey(m.Name))
-                byName[m.Name] = m;
+            byName = shared.ByName;
+        }
+        else
+        {
+            byName = new Dictionary<string, ParsedModule>(allModules.Count, StringComparer.Ordinal);
+            foreach (var m in allModules)
+            {
+                if (!byName.ContainsKey(m.Name))
+                    byName[m.Name] = m;
+            }
         }
         var visibleModules = ImportClosure(module, byName);
-        var typeScopes = BuildTypeScopes(visibleModules, fold, out var typeParameters);
+        Dictionary<SyntaxNode, ParsedModule> typeScopes;
+        Dictionary<SyntaxNode, BoundTypeIdentity.TypeParameter> typeParameters;
+        if (shared is not null && visibleModules.Count > 1)
+        {
+            (typeScopes, typeParameters) = shared.AllTypeScopes;
+        }
+        else
+        {
+            typeScopes = BuildTypeScopes(visibleModules, byName, fold, out typeParameters);
+        }
 
         var ambiguousFields = new HashSet<(string, string)>();
         foreach (var (name, fields, _, examples, location) in VisibleAggregates(module, byName))
@@ -915,23 +1032,16 @@ internal sealed class ModuleAnalysis
             equalityModels[name] = model;
         }
 
-        var declaredAggregates = new HashSet<string>(StringComparer.Ordinal);
-        var declaredNonAggregates = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var m in allModules)
+        HashSet<string> declaredAggregates;
+        HashSet<string> declaredNonAggregates;
+        if (shared is not null)
         {
-            foreach (var decl in DeclarationsOf(m))
-            {
-                switch (decl)
-                {
-                    case ShapeDeclarationSyntax { Name: { } n }: declaredAggregates.Add(n); break;
-                    case EntityDeclarationSyntax { Name: { } n }: declaredAggregates.Add(n); break;
-                    case UnionDeclarationSyntax { Name: { } n }: declaredNonAggregates.Add(n); break;
-                    case EnumDeclarationSyntax { Name: { } n }: declaredNonAggregates.Add(n); break;
-                    case ErrorDeclarationSyntax { Name: { } n }: declaredNonAggregates.Add(n); break;
-                    case TraitDeclarationSyntax { Name: { } n }: declaredNonAggregates.Add(n); break;
-                    case TypeAliasDeclarationSyntax { Name: { } n }: declaredNonAggregates.Add(n); break;
-                }
-            }
+            declaredAggregates = shared.DeclaredAggregates;
+            declaredNonAggregates = shared.DeclaredNonAggregates;
+        }
+        else
+        {
+            (declaredAggregates, declaredNonAggregates) = CollectDeclaredKinds(allModules);
         }
         foreach (var poisoned in ambiguousAggregates)
             equalityModels.Remove(poisoned);
@@ -946,7 +1056,8 @@ internal sealed class ModuleAnalysis
         var poisonedOwners = new HashSet<string>(StringComparer.Ordinal);
         var variantFieldType = new Dictionary<(string, string), string>();
         var poisonedVariantKeys = new HashSet<(string, string)>();
-        foreach (var domain in VisibleVariantOwners(module, byName))
+        var injectionScope = shared?.InjectionScope ?? VariantDomains.InjectionScope.Build([.. byName.Values]);
+        foreach (var domain in VisibleVariantOwners(module, byName, injectionScope))
         {
             var effective = domain.EffectiveVariants
                 .Select(v => new EffectiveVariant(
@@ -1077,8 +1188,8 @@ internal sealed class ModuleAnalysis
         var callReturnTypes = withCallReturnTypes ? BuildCallReturnTypes(module, byName, allModules) : default;
         var noReturnTypes = new Dictionary<string, WrittenType>(StringComparer.Ordinal);
         var emitting = withCallReturnTypes
-            ? BuildEmittingCalls(module, byName, allModules)
-            : (Spellings: new HashSet<string>(StringComparer.Ordinal), Functions: new HashSet<(string, string)>());
+            ? BuildEmittingCalls(module, byName, allModules, shared)
+            : (Spellings: EmptyStringSet, Functions: EmptyModuleFunctionSet);
 
         return new ModuleAnalysis(
             module, byName, typeScopes, typeParameters,
@@ -1097,9 +1208,10 @@ internal sealed class ModuleAnalysis
             _hiddenCallSpellings = callSignatures.HiddenSpellings,
             _declaredCallParameters = callSignatures.DeclaredSlots,
             _declaredCallReturnTypes = callReturnTypes.Declared ?? noReturnTypes,
-            BuiltOver = allModules.ToArray(),
+            BuiltOver = shared?.SnapshotArray ?? allModules.ToArray(),
             TransitionFold = fold,
             WithCallReturnTypes = withCallReturnTypes,
+            _variantInjectionScope = injectionScope,
             _receiverCallees = ReceiverResolution.VisibleReceiverCallees(module, allModules, byName),
             _emittingCallSpellings = emitting.Spellings,
             _emittingFunctions = emitting.Functions,
@@ -1363,14 +1475,9 @@ internal sealed class ModuleAnalysis
             return kept;
         }
 
-        void Offer(string key, FunctionDeclarationSyntax fn, ParsedModule declaringModule)
+        void OfferPrepared(string key, IReadOnlyList<CallParameter?> declared, IReadOnlyList<CallParameter?> offered, IReadOnlyList<string> offeredCapabilities)
         {
             spellings.Add(key);
-            var declared = DeclaredOf(fn);
-            var offered = PreservedSlots(fn, declaringModule, declared);
-            var offeredCapabilities = fn.FunctionKind == FunctionKind.Contextual
-                ? fn.Capabilities
-                : Array.Empty<string>();
 
             if (capabilities.TryGetValue(key, out var seenCapabilities))
             {
@@ -1404,8 +1511,12 @@ internal sealed class ModuleAnalysis
         foreach (var fn in DeclarationsOf(module).OfType<FunctionDeclarationSyntax>())
         {
             if (fn.Name is not { } fnName) continue;
-            Offer(fnName, fn, module);
-            Offer(module.Name + "." + fnName, fn, module);
+            var declared = DeclaredOf(fn);
+            var offeredCapabilities = fn.FunctionKind == FunctionKind.Contextual
+                ? fn.Capabilities
+                : Array.Empty<string>();
+            OfferPrepared(fnName, declared, declared, offeredCapabilities);
+            OfferPrepared(module.Name + "." + fnName, declared, declared, offeredCapabilities);
         }
 
         foreach (var import in ImportsOf(module))
@@ -1416,20 +1527,26 @@ internal sealed class ModuleAnalysis
             {
                 continue;
             }
+            var qualifiers = ImportBindings.QualifiersOf(import);
             foreach (var fn in DeclarationsOf(source).OfType<FunctionDeclarationSyntax>())
             {
                 if (fn.Name is not { } fnName) continue;
                 if (ImportBindings.Hides(import, fn))
                 {
                     hidden.Add(fnName);
-                    foreach (var qualifier in ImportBindings.QualifiersOf(import))
+                    foreach (var qualifier in qualifiers)
                         hidden.Add(qualifier + "." + fnName);
                 }
                 if (!ImportBindings.Brings(import, fn))
                     continue;
-                Offer(fnName, fn, source);
-                foreach (var qualifier in ImportBindings.QualifiersOf(import))
-                    Offer(qualifier + "." + fnName, fn, source);
+                var declared = DeclaredOf(fn);
+                var offered = PreservedSlots(fn, source, declared);
+                var offeredCapabilities = fn.FunctionKind == FunctionKind.Contextual
+                    ? fn.Capabilities
+                    : Array.Empty<string>();
+                OfferPrepared(fnName, declared, offered, offeredCapabilities);
+                foreach (var qualifier in qualifiers)
+                    OfferPrepared(qualifier + "." + fnName, declared, offered, offeredCapabilities);
             }
         }
         hidden.ExceptWith(spellings);
@@ -1464,18 +1581,31 @@ internal sealed class ModuleAnalysis
     }
 
     private static (HashSet<string> Spellings, HashSet<(string Module, string Name)> Functions) BuildEmittingCalls(
-        ParsedModule module, Dictionary<string, ParsedModule> byName, IReadOnlyList<ParsedModule> allModules)
+        ParsedModule module, Dictionary<string, ParsedModule> byName, IReadOnlyList<ParsedModule> allModules,
+        SharedSetContext? shared = null)
     {
-        var emitting = new HashSet<string>(StringComparer.Ordinal);
-        var functions = new HashSet<(string Module, string Name)>();
+        if (shared is not null && !shared.HasAnyDirectFunctionEmits)
+            return (EmptyStringSet, EmptyModuleFunctionSet);
 
-        var ownEmits = IntentInferrer.InferEmits(module, allModules, byName);
-        foreach (var fn in DeclarationsOf(module).OfType<FunctionDeclarationSyntax>())
+        IReadOnlyDictionary<string, string> EmitsOf(ParsedModule target) =>
+            shared is not null
+                ? shared.EmitsFor(target)
+                : IntentInferrer.InferEmits(target, allModules, byName);
+
+        var ownEmits = EmitsOf(module);
+        HashSet<string>? emitting = null;
+        HashSet<(string Module, string Name)>? functions = null;
+        if (ownEmits.Count > 0)
         {
-            if (fn.Name is { } fnName && ownEmits.ContainsKey(fnName))
+            foreach (var fn in DeclarationsOf(module).OfType<FunctionDeclarationSyntax>())
             {
-                emitting.Add(fnName);
-                functions.Add((module.Name, fnName));
+                if (fn.Name is { } fnName && ownEmits.ContainsKey(fnName))
+                {
+                    emitting ??= new HashSet<string>(StringComparer.Ordinal);
+                    functions ??= new HashSet<(string Module, string Name)>();
+                    emitting.Add(fnName);
+                    functions.Add((module.Name, fnName));
+                }
             }
         }
 
@@ -1487,7 +1617,9 @@ internal sealed class ModuleAnalysis
             {
                 continue;
             }
-            var sourceEmits = IntentInferrer.InferEmits(source, allModules, byName);
+            var sourceEmits = EmitsOf(source);
+            if (sourceEmits.Count == 0)
+                continue;
             foreach (var fn in DeclarationsOf(source).OfType<FunctionDeclarationSyntax>())
             {
                 if (fn.Name is not { } fnName) continue;
@@ -1495,6 +1627,8 @@ internal sealed class ModuleAnalysis
                     continue;
                 if (!sourceEmits.ContainsKey(fnName))
                     continue;
+                emitting ??= new HashSet<string>(StringComparer.Ordinal);
+                functions ??= new HashSet<(string Module, string Name)>();
                 emitting.Add(fnName);
                 functions.Add((source.Name, fnName));
                 foreach (var qualifier in ImportBindings.QualifiersOf(import))
@@ -1502,7 +1636,7 @@ internal sealed class ModuleAnalysis
             }
         }
 
-        return (emitting, functions);
+        return (emitting ?? EmptyStringSet, functions ?? EmptyModuleFunctionSet);
     }
 
     private static (Dictionary<string, WrittenType> Kept, Dictionary<string, WrittenType> Declared) BuildCallReturnTypes(
@@ -1522,18 +1656,15 @@ internal sealed class ModuleAnalysis
             return type.TypeArgs.All(argument => IdentityPreserved(argument, declaringModule));
         }
 
-        void Offer(string key, FunctionDeclarationSyntax fn, ParsedModule declaringModule)
+        void OfferPreparedReturn(string key, WrittenType written, bool preserved, bool returnsResult)
         {
-            if (fn.ReturnType is not { } returnType)
-                return;
-            if (!IdentityPreserved(returnType, declaringModule))
+            if (!preserved)
                 drifted.Add(key);
-            if (ExternContracts.ReturnsResult(fn))
+            if (returnsResult)
             {
                 poisoned.Add(key);
                 return;
             }
-            var written = WrittenType.Of(returnType);
             if (returns.TryGetValue(key, out var seen))
             {
                 if (!SameDeclaredType(seen, written))
@@ -1544,8 +1675,8 @@ internal sealed class ModuleAnalysis
         }
 
         foreach (var fn in DeclarationsOf(module).OfType<FunctionDeclarationSyntax>())
-            if (fn.Name is { } fnName)
-                Offer(fnName, fn, module);
+            if (fn.Name is { } fnName && fn.ReturnType is { } returnType)
+                OfferPreparedReturn(fnName, WrittenType.Of(returnType), preserved: true, ExternContracts.ReturnsResult(fn));
 
         foreach (var import in ImportsOf(module))
         {
@@ -1555,14 +1686,18 @@ internal sealed class ModuleAnalysis
             {
                 continue;
             }
+            var qualifiers = ImportBindings.QualifiersOf(import);
             foreach (var fn in DeclarationsOf(source).OfType<FunctionDeclarationSyntax>())
             {
-                if (fn.Name is not { } fnName) continue;
+                if (fn.Name is not { } fnName || fn.ReturnType is not { } returnType) continue;
                 if (!ImportBindings.Brings(import, fn))
                     continue;
-                Offer(fnName, fn, source);
-                foreach (var qualifier in ImportBindings.QualifiersOf(import))
-                    Offer(qualifier + "." + fnName, fn, source);
+                var preserved = IdentityPreserved(returnType, source);
+                var returnsResult = ExternContracts.ReturnsResult(fn);
+                var written = WrittenType.Of(returnType);
+                OfferPreparedReturn(fnName, written, preserved, returnsResult);
+                foreach (var qualifier in qualifiers)
+                    OfferPreparedReturn(qualifier + "." + fnName, written, preserved, returnsResult);
             }
         }
 
@@ -2788,15 +2923,16 @@ internal sealed class ModuleAnalysis
         var head = BindType(TypeName.Simple(aliasName), alias.Location, _module);
         if (head is null) return null;
         var walk = WalkAliases(head);
-        return walk.Cycle && walk.Path[walk.Path.Count - 1].Identity == head.Identity
-            ? walk.Path
+        return walk is { Cycle: true, Path: { } path } && path[path.Count - 1].Identity == head.Identity
+            ? path
             : null;
     }
 
-    private (List<BoundType> Path, BoundType? Base, bool Cycle) WalkAliases(BoundType type)
+    /// <summary>The path is null for a type that names no alias.</summary>
+    private (List<BoundType>? Path, BoundType? Base, bool Cycle) WalkAliases(BoundType type)
     {
-        var path = new List<BoundType> { type };
-        var seen = new HashSet<(string Module, string Name)>();
+        List<BoundType>? path = null;
+        HashSet<(string Module, string Name)>? seen = null;
         var current = type;
         while (true)
         {
@@ -2807,18 +2943,27 @@ internal sealed class ModuleAnalysis
             {
                 return (path, null, false);
             }
-            if (!seen.Add((declared.ModuleName, declared.Name))) return (path, null, true);
-            var alias = DeclarationsOf(owner).OfType<TypeAliasDeclarationSyntax>()
-                .FirstOrDefault(candidate => string.Equals(
-                    candidate.Name, declared.Name, StringComparison.Ordinal));
-            if (alias is null)
+            if (seen?.Add((declared.ModuleName, declared.Name)) == false) return (path, null, true);
+            if (DeclaredIn<TypeAliasDeclarationSyntax>(owner, declared.Name) is not { } alias)
                 return (path, current, false);
             if (alias.BaseType is not { } baseType) return (path, null, false);
+            seen ??= [(declared.ModuleName, declared.Name)];
             var next = BindType(baseType, owner);
             if (next is null) return (path, null, false);
             current = BoundTypeOrigins.Through(next, current);
+            path ??= [type];
             path.Add(current);
         }
+    }
+
+    private static T? DeclaredIn<T>(ParsedModule module, string name) where T : DeclarationSyntax
+    {
+        if (VariantDomains.TryModuleSyntax(module) is not { } syntax) return null;
+        var named = syntax.TypesNamed(name);
+        for (var i = 0; i < named.Count; i++)
+            if (named[i] is T match)
+                return match;
+        return null;
     }
 
     public bool ValueFitsSlot(BoundType value, BoundType slot) =>
@@ -3581,6 +3726,7 @@ internal sealed class ModuleAnalysis
 
     private static Dictionary<SyntaxNode, ParsedModule> BuildTypeScopes(
         IReadOnlyList<ParsedModule> modules,
+        Dictionary<string, ParsedModule> byName,
         TransitionFold fold,
         out Dictionary<SyntaxNode, BoundTypeIdentity.TypeParameter> typeParameters)
     {
@@ -3589,7 +3735,6 @@ internal sealed class ModuleAnalysis
             new Dictionary<SyntaxNode, BoundTypeIdentity.TypeParameter>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
         foreach (var scope in modules)
             AddModuleTypeScopes(scope, fold, scopes, parameterIdentities);
-        var byName = modules.ToDictionary(module => module.Name, StringComparer.Ordinal);
         foreach (var domain in VariantDomains.BuildIndex(modules, owner: null).Domains)
             if (domain.DeclaringModule is { } owner && byName.TryGetValue(owner, out var scope))
             {

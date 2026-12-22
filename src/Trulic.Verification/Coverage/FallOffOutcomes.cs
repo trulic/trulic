@@ -13,18 +13,33 @@ public static class FallOffOutcomes
         BoundBlock? body, BoundModule hir, IReadOnlyList<EmittedBranchSite> sites)
     {
         var keys = new HashSet<OutcomeKey>();
-        if (body is not null) Visit(body, keys, hir, sites);
+        if (body is not null)
+        {
+            var scratch = new List<BoundNode>(32);
+            Visit(body, keys, hir, sites, scratch);
+        }
         return keys;
     }
 
+    internal static void AddFromMatches(
+        IEnumerable<BoundMatch> matches, HashSet<OutcomeKey> keys, BoundModule hir, IReadOnlyList<EmittedBranchSite> sites)
+    {
+        foreach (var match in matches)
+            AddSides(match, keys, hir, sites);
+    }
+
     private static void Visit(
-        BoundNode node, HashSet<OutcomeKey> keys, BoundModule hir, IReadOnlyList<EmittedBranchSite> sites)
+        BoundNode node, HashSet<OutcomeKey> keys, BoundModule hir, IReadOnlyList<EmittedBranchSite> sites, List<BoundNode> scratch)
     {
         if (node is BoundExpr value)
             node = HirBinder.Unwrap(value);
         if (node is BoundMatch match) AddSides(match, keys, hir, sites);
-        foreach (var child in BoundDecisionSites.EvaluatedChildren(node))
-            Visit(child, keys, hir, sites);
+        var start = scratch.Count;
+        BoundDecisionSites.AppendEvaluatedChildren(node, scratch);
+        var end = scratch.Count;
+        for (var i = start; i < end; i++)
+            Visit(scratch[i], keys, hir, sites, scratch);
+        scratch.RemoveRange(start, end - start);
     }
 
     private static void AddSides(

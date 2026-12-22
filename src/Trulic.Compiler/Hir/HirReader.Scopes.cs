@@ -227,19 +227,41 @@ internal sealed partial class HirReader
             .ToList();
     }
 
-    public ISet<string> BindersUnder(
-        SyntaxView root, IReadOnlyDictionary<string, string> baseScope, ModuleAnalysis analysis)
+    /// <summary>The names that a <c>let</c>, a lambda, a match arm, or a table row binds under <paramref name="root"/>.</summary>
+    public static HashSet<string> BindersUnder(SyntaxView root)
     {
         var binders = new HashSet<string>(StringComparer.Ordinal);
-        Collect(root, baseScope, analysis, Array.Empty<PathGuard>(), static _ => false, binders);
+        AddBinders(root, binders);
         return binders;
     }
 
-    public ISet<string> BindersUnder(
-        SyntaxNode root, IReadOnlyDictionary<string, string> baseScope, ModuleAnalysis analysis) =>
+    public static HashSet<string> BindersUnder(SyntaxNode root) =>
         SyntaxView.Of(root) is { } view
-            ? BindersUnder(view, baseScope, analysis)
+            ? BindersUnder(view)
             : new HashSet<string>(StringComparer.Ordinal);
+
+    private static void AddBinders(SyntaxView node, HashSet<string> binders)
+    {
+        switch (node)
+        {
+            case LetStatementSyntax { Name: { } name }:
+                binders.Add(name);
+                break;
+            case LambdaExpressionSyntax lambda:
+                binders.UnionWith(lambda.Parameters);
+                break;
+            case MatchExpressionSyntax match:
+                foreach (var arm in match.Arms)
+                    binders.UnionWith(ArmBoundNames(match, arm));
+                break;
+            case TableExpressionSyntax table:
+                foreach (var row in table.Rows)
+                    binders.UnionWith(RowBoundNames(row));
+                break;
+        }
+        foreach (var child in SyntaxWalk.Children(node))
+            AddBinders(child, binders);
+    }
 
     public IReadOnlyList<BoundSite> CollectUnder(
         SyntaxView node,
