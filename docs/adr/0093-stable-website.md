@@ -11,6 +11,8 @@ The [release channels](0089-release-channels.md) let authors try newer features 
 Keep the [website](../../CONTRIBUTING.md#website) accurate for the latest stable release. Give experimental builds a separate invitation.
 This assumes most visitors want the default installation and that authors who try experimental builds can use the development guide.
 
-Publication directly from the development branch could advertise features that the default installation lacks.
+Publication of the development build could advertise features that the default installation lacks.
 A freeze between releases would delay corrections to the site.
-Allow independent edits and check them against both builds. A reviewer must still check claims that no example exercises.
+Check independent edits against both builds. After both checks pass on the development branch, publish the stable site from that run.
+This removes a manual step and ensures that readers get the exact site that passed the checks.
+A reviewer must still check claims that no example exercises.

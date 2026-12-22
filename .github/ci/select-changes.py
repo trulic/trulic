@@ -7,6 +7,7 @@ import subprocess
 WEBSITE_PREFIXES = ("website/", "eng/website/", ".github/actions/verify-website/")
 
 WEBSITE_FILES = {
+    ".github/workflows/deploy-website.yml",
     ".github/workflows/stable-website.yml",
     ".github/workflows/website.yml",
     ".github/workflows/dotnet-tests.yml",
