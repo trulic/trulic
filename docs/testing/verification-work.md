@@ -73,7 +73,8 @@ Compare the same cache states. Run both copies with `TRULIC_SMT_SOLVER=cross-che
 
 - `reuse` counts consumers that share a completed call. `avoidedCalls` includes the nested calls they save.
   Each side of a comparison starts fresh. Each assertion of a sampled claim still checks its own expectation.
-- `CheckClaims` and `CompareResults` count the optional checks the mutation policy selects after the examples.
+- `CheckClaims` counts variants for which the build reruns at least one verified claim after the examples.
+  `CompareResults` counts variants that reach the equivalence check.
   `StopDistinguished` and `StopEquivalent` count settled variants.
   The other variants stay open after evidence loss, lack of an independent example, a scope limit or an unresolved comparison.
 - `variantNeedsVerdictOnly` counts proofs that need no outcome credit on a variant.
