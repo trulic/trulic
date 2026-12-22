@@ -16,6 +16,7 @@ internal static class ClaimCrossCheck
     internal static (CrossCheck Check, VerificationFailureReason? Reason, ConfirmedDefect? Defect) ReplayCounterexample(
         BoundForall block, BoundFunctionDecl fn, BoundModule hir, WitnessModel? witness)
     {
+        using var workScope = VerificationWork.Current.Value?.Scope("counterexample");
         if (Run(block, fn, hir, witness) is not { } run)
             return (new(CrossCheckKind.NotRun, "Z3's counterexample holds a value the interpreter cannot build"), null, null);
         return (OfCounterexample(run.Replay, run.Complete), run.Replay.Reason,
@@ -45,6 +46,7 @@ internal static class ClaimCrossCheck
     internal static (CrossCheck Check, VerificationFailureReason? Loss) CheckProof(
         BoundForall block, BoundFunctionDecl fn, BoundModule hir, ulong seed)
     {
+        using var workScope = VerificationWork.Current.Value?.Scope("proofCheck");
         var (check, sample) = SampleProof(block, fn, hir, seed);
         if (sample.Outcome == ConjectureSampler.Outcome.Failed || sample.Reason is not null)
             return (check, sample.LandingThrew ? VerificationFailureReason.SolverIncomplete : sample.Reason);

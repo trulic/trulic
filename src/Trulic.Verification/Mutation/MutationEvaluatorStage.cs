@@ -44,6 +44,7 @@ internal static class MutationEvaluatorStage
     {
         ArgumentNullException.ThrowIfNull(baseline);
         ArgumentNullException.ThrowIfNull(scope);
+        using var workScope = VerificationWork.Current.Value?.Scope("parity");
         var none = new HashSet<(string, string)>();
         analysis ??= SemanticAnalyzer.AnalyzeForMutation(scope.Modules, config, scope.AbsolutePaths, scope.ConfigDirectory);
         if (VerificationPipeline.TheBuildRejects(baseline.Judging(analysis), config))

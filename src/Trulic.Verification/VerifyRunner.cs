@@ -114,6 +114,7 @@ public static class VerifyRunner
         ProjectBoundaries? projects = null,
         IReadOnlyList<string>? claimedSubdirectories = null)
     {
+        using var project = VerificationWork.Current.Value?.Scope("project");
         var diagnostics = new List<CompilerDiagnostic>();
         // The modules of referenced projects, by resolved name, and every name a diagnostic of one may carry.
         var referenceModules = new HashSet<string>(StringComparer.Ordinal);

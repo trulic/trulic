@@ -1,0 +1,63 @@
+# Measure verification work
+
+A parcel fee can have an example and two claims that all use 20 kg.
+Count the executions before deciding which check can reuse an answer.
+The [verification surfaces](../../CONTEXT.md#compiler-and-runtime) ask different questions.
+
+| Surface | What runs | What the result establishes |
+| --- | --- | --- |
+| `trulic compile` | Generated C# runs the project's rows. The build also checks claims, outcomes, module obligations and mutations. | The [build verdict](../getting-started.md#ci-reports) applies to the whole system. |
+| Editor | Live verification uses the evaluator for supported pure rows. Idle [mutation checks](../adr/0046-live-editor-mutation-evidence.md) run affected rows in memory. | Local evidence can change after an edit. Only current build evidence can report a survivor. |
+| [.NET tests](../adr/0025-test-surface-on-microsoft-testing-platform.md) | The shared executor runs selected compiled rows and marks universal claims as skipped. | Each row answers its own expectation. |
+| Compiler CI | Differential tests compare generated C# with the evaluator. Solver controls compare internal answers with Z3. | Disagreement can expose a toolchain error. Agreement cannot establish the business rule. |
+
+## Repeat the comparison
+
+Build once. Use a disposable copy because each command refreshes caches and generated documentation.
+
+```bash
+dotnet build src/Trulic.Benchmarks -c Release
+bin="$PWD/src/Trulic.Benchmarks/bin/Release/net11.0"
+work=$(mktemp -d)
+git archive HEAD | tar -xf - -C "$work"
+(cd "$work" && dotnet "$bin/Trulic.Benchmarks.dll" --verification-work)
+```
+
+Run the command in parentheses again for the unchanged build.
+In the copy, change `(10) == 5` to `(11) == 5` in `examples/MutationStrengthened.trulic` and repeat.
+Compare the edited result with a fresh copy that has the same edit.
+Keep committed mutation baselines in all copies.
+
+For the small case, put the fee module from [the benchmark](../../src/Trulic.Benchmarks/VerificationWorkBenchmarks.cs) beside a `trulic.json` that contains `{}`.
+Run `dotnet "$bin/trulic.dll" compile fix` there once. Use the same edit.
+To exercise counterexample replay, lower the upper limit to 11. The claim fails at 21 kg.
+
+Use separate copies for timing. Run `dotnet "$bin/trulic.dll" compile` in place of the benchmark.
+Record the revision, solver mode, budgets, wall time and peak resident memory.
+Compare exit codes, diagnostics and the complete generated files.
+The benchmark writes aggregate JSON to standard error. Its time and managed allocation include the counters and exclude worker processes.
+
+## Read the counts
+
+- `rows` counts executions, including a separate `trace` run after a failure.
+  `csharp` and `evaluator` count observable function and transition calls, including nested calls.
+  `check` counts value checks separately. Compiled variants can omit call instrumentation. Count their rows even when no calls appear.
+  `emit` counts Roslyn emission attempts, including shared assemblies.
+- `query` counts solver requests. `internalAttempt` includes fallbacks.
+  `internalAnswer`, `solverHit` and `worker` distinguish internal answers, cached Z3 responses and worker dispatches.
+  [Cross-check mode](../adr/0047-internal-smt-solver-and-z3-cross-check.md) can send the same request to both engines.
+  `outcome` isolates reachability queries.
+- `claimHit` and `landingHit` count results the build takes from the proof cache.
+  A new proof needs a runtime check (`proofCheck`). A counterexample needs replay (`counterexample`).
+  After a proof refusal, `sample` checks [each assertion](../adr/0065-evidence-for-each-sampled-assertion.md).
+- `reusedVariants` counts variants in current measurements. `variantHit` counts cached row runs that still need classification.
+  [Parity](../adr/0049-core-ir-evaluator.md) compares original rows before the evaluator runs variants.
+  An independent row can settle the mutation before a claim or equivalence query runs.
+- `scalar` counts calls with one Integer, Boolean or String argument and no supplied capabilities.
+  `repeat` counts occurrences after the first per project, phase, target and typed value.
+  `exampleOverlap` counts distinct inputs also seen during compiled rows.
+  These counts cover original rows, parity, proof checks and samples. They grant no credit across engines.
+- In an equivalence sample, `pairs` counts admitted tuples sent to both sides.
+  `scalarPairs` covers scalar tuples and payload-free cases with exact comparison, including the scale of a Decimal.
+  `repeatPairs` counts repeats within one original and variant pair.
+  Preserve the ordered inputs, checks of admission and independent [mutation evidence](../adr/0019-mutation-analysis-native-model.md) when testing reuse.

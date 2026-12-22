@@ -83,6 +83,7 @@ internal sealed class BoundedSolver : IDisposable
     internal Status Check(Expr[] evaluations, bool needBindings)
     {
         _last = null;
+        VerificationWork.Current.Value?.Count("query");
         var assertionsList = _builder.AssertionList;
         var hasTracked = _tracked is { Count: > 0 };
 
@@ -104,10 +105,12 @@ internal sealed class BoundedSolver : IDisposable
             if (Volatile.Read(ref _disposed) != 0)
                 throw new OperationCanceledException();
 
+            VerificationWork.Current.Value?.Count("internalAttempt");
             var internalResponse = InternalSmtSolver.TrySolve(
                 assertionsList, evaluations, needBindings, token);
             if (internalResponse is not null)
             {
+                VerificationWork.Current.Value?.Count("internalAnswer");
                 if (solverMode == InternalSolverMode.CrossCheck)
                 {
                     var z3Response = RunViaZ3(assertionsList, Array.Empty<Expr>(), needBindings: false);
@@ -290,6 +293,7 @@ internal sealed class NativeBoundedSolver : IDisposable
         var query = _builder.ToString();
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(
             SolverBounds.CancellationToken, _disposeCancellation.Token);
+        VerificationWork.Current.Value?.Count("query");
         _last = SmtWorkerProtocol.Run(
             query, _rlimit, Array.Empty<string>(), Array.Empty<SmtTrackedAssertion>(),
             Array.Empty<SmtEvaluationRequest>(),
@@ -365,6 +369,7 @@ internal sealed class BoundedOptimize : IDisposable
             _assertions.AssertionList,
             _objectiveExpressions,
             includeReflexiveExtraAssertions: false);
+        VerificationWork.Current.Value?.Count("query");
         _last = SmtWorkerProtocol.Run(
             query, _rlimit,
             Array.Empty<string>(),

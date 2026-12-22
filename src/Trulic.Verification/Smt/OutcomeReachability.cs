@@ -28,6 +28,7 @@ internal static class OutcomeReachability
     internal static IReadOnlyList<OutcomeKey>? ReachedByClaim(
         BoundForall claim, BoundFunctionDecl fn, BoundModule hir)
     {
+        using var workScope = VerificationWork.Current.Value?.Scope("outcome");
         ArgumentNullException.ThrowIfNull(claim);
         ArgumentNullException.ThrowIfNull(fn);
         ArgumentNullException.ThrowIfNull(hir);
@@ -49,6 +50,7 @@ internal static class OutcomeReachability
         Func<OutcomeKey, bool>? skipCandidate = null,
         IReadOnlyList<BoundFunctionDecl>? extraFunctions = null)
     {
+        using var workScope = VerificationWork.Current.Value?.Scope("outcome");
         ArgumentNullException.ThrowIfNull(fn);
         if (fn.Body is null || BoundDecisionSites.Of(fn).Ordered.Count == 0) return [];
         if (Refused(fn, hir, externTaint, extraFunctions)) return [];
@@ -79,6 +81,7 @@ internal static class OutcomeReachability
         ExternTaintAnalyzer? externTaint,
         IReadOnlyList<OutcomeKey> keys)
     {
+        using var workScope = VerificationWork.Current.Value?.Scope("outcome");
         ArgumentNullException.ThrowIfNull(fn);
         ArgumentNullException.ThrowIfNull(keys);
         var found = new Dictionary<OutcomeKey, IReadOnlyDictionary<string, ModelInput>>();

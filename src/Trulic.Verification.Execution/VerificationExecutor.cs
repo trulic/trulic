@@ -51,6 +51,8 @@ public static class VerificationExecutor
     private static VerificationResult RunCore(
         VerifyEntry entry, bool captureBindings, bool recordCalls, CancellationToken cancellationToken)
     {
+        using var trace = captureBindings ? VerificationWork.Current.Value?.Scope("trace") : null;
+        VerificationWork.Current.Value?.Count("rows");
         var ctx = new CapturingRunContext(
             now: CapabilityDefaults.Moment,
             causeId: CapabilityDefaults.CauseId,

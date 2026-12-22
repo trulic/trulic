@@ -253,6 +253,8 @@ dotnet run --project src/Trulic.Benchmarks/Trulic.Benchmarks.csproj -c Release -
 dotnet run --project src/Trulic.Benchmarks/Trulic.Benchmarks.csproj -c Release -- --filter '*ParserBenchmarks*'
 ```
 
+See [Measure verification work](docs/testing/verification-work.md) for call counts, solver queries and cache hits across builds.
+
 ## Testing Guidelines
 
 The test policy lives in [AGENTS.md](AGENTS.md#testing-guidelines). The

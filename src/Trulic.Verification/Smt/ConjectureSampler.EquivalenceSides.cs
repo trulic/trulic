@@ -290,7 +290,11 @@ public sealed partial class ConjectureSampler
         {
         }
 
-        public int EnterCall(string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities) => -1;
+        public int EnterCall(string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities)
+        {
+            VerificationWork.Current.Value?.Call(function, arguments, capabilityNames.Length, evaluator: true);
+            return -1;
+        }
 
         public void ExitCall(int call, int stage, int line, CallExit exit, object? value)
         {

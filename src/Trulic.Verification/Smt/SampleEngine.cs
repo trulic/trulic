@@ -302,6 +302,7 @@ internal sealed class SampleRun : IVerificationRunContext, ICoreRunObserver
 
     public int EnterCall(string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities)
     {
+        VerificationWork.Current.Value?.Call(function, arguments, capabilityNames.Length, evaluator: true);
         if (_calls.Count == 0 && string.Equals(function, Enclosing, StringComparison.Ordinal))
             _runEntered = true;
         _calls.Add(function);

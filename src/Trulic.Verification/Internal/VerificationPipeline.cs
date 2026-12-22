@@ -292,6 +292,7 @@ internal static class VerificationPipeline
         }
 
         using var ms = new MemoryStream();
+        VerificationWork.Current.Value?.Count("emit");
         var emitResult = compilation.Emit(ms, cancellationToken: cancellationToken);
         if (!emitResult.Success)
         {

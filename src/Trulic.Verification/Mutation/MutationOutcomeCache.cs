@@ -167,6 +167,7 @@ internal sealed class MutationOutcomeCache
             || stored.Rows.Any(r => r is null || !Enum.IsDefined(r.State))
             || !CoversExactly(stored.Rows.Select(r => (r.TargetFunction, r.EntryName)).ToList(), selected))
             return null;
+        VerificationWork.Current.Value?.Count("variantHit");
         var rows = stored.Rows.Select(r => new VerificationResult(
             r.EntryName, "", 0, 0, r.State,
             Message: r.NoOutcome ? CapturingRunContext.NoOutcomeMessage : null,

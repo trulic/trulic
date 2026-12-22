@@ -281,6 +281,7 @@ public static class ProofConjectureDispatcher
         {
             if (work[i].Hit is { } hit)
             {
+                VerificationWork.Current.Value?.Count("claimHit");
                 slots[i] = new ClaimSlot(
                     FromCache(hit, work[i].SourceFile, work[i].Line, work[i].Column, work[i].Filter, collectProofEvidence),
                     hit.BlockName,
@@ -500,6 +501,7 @@ public static class ProofConjectureDispatcher
         string sourceFile,
         string targetFunction)
     {
+        using var workScope = VerificationWork.Current.Value?.Scope("sample");
         var sampleResult = ConjectureSampler.Sample(block, fn, hir, seed);
         var sampled = MapConjectureOutcome(sampleResult.Outcome);
         var state = VerificationStatePolicy.FromPolicy(sampled.ToPolicy().SampledForallState(

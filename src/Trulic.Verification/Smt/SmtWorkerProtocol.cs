@@ -153,11 +153,17 @@ internal static class SmtWorkerProtocol
                 // Check canonical UNSAT cache first (before any JSON serialization!).
                 unsatKey = UnsatCacheKey(canonicalUnsatQuery, coreFallback);
                 if (UnsatProofCache.TryGetValue(unsatKey, out var unsatCached))
+                {
+                    VerificationWork.Current.Value?.Count("solverHit");
                     return unsatCached;
+                }
             }
             exactKey = BuildExactCacheKey(query, rlimit, assertions, evaluations, coreFallback, useQueryAssertions, needBindings);
             if (ResponseCache.TryGetValue(exactKey, out var cached))
+            {
+                VerificationWork.Current.Value?.Count("solverHit");
                 return cached;
+            }
         }
 
         var request = new SmtWorkerRequest(
@@ -171,6 +177,7 @@ internal static class SmtWorkerProtocol
         try
         {
             using var lease = WorkerPool.Rent(cancellationToken);
+            VerificationWork.Current.Value?.Count("worker");
             SolverBounds.WorkerStartObserverForTests?.Invoke();
             var timeout = SolverBounds.WatchdogTimeout;
             SmtWorkerResponse response;
