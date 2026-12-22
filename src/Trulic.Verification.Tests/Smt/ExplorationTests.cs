@@ -227,14 +227,16 @@ public sealed class ExplorationTests
             search.Trials.Select(t => t.Result?.Kind));
     }
 
-    [Fact]
-    public void DecimalScaleIsPartOfAnInput()
+    [Theory]
+    [InlineData("")]
+    [InlineData("-")]
+    public void DecimalScaleIsPartOfAnInput(string sign)
     {
-        var (hir, fn) = Bind("""
+        var (hir, fn) = Bind($$"""
             pure Rate(d: Decimal): Boolean {
-              return d >= 1.00
+              return d >= {{sign}}1.00
 
-              verify "zero" { (0.0) == false }
+              verify "zero" { (-2.0) == false }
             }
             """);
         var search = Explore(fn, hir, new(3, 1)
@@ -243,7 +245,7 @@ public sealed class ExplorationTests
         });
         Assert.Equal(3, search.Checked);
         Assert.Equal(decimal.GetBits(1.0m), decimal.GetBits((decimal)search.Trials[1].Input.Values["d"]));
-        Assert.Equal(decimal.GetBits(1.00m), decimal.GetBits((decimal)search.Trials[2].Input.Values["d"]));
+        Assert.Equal(decimal.GetBits(sign.Length == 0 ? 1.00m : -1.00m), decimal.GetBits((decimal)search.Trials[2].Input.Values["d"]));
     }
 
     [Fact]
@@ -375,5 +377,174 @@ public sealed class ExplorationTests
         var empty = Explore(fn, hir, new(0, 1));
         Assert.Equal((SearchStop.Budget, 4L, 0), (empty.Stop, empty.Population, empty.Checked));
         Assert.Throws<OperationCanceledException>(() => Explore(fn, hir, new(4, 1), new CancellationToken(true)));
+    }
+
+    [Theory]
+    [InlineData(0, 5000)]
+    [InlineData(1, 10000)]
+    public void TargetsIncludeTheFilterAndSelectedAssertion(int index, int threshold)
+    {
+        var (hir, fn) = Bind("""
+            pure Rate(n: Integer): Integer {
+              return n
+
+              verify "zero" { (0) == 0 }
+              verify "window" forall (n) where n >= 5000 && n <= 5010 {
+                (n) == 0
+              }
+              verify "exception" forall (n) {
+                (n) == (n == 10000 ? 0 : n)
+              }
+            }
+            """);
+        var search = Explore(fn, hir, new(2, 42) { Claim = fn.Forall[index] });
+        Assert.Equal(new BigInteger(threshold), search.Trials[1].Input.Values["n"]);
+        Assert.Equal(CaseKind.Fails, search.Trials[1].Assertion!.Value.Kind);
+    }
+
+    [Fact]
+    public void GenerateInsideRecordChecks()
+    {
+        var (hir, fn) = Bind("""
+            error Fault { Bad }
+            shape Order {
+              N: Integer
+              check N >= 10000 && N <= 10001 rejects Fault.Bad
+            }
+            pure Rate(order: Order): Integer {
+              return order.N
+
+              verify "first" { (Order { N: 10000 }) == 10000 }
+            }
+            """);
+        var search = Explore(fn, hir, new(30, 42));
+        Assert.Equal([10000L, 10001L], search.Trials.Where(t => !t.Excluded).Select(t => (long)(BigInteger)t.Result!.Value.Value));
+    }
+
+    [Fact]
+    public void GenerateTheExactRationalThreshold()
+    {
+        var (hir, fn) = Bind("""
+            pure Rate(n: Rational): Boolean {
+              return n == 7 / 11
+
+              verify "zero" { (0.0) == false }
+            }
+            """);
+        var search = Explore(fn, hir, new(2, 42));
+        Assert.Equal(new Runtime.Rational(7, 11), search.Trials[1].Input.Values["n"]);
+        Assert.Equal(true, search.Trials[1].Result!.Value.Value);
+    }
+
+    [Fact]
+    public void SuppliedListsCanExceedTheDrawLimit()
+    {
+        var (hir, fn) = Bind("""
+            pure Rate(xs: List<Integer>): Integer {
+              return xs.Length
+
+              verify "long" { ([1, 2, 3, 4]) == 4 }
+            }
+            """);
+        var trial = Assert.Single(Explore(fn, hir, new(1, 42)).Trials);
+        Assert.Equal(InputSource.Example, trial.Input.Source);
+        Assert.Equal(new BigInteger(4), trial.Result!.Value.Value);
+    }
+
+    [Fact]
+    public void LaterFieldsCanVaryBeyondTheProductLimit()
+    {
+        var (hir, fn) = Bind("""
+            shape Flags {
+              A: Boolean
+              B: Boolean
+              C: Boolean
+              D: Boolean
+              E: Boolean
+              F: Boolean
+              G: Boolean
+              H: Boolean
+              I: Boolean
+            }
+            pure Rate(flags: Flags): Boolean {
+              return flags.I
+
+              verify "off" {
+                (Flags { A: false, B: false, C: false, D: false, E: false, F: false, G: false, H: false, I: false }) == false
+              }
+            }
+            """);
+        foreach (var guided in new[] { true, false })
+        {
+            var search = Explore(fn, hir, new(20, 42, guided));
+            Assert.Equal(20, search.Checked);
+            Assert.Equal([false, true], search.Trials.Select(t => (bool)t.Result!.Value.Value).Distinct().Order());
+        }
+    }
+
+    [Theory]
+    [InlineData("enum Status { Ordinary, Premium }")]
+    [InlineData("union Status { Ordinary\n Premium }")]
+    public void FocusOnTheComparedCaseAndResumeAfterAnUnansweredGoal(string declaration)
+    {
+        var (hir, fn) = Bind(declaration + "\n" + """
+            pure Rate(amount: Integer, status: Status, day: Integer): Integer {
+              return amount >= 10000 && status == Status.Premium && day < 30 ? 5 : 0
+
+              verify "ordinary" { (amount: 0, status: Status.Ordinary, day: 1) == 0 }
+            }
+            """);
+        var search = Explore(fn, hir, new(6, 42) { Missing = [new OutcomeKey(10, 1, BranchSiteKind.If, 1)] });
+        Assert.Equal([(10000L, "Premium", 29L), (9999, "Premium", 29), (10000, "Ordinary", 29),
+            (10000, "Premium", 30), (10001, "Premium", 29)], search.Trials.Skip(1).Select(t =>
+            ((long)(BigInteger)t.Input.Values["amount"], ((VariantValue)t.Input.Values["status"]).Variant,
+                (long)(BigInteger)t.Input.Values["day"])));
+    }
+
+    [Fact]
+    public void AModelCanNameAnEnumOrAPayloadFreeCase()
+    {
+        var (hir, fn) = Bind("""
+            enum Status { Ordinary, Premium }
+            union Plan { Standard
+              Premium }
+            pure Rate(status: Status, plan: Plan): Boolean {
+              return status == Status.Premium && plan == Plan.Premium
+
+              verify "ordinary" { (Status.Ordinary, Plan.Standard) == false }
+            }
+            """);
+        var model = new WitnessModel(WitnessKind.Shape, Fields: new Dictionary<string, WitnessModel>
+        {
+            ["status"] = new(WitnessKind.Primitive, "Premium"),
+            ["plan"] = new(WitnessKind.Variant, VariantName: "Premium"),
+        });
+        Assert.Null(SearchInput.FromWitness(fn, hir, model with { Fields = new Dictionary<string, WitnessModel>(model.Fields!)
+        {
+            ["status"] = new(WitnessKind.Primitive, "Missing"),
+        } }));
+        var input = Assert.IsType<SearchInput>(SearchInput.FromWitness(fn, hir, model));
+        var search = Explore(fn, hir, new(2, 42) { Prior = [input] });
+        Assert.Equal(InputSource.Witness, search.Trials[1].Input.Source);
+        Assert.Equal(true, search.Trials[1].Result!.Value.Value);
+    }
+
+    [Fact]
+    public void FocusOnTheComparedFieldsOfOneOrder()
+    {
+        var (hir, fn) = Bind("""
+            shape Order {
+              Amount: Integer
+              Premium: Boolean
+              Day: Integer
+            }
+            pure Rate(order: Order): Integer {
+              return order.Amount >= 10000 && order.Premium && order.Day < 30 ? 5 : 0
+
+              verify "ordinary" { (Order { Amount: 0, Premium: false, Day: 1 }) == 0 }
+            }
+            """);
+        var search = Explore(fn, hir, new(6, 42));
+        Assert.Equal([0L, 5L, 0L, 0L, 0L, 5L], search.Trials.Select(t => (long)(BigInteger)t.Result!.Value.Value));
     }
 }

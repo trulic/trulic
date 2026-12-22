@@ -29,7 +29,7 @@ public sealed partial class ConjectureSampler
         internal static SearchInput? FromWitness(BoundFunctionDecl function, BoundModule hir, WitnessModel model)
         {
             var slots = function.Parameters.Select(p => (p.Name, ScopeType.Of(p.Type)));
-            var (arguments, complete) = EquivalenceWitness.Values(slots, hir.Analysis, model);
+            var (arguments, complete) = EquivalenceWitness.Values(slots, hir.Analysis, model, readCases: true);
             return complete && arguments is not null ? new(InputSource.Witness, arguments) : null;
         }
     }
@@ -141,12 +141,16 @@ public sealed partial class ConjectureSampler
             search.Reason = options.Comparison?.DiagnosticCode ?? (search.Withheld ? null : options.Comparison?.Cause);
         }
 
-        var seeds = EquivalenceChecker.SeedsFor(hir, function);
+        var assertion = AssertionRoots(options).ToArray();
+        var seeds = EquivalenceChecker.SeedsFor(hir, function, assertion);
+        var roots = assertion.Concat(function.Checks.Select(c => c.Condition)).Append(function.Body!);
+        BoundNode[] targets = options.Guided ? [.. roots.SelectMany(HirWalk.DescendantsAndSelf)] : [];
         var axes = new Axis[parameters.Length];
         for (var i = 0; i < parameters.Length; i++)
         {
             token.ThrowIfCancellationRequested();
-            if (parameters[i].Type.Type is not { } type || Domain(type, hir, 0, seeds) is not { Values.Length: > 0 } axis)
+            if (parameters[i].Type.Type is not { } type
+                || Domain(type, hir, 0, seeds, parameters[i].Name, targets) is not { Values.Length: > 0 } axis)
             {
                 search.Reason = "no generator for " + parameters[i].Type.Head;
                 return;
@@ -241,14 +245,17 @@ public sealed partial class ConjectureSampler
         }
         else if (options.Guided && !Full())
         {
-            var boundaries = parameters.Select((p, i) => Targets(p, function, hir).Concat(values[i]).ToArray()).ToArray();
-            foreach (var tuple in Neighbours(boundaries))
+            var boundaries = parameters.Select((p, i) => Targets(p.Name, p.Type.Type!, hir, targets, axes[i])).ToArray();
+            using var neighbours = Neighbours(boundaries).GetEnumerator();
+            if (judge is null && remaining.Count != 0)
             {
-                if (Full()) break;
-                Visit(tuple, InputSource.Boundary);
-                if (search.Trials.Count >= Math.Max(1, search.Budget / 2) && remaining.Count > 0) break;
+                while (!Full() && search.Trials.Count < Math.Max(1, search.Budget / 2) && neighbours.MoveNext())
+                    Visit(neighbours.Current, InputSource.Boundary);
+                if (!Full() && remaining.Count != 0) AskSolver();
             }
-            if (!Full() && remaining.Count > 0 && judge is null)
+            while (!Full() && neighbours.MoveNext()) Visit(neighbours.Current, InputSource.Boundary);
+
+            void AskSolver()
             {
                 using var scope = SolverBounds.UseExecutionCancellation(token);
                 var keys = options.Missing.Where(remaining.Contains).Distinct().Take(search.Budget - search.Trials.Count).ToArray();
@@ -269,7 +276,7 @@ public sealed partial class ConjectureSampler
             var random = new Random(unchecked((int)(search.Seed ^ (search.Seed >> 32))));
             // Bound retries even when every independent draw duplicates an earlier tuple.
             for (long draw = 0; !Full() && draw < 4L * search.Budget; draw++)
-                Visit(axes.Select(axis => axis.Draw?.Invoke(random) ?? axis.Values[random.Next(axis.Values.Length)]).ToArray(), InputSource.Draw);
+                Visit(axes.Select(axis => axis.Pick(random)).ToArray(), InputSource.Draw);
         }
     }
 }

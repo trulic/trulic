@@ -93,6 +93,8 @@ Run the two searches with the same seed and 50 distinct inputs each.
 dotnet run --project src/Trulic.Benchmarks -c Release -- --filter '*ExplorationBenchmarks*'
 ```
 
-The independent search draws from the sampler. The guided search tries examples and boundaries first.
+Both searches can draw a boundary value for each parameter.
+The independent search draws each parameter separately.
+The guided search first tries examples and changes one condition at a time.
 The benchmark includes input selection, validation and evaluation.
 It measures elapsed time. The [search rules](../adr/0096-exploration-inputs.md) explain what a comparison can establish.

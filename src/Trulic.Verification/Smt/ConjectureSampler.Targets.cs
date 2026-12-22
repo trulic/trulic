@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Numerics;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Hir;
@@ -61,26 +60,58 @@ public sealed partial class ConjectureSampler
         return result;
     }
 
-    private static object[] Targets(BoundParameter parameter, BoundFunctionDecl function, BoundModule hir)
+    private static IEnumerable<BoundNode> AssertionRoots(SearchOptions options)
     {
-        if (parameter.Type.Type is not { } type) return [];
+        if (options.Claim is { } claim)
+        {
+            if (claim.Where is { } filter) yield return filter;
+            yield return claim.Rows[options.Assertion];
+        }
+    }
+
+    private static string? Slot(BoundExpr expression) => HirBinder.Unwrap(expression) switch
+    {
+        BoundPath { Head: BoundParameterSymbol or BoundForallBinderSymbol } path => string.Join(".", path.Parts),
+        BoundMemberAccess member when Slot(member.Object) is { } owner => owner + "." + member.Member,
+        _ => Binder(expression),
+    };
+
+    private static object? Threshold(BoundExpr bound, BoundModule hir)
+    {
+        if (bound is BoundConstReference { Symbol: BoundDeclarationSymbol symbol }
+            && hir.TryConstantValue(symbol, out var held)) return held;
+        if (bound is BoundBinary { Operator: "/" } division && SignedNumeral(division.Left) is { } numerator
+            && SignedNumeral(division.Right) is { } denominator && denominator != 0)
+            return Rational.FromDecimal(numerator) / Rational.FromDecimal(denominator);
+        if (SignedNumeral(bound) is not { } number) return null;
+        var literal = bound is BoundUnary unary ? HirBinder.Unwrap(unary.Operand) : bound;
+        if (literal is BoundLiteral { Kind: LiteralKind.Decimal } digits && decimal.TryParse(
+            digits.Value.Replace("_", "", StringComparison.Ordinal), NumberStyles.Number, CultureInfo.InvariantCulture, out var scaled)
+            && scaled == Math.Abs(number)) return bound is BoundUnary { Operator: "-" } ? -scaled : scaled;
+        return number;
+    }
+
+    private static object[] Targets(string slot, BoundType type, BoundModule hir, BoundNode[] nodes, Axis axis)
+    {
         var name = hir.Analysis.BaseTypeName(type);
         var values = new List<object>();
-        var roots = function.Checks.Select(c => (BoundNode)c.Condition).Append(function.Body!);
-        foreach (var node in roots.SelectMany(HirWalk.DescendantsAndSelf))
+        foreach (var node in nodes)
         {
-            if (node is BoundParameterReference boolean && boolean.Name == parameter.Name && name == "Boolean")
-                values.Add(true);
+            if (name == "Boolean" && node is BoundExpr read && Slot(read) == slot) values.Add(true);
             if (node is not BoundBinary { Operator: "<" or "<=" or ">" or ">=" or "==" or "!=" } test)
                 continue;
-            var reverse = HirBinder.Unwrap(test.Right) is BoundParameterReference right && right.Name == parameter.Name;
-            if (!reverse && !(HirBinder.Unwrap(test.Left) is BoundParameterReference left && left.Name == parameter.Name))
-                continue;
+            var reverse = Slot(test.Right) == slot;
+            if (!reverse && Slot(test.Left) != slot) continue;
             var bound = HirBinder.Unwrap(reverse ? test.Left : test.Right);
+            if (BoundModule.SymbolOf(bound) is BoundVariantSymbol member
+                && axis.Values.OfType<VariantValue>().FirstOrDefault(v => v.Variant == member.Name && v.Payload is null) is { } choice)
+            {
+                values.Add(choice);
+                continue;
+            }
             var lower = reverse ? test.Operator == ">" : test.Operator == "<";
             var upper = reverse ? test.Operator == "<" : test.Operator == ">";
-            var constant = bound is BoundConstReference { Symbol: BoundDeclarationSymbol symbol }
-                && hir.TryConstantValue(symbol, out var held) ? held : SignedNumeral(bound);
+            var constant = Threshold(bound, hir);
             if (constant is null) continue;
             if (name == "Boolean" && constant is bool flag) { values.Add(flag); continue; }
             if (!IsExactNumber(constant)) continue;
@@ -88,7 +119,7 @@ public sealed partial class ConjectureSampler
             if (name == "Rational") values.Add(number);
             if (name == "Integer" && number.Denominator.IsOne && number >= long.MinValue && number <= long.MaxValue)
             {
-                var n = new BigInteger(number.ToIntegerExact());
+                var n = number.Numerator;
                 if (lower && n > long.MinValue) values.Add(n - 1);
                 if (upper && n < long.MaxValue) values.Add(n + 1);
                 values.Add(n);
@@ -97,14 +128,12 @@ public sealed partial class ConjectureSampler
             }
             if (name == "Decimal" && constant is decimal d)
             {
-                if (bound is BoundLiteral literal && decimal.TryParse(literal.Value, NumberStyles.Number,
-                    CultureInfo.InvariantCulture, out var scaled) && scaled == d) d = scaled;
                 values.Add(d);
                 if (MatchArmSubsumption.NextDecimal(-d) is { } below) values.Add(-below);
                 if (MatchArmSubsumption.NextDecimal(d) is { } above) values.Add(above);
             }
         }
-        return [.. values];
+        return [.. values, .. axis.Values];
     }
 
     private static IEnumerable<object[]> Neighbours(object[][] axes)
