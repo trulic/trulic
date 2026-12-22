@@ -8,57 +8,9 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
-    outputs:
-      tag: ${{ steps.release.outputs.tag }}
-    steps:
-      - name: Select the latest stable release
-        id: release
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          if [[ "$GITHUB_REF" != refs/heads/main || "$(gh api "repos/$GITHUB_REPOSITORY" --jq .visibility)" != public ]]; then
-            echo "::error::Run this workflow on main in a public repository."
-            exit 1
-          fi
-          tag=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)
-          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::Expected a stable release tag."; exit 1; }
-          echo "tag=$tag" >> "$GITHUB_OUTPUT"
-
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-
-      - name: Use the released workspace with the website from main
-        env:
-          TAG: ${{ steps.release.outputs.tag }}
-        run: |
-          git fetch --depth=1 origin "refs/tags/$TAG:refs/tags/$TAG"
-          git switch --detach "refs/tags/$TAG"
-          git restore --source="$GITHUB_SHA" -- website eng/website .github/actions/verify-website
-
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '11.0.x'
-
-      - name: Check that readers can install the CLI and build the starter project
-        env:
-          TAG: ${{ steps.release.outputs.tag }}
-        run: |
-          cd -P "$RUNNER_TEMP"
-          dotnet tool install Trulic.Cli --version "${TAG#v}" --tool-path "$RUNNER_TEMP/cli"
-          "$RUNNER_TEMP/cli/trulic" init Shipping.Domain
-          dotnet build Shipping.Domain -warnaserror:NU1603
-          echo "TRULIC_CLI=$RUNNER_TEMP/cli/trulic" >> "$GITHUB_ENV"
-
-      - uses: ./.github/actions/verify-workspace
-      - uses: ./.github/actions/verify-website
-        env:
-          TRULIC_SITE_TAG: ${{ steps.release.outputs.tag }}
-
-      - uses: actions/upload-pages-artifact@v4
-        with:
-          path: bin/site
+    uses: ./.github/workflows/stable-website.yml
+    with:
+      pages: true
 
   deploy:
     needs: build

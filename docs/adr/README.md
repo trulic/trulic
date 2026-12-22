@@ -130,3 +130,4 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 ## Distribution
 
 - [0089. Keep one stable line while the next release develops on main](0089-release-channels.md)
+- [0093. Match website claims to the stable release](0093-stable-website.md)

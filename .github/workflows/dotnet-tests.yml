@@ -272,6 +272,13 @@ jobs:
       - uses: ./.github/actions/verify-website
         if: github.ref == 'refs/heads/main' || needs.build.outputs.website == 'true'
 
+  stable-website:
+    needs: [build]
+    if: needs.build.outputs.website == 'true'
+    permissions:
+      contents: read
+    uses: ./.github/workflows/stable-website.yml
+
   main-gates:
     if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
@@ -483,7 +490,7 @@ jobs:
   test:
     if: ${{ !cancelled() && github.event.pull_request.draft == false }}
     runs-on: ubuntu-latest
-    needs: [build, unit-tests, e2e-tests, lsp-tests, cli-tests, verification-tests, dogfood]
+    needs: [build, unit-tests, e2e-tests, lsp-tests, cli-tests, verification-tests, dogfood, stable-website]
 
     steps:
       - name: Every job this one waits on must have succeeded
@@ -498,6 +505,7 @@ jobs:
             needs.cli-tests.result != 'success' ||
             needs.verification-tests.result != 'success'
           )) ||
+          (needs.build.outputs.website == 'true' && needs.stable-website.result != 'success') ||
           (needs.build.outputs.run == 'true' && (github.event_name != 'pull_request' || needs.build.outputs.dogfood == 'true') && needs.dogfood.result != 'success')
         env:
           NEEDS: ${{ toJSON(needs) }}

@@ -356,10 +356,19 @@ Copy the .NET and VS Code branch filters from `main` when you create `release/0.
 
 ### Website
 
+The [public website describes the latest stable release](docs/adr/0093-stable-website.md).
+The README and guides on `main` describe the development version.
+
+- Check the homepage claims, examples, installation commands and reference links against the stable release. Include page descriptions and social cards in the review.
+- Prepare site changes with the feature. Show a new claim or example only when the build supplies the capability it describes.
+  Use evidence from that build's generated documentation when possible. Keep the stable content until the release includes the feature.
+- Keep [previews and nightlies](docs/getting-started.md#previews-and-nightlies) separate from the default installation. Link to their instructions on `main`.
+  Name a feature there only with an available build that includes it. Omit release dates and promises about future versions.
+
 Keep the templates and assets in [website](website/) and the generator and checks in [eng/website](eng/website/).
-The [dogfood job](.github/workflows/dotnet-tests.yml) uses the CLI from the Linux build artifact.
-On `main`, this job checks the site with the docs it just generated.
-On pull requests, only changes under `website/`, `eng/website/` or [the website action](.github/actions/verify-website/) trigger the site checks.
+Changes to the site, generator, [website action](.github/actions/verify-website/) or website build workflows trigger two checks.
+The [dogfood job](.github/workflows/dotnet-tests.yml) checks the site with the CLI and documentation from the proposed change.
+The [stable check](.github/workflows/stable-website.yml) repeats the deployment build without publication.
 To run them manually, select **.NET Tests** on `main` in GitHub Actions.
 Use excerpts from the compiler output for all product previews. Keep the generated HTML, styles and diagram renderer intact.
 The walkthrough shows the CLI output, the diagnostic and the Cobertura report from the same example run.
@@ -388,7 +397,7 @@ To publish website changes without a release, run [Deploy website](.github/workf
 The workflow takes the templates, assets and site generator from `main`.
 It installs the latest stable CLI from NuGet and builds the starter project.
 It verifies the examples and documentation in the workspace from that release.
-The source links and install commands refer to that release. If `main` or the latest release changes before deployment, start a new run.
+The example source links and default install commands refer to that release. If `main` or the latest release changes before deployment, start a new run.
 
 To restore the original site archive, run **Publish** with the latest stable tag and select **pages-only**.
 This replaces any later website changes. Neither option publishes packages or the extension.
