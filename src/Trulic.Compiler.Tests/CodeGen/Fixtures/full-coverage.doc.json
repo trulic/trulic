@@ -1,5 +1,5 @@
 {
-  "version": "0.70",
+  "version": "0.71",
   "numericModel": "exact-rational-v1",
   "modules": [
     {
@@ -1177,8 +1177,7 @@
                   "text": "Draft"
                 },
                 "result": {
-                  "kind": "shown",
-                  "text": "{\n    emit OrderEvent.OrderPlaced(order.Id)\n    return order\n}"
+                  "kind": "redacted"
                 },
                 "outcome": {
                   "owner": "Test.FullCoverage.SubmitOrder",

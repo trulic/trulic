@@ -122,7 +122,8 @@ internal static class FailedBuildDocs
 
     internal static List<DocRejectedClaim> SortRejected(IEnumerable<DocRejectedClaim> claims) =>
     [
-        .. claims.Distinct()
+        // Each project deduplicates before it hides entry names. Distinct protected rows can now look identical.
+        .. claims
             .OrderBy(claim => claim.Module, StringComparer.Ordinal)
             .ThenBy(claim => claim.Target, StringComparer.Ordinal)
             .ThenBy(claim => claim.Entry, StringComparer.Ordinal),
@@ -154,6 +155,7 @@ internal static class FailedBuildDocs
 
         var unavailableEntries = new List<DocUnavailableModule>();
         var unavailableNames = new HashSet<string>(failedRefNames, StringComparer.Ordinal);
+        var unparsedWithTags = new HashSet<string>(ProjectFolders.Comparer);
         var unparsedByPath = new Dictionary<string, (string DisplayName, string RelFile, bool HasModuleName)>(ProjectFolders.Comparer);
 
         foreach (var source in sources)
@@ -161,6 +163,8 @@ internal static class FailedBuildDocs
             if (!IsOwnPath(source.Path) || source.Module is not null)
                 continue;
             var relFile = Rel(source.Path);
+            if (source.Tree is not { } tree || tree.Root.DescendantTokens().Any(t => t.Kind == TokenKind.At))
+                unparsedWithTags.Add(relFile);
             var declared = ExtractModuleName(source, config, system.Directory);
             var hasName = !string.IsNullOrWhiteSpace(declared);
             var displayName = hasName ? declared! : relFile;
@@ -299,11 +303,10 @@ internal static class FailedBuildDocs
             reasons.Add("compilation aborted due to build errors");
 
         var redaction = new DocDiagnosticRedaction(run.Modules);
-        var unparsedFiles = unparsedByPath.Values.Select(item => item.RelFile).ToHashSet(ProjectFolders.Comparer);
         var docDiagnostics = SortDiagnostics(allErrorDiags.Select(e =>
         {
             var diagnostic = redaction.ToDocDiagnostic(e.Diagnostic, e.ModuleName, e.SourceFile);
-            return diagnostic.File is { } file && unparsedFiles.Contains(file)
+            return diagnostic.File is { } file && unparsedWithTags.Contains(file)
                 ? diagnostic with { Message = DocRedaction.Placeholder, Help = null } : diagnostic;
         }));
         var sortedUnavailable = SortUnavailable(unavailableEntries);

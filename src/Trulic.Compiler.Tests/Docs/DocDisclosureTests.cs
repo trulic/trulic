@@ -1,4 +1,5 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
@@ -66,12 +67,44 @@ public sealed class DocDisclosureTests
         Assert.Single(function.Verifications);
     }
 
-    private static DocModule Build(string source)
+    [Theory]
+    [InlineData("none", false)]
+    [InlineData("links", false)]
+    [InlineData("embedded", true)]
+    public void NestedCaseBlocksNeedEmbeddedSource(string mode, bool show)
+    {
+        var function = Build("""
+            module Probe.Cases
+            pure Price(n: Integer): Integer {
+              match n {
+                1 => {
+                  let fee = 567811
+                  return fee + n
+                }
+                _ => return 0
+              }
+              verify "prices" {
+                (1) == 567812
+                (0) == 0
+              }
+            }
+            """, mode).Functions.Single();
+        var cases = Assert.IsType<DocRule.Cases>(function.Rule);
+        Assert.Equal(2, cases.Arms.Count);
+        if (show)
+            Assert.Contains("567811", Assert.IsType<DocValue.Shown>(cases.Arms[0].Result).Text, StringComparison.Ordinal);
+        else
+            Assert.IsType<DocValue.Redacted>(cases.Arms[0].Result);
+        Assert.Equal(new DocValue.Shown("0", null), cases.Arms[1].Result);
+    }
+
+    private static DocModule Build(string source, string? mode = null)
     {
         var module = TrulicParser.Parse(source);
         var analysis = SemanticAnalyzer.Analyze([module]);
         Assert.Empty(module.SyntaxTree.Diagnostics);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        return DocSystemBuilder.Build([module], analysis).System.Modules.Single();
+        var config = mode is null ? null : TrulicProjectConfig.Empty with { Docs = DocsConfig.Default with { Source = mode } };
+        return DocSystemBuilder.Build([module], analysis, config).System.Modules.Single();
     }
 }

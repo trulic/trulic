@@ -401,7 +401,6 @@ with its docs, fields, and verify assertions intact.</p>
 </ul>
 </li>
 </ul>
-<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. This declaration or its dependencies may contain protected values.</p></details>
 <details class="fold note"><summary>Author’s description</summary><aside class="author" id="m-Test.FullCoverage/declarations/function/43616e43616e63656c/description" data-passage="Author’s description">
 <p>Returns whether an order can still be cancelled.</p>
 </aside></details>
@@ -420,7 +419,7 @@ with its docs, fields, and verify assertions intact.</p>
 <tr><th>case</th><th>result</th></tr>
 </thead>
 <tbody>
-<tr><td><code>Draft</code></td><td><code>{ emit OrderEvent.OrderPlaced(order.Id); return order }</code></td></tr>
+<tr><td><code>Draft</code></td><td><code>[redacted]</code></td></tr>
 <tr><td><code>_</code></td><td><code>reject OrderError.InvalidStateTransition { From: "NonDraft", To: "Confirmed" }</code></td></tr>
 </tbody>
 </table>
@@ -429,7 +428,6 @@ with its docs, fields, and verify assertions intact.</p>
 <section class="contract">
 <p><strong>Event</strong> · Test.FullCoverage.OrderEvent.OrderPlaced · Handled by <a href="#m-Test.FullCoverage/declarations/shape/4f72646572436f756e74">Test.FullCoverage.OrderCount</a></p>
 </section>
-<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. This declaration or its dependencies may contain protected values.</p></details>
 <details class="fold note"><summary>Author’s description</summary><aside class="author" id="m-Test.FullCoverage/declarations/function/5375626d69744f72646572/description" data-passage="Author’s description">
 <p>Records the submission of a draft order by emitting a tracking event.
 The Status change itself goes through the Confirm transition — a direct
@@ -463,7 +461,6 @@ governed by the transitions block.</p>
 </ul>
 </li>
 </ul>
-<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. This declaration or its dependencies may contain protected values.</p></details>
 <details class="fold note"><summary>Author’s description</summary><aside class="author" id="m-Test.FullCoverage/declarations/function/416e6f6e796d697a65456d61696c/description" data-passage="Author’s description">
 <p>Strips personal data; the return contract proves the output is clean.</p>
 </aside></details>
@@ -493,7 +490,6 @@ governed by the transitions block.</p>
 <ul>
 <li><a id="m-Test.FullCoverage/types/Money/check/0" data-passage="Check"></a><code>value &gt;= 0.0</code> rejects <code>InvalidMoney("must be non-negative")</code> · Author’s reason — orders can't be negative</li>
 </ul>
-<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. This declaration or its dependencies may contain protected values.</p></details>
 </div>
 <div class="decl" id="d-Test.FullCoverage.Quantity" data-name="quantity" data-reqs="spec-qty-001">
 <p><a id="m-Test.FullCoverage/declarations/alias/5175616e74697479"></a></p>
@@ -514,7 +510,6 @@ governed by the transitions block.</p>
 </ul>
 </li>
 </ul>
-<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. This declaration or its dependencies may contain protected values.</p></details>
 </div>
 <h2>Traits</h2>
 <div class="decl" id="d-Test.FullCoverage.Billable" data-name="billable">
@@ -532,7 +527,6 @@ governed by the transitions block.</p>
 <tr><td><code>Total</code></td><td><a href="#m-Test.FullCoverage/declarations/alias/4d6f6e6579">Money</a></td></tr>
 </tbody>
 </table>
-<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. This declaration or its dependencies may contain protected values.</p></details>
 </div>
 <h2>Unions</h2>
 <div class="decl" id="d-Test.FullCoverage.OrderStatus" data-name="orderstatus">
@@ -548,7 +542,6 @@ governed by the transitions block.</p>
 <li><strong><code>Paid</code></strong></li>
 <li><strong><code>Cancelled</code>(Reason: <code>String</code>)</strong></li>
 </ul>
-<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. This declaration or its dependencies may contain protected values.</p></details>
 </div>
 <div class="decl" id="d-Test.FullCoverage.OrderEvent" data-name="orderevent">
 <p><a id="m-Test.FullCoverage/declarations/union/4f726465724576656e74"></a></p>
@@ -560,7 +553,6 @@ governed by the transitions block.</p>
 <ul>
 <li><strong><code>OrderPlaced</code>(OrderId: <code>Uuid</code>)</strong></li>
 </ul>
-<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. This declaration or its dependencies may contain protected values.</p></details>
 </div>
 <div class="decl" id="d-Test.FullCoverage.AuditEvent" data-name="auditevent" data-tags="pii">
 <p><a id="m-Test.FullCoverage/declarations/union/41756469744576656e74"></a></p>
@@ -569,7 +561,6 @@ governed by the transitions block.</p>
 <ul>
 <li><strong><code>CustomerContacted</code>(OrderId: <code>Uuid</code>, @PII Email: <code>String</code>)</strong> — Records contact with a customer; the address legitimately carries PII.</li>
 </ul>
-<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. This declaration or its dependencies may contain protected values.</p></details>
 </div>
 <h2>Errors</h2>
 <div class="decl" id="d-Test.FullCoverage.OrderError" data-name="ordererror">
@@ -580,7 +571,6 @@ governed by the transitions block.</p>
 <li><strong><code>InvalidStateTransition</code>(From: <code>String</code>, To: <code>String</code>)</strong> — Tried to move between states the lifecycle forbids.</li>
 <li><strong><code>InvalidAmount</code>(Expected: <a href="#m-Test.FullCoverage/declarations/alias/4d6f6e6579">Money</a>, Received: <a href="#m-Test.FullCoverage/declarations/alias/4d6f6e6579">Money</a>)</strong></li>
 </ul>
-<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. This declaration or its dependencies may contain protected values.</p></details>
 </div>
 <h2>Shapes</h2>
 <div class="decl" id="d-Test.FullCoverage.LineItem" data-name="lineitem" data-tags="owner secret">
@@ -609,7 +599,6 @@ Quantity: 2
 ReservationToken: [redacted]
 </pre>
 </details>
-<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. This declaration or its dependencies may contain protected values.</p></details>
 </div>
 <div class="decl" id="d-Test.FullCoverage.Invoice" data-name="invoice">
 <p><a id="m-Test.FullCoverage/declarations/shape/496e766f696365"></a></p>
@@ -631,7 +620,6 @@ ReservationToken: [redacted]
 <ul>
 <li><code>Billable.Total</code> ← <code>GrandTotal</code></li>
 </ul>
-<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. This declaration or its dependencies may contain protected values.</p></details>
 </div>
 <div class="decl" id="d-Test.FullCoverage.OrderCount" data-name="ordercount" data-reqs="spec-count-001">
 <p><a id="m-Test.FullCoverage/declarations/shape/4f72646572436f756e74"></a></p>
@@ -694,7 +682,6 @@ ReservationToken: [redacted]
 </ul>
 </li>
 </ul>
-<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. This declaration or its dependencies may contain protected values.</p></details>
 </div>
 <h2>Entities</h2>
 <div class="decl" id="d-Test.FullCoverage.Order" data-name="order" data-reqs="spec-life-001">
@@ -799,7 +786,6 @@ flowchart LR
 </ul>
 </li>
 </ul>
-<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. This declaration or its dependencies may contain protected values.</p></details>
 </div>
 </section>
 <section id="trust-report" class="page">
@@ -873,6 +859,8 @@ mermaid.initialize({
     summary.textContent = "How this is verified";
     var count = decl.querySelectorAll("a[data-result]").length;
     var proofs = decl.querySelectorAll(".proofs .badge.proven").length;
+    decl.querySelectorAll("[data-examples]").forEach(function (item) { count += Number(item.dataset.examples); });
+    decl.querySelectorAll("[data-proofs]").forEach(function (item) { proofs += Number(item.dataset.proofs); });
     var counts = [];
     if (count) counts.push(count + (count === 1 ? " example" : " examples"));
     if (proofs) counts.push(proofs + (proofs === 1 ? " proof" : " proofs"));
@@ -1170,9 +1158,9 @@ mermaid.initialize({
     heading.textContent = "System evidence";
     report.append(heading);
     var counts = new Map();
-    document.querySelectorAll(".decl a[data-result]").forEach(function (row) {
+    document.querySelectorAll(".decl a[data-result], .decl [data-examples]").forEach(function (row) {
       var result = row.dataset.result;
-      counts.set(result, (counts.get(result) || 0) + 1);
+      counts.set(result, (counts.get(result) || 0) + Number(row.dataset.examples || 1));
     });
     if (counts.size) addText(report, "p", "Examples · " + Array.from(counts, function (entry) {
       return entry[1].toLocaleString("en-US") + " " + entry[0];

@@ -57,7 +57,7 @@ governed by the transitions block.
 
 | case | result |
 |---|---|
-| `Draft` | `{ emit OrderEvent.OrderPlaced(order.Id); return order }` |
+| `Draft` | `[redacted]` |
 | `_` | `reject OrderError.InvalidStateTransition { From: "NonDraft", To: "Confirmed" }` |
 
 _No run joined these cases to examples._

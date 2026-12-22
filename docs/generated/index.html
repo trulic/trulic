@@ -20739,7 +20739,7 @@ transformations. It keeps a small set of representative patterns.</p>
 <p><strong>Evidence:</strong> no decision · CC 1</p>
 <p><strong>Mutation:</strong> No changes tested</p>
 </details>
-<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. This declaration or its dependencies may contain protected values.</p></details>
+<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. Check the module and its imports for protected tags, syntax errors or missing imports.</p></details>
 </div>
 <div class="decl" id="d-Examples.Governance.RedactEmail" data-name="redactemail" data-tags="pii public" data-reqs="priv-14">
 <p><a id="m-Examples.Governance/declarations/function/526564616374456d61696c"></a></p>
@@ -20778,7 +20778,7 @@ transformations. It keeps a small set of representative patterns.</p>
 <p><strong>Evidence:</strong> no decision · CC 1</p>
 <p><strong>Mutation:</strong> No changes tested</p>
 </details>
-<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. This declaration or its dependencies may contain protected values.</p></details>
+<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. Check the module and its imports for protected tags, syntax errors or missing imports.</p></details>
 </div>
 <div class="decl" id="d-Examples.Governance.RedactName" data-name="redactname" data-tags="pii public">
 <p><a id="m-Examples.Governance/declarations/function/5265646163744e616d65"></a></p>
@@ -20815,7 +20815,7 @@ transformations. It keeps a small set of representative patterns.</p>
 <p><strong>Evidence:</strong> no decision · CC 1</p>
 <p><strong>Mutation:</strong> No changes tested</p>
 </details>
-<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. This declaration or its dependencies may contain protected values.</p></details>
+<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. Check the module and its imports for protected tags, syntax errors or missing imports.</p></details>
 </div>
 <div class="decl" id="d-Examples.Governance.SanitizeForPublic" data-name="sanitizeforpublic" data-reqs="priv-12">
 <p><a id="m-Examples.Governance/declarations/function/53616e6974697a65466f725075626c6963"></a></p>
@@ -20854,7 +20854,7 @@ PublicProfile {
 <p><strong>Evidence:</strong> no decision · CC 1</p>
 <p><strong>Mutation:</strong> No changes tested</p>
 </details>
-<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. This declaration or its dependencies may contain protected values.</p></details>
+<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. Check the module and its imports for protected tags, syntax errors or missing imports.</p></details>
 </div>
 <h2>Tags</h2>
 <table>
@@ -20876,7 +20876,7 @@ PublicProfile {
 <ul>
 <li><strong><code>InvalidOperation</code>(Message: <code>String</code>)</strong></li>
 </ul>
-<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. This declaration or its dependencies may contain protected values.</p></details>
+<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. Check the module and its imports for protected tags, syntax errors or missing imports.</p></details>
 </div>
 <h2>Shapes</h2>
 <div class="decl" id="d-Examples.Governance.User" data-name="user" data-tags="dataowner pii secret">
@@ -20904,7 +20904,7 @@ FullName: "Alice Smith"
 PasswordHash: [redacted]
 </pre>
 </details>
-<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. This declaration or its dependencies may contain protected values.</p></details>
+<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. Check the module and its imports for protected tags, syntax errors or missing imports.</p></details>
 </div>
 <div class="decl" id="d-Examples.Governance.PublicProfile" data-name="publicprofile" data-tags="public">
 <p><a id="m-Examples.Governance/declarations/shape/5075626c696350726f66696c65"></a></p>
@@ -20920,7 +20920,7 @@ PasswordHash: [redacted]
 <tr><td><code>EmailDomain</code></td><td>Text (<code>String</code>)</td><td><code>@Public</code></td></tr>
 </tbody>
 </table>
-<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. This declaration or its dependencies may contain protected values.</p></details>
+<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. Check the module and its imports for protected tags, syntax errors or missing imports.</p></details>
 <p><a id="m-Examples.Governance/evidence"></a></p>
 </div>
 <h2>Module evidence</h2>
@@ -27361,6 +27361,8 @@ mermaid.initialize({
     summary.textContent = "How this is verified";
     var count = decl.querySelectorAll("a[data-result]").length;
     var proofs = decl.querySelectorAll(".proofs .badge.proven").length;
+    decl.querySelectorAll("[data-examples]").forEach(function (item) { count += Number(item.dataset.examples); });
+    decl.querySelectorAll("[data-proofs]").forEach(function (item) { proofs += Number(item.dataset.proofs); });
     var counts = [];
     if (count) counts.push(count + (count === 1 ? " example" : " examples"));
     if (proofs) counts.push(proofs + (proofs === 1 ? " proof" : " proofs"));
@@ -27658,9 +27660,9 @@ mermaid.initialize({
     heading.textContent = "System evidence";
     report.append(heading);
     var counts = new Map();
-    document.querySelectorAll(".decl a[data-result]").forEach(function (row) {
+    document.querySelectorAll(".decl a[data-result], .decl [data-examples]").forEach(function (row) {
       var result = row.dataset.result;
-      counts.set(result, (counts.get(result) || 0) + 1);
+      counts.set(result, (counts.get(result) || 0) + Number(row.dataset.examples || 1));
     });
     if (counts.size) addText(report, "p", "Examples · " + Array.from(counts, function (entry) {
       return entry[1].toLocaleString("en-US") + " " + entry[0];

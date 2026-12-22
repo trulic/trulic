@@ -1,4 +1,5 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Docs;
@@ -76,6 +77,7 @@ public static partial class DocSystemBuilder
                     Ordered(calls.Where(e => e.From == target).Select(e => e.To!)),
                     Ordered(calls.Where(e => e.To == target).Select(e => e.From!)), types)
                 {
+                    ListingWithheld = context.Config.Docs.Source == DocsConfig.Embedded && context.Withheld.Contains(module.Name),
                     Listing = !context.Embeds(module.Name) || documented?.Contains(module.Name) == false
                         ? null : DocListing.Of(declaration),
                     Reads = Ordered(HirWalk.DescendantsAndSelf(declaration).OfType<BoundConstReference>()

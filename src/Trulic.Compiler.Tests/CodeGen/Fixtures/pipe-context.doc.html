@@ -366,9 +366,9 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 </tbody>
 </table>
 </details>
-<section class="rule" id="m-Probe.Pipes/functions/Formula/rule" data-passage="Rule">
+<details class="fold" id="m-Probe.Pipes/functions/Formula/rule" data-passage="Rule"><summary>Exact formula</summary>
 <p><strong>Rule:</strong> <code>a || b</code></p>
-</section>
+</details>
 <p class="summary">Examples · 2 not run</p>
 <p><strong>Examples</strong></p>
 <ul>
@@ -379,13 +379,6 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 </ul>
 </li>
 </ul>
-<details class="fold listing"><summary>Read the rule</summary><label class="show-verify"><input type="checkbox"> Show verification blocks</label><pre class="trulic"><code><b>pure</b> <em>Formula</em>(a: <em>Boolean</em>, b: <em>Boolean</em>): <em>Boolean</em>
-{
-  <b>return</b> a || b<span class="verify-block">
-
-  <b>verify</b> <i>"values"</i> { (a: <b>false</b>, b: <b>false</b>) == <b>false</b>
-    (a: <b>true</b>, b: <b>false</b>) == <b>true</b> }</span>
-}</code></pre></details>
 </div>
 <div class="decl" id="d-Probe.Pipes.Cases" data-name="cases">
 <p><a id="m-Probe.Pipes/declarations/function/4361736573"></a></p>
@@ -424,13 +417,6 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 </ul>
 </li>
 </ul>
-<details class="fold listing"><summary>Read the rule</summary><label class="show-verify"><input type="checkbox"> Show verification blocks</label><pre class="trulic"><code><b>pure</b> <em>Cases</em>(a: <em>Boolean</em>, b: <em>Boolean</em>): <em>Boolean</em>
-{ <b>return</b> <b>match</b> a || b { <b>true</b> =&gt; <b>true</b>
-    <b>false</b> =&gt; <b>false</b> }<span class="verify-block">
-
-  <b>verify</b> <i>"arms"</i> { (a: <b>false</b>, b: <b>false</b>) == <b>false</b>
-    (a: <b>true</b>, b: <b>false</b>) == <b>true</b> }</span>
-}</code></pre></details>
 </div>
 <div class="decl" id="d-Probe.Pipes.Literal" data-name="literal">
 <p><a id="m-Probe.Pipes/declarations/function/4c69746572616c"></a></p>
@@ -446,9 +432,9 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 </tbody>
 </table>
 </details>
-<section class="rule" id="m-Probe.Pipes/functions/Literal/rule" data-passage="Rule">
+<details class="fold" id="m-Probe.Pipes/functions/Literal/rule" data-passage="Rule"><summary>Exact formula</summary>
 <p><strong>Rule:</strong> <code>"a\\|b"</code></p>
-</section>
+</details>
 <p class="summary">Examples · 1 not run</p>
 <p><strong>Examples</strong></p>
 <ul>
@@ -458,12 +444,6 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 </ul>
 </li>
 </ul>
-<details class="fold listing"><summary>Read the rule</summary><label class="show-verify"><input type="checkbox"> Show verification blocks</label><pre class="trulic"><code><b>pure</b> <em>Literal</em>(): <em>String</em>
-{
-  <b>return</b> <i>"a\\|b"</i><span class="verify-block">
-
-  <b>verify</b> <i>"literal"</i> { () == <i>"a\\|b"</i> }</span>
-}</code></pre></details>
 </div>
 <h2>Types</h2>
 <div class="decl" id="d-Probe.Pipes.Gate" data-name="gate">
@@ -485,12 +465,6 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 </ul>
 </li>
 </ul>
-<details class="fold listing"><summary>Read the rule</summary><label class="show-verify"><input type="checkbox"> Show verification blocks</label><pre class="trulic"><code><b>type</b> <em>Gate</em>: <em>Boolean</em>
-  <b>check</b> value || value <b>rejects</b> <em>InvalidGate</em>(<i>"a|b"</i>)<span class="verify-block">
-  <b>verify</b> <i>"gate"</i> {
-    (<b>false</b>) <b>rejects</b> <em>InvalidGate</em>
-    (<b>true</b>) == <b>true</b>
-  }</span></code></pre></details>
 </div>
 </section>
 <section id="trust-report" class="page">
@@ -557,6 +531,8 @@ mermaid.initialize({
     summary.textContent = "How this is verified";
     var count = decl.querySelectorAll("a[data-result]").length;
     var proofs = decl.querySelectorAll(".proofs .badge.proven").length;
+    decl.querySelectorAll("[data-examples]").forEach(function (item) { count += Number(item.dataset.examples); });
+    decl.querySelectorAll("[data-proofs]").forEach(function (item) { proofs += Number(item.dataset.proofs); });
     var counts = [];
     if (count) counts.push(count + (count === 1 ? " example" : " examples"));
     if (proofs) counts.push(proofs + (proofs === 1 ? " proof" : " proofs"));
@@ -854,9 +830,9 @@ mermaid.initialize({
     heading.textContent = "System evidence";
     report.append(heading);
     var counts = new Map();
-    document.querySelectorAll(".decl a[data-result]").forEach(function (row) {
+    document.querySelectorAll(".decl a[data-result], .decl [data-examples]").forEach(function (row) {
       var result = row.dataset.result;
-      counts.set(result, (counts.get(result) || 0) + 1);
+      counts.set(result, (counts.get(result) || 0) + Number(row.dataset.examples || 1));
     });
     if (counts.size) addText(report, "p", "Examples · " + Array.from(counts, function (entry) {
       return entry[1].toLocaleString("en-US") + " " + entry[0];

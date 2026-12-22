@@ -7,12 +7,18 @@ public static partial class DocSystemBuilder
         if (implementations.Count == 0) return run;
 
         bool Visible(DocEvidenceReference reference) => !implementations.Contains(reference.Target);
+        IReadOnlyList<DocEvidenceReference> Disclose(IEnumerable<DocEvidenceReference> references) =>
+            [.. references.Select(r => Visible(r) ? r : r with
+            {
+                Target = DocRedaction.Placeholder, Entry = DocRedaction.Placeholder, Protected = true,
+            }).Distinct()];
+
         DocOwnerEvidence Project(DocOwnerEvidence evidence) => evidence with
         {
             Outcomes = [.. evidence.Outcomes.Select(outcome => outcome with
             {
-                References = [.. outcome.References.Where(Visible)],
-                FailedBy = [.. outcome.FailedBy.Where(Visible)],
+                References = Disclose(outcome.References),
+                FailedBy = Disclose(outcome.FailedBy),
             })],
             Variants = evidence.Variants?.Where(v => !implementations.Contains(v.Subject)).Select(v =>
                 v.CaughtBy is null ? v : v with { CaughtBy = [.. v.CaughtBy.Where(Visible)] }).ToList(),
@@ -26,7 +32,7 @@ public static partial class DocSystemBuilder
                 Modules = report.Modules.ToDictionary(p => p.Key, p => Project(p.Value), StringComparer.Ordinal),
                 Rows = report.Rows.Where(p => Visible(p.Key)).ToDictionary(p => p.Key, p => p.Value),
                 TransitionSources = report.TransitionSources?.ToDictionary(p => p.Key,
-                    p => (IReadOnlyList<DocEvidenceReference>)p.Value.Where(Visible).ToArray()),
+                    p => Disclose(p.Value)),
             },
             BuildStatus = run.BuildStatus is not { } status ? null : status with
             {

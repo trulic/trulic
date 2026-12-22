@@ -23,7 +23,9 @@ When the shape changes:
 A function can carry declaration `tags`. The governance target is `function`.
 A `protected` function gives counts by result for examples and universal claims.
 Its rule, checks and detailed evidence are withheld. A rejected claim can carry `protected: true`.
-Mutation totals include withheld variants. The module summary lists disclosed examples and claims only.
+A protected evidence reference retains its kind and hides the host and entry.
+The requirements index links protected claims to their function.
+Mutation totals include withheld variants. A module reports `partialMutation` when only some declarations have measurements. The module summary lists disclosed examples and claims only.
 
 The default omits `sourceFile` and whole-body rules. A missing `rule` no longer implies an extern.
 See the [disclosure rules](../language-reference.md#96-generated-documentation-governance-406).

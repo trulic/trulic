@@ -1100,8 +1100,13 @@ public static partial class DocumentationMarkdownEmitter
             if (f.Protected is { } hidden)
             {
                 sb.Append("**Implementation protected.**\n\n");
-                WriteCounts("Examples", hidden.Examples);
-                WriteCounts("Forall claims", hidden.ForallClaims);
+                if (page.Reader is { } guide)
+                    guide.ProtectedResults(sb.Length, hidden);
+                else
+                {
+                    WriteCounts("Examples", hidden.Examples);
+                    WriteCounts("Forall claims", hidden.ForallClaims);
+                }
 
                 void WriteCounts(string label, IReadOnlyList<DocResultCount> counts)
                 {
@@ -1842,6 +1847,7 @@ public static partial class DocumentationMarkdownEmitter
     /// <summary>A link to the row or claim, with the row's result when it ran and did not pass: a failed row reached
     /// its outcome but is not its evidence (ADR-0076).</summary>
     private static string EvidenceReference(Page page, DocEvidenceReference reference) =>
+        reference.Protected == true ? reference.ProtectedLabel :
         page.Links.Find(reference) is { } destination
             ? $"[{EscapeInline(destination.Text)}]({destination.Module}.md#{destination.Anchor})"
                 + (destination.Row?.Example?.Result is { } result and not (ClaimResult.Verified or ClaimResult.NotRun) ? $" ({result.Label()})" : "")

@@ -222,9 +222,9 @@ public static partial class DocumentationMarkdownEmitter
         }
         var owed = outcomes.Where(o => o.Owed).ToList();
         Gap([.. owed.Where(o => o.FailedBy.Count > 0)], "reached only by a failed example",
-            o => o.FailedBy.Select(reference => RowLink(page, module, reference)));
+            o => o.FailedBy.Select(reference => reference.Protected == true ? OwnerLink(module, o.Id.Owner) : RowLink(page, module, reference)));
         Gap([.. owed.Where(o => o.FailedBy.Count == 0 && o.Obligation == DocCoverageKind.UnverifiedOnly)], "reached only by an unverified example",
-            o => o.References.Where(r => r.Kind == DocEvidenceReferenceKind.Row).Select(reference => RowLink(page, module, reference)));
+            o => o.References.Where(r => r.Kind == DocEvidenceReferenceKind.Row).Select(reference => reference.Protected == true ? OwnerLink(module, o.Id.Owner) : RowLink(page, module, reference)));
         Gap([.. owed.Where(o => o.Obligation == DocCoverageKind.None)], "reached by no example", o => [OutcomeLink(module, o.Id)]);
         Gap([.. outcomes.Where(o => o.Obligation == DocCoverageKind.Dead)], "proved unreachable", o => [OutcomeLink(module, o.Id)]);
         var plain = outcomes.Where(o => !o.RequiresEvidence && o.Obligation is DocCoverageKind.None or DocCoverageKind.UnverifiedOnly).ToList();
@@ -262,7 +262,7 @@ public static partial class DocumentationMarkdownEmitter
         var skipped = module.OutcomeOwners.Where(owner => owner.Evidence is { Mutation: null })
             .Select(owner => owner.Declaration).Distinct(StringComparer.Ordinal)
             .Select(declaration => DeclarationNamed(module, declaration)).ToList();
-        var counts = evidence.Mutation ?? DocMutationCounts.Of(evidence.Variants ?? []);
+        var counts = evidence.Mutation ?? evidence.PartialMutation ?? DocMutationCounts.Of(evidence.Variants ?? []);
         var parts = new List<string>();
         if (counts.Variants > 0)
         {
@@ -275,9 +275,9 @@ public static partial class DocumentationMarkdownEmitter
                 parts.Add(unresolved.ToString(CultureInfo.InvariantCulture) + " unresolved ("
                     + DocBuckets.Nonzero((counts.Survivors, counts.Survivors == 1 ? "survivor" : "survivors"),
                         (counts.NoIndependentOracle, "no independent oracle"), (counts.Unassessed, "unassessed"))
-                    + "): " + string.Join(", ", (evidence.Variants ?? [])
-                        .Where(v => v.Verdict is DocMutationVerdict.Indistinguishable or DocMutationVerdict.NoIndependentOracle or DocMutationVerdict.Unassessed)
-                        .Select(v => v.Subject).Distinct(StringComparer.Ordinal).Select(subject => DeclarationNamed(module, subject))));
+                    + "): " + string.Join(", ", module.OutcomeOwners
+                        .Where(o => o.Evidence?.Mutation is { Survivors: > 0 } or { NoIndependentOracle: > 0 } or { Unassessed: > 0 })
+                        .Select(o => o.Declaration).Distinct(StringComparer.Ordinal).Select(subject => DeclarationNamed(module, subject))));
         }
         if (skipped.Count > 0)
             parts.Add("not measured: " + string.Join(", ", skipped));

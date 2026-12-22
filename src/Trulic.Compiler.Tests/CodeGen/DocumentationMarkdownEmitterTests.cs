@@ -63,7 +63,9 @@ public class DocumentationMarkdownEmitterTests
     public void OnlyLocalSourcePathsSurviveInTheModelAndBothPages(string path, bool stale, string? encoded)
     {
         var module = TrulicParser.Parse("module Shop.Fees\n");
-        var docs = DocSystemBuilder.Build([module], run: new DocRunFacts
+        var docs = DocSystemBuilder.Build([module],
+            config: TrulicProjectConfig.Empty with { Docs = DocsConfig.Default with { Source = DocsConfig.Links } },
+            run: new DocRunFacts
         {
             EvidenceRevision = stale ? "previous" : null,
             SourceFiles = new Dictionary<string, string> { [module.Name] = path },
@@ -714,23 +716,9 @@ public class DocumentationMarkdownEmitterTests
             string.Join("\n",
                 "### `pure Both`(i: `Integer`, d: `Integer`): [WireId](Test.Channels.md#/declarations/alias/576972654964)",
                 "",
+                "_The guide omits the function body. See the signature and verification evidence._",
+                "",
                 "**Rejects:** `MathError.DivideByZero` | `WireId.OutOfRange`",
-                "",
-                "**Rule:**",
-                "",
-                "<details><summary>Source</summary>",
-                "",
-                "```trulic",
-                "{",
-                "    if (d == 0) {",
-                "        reject MathError.DivideByZero",
-                "    }",
-                "    let w: WireId = i - d",
-                "    return w",
-                "}",
-                "```",
-                "",
-                "</details>",
                 "",
                 "**Verified behaviors:**",
                 "",

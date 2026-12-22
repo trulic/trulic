@@ -422,7 +422,11 @@ public static partial class DocSystemBuilder
             [.. module.DeclarationsOf<BoundConstDecl>().Select(constant => Constant(scope, constant))],
             [.. TrustReport.For(scope.Hir, context.ExternTaint, run.BuildTrust).Select(entry =>
                 context.Redaction.Implementations.Contains(scope.TargetOf(entry.Declaration))
-                    ? new TrustEntry(entry.Kind, entry.Declaration, DocRedaction.Placeholder, null) : entry)],
+                    ? new TrustEntry(entry.Kind, entry.Declaration, DocRedaction.Placeholder, null)
+                    : entry.Kind is TrustKind.Refused or TrustKind.Sampled
+                        && module.Declaration<BoundFunctionDecl>(entry.Declaration) is { } caller
+                        && context.Redaction.ReachesImplementation(module, caller)
+                        ? entry with { Reason = null } : entry)],
             // #407: a module the rollup leaves out declares no claim.
             run.ModuleBadges is null ? null
                 : run.ModuleBadges.TryGetValue(module.Name, out var badge) ? badge : DocModuleBadge.NoClaims)
@@ -894,11 +898,7 @@ public static partial class DocSystemBuilder
             : function.IsExtern ? [effectiveRejects.Spelling]
             : function.Rejects.Select(c => c.Spelling).ToList();
 
-        var fulfills = function.Fulfills
-            .Concat(function.Verify.SelectMany(v => v.Fulfills))
-            .Concat(function.Forall.SelectMany(p => p.Fulfills))
-            .Distinct()
-            .ToList();
+        var fulfills = GovernanceViews.RequirementsOf(function);
         CheckTrackers(scope.Context, fulfills, function.Location, diagnostics);
 
         var protect = scope.Context.Redaction.Implementations.Contains(target);

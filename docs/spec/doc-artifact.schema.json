@@ -1367,6 +1367,10 @@
             "row",
             "sampled"
           ]
+        },
+        "protected": {
+          "type": "boolean",
+          "description": "A protected example or claim reached this outcome. The guide withholds its host and entry."
         }
       }
     },
@@ -3147,6 +3151,10 @@
               "type": "null"
             }
           ]
+        },
+        "partialMutation": {
+          "$ref": "#/$defs/mutationCounts",
+          "description": "Counts for the measured declarations when the build skipped mutation analysis for other declarations."
         }
       }
     },

@@ -353,9 +353,6 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 <section class="rule" id="m-Test.Degenerate/functions/Identity/rule" data-passage="Rule">
 <p><strong>Rule:</strong> <code>t</code></p>
 </section>
-<details class="fold listing"><summary>Read the rule</summary><pre class="trulic"><code><b>pure</b> <em>Identity</em>(t: <em>Tiny</em>): <em>Tiny</em> {
-  <b>return</b> t
-}</code></pre></details>
 </div>
 <h2>Types</h2>
 <div class="decl" id="d-Test.Degenerate.Code" data-name="code">
@@ -367,9 +364,6 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 <ul>
 <li><a id="m-Test.Degenerate/types/Code/check/0" data-passage="Check"></a><code>value.Length &gt; 0</code> rejects <code>EmptyCode</code></li>
 </ul>
-<details class="fold listing"><summary>Read the rule</summary><pre class="trulic"><code><b>type</b> <em>Code</em>: <em>String</em>
-  <b>check</b> value.<em>Length</em> &gt; <span>0</span>
-  <b>rejects</b> <em>EmptyCode</em></code></pre></details>
 </div>
 <h2>Unions</h2>
 <div class="decl" id="d-Test.Degenerate.Mode" data-name="mode">
@@ -379,9 +373,6 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 <ul>
 <li><strong><code>Sole</code></strong></li>
 </ul>
-<details class="fold listing"><summary>Read the rule</summary><pre class="trulic"><code><b>union</b> <em>Mode</em> {
-  <em>Sole</em>
-}</code></pre></details>
 </div>
 <h2>Shapes</h2>
 <div class="decl" id="d-Test.Degenerate.Tiny" data-name="tiny">
@@ -396,9 +387,6 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 <tr><td><code>Id</code></td><td>Identifier (<code>Uuid</code>)</td></tr>
 </tbody>
 </table>
-<details class="fold listing"><summary>Read the rule</summary><pre class="trulic"><code><b>shape</b> <em>Tiny</em> {
-  <em>Id</em>: <em>Uuid</em>
-}</code></pre></details>
 </div>
 </section>
 <section id="trust-report" class="page">
@@ -472,6 +460,8 @@ mermaid.initialize({
     summary.textContent = "How this is verified";
     var count = decl.querySelectorAll("a[data-result]").length;
     var proofs = decl.querySelectorAll(".proofs .badge.proven").length;
+    decl.querySelectorAll("[data-examples]").forEach(function (item) { count += Number(item.dataset.examples); });
+    decl.querySelectorAll("[data-proofs]").forEach(function (item) { proofs += Number(item.dataset.proofs); });
     var counts = [];
     if (count) counts.push(count + (count === 1 ? " example" : " examples"));
     if (proofs) counts.push(proofs + (proofs === 1 ? " proof" : " proofs"));
@@ -769,9 +759,9 @@ mermaid.initialize({
     heading.textContent = "System evidence";
     report.append(heading);
     var counts = new Map();
-    document.querySelectorAll(".decl a[data-result]").forEach(function (row) {
+    document.querySelectorAll(".decl a[data-result], .decl [data-examples]").forEach(function (row) {
       var result = row.dataset.result;
-      counts.set(result, (counts.get(result) || 0) + 1);
+      counts.set(result, (counts.get(result) || 0) + Number(row.dataset.examples || 1));
     });
     if (counts.size) addText(report, "p", "Examples · " + Array.from(counts, function (entry) {
       return entry[1].toLocaleString("en-US") + " " + entry[0];

@@ -179,7 +179,6 @@ public partial class DocRuleDisclosureTests
             $"{{\"pattern\":{pattern},{(guard is null ? "" : $"\"guard\":{guard},")}\"result\":{result},\"outcome\":{outcome}}}";
         string Cases(Func<int, string> at, string subject, params (string Pattern, string? Guard, string Result)[] arms) =>
             $"{{\"kind\":\"cases\",\"subject\":{subject},\"arms\":[{string.Join(",", arms.Select((arm, i) => Arm(arm.Pattern, arm.Guard, arm.Result, at(i))))}]}}";
-        string Source(string body) => $"{{\"kind\":\"source\",\"body\":{body}}}";
 
         if (Binding(protection) is var (subject, pattern, written, hidesName))
         {
@@ -195,7 +194,7 @@ public partial class DocRuleDisclosureTests
                 Form.Cases => ($"return {Indented(match, "  ")}",
                     at => Cases(at, Shown(subject), (Shown(written), hidesName ? Hidden : Shown("m == 9137"), Shown("1")), (Shown("_"), null, Shown("0")))),
                 _ => ($"let r = {Indented(match, "  ")}\n  return r",
-                    _ => Source(hidesName ? Hidden : Shown($"{{\n    let r = {Indented(match, "    ")}\n    return r\n}}"))),
+                    _ => "null"),
             };
         }
         if (Call(protection) is var (call, shown))
@@ -222,7 +221,7 @@ public partial class DocRuleDisclosureTests
                 Form.Cases => ("return match Payment.Card(9137) {\n    _ => 1\n  }",
                     at => Cases(at, Shown("Payment.Card([redacted])"), (Shown("_"), null, Shown("1")))),
                 _ => ("let r = match Payment.Card(9137) {\n    _ => 1\n  }\n  return r",
-                    _ => Source(Shown("{\n    let r = match Payment.Card([redacted]) {\n        _ => 1\n    }\n    return r\n}"))),
+                    _ => "null"),
             };
         if (IsInput(protection))
             return form switch
@@ -536,9 +535,10 @@ public partial class DocRuleDisclosureTests
         var system = DocSystemBuilder.Build([module]).System;
         var json = DocumentationJsonEmitter.Emit(system);
         using var parsed = JsonDocument.Parse(json);
-        var rule = parsed.RootElement.GetProperty("modules")[0].GetProperty("functions").EnumerateArray()
-            .Single(f => f.GetProperty("name").GetString() == "Rule").GetProperty("rule");
-        Assert.Equal(Expected(protection, form, source), JsonSerializer.Serialize(rule, Relaxed));
+        var function = parsed.RootElement.GetProperty("modules")[0].GetProperty("functions").EnumerateArray()
+            .Single(f => f.GetProperty("name").GetString() == "Rule");
+        var hasRule = function.TryGetProperty("rule", out var rule);
+        Assert.Equal(Expected(protection, form, source), hasRule ? JsonSerializer.Serialize(rule, Relaxed) : "null");
         if (Call(protection) is var (_, shown))
         {
             Assert.DoesNotContain(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
@@ -553,7 +553,7 @@ public partial class DocRuleDisclosureTests
             or Protection.SiblingBinding or Protection.PiiBinding or Protection.PlainCall
             or Protection.PiiLaterSlot;
         foreach (var page in new[] { json, markdown, html })
-            Assert.Equal(shows, WithoutDigests(system, page).Contains(Sentinel, StringComparison.Ordinal));
+            Assert.Equal(hasRule && shows, WithoutDigests(system, page).Contains(Sentinel, StringComparison.Ordinal));
     }
 
     [Theory]

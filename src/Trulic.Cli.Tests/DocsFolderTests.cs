@@ -122,7 +122,7 @@ public sealed class DocsFolderTests : IDisposable
             @{{tag}}
             pure Review(n: Integer): Boolean {
               return Above(n: n, threshold: 583721)
-              verify "PrivateCase583" {
+              verify "PrivateCase583" fulfills("SPEC-104") {
                 (583721) == false
                 (583722) == true
               }
@@ -158,6 +158,123 @@ public sealed class DocsFolderTests : IDisposable
     }
 
     [Fact]
+    public void GeneratedEvidenceDoesNotPublishACalleesBoundary()
+    {
+        var root = Workspace("""{"docs":{"formats":["markdown","html","json"],"source":"embedded"}}""");
+        File.WriteAllText(Path.Combine(root, "Lib.trulic"), """
+            module Policy.Fraud
+            tag Secret
+            @Secret
+            pure Review(n: Integer): Boolean {
+              return n > 77123
+              verify "threshold" {
+                (77123) == false
+                (77124) == true
+              }
+            }
+            """);
+        File.WriteAllText(Path.Combine(root, "M.trulic"), """
+            module Policy.Payment
+            import Policy.Fraud { Review }
+
+            pure Fee(n: Integer): Integer {
+              if (Review(n) || n > 90000) { return 1 }
+              return 2
+              verify "fee" {
+                (5) == 2
+                (900000) == 1
+              }
+            }
+            """);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        Assert.Equal(1, exit);
+        Assert.Contains("TRULIC3017", output, StringComparison.Ordinal);
+        var folder = Path.Combine(root, "docs", "generated");
+        Assert.Contains("90000", File.ReadAllText(Path.Combine(folder, "Policy.Payment.md")), StringComparison.Ordinal);
+        foreach (var file in Directory.GetFiles(folder))
+            foreach (var value in new[] { "77122", "77123", "77124" })
+                Assert.DoesNotContain(value, File.ReadAllText(file), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AFailedImportCannotExposeATaggedBody()
+    {
+        var root = Workspace("""{"docs":{"formats":["markdown","html","json"]}}""");
+        File.WriteAllText(Path.Combine(root, "Tags.trulic"), """
+            module Policy.Tags
+            tag TradeSecret redacts
+            pure Broken(n: Integer): Integer {
+              return n +
+            }
+            """);
+        File.WriteAllText(Path.Combine(root, "M.trulic"), """
+            module Policy.Fraud
+            import Policy.Tags { TradeSecret }
+            type Small: Integer check value < 1000 rejects TooBig("Limit")
+            @TradeSecret
+            pure Review(n: Integer): Small {
+              let limit: Small = 583721
+              return limit
+            }
+            """);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        Assert.Equal(1, exit);
+        Assert.Contains("TRULIC1001", output, StringComparison.Ordinal);
+        var folder = Path.Combine(root, "docs", "generated");
+        using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, "docs.json")));
+        var diagnostics = json.RootElement.GetProperty("build").GetProperty("diagnostics").EnumerateArray().ToArray();
+        Assert.Contains(diagnostics, d => d.GetProperty("file").GetString() == "M.trulic");
+        Assert.All(Directory.GetFiles(folder), file =>
+            Assert.DoesNotContain("583721", File.ReadAllText(file), StringComparison.Ordinal));
+        Assert.All(diagnostics.Where(d => d.GetProperty("code").GetString() == "TRULIC1001"),
+            d => Assert.NotEqual("[redacted]", d.GetProperty("message").GetString()));
+    }
+
+    [Fact]
+    public void ProtectedFailuresKeepTheirLocationAndHideTheRowInReports()
+    {
+        var root = Workspace("""{"docs":{"formats":["markdown","html","json"]}}""");
+        File.WriteAllText(Path.Combine(root, "M.trulic"), """
+            module Policy.Fraud
+            tag TradeSecret redacts
+            @TradeSecret
+            pure Other(n: Integer): Boolean {
+              return n > 10
+              verify "missed boundary" {
+                (1) == false
+                (100) == true
+              }
+            }
+            @TradeSecret
+            pure Review(n: Integer): Boolean {
+              return n > 583721
+              verify "PrivateCase583" {
+                (11) == false
+                (583721) == true
+              }
+            }
+            """);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", "--verbose",
+            "--report", "junit=cases.xml", "--report", "trx=cases.trx");
+        Assert.Equal(1, exit);
+        Assert.Contains("FAIL", output, StringComparison.Ordinal);
+        var folder = Path.Combine(root, "docs", "generated");
+        using var docs = JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, "docs.json")));
+        var counts = docs.RootElement.GetProperty("modules")[0].GetProperty("evidence").GetProperty("partialMutation");
+        Assert.Equal(1, counts.GetProperty("survivors").GetInt32());
+        var markdown = File.ReadAllText(Path.Combine(folder, "Policy.Fraud.md"));
+        Assert.Equal(1, counts.GetProperty("variants").GetInt32());
+        Assert.Contains("[1 variant]", markdown, StringComparison.Ordinal);
+        Assert.Contains("1 unresolved (1 survivor): [Other]", markdown, StringComparison.Ordinal);
+        Assert.Contains("class=\"gap missed\"", File.ReadAllText(Path.Combine(folder, "index.html")), StringComparison.Ordinal);
+        foreach (var text in new[] { output, File.ReadAllText(Path.Combine(root, "cases.xml")), File.ReadAllText(Path.Combine(root, "cases.trx")) })
+        {
+            Assert.DoesNotContain("PrivateCase583", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("583721", text, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
     public void InvalidSourceModeNeverPublishesAGuide()
     {
         var root = Workspace("""{"docs":{"source":"everything"}}""");
@@ -189,7 +306,7 @@ public sealed class DocsFolderTests : IDisposable
               let residualFee = 593723
               return residualFee
 
-              verify "PrivateCase583" {
+              verify "PrivateCase583" fulfills("SPEC-104") {
                 (583721) == 1
                 (2) == 2
                 (3) == 593723
@@ -229,6 +346,7 @@ public sealed class DocsFolderTests : IDisposable
         foreach (var name in new[] { "Demo.Limits.md", "docs.json", "index.html" })
             Assert.Contains("residualFee", internalGuide[name], StringComparison.Ordinal);
         Compile(0);
+        Assert.DoesNotContain("Full code withheld.", Snapshot()["index.html"], StringComparison.Ordinal);
         Assert.All(Snapshot().Values, text =>
         {
             Assert.DoesNotContain("residualFee", text, StringComparison.Ordinal);
@@ -242,7 +360,9 @@ public sealed class DocsFolderTests : IDisposable
         File.WriteAllText(file, source.Replace("pure Charge", "@TradeSecret\npure Charge", StringComparison.Ordinal));
         Compile(0, "--docs-source", "embedded");
         CompareFresh(0, "--docs-source", "embedded");
-        File.WriteAllText(file, File.ReadAllText(file).Replace("(2) == 2", "(2) == 7", StringComparison.Ordinal));
+        File.WriteAllText(file, File.ReadAllText(file)
+            .Replace("(2) == 2", "(2) == 7", StringComparison.Ordinal)
+            .Replace("(3) == 593723", "(3) == 6", StringComparison.Ordinal));
         Compile(1, "--docs-source", "embedded");
         CompareFresh(1, "--docs-source", "embedded");
         Assert.All(Snapshot().Values, text =>
@@ -254,9 +374,18 @@ public sealed class DocsFolderTests : IDisposable
         using var json = JsonDocument.Parse(Snapshot()["docs.json"]);
         var function = json.RootElement.GetProperty("modules")[0].GetProperty("functions")[0];
         Assert.Equal(0, function.GetProperty("verifications").GetArrayLength());
-        Assert.Equal(new[] { ("verified", 2), ("failed", 1) },
+        Assert.Equal(new[] { ("verified", 1), ("failed", 2) },
             function.GetProperty("protected").GetProperty("examples").EnumerateArray()
                 .Select(c => (c.GetProperty("result").GetProperty("kind").GetString()!, c.GetProperty("count").GetInt32())));
+        Assert.Equal(2, json.RootElement.GetProperty("build").GetProperty("rejectedClaims").GetArrayLength());
+        var requirement = Assert.Single(json.RootElement.GetProperty("requirements").EnumerateArray());
+        Assert.Equal("SPEC-104", requirement.GetProperty("id").GetString());
+        var anchor = Assert.Single(requirement.GetProperty("fulfilledBy").EnumerateArray());
+        Assert.Equal("function", anchor.GetProperty("kind").GetString());
+        Assert.Equal("Charge", anchor.GetProperty("function").GetString());
+        var html = Snapshot()["index.html"];
+        Assert.Contains("data-result=\"verified\" data-examples=\"1\"", html, StringComparison.Ordinal);
+        Assert.Contains("data-result=\"failed\" data-examples=\"2\"", html, StringComparison.Ordinal);
         File.WriteAllText(Path.Combine(root, "trulic.json"), workspace ? """{"projects":["rules"]}""" : "{}");
         Compile(1);
         Assert.DoesNotContain("index.html", Entries(generated));

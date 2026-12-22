@@ -66,9 +66,13 @@ internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
             Diagnostic(item with { Owner = owner }, redaction, configFile);
         }
 
-        foreach (var row in run.Results)
+        foreach (var result in run.Results)
         {
-            var diagnosed = claims.Contains(row);
+            var diagnosed = claims.Contains(result);
+            var row = redaction.ProtectsImplementation(result.TargetFunction) ? result with
+            {
+                EntryName = redaction.Entry(result.TargetFunction, result.EntryName, result.Line, result.Column),
+            } : result;
             if (diagnosed && row.State != VerificationState.Verified
                 && !(row.State == VerificationState.Refused && VerificationStatePolicy.IsForall(row)))
                 continue;
@@ -118,7 +122,7 @@ internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
         if (at.Line > 0) name += $" ({at.Line},{at.Column})";
         var message = redaction.ToDocDiagnostic(diagnostic, item.ModuleName, item.SourceFile).Message;
         if (item.Claim is { } claim)
-            message = $"{claim.EntryName} ({claim.State}): {message}";
+            message = $"{redaction.Entry(claim.TargetFunction, claim.EntryName, claim.Line, claim.Column)} ({claim.State}): {message}";
         Add(new(name, item.SourceFile ?? configFile, at.Line, at.Column, message,
             diagnostic.Code is DiagnosticCodes.ToolchainDisagreement or DiagnosticCodes.EncoderInternalFailure
                 || Infrastructure(item.Claim) ? BuildProblemKind.Error : BuildProblemKind.Failure));
@@ -126,9 +130,9 @@ internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
 
     public void Mutation(MutationGateResult mutation, VerifyRun run, string project)
     {
+        var redaction = new DocDiagnosticRedaction(run.Modules);
         if (mutation.ErrorDiagnostics is { Count: > 0 } errors)
         {
-            var redaction = new DocDiagnosticRedaction(run.Modules);
             foreach (var item in errors)
                 Diagnostic(item, redaction, project);
         }
@@ -138,7 +142,7 @@ internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
         foreach (var row in MutationBaseline.SkippedRowsOf(run).DistinctBy(r => r.TargetFunction))
             if (targets.Contains(row.TargetFunction))
                 Add(new($"Mutation skipped {row.TargetFunction}", row.SourceFile, row.Line, row.Column,
-                    $"Mutation analysis skipped because {row.EntryName} was {row.State}.", BuildProblemKind.Failure));
+                    $"Mutation analysis skipped because {redaction.Entry(row.TargetFunction, row.EntryName, row.Line, row.Column)} was {row.State}.", BuildProblemKind.Failure));
     }
 
     public int Write(string? protectedRoot = null)

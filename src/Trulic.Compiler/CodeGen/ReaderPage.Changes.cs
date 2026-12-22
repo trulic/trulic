@@ -97,6 +97,8 @@ internal sealed partial class ReaderPage
             Block(at, at, $"<p class=\"gap uncovered\">{(gaps == 1 ? "One outcome lacks" : gaps + " outcomes lack")} verified evidence.</p>");
 
         var variants = owners.SelectMany(o => o.Evidence!.Variants ?? []).Distinct().ToList();
+        if (function?.Protected is not null && owners.Any(o => o.Evidence!.Mutation is { Survivors: > 0 }))
+            Block(at, at, "<p class=\"gap missed\"><strong>The checks missed a deliberate change.</strong></p>");
         if (variants.Count == 0) return;
         foreach (var missed in variants.Where(v => v.Verdict == DocMutationVerdict.Indistinguishable))
         {

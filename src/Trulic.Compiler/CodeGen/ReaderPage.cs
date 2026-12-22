@@ -84,7 +84,7 @@ internal sealed partial class ReaderPage(string id, DocEvidenceLinks links, stri
     /// <param name="rule">The anchor of the function's rule when the listing is the only place the page shows it.</param>
     public void Listing(int at, DocDeclarationLinks? links, string? rule = null)
     {
-        if (links is null) return;
+        if (links is null || links.Listing is null && !links.ListingWithheld) return;
         var html = new StringBuilder("<details class=\"fold listing\"")
             .Append(PassageAt(rule is not null && links.Listing is not null ? (rule, "Rule") : null))
             .Append("><summary>Read the rule</summary>");
@@ -118,8 +118,28 @@ internal sealed partial class ReaderPage(string id, DocEvidenceLinks links, stri
             html.Append("</code></pre>");
         }
         else
-            html.Append("<p class=\"summary\">Full code withheld. This declaration or its dependencies may contain protected values.</p>");
+            html.Append("<p class=\"summary\">Full code withheld. Check the module and its imports for protected tags, syntax errors or missing imports.</p>");
         Block(at, at, html.Append("</details>").ToString());
+    }
+
+    public void ProtectedResults(int at, DocProtectedImplementation results)
+    {
+        Write("Examples", results.Examples, examples: true);
+        Write("Forall claims", results.ForallClaims, examples: false);
+
+        void Write(string title, IReadOnlyList<DocResultCount> counts, bool examples)
+        {
+            if (counts.Count == 0) return;
+            var open = !examples && counts.Any(c => c.Result is not ClaimResult.Proven);
+            var items = counts.Select(c =>
+            {
+                var result = c.Result.Label();
+                var weight = examples ? $" data-examples=\"{c.Count}\"" :
+                    c.Result is ClaimResult.Proven ? $" data-proofs=\"{c.Count}\"" : "";
+                return $"<span data-result=\"{Attribute(result)}\"{weight}>{c.Count} {Text(result)}</span>";
+            });
+            Block(at, at, $"<p{(open ? " class=\"open-claims\"" : "")}><strong>{title}:</strong> {string.Join(" · ", items)}</p>");
+        }
     }
 
     public void Function(int at, DocFunction function)

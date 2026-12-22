@@ -10930,6 +10930,10 @@ The guide retains the signature, description and counts by verification result.
 It omits the rule, preconditions, individual examples, claim text, mutation edits and caller quotes that could disclose the implementation.
 The tag does not mark the inputs or result. A value tag does not protect the function itself.
 Callers and helpers keep their own rules. Mark sensitive helpers separately.
+The guide hides generated inputs that could reveal a protected callee’s boundaries.
+It credits protected examples without a row link. The requirements index links their identifiers to the function.
+Failed guides retain diagnostic codes and locations. They omit diagnostic text for modules with protected implementations and for files that fail to parse and contain a tag.
+Trulic treats an unresolved tag on a function as confidential.
 Review public examples, names, tag arguments and prose for facts readers could infer. See [ADR-0094](adr/0094-guide-disclosure.md).
 
 The living-documentation emitters treat tagged sample data by a fixed,

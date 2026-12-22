@@ -507,18 +507,28 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             }
         }
 
+        var disclosure = new Lazy<DocDiagnosticRedaction>(() => new DocDiagnosticRedaction(run.Modules));
         var domains = settings.Verbose && run.Analysis is { } analysis ? ClaimDomain.Index(analysis) : null;
         foreach (var result in run.Results)
         {
             if (failures.ContainsKey(result) || !settings.Verbose && !ResultOutput.PrintsByDefault(result))
                 continue;
+            if (disclosure.Value.ProtectsImplementation(result.TargetFunction))
+            {
+                ResultOutput.RenderResult(result with { Message = null, Help = null, Actual = null, Expected = null, Trace = null },
+                    displayRoot, result.TargetFunction);
+                continue;
+            }
             ResultOutput.RenderResult(withheld.GetValueOrDefault(result, result), displayRoot);
             if (domains?.TryGetValue((result.TargetFunction, result.Line, result.Column), out var calls) == true)
                 foreach (var call in calls)
                     AnsiConsole.WriteLine($"       row {call.Row} excludes inputs that {call.Target} rejects (line {call.Line}, column {call.Column})");
         }
         foreach (var claim in run.SkippedClaims)
-            ResultOutput.RenderSkipped(claim, displayRoot);
+            ResultOutput.RenderSkipped(claim with
+            {
+                EntryName = disclosure.Value.Entry(claim.TargetFunction, claim.EntryName, claim.Line, claim.Column),
+            }, displayRoot);
 
         var failOnStates = config.Verify?.FailOn ?? VerifyConfig.DefaultFailOn;
         var failOn = new HashSet<VerificationState>(failOnStates.SelectMany(ToState));

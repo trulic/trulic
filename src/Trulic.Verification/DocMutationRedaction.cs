@@ -142,6 +142,7 @@ internal sealed class DocMutationRedaction
 
     private bool ShowsEdit(DocMutationVariant variant)
     {
+        if (_redaction.Implementations.Contains(variant.Subject)) return false;
         var module = ModuleOf(variant.Subject);
         if (module is not null && EditsOf(module).TryGetValue((variant.Subject, variant.Op, variant.Edit, variant.Occurrence), out var shows))
             return shows;
@@ -172,6 +173,7 @@ internal sealed class DocMutationRedaction
 
     private bool ShowsSource(MutationVariant variant)
     {
+        if (_redaction.Implementations.Contains(variant.TargetFqn)) return false;
         _functions.TryGetValue(variant.TargetFqn, out var function);
         var (position, node) = function is null ? (Policy.EditPosition.Value, null) : Locate(function, variant.Location, variant.End);
         // A rounding step edits a `by` increment's literal or a precision.
