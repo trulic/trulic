@@ -4049,7 +4049,7 @@ It checks all events from the list in order. A fact row without `emits` checks r
 Use `Flow.Run(initial, command, commit, limit)` with the result of an entity command that returns events.
 Each project puts `Flow` in the reserved `__Trulic` namespace under the first module with a keyed group or a transaction history, in qualified name order.
 For example, `Commerce.Fulfilment` supplies `Commerce.Fulfilment.__Trulic.Flow`. Referenced projects have separate queues.
-If a folder puts a module in the namespace of the generated flow type or below it, the compiler reports `TRULIC2194`.
+If a folder or `namespace_prefix` puts a module in the namespace of the generated flow type or below it, the compiler reports `TRULIC2194`.
 If two projects generate the same flow type, the compiler reports `TRULIC2045`. Give the projects distinct namespace prefixes.
 Supply a consistent snapshot of the other instances. The command supplies its own result.
 The generated queue takes each event in emission order, visits all keyed recipients in the compiled project in qualified name order,
