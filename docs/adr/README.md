@@ -86,6 +86,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0091. Carry state through a concrete history](0091-verify-histories.md)
 - [0092. Deliver keyed facts in one transaction](0092-one-transaction-for-keyed-facts.md)
 - [0095. Share a pure call within one sample](0095-reuse-in-samples.md)
+- [0096. Count distinct inputs for each check](0096-exploration-inputs.md)
 
 ## The .NET boundary and test tools
 

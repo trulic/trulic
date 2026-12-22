@@ -39,6 +39,40 @@ public class PropertyVerificationIntegrationTests : IDisposable
         File.WriteAllText(Path.Combine(_tempDir, fileName), content);
 
     [Theory]
+    [InlineData("", VerificationState.Verified)]
+    [InlineData(" + 1", VerificationState.Failed)]
+    public void SampledClaimCallsAnImportedRule(string offset, VerificationState expected)
+    {
+        WriteSource("Lib.trulic", """
+            module Probe.Lib
+            pure Twice(n: Integer): Integer {
+              return n + n
+              verify "one case" { (2) == 4 }
+            }
+            """);
+        WriteSource("App.trulic", $$"""
+            module Probe.App
+            import Probe.Lib
+            pure Double(n: Integer): Integer {
+              return n * 2
+              verify "one case" { (2) == 4 }
+              verify "matches the library" forall (n) where n >= 0 && n <= 100 {
+                (n) == Probe.Lib.Twice(n){{offset}}
+              }
+            }
+            """);
+        var run = VerifyRunner.Run(_tempDir);
+        var claim = Assert.Single(run.Results, VerificationStatePolicy.IsForall);
+        Assert.Equal("forall_Double_matches_the_library", claim.EntryName);
+        Assert.Equal(expected, claim.State);
+        Assert.True(claim.SampledCases > 0);
+        if (expected == VerificationState.Failed)
+            Assert.Equal("counter-example at case 0: n = 2", claim.Message);
+        else
+            Assert.Single(run.Diagnostics, d => d.Code == "TRULIC3006");
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void ScalarPredicatesAndRejectionsHaveSeparateDomains(bool sampled)

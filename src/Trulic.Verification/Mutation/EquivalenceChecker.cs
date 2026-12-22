@@ -435,6 +435,9 @@ internal sealed class EquivalenceChecker(
         return allModules.Where(m => closureNames.Contains(m.Name)).ToArray();
     }
 
+    internal static EquivalenceSeeds SeedsFor(BoundModule hir, BoundFunctionDecl function) =>
+        Seeds(Reached(hir, ImportClosureOf(hir.Syntax, SampleProgram.ModulesFor(hir)), hir.Name + "." + function.Name));
+
     /// <summary>The checks and bodies of each function that <paramref name="target"/> reaches, each with the module
     /// that binds it.</summary>
     private static IEnumerable<(BoundModule Hir, BoundNode Root, Func<BoundDeclarationSymbol, bool> Protects)> Reached(

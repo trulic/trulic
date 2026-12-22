@@ -31,26 +31,22 @@ public sealed partial class ConjectureSampler
 
         var strings = names.Order(StringComparer.Ordinal).Cast<object>().ToArray();
         var axes = new List<object[]>();
-        var count = 1;
         foreach (var parameter in original.Parameters)
         {
             var axis = parameter.Type.Type!.Identity is BoundTypeIdentity.Declared declared
                 ? left.Cases(declared) : strings;
-            if (axis.Length == 0 || count > limit / axis.Length) return null;
             axes.Add(axis);
-            count *= axis.Length;
         }
 
+        if (Population(axes) is not { } count || count is 0 or > limit) return null;
         var arguments = new Dictionary<string, object>(StringComparer.Ordinal);
+        var tuple = new object[axes.Count];
         for (var index = 0; index < count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var offset = index;
+            FillTuple(axes, index, tuple);
             for (var i = 0; i < axes.Count; i++)
-            {
-                arguments[original.Parameters[i].Name] = axes[i][offset % axes[i].Length];
-                offset /= axes[i].Length;
-            }
+                arguments[original.Parameters[i].Name] = tuple[i];
             var a = left.Observe(arguments);
             var b = right.Observe(arguments);
             if (a.Kind != SubjectOutcomeKind.Returned || b.Kind != SubjectOutcomeKind.Returned) return null;

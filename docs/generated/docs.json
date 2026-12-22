@@ -2,9 +2,9 @@
   "version": "0.71",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 931,
+    "cc": 936,
     "coverage": {
-      "byExample": 945,
+      "byExample": 953,
       "byProofOnly": 1,
       "sampledOnly": 0,
       "unverifiedOnly": 0,
@@ -12,8 +12,8 @@
       "none": 6
     },
     "mutation": {
-      "variants": 1059,
-      "byRow": 970,
+      "variants": 1071,
+      "byRow": 982,
       "byDefect": 7,
       "byAnalysis": 48,
       "byProof": 0,
@@ -13944,6 +13944,183 @@
           {
             "target": "Trulic.Verification.CoveragePolicy.MeetsObligation",
             "entry": "MeetsObligation_Obligation_credit_per_evidence_kind_Case6",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+          "line": 21,
+          "column": 3,
+          "kind": "If",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case1",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+          "line": 21,
+          "column": 3,
+          "kind": "If",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case2",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case3",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case4",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case5",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+          "line": 24,
+          "column": 3,
+          "kind": "If",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case2",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case3",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+          "line": 24,
+          "column": 3,
+          "kind": "If",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case4",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case5",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+          "line": 25,
+          "column": 23,
+          "kind": "If",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case2",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+          "line": 25,
+          "column": 23,
+          "kind": "If",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case3",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+          "line": 27,
+          "column": 18,
+          "kind": "If",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case4",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+          "line": 27,
+          "column": 18,
+          "kind": "If",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case5",
             "kind": "row"
           }
         ],
@@ -42294,6 +42471,377 @@
           {
             "target": "Trulic.Verification.CoveragePolicy.MeetsObligation",
             "entry": "MeetsObligation_Obligation_credit_per_evidence_kind_Case6",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+        ],
+        "op": "ParameterTransposition",
+        "edit": "(lost: Boolean, complete: Boolean) -> (complete: Boolean, lost: Boolean)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 5,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case2",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case3",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+        ],
+        "op": "ParameterTransposition",
+        "edit": "(complete: Boolean, checkedAny: Boolean) -> (checkedAny: Boolean, complete: Boolean)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 5,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case3",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case5",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+        ],
+        "op": "ParameterTransposition",
+        "edit": "(checkedAny: Boolean, atLimit: Boolean) -> (atLimit: Boolean, checkedAny: Boolean)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 5,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case3",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case4",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case5",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+        ],
+        "op": "GuardDeletion",
+        "edit": "if (lost) { … } -> (removed)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 5,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case1",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+        ],
+        "op": "VariantValueStep",
+        "edit": "SearchStop.Incomplete -> SearchStop.Distinguished",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case1",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+        ],
+        "op": "GuardDeletion",
+        "edit": "if (complete) { … } -> (removed)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case2",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case3",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+        ],
+        "op": "ConditionNegation",
+        "edit": "checkedAny ? … -> !checkedAny ? …",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 2,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case2",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case3",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+        ],
+        "op": "VariantValueStep",
+        "edit": "SearchStop.Exhausted -> SearchStop.Empty",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case2",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+        ],
+        "op": "VariantValueStep",
+        "edit": "SearchStop.Empty -> SearchStop.Incomplete",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case3",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+        ],
+        "op": "ConditionNegation",
+        "edit": "atLimit ? … -> !atLimit ? …",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 2,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case4",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case5",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+        ],
+        "op": "VariantValueStep",
+        "edit": "SearchStop.Budget -> SearchStop.Exhausted",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case4",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+        ],
+        "op": "VariantValueStep",
+        "edit": "SearchStop.Incomplete -> SearchStop.Distinguished",
+        "occurrence": 2,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "entry": "AfterTraversal_evidence_at_the_limit_Case5",
             "kind": "row"
           }
         ]
@@ -223652,6 +224200,1869 @@
       ]
     },
     {
+      "name": "Trulic.Verification.ExplorationPolicy",
+      "isExtern": false,
+      "evidence": {
+        "cc": 5,
+        "coverage": {
+          "byExample": 8,
+          "byProofOnly": 0,
+          "sampledOnly": 0,
+          "unverifiedOnly": 0,
+          "dead": 0,
+          "none": 0
+        },
+        "mutation": {
+          "variants": 12,
+          "byRow": 12,
+          "byDefect": 0,
+          "byAnalysis": 0,
+          "byProof": 0,
+          "equivalentZ3": 0,
+          "equivalentExhaustive": 0,
+          "survivors": 0,
+          "noIndependentOracle": 0,
+          "unassessed": 0
+        },
+        "outcomes": [
+          {
+            "id": {
+              "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+              "line": 21,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case1",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+              "line": 21,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case2",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case3",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case4",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case5",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+              "line": 24,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case2",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case3",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+              "line": 24,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case4",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case5",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+              "line": 25,
+              "column": 23,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case2",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+              "line": 25,
+              "column": 23,
+              "kind": "If",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case3",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+              "line": 27,
+              "column": 18,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case4",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+              "line": 27,
+              "column": 18,
+              "kind": "If",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case5",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          }
+        ],
+        "variants": [
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+            ],
+            "op": "ParameterTransposition",
+            "edit": "(lost: Boolean, complete: Boolean) -> (complete: Boolean, lost: Boolean)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 5,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case2",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case3",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+            ],
+            "op": "ParameterTransposition",
+            "edit": "(complete: Boolean, checkedAny: Boolean) -> (checkedAny: Boolean, complete: Boolean)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 5,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case3",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case5",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+            ],
+            "op": "ParameterTransposition",
+            "edit": "(checkedAny: Boolean, atLimit: Boolean) -> (atLimit: Boolean, checkedAny: Boolean)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 5,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case3",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case4",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case5",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+            ],
+            "op": "GuardDeletion",
+            "edit": "if (lost) { … } -> (removed)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 5,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case1",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+            ],
+            "op": "VariantValueStep",
+            "edit": "SearchStop.Incomplete -> SearchStop.Distinguished",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case1",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+            ],
+            "op": "GuardDeletion",
+            "edit": "if (complete) { … } -> (removed)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case2",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case3",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+            ],
+            "op": "ConditionNegation",
+            "edit": "checkedAny ? … -> !checkedAny ? …",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 2,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case2",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case3",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+            ],
+            "op": "VariantValueStep",
+            "edit": "SearchStop.Exhausted -> SearchStop.Empty",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case2",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+            ],
+            "op": "VariantValueStep",
+            "edit": "SearchStop.Empty -> SearchStop.Incomplete",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case3",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+            ],
+            "op": "ConditionNegation",
+            "edit": "atLimit ? … -> !atLimit ? …",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 2,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case4",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case5",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+            ],
+            "op": "VariantValueStep",
+            "edit": "SearchStop.Budget -> SearchStop.Exhausted",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case4",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+            ],
+            "op": "VariantValueStep",
+            "edit": "SearchStop.Incomplete -> SearchStop.Distinguished",
+            "occurrence": 2,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "entry": "AfterTraversal_evidence_at_the_limit_Case5",
+                "kind": "row"
+              }
+            ]
+          }
+        ]
+      },
+      "outcomeOwners": [
+        {
+          "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+          "kind": "function",
+          "declaration": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+          "cc": 5,
+          "evidence": {
+            "cc": 5,
+            "coverage": {
+              "byExample": 8,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 12,
+              "byRow": 12,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentExhaustive": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [
+              {
+                "id": {
+                  "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                  "line": 21,
+                  "column": 3,
+                  "kind": "If",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case1",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                  "line": 21,
+                  "column": 3,
+                  "kind": "If",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case2",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case3",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case4",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case5",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                  "line": 24,
+                  "column": 3,
+                  "kind": "If",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case2",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case3",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                  "line": 24,
+                  "column": 3,
+                  "kind": "If",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case4",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case5",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                  "line": 25,
+                  "column": 23,
+                  "kind": "If",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case2",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                  "line": 25,
+                  "column": 23,
+                  "kind": "If",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case3",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                  "line": 27,
+                  "column": 18,
+                  "kind": "If",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case4",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                  "line": 27,
+                  "column": 18,
+                  "kind": "If",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case5",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              }
+            ],
+            "variants": [
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+                ],
+                "op": "ParameterTransposition",
+                "edit": "(lost: Boolean, complete: Boolean) -> (complete: Boolean, lost: Boolean)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 5,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case2",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case3",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+                ],
+                "op": "ParameterTransposition",
+                "edit": "(complete: Boolean, checkedAny: Boolean) -> (checkedAny: Boolean, complete: Boolean)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 5,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case3",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case5",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+                ],
+                "op": "ParameterTransposition",
+                "edit": "(checkedAny: Boolean, atLimit: Boolean) -> (atLimit: Boolean, checkedAny: Boolean)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 5,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case3",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case4",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case5",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+                ],
+                "op": "GuardDeletion",
+                "edit": "if (lost) { … } -> (removed)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 5,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case1",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+                ],
+                "op": "VariantValueStep",
+                "edit": "SearchStop.Incomplete -> SearchStop.Distinguished",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case1",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+                ],
+                "op": "GuardDeletion",
+                "edit": "if (complete) { … } -> (removed)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case2",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case3",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+                ],
+                "op": "ConditionNegation",
+                "edit": "checkedAny ? … -> !checkedAny ? …",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 2,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case2",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case3",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+                ],
+                "op": "VariantValueStep",
+                "edit": "SearchStop.Exhausted -> SearchStop.Empty",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case2",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+                ],
+                "op": "VariantValueStep",
+                "edit": "SearchStop.Empty -> SearchStop.Incomplete",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case3",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+                ],
+                "op": "ConditionNegation",
+                "edit": "atLimit ? … -> !atLimit ? …",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 2,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case4",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case5",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+                ],
+                "op": "VariantValueStep",
+                "edit": "SearchStop.Budget -> SearchStop.Exhausted",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case4",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.AfterTraversal"
+                ],
+                "op": "VariantValueStep",
+                "edit": "SearchStop.Incomplete -> SearchStop.Distinguished",
+                "occurrence": 2,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                    "entry": "AfterTraversal_evidence_at_the_limit_Case5",
+                    "kind": "row"
+                  }
+                ]
+              }
+            ]
+          },
+          "lines": 5,
+          "outcomes": 8
+        }
+      ],
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [],
+      "enums": [
+        {
+          "name": "SearchStop",
+          "visibility": "public",
+          "docs": "Why a search stopped. An exhausted search can include a failed assertion.",
+          "members": [
+            {
+              "name": "Unavailable",
+              "value": 0
+            },
+            {
+              "name": "Budget",
+              "value": 1
+            },
+            {
+              "name": "Exhausted",
+              "value": 2
+            },
+            {
+              "name": "Empty",
+              "value": 3
+            },
+            {
+              "name": "Incomplete",
+              "value": 4
+            },
+            {
+              "name": "Distinguished",
+              "value": 5
+            },
+            {
+              "name": "Equivalent",
+              "value": 6
+            }
+          ]
+        }
+      ],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "AfterTraversal",
+          "docs": "Only a complete traversal can establish that a filter excludes every input.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "SearchStop",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "lost",
+              "type": "Boolean"
+            },
+            {
+              "name": "complete",
+              "type": "Boolean"
+            },
+            {
+              "name": "checkedAny",
+              "type": "Boolean"
+            },
+            {
+              "name": "atLimit",
+              "type": "Boolean"
+            }
+          ],
+          "rule": {
+            "kind": "source",
+            "body": {
+              "kind": "shown",
+              "text": "{\n    if (lost) {\n        return SearchStop.Incomplete\n    }\n    if (complete) {\n        return checkedAny ? SearchStop.Exhausted : SearchStop.Empty\n    }\n    return atLimit ? SearchStop.Budget : SearchStop.Incomplete\n}"
+            }
+          },
+          "verifications": [
+            {
+              "name": "evidence at the limit",
+              "result": {
+                "kind": "verified"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "path": "lost",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "complete",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "checkedAny",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "atLimit",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "SearchStop.Incomplete",
+                      "type": "SearchStop"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                      "line": 21,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                      "entry": "AfterTraversal_evidence_at_the_limit_Case1",
+                      "kind": "row"
+                    },
+                    "line": 30,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "lost",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "complete",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "checkedAny",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "atLimit",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "SearchStop.Exhausted",
+                      "type": "SearchStop"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                      "line": 21,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                      "line": 24,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 1
+                    },
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                      "line": 25,
+                      "column": 23,
+                      "kind": "If",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                      "entry": "AfterTraversal_evidence_at_the_limit_Case2",
+                      "kind": "row"
+                    },
+                    "line": 31,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "lost",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "complete",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "checkedAny",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "atLimit",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "SearchStop.Empty",
+                      "type": "SearchStop"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                      "line": 21,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                      "line": 24,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 1
+                    },
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                      "line": 25,
+                      "column": 23,
+                      "kind": "If",
+                      "ordinal": 0
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                      "entry": "AfterTraversal_evidence_at_the_limit_Case3",
+                      "kind": "row"
+                    },
+                    "line": 32,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "lost",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "complete",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "checkedAny",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "atLimit",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "SearchStop.Budget",
+                      "type": "SearchStop"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                      "line": 21,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                      "line": 24,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                      "line": 27,
+                      "column": 18,
+                      "kind": "If",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                      "entry": "AfterTraversal_evidence_at_the_limit_Case4",
+                      "kind": "row"
+                    },
+                    "line": 33,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "lost",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "complete",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "checkedAny",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "atLimit",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "SearchStop.Incomplete",
+                      "type": "SearchStop"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                      "line": 21,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                      "line": 24,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                      "line": 27,
+                      "column": 18,
+                      "kind": "If",
+                      "ordinal": 0
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+                      "entry": "AfterTraversal_evidence_at_the_limit_Case5",
+                      "kind": "row"
+                    },
+                    "line": 34,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "constants": [],
+      "trust": [],
+      "badge": "verified",
+      "usedBy": [],
+      "summary": {
+        "examples": [
+          {
+            "declaration": {
+              "module": "Trulic.Verification.ExplorationPolicy",
+              "kind": "function",
+              "name": "AfterTraversal",
+              "anchor": "/declarations/function/416674657254726176657273616c"
+            },
+            "label": "evidence at the limit",
+            "row": 1,
+            "reference": {
+              "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+              "entry": "AfterTraversal_evidence_at_the_limit_Case1",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.ExplorationPolicy",
+              "kind": "function",
+              "name": "AfterTraversal",
+              "anchor": "/declarations/function/416674657254726176657273616c"
+            },
+            "label": "evidence at the limit",
+            "row": 2,
+            "reference": {
+              "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+              "entry": "AfterTraversal_evidence_at_the_limit_Case2",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.ExplorationPolicy",
+              "kind": "function",
+              "name": "AfterTraversal",
+              "anchor": "/declarations/function/416674657254726176657273616c"
+            },
+            "label": "evidence at the limit",
+            "row": 3,
+            "reference": {
+              "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+              "entry": "AfterTraversal_evidence_at_the_limit_Case3",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.ExplorationPolicy",
+              "kind": "function",
+              "name": "AfterTraversal",
+              "anchor": "/declarations/function/416674657254726176657273616c"
+            },
+            "label": "evidence at the limit",
+            "row": 4,
+            "reference": {
+              "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+              "entry": "AfterTraversal_evidence_at_the_limit_Case4",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.ExplorationPolicy",
+              "kind": "function",
+              "name": "AfterTraversal",
+              "anchor": "/declarations/function/416674657254726176657273616c"
+            },
+            "label": "evidence at the limit",
+            "row": 5,
+            "reference": {
+              "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
+              "entry": "AfterTraversal_evidence_at_the_limit_Case5",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          }
+        ],
+        "forallClaims": []
+      },
+      "project": "src/Trulic.Verification",
+      "sourceFile": "ExplorationPolicy.trulic",
+      "declarationLinks": [
+        {
+          "target": {
+            "module": "Trulic.Verification.ExplorationPolicy",
+            "kind": "enum",
+            "name": "SearchStop",
+            "anchor": "/declarations/enum/53656172636853746f70"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [],
+          "reads": []
+        },
+        {
+          "target": {
+            "module": "Trulic.Verification.ExplorationPolicy",
+            "kind": "function",
+            "name": "AfterTraversal",
+            "anchor": "/declarations/function/416674657254726176657273616c"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Boolean",
+              "parts": [
+                {
+                  "text": "Boolean"
+                }
+              ]
+            },
+            {
+              "text": "SearchStop",
+              "parts": [
+                {
+                  "text": "SearchStop",
+                  "target": {
+                    "module": "Trulic.Verification.ExplorationPolicy",
+                    "kind": "enum",
+                    "name": "SearchStop",
+                    "anchor": "/declarations/enum/53656172636853746f70"
+                  }
+                }
+              ]
+            }
+          ],
+          "reads": []
+        }
+      ]
+    },
+    {
       "name": "Trulic.Verification.MutationDisclosurePolicy",
       "isExtern": false,
       "evidence": {
@@ -356067,9 +358478,9 @@
     "outcome": "passed"
   },
   "revision": {
-    "sourceDigest": "1c9be0b05796a5aaa6dcea386bd24e76bd55bb4bed620b43d8edf753c557e49b",
-    "logicDigest": "0e39d8cddb1cc5a0ff540fb5e7cc3b70477cc736d1b2da5f3cccf7918d1bd371",
+    "sourceDigest": "c3d30f018bd7af7e1a9e0f5eacb1b393501685cf80b18d569ced1e63530b1154",
+    "logicDigest": "2e3393b76887bcd2413c733217fed4e375426d018413d15820c50cd63e4092e4",
     "toolchain": "1.0.0.0",
-    "evidenceRevision": "1c9be0b05796a5aaa6dcea386bd24e76bd55bb4bed620b43d8edf753c557e49b"
+    "evidenceRevision": "c3d30f018bd7af7e1a9e0f5eacb1b393501685cf80b18d569ced1e63530b1154"
   }
 }

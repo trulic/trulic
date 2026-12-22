@@ -68,6 +68,10 @@ internal sealed partial class CoreEvaluator
     public object TypeCase(object value, BoundType owner, CoreProgramModule module, CoreNode at) =>
         _interpreter.IntoTypeUnion(value, owner, new CoreInterpreter.Frame(module, 1), at);
 
+    public object PayloadCase(BoundType owner, string name, int count,
+        Func<int, BoundType, CoreProgramModule, object?> field, CoreProgramModule module, CoreNode at) =>
+        _interpreter.PayloadCase(owner, name, count, field, module, at);
+
     /// <inheritdoc cref="CoreInterpreter.Member"/>
     public object? Member(BoundType owner, string name, CoreProgramModule module, CoreNode at) =>
         _interpreter.Member(owner, name, module, at);

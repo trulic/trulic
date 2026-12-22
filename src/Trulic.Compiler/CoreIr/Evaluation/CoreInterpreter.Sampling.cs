@@ -323,6 +323,22 @@ internal sealed partial class CoreInterpreter
         return Construct(info, values, at: at);
     }
 
+    internal object PayloadCase(BoundType owner, string name, int count,
+        Func<int, BoundType, CoreProgramModule, object?> field, CoreProgramModule module, CoreNode at)
+    {
+        var union = UnionOf(owner, module.Analysis, at) ?? throw Refuse(at, "a case without a union");
+        var index = union.Variants.ToList().FindIndex(variant => variant.Name == name);
+        if (index < 0 || union.Variants[index].Fields.Length != count)
+            throw Refuse(at, $"no case {name} with {count} fields on {union.Key}");
+        var values = new object?[count];
+        for (var i = 0; i < count; i++)
+        {
+            var type = union.Variants[index].Fields[i].Type ?? throw Refuse(at, "a payload without a type");
+            values[i] = Settle(field(i, type, union.Module), type, union.Module.Analysis);
+        }
+        return NewCase(union, index, values);
+    }
+
     /// <summary>The member <paramref name="name"/> of the enum, or the payload-free case of the union,
     /// <paramref name="owner"/> names.</summary>
     internal object? Member(BoundType owner, string name, CoreProgramModule module, CoreNode at) =>

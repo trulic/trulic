@@ -1,0 +1,36 @@
+module Trulic.Verification.ExplorationPolicy
+
+/// Why a search stopped. An exhausted search can include a failed assertion.
+enum SearchStop {
+  Unavailable = 0
+  Budget = 1
+  Exhausted = 2
+  Empty = 3
+  Incomplete = 4
+  Distinguished = 5
+  Equivalent = 6
+}
+
+/// Only a complete traversal can establish that a filter excludes every input.
+pure AfterTraversal(
+  lost: Boolean,
+  complete: Boolean,
+  checkedAny: Boolean,
+  atLimit: Boolean
+): SearchStop {
+  if (lost) {
+    return SearchStop.Incomplete
+  }
+  if (complete) {
+    return checkedAny ? SearchStop.Exhausted : SearchStop.Empty
+  }
+  return atLimit ? SearchStop.Budget : SearchStop.Incomplete
+
+  verify "evidence at the limit" {
+    (lost: true, complete: true, checkedAny: true, atLimit: true) == SearchStop.Incomplete
+    (lost: false, complete: true, checkedAny: true, atLimit: true) == SearchStop.Exhausted
+    (lost: false, complete: true, checkedAny: false, atLimit: true) == SearchStop.Empty
+    (lost: false, complete: false, checkedAny: false, atLimit: true) == SearchStop.Budget
+    (lost: false, complete: false, checkedAny: true, atLimit: false) == SearchStop.Incomplete
+  }
+}

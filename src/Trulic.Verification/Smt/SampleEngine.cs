@@ -381,8 +381,9 @@ internal static class SampleValues
                         : throw new InvalidOperationException($"the drawn {record.TypeName} has no value for `{name}`"), at);
             case ConjectureSampler.VariantValue { Payload: null or { Count: 0 } } variant:
                 return evaluator.Member(type, variant.Variant, module, at);
-            case ConjectureSampler.VariantValue variant:
-                throw new InvalidOperationException($"the case {variant.Variant} carries a payload, which no sample draws");
+            case ConjectureSampler.VariantValue { Payload: { } payload } variant:
+                return evaluator.PayloadCase(type, variant.Variant, payload.Count, (index, fieldType, owner) =>
+                    ToEvaluator(evaluator, payload[index], fieldType, owner, at), module, at);
             case string or bool:
                 return value;
             case IList items when type.Identity is BoundTypeIdentity.BuiltIn { Name: "List" } && type.TypeArguments.Count == 1:
