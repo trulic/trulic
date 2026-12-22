@@ -17,7 +17,7 @@ _Project: `examples`_
 - against the run's clock · `IsPastDeadline` · verified
 - the deadline itself is not past · `IsPastDeadline` · verified
 
-**Evidence in this build** · source `3992cbf102ea`
+**Evidence in this build** · source `16d70ed40e39`
 
 - **Build:** passed
 - **Examples:** 2 passed ([IsPastDeadline](Examples.TrustEntries.md#/declarations/function/497350617374446561646c696e65) 2)

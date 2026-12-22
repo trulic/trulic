@@ -631,7 +631,7 @@ internal sealed partial class CoreInterpreter
         DomainOutcome<object?> outcome;
         if (returnsResult)
         {
-            var result = ResultOf(outcomeValue, core.Value ?? (CoreNode)events[0]);
+            var result = ResultOf(outcomeValue, core);
             if (FailOnError(ctx, result))
                 return;
             outcome = OutcomeOf(result.Value);

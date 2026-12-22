@@ -18,6 +18,12 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.69 — Events on command arrows (#1558)
+
+Command arrows, graph edges and coverage cells carry an optional `emits` list.
+Each item gives the case or union name and the event expression. Order and
+duplicates matter. An event site can name a machine and its `command` key.
+
 ## 0.68 — Histories of a machine (#1574)
 
 Each assertion in a history has a `history` object. Its `firstRow` and `step` start at one.

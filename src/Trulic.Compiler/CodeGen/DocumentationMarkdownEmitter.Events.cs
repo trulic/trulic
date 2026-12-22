@@ -33,7 +33,7 @@ public static partial class DocumentationMarkdownEmitter
 
     private static string EventLink(DocEventSite target)
     {
-        var name = EscapeInline($"{target.Module}.{target.Name}");
+        var name = EscapeInline(target.Label);
         return target.Anchor is null ? name : $"[{name}]({target.Module}.md#{target.Anchor})";
     }
 
@@ -75,13 +75,14 @@ public static partial class DocumentationMarkdownEmitter
         foreach (var row in rows)
         {
             var union = target.Kind == "union" && row.Module == target.Module && row.Union == target.Name;
-            var function = target.Kind == "function";
+            bool Here(DocEventSite site) => site.Module == target.Module && site.Kind == target.Kind && site.Name == target.Name;
+            var emits = row.Emitters.Any(Here) || row.PossibleEmitters.Any(Here);
             sb.Append("**Event** · [").Append(EscapeInline(row.QualifiedName)).Append("](EVENT-FLOW.md)");
-            if (function && row.PossibleEmitters.Any(t => t.Module == target.Module && t.Name == target.Name))
+            if (row.PossibleEmitters.Any(Here))
                 sb.Append(" (possible)");
-            if (!function)
+            if (union || row.Handlers.Any(Here))
                 sb.Append(row.Emitters.Count + row.PossibleEmitters.Count == 0 ? " · " : " · Emitted by ").Append(Emitters(row));
-            if (union || function)
+            if (union || emits)
                 sb.Append(row.Handlers.Count == 0 ? " · " : " · Handled by ").Append(Handlers(row));
             sb.Append("\n\n");
         }

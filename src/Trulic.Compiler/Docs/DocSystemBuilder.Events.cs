@@ -8,15 +8,18 @@ public static partial class DocSystemBuilder
     private static List<DocEventCase> EventCases(
         IReadOnlyList<BoundModule> sources, List<DocModule> modules, ISet<string>? documented)
     {
+        static bool Active(BoundTransitions? block) => block is not null &&
+            (!block.Handles.IsEmpty || block.Entries.Any(e => e.Emits) || block.Lent.Any(l => l.Emits));
         if (!sources.Any(m => m.Declarations.Any(d => d switch
         {
             BoundFunctionDecl f => m.Analysis.FunctionEmits(m.Name, f.Name),
-            BoundUnionDecl u => u.Transitions is { Handles.Length: > 0 },
-            BoundRecordDecl r => r.Transitions is { Handles.Length: > 0 },
+            BoundUnionDecl u => Active(u.Transitions),
+            BoundRecordDecl r => Active(r.Transitions),
             _ => false,
         }))) return [];
 
         var links = modules.SelectMany(m => m.DeclarationLinks).ToDictionary(l => (l.Target.Module, l.Target.Kind, l.Target.Name));
+        var commands = new List<(string Module, string Union, string? Case, DocEventSite Site)>();
         var emitting = new HashSet<DocDeclarationTarget>();
         var handlers = new List<(string Module, string Union, string Case, DocDeclarationTarget Machine)>();
         var emissions = new Queue<(string Module, string Union, string? Case, DocDeclarationTarget Function)>();
@@ -45,10 +48,22 @@ public static partial class DocSystemBuilder
                     BoundRecordDecl r => r.Transitions,
                     _ => null,
                 };
-                if (block is not { Handles.Length: > 0 })
+                if (!Active(block) || block is null)
                     continue;
                 var kind = declaration is BoundUnionDecl ? "union" : declaration is BoundEntityDecl ? "entity" : "shape";
                 if (!links.TryGetValue((source.Name, kind, declaration.Name), out var machine)) continue;
+                var shown = block.Decorating && declaration is BoundRecordDecl record
+                    ? block.Displayed(source.GovernedUnion(record)) : block;
+                foreach (var entry in shown.Entries)
+                {
+                    var site = new DocEventSite(source.Name, kind, declaration.Name,
+                        documented?.Contains(source.Name) == false ? null : machine.Target.Anchor)
+                        { Command = TransitionCoverage.CommandKey(shown, entry) };
+                    foreach (var value in entry.Arrows.SelectMany(a => a.Events))
+                        if (HirBinder.Unwrap(value).Type is { } type
+                            && source.Analysis.ResolveBaseType(type)?.Base is { Identity: BoundTypeIdentity.Declared owner } domain)
+                            commands.Add((owner.ModuleName, owner.Name, TransitionFacts.KnownCaseOf(value, domain), site));
+                }
                 foreach (var group in block.Handles)
                     if (source.Analysis.VisibleTypeIdentity(group.Union) is { } owner)
                         foreach (var name in group.VariantsNamed)
@@ -66,8 +81,12 @@ public static partial class DocSystemBuilder
                 if (emitting.Contains(caller))
                     emissions.Enqueue((next.Module, next.Union, next.Case, caller));
         }
-        var emitted = seen
-            .ToLookup(e => (e.Module, e.Union, e.Case), e => e.Function);
+        var emitted = commands.Concat(seen.Select(e => (e.Module, e.Union, e.Case,
+                Site: new DocEventSite(e.Function.Module, e.Function.Kind, e.Function.Name,
+                    documented?.Contains(e.Function.Module) == false ? null : e.Function.Anchor))))
+            .Distinct().OrderBy(e => e.Site.Module, StringComparer.Ordinal).ThenBy(e => e.Site.Kind, StringComparer.Ordinal)
+            .ThenBy(e => e.Site.Name, StringComparer.Ordinal).ThenBy(e => e.Site.Command, StringComparer.Ordinal)
+            .ToLookup(e => (e.Module, e.Union, e.Case), e => e.Site);
         var handled = handlers.ToLookup(h => (h.Module, h.Union, h.Case), h => h.Machine);
         List<DocEventSite> Sites(IEnumerable<DocDeclarationTarget> targets) =>
             [.. Ordered(targets).Select(t => new DocEventSite(t.Module, t.Kind, t.Name,
@@ -81,8 +100,8 @@ public static partial class DocSystemBuilder
             foreach (var variant in union.States)
             {
                 var known = emitted[(module, name, variant)];
-                rows.Add(new(module, name, variant, Sites(known),
-                    Sites(emitted[(module, name, null)].Except(known)), Sites(handled[(module, name, variant)])));
+                rows.Add(new(module, name, variant, [.. known],
+                    [.. emitted[(module, name, null)].Except(known)], Sites(handled[(module, name, variant)])));
             }
         }
         return SortedEvents(rows, documented);
@@ -92,19 +111,19 @@ public static partial class DocSystemBuilder
     {
         var kept = new HashSet<string>(modules.Select(m => m.Name), StringComparer.Ordinal);
         var unavailable = new HashSet<string>(status?.UnavailableModules.Select(m => m.Name) ?? [], StringComparer.Ordinal);
-        static (string Module, string Kind, string Name) Key(DocEventSite t) => (t.Module, t.Kind, t.Name);
+        static (string Module, string Kind, string Name, string? Command) Key(DocEventSite t) => (t.Module, t.Kind, t.Name, t.Command);
         // A referenced declaration can have a page in another member of this workspace.
         List<DocEventSite> Sites(IEnumerable<DocEventSite> sites) =>
             [.. sites.Where(t => !unavailable.Contains(t.Module))
                 .GroupBy(Key)
                 .Select(g => g.FirstOrDefault(t => t.Anchor is not null) ?? g.First())
                 .OrderBy(t => t.Module, StringComparer.Ordinal).ThenBy(t => t.Kind, StringComparer.Ordinal)
-                .ThenBy(t => t.Name, StringComparer.Ordinal)];
+                .ThenBy(t => t.Name, StringComparer.Ordinal).ThenBy(t => t.Command, StringComparer.Ordinal)];
         var merged = new List<DocEventCase>();
         foreach (var group in rows.Where(e => !unavailable.Contains(e.Module)).GroupBy(e => (e.Module, e.Union, e.Case)))
         {
             var emitters = Sites(group.SelectMany(e => e.Emitters));
-            var known = new HashSet<(string, string, string)>(emitters.Select(Key));
+            var known = new HashSet<(string, string, string, string?)>(emitters.Select(Key));
             merged.Add(group.First() with
             {
                 Emitters = emitters,

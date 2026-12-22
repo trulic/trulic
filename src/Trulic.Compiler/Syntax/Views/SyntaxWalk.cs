@@ -350,6 +350,7 @@ public static class SyntaxWalk
             if (check.Condition is not null) yield return check.Condition;
             if (check.RejectsExpr is not null) yield return check.RejectsExpr;
         }
+        foreach (var value in arrow.Events) yield return value;
         foreach (var update in arrow.WithUpdates)
             if (update.Value is not null) yield return update.Value;
     }

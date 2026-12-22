@@ -163,10 +163,8 @@ internal sealed record BoundTransitionOwner(
         : (arrow.Location, arrow.End);
 
     /// <summary>As <see cref="TransitionOwners.IsPlain"/>: <paramref name="arrow"/>, one of <see cref="Arrows"/>, only
-    /// moves the state. An arrow a decorating block takes over is plain when it states no check or update.</summary>
-    public static bool IsPlain(BoundTransitionArrow arrow, TransitionTargets.EnteredCases cases) => arrow.Inherited
-        ? arrow.Checks.Length == 0 && arrow.Updates.Length == 0
-        : arrow.IsPlain(cases);
+    /// moves the state. A decoration is plain when it adds no check, update or event.</summary>
+    public static bool IsPlain(BoundTransitionArrow arrow, TransitionTargets.EnteredCases cases) => TransitionOwners.IsPlain(arrow, cases);
 
     /// <summary>The cyclomatic complexity of this transition owner.</summary>
     public int Complexity(ModuleAnalysis analysis)
@@ -201,8 +199,8 @@ internal sealed record BoundTransitionOwner(
                 total += CyclomaticComplexity.OfCheck(check, analysis);
             if (arrow.Target is { } target)
                 total += CyclomaticComplexity.ComputeNodeComplexity(target, analysis);
-            foreach (var update in arrow.Updates)
-                total += CyclomaticComplexity.ComputeNodeComplexity(update.Value, analysis);
+            foreach (var value in arrow.WrittenValues)
+                total += CyclomaticComplexity.ComputeNodeComplexity(value, analysis);
         }
         if (Lent is null)
         {

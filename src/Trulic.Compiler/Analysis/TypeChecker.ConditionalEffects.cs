@@ -269,6 +269,10 @@ public sealed partial class TypeChecker
             RefuseEffectfulCallsInCheck(value, null, anyRejection: true,
                 host, hir, functionsByName, matchSubject: false,
                 clause: "a target's payload", why: ValueWhy);
+        foreach (var value in arrow.Events)
+            RefuseEffectfulCallsInCheck(value, null, anyRejection: true,
+                host, hir, functionsByName, matchSubject: false,
+                clause: "an event payload", why: ValueWhy);
         foreach (var update in arrow.Updates)
             RefuseEffectfulCallsInCheck(update.Value, null, anyRejection: true,
                 host, hir, functionsByName, matchSubject: false,

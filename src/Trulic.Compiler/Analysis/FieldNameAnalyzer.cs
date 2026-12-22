@@ -173,6 +173,7 @@ internal static class FieldNameAnalyzer
             if (!arrow.Inherited && arrow.Target is not null) yield return arrow.Target;
             foreach (var check in arrow.Checks) yield return check;
             foreach (var update in arrow.Updates) yield return update;
+            foreach (var value in arrow.Events) yield return value;
             yield break;
         }
         foreach (var child in HirWalk.Children(node))

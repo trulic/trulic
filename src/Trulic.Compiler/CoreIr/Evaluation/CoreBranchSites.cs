@@ -140,6 +140,7 @@ internal sealed class CoreBranchSites
                 Walk(check.Rejects, table);
             }
             Walk(arm.NextState, table);
+            foreach (var value in arm.Events) Walk(value, table);
         }
     }
 

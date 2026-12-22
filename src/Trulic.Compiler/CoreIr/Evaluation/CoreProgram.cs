@@ -278,7 +278,7 @@ internal sealed class CoreProgram
     {
         var function = new CoreProgramFunction(module, core, declared)
         {
-            Emits = module.Emits.ContainsKey(core.Name),
+            Emits = !declared.CommandEvents.IsEmpty || module.Emits.ContainsKey(core.Name),
             FrameSize = FrameSizeOf(core.Locals),
         };
         function.Rejects = declared.Synthesized ? declared.Rejects.Length > 0 : declared.EffectiveRejects is not null;

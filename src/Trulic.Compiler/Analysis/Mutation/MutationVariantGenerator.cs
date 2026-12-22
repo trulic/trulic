@@ -214,6 +214,8 @@ internal static class MutationVariantGenerator
                     roots.Add(new MutationRoot(check.Condition, CodeRootKind.CheckCondition, target, null));
                     roots.Add(new MutationRoot(check.Rejects, CodeRootKind.RejectionPayload, target, null));
                 }
+                foreach (var value in clauses.Events)
+                    roots.Add(new MutationRoot(value, CodeRootKind.TransitionEvent, target, null));
                 foreach (var update in clauses.Updates)
                     roots.Add(new MutationRoot(update.Value, CodeRootKind.TransitionWithUpdate, target, null));
             }
@@ -249,6 +251,8 @@ internal static class MutationVariantGenerator
                 roots.Add(new MutationRoot(arrowTarget, CodeRootKind.TransitionTarget, target, null));
             if (!skipClauses)
             {
+                foreach (var value in arrow.Events)
+                    roots.Add(new MutationRoot(value, CodeRootKind.TransitionEvent, target, null));
                 foreach (var update in arrow.Updates)
                     roots.Add(new MutationRoot(update.Value, CodeRootKind.TransitionWithUpdate, target, null));
             }
@@ -587,6 +591,8 @@ internal static class MutationVariantGenerator
             }
             case BoundBlock block:
                 AddIfGuardDeletions(ctx, block, targetFqn);
+                AddEventEdits(ctx, block, block.Statements, targetFqn, statements =>
+                    block with { Syntax = Synthesis.NoSyntax, Synthesized = true, Statements = statements });
                 break;
             case BoundIf branch:
                 AddConditionNegation(ctx, HirBinder.Unwrap(branch.Condition), targetFqn);
@@ -1687,6 +1693,24 @@ internal static class MutationVariantGenerator
 
     // ---- Arrow edits (#744) ---------------------------------------------------
 
+    private static void AddEventEdits(Context ctx, BoundNode owner, ImmutableArray<BoundStmt> statements,
+        string target, Func<ImmutableArray<BoundStmt>, BoundNode> replace)
+    {
+        for (var i = 0; i < statements.Length; i++)
+        {
+            if (statements[i] is not BoundEmit first) continue;
+            var text = AstShape.Format(first.Event);
+            Emit(ctx, owner, replace(statements.RemoveAt(i)), MutationOp.EventDeletion, target,
+                text, "(removed)", first.Location, first.End, source => source.Remove(first));
+            if (i + 1 >= statements.Length || statements[i + 1] is not BoundEmit second
+                || AstShape.Difference(first.Event, second.Event) is null) continue;
+            var next = AstShape.Format(second.Event);
+            Emit(ctx, owner, replace(statements.SetItem(i, second).SetItem(i + 1, first)), MutationOp.EventReorder,
+                target, $"{text}; {next}", $"{next}; {text}", first.Location, second.End,
+                source => source.Swap(first.Event, second.Event));
+        }
+    }
+
     private static void AddArrowEdits(Context ctx, BoundDecl declaration)
     {
         var (name, transitions, stateUnion) = declaration switch
@@ -1715,6 +1739,36 @@ internal static class MutationVariantGenerator
         {
             // An inherited arrow (#744, Q5) is edited in its union's block.
             if (entry.Arrows.Any(arrow => arrow.Inherited)) continue;
+            foreach (var arm in entry.Clauses is { } clauses ? [clauses] : entry.Arrows)
+            {
+                if (arm.Events.IsEmpty) continue;
+                if (entry.Clauses is { Events.Length: 1, Checks.IsEmpty: true, Updates.IsEmpty: true, Fulfills.IsEmpty: true }
+                    && transitions.WrittenSyntax is { } block)
+                {
+                    var value = arm.Events[0];
+                    var emit = new BoundEmit(value.Syntax.FirstAncestor(SyntaxKind.EmitStatement)!, value);
+                    if (entry.Parameters.IsEmpty)
+                    {
+                        var original = StructuralHir.Transitions(block);
+                        var without = original with { Entries = [.. original.Entries.Where(e => e.Syntax != entry.Syntax)] };
+                        Emit(ctx, transitions, without, MutationOp.EventDeletion, targetFqn,
+                            AstShape.Format(value), "(removed)", emit.Location, emit.End, source => source.Replace(entry, ""));
+                    }
+                    else
+                    {
+                        // A bare decoration cannot parse. A metadata clause keeps the extra parameters without a runtime effect.
+                        Emit(ctx, arm, arm with { Events = [] }, MutationOp.EventDeletion, targetFqn,
+                            AstShape.Format(value), "(removed)", emit.Location, emit.End, source => source.Replace(emit, "fulfills(\"\")"));
+                    }
+                    continue;
+                }
+                AddEventEdits(ctx, arm, [.. arm.Events.Select(value => new BoundEmit(value.Syntax.FirstAncestor(SyntaxKind.EmitStatement)!, value))],
+                    targetFqn, edited => arm with
+                    {
+                        Syntax = Synthesis.NoSyntax, Synthesized = true,
+                        Events = [.. edited.Cast<BoundEmit>().Select(e => e.Event)],
+                    });
+            }
             for (var i = 0; i < entry.Arrows.Length; i++)
             {
                 var arrow = entry.Arrows[i];

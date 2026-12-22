@@ -53,6 +53,8 @@ internal sealed partial class ReaderPage
         "CheckOperandDrop" => "Remove part of a check",
         "ConditionNegation" => "Reverse the condition",
         "NegationRemoval" => "Remove the negation",
+        "EventDeletion" => "Remove an event",
+        "EventReorder" => "Swap two events",
         "GuardDeletion" => "Remove a condition",
         "ParameterTransposition" or "ArgumentTransposition" => "Swap two inputs",
         "VariantValueStep" or "MatchArmResultStep" => "Choose a different value",

@@ -548,7 +548,7 @@ public static class TransitionDecoration
                         continue;
                     var entry = pair.Key;
                     var clauses = entry.Clauses!;
-                    var end = clauses.Checks.Cast<SyntaxView>().Concat(clauses.WithUpdates)
+                    var end = clauses.Checks.Cast<SyntaxView>().Concat(clauses.WithUpdates).Concat(clauses.Events)
                         .Select(node => node.End)
                         .Aggregate(entry.End, (latest, at) => Later.Compare(at, latest) > 0 ? at : latest);
                     own ??= [];

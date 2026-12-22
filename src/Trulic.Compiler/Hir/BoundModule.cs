@@ -122,6 +122,13 @@ internal sealed partial class BoundModule
 
     public string Name => Syntax.Name;
 
+    internal BoundUnionDecl? GovernedUnion(BoundRecordDecl record) =>
+        record.Transitions is { TargetField: { } field } &&
+        record.Fields.FirstOrDefault(f => f.Name == field)?.Type.Type is { } type &&
+        Analysis.ResolvedDeclarationOf(type) is { Declaration: UnionDeclarationSyntax union } declared
+            ? Declaring(declared.Module).Declaration<BoundUnionDecl>(union.Name!)
+            : null;
+
     internal IEnumerable<(BoundVerifyRow Row, BoundFunctionDecl Query)> Observations()
     {
         foreach (var declaration in Declarations)

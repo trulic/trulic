@@ -1493,8 +1493,7 @@ public static class TransitionAnalyzer
                 }
                 if (!arrow.Inherited && arrow.Target is not null)
                     yield return arrow.Target;
-                foreach (var update in arrow.Updates)
-                    yield return update.Value;
+                foreach (var value in arrow.WrittenValues) yield return value;
             }
             if (entry.Clauses is { } clauses)
             {
@@ -1503,8 +1502,7 @@ public static class TransitionAnalyzer
                     yield return check.Condition;
                     yield return check.Rejects;
                 }
-                foreach (var update in clauses.Updates)
-                    yield return update.Value;
+                foreach (var value in clauses.WrittenValues) yield return value;
             }
             if (entry.OtherwiseRejects is not null)
                 yield return entry.OtherwiseRejects;

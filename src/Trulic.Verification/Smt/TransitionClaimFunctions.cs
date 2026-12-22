@@ -59,10 +59,12 @@ internal static class TransitionClaimFunctions
             var hostTypeRef = SynthTypeRef(hostBoundType, declaration.Location);
             foreach (var block in transitions.Forall)
             {
-                var entry = EntryOf(block, transitions);
+                var subject = transitions.Decorating && declaration is BoundRecordDecl shape
+                    ? transitions.Displayed(hir.GovernedUnion(shape)) : transitions;
+                var entry = EntryOf(block, subject);
                 var name = block.Rows.Select(RowEntryName).FirstOrDefault(n => n is not null);
                 claims.Add(entry is not null
-                    ? Build(hir, declaration, host, hostTypeRef, hostBoundType, transitions, entry, block)
+                    ? Build(hir, declaration, host, hostTypeRef, hostBoundType, subject, entry, block)
                     : name is not null && transitions.Entries.Any(e => e.Name == name)
                         ? new Claim(host, block, null, null, $"the claim's rows select no single overload of `{name}`")
                         : new Claim(host, block, null, null, "the claim calls no transition this block declares"));
@@ -132,7 +134,7 @@ internal static class TransitionClaimFunctions
         var analysis = hir.Analysis;
         if (transitions.Capabilities.Length > 0)
             return Refuse("a transition of a block that uses capabilities is not encoded");
-        if (entry.Arrows.Any(arrow => arrow.Inherited))
+        if (entry.Arrows.Any(arrow => arrow.Inherited) && !transitions.Decorating)
             return Refuse($"`{entry.Name}` runs the guards and checks of its union's transition, which this tier does not encode on the shape");
 
         string? union;
@@ -499,6 +501,11 @@ internal static class TransitionClaimFunctions
         {
             Synthesized = true,
             SynthesizedAt = at,
+            SamplesDecoratedCommand = transitions.Decorating,
+            CommandEvents = block.Rows.Any(row => row.Expectation.Emits is not null
+                || entry.Emits && row.Expectation.Rejects is null)
+                ? [.. taken.Select(item => (item.When, item.Arrow.Events.Select(Rebind).ToImmutableArray()))]
+                : [],
         };
 
         return new Claim(host, block, function, claim, null);

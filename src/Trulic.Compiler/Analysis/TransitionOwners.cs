@@ -19,6 +19,7 @@ public static class TransitionOwners
             + Arrows.Where(a => a.Guard is not null).Sum(a => CyclomaticComplexity.OfCondition(a.Guard!, analysis))
             + Arrows.Sum(a => a.Checks.Sum(check => CyclomaticComplexity.OfCheck(check, analysis))
                 + (a.TargetVariant is null ? 0 : CyclomaticComplexity.ComputeNodeComplexity(a.TargetVariant, analysis))
+                + a.Events.Sum(value => CyclomaticComplexity.ComputeNodeComplexity(value, analysis))
                 + a.WithUpdates.Sum(update => update.Value is null ? 0 : CyclomaticComplexity.ComputeNodeComplexity(update.Value, analysis)))
             + (Command is { OtherwiseRejects: { } otherwise } ? CyclomaticComplexity.ComputeNodeComplexity(otherwise, analysis) : 0);
 
@@ -55,7 +56,7 @@ public static class TransitionOwners
         TransitionChains.IsPlain(arrow, cases: cases);
 
     internal static bool IsPlain(BoundTransitionArrow arrow, TransitionTargets.EnteredCases? cases = null) => arrow.Inherited
-        ? arrow.Checks.Length == 0 && arrow.Updates.Length == 0
+        ? arrow.Checks.IsEmpty && arrow.Updates.IsEmpty && arrow.Events.IsEmpty
         : TransitionChains.IsPlain(arrow, cases: cases);
 
     /// <summary>The target and the host of each owner <see cref="Of"/> gives over <paramref name="modules"/> with each

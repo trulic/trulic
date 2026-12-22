@@ -9,6 +9,7 @@ internal static class TransitionCoverage
     {
         public IReadOnlyList<DocEvidenceReference> References { get; init; } = [];
         public IReadOnlyList<BoundCheck> Checks { get; init; } = [];
+        public IReadOnlyList<BoundExpr> Events { get; init; } = [];
         public string CheckScope { get; init; } = "";
     }
 
@@ -67,6 +68,7 @@ internal static class TransitionCoverage
             {
                 References = evidence?.At(owner, arrow.Location.Line, arrow.Location.Column, state) ?? [],
                 Checks = arrow.Checks,
+                Events = arrow.Events,
                 CheckScope = CheckAnchor.TransitionScope(block, entry, arrow, state, to, entered),
             });
             uncertified |= uncertifiedArrows is not null

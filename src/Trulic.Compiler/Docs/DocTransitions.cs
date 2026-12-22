@@ -175,6 +175,10 @@ public sealed record DocCommandArrow(
     [property: Description("The arrow as written.")]
     string Text)
 {
+    [DocOptional]
+    [Description("The events on success, in order, including duplicates. Omitted when the arrow emits none.")]
+    public IReadOnlyList<DocArrowEvent> Emits { get; init; } = [];
+
     /// <summary>The arrow's page anchor: the scope of its check anchors, under the command's overload name.</summary>
     internal string Anchor { get; init; } = "";
 }
@@ -207,7 +211,13 @@ public sealed record DocTransitionEdge(
     [property: DocOptional]
     IReadOnlyList<DocCheck> Checks,
     [property: DocOptional]
-    IReadOnlyList<string> Fulfills);
+    IReadOnlyList<string> Fulfills)
+{
+    [DocOptional]
+    [Description("The events on success, in order, including duplicates. Omitted when the arrow emits none.")]
+    public IReadOnlyList<DocArrowEvent> Emits { get; init; } = [];
+
+}
 
 public sealed record DocOtherwise(
     [property: Description("A source the transition lists whose arrows all carry a `when` guard, or `init` for a guarded creation chain.")]
@@ -284,6 +294,17 @@ public sealed record DocCoverageArrow(
     [property: Description("The checks of this arrow, in source order.")]
     IReadOnlyList<DocCheck> Checks)
 {
+    [DocOptional]
+    [Description("The events on success, in order, including duplicates. Omitted when the arrow emits none.")]
+    public IReadOnlyList<DocArrowEvent> Emits { get; init; } = [];
+
     /// <summary>The arrow's page anchor: the scope of its check anchors, which tells apart overloads and repeated routes.</summary>
     internal string Route { get; init; } = "";
 }
+
+
+public sealed record DocArrowEvent(
+    [property: Description("The case the arrow names, or the union when the value selects its case at run time.")]
+    string Name,
+    [property: Description("The event expression with protected values hidden.")]
+    string Expression);

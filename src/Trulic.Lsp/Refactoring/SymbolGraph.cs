@@ -563,6 +563,7 @@ internal sealed class DocumentSymbolWalker
             {
                 if (entry.Clauses is { } clauses)
                 {
+                    foreach (var value in clauses.Events) WalkExpr(value);
                     foreach (var check in clauses.Checks)
                         WalkCheck(check);
                     var wasInClauseWith = _inWith;
@@ -739,6 +740,7 @@ internal sealed class DocumentSymbolWalker
         if (arrow.Guard is { } guard)
             WalkExpr(guard);
 
+        foreach (var value in arrow.Events) WalkExpr(value);
         foreach (var check in arrow.Checks)
             WalkCheck(check);
 

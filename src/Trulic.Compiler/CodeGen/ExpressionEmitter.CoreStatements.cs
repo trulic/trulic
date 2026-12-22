@@ -33,6 +33,8 @@ internal sealed partial class ExpressionEmitSession
     /// <summary>Whether the body being written gathers the events its calls emit.</summary>
     private bool _intentsBagInScope;
 
+    internal string EventValue(CoreExpr value) => UnwrapAlias(Value(value), AliasHopsOf(value.Type));
+
     internal void SetIntentsBagInScope(bool inScope) => _intentsBagInScope = inScope;
 
     /// <summary>A value a decision binds once before its tests: its C# type, name and value, and a statement that
@@ -297,7 +299,7 @@ internal sealed partial class ExpressionEmitSession
                     WriteCoreReject(writer, reject.Error, frame);
                     break;
                 case CoreEmit emit:
-                    writer.WriteRenderedLine($"__intents.Add({UnwrapAlias(Value(emit.Event), AliasHopsOf(emit.Event.Type))});");
+                    writer.WriteRenderedLine($"__intents.Add({EventValue(emit.Event)});");
                     break;
                 case CoreIf @if:
                     WriteCoreIf(body, @if, frame);

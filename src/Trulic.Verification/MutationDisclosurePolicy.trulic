@@ -27,6 +27,8 @@ union EditOperator {
   ArrowTargetSwap
   ArrowGuardEdit
   ArrowReorder
+  EventDeletion
+  EventReorder
   ArgumentTransposition
   ParameterTransposition
   RoundingDigitStep
@@ -85,6 +87,8 @@ pure TextOf(op: EditOperator, byIncrement: Boolean): EditText {
     (EditOperator.ArrowTargetSwap, false) == EditText.Expression
     (EditOperator.ArrowGuardEdit, false) == EditText.Expression
     (EditOperator.ArrowReorder, false) == EditText.Expression
+    (EditOperator.EventDeletion, false) == EditText.Expression
+    (EditOperator.EventReorder, false) == EditText.Expression
     (EditOperator.ArgumentTransposition, false) == EditText.Expression
     (EditOperator.ParameterTransposition, false) == EditText.Operator
     (EditOperator.RoundingDigitStep, false) == EditText.Operator

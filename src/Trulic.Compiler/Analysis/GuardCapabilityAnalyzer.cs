@@ -68,6 +68,7 @@ public static class GuardCapabilityAnalyzer
                     yield return check.Condition;
                     yield return check.Rejects;
                 }
+                foreach (var value in arrow.Events) yield return value;
                 foreach (var update in arrow.Updates)
                     yield return update;
             }
@@ -80,6 +81,7 @@ public static class GuardCapabilityAnalyzer
                 yield return check.Condition;
                 yield return check.Rejects;
             }
+            foreach (var value in clauses.Events) yield return value;
             foreach (var update in clauses.Updates)
                 yield return update;
         }

@@ -260,8 +260,8 @@ internal static class SureLandingAnalyzer
                 }
                 if (!arrow.Inherited && arrow.Target is { } target)
                     yield return (target, true);
-                foreach (var update in arrow.Updates)
-                    yield return (update.Value, true);
+                foreach (var value in arrow.WrittenValues)
+                    yield return (value, true);
             }
             if (entry.OtherwiseRejects is { } otherwise)
                 yield return (otherwise, true);

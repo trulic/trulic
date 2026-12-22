@@ -333,7 +333,7 @@ internal sealed class ManifestEmitSession
         }
         else if (core.Emits is { } events)
         {
-            EmitEmitsCheck(call, expected, core, events, successType, subjectType, returnsResult);
+            EmitEmitsCheck(call, expected, core, events, Common.ResolveType(successType), subjectType, returnsResult);
         }
         else if (core.Value is { } value)
         {
@@ -841,18 +841,18 @@ internal sealed class ManifestEmitSession
     // ---------------------------------------------------------------- emits
 
     private void EmitEmitsCheck(
-        RowCall call, BoundExpectation expected, CoreExpectation core, ImmutableArray<CoreExpr> events, BoundTypeRef successType,
+        RowCall call, BoundExpectation expected, CoreExpectation core, ImmutableArray<CoreExpr> events, string successType,
         BoundType? subjectType, bool returnsResult)
     {
         Line($"{call.Type} __outcome = {call.Expression};");
         if (returnsResult)
         {
             FailOnError("__outcome");
-            Line($"{Common.ResolveType(successType)} __actual = __outcome.Value.Result;");
+            Line($"{successType} __actual = __outcome.Value.Result;");
         }
         else
         {
-            Line($"{Common.ResolveType(successType)} __actual = __outcome.Result;");
+            Line($"{successType} __actual = __outcome.Result;");
         }
         Line($"{EmittedFrameworkTypeNames.List}<{EmittedTypeNames.IDomainEvent}> __events = new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.IDomainEvent}>(");
         using (_w.Indent())
@@ -1388,15 +1388,24 @@ internal sealed class ManifestEmitSession
             Line($"{ownerCs} __before = {arguments[0]};");
             arguments[0] = "__before";
         }
+        var emits = transitions.EmitsFor(written);
+        var checkEvents = row.Expectation.Emits is not null;
+        var success = TransitionEmitSession.OutcomeType(ownerCs, checkEvents);
+        var project = (emits, checkEvents) switch
+        {
+            (true, false) => ".Map(static __outcome => __outcome.Result)",
+            (false, true) => $".Map(static __state => new {success}(__state, []))",
+            _ => "",
+        };
         var call = SubjectCall(new RowCall(
-            $"{transitionsType}.{transitionName}{typeArguments}({string.Join(", ", arguments)})",
-            $"{EmittedTypeNames.Result}<{ownerCs}, {Transitions.ChannelTypeOf(transitions, stateCs)}>"), function: null);
+            $"{transitionsType}.{transitionName}{typeArguments}({string.Join(", ", arguments)}){project}",
+            $"{EmittedTypeNames.Result}<{success}, {Transitions.ChannelTypeOf(transitions, stateCs)}>"), function: null);
 
         var expected = written.Expectation;
         var core = row.Expectation;
         if (carry > 0)
         {
-            CarryResult(call.Expression, written, carry);
+            CarryResult(call.Expression + (checkEvents ? ".Map(static __outcome => __outcome.Result)" : ""), written, carry);
             return;
         }
         if (expected.RejectsNotAllowed)
@@ -1415,6 +1424,10 @@ internal sealed class ManifestEmitSession
             EmitRejectsCheck(
                 call, expected, rejectsCore, error?.Name, errorAccess: "__result.Error.RejectedError",
                 channels: error is null ? null : RejectionHeads.SingleChannel(error));
+        }
+        else if (core.Emits is { } events)
+        {
+            EmitEmitsCheck(call, expected, core, events, ownerCs, lowered.Type, returnsResult: true);
         }
         else if (core.Items is { } items)
         {

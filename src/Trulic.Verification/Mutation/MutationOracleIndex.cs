@@ -22,6 +22,7 @@ internal sealed class MutationOracleIndex
     private readonly Dictionary<string, HashSet<string>> _subjectClosure = new(StringComparer.Ordinal);
     private readonly Dictionary<RowKey, HashSet<string>?> _rowClosure = new();
     private readonly Dictionary<RowKey, List<VerificationResult>> _prefixes = new();
+    private readonly HashSet<RowKey> _independentFixtures = [];
     private readonly Dictionary<RowKey, string> _queries = new();
     private readonly Dictionary<RowKey, MutationSubjectKind> _rowKinds = new();
     private readonly HashSet<MutationSubject> _failedOwners = new();
@@ -61,17 +62,19 @@ internal sealed class MutationOracleIndex
             _rowKinds[key] = indexed.SubjectKind;
             if (assertion.Query is { } name)
                 _queries[key] = $"{indexed.Analysis.Module.Name}.{name}";
-            var references = indexed.OracleReferences(assertion, row.TargetFunction);
+            var references = indexed.OracleReferences(assertion, row.TargetFunction, out var callsCommand);
             if (assertion.ContinuesHistory)
             {
                 var prefix = _prefixes[key] = [];
                 foreach (var (prior, _) in indexed.Block.StateStepsBefore(indexed.Index))
                 {
-                    references.UnionWith(indexed.OracleReferences(prior, row.TargetFunction));
+                    references.UnionWith(indexed.OracleReferences(prior, row.TargetFunction, out var priorCallsCommand));
+                    callsCommand |= priorCallsCommand;
                     if (prior.Expectation.Rejects is null)
                         prefix.AddRange(executed[new(row.TargetFunction, prior.Location.Line, prior.Location.Column)]);
                 }
             }
+            if (indexed.StateReferences is not null && !callsCommand) _independentFixtures.Add(key);
             _rowClosure[key] = ClosureOf(references);
         }
     }
@@ -109,6 +112,10 @@ internal sealed class MutationOracleIndex
         var closure = _rowClosure.TryGetValue(key, out var c)
             ? c
             : null;
+        // A state fixture can name the union that lends the command. Only a separate command
+        // in the oracle can observe a change to that union's command arrows.
+        if (variant.SubjectKind == MutationSubjectKind.Union && _independentFixtures.Contains(key))
+            return false;
         return closure is null || closure.Contains(variant.TargetFqn);
     }
 
@@ -381,17 +388,15 @@ internal sealed class MutationOracleIndex
     private sealed record IndexedAssertion(
         BoundVerify Block, int Index, MutationSubjectKind SubjectKind, ModuleAnalysis Analysis, HashSet<string>? StateReferences)
     {
-        public HashSet<string> OracleReferences(BoundVerifyRow row, string owner)
+        public HashSet<string> OracleReferences(BoundVerifyRow row, string owner, out bool callsCommand)
         {
             var references = LogicHasher.BoundReferences(row, Analysis);
-            if (StateReferences is null || !references.Contains(owner))
-                return references;
-
-            // Constructing the receiver can run its checks. Only a separate, written command call
-            // in the oracle also depends on the machine's transitions.
+            callsCommand = false;
+            if (StateReferences is null) return references;
             var subject = row.CalledTransition is not null ? HirBinder.Unwrap(row.Inputs[0].Value) : null;
-            if (HirWalk.DescendantsAndSelf(row).OfType<BoundCall>()
-                .Any(call => call.Target is BoundTransitionSymbol && !ReferenceEquals(call, subject)))
+            callsCommand = HirWalk.DescendantsAndSelf(row).OfType<BoundCall>()
+                .Any(call => call.Target is BoundTransitionSymbol && !ReferenceEquals(call, subject));
+            if (!references.Contains(owner) || callsCommand)
                 return references;
             references.Remove(owner);
             references.UnionWith(StateReferences);

@@ -584,9 +584,8 @@ internal sealed partial class HirBinder
                 _recordFields = _recordFields,
             }.BindArrow(writtenClauses)
             : boundDecoration?.Clauses;
-        var hasClausesOrLinks = clauses is not null
-            && (clauses.Checks.Length > 0 || clauses.Updates.Length > 0 || clauses.Fulfills.Length > 0);
-        var isPlain = clauses is null || (clauses.Checks.Length == 0 && clauses.Updates.Length == 0);
+        var hasClausesOrLinks = clauses is { HasClausesOrLinks: true };
+        var isPlain = clauses is null || (clauses.Checks.Length == 0 && clauses.Updates.Length == 0 && clauses.Events.IsEmpty);
         var arrowSiteLocation = !lent.Moves ? lent.Location
             : hasClausesOrLinks ? lent.Location
             : block.Location;
@@ -597,6 +596,7 @@ internal sealed partial class HirBinder
             lent.Declared.Name ?? "", lent.Location, lent.End, lent.LentParameters, parameters.MoveToImmutable(),
             clauses, lent.Moves)
         {
+            UnionEmits = lent.Declared.Arrows.Any(a => a.Events.Count != 0),
             LentFrom = lent.At,
             OverloadName = decoration.NameOf(lent),
             ArrowSiteLocation = arrowSiteLocation,
@@ -650,7 +650,7 @@ internal sealed partial class HirBinder
             arrow.TargetVariant is null ? null : BindExpr(arrow.TargetVariant),
             arrow.Guard is null ? null : BindExpr(arrow.Guard),
             BindChecks(arrow.Checks), BindFieldInits(arrow.WithUpdates), [.. arrow.Fulfills],
-            arrow.StatedRationale, arrow.FromInit, arrow.FromAny));
+            arrow.StatedRationale, arrow.FromInit, arrow.FromAny) { Events = [.. arrow.Events.Select(BindExpr)] });
     }
 
     private sealed class ByReference : IEqualityComparer<SyntaxNode>

@@ -86,6 +86,19 @@ internal sealed partial class CoreLowerer
             .ToImmutableArray();
         var checks = function.Checks.Select(LowerCheck).ToImmutableArray();
         var lowered = function.Body is null ? null : LowerBody(function.Body);
+        if (lowered is not null && !function.CommandEvents.IsEmpty)
+        {
+            CoreBlock? otherwise = null;
+            foreach (var (when, events) in function.CommandEvents.Reverse())
+            {
+                var origin = CoreOrigin.Of(when);
+                var emit = new CoreBlock(origin, null,
+                    [.. events.Select(value => new CoreEmit(CoreOrigin.Of(value), LowerExpr(value)))], null);
+                otherwise = new CoreBlock(origin, null, [new CoreIf(origin, LowerExpr(when), emit, otherwise)], null);
+            }
+            var block = lowered.Block;
+            lowered = lowered with { Block = block with { Statements = [.. otherwise!.Statements, .. block.Statements] } };
+        }
         var locals = _scope.Locals;
         return new CoreFunction(
             CoreOrigin.Of(function), function.Name, function.Visibility, function.Kind, parameters,

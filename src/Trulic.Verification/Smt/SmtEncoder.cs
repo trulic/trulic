@@ -1221,6 +1221,13 @@ internal sealed partial class SmtEncoder : IDisposable
             _rejectionArms = null;
             _rowPassedChecks = null;
         }
+        BoolExpr? eventsHold = null;
+        if (assertion.Expectation.Rejects is null && (!Function.CommandEvents.IsEmpty || assertion.Expectation.Emits is not null))
+        {
+            _rowPassedChecks = passedRowChecks;
+            try { eventsHold = EncodeCommandEvents(assertion.Expectation.Emits, callEnv, env); }
+            finally { _rowPassedChecks = null; }
+        }
         var bodyCalleeEnd = _calleeCheckAssumptions.Count;
         regions.Add(new DefectRegion(
             bodyStart, _exprEncoder.OverflowObligations.Count, passedRowChecks, CalleeChecksSince(calleeMark)));
@@ -1301,6 +1308,7 @@ internal sealed partial class SmtEncoder : IDisposable
         }
 
         var comparison = patternComparison ?? BuildComparison(lhsValue, rhsValue!, expectation.Comparison);
+        if (eventsHold is not null) comparison = _ctx.MkAnd(comparison, eventsHold);
         BoolExpr? bodyRejects = arms.Count > 0 ? Disjoin(arms.Select(arm => arm.When)) : null;
         if (bodyRejects is not null)
             comparison = _ctx.MkImplies(_ctx.MkNot(bodyRejects), comparison);
@@ -1458,6 +1466,59 @@ internal sealed partial class SmtEncoder : IDisposable
             1 => list[0],
             _ => _ctx.MkOr(list.ToArray()),
         };
+    }
+
+    private BoolExpr? EncodeCommandEvents(ImmutableArray<BoundExpr>? expected, Environment inputs, Environment bindings)
+    {
+        if (Function.CommandEvents.IsEmpty)
+            throw new EncoderUnknownException("only command arrows have a static event list");
+        var wanted = expected?.Select(value => Event(value, bindings)).ToArray() ?? [];
+        var remaining = _ctx.MkTrue();
+        var holds = _ctx.MkFalse();
+        foreach (var (when, events) in Function.CommandEvents)
+        {
+            _exprEncoder.PushPathGuard(remaining);
+            BoolExpr guard;
+            try { guard = (BoolExpr)Encode(when, inputs); }
+            finally { _exprEncoder.PopPathGuard(); }
+            var selected = _ctx.MkAnd(remaining, guard);
+            _exprEncoder.PushPathGuard(selected);
+            try
+            {
+                var matches = events.Length == wanted.Length ? selected : _ctx.MkFalse();
+                for (var i = 0; i < events.Length; i++)
+                {
+                    if (expected is null)
+                    {
+                        _ = Encode(events[i], inputs);
+                        continue;
+                    }
+                    var (owner, actual) = Event(events[i], inputs);
+                    if (i >= wanted.Length || owner != wanted[i].Owner)
+                        matches = _ctx.MkFalse();
+                    else
+                        matches = _ctx.MkAnd(matches, _ctx.MkEq(actual, wanted[i].Value));
+                }
+                holds = _ctx.MkOr(holds, matches);
+            }
+            finally { _exprEncoder.PopPathGuard(); }
+            remaining = _ctx.MkAnd(remaining, _ctx.MkNot(guard));
+        }
+        return expected is null ? null : holds;
+
+        (string Owner, Expr Value) Event(BoundExpr expression, Environment env)
+        {
+            var value = HirBinder.Unwrap(expression);
+            if (value.Type is not { } type || _analysis.ResolveBaseType(type)?.Base is not { } union
+                || union.TypeArguments.Count > 0 || union.Identity is not BoundTypeIdentity.Declared id
+                || id.ModuleName != _hir.Name || value is BoundRecord { Items.IsEmpty: false })
+                throw new EncoderRefusalException("a generic, imported or pattern event payload requires sampling", VerificationFailureReason.RefusedOperator);
+            if (value is not BoundPath { Symbol: BoundVariantSymbol }
+                && PayloadCaseConstruction.Of(value, _analysis.EffectiveVariantsOf,
+                    PayloadCaseConstruction.TableUnionOf(_hir), PayloadCaseConstruction.CallsOf(_analysis)) is null)
+                throw new EncoderRefusalException("an event without a complete case construction requires sampling", VerificationFailureReason.RefusedOperator);
+            return (id.Name, Encode(value, env, id.Name));
+        }
     }
 
     private BoolExpr EncodePattern(IReadOnlyList<BoundExpectationItem> items, Expr result, Environment env)

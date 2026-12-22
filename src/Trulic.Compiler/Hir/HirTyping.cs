@@ -534,6 +534,7 @@ internal sealed partial class HirTyping
                         Target(rej);
                     }
                 }
+                foreach (var value in clauses.Events) Self(value, owner);
                 foreach (var update in clauses.WithUpdates)
                 {
                     _typed.RecordFieldOwner(update, owner);
@@ -582,6 +583,7 @@ internal sealed partial class HirTyping
                             Target(rej);
                         }
                     }
+                    foreach (var value in arrow.Events) Self(value, owner);
                     foreach (var update in arrow.WithUpdates)
                     {
                         _typed.RecordFieldOwner(update, owner);
@@ -652,6 +654,7 @@ internal sealed partial class HirTyping
                             Target(rej);
                         }
                     }
+                    foreach (var value in arrow.Events) Self(value, owner);
                     foreach (var update in arrow.WithUpdates)
                     {
                         _typed.RecordFieldOwner(update, owner);

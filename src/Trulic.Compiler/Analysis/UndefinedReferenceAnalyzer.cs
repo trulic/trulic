@@ -357,8 +357,7 @@ public static class UndefinedReferenceAnalyzer
         }
         if (!arrow.Inherited && arrow.Target is { } target)
             yield return target;
-        foreach (var update in arrow.Updates)
-            yield return update.Value;
+        foreach (var value in arrow.WrittenValues) yield return value;
     }
 
     private static IEnumerable<BoundNode> ForallNodes(
@@ -1463,8 +1462,8 @@ public static class UndefinedReferenceAnalyzer
                         Walk(guard, Scope(scope), context);
                     foreach (var check in clauses.Checks)
                         WalkCheck(check, scope, context);
-                    foreach (var update in clauses.Updates)
-                        Walk(update.Value, scope, context);
+                    foreach (var value in clauses.WrittenValues)
+                        Walk(value, scope, context);
                 });
             }
         }
@@ -1491,8 +1490,8 @@ public static class UndefinedReferenceAnalyzer
                         Walk(guard, Scope(scope), context);
                     foreach (var check in ownClauses.Checks)
                         WalkCheck(check, scope, context);
-                    foreach (var update in ownClauses.Updates)
-                        Walk(update.Value, scope, context);
+                    foreach (var value in ownClauses.WrittenValues)
+                        Walk(value, scope, context);
                 }
                 if (entry.OtherwiseRejects is { } otherwise)
                     WalkRejection(otherwise, Scope(scope), context);
@@ -1553,8 +1552,8 @@ public static class UndefinedReferenceAnalyzer
             Walk(guard, Scope(arrowScope), context);
         foreach (var check in arrow.Checks)
             WalkCheck(check, arrowScope, context);
-        foreach (var update in arrow.Updates)
-            Walk(update.Value, arrowScope, context);
+        foreach (var value in arrow.WrittenValues)
+            Walk(value, arrowScope, context);
         if (!arrow.Inherited && arrow.Target is { } target)
             WalkTransitionTarget(target, arrowScope, context);
     }

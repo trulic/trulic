@@ -52,6 +52,9 @@ public static class ProofRefusalPredicate
                 reachedExtern);
         }
 
+        if (enclosingFunction.SamplesDecoratedCommand)
+            return new Refusal("the SMT tier cannot compose the union and the decorating command", enclosingFunction.Location);
+
         // Pass 2 — full walk: first widenable refusal (operator / out-of-module).
         var walker = new Walker(
             hir, byName, externTaint, module.Name, buildsCase);
@@ -95,9 +98,22 @@ public static class ProofRefusalPredicate
                 if (r is not null) return r;
             }
 
-            if (walker.WalkNode(assertion.Expectation) is { } refusal) return refusal;
+            var expectation = assertion.Expectation;
+            if (!enclosingFunction.CommandEvents.IsEmpty && expectation.Emits is { } events)
+            {
+                foreach (var value in events)
+                    if (walker.WalkNode(value) is { } refused) return refused;
+                expectation = expectation with { Emits = null };
+            }
+            if (walker.WalkNode(expectation) is { } refusal) return refusal;
         }
 
+        foreach (var (when, events) in enclosingFunction.CommandEvents)
+        {
+            if (walker.WalkNode(when) is { } condition) return condition;
+            foreach (var value in events)
+                if (walker.WalkNode(value) is { } refused) return refused;
+        }
         foreach (var check in enclosingFunction.Checks)
         {
             var r = walker.WalkNode(check.Condition);

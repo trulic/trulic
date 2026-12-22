@@ -25,7 +25,7 @@ _Project: `src/Trulic.Compiler`_
 - closed vocabulary · `ExactRepresentationMember` · verified
 - literal kinds · `DefaultLiteralType` · verified
 
-**Evidence in this build** · source `3992cbf102ea`
+**Evidence in this build** · source `16d70ed40e39`
 
 - **Build:** passed
 - **Examples:** 46 passed ([ForeignSpellingAdvice](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/declarations/function/466f726569676e5370656c6c696e67416476696365) 20, [ArticleOf](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/declarations/function/41727469636c654f66) 16, [ExactRepresentationMember](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/declarations/function/4578616374526570726573656e746174696f6e4d656d626572) 3, [DefaultLiteralType](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/declarations/function/44656661756c744c69746572616c54797065) 7)

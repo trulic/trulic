@@ -15,6 +15,7 @@ internal enum CodeRootKind
     RejectionPayload,
     TransitionTarget,
     TransitionWithUpdate,
+    TransitionEvent,
     TransitionGuard,
     TransitionInit,
 }
@@ -280,6 +281,14 @@ internal static class CodeRootEnumerator
                             HostFields = hostFields,
                             SecondaryOverload = secondaryOverload,
                         };
+                foreach (var value in clauses.Events)
+                    yield return new CodeRoot(value, scope, name, target, SyntacticExhaustiveness: false,
+                        InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionEvent, types,
+                        Copy: false, EntryScope: entryScope)
+                    {
+                        HostFields = hostFields,
+                        SecondaryOverload = secondaryOverload,
+                    };
             }
         }
 
@@ -430,6 +439,9 @@ internal static class CodeRootEnumerator
             if (update.Value is { } updateValue)
                 yield return new CodeRoot(updateValue, scope, name, target, SyntacticExhaustiveness: false,
                     InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionWithUpdate, types) { HostFields = hostFields };
+        foreach (var value in arrow.Events)
+            yield return new CodeRoot(value, scope, name, target, SyntacticExhaustiveness: false,
+                InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionEvent, types) { HostFields = hostFields };
     }
 
     private static List<PathGuard> EarlierGuardsFailed(

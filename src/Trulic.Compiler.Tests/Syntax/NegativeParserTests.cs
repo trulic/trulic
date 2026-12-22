@@ -1268,21 +1268,17 @@ module Test.Orders
     }
 
     [Fact]
-    public void TransitionVerify_EmitsExpectation_Fails()
+    public void FactArrowsDeclineEventClauses()
     {
-        // emits [...] is a valid function-verify expectation but the
-        // transition test emitter has no way to discharge it; accepting it
-        // at parse time would produce vacuously passing tests.
         AssertParseFailure("""
             module Test.Bad
-            union Status { Draft Active }
-            event StatusEvent { Activated }
-            shape Order {
-              Status: Status
-              transitions on Status {
-                Activate() { Draft => Active }
-                verify "emits not supported" {
-                  Activate(Order.Pending) == Order.Pending emits [StatusEvent.Activated]
+            union Notice { Closed }
+            union State {
+              Open, Shut
+              transitions {
+                init Open
+                Notice {
+                  Closed: Open => Shut emits Notice.Closed
                 }
               }
             }

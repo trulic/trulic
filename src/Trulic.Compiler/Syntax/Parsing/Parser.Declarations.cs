@@ -1486,7 +1486,7 @@ public sealed partial class Parser
     private enum VerifyExpectationSet
     {
         Full,
-
+        Command,
         Transition,
     }
 
@@ -1880,13 +1880,12 @@ public sealed partial class Parser
         Expect(TokenKind.RBracket, "to close the tag list");
     }
 
-    /// <summary>What follows a success expectation: a retired tag claim, then on a function row <c>emits [e, …]</c>,
+    /// <summary>What follows a success expectation: a retired tag claim, then <c>emits [e, …]</c>,
     /// so the row checks the result and the events together.</summary>
     private void ParseExpectationTail(VerifyExpectationSet set)
     {
         ParseRetiredTagClause();
-        if (set != VerifyExpectationSet.Full)
-            return;
+        if (set == VerifyExpectationSet.Transition) return;
         var saved = Mark();
         SkipNewlines();
         if (!IsContextual("emits"))
@@ -2419,7 +2418,7 @@ public sealed partial class Parser
         }
 
         if (clausesOnlyAllowed && !hasRationale && Kind != TokenKind.LBrace
-            && (NextPastNewlinesIsContextual("check") || NextPastNewlinesIsContextual("with") || NextPastNewlinesIsContextual("fulfills")))
+            && (NextPastNewlinesIsContextual("check") || NextPastNewlinesIsContextual("with") || NextPastNewlinesIsContextual("emits") || NextPastNewlinesIsContextual("fulfills")))
         {
             ParseTransitionClauses();
             return;
@@ -2571,6 +2570,14 @@ public sealed partial class Parser
             if (targetOmitted)
                 throw Error("Put all field updates in the `with` clause after `=>`.", Current);
             ParseWith();
+        }
+
+        while (!_inHandles && NextPastNewlinesIsContextual("emits"))
+        {
+            SkipNewlines();
+            using var emit = Node(SyntaxKind.EmitStatement);
+            AdvanceContextual(TokenKind.Emits);
+            _ = ParseExpr();
         }
 
         if (NextPastNewlinesIsContextual("fulfills"))
@@ -2854,9 +2861,9 @@ public sealed partial class Parser
 
         SkipNewlines();
         if (forall)
-            ParseVerifyExpectation(VerifyExpectationSet.Transition, forall);
+            ParseVerifyExpectation(VerifyExpectationSet.Command, forall);
         else
-            ParseStepExpectation(query ? VerifyExpectationSet.Full : VerifyExpectationSet.Transition);
+            ParseStepExpectation(query ? VerifyExpectationSet.Full : VerifyExpectationSet.Command);
 
         void Inputs()
         {
