@@ -12,6 +12,7 @@ public static partial class DocumentationMarkdownEmitter
     public static string? EmitFlows(DocSystem docs)
     {
         if (!HasFlows(docs)) return null;
+        var projects = docs.Modules.ToDictionary(m => m.Name, m => m.Project, StringComparer.Ordinal);
         var graphs = docs.Modules.SelectMany(m => m.Entities.Where(e => e.TransitionGraph is not null)
             .Select(e => (m.Name, Entity: e.Name, Graph: e.TransitionGraph!)))
             .ToDictionary(x => (x.Name, x.Entity), x => x.Graph);
@@ -61,7 +62,8 @@ public static partial class DocumentationMarkdownEmitter
                     if (current.Handlers.Count == 0) WriteStep("Host", current.QualifiedName, "No fact group", [], []);
                     foreach (var site in current.Handlers)
                     {
-                        if (site.By is null || !graphs.TryGetValue((site.Module, site.Name), out var target))
+                        if (site.By is null || !projects.TryGetValue(site.Module, out var project) || project != projects[module]
+                            || !graphs.TryGetValue((site.Module, site.Name), out var target))
                         {
                             WriteStep(EventLink(site), current.QualifiedName, site.By is null ? "Host supplied" : "See referenced project", [], []);
                             continue;

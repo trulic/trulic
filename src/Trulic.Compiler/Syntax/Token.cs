@@ -69,6 +69,8 @@ public enum TokenKind
     Assert,
     Then,
     And,
+    Given,
+    Expect,
 
     // Rounding modes
     Ceiling,
@@ -223,6 +225,8 @@ public sealed record Token(
         ["assert"] = TokenKind.Assert,
         ["then"] = TokenKind.Then,
         ["and"] = TokenKind.And,
+        ["given"] = TokenKind.Given,
+        ["expect"] = TokenKind.Expect,
 
         // Rounding modes (contextual after `rounded`)
         ["Ceiling"] = TokenKind.Ceiling,

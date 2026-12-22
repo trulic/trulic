@@ -40,6 +40,11 @@ public sealed record TrulicProjectConfig(
     /// wire forms and collision checks honor each module's declaring project settings (#1669). Never read from a file.</summary>
     public IReadOnlyDictionary<string, BoundaryConfig>? ReferenceBoundaries { get; init; }
 
+    internal IReadOnlyDictionary<string, string>? ReferenceProjects { get; init; }
+
+    internal string? ProjectOf(string module) =>
+        ReferenceProjects is not null && ReferenceProjects.TryGetValue(module, out var project) ? project : null;
+
     public BoundaryConfig BoundaryFor(string? moduleName) =>
         moduleName is not null && ReferenceBoundaries is { } refs && refs.TryGetValue(moduleName, out var own)
             ? own

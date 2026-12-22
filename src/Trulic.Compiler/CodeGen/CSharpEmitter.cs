@@ -12,7 +12,14 @@ public static class CSharpEmitter
         => ModuleVisibility.BuildModuleLookup(modules);
 
     public static HashSet<string> BuildEventUnionNames(IReadOnlyList<ParsedModule> modules)
-        => IntentInferrer.InferEventUnionNames(modules);
+        => BuildEventUnionNames(modules, module => ModuleAnalysis.Build(module, modules));
+
+    internal static HashSet<string> BuildEventUnionNames(IReadOnlyList<ParsedModule> modules, Func<ParsedModule, ModuleAnalysis> analysisOf)
+    {
+        var names = IntentInferrer.InferEventUnionNames(modules, analysisOf, out _);
+        FlowEmitter.AddKeyedEvents(modules, analysisOf, names);
+        return names;
+    }
 
     public static IEnumerable<(string HintName, string SourceText)> Emit(
         ParsedModule module,
@@ -229,8 +236,13 @@ public static class CSharpEmitter
         var errors = hir.DeclarationsOf<Hir.BoundErrorDecl>().ToList();
         var shapes = hir.DeclarationsOf<Hir.BoundShapeDecl>().ToList();
         var entities = hir.DeclarationsOf<Hir.BoundEntityDecl>().ToList();
-        if (entities.Count > 0 && FlowEmitter.Emit(prepared) is { } flow)
-            yield return ("__TrulicFlow.g.cs", flow);
+        if (entities.Count > 0 && TransitionFacts.Participates(VariantDomains.TryModuleSyntax(module)))
+        {
+            var owner = FlowEmitter.Owner(module, variantModules, config);
+            session.FlowNamespace = FlowEmitter.NamespaceOf(owner, config);
+            if (owner.Name == module.Name)
+                yield return ($"__TrulicFlow.{module.Name}.g.cs", FlowEmitter.Emit(prepared, session));
+        }
         var functions = hir.DeclarationsOf<Hir.BoundFunctionDecl>().ToList();
         var constants = hir.DeclarationsOf<Hir.BoundConstDecl>().ToList();
 
@@ -275,7 +287,7 @@ public static class CSharpEmitter
         }
 
         var eventNames = eventUnionNames
-            ?? IntentInferrer.InferEventUnionNames(allModules ?? (IReadOnlyList<ParsedModule>)[module]);
+            ?? BuildEventUnionNames(allModules ?? (IReadOnlyList<ParsedModule>)[module]);
 
         var calleeCapabilities =
             ModuleVisibility.VisibleCalleeCapabilities(module, allModules, lookupForNamespaces);

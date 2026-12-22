@@ -566,7 +566,7 @@ Contextual functions remain deterministic — the same inputs always produce the
 ## 11. Domain Events & Projections
 
 A function uses `emit`. A command or fact arrow uses one `emits` clause per event.
-A verification row can check the ordered list with `emits [...]`.
+A verification row can check the ordered list with `emits [...]`. On a row of facts this selects live delivery.
 See [command events](language-reference.md#73-transitions-and-events) for the host API.
 
 ```trulic ignore

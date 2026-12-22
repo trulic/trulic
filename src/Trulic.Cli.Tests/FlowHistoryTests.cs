@@ -112,6 +112,11 @@ public sealed class FlowHistoryTests : IDisposable
         Assert.Contains("](FLOWS.md)", Page("README.md"));
         Assert.Contains("#flows", Page("index.html"));
         using var docs = JsonDocument.Parse(Page("docs.json"));
+        var paid = docs.RootElement.GetProperty("events").EnumerateArray().Single(e => e.GetProperty("case").GetString() == "Paid");
+        var emitter = Assert.Single(paid.GetProperty("emitters").EnumerateArray());
+        Assert.Equal("Shop.PaymentEvent.Captured", emitter.GetProperty("on").GetString());
+        Assert.False(emitter.TryGetProperty("by", out _));
+        Assert.Equal("OrderId", Assert.Single(paid.GetProperty("handlers").EnumerateArray()).GetProperty("by").GetString());
         var assertion = docs.RootElement.GetProperty("modules")[0].GetProperty("entities")[0]
             .GetProperty("transitionGraph").GetProperty("verifications")[0].GetProperty("assertions")[0];
         var deliveries = assertion.GetProperty("flow").GetProperty("deliveries").EnumerateArray();
@@ -125,6 +130,82 @@ public sealed class FlowHistoryTests : IDisposable
         Assert.Contains("Shop.OrderEvent.Paid → Shop.Shipment(2)", result.Output);
         Assert.Contains("by `PaymentId`", Page("EVENT-FLOW.md"));
         Assert.Contains("Wrong state for Shop.Order(1)", Page("EVENT-FLOW.md"));
+    }
+
+    [Fact]
+    public void TheSubjectCanChangeAgainOnlyWhenTheHistorySaysSo()
+    {
+        const string payment = "Payment { Id: 2, OrderId: 1, Status: PayState.Authorized }";
+        var source = Shop.Replace("    verify", "    PaymentEvent by PaymentId {\n      Captured: Captured => Authorized\n      Captured: _ => unchanged\n    }\n    verify", StringComparison.Ordinal);
+        var wrong = Compile(source);
+        Assert.Equal(1, wrong.Exit);
+        Assert.Contains("Wrong final state for Shop.Payment(2)", wrong.Output);
+        var correct = Compile(source.Replace("expect [", $"expect [{payment}, ", StringComparison.Ordinal));
+        Assert.True(correct.Exit == 0, correct.Output);
+        var duplicate = Compile(Shop.Replace("given [", $"given [{payment}, ", StringComparison.Ordinal));
+        Assert.Equal(1, duplicate.Exit);
+        Assert.Contains("Duplicate subject identity", duplicate.Output);
+    }
+
+    [Fact]
+    public void ATypeCaseSuppliesTheKeyFromItsRecord()
+    {
+        var source = Shop.Replace("union PaymentEvent { Captured(OrderId: Integer, PaymentId: Integer) }",
+                "shape Captured { OrderId: Integer, PaymentId: Integer }\nunion PaymentEvent(Captured)", StringComparison.Ordinal)
+            .Replace("PaymentEvent.Captured {", "PaymentEvent.Captured(Captured {", StringComparison.Ordinal)
+            .Replace("PaymentId: Id }", "PaymentId: Id })", StringComparison.Ordinal)
+            .Replace("PaymentId: 2 }", "PaymentId: 2 })", StringComparison.Ordinal);
+        var result = Compile(source);
+        Assert.True(result.Exit == 0, result.Output);
+        Assert.Contains("Shop.Order(1)", Page("FLOWS.md"));
+    }
+
+    [Fact]
+    public void ASupersededFactArrowAddsNoDelivery()
+    {
+        var result = Compile(Shop.Replace("Captured: _ => unchanged",
+            "Captured: _ => unchanged\n      Captured: Paid => Cancelled\n        emits OrderEvent.Cancelled(Id)", StringComparison.Ordinal));
+        Assert.Contains("TRULIC2049", result.Output);
+        var page = Page("FLOWS.md");
+        Assert.Contains("Shop.OrderEvent.Paid", page);
+        Assert.DoesNotContain("Shop.OrderEvent.Cancelled", page);
+    }
+
+    [Fact]
+    public void AFactMustEmitAnEventUnion()
+    {
+        var result = Compile(Shop.Replace("emits OrderEvent.Paid(Id)", "emits Id", StringComparison.Ordinal));
+        Assert.Equal(1, result.Exit);
+        Assert.Contains("TRULIC2189", result.Output);
+        Assert.DoesNotContain("TRULIC0001", result.Output);
+    }
+
+    [Fact]
+    public void AHostSuppliedSequenceCanCheckTheEventsOfEveryLiveStep()
+    {
+        const string source = """
+            module Store
+            union Counted { Count(N: Integer) }
+            union Notice { Added(N: Integer) }
+            shape Counter {
+              N: Integer
+              transitions {
+                init { N: 0 }
+                Counted {
+                  Count c: _ => with { N: c.N }
+                    emits Notice.Added(c.N)
+                }
+                verify "live" {
+                  [Counted.Count(2), Counted.Count(3)] is { N: 3 } emits [Notice.Added(2), Notice.Added(3)]
+                }
+              }
+            }
+            """;
+        var result = Compile(source);
+        Assert.True(result.Exit == 0, result.Output);
+        var wrong = Compile(source.Replace("Notice.Added(2), Notice.Added(3)", "Notice.Added(3), Notice.Added(2)", StringComparison.Ordinal));
+        Assert.Equal(1, wrong.Exit);
+        Assert.Contains("FAIL", wrong.Output);
     }
 
     [Fact]

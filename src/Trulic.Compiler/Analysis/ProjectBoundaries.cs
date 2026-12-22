@@ -68,6 +68,7 @@ public sealed class ProjectBoundaries
         var own = new HashSet<string>(StringComparer.Ordinal);
         var prefixes = new Dictionary<string, string?>(StringComparer.Ordinal);
         var boundaries = new Dictionary<string, BoundaryConfig>(StringComparer.Ordinal);
+        var projects = new Dictionary<string, string>(StringComparer.Ordinal);
         for (var i = 0; i < moduleNames.Count && paths is not null && i < paths.Count; i++)
         {
             if (ProjectOf(paths[i]) is not { } project)
@@ -78,17 +79,20 @@ public sealed class ProjectBoundaries
             {
                 prefixes[moduleNames[i]] = project.Config.NamespacePrefix;
                 boundaries[moduleNames[i]] = project.Config.Boundary;
+                projects[moduleNames[i]] = project.Directory;
             }
         }
         foreach (var name in own)
         {
             prefixes.Remove(name);
             boundaries.Remove(name);
+            projects.Remove(name);
         }
         return (config ?? TrulicProjectConfig.Empty) with
         {
             ReferencePrefixes = prefixes,
             ReferenceBoundaries = boundaries,
+            ReferenceProjects = projects,
         };
     }
 

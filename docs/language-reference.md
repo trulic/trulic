@@ -4040,9 +4040,13 @@ Set the state and every other field from the event or a value independent of the
 A fact arrow can append `emits` clauses in order. If a group can emit or handle absence, live `Apply` returns a `DomainOutcome` on success.
 Its result holds the new state, or null for a permitted absence. Otherwise success gives the state alone.
 A group with checks wraps that success in `Result`. A rejection supplies no events.
+A concrete row such as `[Counted.Count(2)] is { N: 2 } emits [Notice.Added(2)]` checks live `Apply`.
+It checks all events from the list in order. A fact row without `emits` checks replay.
 `Replay` folds the facts into state without evaluation or delivery of the outgoing events.
 
-Use `Trulic.Generated.Flow.Run(initial, command, commit, limit)` with the result of an entity command that returns events.
+Use `Flow.Run(initial, command, commit, limit)` with the result of an entity command that returns events.
+Each project puts `Flow` in the `Generated` namespace under the first module with a keyed group or a transaction history, in qualified name order.
+For example, `Commerce.Fulfilment` supplies `Commerce.Fulfilment.Generated.Flow`. Referenced projects have separate queues.
 Supply a consistent snapshot of the other instances. The command supplies its own result.
 The generated queue takes each event in emission order, visits all keyed recipients in the compiled project in qualified name order,
 and appends each new event at the end. Each delivery sees the changes of earlier steps.
@@ -4054,7 +4058,9 @@ The result lists attempted deliveries and any failure. The transaction covers on
 
 In a concrete `verify` block, add `given [instances] expect [instances]` after a successful command expectation.
 The command row checks its own result and can check its direct events. Supply the other starting instances in `given`.
-List each other final instance once in `expect`, including new instances. Order does not matter.
+Do not repeat the command subject in `given`. List each other final instance once in `expect`, including new instances.
+If delivery changes the subject again, include its final state in `expect`. Otherwise the command result must match its final state.
+Order does not matter.
 The verifier selects by identity and compares the fields. An omitted new instance fails the history.
 The transaction ends the row. This example gives no proof over all reachable states.
 See [Fulfilment](../examples/Fulfilment.trulic).
@@ -10052,7 +10058,7 @@ A domain query or crosscheck stopped by operational resources leaves the claim `
 
 When the encoding guarantees a representable input but the run cannot replay it, the CLI prints `not cross-checked:` and the reason.
 The summary counts confirmed, disputed, unchecked and empty domains separately.
-The result records `CrossCheck` and the site of a confirmed filter defect (verification result schema 0.16).
+The result records `CrossCheck` and the site of a confirmed filter defect (verification result schema 0.17).
 
 The probe corpus in `src/Trulic.Verification.Tests/Smt/CrossCheckProbes/` is a starting set of claims, and the run must confirm every one: `Integer` arithmetic, `Decimal` comparison, `Boolean` logic, checks and rejections, an alias domain, calls, exact division and `rounded`, and each rounding mode's tie. A change that teaches the encoder a construct adds a probe for it there.
 
@@ -10501,10 +10507,10 @@ verify "Order Submission" {
   The value written alone (`emits [1]` over `union Ev(Integer)`) is a value of its
   type, which takes no union, and is **TRULIC2189**, naming the union to write it
   through
-- **Events Only**: an event union is a union a function or command emits. An `emits`
+- **Events Only**: an event union is a union a function, command or fact arrow emits. An `emits`
   value that is no case of an event union is **TRULIC2189** at the value: a literal,
   a record, a type case's value written alone, a `?:` or a `match`, an error's
-  case, or a case of a union no function or command emits. A call of a
+  case, or a case of a union no function, command or fact arrow emits. A call of a
   function gives the run nothing to compare, so its row is unverified with that
   reason, and the unverified row fails the build (§6.12)
 - **Partial Matching**: Omit properties you don't need to verify. An expectation
@@ -10531,7 +10537,9 @@ verify "Order Submission" {
 A function that emits events (§7.4) returns `DomainOutcome<T>` to the host.
 `Result` holds the value and `Intents` holds the ordered outputs. Events
 implement `IDomainEvent`, which extends `IDomainIntent`. Read `outcome.Events`
-to select the events. A function that can also reject returns
+to select the events. A keyed group also gives its union the event interface,
+so a different project can emit its cases. The group alone supplies no evidence of an emission.
+A function that can also reject returns
 `Result<DomainOutcome<T>, E>`. A rejection carries no intents.
 
 **Trulic Source:**

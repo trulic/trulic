@@ -903,10 +903,10 @@ internal static class SurfaceRulesAnalyzer
             .SelectMany(fn => HirWalk.EvaluatedDescendantsAndSelf(fn.Body!).OfType<BoundEmit>().Select(e => e.Event));
         var events = hir.Declarations.SelectMany(declaration => declaration switch
             {
-                BoundRecordDecl r => r.Transitions?.Entries ?? [],
-                BoundUnionDecl u => u.Transitions?.Entries ?? [],
-                _ => ImmutableArray<BoundTransitionEntry>.Empty,
-            })
+                BoundRecordDecl r => r.Transitions,
+                BoundUnionDecl u => u.Transitions,
+                _ => null,
+            } is { } block ? block.Entries.Concat(block.Handles.SelectMany(g => g.Facts)) : [])
             .SelectMany(entry => entry.Arrows.SelectMany(a => a.Events).Concat(entry.Clauses?.Events ?? []));
         foreach (var emitted in functions.Concat(events))
         {
@@ -932,10 +932,10 @@ internal static class SurfaceRulesAnalyzer
             else if (EmittedUnion(type, analysis) is not { } union)
                 msg = $"{spelled} is a value of `{HirInferredTypes.Spell(type)}`, not an event: "
                     + (WriteThroughUnion(type, analysis, hir.Name, h => eventUnions.Contains(IntentInferrer.QualifiedName(h)))
-                       ?? "an event is a case of a union that a function or command emits");
+                       ?? "an event is a case of a union that a function, command or fact arrow emits");
             else if (!eventUnions.Contains(IntentInferrer.QualifiedName(union)))
                 msg = eventUnionsKnown
-                    ? $"{spelled} names a case of `{union.Name}`, which no function or command emits, so no event can match it"
+                    ? $"{spelled} names a case of `{union.Name}`, which no function, command or fact arrow emits, so no event can match it"
                       + (WriteThroughUnion(type, analysis, hir.Name, h => eventUnions.Contains(IntentInferrer.QualifiedName(h))) is { } hint ? $": {hint}" : "")
                     : null;
             else if (value is BoundCall { Target: BoundDeclarationSymbol fnDecl }

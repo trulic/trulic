@@ -454,6 +454,7 @@ public sealed class SemanticAnalyzer
         {
             var moduleName = inputs[index].Name;
             var entered = TransitionTargets.EnteredByAny(boundEnteredReaders[index], boundEnteredReaders);
+            AddModuleDiagnostics(moduleName, TransitionFacts.Participants(hir[index], config));
             AddModuleDiagnostics(moduleName, TransitionAnalyzer.CheckExhaustiveness(
                 hir[index], tables[moduleName], entered, TransitionTargets.CallsBy(hir[index])));
         }

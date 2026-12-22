@@ -3,26 +3,48 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax.Views;
+using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Config;
 
 namespace Trulic.Compiler.CodeGen;
 
 internal static class FlowEmitter
 {
-    internal static string? Emit(CSharpEmitter.PreparedModule prepared)
+    internal static ParsedModule Owner(ParsedModule module, IReadOnlyList<ParsedModule> modules, TrulicProjectConfig? config) =>
+        modules.Where(m => config?.ProjectOf(m.Name) == config?.ProjectOf(module.Name)
+                && TransitionFacts.Participates(VariantDomains.TryModuleSyntax(m)))
+            .OrderBy(m => m.Name, StringComparer.Ordinal).First();
+
+    // A project can publish the event contract before a project that references it supplies an emitter.
+    internal static void AddKeyedEvents(IReadOnlyList<ParsedModule> modules,
+        Func<ParsedModule, ModuleAnalysis> analysisOf, HashSet<string> names)
     {
-        if (!prepared.Hir.DeclarationsOf<BoundEntityDecl>().Any(e => e.Transitions is { } block &&
-            (block.Handles.Any(g => !g.Key.IsEmpty) || block.Verify.Any(v => v.Rows.Any(r => r.GivenCount.HasValue)))))
-            return null;
+        foreach (var module in modules)
+        {
+            if (VariantDomains.TryModuleSyntax(module) is not { } syntax) continue;
+            ModuleAnalysis? analysis = null;
+            foreach (var entity in syntax.Declarations.OfType<EntityDeclarationSyntax>())
+                if (entity.Transitions is { } block)
+                    foreach (var group in block.Handles)
+                        if (group.Key.Count > 0 && group.Union is { } type
+                            && (analysis ??= analysisOf(module)).VisibleTypeIdentity(type) is { } union)
+                            names.Add($"{union.ModuleName}.{union.Name}");
+        }
+    }
+
+    internal static string NamespaceOf(ParsedModule owner, TrulicProjectConfig? config) =>
+        EmitNamespaceResolver.Resolve(owner, config) + ".Generated";
+
+    internal static string Emit(CSharpEmitter.PreparedModule prepared, CodeGenSession session)
+    {
         var modules = prepared.AllModules ?? [prepared.Module];
-        var first = modules.Where(module => TransitionFacts.Participates(VariantDomains.TryModuleSyntax(module)))
-            .OrderBy(module => module.Name, StringComparer.Ordinal).FirstOrDefault();
-        if (first?.Name != prepared.Module.Name) return null;
+        var project = prepared.Config?.ProjectOf(prepared.Module.Name);
 
         var protectedProject = TransitionFacts.ProtectsFlow(modules, CSharpEmitter.CollectRedactingTags(modules));
         var identities = new StringBuilder();
         var equalities = new StringBuilder();
         var routes = new StringBuilder();
-        var owners = modules.Where(m => VariantDomains.TryModuleSyntax(m)?.Declarations.OfType<EntityDeclarationSyntax>().Any() == true)
+        var owners = modules.Where(m => prepared.Config?.ProjectOf(m.Name) == project && VariantDomains.TryModuleSyntax(m)?.Declarations.OfType<EntityDeclarationSyntax>().Any() == true)
             .Select(m => m == prepared.Module ? prepared.Hir : HirBinder.BindOver(m, ModuleAnalysis.Build(m, modules)))
             .SelectMany(hir => hir.DeclarationsOf<BoundEntityDecl>().Where(e => e.TypeParameters.IsEmpty && !e.Identity.IsEmpty)
                 .Select(entity => (hir, entity, name: $"{hir.Name}.{entity.Name}")))
@@ -42,10 +64,11 @@ internal static class FlowEmitter
                 foreach (var variant in group.VariantsNamed)
                 {
                     var fact = $"fact{sequence++}";
-                    var backing = CommonEmitter.VariantBackingType($"{type}.{variant}");
+                    var pattern = session.Expressions.CaseHoldingPattern(group.Union.Type!, variant, fact, hir.Analysis)
+                        ?? throw new InvalidOperationException($"The keyed group of {name} has no case {variant}.");
                     var rejects = group.ErrorIn(hir.Analysis) is not null;
                     var result = rejects ? "step.Value" : "step";
-                    routes.AppendLine($"                if (message is {backing} {fact})");
+                    routes.AppendLine($"                if (message is {pattern})");
                     routes.AppendLine("                {");
                     routes.AppendLine($"                    var key = (\"{name}\", (object){Key(fact, group.Key)});");
                     routes.AppendLine($"                    steps.Add(new Step(\"{union.ModuleName}.{union.Name}.{variant}\", key.Item1, key.Item2, senders[cursor]));");
@@ -74,7 +97,7 @@ internal static class FlowEmitter
             using System.Collections.Generic;
             using Trulic.Runtime;
 
-            namespace Trulic.Generated;
+            namespace {{session.FlowNamespace}};
 
             public static class Flow
             {
@@ -128,7 +151,9 @@ internal static class FlowEmitter
                     foreach (var state in batch.Instances)
                     {
                         var id = Identity(state);
-                        if (!seen.Contains(id) && !id.Equals(Identity(subject))) return $"Unexpected {id.Owner}({Display(id.Key)})";
+                        if (seen.Contains(id)) continue;
+                        if (!id.Equals(Identity(subject))) return $"Unexpected {id.Owner}({Display(id.Key)})";
+                        if (!SameState(state, subject)) return $"Wrong final state for {id.Owner}({Display(id.Key)})";
                     }
                     return null;
                 }
@@ -148,7 +173,8 @@ internal static class FlowEmitter
                     }
                     var subject = command.Value.Result;
                     var source = Identity(subject);
-                    states[source] = subject;
+                    if (states.ContainsKey(source)) return Stop("Duplicate subject identity");
+                    states.Add(source, subject);
                     var pending = new List<IDomainEvent>();
                     var senders = new List<string>();
                     void Enqueue(string sender, IEnumerable<IDomainEvent> events)

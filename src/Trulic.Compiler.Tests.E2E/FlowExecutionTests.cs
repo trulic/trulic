@@ -3,6 +3,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.E2E;
@@ -91,7 +92,7 @@ public class FlowExecutionTests
             using Stock;
             using Events;
             using Trulic.Runtime;
-            using Trulic.Generated;
+            using Audit.Generated;
 
             public static class Probe
             {
@@ -166,6 +167,83 @@ public class FlowExecutionTests
         Assert.Equal<object?>([3L, true, long.MaxValue], Execute([source], host));
     }
 
+    [Fact]
+    public void ReferencedProjectsKeepSeparateQueuesForTheSameEvent()
+    {
+        const string earlier = """
+            module Earlier
+            union Notice { Paid(Id: Integer) }
+            union Status { Ready, Done }
+            entity Receipt {
+              Id: Integer
+              Status: Status
+              transitions on Status {
+                Notice by Id {
+                  Paid: init => Ready
+                  Paid: _ => unchanged
+                }
+              }
+            }
+            """;
+        const string later = """
+            module Later
+            import Earlier
+            entity Shipment {
+              Id: Integer
+              Status: Status
+              transitions on Status {
+                Notice by Id {
+                  Paid: init => Ready
+                  Paid: _ => unchanged
+                }
+              }
+            }
+            entity Order {
+              Id: Integer
+              Status: Status
+              transitions on Status {
+                init { Id: 2, Status: Status.Ready }
+                Pay: Ready => Done
+                  emits Notice.Paid(Id)
+              }
+            }
+            """;
+        const string host = """
+            using Later;
+            using System.Linq;
+            public static class Probe
+            {
+                public static object[] Run()
+                {
+                    var command = OrderTransitions.Pay(OrderTransitions.Initial);
+                    var result = Later.Generated.Flow.Run([], command, _ => {});
+                    return [result.Failure, result.Steps.Single().Recipient];
+                }
+            }
+            """;
+        string[] paths = ["Earlier/Test.trulic", "Later/Test.trulic"];
+        var projects = new ProjectBoundaries([
+            new("Later", TrulicProjectConfig.Empty, [paths[1]], ["Earlier"]),
+            new("Earlier", TrulicProjectConfig.Empty, [paths[0]], [])
+        ]);
+        var analysis = SemanticAnalyzer.Analyze([TrulicParser.Parse(earlier), TrulicParser.Parse(later)]);
+        var config = projects.WithReferencePrefixes(null, analysis.Modules, paths);
+        var emitted = CodeGenPipeline.EmitProject([analysis.Modules[0]], [paths[0]], null, EmitMode.Production).ToList();
+        emitted.AddRange(CodeGenPipeline.EmitProject(analysis.Modules, paths, config, EmitMode.Production, new HashSet<string> { "Later" }));
+        Assert.Equal<object?>([null, "Later.Shipment"], ExecuteHost(emitted, host));
+
+        var invalid = later.Replace("emits Notice.Paid(Id)", """
+            emits Notice.Paid(Id)
+                verify "other project" {
+                  Pay(Order { Id: 2, Status: Status.Ready }) is { Status: Status.Done }
+                    given [Receipt { Id: 2, Status: Status.Ready }] expect []
+                }
+            """, StringComparison.Ordinal);
+        var refused = SemanticAnalyzer.Analyze([TrulicParser.Parse(earlier), TrulicParser.Parse(invalid)],
+            modulePaths: paths, projects: projects);
+        Assert.Contains(refused.Diagnostics, d => d.Code == "TRULIC2006" && d.Message.Contains("project entity", StringComparison.Ordinal));
+    }
+
     private static object?[] Execute(string[] sources, string host)
     {
         var modules = sources.Select(source => TrulicParser.Parse(source)).ToList();
@@ -173,6 +251,11 @@ public class FlowExecutionTests
         Assert.Empty(analysis.Diagnostics.Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error));
         var emitted = CodeGenPipeline.EmitProject(analysis.Modules,
             [.. modules.Select((_, i) => $"Module{i}.trulic")], config: null, mode: EmitMode.Production).ToList();
+        return ExecuteHost(emitted, host);
+    }
+
+    private static object?[] ExecuteHost(List<(string HintName, string SourceText)> emitted, string host)
+    {
         emitted.Add(("Host.cs", host));
         var compilation = CSharpCompilation.Create("Flow_" + Guid.NewGuid().ToString("N"),
             emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),

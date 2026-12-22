@@ -253,11 +253,6 @@ public static class TransitionAnalyzer
                         !hir.DeclarationsOf<BoundEntityDecl>().Any(e => e.Name == owner && e.TypeParameters.IsEmpty))
                         yield return new Diagnostic(DiagnosticCodes.InvalidTransitionState,
                             "Start a flow with a successful command on a non-generic entity.", DiagnosticSeverity.Error, row.Location);
-                    foreach (var item in row.Participants)
-                        if (item.Type is not { } type || hir.Analysis.ResolvedDeclarationOf(type)?.Declaration
-                            is not EntityDeclarationSyntax { TypeParams.Count: 0 })
-                            yield return new Diagnostic(DiagnosticCodes.InvalidTransitionState,
-                                "Give a non-generic project entity for each instance in a flow.", DiagnosticSeverity.Error, item.Location);
                 }
                 if (row.ContinuesHistory && previous?.GivenCount is not null)
                     yield return new Diagnostic(DiagnosticCodes.InvalidTransitionState,

@@ -351761,7 +351761,6 @@
           "kind": "entity",
           "name": "Order",
           "anchor": "/declarations/entity/4f72646572",
-          "by": "OrderId",
           "on": "Commerce.Fulfilment.PaymentEvent.Captured"
         }
       ],

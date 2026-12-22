@@ -2691,7 +2691,7 @@ public sealed partial class Parser
         var unionEnd = _pos;
         if (IsContextual("by"))
         {
-            Advance();
+            AdvanceContextual(TokenKind.By);
             Expect(TokenKind.TypeIdentifier, "after `by` to name an event field");
             while (Kind == TokenKind.Comma)
             {
@@ -2835,7 +2835,7 @@ public sealed partial class Parser
             }
             SkipNewlines();
         }
-        ParseStepExpectation(VerifyExpectationSet.Transition);
+        ParseStepExpectation(VerifyExpectationSet.Command);
     }
 
     private int? _stepExpressionDepth;
@@ -2889,7 +2889,7 @@ public sealed partial class Parser
             using var participants = Node(kind);
             if (!IsContextual(keyword))
                 throw Error($"A flow history needs `{keyword} [...]`.", Current);
-            Advance();
+            AdvanceContextual(kind == SyntaxKind.FlowGiven ? TokenKind.Given : TokenKind.Expect);
             Expect(TokenKind.LBracket, $"after `{keyword}`");
             SkipNewlines();
             _ = ParseCommaSepTrailing(() => _ = ParseExpr(), TokenKind.RBracket);

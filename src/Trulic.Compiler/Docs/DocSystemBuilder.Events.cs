@@ -74,12 +74,15 @@ public static partial class DocSystemBuilder
                         };
                         foreach (var name in group.VariantsNamed)
                             handlers.Add((owner.ModuleName, owner.Name, name, site));
+                        var states = declaration is BoundUnionDecl host ? host.States
+                            : declaration is BoundRecordDecl r ? source.GovernedUnion(r)?.States : null;
                         foreach (var fact in group.Facts)
-                        foreach (var value in fact.Arrows.SelectMany(a => a.Events))
+                        foreach (var arrow in fact.Arrows.Where(a => a.FromInit || group.FactArmSources(fact.Name, a, states).Count > 0))
+                        foreach (var value in arrow.Events)
                             if (HirBinder.Unwrap(value).Type is { } type
                                 && source.Analysis.ResolveBaseType(type)?.Base is { Identity: BoundTypeIdentity.Declared emittedOwner } domain)
                                 commands.Add((emittedOwner.ModuleName, emittedOwner.Name, TransitionFacts.KnownCaseOf(value, domain),
-                                    site with { On = $"{owner.ModuleName}.{owner.Name}.{fact.Name}" }));
+                                    site with { By = null, On = $"{owner.ModuleName}.{owner.Name}.{fact.Name}" }));
                     }
             }
         }

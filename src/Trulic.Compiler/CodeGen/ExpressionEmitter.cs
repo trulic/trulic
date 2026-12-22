@@ -850,9 +850,9 @@ internal sealed partial class ExpressionEmitSession
             ? declaration
             : null;
 
-    internal string? CaseHoldingPattern(Analysis.BoundType union, string caseName, string binder)
+    internal string? CaseHoldingPattern(Analysis.BoundType union, string caseName, string binder, Analysis.ModuleAnalysis? scope = null)
     {
-        if (_typeAnalysis is not { } analysis
+        if ((scope ?? _typeAnalysis) is not { } analysis
             || analysis.ResolveBaseType(union)?.Base is not { } resolved
             || analysis.VariantDomainOf(resolved, analysis.VariantInjectionScope()) is not { } domain
             || analysis.CaseTypeOf(

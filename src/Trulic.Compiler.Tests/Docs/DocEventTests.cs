@@ -70,6 +70,43 @@ public sealed class DocEventTests
         return DocSystemBuilder.Build(modules, analysis, documented: documented is null ? null : new HashSet<string> { documented });
     }
 
+    [Fact]
+    public void AWorkspaceKeepsEachProjectsDeliveriesSeparate()
+    {
+        const string earlier = """
+            module Earlier
+            union Notice { Paid(Id: Integer) }
+            union Status { Ready, Done }
+            entity Receipt {
+              Id: Integer
+              Status: Status
+              transitions on Status {
+                Notice by Id {
+                  Paid: init => Ready
+                  Paid: _ => unchanged
+                }
+              }
+            }
+            """;
+        const string later = """
+            module Later
+            import Earlier
+            entity Order {
+              Id: Integer
+              Status: Status
+              transitions on Status {
+                Pay: Ready => Done
+                  emits Notice.Paid(Id)
+              }
+            }
+            """;
+        var workspace = DocSystemBuilder.Merge([new("earlier", Build([earlier])),
+            new("later", Build([earlier, later], "Later"))], new Dictionary<string, string>());
+        var page = DocumentationMarkdownEmitter.EmitFlows(workspace);
+        Assert.Contains("See referenced project", page);
+        Assert.DoesNotContain("Earlier.Notice.Paid by Id", page);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

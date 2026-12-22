@@ -101,7 +101,7 @@ public class VerificationResultSchemaTests
         // Mirrors DocArtifactSchemaTests.SchemaVersion_IsTheModelVersionAndHeadsTheChangelog:
         // a version bump without a CHANGELOG entry must be visible in review.
         using var doc = LoadSchemaDoc();
-        Assert.Equal("0.16", doc.RootElement.GetProperty("schemaVersion").GetString());
+        Assert.Equal("0.17", doc.RootElement.GetProperty("schemaVersion").GetString());
     }
 
     // ---- Structural drift: property-name bijections ------------------------
@@ -152,6 +152,7 @@ public class VerificationResultSchemaTests
     [InlineData(typeof(ProofAssumption), "proofAssumption")]
     [InlineData(typeof(ProofObligationEvidence), "proofObligationEvidence")]
     [InlineData(typeof(ProofEvidenceReport), "proofEvidenceReport")]
+    [InlineData(typeof(Delivery), "delivery")]
     [InlineData(typeof(CallRecord), "callRecord")]
     [InlineData(typeof(CallCapability), "callCapability")]
     [InlineData(typeof(CallSpan), "callSpan")]

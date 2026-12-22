@@ -53,6 +53,8 @@ internal sealed class ManifestEmitSession
         var hir = prepared?.Hir ?? HirBinder.Bind(module, scope ?? [module]);
         _analysis = analysis;
         _hir = hir;
+        if (hir.DeclarationsOf<BoundEntityDecl>().Any(e => e.Transitions?.Verify.Any(v => v.Rows.Any(r => r.GivenCount.HasValue)) == true))
+            _session.FlowNamespace = FlowEmitter.NamespaceOf(FlowEmitter.Owner(module, scope ?? [module], config), config);
         _core = prepared?.Core ?? CoreLowerer.Lower(hir);
         _session.UseCore(_core);
         _rows = CoreWalk.DescendantsAndSelf(_core).OfType<CoreVerifyRow>()
@@ -858,6 +860,11 @@ internal sealed class ManifestEmitSession
         using (_w.Indent())
             Line($"{(returnsResult ? "__outcome.Value.Events" : "__outcome.Events")});");
 
+        EmitEventAssertions(expected, core, events, subjectType);
+    }
+
+    private void EmitEventAssertions(BoundExpectation expected, CoreExpectation core, ImmutableArray<CoreExpr> events, BoundType? subjectType)
+    {
         // The result is checked first, as a row without `emits` checks it; the events follow.
         if (core.Value is { } value)
             EmitComparison(value, expected.EqualitySpelling, subjectType, core.Comparison, "__actual", more: true);
@@ -1281,6 +1288,31 @@ internal sealed class ManifestEmitSession
                 CarryResult(replay, written, carry);
             return;
         }
+        if (row.Expectation.Emits is { } expectedEvents)
+        {
+            var initial = transitions.InitRecord is null && transitions.StartState is { } seed
+                ? $"{stateCs}.{seed}" : $"{transitionsType}.Initial";
+            Line($"{stateCs} __actual = {state ?? initial};");
+            Line($"var __incoming = {eventArray};");
+            Line($"var __events = new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.IDomainEvent}>();");
+            Line($"var __begun = {Vc}.BeginSubject(null);");
+            Line($"{Vc}.ReplayBegins();");
+            using (Open("foreach (var __fact in __incoming)"))
+            {
+                Line($"var __step = {transitionsType}.Apply(__actual, __fact);");
+                if (error is not null) FailOnError("__step");
+                var step = error is null ? "__step" : "__step.Value";
+                if (group.ReturnsOutcome)
+                {
+                    Line($"__events.AddRange({step}.Events);");
+                    step += ".Result!";
+                }
+                Line($"__actual = {step};");
+            }
+            Line($"{Vc}.EndSubject(__begun, __actual);");
+            EmitEventAssertions(written.Expectation, row.Expectation, expectedEvents, row.Expectation.Value?.Type);
+            return;
+        }
         var errorType = error is null ? null : Transitions.ErrorTypeName(error, _analysis);
         var call = SubjectCall(new RowCall(replay, errorType is null ? stateCs : $"{EmittedTypeNames.Result}<{stateCs}, {errorType}>"), function: null);
         var expected = written.Expectation;
@@ -1409,11 +1441,11 @@ internal sealed class ManifestEmitSession
             var final = string.Join(", ", row.Inputs.Skip(1 + count).Select(x => Value(x.Value)));
             Line($"var __initial = new object[] {{ {initial} }};");
             Line($"var __command = {raw.Expression};");
-            Line("global::Trulic.Generated.Flow.Batch? __batch = null;");
-            Line($"var __run = global::Trulic.Generated.Flow.Run(__initial, {outcome}, batch => __batch = batch);");
+            Line($"global::{_session.FlowNamespace}.Flow.Batch? __batch = null;");
+            Line($"var __run = global::{_session.FlowNamespace}.Flow.Run(__initial, {outcome}, batch => __batch = batch);");
             var subject = emits ? "__command.Value.Result" : "__command.Value";
-            Line($"var __difference = __run.Failure ?? global::Trulic.Generated.Flow.Difference(__batch, {subject}, new object[] {{ {final} }});");
-            Line("var __trace = global::Trulic.Generated.Flow.Describe(__run with { Failure = __difference });");
+            Line($"var __difference = __run.Failure ?? global::{_session.FlowNamespace}.Flow.Difference(__batch, {subject}, new object[] {{ {final} }});");
+            Line($"var __trace = global::{_session.FlowNamespace}.Flow.Describe(__run with {{ Failure = __difference }});");
             using (Open("if (ctx is global::Trulic.Runtime.Internal.Verification.IVerificationFlowRecorder __recorder)"))
             {
                 Line("__recorder.RecordFlow(__trace);");

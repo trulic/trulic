@@ -898,7 +898,7 @@ internal sealed class TransitionEmitSession
                 }
             }
             if (group.CanCreate)
-                writer.WriteLine("_ when global::System.Object.ReferenceEquals(self, null) => throw new global::Trulic.Generated.Flow.MissingRecipientException(),");
+                writer.WriteLine($"_ when global::System.Object.ReferenceEquals(self, null) => throw new global::{_session.FlowNamespace}.Flow.MissingRecipientException(),");
             if (!exhaustive)
                 writer.WriteLine($"_ => throw new global::System.InvalidOperationException(\"the fact '{variant}' has no arrow from this state\"),");
         }

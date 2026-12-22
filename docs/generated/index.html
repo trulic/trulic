@@ -20230,11 +20230,11 @@ flowchart LR
       <em>Capture</em>(<em>Payment</em> { <em>Id</em>: <span>2</span>, <em>OrderId</em>: <span>1</span>, <em>Status</em>: <em>PayState</em>.<em>Authorized</em> }) <b>is</b> {
         <em>Status</em>: <em>PayState</em>.<em>Captured</em>
       } <b>emits</b> [<em>PaymentEvent</em>.<em>Captured</em> { <em>OrderId</em>: <span>1</span>, <em>PaymentId</em>: <span>2</span> }]
-        given [
+        <b>given</b> [
           <em>Order</em> { <em>Id</em>: <span>1</span>, <em>Status</em>: <em>OrderState</em>.<em>Draft</em> },
           <em>Order</em> { <em>Id</em>: <span>2</span>, <em>Status</em>: <em>OrderState</em>.<em>Draft</em> },
         ]
-        expect [
+        <b>expect</b> [
           <em>Order</em> { <em>Id</em>: <span>1</span>, <em>Status</em>: <em>OrderState</em>.<em>Paid</em> },
           <em>Order</em> { <em>Id</em>: <span>2</span>, <em>Status</em>: <em>OrderState</em>.<em>Draft</em> },
           <em>Shipment</em> { <em>OrderId</em>: <span>1</span>, <em>Status</em>: <em>ShipState</em>.<em>Pending</em> },
@@ -20318,7 +20318,7 @@ flowchart LR
   <em>Id</em>: <em>Integer</em>
   <em>Status</em>: <em>OrderState</em>
   <b>transitions</b> <b>on</b> <em>Status</em> {
-    <em>PaymentEvent</em> by <em>OrderId</em> {
+    <em>PaymentEvent</em> <b>by</b> <em>OrderId</em> {
       <em>Captured</em>: <em>Draft</em> =&gt; <em>Paid</em>
         <b>emits</b> <em>OrderEvent</em>.<em>Paid</em>(<em>Id</em>)
       <em>Captured</em>: _ =&gt; unchanged
@@ -20405,7 +20405,7 @@ flowchart LR
   <em>OrderId</em>: <em>Integer</em>
   <em>Status</em>: <em>ShipState</em>
   <b>transitions</b> <b>on</b> <em>Status</em> {
-    <em>OrderEvent</em> by <em>OrderId</em> {
+    <em>OrderEvent</em> <b>by</b> <em>OrderId</em> {
       <em>Paid</em>: <b>init</b> =&gt; <em>Pending</em>
       <em>Paid</em>: _ =&gt; unchanged
       <em>Cancelled</em>: <b>init</b> =&gt; unchanged

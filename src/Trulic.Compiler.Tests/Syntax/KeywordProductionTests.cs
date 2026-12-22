@@ -79,6 +79,8 @@ public class KeywordProductionTests
         [TokenKind.ImplKeyword] = "extern module M impl \"Host.cs\"",
         [TokenKind.Public] = "extern module M\npublic extern F(): Integer",
         [TokenKind.It] = "module M\npure F(x: Integer): Integer\n{\n  return x\n\n  verify \"v\" { (1) == it(2) - 1 }\n}",
+        [TokenKind.Given] = "module M\nunion Door { Open, Shut\n transitions { Close: Open => Shut\n verify \"v\" { Close(Open) == Shut given [] expect [] } } }",
+        [TokenKind.Expect] = "module M\nunion Door { Open, Shut\n transitions { Close: Open => Shut\n verify \"v\" { Close(Open) == Shut given [] expect [] } } }",
         [TokenKind.Then] = "module M\nunion Door { Open, Shut\n transitions { Close: Open => Shut\n verify \"v\" { Close(Open) == Shut then Close rejects NotAllowed } } }",
         [TokenKind.And] = "module M\nunion Door { Open, Shut\n transitions { Close: Open => Shut\n verify \"v\" { Close(Open) == Shut and IsOpen() == false } } }",
         [TokenKind.Assert] = "module M\npure F(x: Integer): Integer\n{\n  return x\n\n  verify \"v\" forall (x) { assert it(x) == x }\n}",

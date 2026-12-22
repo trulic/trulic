@@ -34,6 +34,18 @@ internal static class TransitionFacts
         return false;
     }
 
+    internal static IEnumerable<Diagnostic> Participants(BoundModule hir, Config.TrulicProjectConfig? config)
+    {
+        foreach (var entity in hir.DeclarationsOf<BoundEntityDecl>())
+        foreach (var row in entity.VerificationRows())
+        foreach (var item in row.Participants)
+            if (item.Type is not { Identity: BoundTypeIdentity.Declared owner } type
+                || config?.ProjectOf(owner.ModuleName) != config?.ProjectOf(hir.Name)
+                || hir.Analysis.ResolvedDeclarationOf(type)?.Declaration is not EntityDeclarationSyntax { TypeParams.Count: 0 })
+                yield return new Diagnostic(DiagnosticCodes.InvalidTransitionState,
+                    "Give a non-generic project entity for each instance in a flow.", DiagnosticSeverity.Error, item.Location);
+    }
+
     internal static IEnumerable<Diagnostic> Keys(BoundHandlesGroup group, ImmutableArray<BoundField> fields,
         string? status, string owner, ModuleAnalysis analysis)
     {
@@ -56,7 +68,8 @@ internal static class TransitionFacts
                 {
                     var field = fields.FirstOrDefault(f => f.Name == group.Identity[i]);
                     if (field?.Type.Type is { } expected &&
-                        (analysis.CaseFieldType(union, name, group.Key[i]) is not { } actual || !ModuleAnalysis.SameType(actual, expected)))
+                        (analysis.CaseTypeOf(union, name, analysis.VariantInjectionScope()) is not { } held ||
+                            analysis.MemberTypeOf(held, group.Key[i]) is not { } actual || !ModuleAnalysis.SameType(actual, expected)))
                         yield return Error(group, $"The key '{group.Union.Head}.{name}.{group.Key[i]}' must have type '{field.Type.Spelling}' for {owner}.{field.Name}.");
                 }
             var closed = false;
