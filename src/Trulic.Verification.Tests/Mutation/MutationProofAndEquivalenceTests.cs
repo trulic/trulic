@@ -109,6 +109,25 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     }
 
     [Fact]
+    public void SampledVariantKeepsTheVerdictWithoutProjectCoverage()
+    {
+        var source = ProofTierSource.Replace("forall (n) where n == 0",
+            "forall (n, scope: Scope) where n == 0 && scope.Values == scope.Values", StringComparison.Ordinal)
+            + "\nshape Scope { Values: List<Integer> }";
+        var baseline = Baseline(source);
+        var project = Trulic.Verification.Smt.ProofConjectureDispatcher.Run(
+            baseline.Modules, baseline.ModulePaths, targetHashes: baseline.TargetHashes);
+        var claim = Assert.Single(project.Results);
+        Assert.Equal(VerificationState.Verified, claim.State);
+        Assert.True(claim.SampledCases > 0);
+        Assert.Single(Assert.Single(project.ClaimOutcomes).Value);
+
+        var variant = MutationRunner.RerunForallClaims(baseline, baseline.Modules, 0, "Sign", default);
+        Assert.Equal(claim, Assert.Single(variant.Results));
+        Assert.Empty(variant.ClaimOutcomes);
+    }
+
+    [Fact]
     public void ProofTier_OffByDefault_LeavesTheVariantIndistinguishable()
     {
         var baseline = Baseline(ProofTierSource);

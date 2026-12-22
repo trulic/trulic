@@ -122,15 +122,15 @@ public sealed class ObservationTests
     {
         var (hir, fn) = Bind("""
             module Test.Fees
-            contextual Rate(n: Integer): List<String>
+            contextual Rate(n: Integer): Boolean
               using [Collation]
             {
-              return ["b", "a"].sort(value => value, Collation)
+              return ["b", "a"].sort(value => value, Collation) == ["a", "b"]
 
-              verify "example" { (1) == ["a", "b"] }
+              verify "example" { (1) == true }
               verify "order" forall (n) {
-                (n) == ["a", "b"]
-                (n) != ["b", "a"]
+                (n) == true
+                (n) != false
               }
             }
             """);

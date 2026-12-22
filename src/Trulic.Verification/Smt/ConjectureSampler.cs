@@ -59,13 +59,13 @@ public sealed partial class ConjectureSampler
         BoundFunctionDecl enclosingFunction,
         BoundModule hir,
         ulong seed,
-        int caseCount = DefaultCaseCount, bool reuse = true)
+        int caseCount = DefaultCaseCount, bool reuse = true, bool creditOutcomes = true)
     {
         ArgumentNullException.ThrowIfNull(conjecture);
         ArgumentNullException.ThrowIfNull(enclosingFunction);
         ArgumentNullException.ThrowIfNull(hir);
 
-        return RunGuarded(seed, () => SampleCore(conjecture, enclosingFunction, hir, seed, caseCount, reuse));
+        return RunGuarded(seed, () => SampleCore(conjecture, enclosingFunction, hir, seed, caseCount, reuse, creditOutcomes));
     }
 
     internal static Result RunGuarded(ulong seed, Func<Result> core)
@@ -141,7 +141,7 @@ public sealed partial class ConjectureSampler
         BoundFunctionDecl enclosingFunction,
         BoundModule hir,
         ulong seed,
-        int caseCount, bool reuse)
+        int caseCount, bool reuse, bool creditOutcomes)
     {
         if (enclosingFunction.Kind == FunctionKind.Extern || enclosingFunction.Body is null)
         {
@@ -295,7 +295,7 @@ public sealed partial class ConjectureSampler
             + (judge.Accepted.Length > 1 ? "; " + Summary() : "")
             + Excluded(bindingUnevaluated, recordExhausted)
             + Truncated((int)Math.Min(int.MaxValue, (long)phaseCases + prefix), caseCount),
-            seed, minimum, Taken: judge.Taken())
+            seed, minimum, Taken: creditOutcomes ? judge.Taken() : null)
         { AcceptedPerAssertion = judge.Accepted };
     }
 

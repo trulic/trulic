@@ -1377,7 +1377,6 @@ internal sealed class MutationRunner : IMutationRunner
         var next = Policy.MutationPolicyFunctions.Plan(outcome, options.IncludeProofTier, options.CheckEquivalence);
         if (next is Policy.NextCheck.Variants.CheckClaims)
         {
-            work?.Decision(variant.TargetFqn, nameof(Policy.NextCheck.Variants.CheckClaims));
             outcome = MutationOutcomePolicy.ApplyProofTier(
                 outcome, ProofTierDistinguishes(baseline, substituted, moduleIndex, variant, cancellationToken));
             next = Policy.MutationPolicyFunctions.Plan(outcome, false, options.CheckEquivalence);
@@ -1411,6 +1410,7 @@ internal sealed class MutationRunner : IMutationRunner
             .ToList();
         if (baselineProofs.Count == 0) return false;
 
+        VerificationWork.Current.Value?.Decision(variant.TargetFqn, nameof(Policy.NextCheck.Variants.CheckClaims));
         using var workScope = VerificationWork.Current.Value?.Scope("variantClaim");
         var output = RerunForallClaims(baseline, substituted, moduleIndex, targetName, cancellationToken,
             baselineProofs.Select(r => r.EntryName).ToHashSet(StringComparer.Ordinal));

@@ -423,7 +423,7 @@ public static class ProofConjectureDispatcher
         {
             VerificationWork.Current.Value?.Decision(targetFunction, "sampleAfterRefusal");
             var (sampled, taken) = SampleAfterRefusal(block, fn, hir, seed, dischargeResult,
-                entryName, sourceFile, targetFunction);
+                entryName, sourceFile, targetFunction, creditOutcomes);
             return new ClaimSlot(
                 sampled, block.Name, VerifiedProofQuery: null, WasMiss: true,
                 sampled.State == VerificationState.Verified ? taken : null);
@@ -522,10 +522,11 @@ public static class ProofConjectureDispatcher
         ProofDischargeEngine.Result refusal,
         string entryName,
         string sourceFile,
-        string targetFunction)
+        string targetFunction,
+        bool creditOutcomes)
     {
         using var workScope = VerificationWork.Current.Value?.Scope("sample");
-        var sampleResult = ConjectureSampler.Sample(block, fn, hir, seed);
+        var sampleResult = ConjectureSampler.Sample(block, fn, hir, seed, creditOutcomes: creditOutcomes);
         var sampled = MapConjectureOutcome(sampleResult.Outcome);
         var state = VerificationStatePolicy.FromPolicy(sampled.ToPolicy().SampledForallState(
                 sampleResult.Declined is ConjectureSampler.Decline.NoSampleReached or ConjectureSampler.Decline.AssertionUnreached
