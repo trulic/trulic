@@ -1,6 +1,6 @@
 {
   "SchemaVersion": "0.5",
-  "Catalog": 11,
+  "Catalog": 12,
   "Declarations": {
     "Trulic.Cli.CliPolicy.NeedsCompileDefault": {
       "Logic": "13daa70701f52ae6",

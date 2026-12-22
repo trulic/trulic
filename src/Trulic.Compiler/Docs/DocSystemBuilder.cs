@@ -44,7 +44,11 @@ public sealed record DocClaimRun(
     IReadOnlyCollection<string> UncertifiedArrows,
     IReadOnlyDictionary<(DocEvidenceReference Reference, int Line, int Column), DocRowRun> Rows);
 
-public sealed record DocRowRun(ClaimResult Result, DocExecution Execution, string? Returned);
+public sealed record DocRowRun(ClaimResult Result, DocExecution Execution, string? Returned)
+{
+    public IReadOnlyList<DocDelivery> Deliveries { get; init; } = [];
+    public string? FlowTrace { get; init; }
+}
 
 public sealed record DocDiagnostic(string Module, Diagnostic Diagnostic);
 

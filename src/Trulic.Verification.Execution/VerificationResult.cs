@@ -3,6 +3,8 @@ using System.Collections.Generic;
 
 namespace Trulic.Verification;
 
+public sealed record Delivery(string Sender, string Event, string Recipient, string Key);
+
 public enum VerificationState
 {
     Verified,
@@ -85,6 +87,9 @@ public sealed record VerificationResult(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     ConfirmedDefect? Defect = null)
 {
+    public IReadOnlyList<Delivery> Deliveries { get; init; } = [];
+    public string? FlowTrace { get; init; }
+
     public bool Equals(VerificationResult? other)
     {
         if (other is null) return false;
@@ -93,6 +98,8 @@ public sealed record VerificationResult(
             && SourceFile == other.SourceFile
             && Line == other.Line
             && Column == other.Column
+            && FlowTrace == other.FlowTrace
+            && System.Linq.Enumerable.SequenceEqual(Deliveries, other.Deliveries)
             && State == other.State
             && Message == other.Message
             && Actual == other.Actual
@@ -136,6 +143,8 @@ public sealed record VerificationResult(
         hash.Add(Witness);
         hash.Add(Tier);
         hash.Add(SampledCases);
+        hash.Add(FlowTrace);
+        foreach (var delivery in Deliveries) hash.Add(delivery);
         hash.Add(Subject);
         hash.Add(CrossCheck);
         hash.Add(Help);

@@ -48,6 +48,38 @@ public sealed class ModuleNamesFolderModeTests : IDisposable
     private string DocsPage(string moduleName) =>
         Path.Combine(_dir, "docs", "generated", moduleName + ".md");
 
+    [Theory]
+    [InlineData("Flow", true)]
+    [InlineData("Other", false)]
+    public void FolderMode_ReservesOnlyTheGeneratedFlowType(string leaf, bool collision)
+    {
+        WriteFile("trulic.json", """{ "module_names": { "mode": "folders", "root": "domain" } }""");
+        WriteFile("domain/A.trulic", """
+            module A
+            union Notice { Paid(Id: Integer) }
+            union Phase { Ready }
+            entity Receipt {
+              Id: Integer
+              Status: Phase
+              transitions on Status {
+                Notice by Id {
+                  Paid: init => Ready
+                  Paid: _ => unchanged
+                }
+              }
+            }
+            """);
+        WriteFile($"domain/A/__Trulic/{leaf}.trulic", $"module {leaf}\nshape Item {{ V: Integer }}");
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
+        Assert.Equal(collision ? 1 : 0, exit);
+        Assert.DoesNotContain("TRULIC0001", output);
+        if (collision)
+        {
+            Assert.Contains("TRULIC2194", output);
+            Assert.Contains("A.__Trulic.Flow", output);
+        }
+    }
+
     [Fact]
     public void FolderMode_DerivesCompositionalFqn_IntoTheModuleName()
     {

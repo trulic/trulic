@@ -95,6 +95,7 @@ internal sealed class CodeGenSession
     public ExpressionEmitSession Expressions { get; }
 
     public TransitionEmitSession Transitions { get; }
+    public string? FlowNamespace { get; set; }
 }
 
 internal sealed class CommonEmitContext

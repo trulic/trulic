@@ -1,7 +1,246 @@
 {
   "SchemaVersion": "0.5",
-  "Catalog": 11,
+  "Catalog": 12,
   "Declarations": {
+    "Commerce.Fulfilment.Order": {
+      "Logic": "5015fe76a59b359d",
+      "Rows": "0000000000000000",
+      "Verdicts": {
+        "Variants": 3,
+        "ByRow": 3,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Commerce.Fulfilment.Order",
+          "Owners": [
+            "Commerce.Fulfilment.Order.handles:PaymentEvent"
+          ],
+          "Op": "ArrowTargetSwap",
+          "Edit": "Draft => Paid -> Draft => Draft",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 1,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Commerce.Fulfilment.Order",
+          "Owners": [],
+          "Op": "EventDeletion",
+          "Edit": "OrderEvent.Paid(Id) -> (removed)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 1,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Commerce.Fulfilment.Order",
+          "Owners": [
+            "Commerce.Fulfilment.Order.handles:PaymentEvent"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "OrderEvent.Paid(Id) -> OrderEvent.Cancelled(Id)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 1,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
+    "Commerce.Fulfilment.OrderEvent": {
+      "Logic": "5ee6d7f531fe4a9e",
+      "Rows": "0000000000000000",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
+    "Commerce.Fulfilment.OrderState": {
+      "Logic": "1724417dbb098732",
+      "Rows": "0000000000000000",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
+    "Commerce.Fulfilment.PayState": {
+      "Logic": "0fcdda3c66d24658",
+      "Rows": "0a6abce1929035fb",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
+    "Commerce.Fulfilment.Payment": {
+      "Logic": "a40ecfbca8f80ff9",
+      "Rows": "1b1a95820da0a695",
+      "Verdicts": {
+        "Variants": 2,
+        "ByRow": 1,
+        "ByDefect": 0,
+        "ByAnalysis": 1,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Commerce.Fulfilment.Payment",
+          "Owners": [
+            "Commerce.Fulfilment.Payment.Capture"
+          ],
+          "Op": "ArrowTargetSwap",
+          "Edit": "Authorized => Captured -> Authorized => Authorized",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 1,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Commerce.Fulfilment.Payment",
+          "Owners": [],
+          "Op": "EventDeletion",
+          "Edit": "PaymentEvent.Captured { OrderId: OrderId, PaymentId: Id } -> (removed)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByAnalysis",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 1,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 0,
+          "SiteReached": false,
+          "InDenominator": false
+        }
+      ]
+    },
+    "Commerce.Fulfilment.PaymentEvent": {
+      "Logic": "dd9af5c5a319ee80",
+      "Rows": "0a6abce1929035fb",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
+    "Commerce.Fulfilment.ShipState": {
+      "Logic": "f30638d62557161f",
+      "Rows": "0000000000000000",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
+    "Commerce.Fulfilment.Shipment": {
+      "Logic": "ceee146182e5a417",
+      "Rows": "0000000000000000",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
     "Commerce.Orders.AmountDue": {
       "Logic": "ba05225102a5388e",
       "Rows": "a64e78c6ba4a3fe1",

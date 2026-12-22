@@ -231,10 +231,12 @@ internal sealed class TransitionEmitSession
                 var eventType = Expressions.ResolveBaseType(group.Union);
                 var errorType = FactErrorOf(group);
                 var stepType = errorType is null ? declName : $"{EmittedTypeNames.Result}<{declName}, {errorType}>";
+                var live = FactResultType(declName, group);
+                var result = errorType is null ? live : $"{EmittedTypeNames.Result}<{live}, {errorType}>";
                 writer.WriteLine("/// <summary>Takes the fact <paramref name=\"event\"/> into <paramref name=\"self\"/>.</summary>");
-                using (writer.Block($"public static {stepType} Apply({declName} self, {eventType} @event)"))
+                using (writer.Block($"public static {result} Apply({declName}{(group.CanCreate ? "?" : "")} self, {eventType} @event)"))
                 {
-                    writer.WriteLine($"{EmittedTypeNames.HostInput}.Require(self, nameof(self));");
+                    if (!group.CanCreate) writer.WriteLine($"{EmittedTypeNames.HostInput}.Require(self, nameof(self));");
                     writer.WriteLine($"{EmittedTypeNames.HostInput}.Require(@event, nameof(@event));");
                     writer.WriteLine($"return {target}.Apply(self, @event);");
                 }
@@ -308,6 +310,9 @@ internal sealed class TransitionEmitSession
 
     internal static string OutcomeType(string state, bool emits) =>
         emits ? $"{EmittedTypeNames.DomainOutcome}<{state}>" : state;
+
+    private static string FactResultType(string state, BoundHandlesGroup group) =>
+        OutcomeType(group.CanCreate ? state + "?" : state, group.ReturnsOutcome);
 
     private static string StateOnly(bool emits) => emits ? ".Map(static __outcome => __outcome.Result)" : "";
 
@@ -735,6 +740,9 @@ internal sealed class TransitionEmitSession
         var eventType = Expressions.ResolveBaseType(group.Union);
         var errorType = FactErrorOf(group);
         var stepType = errorType is null ? selfType : $"{EmittedTypeNames.Result}<{selfType}, {errorType}>";
+        var live = FactResultType(selfType, group);
+        var result = errorType is null ? live : $"{EmittedTypeNames.Result}<{live}, {errorType}>";
+        var body = group.ReturnsOutcome || _entryChecks is not null;
         writer.WriteLine("/// <summary>Takes the fact <paramref name=\"event\"/> into <paramref name=\"self\"/>.</summary>");
         var checks = _entryChecks;
         var eventBound = Expressions.TypeAnalysis is null ? null : group.Union.Type;
@@ -743,20 +751,25 @@ internal sealed class TransitionEmitSession
             if (eventBound is not null)
                 writer.WriteRendered(Expressions.EntryWalk(eventBound, value, writer.CurrentIndent));
         }
-        if (checks is not null)
+        if (body)
         {
-            using (writer.Block($"public static {stepType} Apply({selfType} self, {eventType} @event)"))
+            using (writer.Block($"public static {result} Apply({selfType}{(group.CanCreate ? "?" : "")} self, {eventType} @event)"))
             {
-                checks.WriteStateCheck(writer, Expressions, selfType, "self");
+                if (group.CanCreate && checks is not null)
+                {
+                    using (writer.Block("if (self is not null)"))
+                        checks.WriteStateCheck(writer, Expressions, selfType, "self");
+                }
+                else checks?.WriteStateCheck(writer, Expressions, selfType, "self");
                 WriteEventCheck("@event");
-                writer.WriteLine("return Apply__Body(self, @event);");
+                writer.WriteLine(group.ReturnsOutcome ? "return Apply__Body(self!, @event, true);" : "return Apply__Body(self, @event);");
             }
             writer.WriteLine();
         }
-        using (writer.Block($"{(checks is null ? "public static" : (_emittingInsideOwner ? "private static" : "internal static"))} {stepType} {(checks is null ? "Apply" : "Apply__Body")}({selfType} self, {eventType} @event)"))
+        using (writer.Block($"{(!body ? "public static" : (_emittingInsideOwner ? "private static" : "internal static"))} {result} {(!body ? "Apply" : "Apply__Body")}({selfType} self, {eventType} @event{(group.ReturnsOutcome ? ", bool __live" : "")})"))
         {
             EmitSubjectMark(writer, replay: false);
-            WriteFramed(writer, stepType, ["self", "@event"], errorType is null ? null : $"{selfType}, {errorType}", () =>
+            WriteFramed(writer, result, ["self", "@event"], errorType is null ? null : $"{live}, {errorType}", () =>
             {
                 using (writer.Block("switch (@event)"))
                 {
@@ -778,7 +791,10 @@ internal sealed class TransitionEmitSession
             writer.WriteLine($"if (events is null) throw new {EmittedFrameworkTypeNames.ArgumentNullException}(nameof(events));");
             checks?.WriteStateCheck(writer, Expressions, selfType, "state");
             writer.WriteLine($"{selfType} __state = state;");
-            var step = checks is null ? "Apply" : "Apply__Body";
+            var step = body ? "Apply__Body" : "Apply";
+            var call = group.ReturnsOutcome
+                ? $"{step}(__state, __event, false)" + (errorType is null ? ".Result!" : ".Map(static __outcome => __outcome.Result!)")
+                : $"{step}(__state, __event)";
             using (writer.Block($"foreach ({eventType} __event in events)"))
             {
                 writer.WriteLine($"{EmittedTypeNames.HostInput}.Require(__event, nameof(events));");
@@ -786,11 +802,11 @@ internal sealed class TransitionEmitSession
                     WriteEventCheck("__event");
                 if (errorType is null)
                 {
-                    writer.WriteLine($"__state = {step}(__state, __event);");
+                    writer.WriteLine($"__state = {call};");
                 }
                 else
                 {
-                    writer.WriteLine($"{stepType} __step = {step}(__state, __event);");
+                    writer.WriteLine($"{stepType} __step = {call};");
                     writer.WriteLine("if (!__step.IsOk) return __step;");
                     writer.WriteLine("__state = __step.Value;");
                 }
@@ -824,14 +840,14 @@ internal sealed class TransitionEmitSession
             : ExpressionEmitSession.TypeUnionValuePattern(eventUnion, $"{backing} __fact");
         writer.WriteLine($"case {pattern}:");
         using var block = writer.Block();
-        writer.WriteLine($"return {state.Read} switch");
+        writer.WriteLine($"return {(group.CanCreate ? "self" : state.Read)} switch");
         using (writer.Block(closingSuffix: ";"))
         {
             var closedAll = false;
             var exhaustive = false;
             foreach (var (handler, fact) in members)
             {
-                if (closedAll)
+                if (closedAll && !group.CanCreate)
                     break;
                 using var body = OperationBody(writer, handler.Operation, handler, [.. _reserved, "event"]);
                 var narrowed = handler.Bindings
@@ -851,21 +867,27 @@ internal sealed class TransitionEmitSession
                     && head.Bindings.Length == 0;
                 foreach (var arms in handler.Operation.Arms.GroupBy(arm => arm.ArrowIndex))
                 {
-                    if (closedAll)
+                    if (closedAll && !group.CanCreate)
                         break;
                     var arrow = fact.Arrows[arms.Key];
                     string? shared = null;
                     foreach (var arm in arms)
                     {
-                        if (arm.Shadowed || arm.SourceCase is null)
+                        if (arm.Shadowed || (!arrow.FromInit && (closedAll || arm.SourceCase is null)))
                             continue;
                         var any = arm.SourceCase == TransitionChains.Any;
                         var guard = arm.Guard is { } written ? $"({Guard(written)})" : null;
                         var condition = Expressions.ArmCondition(
                             scrutinees, narrowed, [head, new ExpressionEmitSession.ArmTest(arm.Source, arm.Bindings)], guard);
+                        if (group.CanCreate)
+                        {
+                            var absence = arrow.FromInit ? "global::System.Object.ReferenceEquals(self, null)" : "!global::System.Object.ReferenceEquals(self, null)";
+                            condition = condition is null ? absence : $"{absence} && ({condition})";
+                        }
                         writer.WriteRenderedText($"{(condition is null ? "_" : $"_ when ({condition})")} => ");
                         using (writer.Indent())
-                            WriteFactOutcome(writer, arrow, arm, shared ??= Success(arm, handler.Operation.State), selfType, errorType);
+                            WriteFactOutcome(writer, arrow, arm, shared ??= FactSuccess(arrow, arm, handler.Operation.State),
+                                FactResultType(selfType, group), errorType);
                         writer.WriteLine(",");
                         if (any && arm.Guard is null)
                         {
@@ -875,8 +897,29 @@ internal sealed class TransitionEmitSession
                     }
                 }
             }
+            if (group.CanCreate)
+                writer.WriteLine($"_ when global::System.Object.ReferenceEquals(self, null) => throw new global::{_session.FlowNamespace}.Flow.MissingRecipientException(),");
             if (!exhaustive)
                 writer.WriteLine($"_ => throw new global::System.InvalidOperationException(\"the fact '{variant}' has no arrow from this state\"),");
+        }
+
+        string FactSuccess(BoundTransitionArrow arrow, CoreTransitionArm arm, CoreLocal? local)
+        {
+            string value;
+            if (arrow.FromInit && arm.NextState is CoreRecordUpdate update)
+            {
+                var values = update.Updates.Select(field =>
+                    $"{field.Field}: {LineValue(Expressions.Value(field.Value), field.Value.Origin.Location)}").ToList();
+                for (var i = 0; i < group.Identity.Length; i++)
+                    if (!update.Updates.Any(field => field.Field == group.Identity[i]))
+                        values.Add($"{group.Identity[i]}: __fact.{group.Key[i]}");
+                value = $"new {selfType}({string.Join(", ", values)})";
+                if (_ownerChecked) value = $"({value}).__Rechecked()";
+            }
+            else value = Success(arm, local);
+            if (!group.ReturnsOutcome) return value;
+            var events = arm.Events.Select(e => LineValue(Expressions.EventValue(e), e.Origin.Location));
+            return $"new {FactResultType(selfType, group)}({value}, __live ? [{string.Join(", ", events)}] : [])";
         }
     }
 

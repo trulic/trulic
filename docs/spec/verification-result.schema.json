@@ -2,10 +2,10 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/verification-result.schema.json",
   "title": "Trulic Verification Result",
-  "description": "Schema for the `VerificationResult` record produced by the unified verification runtime (`Trulic.Verification`, ADR-0002). One record per executed verify assertion, per `verify … forall` claim, and per whole-module verification condition (ADR-0003). Property names and enum values mirror the C# record verbatim, matching the runtime's `System.Text.Json` serialization (PascalCase property names, string-valued enums). Frozen at schemaVersion 0.16; external consumers can rely on the shape described here. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`verification-result.CHANGELOG.md`).",
-  "schemaVersion": "0.16",
+  "description": "Schema for the `VerificationResult` record produced by the unified verification runtime (`Trulic.Verification`, ADR-0002). One record per executed verify assertion, per `verify … forall` claim, and per whole-module verification condition (ADR-0003). Property names and enum values mirror the C# record verbatim, matching the runtime's `System.Text.Json` serialization (PascalCase property names, string-valued enums). Frozen at schemaVersion 0.17; external consumers can rely on the shape described here. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`verification-result.CHANGELOG.md`).",
+  "schemaVersion": "0.17",
   "type": "object",
-  "required": ["EntryName", "SourceFile", "Line", "Column", "State", "TargetFunction", "Claim"],
+  "required": ["EntryName", "SourceFile", "Line", "Column", "State", "TargetFunction", "Claim", "Deliveries"],
   "additionalProperties": false,
   "properties": {
     "EntryName": {
@@ -107,6 +107,15 @@
       "type": ["integer", "null"],
       "minimum": 0,
       "description": "How many cases the sampler ran on a `verify … forall` claim Z3 refused (#922). Null when the sampler did not run: a verify row, a module VC, or a claim Z3 answered. A `Verified` row with a count is sampled, not proven, and is never an axiom; a `Refused` row with a count is a claim the sampler could not answer either."
+    },
+    "FlowTrace": {
+      "type": ["string", "null"],
+      "description": "The observed route and any failure for a transaction history. Null for other rows."
+    },
+    "Deliveries": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/delivery" },
+      "description": "The deliveries the transaction attempted in order. Empty when no delivery ran."
     },
     "Calls": {
       "type": ["array", "null"],
@@ -358,6 +367,17 @@
       "type": "string",
       "enum": ["Returned", "Rejected", "Threw"],
       "description": "How a recorded call left (#1281). `Returned`: the body produced a value. `Rejected`: a `check` clause or the body produced a rejection. `Threw`: an exception left the call, a runtime defect, the case an `Unverified` row records."
+    },
+    "delivery": {
+      "type": "object",
+      "required": ["Sender", "Event", "Recipient", "Key"],
+      "additionalProperties": false,
+      "properties": {
+        "Sender": { "type": "string", "description": "The qualified name of the machine that emitted the event." },
+        "Event": { "type": "string", "description": "The qualified name of the event case." },
+        "Recipient": { "type": "string", "description": "The qualified name of the machine that takes the event." },
+        "Key": { "type": "string", "description": "The identity the event selected, with protected values redacted." }
+      }
     },
     "callRecord": {
       "type": "object",

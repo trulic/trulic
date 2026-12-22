@@ -56,7 +56,7 @@ public static partial class DocSystemBuilder
                 group.Union.Spelling,
                 scope.Context.Inferred.FactErrorOf(scope.Name, group),
                 group.VariantsNamed.ToList(),
-                FactMembers(scope, group, factStates, $"{anchorBase}/handles/{group.Union.Head}", target, run.Claims?.UncertifiedArrows, entered)))],
+                FactMembers(scope, group, factStates, $"{anchorBase}/handles/{group.Union.Head}", target, run.Claims?.UncertifiedArrows, entered)) { Key = group.Key })],
             transitions.InitRecord?.Select(field => PathValue(scope, field)).ToList(),
             transitions.WholeRecord,
             transitions.WholeRecord ? RecordCommands(scope, transitions, anchorBase) : [],
@@ -131,7 +131,7 @@ public static partial class DocSystemBuilder
             {
                 if (arrow.TargetState is null)
                     continue;
-                foreach (var source in group.FactArmSources(fact.Name, arrow, states))
+                foreach (var source in arrow.FromInit ? new[] { TransitionGraph.Entry } : group.FactArmSources(fact.Name, arrow, states))
                 {
                     edges.Add(new DocTransitionEdge(
                         source,
@@ -189,7 +189,7 @@ public static partial class DocSystemBuilder
                     arrow.Rationale,
                     Checks(scope, arrow.Checks, $"{anchorBase}/{fact.Name}/{index}", aliasName: null),
                     uncertified,
-                    ArrowText(scope, arrow, arrow.FromAny ? null : taken)));
+                    ArrowText(scope, arrow, arrow.FromAny ? null : taken)) { Emits = EventsOf(scope, arrow.Events) });
             }
             facts.Add(new DocFact(
                 fact.Name,
@@ -224,7 +224,7 @@ public static partial class DocSystemBuilder
         var listed = (taken ?? arrow.Sources)
             .Select(state => arrow.SourceSpelling(state) ?? state)
             .ToList();
-        var source = arrow.FromAny || listed.Count == 0 ? "_"
+        var source = arrow.FromInit ? TransitionGraph.Entry : arrow.FromAny || listed.Count == 0 ? "_"
             : listed.Count == 1 ? listed[0]
             : $"[{string.Join(", ", listed)}]";
         var updates = arrow.Updates.Length == 0 ? null

@@ -11,9 +11,6 @@ public static class CSharpEmitter
     public static IReadOnlyDictionary<string, ParsedModule> BuildModuleLookup(IReadOnlyList<ParsedModule> modules)
         => ModuleVisibility.BuildModuleLookup(modules);
 
-    public static HashSet<string> BuildEventUnionNames(IReadOnlyList<ParsedModule> modules)
-        => IntentInferrer.InferEventUnionNames(modules);
-
     public static IEnumerable<(string HintName, string SourceText)> Emit(
         ParsedModule module,
         IReadOnlyList<ParsedModule>? allModules = null,
@@ -229,6 +226,13 @@ public static class CSharpEmitter
         var errors = hir.DeclarationsOf<Hir.BoundErrorDecl>().ToList();
         var shapes = hir.DeclarationsOf<Hir.BoundShapeDecl>().ToList();
         var entities = hir.DeclarationsOf<Hir.BoundEntityDecl>().ToList();
+        if (entities.Count > 0 && TransitionFacts.Participates(VariantDomains.TryModuleSyntax(module)))
+        {
+            var flow = EmitNamespaceResolver.FlowOf(module, variantModules, config);
+            session.FlowNamespace = flow.Namespace;
+            if (flow.Owner.Name == module.Name)
+                yield return ($"__TrulicFlow.{module.Name}.g.cs", FlowEmitter.Emit(prepared, session));
+        }
         var functions = hir.DeclarationsOf<Hir.BoundFunctionDecl>().ToList();
         var constants = hir.DeclarationsOf<Hir.BoundConstDecl>().ToList();
 
@@ -273,7 +277,7 @@ public static class CSharpEmitter
         }
 
         var eventNames = eventUnionNames
-            ?? IntentInferrer.InferEventUnionNames(allModules ?? (IReadOnlyList<ParsedModule>)[module]);
+            ?? IntentInferrer.EventContracts(variantModules, m => ModuleAnalysis.Build(m, variantModules), config);
 
         var calleeCapabilities =
             ModuleVisibility.VisibleCalleeCapabilities(module, allModules, lookupForNamespaces);

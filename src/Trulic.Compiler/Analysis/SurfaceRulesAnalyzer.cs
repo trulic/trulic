@@ -896,23 +896,30 @@ internal static class SurfaceRulesAnalyzer
     }
 
     internal static IEnumerable<Diagnostic> EventValues(
-        BoundModule hir, HashSet<string> eventUnions, bool eventUnionsKnown)
+        BoundModule hir, HashSet<string> eventUnions, bool eventUnionsKnown, HashSet<string>? contracts)
     {
         var analysis = hir.Analysis;
         var functions = hir.DeclarationsOf<BoundFunctionDecl>().Where(fn => fn.Body is not null)
             .SelectMany(fn => HirWalk.EvaluatedDescendantsAndSelf(fn.Body!).OfType<BoundEmit>().Select(e => e.Event));
         var events = hir.Declarations.SelectMany(declaration => declaration switch
             {
-                BoundRecordDecl r => r.Transitions?.Entries ?? [],
-                BoundUnionDecl u => u.Transitions?.Entries ?? [],
-                _ => ImmutableArray<BoundTransitionEntry>.Empty,
-            })
+                BoundRecordDecl r => r.Transitions,
+                BoundUnionDecl u => u.Transitions,
+                _ => null,
+            } is { } block ? block.Entries.Concat(block.Handles.SelectMany(g => g.Facts)) : [])
             .SelectMany(entry => entry.Arrows.SelectMany(a => a.Events).Concat(entry.Clauses?.Events ?? []));
         foreach (var emitted in functions.Concat(events))
         {
             var value = HirBinder.Unwrap(emitted);
-            if (value.Type is not { } type || EmittedUnion(type, analysis) is not null)
+            if (value.Type is not { } type) continue;
+            if (EmittedUnion(type, analysis) is { } declared)
+            {
+                if (contracts is not null && !contracts.Contains(IntentInferrer.QualifiedName(declared)))
+                    yield return new Diagnostic(DiagnosticCodes.NotAnEvent,
+                        $"The project that declares '{IntentInferrer.QualifiedName(declared)}' must emit it or take it in a keyed fact group before another project can emit it.",
+                        DiagnosticSeverity.Error, value.Location);
                 continue;
+            }
             var msg = ErrorOf(type, analysis) is { } err
                 ? $"`emit` takes an event, and {Spelled(value)} is a case of the error `{err}`: an error is rejected, never emitted"
                 : $"`emit` takes an event, and {Spelled(value)} is a value of `{HirInferredTypes.Spell(type)}`: "
@@ -932,10 +939,10 @@ internal static class SurfaceRulesAnalyzer
             else if (EmittedUnion(type, analysis) is not { } union)
                 msg = $"{spelled} is a value of `{HirInferredTypes.Spell(type)}`, not an event: "
                     + (WriteThroughUnion(type, analysis, hir.Name, h => eventUnions.Contains(IntentInferrer.QualifiedName(h)))
-                       ?? "an event is a case of a union that a function or command emits");
+                       ?? "an event is a case of a union that a function, command or fact arrow emits");
             else if (!eventUnions.Contains(IntentInferrer.QualifiedName(union)))
                 msg = eventUnionsKnown
-                    ? $"{spelled} names a case of `{union.Name}`, which no function or command emits, so no event can match it"
+                    ? $"{spelled} names a case of `{union.Name}`, which no function, command or fact arrow emits, so no event can match it"
                       + (WriteThroughUnion(type, analysis, hir.Name, h => eventUnions.Contains(IntentInferrer.QualifiedName(h))) is { } hint ? $": {hint}" : "")
                     : null;
             else if (value is BoundCall { Target: BoundDeclarationSymbol fnDecl }

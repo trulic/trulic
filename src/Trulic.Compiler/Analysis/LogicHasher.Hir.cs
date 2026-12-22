@@ -199,6 +199,13 @@ public static partial class LogicHasher
                                 _references?.Add($"{_analysis.Module.Name}.{query}");
                         }
                     }
+                    if (row.GivenCount is { } count)
+                    {
+                        _out.Open("flow");
+                        _out.Number(count);
+                        Nodes(row.Participants);
+                        _out.Close();
+                    }
                     Nodes(row.Inputs);
                     if (!_structural && _includeSlotLandings)
                     {
@@ -308,6 +315,7 @@ public static partial class LogicHasher
                 case BoundHandlesGroup handles:
                     _out.Open("handles");
                     Node(handles.Union);
+                    if (!handles.Key.IsEmpty) _out.Texts(handles.Key);
                     Nodes(handles.Facts);
                     if (!_structural)
                         Type(handles.ChannelType);

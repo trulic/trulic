@@ -83,7 +83,12 @@ public sealed record DocHandlesGroup(
     [property: Description("The variants the group names.")]
     IReadOnlyList<string> Facts,
     [property: Description("The group's members in source order (#744), each fact with what it does, as the Markdown page's fact rows show them.")]
-    IReadOnlyList<DocFact> Members);
+    IReadOnlyList<DocFact> Members)
+{
+    [DocOptional]
+    [Description("Event fields that select the entity, in identity order. Empty for host delivery.")]
+    public IReadOnlyList<string> Key { get; init; } = [];
+}
 
 public sealed record DocFact(
     [property: Description("The variant the member takes as its fact.")]
@@ -130,7 +135,12 @@ public sealed record DocFactArrow(
     [property: Description("True when the solver could not state the arrow's chain.")]
     bool Uncertified,
     [property: Description("The arrow as written, from the sources it is taken from.")]
-    string Text);
+    string Text)
+{
+    [DocOptional]
+    [Description("Events returned by a successful live delivery, in order.")]
+    public IReadOnlyList<DocArrowEvent> Emits { get; init; } = [];
+}
 
 public sealed record DocCommand(
     [property: Description("The command's name.")]

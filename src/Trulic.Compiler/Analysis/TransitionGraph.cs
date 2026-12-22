@@ -251,6 +251,11 @@ public sealed class TransitionGraph
                 unplacedBound.Add(arrow);
                 continue;
             }
+            if (arrow.FromInit)
+            {
+                Add(Entry, targetName);
+                creationTargets.Add(targetName);
+            }
             foreach (var source in sources)
                 Add(source, targetName);
         }
@@ -332,6 +337,11 @@ public sealed class TransitionGraph
                 }
                 if (Entered(arrow, target, inherited: false) is not { } targetName)
                     continue;
+                if (arrow.FromInit)
+                {
+                    Add(Entry, targetName);
+                    creationTargets.Add(targetName);
+                }
                 foreach (var source in sources)
                     Add(source, targetName);
             }

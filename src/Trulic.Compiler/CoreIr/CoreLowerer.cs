@@ -251,6 +251,7 @@ internal sealed partial class CoreLowerer
     {
         var inputs = row.Inputs
             .Select(input => new CoreRowInput(CoreOrigin.Of(input), input.Slot, LowerExpr(input.Value)))
+            .Concat(row.Participants.Select(item => new CoreRowInput(CoreOrigin.Of(item), null, LowerExpr(item))))
             .ToImmutableArray();
         var expected = row.Expectation;
         var expectation = new CoreExpectation(

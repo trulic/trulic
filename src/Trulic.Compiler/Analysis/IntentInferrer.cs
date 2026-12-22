@@ -15,7 +15,8 @@ public static class IntentInferrer
         InferEventUnionNames(modules, module => ModuleAnalysis.Build(module, modules), out _);
 
     internal static HashSet<string> InferEventUnionNames(
-        IReadOnlyList<ParsedModule> modules, Func<ParsedModule, ModuleAnalysis> analysisOf, out bool complete)
+        IReadOnlyList<ParsedModule> modules, Func<ParsedModule, ModuleAnalysis> analysisOf, out bool complete,
+        Config.TrulicProjectConfig? declaringProjects = null)
     {
         complete = true;
         var result = new HashSet<string>(StringComparer.Ordinal);
@@ -29,12 +30,35 @@ public static class IntentInferrer
             foreach (var emit in syntaxEmits)
             {
                 if (emit.Event is not null && EmittedUnion(emit.Event, analysis) is { } union)
-                    result.Add(QualifiedName(union));
+                {
+                    if (declaringProjects?.ProjectOf(module.Name) == declaringProjects?.ProjectOf(union.DeclaringModule!))
+                        result.Add(QualifiedName(union));
+                }
                 else
                     complete = false;
             }
         }
         return result;
+    }
+
+    // A project can publish the event contract before a project that references it supplies an emitter.
+    internal static HashSet<string> EventContracts(IReadOnlyList<ParsedModule> modules,
+        Func<ParsedModule, ModuleAnalysis> analysisOf, Config.TrulicProjectConfig? config)
+    {
+        var names = InferEventUnionNames(modules, analysisOf, out _, config);
+        foreach (var module in modules)
+        {
+            if (VariantDomains.TryModuleSyntax(module) is not { } syntax) continue;
+            ModuleAnalysis? analysis = null;
+            foreach (var entity in syntax.Declarations.OfType<EntityDeclarationSyntax>())
+                if (entity.Transitions is { } block)
+                    foreach (var group in block.Handles)
+                        if (group.Key.Count > 0 && group.Union is { } type
+                            && (analysis ??= analysisOf(module)).VisibleTypeIdentity(type) is { } union
+                            && config?.ProjectOf(module.Name) == config?.ProjectOf(union.ModuleName))
+                            names.Add($"{union.ModuleName}.{union.Name}");
+        }
+        return names;
     }
 
     internal static string QualifiedName(VariantDomain union) => $"{union.DeclaringModule}.{union.Name}";
@@ -71,8 +95,9 @@ public static class IntentInferrer
                 _ => null,
             };
             if (block is null) continue;
-            foreach (var entry in block.Entries)
-                foreach (var arrow in entry.Clauses is { } clauses ? [clauses] : entry.Arrows)
+            var arrows = block.Entries.SelectMany(entry => entry.Clauses is { } clauses ? [clauses] : entry.Arrows)
+                .Concat(block.Handles.SelectMany(group => group.Facts).SelectMany(fact => fact.Arrows));
+            foreach (var arrow in arrows)
                     foreach (var emit in arrow.Node.ChildNodes(SyntaxKind.EmitStatement))
                         found.Add(new EmitStatementSyntax(emit));
         }

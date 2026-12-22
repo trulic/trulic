@@ -40,6 +40,8 @@ internal static class TransitionOutcomeFunctions
         if (block.Capabilities.Length != 0) return null;
         var command = owner.Command;
         var facts = owner.Facts;
+        // The projection has a state parameter and cannot represent a missing recipient.
+        if (facts is { CanCreate: true }) return null;
         var lent = owner.Lent;
         if (lent is not null && !lent.Moves) return null;
         var at = lent?.Location ?? command?.Location ?? facts!.Location;

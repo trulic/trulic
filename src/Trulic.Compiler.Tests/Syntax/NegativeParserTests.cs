@@ -1268,7 +1268,7 @@ module Test.Orders
     }
 
     [Fact]
-    public void FactArrowsDeclineEventClauses()
+    public void FactArrowsRequireAnEventAfterEmits()
     {
         AssertParseFailure("""
             module Test.Bad
@@ -1278,7 +1278,7 @@ module Test.Orders
               transitions {
                 init Open
                 Notice {
-                  Closed: Open => Shut emits Notice.Closed
+                  Closed: Open => Shut emits
                 }
               }
             }

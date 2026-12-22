@@ -24,6 +24,11 @@ When the shape changes:
 3. Add an entry below describing what changed and why.
 4. Update `VerificationResultSchemaTests` if a new field / enum member is added.
 
+## 0.17 — Transaction histories
+
+`Deliveries` lists each attempt in order, with the sender, event case, recipient and selected key.
+The list is empty for other rows. `FlowTrace` shows the route and any failure. It is null outside a transaction history.
+
 ## 0.16 — Confirmed defects and empty assertion domains
 
 `Defect` records the kind of defect the run confirms in a `forall` claim.

@@ -18,6 +18,15 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.70 — Transactions across machines (#1580)
+
+A fact group can carry a `key` in identity order. A fact arrow lists its
+`emits` values. An event site can name the recipient fields with `by` and
+the incoming case with `on`. An assertion with a `flow` names the command,
+the other starting instances, the expected instances, the deliveries and
+the observed trace. An empty list of deliveries can also mean the row did
+not run. Check the result of the example.
+
 ## 0.69 — Events on command arrows (#1558)
 
 Command arrows, graph edges and coverage cells carry an optional `emits` list.

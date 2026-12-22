@@ -9,9 +9,14 @@ internal sealed class DocRedaction
 {
     public const string Placeholder = "[redacted]";
 
+    public bool ProtectsFlows { get; }
+
     public DocRedaction(IReadOnlyList<BoundModule> modules)
     {
         Tags = CollectRedactingTagNames(modules);
+        ProtectsFlows = modules.Any(m => m.DeclarationsOf<BoundEntityDecl>().Any(e =>
+            e.Transitions?.Verify.Any(v => v.Rows.Any(r => r.GivenCount.HasValue)) == true))
+            && TransitionFacts.ProtectsFlow(modules.Select(m => m.Analysis.Module), Tags);
         Fields = DocTaggedFields.Of(modules, Tags);
         Results = new TaintAnalyzer.ProtectedResults(modules, Tags, protectedFields: !Fields.IsEmpty);
         if (Results.IsEmpty)
@@ -143,6 +148,9 @@ internal sealed class DocRedaction
             {
                 var result = Results.FactResult(module, record, block, sequence, TransitionFacts.FromStateOf(row), carried, (arrow, flows) =>
                 {
+                    if (row.Expectation.Emits is { } events)
+                        for (var start = 0; start < events.Length; start++)
+                            ProtectEvents(row, arrow, flows, start);
                     ProtectCalls(module, row, arrow, flows);
                     ProtectRejections([row], arrow.Checks.Select(check => check.Rejects), flows);
                 });
@@ -176,24 +184,12 @@ internal sealed class DocRedaction
         }
         if (!block.Decorating && block.Entries[index].OtherwiseRejects is { } otherwise)
             ProtectRejections([row], [otherwise], Results.FlowOf(module, parameters, record, arguments, carried));
-        void ProtectEvents(BoundTransitionArrow arrow, Func<BoundExpr, bool> flows, int start)
-        {
-            foreach (var value in arrow.Events)
-            {
-                var payload = new WrittenResult(Fields.HideValue);
-                payload.Add(value, flows);
-                payload.Protect(value);
-                if (row.Expectation.Emits is { } expected && start < expected.Length)
-                    payload.Protect(expected[start]);
-                start++;
-            }
-        }
         var offsets = new HashSet<int>();
         if (block.Decorating && block.Lent[index].UnionEmits && record is not null
             && module.GovernedUnion(record)?.Transitions is { } union)
             foreach (var inherited in union.Entries[block.Lent[index].LentFrom].Arrows)
             {
-                ProtectEvents(inherited, Results.FlowOf(module, parameters, record, arguments, carried, inherited), 0);
+                ProtectEvents(row, inherited, Results.FlowOf(module, parameters, record, arguments, carried, inherited), 0);
                 offsets.Add(inherited.Events.Length);
             }
         if (arrows.Length == 0 && carried is not null)
@@ -204,12 +200,25 @@ internal sealed class DocRedaction
             var flows = Results.FlowOf(module, parameters, record, arguments, carried, arrow);
             ProtectRejections([row], arrow.Checks.Select(check => check.Rejects), flows);
             foreach (var start in offsets.DefaultIfEmpty())
-                ProtectEvents(arrow, flows, start);
+                ProtectEvents(row, arrow, flows, start);
             foreach (var update in arrow.Updates)
                 output.AddWrite(update, flows);
             if (arrow.Target is { } target)
                 output.Add(target, flows, block.TargetField);
             ProtectCalls(module, row, arrow, flows);
+        }
+    }
+
+    private void ProtectEvents(BoundVerifyRow row, BoundTransitionArrow arrow, Func<BoundExpr, bool> flows, int start)
+    {
+        foreach (var value in arrow.Events)
+        {
+            var payload = new WrittenResult(Fields.HideValue);
+            payload.Add(value, flows);
+            payload.Protect(value);
+            if (row.Expectation.Emits is { } expected && start < expected.Length)
+                payload.Protect(expected[start]);
+            start++;
         }
     }
 

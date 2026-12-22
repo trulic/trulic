@@ -32,6 +32,71 @@ public sealed class ProjectReferenceCompileTests : IDisposable
         return full;
     }
 
+    private const string ReceiptModule = """
+        union Notice { Paid(Id: Integer) }
+        union Phase { Ready }
+
+        entity Receipt {
+          Id: Integer
+          Status: Phase
+          transitions on Status {
+            Notice by Id {
+              Paid: init => Ready
+              Paid: _ => unchanged
+            }
+          }
+        }
+        """;
+
+    [Theory]
+    [InlineData("App", "Lib")]
+    [InlineData("Lib", "App")]
+    [InlineData("Lib", "Other")]
+    public void TheCurrentProjectReportsAPrefixThatHidesTheFlow(string owner, string conflict)
+    {
+        Write("App/trulic.json", conflict switch
+        {
+            "App" => """{ "references": ["../Lib"], "namespace_prefix": "A.__Trulic" }""",
+            "Lib" => """{ "references": ["../Lib"] }""",
+            _ => """{ "references": ["../Lib", "../Other"] }""",
+        });
+        if (owner == "Lib") Write("Lib/trulic.json", "{}");
+        if (conflict != "App") Write(conflict + "/trulic.json", """{ "namespace_prefix": "A.__Trulic" }""");
+        if (conflict == "Other") Write("App/Main.trulic", "module Main\nshape Account { Id: Integer }");
+        Write(conflict + "/Flow.trulic", "module Flow\nshape Item { V: Integer }");
+        Write(owner + "/A.trulic", "module A\n" + ReceiptModule);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile");
+        Assert.Equal(1, exit);
+        Assert.Contains("TRULIC2194", output);
+        Assert.Contains("A.__Trulic.Flow", output);
+        Assert.Contains("namespace_prefix", output);
+        Assert.DoesNotContain("TRULIC0001", output);
+    }
+
+    [Theory]
+    [InlineData("App")]
+    [InlineData("Other")]
+    public void TwoProjectsCannotPublishTheSameFlowType(string second)
+    {
+        Write("Lib/trulic.json", """{ "namespace_prefix": "Vendor" }""");
+        Write(second + "/trulic.json", second == "App" ? """{ "references": ["../Lib"] }""" : "{}");
+        if (second != "App")
+        {
+            Write("App/trulic.json", """{ "references": ["../Lib", "../Other"] }""");
+            Write("App/Main.trulic", "module Main\nshape Account { Id: Integer }");
+        }
+        Write("Lib/Shop.trulic", "module Shop\n" + ReceiptModule);
+        Write(second + "/Shop.trulic", "module Vendor.Shop\n" + ReceiptModule
+            .Replace("Receipt", "Shipment", StringComparison.Ordinal)
+            .Replace("Notice", "Event", StringComparison.Ordinal)
+            .Replace("Phase", "Stage", StringComparison.Ordinal));
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile");
+        Assert.Equal(1, exit);
+        Assert.Contains("TRULIC2045", output);
+        Assert.Contains("Vendor.Shop.__Trulic.Flow", output);
+        Assert.DoesNotContain("TRULIC0001", output);
+    }
+
     private const string Money = """
         module Lib.Money
 

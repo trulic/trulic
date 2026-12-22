@@ -1631,3 +1631,23 @@ describe("an extern's `because` clause (#1046)", () => {
     expect(scopeOf(all, "Sum")).toBe("entity.name.function.trulic");
   });
 });
+
+it("scopes the recipient key and the two lists in a flow history", () => {
+  const all = tokens([
+    "entity Order {",
+    "transitions on Status {",
+    "  PaymentEvent by OrderId, ShopId {",
+    "    Paid: init => Pending",
+    "  }",
+    '  verify "sale" {',
+    "    Start(order) == Paid",
+    "      given [first]",
+    "      expect [second]",
+    "  }",
+    "}",
+    "}",
+  ].join("\n"));
+  expect(scopeOf(all, "by")).toBe("keyword.other.by.trulic");
+  expect(scopeOf(all, "given")).toBe("keyword.control.history.trulic");
+  expect(scopeOf(all, "expect")).toBe("keyword.control.history.trulic");
+});

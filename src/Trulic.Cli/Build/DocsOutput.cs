@@ -468,6 +468,7 @@ internal static class DocsOutput
 
                 var requirements = DocumentationMarkdownEmitter.EmitRequirements(docs);
                 var events = DocumentationMarkdownEmitter.EmitEvents(docs);
+                var flows = DocumentationMarkdownEmitter.EmitFlows(docs);
                 var governance = DocumentationMarkdownEmitter.EmitTagGovernance(docs);
                 var index = DocumentationMarkdownEmitter.EmitIndex(
                     docs, hasRequirements: requirements is not null, hasGovernance: governance is not null, badgeMark, hasJson: json);
@@ -478,6 +479,8 @@ internal static class DocsOutput
                         WriteArtifact("REQUIREMENTS.md", requirements);
                     if (events is not null)
                         WriteArtifact("EVENT-FLOW.md", events);
+                    if (flows is not null)
+                        WriteArtifact("FLOWS.md", flows);
                     if (governance is not null)
                         WriteArtifact("GOVERNANCE.md", governance);
                     WriteArtifact("README.md", Unmarked(index));
@@ -490,6 +493,8 @@ internal static class DocsOutput
                         pages.Add(new HtmlDocPage("requirements", "Requirements", requirements, null));
                     if (events is not null)
                         pages.Add(new HtmlDocPage("event-flow", "Event flow", events, null));
+                    if (flows is not null)
+                        pages.Add(new HtmlDocPage("flows", "Flows", flows, null));
                     if (governance is not null)
                         pages.Add(new HtmlDocPage("governance", "Tag governance", governance, null));
                     WriteArtifact(HtmlFileName, DocumentationHtmlEmitter.Emit(docs, pages, MermaidScript.Text, badgeMark, hasJson: json));

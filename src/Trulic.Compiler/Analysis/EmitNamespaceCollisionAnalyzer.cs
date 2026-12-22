@@ -43,10 +43,37 @@ public static class EmitNamespaceCollisionAnalyzer
                 declBySyntax[syntax] = module;
             }
         }
-        return Analyze(
+        var diagnostics = Analyze(
             syntaxes,
             config,
-            emitsManifest: syntax => HasVerifyOrClaim(syntax) || ManifestSurface.EmitsManifest(declBySyntax[syntax], modules));
+            emitsManifest: syntax => HasVerifyOrClaim(syntax) || ManifestSurface.EmitsManifest(declBySyntax[syntax], modules)).ToList();
+
+        // A build drops diagnostics on referenced modules. A clash between references belongs to the project.
+        void ReportFlowConflict(ParsedModule? local, string code, string message)
+        {
+            var location = local is null ? new SourceLocation(0, 0) : VariantDomains.TryModuleSyntax(local)!.Location;
+            diagnostics.Add(new ModuleDiagnostic(local?.Name, new Diagnostic(code, message, DiagnosticSeverity.Error, location)));
+        }
+
+        // Folders and namespace prefixes can contain the double underscore that the lexer reserves.
+        foreach (var flows in EmitNamespaceResolver.Flows(modules, config).GroupBy(f => f.Namespace, StringComparer.Ordinal))
+        {
+            var type = flows.Key + ".Flow";
+            var localOwner = flows.Select(f => f.Owner).FirstOrDefault(owner => config?.ProjectOf(owner.Name) is null);
+            if (flows.Count() > 1)
+                ReportFlowConflict(localOwner, DiagnosticCodes.CrossModuleTypeCollision,
+                    $"Multiple projects generate '{type}'. Give each project a distinct namespace prefix.");
+            foreach (var syntax in syntaxes)
+            {
+                var module = declBySyntax[syntax];
+                var name = EmitNamespaceResolver.Resolve(module, config);
+                if (name == type || name.StartsWith(type + ".", StringComparison.Ordinal))
+                    ReportFlowConflict(config?.ProjectOf(module.Name) is null ? module : localOwner,
+                        DiagnosticCodes.ReservedEmitNamespace,
+                        $"Module '{module.Name}' needs a namespace that conflicts with the generated type '{type}'. Rename the folder or module, or change 'namespace_prefix'.");
+            }
+        }
+        return diagnostics;
     }
 
     internal static IReadOnlyList<ModuleDiagnostic> Analyze(

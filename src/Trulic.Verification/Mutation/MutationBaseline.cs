@@ -119,7 +119,7 @@ internal sealed class MutationBaseline
         ArgumentNullException.ThrowIfNull(run);
         // A referenced project's modules emit under its own namespace prefix, as the run emitted them.
         if (config is not null && run.Config?.ReferencePrefixes is { } prefixes)
-            config = config with { ReferencePrefixes = prefixes, ReferenceBoundaries = run.Config.ReferenceBoundaries };
+            config = config with { ReferencePrefixes = prefixes, ReferenceBoundaries = run.Config.ReferenceBoundaries, ReferenceProjects = run.Config.ReferenceProjects };
 
         var diagnostics = config is null
             ? run.Diagnostics

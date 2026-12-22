@@ -654,7 +654,7 @@ internal sealed partial class HirTyping
                             Target(rej);
                         }
                     }
-                    foreach (var value in arrow.Events) Self(value, owner);
+                    foreach (var value in arrow.Events) Root(value);
                     foreach (var update in arrow.WithUpdates)
                     {
                         _typed.RecordFieldOwner(update, owner);
@@ -674,6 +674,8 @@ internal sealed partial class HirTyping
         foreach (var assertion in rows)
         {
             if (!assertion.ContinuesHistory) previous = null;
+            if (assertion.Given is { } given)
+                foreach (var instance in given.Concat(assertion.Results ?? [])) Self(instance, owner);
             if (assertion.ContinuesHistory && assertion.Inputs.Count > 0)
                 _rootNames[assertion.Inputs[0]] = new(StringComparer.Ordinal) { [NameExpressionSyntax.HistoryName] = owner };
             if (assertion.Query is { } query)

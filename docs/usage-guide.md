@@ -565,8 +565,8 @@ Contextual functions remain deterministic — the same inputs always produce the
 
 ## 11. Domain Events & Projections
 
-A function uses `emit`. A command arrow uses one `emits` clause per event.
-A verification row can check the ordered list with `emits [...]`.
+A function uses `emit`. A command or fact arrow uses one `emits` clause per event.
+A verification row can check the ordered list with `emits [...]`. On a row of facts this selects live delivery.
 See [command events](language-reference.md#73-transitions-and-events) for the host API.
 
 ```trulic ignore
@@ -600,6 +600,23 @@ contextual SubmitOrder(order: Order): Order
   }
 }
 ```
+
+### Follow a capture across machines
+
+In [Fulfilment](../examples/Fulfilment.trulic), payment 2 belongs to order 1.
+`PaymentEvent by OrderId` selects order 1. Its arrow emits `OrderEvent.Paid`.
+Only `Paid: init => Pending` starts the shipment. `Cancelled: init => unchanged` leaves an absent shipment absent.
+
+Put the other instances in `given` on the command row. List their final states and any new instances in `expect`.
+Change the first key to `PaymentId` and run `trulic compile`.
+The history fails because order 2 receives the event. The [Flows page](generated/FLOWS.md) shows which instances the run selected.
+A history checks this example. Other starting states can take other routes.
+
+Use the [generated transaction](language-reference.md#keyed-facts-and-transactions) in a single host.
+Supply a consistent snapshot. Commit the batch of states and outgoing events atomically.
+A rejection leaves the host with no batch. The host supplies facts to groups without `by` separately.
+
+### Read models
 
 **Read models** fold events into read-side state. A read model is a shape whose `transitions` block takes the event union's facts, in a group headed by the union's name: each event is a fact, and every arrow starts from `_`, the one state of the whole record.
 

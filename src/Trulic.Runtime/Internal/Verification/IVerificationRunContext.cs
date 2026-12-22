@@ -140,3 +140,14 @@ public interface IVerificationRunContext
     /// </summary>
     void ExitCall(int call, int stage, int line, CallExit exit, object? value);
 }
+
+/// <summary>Receives the actual deliveries of one flow history, in execution order.</summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
+public interface IVerificationFlowRecorder
+{
+    /// <summary>Records the route before the row reports its verdict.</summary>
+    void RecordFlow(string trace);
+
+    /// <summary>Records one selected recipient, with its display key.</summary>
+    void RecordDelivery(string sender, string message, string recipient, string key);
+}

@@ -993,6 +993,9 @@ internal sealed class DocumentSymbolWalker
             WalkExpr(input.Value);
         }
 
+        foreach (var participant in assertion.Participants)
+            WalkExpr(participant);
+
         var expected = assertion.Expectation;
         if (expected.Equality is not null)
             WalkExpr(expected.Equality);

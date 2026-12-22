@@ -169,7 +169,7 @@ The `verify "Name" { ... }` construct attached to a function, alias, or `transit
 _Avoid_: test, spec, unit test.
 
 **History**:
-A concrete example in a machine's `verify` block. Each `then` step acts on the state from the previous step. An `and` step checks a query and keeps that state. See [§3.6.1](docs/language-reference.md#361-declarative-state-transitions-transitions-block).
+A concrete example in a machine's `verify` block. Each `then` step acts on the state from the previous step. An `and` step checks a query and keeps that state. A flow history uses `given` and `expect` to check one transaction by identity. See [§3.6.1](docs/language-reference.md#361-declarative-state-transitions-transitions-block).
 
 **Verification obligation**:
 The minimum evidence that every project must supply for success rows, rejections and live outcomes. Visibility changes the own-row obligation; the canonical requirements and caller-evidence boundaries are in [§6.6.1](docs/language-reference.md#661-contract-verification-obligations).
@@ -269,6 +269,11 @@ The discipline of re-running only those verifies whose target declaration's tran
 _Avoid_: incremental verification, dirty-set tracking.
 
 ### Events, read models, and governance
+
+**Flow**:
+One command and the facts its events cause across machines. Each keyed fact group uses `by` to select an entity by its full identity.
+The domain determines the route. One host supplies the instances and commits their changes and outgoing events together.
+A history demonstrates one run. See [ADR-0092](docs/adr/0092-one-transaction-for-keyed-facts.md).
 
 **Read model**:
 A pure `(State, Event) -> State` left-fold over an event stream: a shape's `transitions` block with a fact group headed by the event union's name, `EventUnion { Variant evt: _ => with { ... } }`, folded from an `init { ... }` record. Each variant is a fact, and every variant must have one (exhaustiveness enforced by `TRULIC2029`). The `projection` declaration it replaces is retired (`TRULIC2160`; `trulic compile fix` merges it).

@@ -60,7 +60,11 @@ public static class DocClaimStatusMap
                 continue;
             var reference = new DocEvidenceReference(row.TargetFunction, row.EntryName, DocEvidenceReferenceKind.Row);
             var key = (reference, row.Line, row.Column);
-            if (!rows.TryAdd(key, Example(row, bound)))
+            if (!rows.TryAdd(key, Example(row, bound) with
+                {
+                    FlowTrace = row.FlowTrace,
+                    Deliveries = [.. row.Deliveries.Select(d => new DocDelivery(d.Sender, d.Event, d.Recipient, d.Key))],
+                }))
                 rows[key] = new DocRowRun(new ClaimResult.NoResult(), DocExecution.Unknown, null);
         }
         return new DocClaimRun(map, uncertified, rows);
@@ -87,7 +91,7 @@ public static class DocClaimStatusMap
             return null;
         // A replay can have a root for each fact. The final fact determines its outcome.
         var root = calls[span.From];
-        for (var i = span.From + 1; i < span.To; i++)
+        for (var i = span.From + 1; row.FlowTrace is null && i < span.To; i++)
         {
             if (calls[i].Parent >= span.From && calls[i].Parent < i) continue;
             if (calls[i].Parent >= 0 || calls[i].Function != root.Function

@@ -390,6 +390,10 @@ internal static class ExpressionRootEnumerator
             var head = transitionRows ? assertion.TransitionHead() : null;
             var synthesizedHead = valueReferencesOnly ? head : null;
             var rejectsRow = assertion.Expected?.RejectsValue is not null;
+            foreach (var instance in assertion.Given ?? [])
+                yield return new ExpressionRoot(instance, scope, types);
+            foreach (var instance in assertion.Results ?? [])
+                yield return new ExpressionRoot(instance, scope, types) { Expectation = true };
             foreach (var input in assertion.Inputs)
             {
                 if (synthesizedHead is not null && input.Equals(synthesizedHead))

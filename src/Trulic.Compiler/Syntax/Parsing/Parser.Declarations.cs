@@ -2572,7 +2572,7 @@ public sealed partial class Parser
             ParseWith();
         }
 
-        while (!_inHandles && NextPastNewlinesIsContextual("emits"))
+        while (NextPastNewlinesIsContextual("emits"))
         {
             SkipNewlines();
             using var emit = Node(SyntaxKind.EmitStatement);
@@ -2616,6 +2616,8 @@ public sealed partial class Parser
             qualified = true;
             i += 2;
         }
+        if (TokenAt(i) is { Kind: TokenKind.Identifier, Value: "by" })
+            return true;
         if (TokenAt(i).Kind != TokenKind.LBrace)
             return false;
         if (qualified)
@@ -2687,6 +2689,16 @@ public sealed partial class Parser
         var unionStart = _pos;
         _ = ParseTypeRefInternal();
         var unionEnd = _pos;
+        if (IsContextual("by"))
+        {
+            AdvanceContextual(TokenKind.By);
+            Expect(TokenKind.TypeIdentifier, "after `by` to name an event field");
+            while (Kind == TokenKind.Comma)
+            {
+                Advance();
+                Expect(TokenKind.TypeIdentifier, "to name the next identity field");
+            }
+        }
         if (Kind != TokenKind.LBrace)
             Expect(TokenKind.LBrace, $"to open the facts of `{SpellTypeRefSlice(unionStart, unionEnd)}`");
         else
@@ -2823,7 +2835,7 @@ public sealed partial class Parser
             }
             SkipNewlines();
         }
-        ParseStepExpectation(VerifyExpectationSet.Transition);
+        ParseStepExpectation(VerifyExpectationSet.Command);
     }
 
     private int? _stepExpressionDepth;
@@ -2864,6 +2876,26 @@ public sealed partial class Parser
             ParseVerifyExpectation(VerifyExpectationSet.Command, forall);
         else
             ParseStepExpectation(query ? VerifyExpectationSet.Full : VerifyExpectationSet.Command);
+
+        if (!forall && !continuation && NextPastNewlinesIsContextual("given"))
+        {
+            Participants(SyntaxKind.FlowGiven, "given");
+            Participants(SyntaxKind.FlowExpect, "expect");
+        }
+
+        void Participants(SyntaxKind kind, string keyword)
+        {
+            SkipNewlines();
+            using var participants = Node(kind);
+            if (!IsContextual(keyword))
+                throw Error($"A flow history needs `{keyword} [...]`.", Current);
+            AdvanceContextual(kind == SyntaxKind.FlowGiven ? TokenKind.Given : TokenKind.Expect);
+            Expect(TokenKind.LBracket, $"after `{keyword}`");
+            SkipNewlines();
+            _ = ParseCommaSepTrailing(() => _ = ParseExpr(), TokenKind.RBracket);
+            SkipNewlines();
+            Expect(TokenKind.RBracket, $"to close `{keyword}`");
+        }
 
         void Inputs()
         {

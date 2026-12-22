@@ -169,6 +169,10 @@ internal sealed partial class CoreInterpreter
     /// row unverified.</summary>
     private void RunRow(IVerificationRunContext ctx, CoreVerifyRow? row, BoundVerifyRow written, Action<Frame> run)
     {
+        if (written.IsFactSequence && written.Expectation.Emits is not null)
+            throw Refuse("an event expectation runs the live fact API");
+        if (written.GivenCount is not null)
+            throw Refuse("a flow history uses the generated project route");
         if (row is null)
             throw Refuse($"the verify row at {written.Location} has no core IR");
         _budget.Reset();

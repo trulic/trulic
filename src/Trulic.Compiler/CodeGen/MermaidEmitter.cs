@@ -71,6 +71,24 @@ public static class MermaidEmitter
 
     private static string DiagramLabel(string text) => Label(text).Replace("<", "#lt;").Replace(">", "#gt;");
 
+    internal static string? DeliverySequence(string owner, string command, IReadOnlyList<DocDelivery> steps)
+    {
+        if (steps.Count is 0 or > 499) return null;
+        var names = new Dictionary<string, string>(StringComparer.Ordinal);
+        var sb = new StringBuilder("sequenceDiagram\n    participant H as Host\n");
+        foreach (var entity in new[] { owner }.Concat(steps.SelectMany(s => new[] { s.Sender, s.Recipient })).Distinct())
+        {
+            var id = $"m{names.Count}";
+            names.Add(entity, id);
+            sb.Append("    participant ").Append(id).Append(" as ").Append(entity).Append('\n');
+        }
+        sb.Append("    H->>").Append(names[owner]).Append(": ").Append(DiagramLabel(command)).Append('\n');
+        foreach (var step in steps)
+            sb.Append("    ").Append(names[step.Sender]).Append("-->>").Append(names[step.Recipient])
+                .Append(": ").Append(step.Event).Append('\n');
+        return sb.Length <= 50_000 ? sb.ToString() : null;
+    }
+
     internal static List<string> EventFlow(IReadOnlyList<DocEventCase> events)
     {
         // The bundled Mermaid parser limits each graph to 500 edges and 50,000 characters.

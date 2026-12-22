@@ -228,7 +228,15 @@ internal sealed partial class TreeDocBuilder
             var prefix = step.Kind == TokenKind.And ? "and " + row.ChildToken(TokenKind.TypeIdentifier)!.Value : "then ";
             inputs = Doc.Concat(T(prefix), inputs);
         }
-        return Doc.Concat(inputs, T(" "), BuildExpectation(row.ChildNodes().Last()));
+        var expectation = row.ChildNodes().Last(node => node.Kind is not (SyntaxKind.FlowGiven or SyntaxKind.FlowExpect));
+        var result = Doc.Concat(inputs, T(" "), BuildExpectation(expectation));
+        foreach (var clause in row.ChildNodes().Where(n => n.Kind is SyntaxKind.FlowGiven or SyntaxKind.FlowExpect))
+        {
+            var participants = DelimitedList("[", "]", clause.ChildNodes().Select(Expr).ToList(),
+                HasTrailingComma(clause, TokenKind.RBracket), spaceWhenInline: false);
+            result = Doc.Concat(result, Doc.Indent(Doc.Concat(Doc.Hardline, T(clause.Kind == SyntaxKind.FlowGiven ? "given " : "expect "), participants)));
+        }
+        return result;
     }
 
     private static IEnumerable<SyntaxNode> VerifyInputs(SyntaxNode list) => list.ChildNodes();
@@ -440,7 +448,8 @@ internal sealed partial class TreeDocBuilder
 
     private Doc BuildHandlesGroup(SyntaxNode group)
     {
-        var header = T(TypeText(group.ChildNode(SyntaxKind.TypeReference)!));
+        var key = group.ChildTokens().Where(t => t.Kind == TokenKind.TypeIdentifier).Select(t => t.Value).ToList();
+        var header = T(TypeText(group.ChildNode(SyntaxKind.TypeReference)!) + (key.Count == 0 ? "" : " by " + string.Join(", ", key)));
         var facts = group.ChildNodes(SyntaxKind.Fact).Select(f => Member(f, () => BuildTransitionEntry(f))).ToList();
         return BracedMembers(header, LineOf(group), facts, Closing(group));
     }

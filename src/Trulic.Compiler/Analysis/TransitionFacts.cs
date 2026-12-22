@@ -1,15 +1,102 @@
 using System;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
+using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Analysis;
 
 internal static class TransitionFacts
 {
+    internal static bool Participates(ModuleSyntax? module) => module?.Declarations.OfType<EntityDeclarationSyntax>()
+        .Any(entity => entity.Transitions is { } block && (block.Handles.Any(g => g.Key.Count > 0)
+            || block.VerifyBlocks.Any(v => v.Assertions.Any(r => r.Given is not null)))) == true;
+
+    // A key can cross an untagged field before it reaches its recipient.
+    internal static bool ProtectsFlow(IEnumerable<ParsedModule> modules, ISet<string> redacts)
+    {
+        var syntax = modules.GroupBy(m => m.Name).ToDictionary(g => g.Key, g => VariantDomains.TryModuleSyntax(g.First()));
+        var pending = new Queue<string>(syntax.Where(p => Participates(p.Value)).Select(p => p.Key));
+        while (pending.Count > 0)
+        {
+            var name = pending.Dequeue();
+            if (!syntax.TryGetValue(name, out var module) || module is null) continue;
+            syntax.Remove(name);
+            if (module.Node.DescendantNodes().Any(n => n.Kind == SyntaxKind.TagApplication &&
+                new TagApplicationSyntax(n).Name is { } tag && redacts.Contains(tag))) return true;
+            foreach (var import in module.Imports)
+                if (import.ModulePath is { } path) pending.Enqueue(path);
+        }
+        return false;
+    }
+
+    internal static IEnumerable<Diagnostic> Participants(BoundModule hir, Config.TrulicProjectConfig? config)
+    {
+        foreach (var entity in hir.DeclarationsOf<BoundEntityDecl>())
+        foreach (var row in entity.VerificationRows())
+        foreach (var item in row.Participants)
+            if (item.Type is not { Identity: BoundTypeIdentity.Declared owner } type
+                || config?.ProjectOf(owner.ModuleName) != config?.ProjectOf(hir.Name)
+                || hir.Analysis.DeclarationOf(type)?.Declaration is not EntityDeclarationSyntax { TypeParams.Count: 0 })
+                yield return new Diagnostic(DiagnosticCodes.InvalidTransitionState,
+                    "Give a non-generic project entity for each instance in a flow.", DiagnosticSeverity.Error, item.Location);
+    }
+
+    internal static IEnumerable<Diagnostic> Keys(BoundHandlesGroup group, ImmutableArray<BoundField> fields,
+        string? status, string owner, ModuleAnalysis analysis)
+    {
+        Diagnostic Error(BoundNode node, string message) =>
+            new(DiagnosticCodes.InvalidTransitionState, message, DiagnosticSeverity.Error, node.Location);
+        if (group.Identity.IsEmpty)
+        {
+            yield return Error(group, $"A keyed fact group needs an entity with a declared identity. '{owner}' has none.");
+            yield break;
+        }
+        if (group.Key.Length != group.Identity.Length || group.Key.Distinct(StringComparer.Ordinal).Count() != group.Key.Length)
+        {
+            yield return Error(group, $"The key of '{group.Union.Head}' must name one distinct event field for each field of {owner}({string.Join(", ", group.Identity)}).");
+            yield break;
+        }
+        foreach (var name in group.VariantsNamed)
+        {
+            if (group.Union.Type is { } union)
+                for (var i = 0; i < group.Key.Length; i++)
+                {
+                    var field = fields.FirstOrDefault(f => f.Name == group.Identity[i]);
+                    if (field?.Type.Type is not { } expected) continue;
+                    var key = $"The key '{group.Union.Head}.{name}.{group.Key[i]}'";
+                    if (analysis.CaseTypeOf(union, name, analysis.VariantInjectionScope()) is not { } held ||
+                        (analysis.UnionOfCase(held) is null && analysis.DeclarationOf(held)?.Declaration is not (RecordDeclarationSyntax or TraitDeclarationSyntax)) ||
+                        analysis.MemberTypeOf(held, group.Key[i]) is not { } actual)
+                        yield return Error(group, $"{key} must name a field on the case or the shape, entity or trait it holds.");
+                    else if (!ModuleAnalysis.SameType(actual, expected))
+                        yield return Error(group, $"{key} must have type '{field.Type.Spelling}' for {owner}.{field.Name}.");
+                }
+            var closed = false;
+            foreach (var (_, arrow) in ArrowsOf(group, name).Where(pair => pair.Arrow.FromInit))
+            {
+                if (closed) yield return Error(arrow, $"An earlier init arrow already handles '{name}' on a missing '{owner}'.");
+                closed |= arrow.Guard is null;
+                if (HirWalk.DescendantsAndSelf(arrow).Any(node => node is BoundFieldReference))
+                    yield return Error(arrow, $"A missing '{owner}' has no fields to read. Use the event payload.");
+                if (arrow.Target is null && arrow.Updates.IsEmpty)
+                {
+                    if (!arrow.Events.IsEmpty || !arrow.Checks.IsEmpty)
+                        yield return Error(arrow, "An init arrow to unchanged skips delivery. It cannot check or emit.");
+                    continue;
+                }
+                foreach (var field in fields)
+                    if (!(field.Name == status && arrow.Target is not null) && !group.Identity.Contains(field.Name)
+                        && !arrow.Updates.Any(update => update.Path.Length == 1 && update.Path[0] == field.Name))
+                        yield return Error(arrow, $"The init arrow must set '{owner}.{field.Name}'.");
+            }
+        }
+    }
+
     internal static string? KnownCaseOf(BoundExpr element, BoundType union)
     {
         var conversion = element is BoundConversion converted ? converted.Conversion : null;
@@ -410,7 +497,7 @@ internal static class TransitionFacts
                     };
                 foreach (var arrow in fact.Arrows)
                 {
-                    if (arrow.FromInit)
+                    if (arrow.FromInit && group.Key.Count == 0)
                         yield return new Diagnostic(
                             DiagnosticCodes.InvalidTransitionState,
                             $"fact '{factName}' in {declKind} '{declName}' leaves `init`, but a fact moves a state that exists; " +
@@ -489,7 +576,7 @@ internal static class TransitionFacts
 
     private static Diagnostic? Unseeded(string declKind, string declName, BoundTransitions transitions)
     {
-        if (transitions.TargetField is not { } field || transitions.Handles.Length == 0 || transitions.InitRecord is not null)
+        if (transitions.TargetField is not { } field || transitions.Handles.All(g => !g.Key.IsEmpty) || transitions.InitRecord is not null)
             return null;
         if (transitions.InitState is { } state && !transitions.Decorating)
             return new Diagnostic(
@@ -640,7 +727,7 @@ internal static class TransitionFacts
                     };
                 foreach (var arrow in fact.Arrows)
                 {
-                    if (arrow.FromInit)
+                    if (arrow.FromInit && group.Key.Length == 0)
                         yield return new Diagnostic(
                             DiagnosticCodes.InvalidTransitionState,
                             $"fact '{fact.Name}' in {declKind} '{declName}' leaves `init`, but a fact moves a state that exists; " +

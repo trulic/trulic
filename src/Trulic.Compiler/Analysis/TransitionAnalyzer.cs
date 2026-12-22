@@ -247,6 +247,16 @@ public static class TransitionAnalyzer
             BoundVerifyRow? previous = null;
             foreach (var row in block.Rows)
             {
+                if (row.GivenCount.HasValue)
+                {
+                    if (row.CalledTransition is null || row.Expectation.Rejects is not null ||
+                        !hir.DeclarationsOf<BoundEntityDecl>().Any(e => e.Name == owner && e.TypeParameters.IsEmpty))
+                        yield return new Diagnostic(DiagnosticCodes.InvalidTransitionState,
+                            "Start a flow with a successful command on a non-generic entity.", DiagnosticSeverity.Error, row.Location);
+                }
+                if (row.ContinuesHistory && previous?.GivenCount is not null)
+                    yield return new Diagnostic(DiagnosticCodes.InvalidTransitionState,
+                        "A flow ends after the transaction. Start a new row.", DiagnosticSeverity.Error, row.Location);
                 if (row.ContinuesHistory && previous is { Expectation.Rejects: not null }
                     && transitions.EntryCalledBy(previous) is { IsCreation: true })
                     yield return new Diagnostic(DiagnosticCodes.FunctionCallArity,
@@ -414,6 +424,14 @@ public static class TransitionAnalyzer
         var diagnostics = new List<Diagnostic>();
         var analysis = hir.Analysis;
 
+        foreach (var group in transitions.Handles)
+            if (!group.Key.IsEmpty)
+            {
+                if (!typeParams.IsEmpty)
+                    diagnostics.Add(new Diagnostic(DiagnosticCodes.InvalidTransitionState,
+                        "A keyed fact group needs a non-generic recipient.", DiagnosticSeverity.Error, group.Location));
+                diagnostics.AddRange(TransitionFacts.Keys(group, fields, transitions.TargetField, declName, analysis));
+            }
         diagnostics.AddRange(RetiredSpellings(transitions));
         diagnostics.AddRange(DuplicateSignatures(hir.Name, declName, typeParams, transitions));
         diagnostics.AddRange(GeneratedMemberNames(declKind, declName, typeParams, transitions));

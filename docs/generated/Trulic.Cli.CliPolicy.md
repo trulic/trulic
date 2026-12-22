@@ -18,7 +18,7 @@ _Project: `src/Trulic.Cli`_
 - Report kind names · `ReportKindOf` · verified
 - Artifact result mapping · `ProofArtifactIsChecked` · verified
 
-**Evidence in this build** · source `16d70ed40e39`
+**Evidence in this build** · source `85508ec0c339`
 
 - **Build:** passed
 - **Examples:** 20 passed ([NeedsCompileDefault](Trulic.Cli.CliPolicy.md#/declarations/function/4e65656473436f6d70696c6544656661756c74) 8, [ReportKindOf](Trulic.Cli.CliPolicy.md#/declarations/function/5265706f72744b696e644f66) 6, [ProofArtifactIsChecked](Trulic.Cli.CliPolicy.md#/declarations/function/50726f6f6641727469666163744973436865636b6564) 6)

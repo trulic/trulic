@@ -118,6 +118,9 @@ public sealed class VerifyRowSyntax : SyntaxView
     /// <summary>Whether a sequence of facts starts <c>from</c> a state.</summary>
     public bool StartsFromState => Child(SyntaxKind.VerifyFromClause) is not null;
 
+    public IReadOnlyList<SyntaxView>? Given => Child(SyntaxKind.FlowGiven) is { } given ? ListItems(given) : null;
+    public IReadOnlyList<SyntaxView>? Results => Child(SyntaxKind.FlowExpect) is { } results ? ListItems(results) : null;
+
     public bool ContinuesHistory => Token(TokenKind.Then) is not null || Token(TokenKind.And) is not null;
 
     public SyntaxToken? QueryToken => Token(TokenKind.And) is not null ? Token(TokenKind.TypeIdentifier) : null;
