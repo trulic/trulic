@@ -14,6 +14,8 @@ See [trulic.io](https://trulic.io) for a guided example and the living documenta
 
 ## Example
 
+On `main`, this example follows the development version of Trulic. If you installed the stable CLI from NuGet, [download the matching order example](https://trulic.io/examples/Orders.trulic).
+
 One module, three kinds of logic: a state machine on an entity, a pure function, and a contextual function that reads the clock as a declared capability.
 
 ```trulic emit
