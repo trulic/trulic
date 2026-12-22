@@ -16,6 +16,7 @@ public sealed partial class ConjectureSampler
         private readonly CoreForallScope _scope;
         private readonly BoundFunctionDecl _function;
         private readonly SampleRun.Observations? _observations;
+        private readonly Func<int, object?[], object?>? _subject;
 
         public int[] Accepted { get; }
 
@@ -24,8 +25,11 @@ public sealed partial class ConjectureSampler
             _run = run;
             _scope = scope;
             _function = function;
-            if (reuse && scope.Block.Rows.Length > 1)
-                _observations = SampleRun.Observations.For(scope.Function);
+            if (reuse && scope.Block.Rows.Length > 1 && SampleRun.Observations.For(scope.Function) is { } observations)
+            {
+                _observations = observations;
+                _subject = (row, args) => observations.Invoke(_run, row, args);
+            }
             Accepted = new int[scope.Block.Rows.Length];
         }
 
@@ -171,8 +175,7 @@ public sealed partial class ConjectureSampler
                     CoreForallRowOutcome outcome;
                     try
                     {
-                        outcome = _observations is null ? bound.Row(row)
-                            : bound.Row(row, args => _observations.Invoke(_run, row, args));
+                        outcome = bound.Row(row, _subject);
                     }
                     catch (SampleCheckRejectedException rejected) when (TransitionClaimFunctions.IsClaimFunction(rejected.Function.Declared))
                     {
