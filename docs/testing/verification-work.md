@@ -29,13 +29,16 @@ Compare the edited result with a fresh copy that has the same edit.
 Keep committed mutation baselines in all copies.
 
 For the small case, put the fee module from [the benchmark](../../src/Trulic.Benchmarks/VerificationWorkBenchmarks.cs) beside a `trulic.json` that contains `{}`.
-Run `dotnet "$bin/trulic.dll" compile fix` there once. Use the same edit.
+Run `dotnet "$bin/trulic.dll" compile fix` there once. This fills the proof cache.
+Copy only the formatted module and `trulic.json` into a fresh directory for each cold build.
+Use the same edit.
 To exercise counterexample replay, lower the upper limit to 11. The claim fails at 21 kg.
 
 Use separate copies for timing. Run `dotnet "$bin/trulic.dll" compile` in place of the benchmark.
 Record the revision, solver mode, budgets, wall time and peak resident memory.
 Compare exit codes, diagnostics and the complete generated files.
-The benchmark writes aggregate JSON to standard error. Its time and managed allocation include the counters and exclude worker processes.
+The benchmark writes aggregate JSON to standard error. The elapsed time includes the counters and the wait for solver workers.
+Managed allocation includes the counters and excludes worker processes.
 
 ## Read the counts
 
