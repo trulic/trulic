@@ -12,22 +12,39 @@ public static partial class DocumentationMarkdownEmitter
         var unions = docs.Modules.SelectMany(m => m.DeclarationLinks).Select(l => l.Target)
             .Where(t => t.Kind == "union").ToDictionary(t => (t.Module, t.Name));
         var sb = new StringBuilder("# Event flow\n\n");
-        sb.Append("Functions can emit events directly or through calls. A rejection discards the events. ")
-          .Append("The host supplies events to each fact group. A handler can leave the state unchanged.\n\n");
+        var routed = docs.Events.Any(e => e.Handlers.Any(h => h.By is not null));
+        if (!routed) sb.Append("Functions can emit events directly or through calls. ");
+        sb.Append("A rejection discards the events. ")
+          .Append(routed ? "The queue delivers events to keyed groups in name order. The host supplies the other groups."
+              : "The host supplies events to each fact group. A handler can leave the state unchanged.")
+          .Append("\n\n");
         if (docs.Events.Any(e => e.PossibleEmitters.Count > 0))
             sb.Append("A dotted line marks a possible case. The compiler knows the union but cannot identify the case.\n\n");
-        sb.Append("| Event case | Functions | Fact groups |\n|---|---|---|\n");
+        sb.Append("| Event case | ").Append(routed ? "Emitted by" : "Functions").Append(" | Fact groups |\n|---|---|---|\n");
         foreach (var row in docs.Events)
         {
             var name = EscapeInline(row.QualifiedName);
             var label = unions.TryGetValue((row.Module, row.Union), out var target)
                 ? $"[{name}]({target.Module}.md#{target.Anchor})" : name;
             sb.Append("| ").Append(label).Append(" | ").Append(Emitters(row))
-                .Append(" | ").Append(Handlers(row)).Append(" |\n");
+                .Append(" | ").Append(Handlers(row, routed)).Append(" |\n");
         }
         sb.Append("\n## System diagram\n");
         foreach (var diagram in MermaidEmitter.EventFlow(docs.Events))
             sb.Append("\n```mermaid\n").Append(diagram).Append("```\n");
+        var first = true;
+        foreach (var module in docs.Modules)
+        foreach (var entity in module.Entities)
+        foreach (var block in entity.TransitionGraph?.Verifications ?? [])
+        foreach (var row in block.Assertions)
+        {
+            if (row.Flow is not { } flow) continue;
+            if (first) sb.Append("\n## Observed histories\n\nEach history checks one example. It does not prove a rule for every transaction.\n");
+            first = false;
+            sb.Append("\n### ").Append(EscapeInline($"{module.Name}.{entity.Name}.{flow.Command} — {block.Name}")).Append("\n\n")
+                .Append("Result: ").Append(row.Example?.Result.Label() ?? "not run").Append("\n\n");
+            WriteHistory(sb, flow);
+        }
         return sb.ToString();
     }
 
@@ -43,8 +60,9 @@ public static partial class DocumentationMarkdownEmitter
             : string.Join(", ", row.Emitters.Select(EventLink)
                 .Concat(row.PossibleEmitters.Select(t => EventLink(t) + " (possible)")));
 
-    private static string Handlers(DocEventCase row) =>
-        row.Handlers.Count == 0 ? "No fact group" : string.Join(", ", row.Handlers.Select(EventLink));
+    private static string Handlers(DocEventCase row, bool routed = false) =>
+        row.Handlers.Count == 0 ? "No fact group" : string.Join(", ", row.Handlers.Select(site =>
+            EventLink(site) + (site.By is { } key ? " by " + InlineCode(key) : routed ? " (host supplied)" : "")));
 
     private static Dictionary<(string Module, string Kind, string Name), List<DocEventCase>> EventsByDeclaration(
         DocSystem docs, string? onlyModule = null)

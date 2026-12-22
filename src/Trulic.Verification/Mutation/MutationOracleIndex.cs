@@ -83,8 +83,13 @@ internal sealed class MutationOracleIndex
         _failedOwners.Contains(new(variant.TargetFqn, variant.SubjectKind))
         || _failedOwners.Contains(new(variant.TargetFqn, MutationSubjectKind.Unknown));
 
+    private static bool DeliveredTo(VerificationResult row, MutationVariant variant) =>
+        row.FlowTrace is not null && variant.SubjectKind == MutationSubjectKind.Entity &&
+        row.Calls?.Any(call => call.Function.StartsWith(variant.TargetFqn + ".handles:", StringComparison.Ordinal)) == true;
+
     public bool SubjectReaches(VerificationResult row, MutationVariant variant)
     {
+        if (DeliveredTo(row, variant)) return true;
         if (_queries.TryGetValue(new RowKey(row.TargetFunction, row.Line, row.Column), out var query)
             && (query == variant.TargetFqn && variant.SubjectKind == MutationSubjectKind.Function
                 || _subjectClosure.TryGetValue(query, out var called) && called.Contains(variant.TargetFqn)))
@@ -114,6 +119,7 @@ internal sealed class MutationOracleIndex
             : null;
         // A state fixture can name the union that lends the command. Only a separate command
         // in the oracle can observe a change to that union's command arrows.
+        if (DeliveredTo(row, variant) && _independentFixtures.Contains(key)) return false;
         if (variant.SubjectKind == MutationSubjectKind.Union && _independentFixtures.Contains(key))
             return false;
         return closure is null || closure.Contains(variant.TargetFqn);

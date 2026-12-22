@@ -186,6 +186,7 @@ public static partial class DocumentationMarkdownEmitter
             sb.Append("\n## Derived views\n\n");
             if (hasRequirements) sb.Append("- [Requirements Coverage](REQUIREMENTS.md)\n");
             if (docs.Events.Count > 0) sb.Append("- [Event flow](EVENT-FLOW.md)\n");
+            if (HasFlows(docs)) sb.Append("- [Flows](FLOWS.md)\n");
             if (hasGovernance) sb.Append("- [Tag Governance](GOVERNANCE.md)\n");
         }
 
@@ -1705,14 +1706,16 @@ public static partial class DocumentationMarkdownEmitter
             WriteForallSection(page, graph.ForallClaims, anchorBase);
     }
 
+    private static string GroupName(DocHandlesGroup group) => InlineCode(group.Union +
+        (group.Key.Count == 0 ? "" : " by " + string.Join(", ", group.Key)));
+
     private static void WriteBuiltFrom(StringBuilder sb, DocTransitionGraph graph)
     {
         if (graph.Handles.Count == 0)
             return;
         sb.Append("**Built from:** ")
-          .Append(string.Join(", ", graph.Handles.Select(group => group.Rejects is null
-              ? $"`{group.Union}`"
-              : $"`{group.Union}` (rejects `{group.Rejects}`)")))
+          .Append(string.Join(", ", graph.Handles.Select(group => GroupName(group) + (group.Rejects is null
+              ? "" : $" (rejects `{group.Rejects}`)"))))
           .Append("\n\n");
     }
 

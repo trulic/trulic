@@ -1397,9 +1397,35 @@ internal sealed class ManifestEmitSession
             (false, true) => $".Map(static __state => new {success}(__state, []))",
             _ => "",
         };
-        var call = SubjectCall(new RowCall(
-            $"{transitionsType}.{transitionName}{typeArguments}({string.Join(", ", arguments)}){project}",
-            $"{EmittedTypeNames.Result}<{success}, {Transitions.ChannelTypeOf(transitions, stateCs)}>"), function: null);
+        var invocation = $"{transitionsType}.{transitionName}{typeArguments}({string.Join(", ", arguments)})";
+        var channel = Transitions.ChannelTypeOf(transitions, stateCs);
+        var call = SubjectCall(new RowCall($"{invocation}{project}", $"{EmittedTypeNames.Result}<{success}, {channel}>"), function: null);
+        if (written.GivenCount is { } count)
+        {
+            var raw = SubjectCall(new RowCall(invocation,
+                $"{EmittedTypeNames.Result}<{TransitionEmitSession.OutcomeType(ownerCs, emits)}, {channel}>"), function: null);
+            var outcome = emits ? "__command" : $"__command.Map(static state => new {TransitionEmitSession.OutcomeType(ownerCs, true)}(state, []))";
+            var initial = string.Join(", ", row.Inputs.Skip(1).Take(count).Select(x => Value(x.Value)));
+            var final = string.Join(", ", row.Inputs.Skip(1 + count).Select(x => Value(x.Value)));
+            Line($"var __initial = new object[] {{ {initial} }};");
+            Line($"var __command = {raw.Expression};");
+            Line("global::Trulic.Generated.Flow.Batch? __batch = null;");
+            Line($"var __run = global::Trulic.Generated.Flow.Run(__initial, {outcome}, batch => __batch = batch);");
+            var subject = emits ? "__command.Value.Result" : "__command.Value";
+            Line($"var __difference = __run.Failure ?? global::Trulic.Generated.Flow.Difference(__batch, {subject}, new object[] {{ {final} }});");
+            Line("var __trace = global::Trulic.Generated.Flow.Describe(__run with { Failure = __difference });");
+            using (Open("if (ctx is global::Trulic.Runtime.Internal.Verification.IVerificationFlowRecorder __recorder)"))
+            {
+                Line("__recorder.RecordFlow(__trace);");
+                Line("foreach (var __step in __run.Steps) __recorder.RecordDelivery(__step.Sender, __step.Event, __step.Recipient, __step.DisplayKey);");
+            }
+            using (Open("if (__difference is not null)"))
+            {
+                Line("ctx.Fail(__difference, \"the final instances in expect\", __trace);");
+                Line("return;");
+            }
+            call = new RowCall($"__command{project}", call.Type);
+        }
 
         var expected = written.Expectation;
         var core = row.Expectation;

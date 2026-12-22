@@ -47,6 +47,7 @@ public static class DocumentationHtmlEmitter
             {
                 "README.md" => "#index",
                 "REQUIREMENTS.md" => "#requirements",
+                "FLOWS.md" => pages.Any(p => p.Id == "flows") ? "#flows" : null,
                 "EVENT-FLOW.md" => pages.Any(p => p.Id == "event-flow") ? "#event-flow" : null,
                 "GOVERNANCE.md" => "#governance",
                 // A check anchor's fragment starts with `/` (#210); its id on this page carries the page's id.

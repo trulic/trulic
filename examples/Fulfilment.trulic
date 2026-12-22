@@ -1,0 +1,78 @@
+module Commerce.Fulfilment
+
+rationale {
+  A capture pays one order and starts one shipment. The payment and order have
+  different identities so the history can detect a route that uses the wrong key.
+}
+
+union PaymentEvent {
+  Captured(OrderId: Integer, PaymentId: Integer)
+}
+
+union OrderEvent {
+  Paid(OrderId: Integer)
+  Cancelled(OrderId: Integer)
+}
+
+union PayState {
+  Authorized
+  Captured
+}
+
+union OrderState {
+  Draft
+  Paid
+}
+
+union ShipState {
+  Pending
+}
+
+entity Payment {
+  Id: Integer
+  OrderId: Integer
+  Status: PayState
+  transitions on Status {
+    Capture: Authorized => Captured
+      emits PaymentEvent.Captured { OrderId: OrderId, PaymentId: Id }
+    verify "a capture pays only its order and starts one shipment" {
+      Capture(Payment { Id: 2, OrderId: 1, Status: PayState.Authorized }) is {
+        Status: PayState.Captured
+      } emits [PaymentEvent.Captured { OrderId: 1, PaymentId: 2 }]
+        given [
+          Order { Id: 1, Status: OrderState.Draft },
+          Order { Id: 2, Status: OrderState.Draft },
+        ]
+        expect [
+          Order { Id: 1, Status: OrderState.Paid },
+          Order { Id: 2, Status: OrderState.Draft },
+          Shipment { OrderId: 1, Status: ShipState.Pending },
+        ]
+    }
+  }
+}
+
+entity Order {
+  Id: Integer
+  Status: OrderState
+  transitions on Status {
+    PaymentEvent by OrderId {
+      Captured: Draft => Paid
+        emits OrderEvent.Paid(Id)
+      Captured: _ => unchanged
+    }
+  }
+}
+
+entity Shipment(OrderId) {
+  OrderId: Integer
+  Status: ShipState
+  transitions on Status {
+    OrderEvent by OrderId {
+      Paid: init => Pending
+      Paid: _ => unchanged
+      Cancelled: init => unchanged
+      Cancelled: _ => unchanged
+    }
+  }
+}

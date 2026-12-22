@@ -25,7 +25,7 @@ public sealed record DocSystem(
     [property: Description("The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier.")]
     IReadOnlyDictionary<string, string> Trackers)
 {
-    public const string ArtifactVersion = "0.69";
+    public const string ArtifactVersion = "0.70";
 
     [DocOptional]
     [Description("Cases of unions that functions emit or machines take as facts. Sorted by declaring module, union and case.")]
@@ -709,6 +709,26 @@ public sealed record DocHistory(
 [JsonConverter(typeof(DocEnumConverter<DocHistoryKind>))]
 public enum DocHistoryKind { Command, Facts, Query }
 
+[Description("One delivery the generated transaction attempted, in queue order.")]
+public sealed record DocDelivery(
+    [property: Description("The entity that emitted the event.")] string Sender,
+    [property: Description("The event case.")] string Event,
+    [property: Description("The entity that takes the event.")] string Recipient,
+    [property: Description("The selected identity, with protected values hidden.")] string Key);
+
+public sealed record DocFlow(
+    [property: Description("The command key, with the signature when overloaded.")]
+    string Command,
+    [property: Description("The actual deliveries. Empty if no recipient ran.")]
+    IReadOnlyList<DocDelivery> Deliveries,
+    [property: Description("Additional starting instances. The initiating command supplies its receiver.")]
+    IReadOnlyList<string> Given,
+    [property: Description("Final states to compare by entity identity.")]
+    IReadOnlyList<string> Expected,
+    [property: DocOptional]
+    [property: Description("Observed deliveries and any failure, in execution order. Absent without a run.")]
+    string? Trace);
+
 public sealed record DocAssertion(
     [property: Description("Inputs as written, in source order.")]
     IReadOnlyList<DocRowInput> Inputs,
@@ -733,6 +753,10 @@ public sealed record DocAssertion(
     [DocOptional]
     [Description("The step of a multi-step example. An independent row has no history.")]
     public DocHistory? History { get; init; }
+
+    [DocOptional]
+    [Description("The routed example on the initiating command.")]
+    public DocFlow? Flow { get; init; }
 
     [DocOptional]
     [Description("A command or fact list starts at `initial` for the declared initial state, `assumed` for a non-initial fixture, or `demonstrated` for a state reached through prior steps or replay. Later steps retain an assumed start. Queries omit this field.")]

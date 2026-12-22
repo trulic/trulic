@@ -442,7 +442,10 @@ internal sealed partial class HirBinder
                 SynthesizedAt = row.Location,
             };
         return Register(new BoundVerifyRow(
-            row.Node, inputs, [.. _facts.RowSlotsOf(row).Select(Slot)], expectation, row.SubjectExplicit, row.StartsFromState));
+            row.Node, inputs, [.. _facts.RowSlotsOf(row).Select(Slot)], expectation, row.SubjectExplicit, row.StartsFromState)
+        {
+            Participants = row.Given is { } given ? [.. given.Concat(row.Results ?? []).Select(BindExpr)] : [],
+        });
     }
 
     private BoundExpectation BindExpectation(VerifyExpectationSyntax expected) => Register(new BoundExpectation(
@@ -525,7 +528,10 @@ internal sealed partial class HirBinder
                 group.Node,
                 group.Union is { } groupUnion ? BindDeclaredType(groupUnion) : MissingTypeRef(group.Location),
                 [.. group.Facts.Select(BindFactEntry)],
-                TransitionRejections.FactChannelType(group, _analysis))))],
+                TransitionRejections.FactChannelType(group, _analysis)) {
+                    Key = [.. group.Key],
+                    Identity = host is EntityDeclarationSyntax entity && group.Key.Count > 0 ? IdentityFieldsOf(entity) : [],
+                }))],
             BindVerifyBlocks(block.VerifyBlocks), BindForallBlocks(block.ForallBlocks),
             block.WholeRecord, isDecorated, isDecorating)
         {

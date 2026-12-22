@@ -62,6 +62,8 @@ public static partial class DocSystemBuilder
                     start = assertion.StartKind;
                 else if (query is null)
                     assertion = assertion with { StartKind = start == "assumed" ? start : "demonstrated" };
+                string Participant(BoundExpr value) => scope.Context.Redaction.ProtectsFlows
+                    ? DocRedaction.Placeholder : scope.Disclose(value);
                 var location = row.Location;
                 var claims = scope.Context.Run.Claims;
                 var run = claims?.Rows.TryGetValue((reference, location.Line, location.Column), out var recorded) == true
@@ -70,6 +72,12 @@ public static partial class DocSystemBuilder
                 return assertion with
                 {
                     History = HistoryOf(block, index),
+                    Flow = row.GivenCount is { } count ? new DocFlow(
+                        host.Transitions is { } machine && machine.EntryCalledBy(row) is { } entry
+                            ? TransitionCoverage.CommandKey(machine, entry) : row.CalledTransition!,
+                        run?.Deliveries ?? [],
+                        [.. row.Participants.Take(count).Select(Participant)],
+                        [.. row.Participants.Skip(count).Select(Participant)], run?.FlowTrace) : null,
                     Capabilities = ExampleCapabilities(row, query is null ? host : host with { Capabilities = query.Capabilities }, run is { Execution: not DocExecution.Unknown }
                         ? scope.Context.Run.VerificationDefaults : null),
                     Example = new DocExampleEvidence(reference, location.Line, location.Column, result,

@@ -76,6 +76,8 @@ public enum SyntaxKind
     VerifyLabeledInput,
     VerifyFactSequence,
     VerifyFromClause,
+    FlowGiven,
+    FlowExpect,
     EqualsExpectation,
     IsExpectation,
     IsNotExpectation,

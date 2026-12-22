@@ -9,9 +9,14 @@ internal sealed class DocRedaction
 {
     public const string Placeholder = "[redacted]";
 
+    public bool ProtectsFlows { get; }
+
     public DocRedaction(IReadOnlyList<BoundModule> modules)
     {
         Tags = CollectRedactingTagNames(modules);
+        ProtectsFlows = modules.Any(m => m.DeclarationsOf<BoundEntityDecl>().Any(e =>
+            e.Transitions?.Verify.Any(v => v.Rows.Any(r => r.GivenCount.HasValue)) == true))
+            && TransitionFacts.ProtectsFlow(modules.Select(m => m.Analysis.Module), Tags);
         Fields = DocTaggedFields.Of(modules, Tags);
         Results = new TaintAnalyzer.ProtectedResults(modules, Tags, protectedFields: !Fields.IsEmpty);
         if (Results.IsEmpty)

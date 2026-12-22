@@ -770,12 +770,14 @@ pure CalculateDiscount(amount: Money): Money
 
 ### 2.2.5 What the Rendered Pages Add
 
-The **Event flow** page (`EVENT-FLOW.md` and the offline guide) lists each case of a union that a function or command emits or a machine takes as facts.
+The **Event flow** page (`EVENT-FLOW.md` and the offline guide) lists each case of a union that a function, command or fact arrow emits or a machine takes as facts.
 Follow the links from an event to its functions and machines, or from either declaration to the other.
 The table and diagram include callers (§7.4). A dotted arrow marks a possible case when the build knows only the union.
-“Host supplied” means a fact group takes the case and no function or command in the build emits it.
+“Host supplied” means a fact group takes the case and no declaration in the build emits it.
 The view names functions and machines in referenced projects. A name links to its declaration only when the build renders that page.
-The host decides which instances receive facts. A link does not establish that a call succeeded, an event reached a machine or its state changed.
+The [Flows](generated/FLOWS.md) page (`FLOWS.md` and the offline guide) follows commands through [keyed facts](#keyed-facts-and-transactions).
+The tables show possible steps, even those without a history. An unkeyed group needs the host to select an instance.
+A sequence diagram shows the deliveries a history attempted. Check the result before you infer that the transaction succeeded.
 See [ADR-0088](adr/0088-event-links.md).
 
 A module page opens with what a reader needs first (#1384): the module's `rationale`, the evidence summary of the current build, then each public function in source order, before the types and records that support them. Each function states its rule above its examples: the returned expression as a formula, a returned `?:` conditional, or an `if` that returns one of two values, as two branches in a table (or separate blocks when a part spans multiple lines), a returned `match` over several inputs as a decision table, a returned `match` over one input or a `match` statement as its cases, and any other body as its source, collapsed. Each row of a conditional or table and each case names the verify rows that took its outcome, links to them, and says when no row took it or when only a proof or a sample reached it. An `extern` has no rule.
@@ -3926,7 +3928,7 @@ The rules of a fact:
 1. **Head**: a member's head is a pattern of the `match` grammar (§4.7.6, #1241 D16), read by the same parser and binder as a `match` arm over the group's union. `Variant` names the case alone. `Variant name` binds the whole value, as a projection handler bound its event: `Locked lock` above, and `lock.Id` reads its payload. `Variant(x)` binds a payload field by position, its arity checked as a `match` arm's is (`TRULIC2096`), and a case of two or more fields is bound by name (`TRULIC2067`). `Variant { Field: x, Other: _ }` binds by field and writes every field, `_` for one it does not bind, as a `match` arm's record pattern does. A type case is named by its type (`PaymentCaptured c`, `PaymentCaptured { Amount: a }`), and a closed generic one with its arguments (`List<Money> xs`). The names are the member's own, in scope on its arrows, and shadow a field of the same name; another member, and every command, does not see them. Two members of one variant may bind different names, or one name in different shapes: each member is its own scope, so `Captured c` beside `Captured(c)`, or beside a sibling's source `Hold(c)`, is the whole fact in its member and the amount or the state's payload in the other. A head binds and tests nothing: a literal or a comparison in it is `TRULIC1014`, whose help points at the `when` guard (see item 14 of the rules below). A read under a lambda parameter or a `match` arm that rebinds the name is that binder's, not the head's (`Items.map(c => c.Amount)`).
 2. **Coverage**: a fact has already happened, so every state takes every variant of the union through an arrow with no `when` guard. Naming one variant owes them all: a state some variant has no such arrow from is `TRULIC2029`, naming the variant and the states and saying a fact cannot be refused. `Variant: _ => unchanged` covers what the fact does not change, and the editor's quick fix on `TRULIC2029` adds it as the group's last member. The fix is not a `compile fix` rewrite, since whether a fact changes nothing in a state is the author's decision; it is not offered where the line would be refused, as when the variant is named like a command of the block.
 3. **Rejection**: a fact is refused only through its own `check … rejects Err.Member`, which opts its group into `Err`: `Apply` and `Replay` then return a `Result` whose error is `Err`, and a fact with no check is never refused. A check may instead reject with a value, as a command's may ("Qualified names"): a field's member (`rejects Kind.Bad` beside a field `Kind` whose `Bad` holds a `Fault`), a member of the fact's binding (`rejects e.Bad` under `Hit e`), a field itself, or a payload field the head binds (`rejects w` under `Hit(w)`). The value's type decides the error, through any alias chain and in the module that declares it, whatever else is named like the head, and the generated code spells it from that module. A value of a built-in error is `TRULIC2059`, and a value of any other type that is no declared error is `TRULIC2103`. A bare member that no value binds names no error and is `TRULIC2095`. The group's error is the one its first check rejects with, and the other checks reject into it: a member of another error is `TRULIC3004`, and so is a value of another error. `Replay` stops at the first rejection and returns it.
-4. **Names**: a variant the union does not declare is `TRULIC2006` (a type case is named by its type; see "Type cases" below), and a fact named like a command of the block is `TRULIC2003`: one is refused where it is not allowed and the other never is. A fact never leaves `init`.
+4. **Names**: a variant the union does not declare is `TRULIC2006` (a type case is named by its type; see "Type cases" below), and a fact named like a command of the block is `TRULIC2003`: one is refused where it is not allowed and the other never is. Only a keyed group can use `init` for an absent recipient.
 5. **Graph**: fact arrows are arrows of the graph. `never` and `never ever` see them, and reachability walks them. The arrows of a variant are read top down across every member that names it, so an arrow an earlier unguarded arrow takes first from a state is never taken from there: it is a `TRULIC2049` warning, as a command's is, `Apply` has no arm for it, and the diagram, the fact table and `docs.json` leave it out. A `_` arrow is never taken only when the arrows above it take every state. A fact's guarded chain gets the proof a command's does (see "The proof answers the guards" under Guarded arrows): from each state it leaves, each arrow is taken for some input the arrows above it do not take, where the input is the host's fields and the names the fact's head and the arrow's source bind; a shadowed arrow is a Failed claim, the field-machine assumptions hold, and a guard the solver does not encode leaves the chain uncertified, named once under `TRULIC3006` at the fact and marked "(uncertified)" in the fact table. A fact is never refused, so there is no `otherwise` to reach.
 6. **Rows**: a row of facts folds a sequence from the block's seed, `[LockResult.Locked(7)] == AwaitingHotel(7)`, and a row whose fact rejects reads `rejects Err.Member`. The seed is a union block's `init State`, or a shape's `init { … }` record; a row in a block with no seed is `TRULIC2006`. A row may name the state it folds from instead, `[Ev.Refund] from Paid == Refunded`, with any of `==`, `is { … }` and `rejects`: a union block's row starts in that state, seed or not, and a field machine's starts from its `init { … }` record with the governed field set to it. The state is one of the block's union (`TRULIC2002` names one it does not declare). It is a value of that union, as a transition row's state is, so a value of another type there is refused as it is at a transition row's state, the host's own record (`from Desk { … }` on a block `on Spot`) among them. A row's expected value is a value of its result in the same way, for a row of facts and a row that calls a transition alike: `== value` is one of the union on a union's block and of the record on a field machine, a decorating block or a whole record (never the governed field's type alone), and each field an `is { … }` pattern names takes that field's type. A whole record is its one state, so `from` there is `TRULIC2006`.
 7. **Obligations**: facts use the [outcome-owner rule](#outcome-owners-and-entry-domains). A sequence credits every arm it reaches before a rejection stops the fold.
@@ -4022,6 +4024,40 @@ shape CustomerDashboard {
   }
 }
 ```
+
+#### Keyed facts and transactions
+
+A fact group on a non-generic entity can name a key, as in `PaymentEvent by OrderId { … }`.
+Name one distinct event field for each part of the recipient's identity, in identity order.
+For example, `by ShopId, OrderId` can select `Order(Shop, Id)`. Every case must supply each field with the corresponding type (`TRULIC2006`).
+Groups without `by` take facts from the host.
+
+On an existing instance the usual arrows apply. `_` never selects an absent instance.
+For an absent instance only a matching `init` arrow applies. The key supplies the identity.
+Set the state and every other field from the event or a value independent of the absent instance.
+`Cancelled: init => unchanged` permits absence and creates nothing. Without a matching `init` arrow, delivery fails.
+
+A fact arrow can append `emits` clauses in order. If a group can emit or handle absence, live `Apply` returns a `DomainOutcome` on success.
+Its result holds the new state, or null for a permitted absence. Otherwise success gives the state alone.
+A group with checks wraps that success in `Result`. A rejection supplies no events.
+`Replay` folds the facts into state without evaluation or delivery of the outgoing events.
+
+Use `Trulic.Generated.Flow.Run(initial, command, commit, limit)` with the result of an entity command that returns events.
+Supply a consistent snapshot of the other instances. The command supplies its own result.
+The generated queue takes each event in emission order, visits all keyed recipients in the compiled project in qualified name order,
+and appends each new event at the end. Each delivery sees the changes of earlier steps.
+Duplicate events stay in the queue. An existing shipment with the same identity uses its existing-state arrow.
+
+The host owns storage and concurrency control. The domain calls `commit` once with the final instances and all outgoing events.
+Persist them atomically. A rejection, a missing required recipient or exhaustion of the delivery limit (default 1024) stops the run before that call.
+The result lists attempted deliveries and any failure. The transaction covers one host. See [ADR-0092](adr/0092-one-transaction-for-keyed-facts.md).
+
+In a concrete `verify` block, add `given [instances] expect [instances]` after a successful command expectation.
+The command row checks its own result and can check its direct events. Supply the other starting instances in `given`.
+List each other final instance once in `expect`, including new instances. Order does not matter.
+The verifier selects by identity and compares the fields. An omitted new instance fails the history.
+The transaction ends the row. This example gives no proof over all reachable states.
+See [Fulfilment](../examples/Fulfilment.trulic).
 
 **The record seed**
 
@@ -5767,7 +5803,8 @@ shape PaymentLedger {
 }
 ```
 
-**Fold type**: when a fact's `check` rejects into `E`, `Apply` and `Replay` return `Result<State, E>`.
+**Fold type**: when a fact's `check` rejects into `E`, `Replay` returns `Result<State, E>`.
+`Apply` uses the same error type. Its success type also accounts for [events and creation](#keyed-facts-and-transactions).
 
 **Short-circuit replay**: replay stops at the first rejection. The events after it are **never applied** and the read model is not advanced — the replay yields the error, not a partially-folded state. A partial view is not a view.
 
@@ -10329,7 +10366,7 @@ emit. A shape that decorates a union can add clauses under the command name.
 Each successful arrow then returns the union's events followed by the
 shape's events. Order and duplicates matter. Any rejection, including
 `NotAllowed` or `otherwise rejects`, discards the entire list (§7.2.1).
-A fact arrow cannot declare events.
+A [fact arrow](#keyed-facts-and-transactions) can also declare events. Only live delivery evaluates those clauses.
 
 The first `emits` on any arrow changes that command's success value to
 `DomainOutcome<State>` inside the result. Its other arrows return an empty

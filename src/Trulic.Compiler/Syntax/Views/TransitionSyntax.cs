@@ -178,6 +178,8 @@ public sealed class FactGroupSyntax : SyntaxView
 
     public TypeReferenceSyntax? Union => Child<TypeReferenceSyntax>(SyntaxKind.TypeReference);
 
+    public IReadOnlyList<string> Key => [.. Node.ChildTokens().Where(t => t.Kind == TokenKind.TypeIdentifier).Select(t => t.Value)];
+
     public IReadOnlyList<FactSyntax> Facts => _facts ??= Children<FactSyntax>(SyntaxKind.Fact);
 }
 

@@ -54,7 +54,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.DoesNotContain("verify row(s) failed or did not run", output, StringComparison.Ordinal);
     }
 
-    private const string EmptyBaseline = """{ "SchemaVersion": "0.5", "Catalog": 11, "Declarations": { } }""";
+    private const string EmptyBaseline = """{ "SchemaVersion": "0.5", "Catalog": 12, "Declarations": { } }""";
 
     private readonly string _dir;
 

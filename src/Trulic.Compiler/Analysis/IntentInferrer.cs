@@ -71,8 +71,9 @@ public static class IntentInferrer
                 _ => null,
             };
             if (block is null) continue;
-            foreach (var entry in block.Entries)
-                foreach (var arrow in entry.Clauses is { } clauses ? [clauses] : entry.Arrows)
+            var arrows = block.Entries.SelectMany(entry => entry.Clauses is { } clauses ? [clauses] : entry.Arrows)
+                .Concat(block.Handles.SelectMany(group => group.Facts).SelectMany(fact => fact.Arrows));
+            foreach (var arrow in arrows)
                     foreach (var emit in arrow.Node.ChildNodes(SyntaxKind.EmitStatement))
                         found.Add(new EmitStatementSyntax(emit));
         }

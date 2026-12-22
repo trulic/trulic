@@ -458,12 +458,18 @@
     "memberBlock": {
       "comment": "A member that opens a block on its own line (#744): a transition's block of arrows (`Toggle {`), or a group of facts headed by its union's name (`PaymentEvent {`). One line cannot tell the two apart, so the head takes the transition scope; inside, a fact head (`Visited:`, `Paid evt:`, `Paid(amount):`, `Paused {`) names a variant and the names it binds, and a transition's arrows read as before.",
       "name": "meta.block.member.trulic",
-      "begin": "^\\s*([\\p{Lu}][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*(\\{)(?=\\s*(?://.*)?$)",
+      "begin": "^\\s*([\\p{Lu}][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)(?:\\s+(by)\\s+([\\p{Lu}][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*(?:\\s*,\\s*[\\p{Lu}][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)*))?\\s*(\\{)(?=\\s*(?://.*)?$)",
       "beginCaptures": {
         "1": {
           "name": "entity.name.function.transition.trulic"
         },
         "2": {
+          "name": "keyword.other.by.trulic"
+        },
+        "3": {
+          "name": "variable.other.member.trulic"
+        },
+        "4": {
           "name": "punctuation.section.block.begin.trulic"
         }
       },
@@ -697,7 +703,7 @@
         },
         {
           "name": "keyword.control.history.trulic",
-          "match": "\\b(?:then(?=\\s+(?:[A-Z]|\\[))|and(?=\\s+[A-Z]))"
+          "match": "\\b(?:then(?=\\s+(?:[A-Z]|\\[))|and(?=\\s+[A-Z])|(?:given|expect)(?=\\s*\\[))"
         },
         {
           "include": "#factRowFrom"

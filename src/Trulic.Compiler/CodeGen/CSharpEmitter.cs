@@ -229,6 +229,8 @@ public static class CSharpEmitter
         var errors = hir.DeclarationsOf<Hir.BoundErrorDecl>().ToList();
         var shapes = hir.DeclarationsOf<Hir.BoundShapeDecl>().ToList();
         var entities = hir.DeclarationsOf<Hir.BoundEntityDecl>().ToList();
+        if (entities.Count > 0 && FlowEmitter.Emit(prepared) is { } flow)
+            yield return ("__TrulicFlow.g.cs", flow);
         var functions = hir.DeclarationsOf<Hir.BoundFunctionDecl>().ToList();
         var constants = hir.DeclarationsOf<Hir.BoundConstDecl>().ToList();
 

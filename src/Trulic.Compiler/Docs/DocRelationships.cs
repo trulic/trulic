@@ -10,6 +10,12 @@ public sealed record DocEventSite(string Module, string Kind, string Name,
     [DocOptional]
     [Description("The command key when this machine emits the event.")]
     public string? Command { get; init; }
+    [DocOptional]
+    [Description("Event fields in recipient identity order. An unkeyed fact group receives events from the host.")]
+    public string? By { get; init; }
+    [DocOptional]
+    [Description("The incoming event case whose fact arrow can emit this event.")]
+    public string? On { get; init; }
     internal string Label => $"{Module}.{Name}" + (Command is null ? "" : "." + Command);
 }
 
@@ -18,7 +24,7 @@ public sealed record DocEventCase(string Module, string Union, string Case,
     IReadOnlyList<DocEventSite> Emitters,
     [property: Description("Commands and functions that emit a value of this union whose case is unknown, and their callers. Excludes functions already in emitters.")]
     IReadOnlyList<DocEventSite> PossibleEmitters,
-    [property: Description("Machines with a fact group that takes this case, including unchanged arrows. The host supplies the facts.")]
+    [property: Description("Machines with a fact group that takes this case, including unchanged arrows. Only keyed fact groups receive automatic delivery.")]
     IReadOnlyList<DocEventSite> Handlers)
 {
     internal string QualifiedName => $"{Module}.{Union}.{Case}";

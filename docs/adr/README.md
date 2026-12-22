@@ -84,6 +84,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0087. Check fields inside event and rejection payloads](0087-a-payload-holds-pattern-items.md)
 - [0090. Observe rejections before they restrict a claim](0090-rejection-claims.md)
 - [0091. Carry state through a concrete history](0091-verify-histories.md)
+- [0092. Deliver keyed facts in one transaction](0092-one-transaction-for-keyed-facts.md)
 
 ## The .NET boundary and test tools
 

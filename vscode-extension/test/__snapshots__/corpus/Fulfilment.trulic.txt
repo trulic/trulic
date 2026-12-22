@@ -1,0 +1,138 @@
+ 1 | module Commerce.Fulfilment
+   | "module"→keyword.declaration.module.trulic  "Commerce.Fulfilment"→entity.name.namespace.trulic
+ 3 | rationale {
+   | "rationale"→keyword.declaration.rationale.trulic  " {"→meta.rationale.trulic
+ 4 |   A capture pays one order and starts one shipment. The payment and order have
+   | "  A capture pays one order and starts one shipment. The payment and order have"→string.unquoted.rationale.trulic
+ 5 |   different identities so the history can detect a route that uses the wrong key.
+   | "  different identities so the history can detect a route that uses the wrong key."→string.unquoted.rationale.trulic
+ 6 | }
+   | "}"→punctuation.section.block.end.trulic
+ 8 | union PaymentEvent {
+   | "union"→storage.type.union.trulic  "PaymentEvent"→entity.name.union.trulic  "{"→punctuation.section.block.begin.trulic
+ 9 |   Captured(OrderId: Integer, PaymentId: Integer)
+   | "Captured"→variable.other.variant.trulic  "("→meta.union.trulic  "OrderId"→variable.other.field.trulic  ": "→meta.union.trulic  "Integer"→support.type.primitive.trulic  ", "→meta.union.trulic  "PaymentId"→variable.other.field.trulic  ": "→meta.union.trulic  "Integer"→support.type.primitive.trulic  ")"→meta.union.trulic
+10 | }
+   | "}"→punctuation.section.block.end.trulic
+12 | union OrderEvent {
+   | "union"→storage.type.union.trulic  "OrderEvent"→entity.name.union.trulic  "{"→punctuation.section.block.begin.trulic
+13 |   Paid(OrderId: Integer)
+   | "Paid"→variable.other.variant.trulic  "("→meta.union.trulic  "OrderId"→variable.other.field.trulic  ": "→meta.union.trulic  "Integer"→support.type.primitive.trulic  ")"→meta.union.trulic
+14 |   Cancelled(OrderId: Integer)
+   | "Cancelled"→variable.other.variant.trulic  "("→meta.union.trulic  "OrderId"→variable.other.field.trulic  ": "→meta.union.trulic  "Integer"→support.type.primitive.trulic  ")"→meta.union.trulic
+15 | }
+   | "}"→punctuation.section.block.end.trulic
+17 | union PayState {
+   | "union"→storage.type.union.trulic  "PayState"→entity.name.union.trulic  "{"→punctuation.section.block.begin.trulic
+18 |   Authorized
+   | "Authorized"→variable.other.variant.trulic
+19 |   Captured
+   | "Captured"→variable.other.variant.trulic
+20 | }
+   | "}"→punctuation.section.block.end.trulic
+22 | union OrderState {
+   | "union"→storage.type.union.trulic  "OrderState"→entity.name.union.trulic  "{"→punctuation.section.block.begin.trulic
+23 |   Draft
+   | "Draft"→variable.other.variant.trulic
+24 |   Paid
+   | "Paid"→variable.other.variant.trulic
+25 | }
+   | "}"→punctuation.section.block.end.trulic
+27 | union ShipState {
+   | "union"→storage.type.union.trulic  "ShipState"→entity.name.union.trulic  "{"→punctuation.section.block.begin.trulic
+28 |   Pending
+   | "Pending"→variable.other.variant.trulic
+29 | }
+   | "}"→punctuation.section.block.end.trulic
+31 | entity Payment {
+   | "entity"→storage.type.entity.trulic  "Payment"→entity.name.class.trulic  "{"→punctuation.section.block.begin.trulic
+32 |   Id: Integer
+   | "Id: "→variable.other.field.trulic  "Integer"→support.type.primitive.trulic
+33 |   OrderId: Integer
+   | "OrderId: "→variable.other.field.trulic  "Integer"→support.type.primitive.trulic
+34 |   Status: PayState
+   | "Status: "→variable.other.field.trulic  "PayState"→entity.name.type.custom.trulic
+35 |   transitions on Status {
+   | "transitions"→keyword.declaration.transitions.trulic  "on"→keyword.other.on.trulic  "Status"→variable.other.member.state-field.trulic  " {"→meta.transitions.trulic
+36 |     Capture: Authorized => Captured
+   | "Capture"→entity.name.function.transition.trulic  ":"→punctuation.separator.keyvalue.trulic  "Authorized"→entity.name.type.custom.trulic  "=>"→keyword.operator.arrow.trulic  "Captured"→entity.name.type.custom.trulic
+37 |       emits PaymentEvent.Captured { OrderId: OrderId, PaymentId: Id }
+   | "emits"→keyword.control.trulic  "PaymentEvent"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Captured"→variable.other.member.trulic  "{"→punctuation.section.block.begin.trulic  "OrderId"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "OrderId"→entity.name.type.custom.trulic  ", "→meta.block.trulic  "PaymentId"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "Id"→entity.name.type.custom.trulic  "}"→punctuation.section.block.end.trulic
+38 |     verify "a capture pays only its order and starts one shipment" {
+   | "verify"→keyword.declaration.verify.trulic  "\"a capture pays only its order and starts one shipment\""→string.quoted.double.title.trulic  "{"→punctuation.section.block.begin.trulic
+39 |       Capture(Payment { Id: 2, OrderId: 1, Status: PayState.Authorized }) is {
+   | "Capture"→entity.name.type.custom.trulic  "("→meta.verify.trulic  "Payment"→entity.name.type.custom.trulic  "{"→punctuation.section.block.begin.trulic  "Id"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "2"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "OrderId"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "Status"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "PayState"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Authorized"→variable.other.member.trulic  "}"→punctuation.section.block.end.trulic  ") "→meta.verify.trulic  "is"→keyword.other.trulic  "{"→punctuation.section.block.begin.trulic
+40 |         Status: PayState.Captured
+   | "Status"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "PayState"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Captured"→variable.other.member.trulic
+41 |       } emits [PaymentEvent.Captured { OrderId: 1, PaymentId: 2 }]
+   | "}"→punctuation.section.block.end.trulic  "emits"→keyword.control.trulic  " ["→meta.verify.trulic  "PaymentEvent"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Captured"→variable.other.member.trulic  "{"→punctuation.section.block.begin.trulic  "OrderId"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "PaymentId"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "2"→constant.numeric.decimal.trulic  "}"→punctuation.section.block.end.trulic  "]"→meta.verify.trulic
+42 |         given [
+   | "given"→keyword.control.history.trulic  " ["→meta.verify.trulic
+43 |           Order { Id: 1, Status: OrderState.Draft },
+   | "Order"→entity.name.type.custom.trulic  "{"→punctuation.section.block.begin.trulic  "Id"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "Status"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "OrderState"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  "}"→punctuation.section.block.end.trulic  ","→meta.verify.trulic
+44 |           Order { Id: 2, Status: OrderState.Draft },
+   | "Order"→entity.name.type.custom.trulic  "{"→punctuation.section.block.begin.trulic  "Id"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "2"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "Status"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "OrderState"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  "}"→punctuation.section.block.end.trulic  ","→meta.verify.trulic
+45 |         ]
+   | "        ]"→meta.verify.trulic
+46 |         expect [
+   | "expect"→keyword.control.history.trulic  " ["→meta.verify.trulic
+47 |           Order { Id: 1, Status: OrderState.Paid },
+   | "Order"→entity.name.type.custom.trulic  "{"→punctuation.section.block.begin.trulic  "Id"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "Status"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "OrderState"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Paid"→variable.other.member.trulic  "}"→punctuation.section.block.end.trulic  ","→meta.verify.trulic
+48 |           Order { Id: 2, Status: OrderState.Draft },
+   | "Order"→entity.name.type.custom.trulic  "{"→punctuation.section.block.begin.trulic  "Id"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "2"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "Status"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "OrderState"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Draft"→variable.other.member.trulic  "}"→punctuation.section.block.end.trulic  ","→meta.verify.trulic
+49 |           Shipment { OrderId: 1, Status: ShipState.Pending },
+   | "Shipment"→entity.name.type.custom.trulic  "{"→punctuation.section.block.begin.trulic  "OrderId"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "1"→constant.numeric.decimal.trulic  ", "→meta.block.trulic  "Status"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "ShipState"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Pending"→variable.other.member.trulic  "}"→punctuation.section.block.end.trulic  ","→meta.verify.trulic
+50 |         ]
+   | "        ]"→meta.verify.trulic
+51 |     }
+   | "}"→punctuation.section.block.end.trulic
+52 |   }
+   | "}"→punctuation.section.block.end.trulic
+53 | }
+   | "}"→punctuation.section.block.end.trulic
+55 | entity Order {
+   | "entity"→storage.type.entity.trulic  "Order"→entity.name.class.trulic  "{"→punctuation.section.block.begin.trulic
+56 |   Id: Integer
+   | "Id: "→variable.other.field.trulic  "Integer"→support.type.primitive.trulic
+57 |   Status: OrderState
+   | "Status: "→variable.other.field.trulic  "OrderState"→entity.name.type.custom.trulic
+58 |   transitions on Status {
+   | "transitions"→keyword.declaration.transitions.trulic  "on"→keyword.other.on.trulic  "Status"→variable.other.member.state-field.trulic  " {"→meta.transitions.trulic
+59 |     PaymentEvent by OrderId {
+   | "PaymentEvent"→entity.name.function.transition.trulic  "by"→keyword.other.by.trulic  "OrderId"→variable.other.member.trulic  "{"→punctuation.section.block.begin.trulic
+60 |       Captured: Draft => Paid
+   | "Captured"→entity.name.function.fact.trulic  ":"→punctuation.separator.keyvalue.trulic  "Draft"→entity.name.type.custom.trulic  "=>"→keyword.operator.arrow.trulic  "Paid"→entity.name.type.custom.trulic
+61 |         emits OrderEvent.Paid(Id)
+   | "emits"→keyword.control.trulic  "OrderEvent"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Paid"→variable.other.member.trulic  "("→meta.block.member.trulic  "Id"→entity.name.type.custom.trulic  ")"→meta.block.member.trulic
+62 |       Captured: _ => unchanged
+   | "Captured"→entity.name.function.fact.trulic  ":"→punctuation.separator.keyvalue.trulic  " _ "→meta.block.member.trulic  "=>"→keyword.operator.arrow.trulic  "unchanged"→constant.language.unchanged.trulic
+63 |     }
+   | "}"→punctuation.section.block.end.trulic
+64 |   }
+   | "}"→punctuation.section.block.end.trulic
+65 | }
+   | "}"→punctuation.section.block.end.trulic
+67 | entity Shipment(OrderId) {
+   | "entity"→storage.type.entity.trulic  "Shipment"→entity.name.class.trulic  "("→punctuation.section.group.begin.trulic  "OrderId"→variable.other.identity.trulic  ")"→punctuation.section.group.end.trulic  "{"→punctuation.section.block.begin.trulic
+68 |   OrderId: Integer
+   | "OrderId: "→variable.other.field.trulic  "Integer"→support.type.primitive.trulic
+69 |   Status: ShipState
+   | "Status: "→variable.other.field.trulic  "ShipState"→entity.name.type.custom.trulic
+70 |   transitions on Status {
+   | "transitions"→keyword.declaration.transitions.trulic  "on"→keyword.other.on.trulic  "Status"→variable.other.member.state-field.trulic  " {"→meta.transitions.trulic
+71 |     OrderEvent by OrderId {
+   | "OrderEvent"→entity.name.function.transition.trulic  "by"→keyword.other.by.trulic  "OrderId"→variable.other.member.trulic  "{"→punctuation.section.block.begin.trulic
+72 |       Paid: init => Pending
+   | "Paid"→entity.name.function.fact.trulic  ":"→punctuation.separator.keyvalue.trulic  "init"→keyword.declaration.trulic  "=>"→keyword.operator.arrow.trulic  "Pending"→entity.name.type.custom.trulic
+73 |       Paid: _ => unchanged
+   | "Paid"→entity.name.function.fact.trulic  ":"→punctuation.separator.keyvalue.trulic  " _ "→meta.block.member.trulic  "=>"→keyword.operator.arrow.trulic  "unchanged"→constant.language.unchanged.trulic
+74 |       Cancelled: init => unchanged
+   | "Cancelled"→entity.name.function.fact.trulic  ":"→punctuation.separator.keyvalue.trulic  "init"→keyword.declaration.trulic  "=>"→keyword.operator.arrow.trulic  "unchanged"→constant.language.unchanged.trulic
+75 |       Cancelled: _ => unchanged
+   | "Cancelled"→entity.name.function.fact.trulic  ":"→punctuation.separator.keyvalue.trulic  " _ "→meta.block.member.trulic  "=>"→keyword.operator.arrow.trulic  "unchanged"→constant.language.unchanged.trulic
+76 |     }
+   | "}"→punctuation.section.block.end.trulic
+77 |   }
+   | "}"→punctuation.section.block.end.trulic
+78 | }
+   | "}"→punctuation.section.block.end.trulic

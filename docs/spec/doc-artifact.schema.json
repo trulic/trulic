@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.69",
+      "const": "0.70",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -186,6 +186,10 @@
         "history": {
           "$ref": "#/$defs/history",
           "description": "The step of a multi-step example. An independent row has no history."
+        },
+        "flow": {
+          "$ref": "#/$defs/flow",
+          "description": "The routed example on the initiating command."
         },
         "startKind": {
           "type": "string",
@@ -1006,6 +1010,35 @@
         }
       }
     },
+    "delivery": {
+      "type": "object",
+      "description": "One delivery the generated transaction attempted, in queue order.",
+      "required": [
+        "sender",
+        "event",
+        "recipient",
+        "key"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "sender": {
+          "type": "string",
+          "description": "The entity that emitted the event."
+        },
+        "event": {
+          "type": "string",
+          "description": "The event case."
+        },
+        "recipient": {
+          "type": "string",
+          "description": "The entity that takes the event."
+        },
+        "key": {
+          "type": "string",
+          "description": "The selected identity, with protected values hidden."
+        }
+      }
+    },
     "entity": {
       "type": "object",
       "required": [
@@ -1266,7 +1299,7 @@
           "items": {
             "$ref": "#/$defs/eventSite"
           },
-          "description": "Machines with a fact group that takes this case, including unchanged arrows. The host supplies the facts."
+          "description": "Machines with a fact group that takes this case, including unchanged arrows. Only keyed fact groups receive automatic delivery."
         }
       }
     },
@@ -1301,6 +1334,14 @@
         "command": {
           "type": "string",
           "description": "The command key when this machine emits the event."
+        },
+        "by": {
+          "type": "string",
+          "description": "Event fields in recipient identity order. An unkeyed fact group receives events from the host."
+        },
+        "on": {
+          "type": "string",
+          "description": "The incoming event case whose fact arrow can emit this event."
         }
       }
     },
@@ -1734,6 +1775,13 @@
         "text": {
           "type": "string",
           "description": "The arrow as written, from the sources it is taken from."
+        },
+        "emits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/arrowEvent"
+          },
+          "description": "Events returned by a successful live delivery, in order."
         }
       }
     },
@@ -1778,6 +1826,47 @@
         "effect": {
           "type": "string",
           "description": "`changed` when the action updates this field, or `preserved` when it leaves the field intact."
+        }
+      }
+    },
+    "flow": {
+      "type": "object",
+      "required": [
+        "command",
+        "deliveries",
+        "given",
+        "expected"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "command": {
+          "type": "string",
+          "description": "The command key, with the signature when overloaded."
+        },
+        "deliveries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/delivery"
+          },
+          "description": "The actual deliveries. Empty if no recipient ran."
+        },
+        "given": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Additional starting instances. The initiating command supplies its receiver."
+        },
+        "expected": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Final states to compare by entity identity."
+        },
+        "trace": {
+          "type": "string",
+          "description": "Observed deliveries and any failure, in execution order. Absent without a run."
         }
       }
     },
@@ -2107,6 +2196,13 @@
             "$ref": "#/$defs/fact"
           },
           "description": "The group's members in source order (#744), each fact with what it does, as the Markdown page's fact rows show them."
+        },
+        "key": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Event fields that select the entity, in identity order. Empty for host delivery."
         }
       }
     },

@@ -32,6 +32,9 @@ public sealed class DocDiagnosticRedaction
             var flows = redaction.Results.IsEmpty ? null : redaction.Results.FlowOf(module, []);
             foreach (var declaration in module.Declarations)
             {
+                if (redaction.ProtectsFlows)
+                    foreach (var flow in declaration.VerificationRows().Where(row => row.GivenCount.HasValue))
+                        _protectedRows.Add((module.Name, flow.Location));
                 if (redaction.ProtectsEvidence(module, declaration))
                     list.Add(new ProtectedDecl(declaration.Name, declaration.Location, declaration.End));
                 else if (flows is not null)

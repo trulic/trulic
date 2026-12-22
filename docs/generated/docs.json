@@ -1,21 +1,21 @@
 {
-  "version": "0.69",
+  "version": "0.70",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 913,
+    "cc": 919,
     "coverage": {
-      "byExample": 928,
+      "byExample": 931,
       "byProofOnly": 1,
       "sampledOnly": 0,
       "unverifiedOnly": 0,
       "dead": 0,
-      "none": 2
+      "none": 6
     },
     "mutation": {
-      "variants": 1043,
-      "byRow": 956,
+      "variants": 1048,
+      "byRow": 960,
       "byDefect": 7,
-      "byAnalysis": 47,
+      "byAnalysis": 48,
       "byProof": 0,
       "equivalentZ3": 22,
       "equivalentExhaustive": 11,
@@ -19596,6 +19596,115 @@
           }
         ],
         "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Commerce.Fulfilment.Payment.Capture",
+          "line": 36,
+          "column": 14,
+          "kind": "Arrow",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Commerce.Fulfilment.Payment",
+            "entry": "Payment_a_capture_pays_only_its_order_and_starts_one_shipment",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Commerce.Fulfilment.Order.handles:PaymentEvent",
+          "line": 60,
+          "column": 17,
+          "kind": "Arrow",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Commerce.Fulfilment.Payment",
+            "entry": "Payment_a_capture_pays_only_its_order_and_starts_one_shipment",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Commerce.Fulfilment.Order.handles:PaymentEvent",
+          "line": 62,
+          "column": 17,
+          "kind": "Arrow",
+          "ordinal": 0
+        },
+        "evidence": "None",
+        "requiresEvidence": false,
+        "references": [],
+        "obligation": "None"
+      },
+      {
+        "id": {
+          "owner": "Commerce.Fulfilment.Shipment.handles:OrderEvent",
+          "line": 72,
+          "column": 13,
+          "kind": "Arrow",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": false,
+        "references": [
+          {
+            "target": "Commerce.Fulfilment.Payment",
+            "entry": "Payment_a_capture_pays_only_its_order_and_starts_one_shipment",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Commerce.Fulfilment.Shipment.handles:OrderEvent",
+          "line": 73,
+          "column": 13,
+          "kind": "Arrow",
+          "ordinal": 0
+        },
+        "evidence": "None",
+        "requiresEvidence": false,
+        "references": [],
+        "obligation": "None"
+      },
+      {
+        "id": {
+          "owner": "Commerce.Fulfilment.Shipment.handles:OrderEvent",
+          "line": 74,
+          "column": 18,
+          "kind": "Arrow",
+          "ordinal": 0
+        },
+        "evidence": "None",
+        "requiresEvidence": false,
+        "references": [],
+        "obligation": "None"
+      },
+      {
+        "id": {
+          "owner": "Commerce.Fulfilment.Shipment.handles:OrderEvent",
+          "line": 75,
+          "column": 18,
+          "kind": "Arrow",
+          "ordinal": 0
+        },
+        "evidence": "None",
+        "requiresEvidence": false,
+        "references": [],
+        "obligation": "None"
       },
       {
         "id": {
@@ -52814,6 +52923,135 @@
             "kind": "row"
           }
         ]
+      },
+      {
+        "subject": "Commerce.Fulfilment.Order",
+        "owners": [
+          "Commerce.Fulfilment.Order.handles:PaymentEvent"
+        ],
+        "op": "ArrowTargetSwap",
+        "edit": "Draft => Paid -> Draft => Draft",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 1,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Commerce.Fulfilment.Payment",
+            "entry": "Payment_a_capture_pays_only_its_order_and_starts_one_shipment",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Commerce.Fulfilment.Order",
+        "owners": [],
+        "op": "EventDeletion",
+        "edit": "OrderEvent.Paid(Id) -> (removed)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 1,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Commerce.Fulfilment.Payment",
+            "entry": "Payment_a_capture_pays_only_its_order_and_starts_one_shipment",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Commerce.Fulfilment.Order",
+        "owners": [
+          "Commerce.Fulfilment.Order.handles:PaymentEvent"
+        ],
+        "op": "VariantValueStep",
+        "edit": "OrderEvent.Paid(Id) -> OrderEvent.Cancelled(Id)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 1,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Commerce.Fulfilment.Payment",
+            "entry": "Payment_a_capture_pays_only_its_order_and_starts_one_shipment",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Commerce.Fulfilment.Payment",
+        "owners": [
+          "Commerce.Fulfilment.Payment.Capture"
+        ],
+        "op": "ArrowTargetSwap",
+        "edit": "Authorized => Captured -> Authorized => Authorized",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 1,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Commerce.Fulfilment.Payment",
+            "entry": "Payment_a_capture_pays_only_its_order_and_starts_one_shipment",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Commerce.Fulfilment.Payment",
+        "owners": [],
+        "op": "EventDeletion",
+        "edit": "PaymentEvent.Captured { OrderId: OrderId, PaymentId: Id } -> (removed)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByAnalysis",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 1,
+        "disqualifiedRows": 0,
+        "executedRows": 0,
+        "siteReached": false,
+        "inDenominator": false
       },
       {
         "subject": "Commerce.Orders.AmountDue",
@@ -323953,6 +324191,1523 @@
       ]
     },
     {
+      "name": "Commerce.Fulfilment",
+      "isExtern": false,
+      "evidence": {
+        "cc": 6,
+        "coverage": {
+          "byExample": 3,
+          "byProofOnly": 0,
+          "sampledOnly": 0,
+          "unverifiedOnly": 0,
+          "dead": 0,
+          "none": 4
+        },
+        "mutation": {
+          "variants": 5,
+          "byRow": 4,
+          "byDefect": 0,
+          "byAnalysis": 1,
+          "byProof": 0,
+          "equivalentZ3": 0,
+          "equivalentExhaustive": 0,
+          "survivors": 0,
+          "noIndependentOracle": 0,
+          "unassessed": 0
+        },
+        "outcomes": [
+          {
+            "id": {
+              "owner": "Commerce.Fulfilment.Payment.Capture",
+              "line": 36,
+              "column": 14,
+              "kind": "Arrow",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Commerce.Fulfilment.Payment",
+                "entry": "Payment_a_capture_pays_only_its_order_and_starts_one_shipment",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Commerce.Fulfilment.Order.handles:PaymentEvent",
+              "line": 60,
+              "column": 17,
+              "kind": "Arrow",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Commerce.Fulfilment.Payment",
+                "entry": "Payment_a_capture_pays_only_its_order_and_starts_one_shipment",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Commerce.Fulfilment.Order.handles:PaymentEvent",
+              "line": 62,
+              "column": 17,
+              "kind": "Arrow",
+              "ordinal": 0
+            },
+            "evidence": "None",
+            "requiresEvidence": false,
+            "references": [],
+            "obligation": "None"
+          },
+          {
+            "id": {
+              "owner": "Commerce.Fulfilment.Shipment.handles:OrderEvent",
+              "line": 72,
+              "column": 13,
+              "kind": "Arrow",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": false,
+            "references": [
+              {
+                "target": "Commerce.Fulfilment.Payment",
+                "entry": "Payment_a_capture_pays_only_its_order_and_starts_one_shipment",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Commerce.Fulfilment.Shipment.handles:OrderEvent",
+              "line": 73,
+              "column": 13,
+              "kind": "Arrow",
+              "ordinal": 0
+            },
+            "evidence": "None",
+            "requiresEvidence": false,
+            "references": [],
+            "obligation": "None"
+          },
+          {
+            "id": {
+              "owner": "Commerce.Fulfilment.Shipment.handles:OrderEvent",
+              "line": 74,
+              "column": 18,
+              "kind": "Arrow",
+              "ordinal": 0
+            },
+            "evidence": "None",
+            "requiresEvidence": false,
+            "references": [],
+            "obligation": "None"
+          },
+          {
+            "id": {
+              "owner": "Commerce.Fulfilment.Shipment.handles:OrderEvent",
+              "line": 75,
+              "column": 18,
+              "kind": "Arrow",
+              "ordinal": 0
+            },
+            "evidence": "None",
+            "requiresEvidence": false,
+            "references": [],
+            "obligation": "None"
+          }
+        ],
+        "variants": [
+          {
+            "subject": "Commerce.Fulfilment.Order",
+            "owners": [
+              "Commerce.Fulfilment.Order.handles:PaymentEvent"
+            ],
+            "op": "ArrowTargetSwap",
+            "edit": "Draft => Paid -> Draft => Draft",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 1,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Commerce.Fulfilment.Payment",
+                "entry": "Payment_a_capture_pays_only_its_order_and_starts_one_shipment",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Commerce.Fulfilment.Order",
+            "owners": [],
+            "op": "EventDeletion",
+            "edit": "OrderEvent.Paid(Id) -> (removed)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 1,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Commerce.Fulfilment.Payment",
+                "entry": "Payment_a_capture_pays_only_its_order_and_starts_one_shipment",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Commerce.Fulfilment.Order",
+            "owners": [
+              "Commerce.Fulfilment.Order.handles:PaymentEvent"
+            ],
+            "op": "VariantValueStep",
+            "edit": "OrderEvent.Paid(Id) -> OrderEvent.Cancelled(Id)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 1,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Commerce.Fulfilment.Payment",
+                "entry": "Payment_a_capture_pays_only_its_order_and_starts_one_shipment",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Commerce.Fulfilment.Payment",
+            "owners": [
+              "Commerce.Fulfilment.Payment.Capture"
+            ],
+            "op": "ArrowTargetSwap",
+            "edit": "Authorized => Captured -> Authorized => Authorized",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 1,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Commerce.Fulfilment.Payment",
+                "entry": "Payment_a_capture_pays_only_its_order_and_starts_one_shipment",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Commerce.Fulfilment.Payment",
+            "owners": [],
+            "op": "EventDeletion",
+            "edit": "PaymentEvent.Captured { OrderId: OrderId, PaymentId: Id } -> (removed)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByAnalysis",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 1,
+            "disqualifiedRows": 0,
+            "executedRows": 0,
+            "siteReached": false,
+            "inDenominator": false
+          }
+        ]
+      },
+      "outcomeOwners": [
+        {
+          "target": "Commerce.Fulfilment.Payment.Capture",
+          "kind": "transition",
+          "declaration": "Commerce.Fulfilment.Payment",
+          "name": "Capture",
+          "cc": 1,
+          "evidence": {
+            "cc": 1,
+            "coverage": {
+              "byExample": 1,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 1,
+              "byRow": 1,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentExhaustive": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [
+              {
+                "id": {
+                  "owner": "Commerce.Fulfilment.Payment.Capture",
+                  "line": 36,
+                  "column": 14,
+                  "kind": "Arrow",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Commerce.Fulfilment.Payment",
+                    "entry": "Payment_a_capture_pays_only_its_order_and_starts_one_shipment",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              }
+            ],
+            "variants": [
+              {
+                "subject": "Commerce.Fulfilment.Payment",
+                "owners": [
+                  "Commerce.Fulfilment.Payment.Capture"
+                ],
+                "op": "ArrowTargetSwap",
+                "edit": "Authorized => Captured -> Authorized => Authorized",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 1,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Commerce.Fulfilment.Payment",
+                    "entry": "Payment_a_capture_pays_only_its_order_and_starts_one_shipment",
+                    "kind": "row"
+                  }
+                ]
+              }
+            ]
+          },
+          "lines": 2,
+          "outcomes": 1
+        },
+        {
+          "target": "Commerce.Fulfilment.Order.handles:PaymentEvent",
+          "kind": "facts",
+          "declaration": "Commerce.Fulfilment.Order",
+          "name": "PaymentEvent",
+          "cc": 2,
+          "evidence": {
+            "cc": 2,
+            "coverage": {
+              "byExample": 1,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 1
+            },
+            "mutation": {
+              "variants": 2,
+              "byRow": 2,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentExhaustive": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [
+              {
+                "id": {
+                  "owner": "Commerce.Fulfilment.Order.handles:PaymentEvent",
+                  "line": 60,
+                  "column": 17,
+                  "kind": "Arrow",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Commerce.Fulfilment.Payment",
+                    "entry": "Payment_a_capture_pays_only_its_order_and_starts_one_shipment",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Commerce.Fulfilment.Order.handles:PaymentEvent",
+                  "line": 62,
+                  "column": 17,
+                  "kind": "Arrow",
+                  "ordinal": 0
+                },
+                "evidence": "None",
+                "requiresEvidence": false,
+                "references": [],
+                "obligation": "None"
+              }
+            ],
+            "variants": [
+              {
+                "subject": "Commerce.Fulfilment.Order",
+                "owners": [
+                  "Commerce.Fulfilment.Order.handles:PaymentEvent"
+                ],
+                "op": "ArrowTargetSwap",
+                "edit": "Draft => Paid -> Draft => Draft",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 1,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Commerce.Fulfilment.Payment",
+                    "entry": "Payment_a_capture_pays_only_its_order_and_starts_one_shipment",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Commerce.Fulfilment.Order",
+                "owners": [
+                  "Commerce.Fulfilment.Order.handles:PaymentEvent"
+                ],
+                "op": "VariantValueStep",
+                "edit": "OrderEvent.Paid(Id) -> OrderEvent.Cancelled(Id)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 1,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Commerce.Fulfilment.Payment",
+                    "entry": "Payment_a_capture_pays_only_its_order_and_starts_one_shipment",
+                    "kind": "row"
+                  }
+                ]
+              }
+            ]
+          },
+          "lines": 3,
+          "outcomes": 2
+        },
+        {
+          "target": "Commerce.Fulfilment.Shipment.handles:OrderEvent",
+          "kind": "facts",
+          "declaration": "Commerce.Fulfilment.Shipment",
+          "name": "OrderEvent",
+          "cc": 3,
+          "evidence": {
+            "cc": 3,
+            "coverage": {
+              "byExample": 1,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 3
+            },
+            "mutation": {
+              "variants": 0,
+              "byRow": 0,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentExhaustive": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [
+              {
+                "id": {
+                  "owner": "Commerce.Fulfilment.Shipment.handles:OrderEvent",
+                  "line": 72,
+                  "column": 13,
+                  "kind": "Arrow",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": false,
+                "references": [
+                  {
+                    "target": "Commerce.Fulfilment.Payment",
+                    "entry": "Payment_a_capture_pays_only_its_order_and_starts_one_shipment",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Commerce.Fulfilment.Shipment.handles:OrderEvent",
+                  "line": 73,
+                  "column": 13,
+                  "kind": "Arrow",
+                  "ordinal": 0
+                },
+                "evidence": "None",
+                "requiresEvidence": false,
+                "references": [],
+                "obligation": "None"
+              },
+              {
+                "id": {
+                  "owner": "Commerce.Fulfilment.Shipment.handles:OrderEvent",
+                  "line": 74,
+                  "column": 18,
+                  "kind": "Arrow",
+                  "ordinal": 0
+                },
+                "evidence": "None",
+                "requiresEvidence": false,
+                "references": [],
+                "obligation": "None"
+              },
+              {
+                "id": {
+                  "owner": "Commerce.Fulfilment.Shipment.handles:OrderEvent",
+                  "line": 75,
+                  "column": 18,
+                  "kind": "Arrow",
+                  "ordinal": 0
+                },
+                "evidence": "None",
+                "requiresEvidence": false,
+                "references": [],
+                "obligation": "None"
+              }
+            ],
+            "variants": []
+          },
+          "lines": 4,
+          "outcomes": 4
+        }
+      ],
+      "rationale": "A capture pays one order and starts one shipment. The payment and order have\ndifferent identities so the history can detect a route that uses the wrong key.",
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [
+        {
+          "name": "PaymentEvent",
+          "visibility": "public",
+          "variants": [
+            {
+              "name": "Captured",
+              "fields": [
+                {
+                  "name": "OrderId",
+                  "type": "Integer"
+                },
+                {
+                  "name": "PaymentId",
+                  "type": "Integer"
+                }
+              ]
+            }
+          ],
+          "cases": [
+            {
+              "name": "Captured",
+              "kind": "inline",
+              "fields": [
+                {
+                  "name": "OrderId",
+                  "type": "Integer"
+                },
+                {
+                  "name": "PaymentId",
+                  "type": "Integer"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "OrderEvent",
+          "visibility": "public",
+          "variants": [
+            {
+              "name": "Paid",
+              "fields": [
+                {
+                  "name": "OrderId",
+                  "type": "Integer"
+                }
+              ]
+            },
+            {
+              "name": "Cancelled",
+              "fields": [
+                {
+                  "name": "OrderId",
+                  "type": "Integer"
+                }
+              ]
+            }
+          ],
+          "cases": [
+            {
+              "name": "Paid",
+              "kind": "inline",
+              "fields": [
+                {
+                  "name": "OrderId",
+                  "type": "Integer"
+                }
+              ]
+            },
+            {
+              "name": "Cancelled",
+              "kind": "inline",
+              "fields": [
+                {
+                  "name": "OrderId",
+                  "type": "Integer"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "PayState",
+          "visibility": "public",
+          "variants": [
+            {
+              "name": "Authorized"
+            },
+            {
+              "name": "Captured"
+            }
+          ],
+          "cases": [
+            {
+              "name": "Authorized",
+              "kind": "inline"
+            },
+            {
+              "name": "Captured",
+              "kind": "inline"
+            }
+          ]
+        },
+        {
+          "name": "OrderState",
+          "visibility": "public",
+          "variants": [
+            {
+              "name": "Draft"
+            },
+            {
+              "name": "Paid"
+            }
+          ],
+          "cases": [
+            {
+              "name": "Draft",
+              "kind": "inline"
+            },
+            {
+              "name": "Paid",
+              "kind": "inline"
+            }
+          ]
+        },
+        {
+          "name": "ShipState",
+          "visibility": "public",
+          "variants": [
+            {
+              "name": "Pending"
+            }
+          ],
+          "cases": [
+            {
+              "name": "Pending",
+              "kind": "inline"
+            }
+          ]
+        }
+      ],
+      "enums": [],
+      "errors": [],
+      "shapes": [],
+      "entities": [
+        {
+          "name": "Payment",
+          "visibility": "public",
+          "identityFields": [
+            "Id"
+          ],
+          "fields": [
+            {
+              "name": "Id",
+              "type": "Integer"
+            },
+            {
+              "name": "OrderId",
+              "type": "Integer"
+            },
+            {
+              "name": "Status",
+              "type": "PayState"
+            }
+          ],
+          "examples": [],
+          "transitionGraph": {
+            "finalStates": [
+              "Captured"
+            ],
+            "transitions": [
+              {
+                "from": "Authorized",
+                "to": "Captured",
+                "name": "Capture",
+                "emits": [
+                  {
+                    "name": "PaymentEvent.Captured",
+                    "expression": "PaymentEvent.Captured { OrderId: OrderId, PaymentId: Id }"
+                  }
+                ]
+              }
+            ],
+            "never": [],
+            "verifications": [
+              {
+                "name": "a capture pays only its order and starts one shipment",
+                "result": {
+                  "kind": "verified"
+                },
+                "assertions": [
+                  {
+                    "inputs": [
+                      {
+                        "value": {
+                          "kind": "shown",
+                          "text": "Capture(Payment { Id: 2, OrderId: 1, Status: PayState.Authorized })",
+                          "type": "Payment"
+                        }
+                      }
+                    ],
+                    "inputTypes": [
+                      "Payment"
+                    ],
+                    "expected": {
+                      "kind": "matches",
+                      "items": [
+                        {
+                          "kind": "field",
+                          "path": "Status",
+                          "value": {
+                            "kind": "shown",
+                            "text": "PayState.Captured",
+                            "type": "PayState"
+                          }
+                        }
+                      ],
+                      "emits": [
+                        "PaymentEvent.Captured { OrderId: 1, PaymentId: 2 }"
+                      ]
+                    },
+                    "inferred": [
+                      {
+                        "value": "Capture(Payment { Id: 2, OrderId: 1, Status: PayState.Authorized })",
+                        "type": "Payment"
+                      }
+                    ],
+                    "taken": [
+                      {
+                        "owner": "Commerce.Fulfilment.Order.handles:PaymentEvent",
+                        "line": 60,
+                        "column": 17,
+                        "kind": "Arrow",
+                        "ordinal": 0
+                      },
+                      {
+                        "owner": "Commerce.Fulfilment.Payment.Capture",
+                        "line": 36,
+                        "column": 14,
+                        "kind": "Arrow",
+                        "ordinal": 0
+                      },
+                      {
+                        "owner": "Commerce.Fulfilment.Shipment.handles:OrderEvent",
+                        "line": 72,
+                        "column": 13,
+                        "kind": "Arrow",
+                        "ordinal": 0
+                      }
+                    ],
+                    "flow": {
+                      "command": "Capture",
+                      "deliveries": [
+                        {
+                          "sender": "Commerce.Fulfilment.Payment",
+                          "event": "Commerce.Fulfilment.PaymentEvent.Captured",
+                          "recipient": "Commerce.Fulfilment.Order",
+                          "key": "1"
+                        },
+                        {
+                          "sender": "Commerce.Fulfilment.Order",
+                          "event": "Commerce.Fulfilment.OrderEvent.Paid",
+                          "recipient": "Commerce.Fulfilment.Shipment",
+                          "key": "1"
+                        }
+                      ],
+                      "given": [
+                        "Order { Id: 1, Status: OrderState.Draft }",
+                        "Order { Id: 2, Status: OrderState.Draft }"
+                      ],
+                      "expected": [
+                        "Order { Id: 1, Status: OrderState.Paid }",
+                        "Order { Id: 2, Status: OrderState.Draft }",
+                        "Shipment { OrderId: 1, Status: ShipState.Pending }"
+                      ],
+                      "trace": "Commerce.Fulfilment.PaymentEvent.Captured → Commerce.Fulfilment.Order(1)\nCommerce.Fulfilment.OrderEvent.Paid → Commerce.Fulfilment.Shipment(1)"
+                    },
+                    "startKind": "assumed",
+                    "example": {
+                      "reference": {
+                        "target": "Commerce.Fulfilment.Payment",
+                        "entry": "Payment_a_capture_pays_only_its_order_and_starts_one_shipment",
+                        "kind": "row"
+                      },
+                      "line": 39,
+                      "column": 7,
+                      "result": {
+                        "kind": "verified"
+                      },
+                      "execution": "returned"
+                    },
+                    "checks": [
+                      {
+                        "path": "result.Status",
+                        "by": "value"
+                      },
+                      {
+                        "path": "events",
+                        "by": "events"
+                      },
+                      {
+                        "path": "events[0].OrderId",
+                        "by": "value"
+                      },
+                      {
+                        "path": "events[0].PaymentId",
+                        "by": "value"
+                      }
+                    ]
+                  }
+                ]
+              }
+            ],
+            "states": [
+              "Authorized",
+              "Captured"
+            ],
+            "stateCommands": [
+              {
+                "name": "Capture",
+                "key": "Capture",
+                "params": []
+              }
+            ]
+          },
+          "transitionCoverage": {
+            "commands": [
+              "Capture"
+            ],
+            "rows": [
+              "Authorized",
+              "Captured"
+            ],
+            "cells": [
+              {
+                "state": "Authorized",
+                "command": "Capture",
+                "allowed": true,
+                "arrows": [
+                  {
+                    "to": "Captured",
+                    "requiresEvidence": true,
+                    "references": [
+                      {
+                        "target": "Commerce.Fulfilment.Payment",
+                        "entry": "Payment_a_capture_pays_only_its_order_and_starts_one_shipment",
+                        "kind": "row"
+                      }
+                    ],
+                    "emits": [
+                      {
+                        "name": "PaymentEvent.Captured",
+                        "expression": "PaymentEvent.Captured { OrderId: OrderId, PaymentId: Id }"
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "state": "Captured",
+                "command": "Capture",
+                "allowed": false
+              }
+            ]
+          },
+          "lifecycle": {
+            "creationMode": "none",
+            "creationInputs": [
+              "No public creation (`init` is absent; direct `Parse` / JSON creation returns `CreationNotAllowed`)"
+            ],
+            "restorationInputs": [
+              "`DomainRestorer.Restore<Payment>(...)` and `JsonSerializer` with `restorer.CreateJsonOptions()`",
+              "Requires a complete saved state; accepts any declared state passing current value checks (including unreachable states and types without `init`)"
+            ],
+            "hostChoicePoint": "Host chooses creation (`Parse`, `Input<T>`, ordinary `JsonSerializer`) for new external input, or explicit persistence restoration (`DomainRestorer.Restore<T>` / `restorer.CreateJsonOptions()`) for saved state.",
+            "restorableOnlyStates": [
+              "Authorized",
+              "Captured"
+            ],
+            "fieldEffects": [
+              {
+                "action": "Capture",
+                "fromStates": [
+                  "Authorized"
+                ],
+                "fields": [
+                  {
+                    "field": "Id",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "OrderId",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Status",
+                    "effect": "changed"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "Order",
+          "visibility": "public",
+          "identityFields": [
+            "Id"
+          ],
+          "fields": [
+            {
+              "name": "Id",
+              "type": "Integer"
+            },
+            {
+              "name": "Status",
+              "type": "OrderState"
+            }
+          ],
+          "examples": [],
+          "transitionGraph": {
+            "finalStates": [
+              "Paid"
+            ],
+            "handles": [
+              {
+                "union": "PaymentEvent",
+                "facts": [
+                  "Captured"
+                ],
+                "members": [
+                  {
+                    "name": "Captured",
+                    "arrows": [
+                      {
+                        "from": [
+                          "Draft"
+                        ],
+                        "to": "Paid",
+                        "text": "Draft => Paid emits OrderEvent.Paid",
+                        "emits": [
+                          {
+                            "name": "OrderEvent.Paid",
+                            "expression": "OrderEvent.Paid(Id)"
+                          }
+                        ]
+                      }
+                    ],
+                    "text": "Captured"
+                  },
+                  {
+                    "name": "Captured",
+                    "arrows": [
+                      {
+                        "from": [
+                          "Paid"
+                        ],
+                        "any": true,
+                        "unchanged": true,
+                        "text": "_ => unchanged"
+                      }
+                    ],
+                    "text": "Captured"
+                  }
+                ],
+                "key": [
+                  "OrderId"
+                ]
+              }
+            ],
+            "transitions": [
+              {
+                "from": "Draft",
+                "to": "Paid",
+                "name": "Captured"
+              }
+            ],
+            "never": [],
+            "states": [
+              "Draft",
+              "Paid"
+            ]
+          },
+          "lifecycle": {
+            "creationMode": "none",
+            "creationInputs": [
+              "No public creation (`init` is absent; direct `Parse` / JSON creation returns `CreationNotAllowed`)"
+            ],
+            "restorationInputs": [
+              "`DomainRestorer.Restore<Order>(...)` and `JsonSerializer` with `restorer.CreateJsonOptions()`",
+              "Requires a complete saved state; accepts any declared state passing current value checks (including unreachable states and types without `init`)"
+            ],
+            "hostChoicePoint": "Host chooses creation (`Parse`, `Input<T>`, ordinary `JsonSerializer`) for new external input, or explicit persistence restoration (`DomainRestorer.Restore<T>` / `restorer.CreateJsonOptions()`) for saved state.",
+            "restorableOnlyStates": [
+              "Draft",
+              "Paid"
+            ],
+            "fieldEffects": [
+              {
+                "action": "PaymentEvent.Captured",
+                "fromStates": [
+                  "Draft"
+                ],
+                "fields": [
+                  {
+                    "field": "Id",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Status",
+                    "effect": "changed"
+                  }
+                ]
+              },
+              {
+                "action": "PaymentEvent.Captured",
+                "fromStates": [],
+                "preservesStatus": true,
+                "fields": [
+                  {
+                    "field": "Id",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Status",
+                    "effect": "preserved"
+                  }
+                ]
+              }
+            ]
+          }
+        },
+        {
+          "name": "Shipment",
+          "visibility": "public",
+          "identityFields": [
+            "OrderId"
+          ],
+          "fields": [
+            {
+              "name": "OrderId",
+              "type": "Integer"
+            },
+            {
+              "name": "Status",
+              "type": "ShipState"
+            }
+          ],
+          "examples": [],
+          "transitionGraph": {
+            "startStates": [
+              "Pending"
+            ],
+            "finalStates": [
+              "Pending"
+            ],
+            "handles": [
+              {
+                "union": "OrderEvent",
+                "facts": [
+                  "Paid",
+                  "Cancelled"
+                ],
+                "members": [
+                  {
+                    "name": "Paid",
+                    "arrows": [
+                      {
+                        "from": [
+                          "init"
+                        ],
+                        "to": "Pending",
+                        "text": "init => Pending"
+                      }
+                    ],
+                    "text": "Paid"
+                  },
+                  {
+                    "name": "Paid",
+                    "arrows": [
+                      {
+                        "from": [
+                          "Pending"
+                        ],
+                        "any": true,
+                        "unchanged": true,
+                        "text": "_ => unchanged"
+                      }
+                    ],
+                    "text": "Paid"
+                  },
+                  {
+                    "name": "Cancelled",
+                    "arrows": [
+                      {
+                        "from": [
+                          "init"
+                        ],
+                        "unchanged": true,
+                        "text": "init => unchanged"
+                      }
+                    ],
+                    "text": "Cancelled"
+                  },
+                  {
+                    "name": "Cancelled",
+                    "arrows": [
+                      {
+                        "from": [
+                          "Pending"
+                        ],
+                        "any": true,
+                        "unchanged": true,
+                        "text": "_ => unchanged"
+                      }
+                    ],
+                    "text": "Cancelled"
+                  }
+                ],
+                "key": [
+                  "OrderId"
+                ]
+              }
+            ],
+            "transitions": [
+              {
+                "from": "init",
+                "to": "Pending",
+                "name": "Paid"
+              }
+            ],
+            "never": [],
+            "states": [
+              "Pending"
+            ]
+          },
+          "lifecycle": {
+            "creationMode": "none",
+            "creationInputs": [
+              "No public creation (`init` is absent; direct `Parse` / JSON creation returns `CreationNotAllowed`)"
+            ],
+            "restorationInputs": [
+              "`DomainRestorer.Restore<Shipment>(...)` and `JsonSerializer` with `restorer.CreateJsonOptions()`",
+              "Requires a complete saved state; accepts any declared state passing current value checks (including unreachable states and types without `init`)"
+            ],
+            "hostChoicePoint": "Host chooses creation (`Parse`, `Input<T>`, ordinary `JsonSerializer`) for new external input, or explicit persistence restoration (`DomainRestorer.Restore<T>` / `restorer.CreateJsonOptions()`) for saved state.",
+            "reachableStates": [
+              "Pending"
+            ],
+            "fieldEffects": [
+              {
+                "action": "OrderEvent.Paid",
+                "fromStates": [
+                  "init"
+                ],
+                "fields": [
+                  {
+                    "field": "OrderId",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Status",
+                    "effect": "changed"
+                  }
+                ]
+              },
+              {
+                "action": "OrderEvent.Paid",
+                "fromStates": [],
+                "preservesStatus": true,
+                "fields": [
+                  {
+                    "field": "OrderId",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Status",
+                    "effect": "preserved"
+                  }
+                ]
+              },
+              {
+                "action": "OrderEvent.Cancelled",
+                "fromStates": [
+                  "init"
+                ],
+                "preservesStatus": true,
+                "fields": [
+                  {
+                    "field": "OrderId",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Status",
+                    "effect": "preserved"
+                  }
+                ]
+              },
+              {
+                "action": "OrderEvent.Cancelled",
+                "fromStates": [],
+                "preservesStatus": true,
+                "fields": [
+                  {
+                    "field": "OrderId",
+                    "effect": "preserved"
+                  },
+                  {
+                    "field": "Status",
+                    "effect": "preserved"
+                  }
+                ]
+              }
+            ]
+          }
+        }
+      ],
+      "functions": [],
+      "constants": [],
+      "trust": [],
+      "badge": "verified",
+      "usedBy": [],
+      "summary": {
+        "examples": [
+          {
+            "declaration": {
+              "module": "Commerce.Fulfilment",
+              "kind": "entity",
+              "name": "Payment",
+              "anchor": "/declarations/entity/5061796d656e74"
+            },
+            "label": "a capture pays only its order and starts one shipment",
+            "row": 1,
+            "reference": {
+              "target": "Commerce.Fulfilment.Payment",
+              "entry": "Payment_a_capture_pays_only_its_order_and_starts_one_shipment",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          }
+        ],
+        "forallClaims": []
+      },
+      "project": "examples",
+      "sourceFile": "Fulfilment.trulic",
+      "declarationLinks": [
+        {
+          "target": {
+            "module": "Commerce.Fulfilment",
+            "kind": "entity",
+            "name": "Order",
+            "anchor": "/declarations/entity/4f72646572"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Integer",
+              "parts": [
+                {
+                  "text": "Integer"
+                }
+              ]
+            },
+            {
+              "text": "OrderState",
+              "parts": [
+                {
+                  "text": "OrderState",
+                  "target": {
+                    "module": "Commerce.Fulfilment",
+                    "kind": "union",
+                    "name": "OrderState",
+                    "anchor": "/declarations/union/4f726465725374617465"
+                  }
+                }
+              ]
+            }
+          ],
+          "reads": []
+        },
+        {
+          "target": {
+            "module": "Commerce.Fulfilment",
+            "kind": "entity",
+            "name": "Payment",
+            "anchor": "/declarations/entity/5061796d656e74"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Integer",
+              "parts": [
+                {
+                  "text": "Integer"
+                }
+              ]
+            },
+            {
+              "text": "PayState",
+              "parts": [
+                {
+                  "text": "PayState",
+                  "target": {
+                    "module": "Commerce.Fulfilment",
+                    "kind": "union",
+                    "name": "PayState",
+                    "anchor": "/declarations/union/5061795374617465"
+                  }
+                }
+              ]
+            }
+          ],
+          "reads": []
+        },
+        {
+          "target": {
+            "module": "Commerce.Fulfilment",
+            "kind": "entity",
+            "name": "Shipment",
+            "anchor": "/declarations/entity/536869706d656e74"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Integer",
+              "parts": [
+                {
+                  "text": "Integer"
+                }
+              ]
+            },
+            {
+              "text": "ShipState",
+              "parts": [
+                {
+                  "text": "ShipState",
+                  "target": {
+                    "module": "Commerce.Fulfilment",
+                    "kind": "union",
+                    "name": "ShipState",
+                    "anchor": "/declarations/union/536869705374617465"
+                  }
+                }
+              ]
+            }
+          ],
+          "reads": []
+        },
+        {
+          "target": {
+            "module": "Commerce.Fulfilment",
+            "kind": "union",
+            "name": "OrderEvent",
+            "anchor": "/declarations/union/4f726465724576656e74"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Integer",
+              "parts": [
+                {
+                  "text": "Integer"
+                }
+              ]
+            }
+          ],
+          "reads": []
+        },
+        {
+          "target": {
+            "module": "Commerce.Fulfilment",
+            "kind": "union",
+            "name": "OrderState",
+            "anchor": "/declarations/union/4f726465725374617465"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [],
+          "reads": []
+        },
+        {
+          "target": {
+            "module": "Commerce.Fulfilment",
+            "kind": "union",
+            "name": "PayState",
+            "anchor": "/declarations/union/5061795374617465"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [],
+          "reads": []
+        },
+        {
+          "target": {
+            "module": "Commerce.Fulfilment",
+            "kind": "union",
+            "name": "PaymentEvent",
+            "anchor": "/declarations/union/5061796d656e744576656e74"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Integer",
+              "parts": [
+                {
+                  "text": "Integer"
+                }
+              ]
+            }
+          ],
+          "reads": []
+        },
+        {
+          "target": {
+            "module": "Commerce.Fulfilment",
+            "kind": "union",
+            "name": "ShipState",
+            "anchor": "/declarations/union/536869705374617465"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [],
+          "reads": []
+        }
+      ]
+    },
+    {
       "name": "Examples.FunctionImports",
       "isExtern": false,
       "evidence": {
@@ -349981,6 +351736,71 @@
   },
   "events": [
     {
+      "module": "Commerce.Fulfilment",
+      "union": "OrderEvent",
+      "case": "Cancelled",
+      "emitters": [],
+      "possibleEmitters": [],
+      "handlers": [
+        {
+          "module": "Commerce.Fulfilment",
+          "kind": "entity",
+          "name": "Shipment",
+          "anchor": "/declarations/entity/536869706d656e74",
+          "by": "OrderId"
+        }
+      ]
+    },
+    {
+      "module": "Commerce.Fulfilment",
+      "union": "OrderEvent",
+      "case": "Paid",
+      "emitters": [
+        {
+          "module": "Commerce.Fulfilment",
+          "kind": "entity",
+          "name": "Order",
+          "anchor": "/declarations/entity/4f72646572",
+          "by": "OrderId",
+          "on": "Commerce.Fulfilment.PaymentEvent.Captured"
+        }
+      ],
+      "possibleEmitters": [],
+      "handlers": [
+        {
+          "module": "Commerce.Fulfilment",
+          "kind": "entity",
+          "name": "Shipment",
+          "anchor": "/declarations/entity/536869706d656e74",
+          "by": "OrderId"
+        }
+      ]
+    },
+    {
+      "module": "Commerce.Fulfilment",
+      "union": "PaymentEvent",
+      "case": "Captured",
+      "emitters": [
+        {
+          "module": "Commerce.Fulfilment",
+          "kind": "entity",
+          "name": "Payment",
+          "anchor": "/declarations/entity/5061796d656e74",
+          "command": "Capture"
+        }
+      ],
+      "possibleEmitters": [],
+      "handlers": [
+        {
+          "module": "Commerce.Fulfilment",
+          "kind": "entity",
+          "name": "Order",
+          "anchor": "/declarations/entity/4f72646572",
+          "by": "OrderId"
+        }
+      ]
+    },
+    {
       "module": "Examples.EventsAndProjections",
       "union": "OrderEvent",
       "case": "InventoryReserved",
@@ -350096,9 +351916,9 @@
     "outcome": "passed"
   },
   "revision": {
-    "sourceDigest": "16d70ed40e39674a40777caf888b4b21e94bc13eb42692adab48b81d8a7b7d22",
-    "logicDigest": "9643d77733c02fd14736c99a8f8c98c5d620c5ab352de687059a4b8d9ec70604",
+    "sourceDigest": "85508ec0c33940614c6255a82d9c954d081d3d6df3b75f465f1d6813542ef579",
+    "logicDigest": "0af56b461186f936a48c217278b2293d05d467d07b62b8a1977d80fe8be8eb0a",
     "toolchain": "1.0.0.0",
-    "evidenceRevision": "16d70ed40e39674a40777caf888b4b21e94bc13eb42692adab48b81d8a7b7d22"
+    "evidenceRevision": "85508ec0c33940614c6255a82d9c954d081d3d6df3b75f465f1d6813542ef579"
   }
 }

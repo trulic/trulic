@@ -38,6 +38,11 @@ internal sealed class CallSiteSecrets
         for (var j = 0; j < calls.Count; j++)
         {
             var function = FunctionOf(calls[j].Function);
+            if (row.FlowTrace is not null && _redaction.ProtectsFlows)
+            {
+                secret.Add(null);
+                continue;
+            }
             var declared = Declared(function);
             if (source is not null && function is not null && _redaction.CommandArguments(source, function) is { } fromCommand)
                 declared.UnionWith(fromCommand);

@@ -395,6 +395,8 @@ internal sealed record BoundVerifyRow(
     bool StartsFromState)
     : BoundNode(Syntax)
 {
+    public ImmutableArray<BoundExpr> Participants { get; init; } = [];
+    public int? GivenCount => WrittenSyntax?.Given?.Count;
     public bool ContinuesHistory => WrittenSyntax?.ContinuesHistory == true;
 
     public string? Query => WrittenSyntax?.Query;
@@ -1055,6 +1057,12 @@ internal sealed record BoundNeverTransition(
 internal sealed record BoundHandlesGroup(SyntaxNode Syntax, BoundTypeRef Union, ImmutableArray<BoundTransitionEntry> Facts, BoundType? ChannelType)
     : BoundNode(Syntax)
 {
+    public ImmutableArray<string> Key { get; init; } = [];
+    public ImmutableArray<string> Identity { get; init; } = [];
+    public bool CanCreate => Facts.Any(f => f.Arrows.Any(a => a.FromInit));
+    public bool ReturnsOutcome => Emits || CanCreate;
+    public bool Emits => Facts.Any(f => f.Emits);
+
     /// <summary>Whether an earlier arrow of any fact of the case <paramref name="fact"/> already takes every state
     /// <paramref name="arrow"/> takes from <paramref name="state"/>, or from any state when it is null.</summary>
     public bool FactArmShadowed(string fact, BoundTransitionArrow arrow, string? state) =>

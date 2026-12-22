@@ -118,6 +118,7 @@ internal static class HirWalk
             case BoundVerifyRow row:
                 AddAll(row.Inputs, destination);
                 destination.Add(row.Expectation);
+                AddAll(row.Participants, destination);
                 break;
             case BoundRowInput input:
                 destination.Add(input.Value);

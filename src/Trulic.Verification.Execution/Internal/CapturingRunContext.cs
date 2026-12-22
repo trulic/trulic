@@ -7,7 +7,7 @@ using Trulic.Runtime.Internal.Verification;
 namespace Trulic.Verification.Internal;
 
 internal sealed class CapturingRunContext
-    : IVerificationRunContext, IVerificationSubjectRecorder, IVerificationCheckRecorder, IVerificationExceptionRecorder
+    : IVerificationRunContext, IVerificationSubjectRecorder, IVerificationCheckRecorder, IVerificationExceptionRecorder, IVerificationFlowRecorder
 {
     internal const string NoOutcomeMessage = "Run delegate did not report an outcome.";
 
@@ -62,6 +62,18 @@ internal sealed class CapturingRunContext
     public ulong Seed { get; }
     public CancellationToken CancellationToken { get; }
     public bool CapturesBindings => _captureBindings;
+
+    private List<Delivery>? _deliveries;
+    public void RecordDelivery(string sender, string message, string recipient, string key) =>
+        (_deliveries ??= []).Add(new Delivery(sender, message, recipient, key));
+
+    private string? _flowTrace;
+    public void RecordFlow(string trace)
+    {
+        _flowTrace = trace;
+        // The entire delivery queue belongs to the command. Expectations run after this point.
+        if (_subjectFrom >= 0) _subjectTo = _calls.Count;
+    }
 
     public void Pass() => SetOutcome(VerificationState.Verified, null, null, null);
 
@@ -378,6 +390,6 @@ internal sealed class CapturingRunContext
             Subject: Subject(),
             Reason: exceptionReason,
             ClaimKind: ClaimKind.Verify,
-            ThrownValidation: thrownValidation ?? _thrownValidation);
+            ThrownValidation: thrownValidation ?? _thrownValidation) { FlowTrace = _flowTrace, Deliveries = _deliveries is null ? [] : _deliveries.AsReadOnly() };
     }
 }
