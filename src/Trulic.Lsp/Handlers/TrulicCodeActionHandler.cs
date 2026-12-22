@@ -310,7 +310,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 is not { } function
             || BoundaryRows.At(module, function, offset) is not { } plan
             || syntax.Declarations.OfType<FunctionDeclarationSyntax>().FirstOrDefault(f => f.Node == function.Syntax) is not { } declaration
-            || new Trulic.Compiler.Docs.DocDiagnosticRedaction(_workspace.GetAnalyzedScope(moduleName)).ProtectsEvidenceAt(moduleName, function.Location)
+            || new Trulic.Compiler.Docs.DocDiagnosticRedaction(_workspace.GetAnalyzedScope(moduleName)).ProtectsEvidenceAt(moduleName, function.Location, generated: true)
             || VerifyRowInsertion.For(snapshot.Tree, declaration, plan.Rows, "boundary") is not { } edit)
             yield break;
         yield return new CommandOrCodeAction(new CodeAction

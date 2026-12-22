@@ -44,16 +44,19 @@ public static class OutcomeObligationRule
         DocDiagnosticRedaction? redaction = null;
         Finding Missing(int index, string target, OutcomeCoverage outcome, string description, SourceLocation at, string? help = null)
         {
+            redaction ??= DocDiagnosticRedaction.ForBoundModules(boundModules);
+            if (redaction.ProtectsImplementation(target))
+                description = $"{CheckOwners.LocalTarget(target)}: this outcome";
             var failed = outcome.FailedRows.Count == 0 ? null : outcome.FailedRows[0];
             string message;
             if (failed is null)
                 message = $"{description} is reached by no verify row";
             else
             {
-                redaction ??= DocDiagnosticRedaction.ForBoundModules(boundModules);
                 if (redaction.ProtectsResult(modules[index].Name, at, description, null, null))
                     description = $"{CheckOwners.LocalTarget(CheckOwners.DeclarationTarget(target))}: this outcome";
-                var example = FailedExample.Label(boundModules, failed);
+                var example = redaction.ProtectsImplementation(failed.TargetFunction)
+                    ? "A protected example" : FailedExample.Label(boundModules, failed);
                 message = $"{description} needs passing evidence. {example} at {failed.Line}:{failed.Column} reached it and failed.";
             }
             return new Finding(index, target, outcome.Key,
@@ -135,7 +138,7 @@ public static class OutcomeObligationRule
             var row = suggested.GetValueOrDefault((f.Target, key));
             // The rule withholds a row on each read, so a row from a cache follows the protection of the current source.
             if (row is not null && (redaction ??= DocDiagnosticRedaction.ForBoundModules(boundModules))
-                    .ProtectsEvidenceAt(modules[f.ModuleIndex].Name, f.Diagnostic.Location))
+                    .ProtectsEvidenceAt(modules[f.ModuleIndex].Name, f.Diagnostic.Location, generated: true))
                 row = row.Withhold();
             var loss = (suggested as RowSuggestion.RowBatch)?.OperationalLosses.GetValueOrDefault(f.Target);
             return f with

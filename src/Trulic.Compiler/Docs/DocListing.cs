@@ -10,7 +10,7 @@ internal static class DocListing
 {
     // A whole declaration can name a protected value in another declaration, including a verify input.
     // Until every token has a disclosure decision, withhold listings across that import closure.
-    public static HashSet<string> Withheld(IReadOnlyList<BoundModule> modules, HashSet<string> protectedTags)
+    public static HashSet<string> Withheld(IReadOnlyList<BoundModule> modules, DocRedaction redaction)
     {
         var available = new HashSet<string>(modules.Select(m => m.Name), StringComparer.Ordinal);
         var blocked = new HashSet<string>(StringComparer.Ordinal);
@@ -21,9 +21,10 @@ internal static class DocListing
         {
             var tree = module.Syntax.SyntaxTree;
             if (tree.Diagnostics.Count > 0 || module.Imports.Any(i => !available.Contains(i.Module)) ||
+                redaction.HasProtectedImplementation(module) ||
                 tree.Root.DescendantNodesAndSelf().Any(node =>
                 node.Kind == SyntaxKind.TagApplication &&
-                (node.ChildToken(TokenKind.TypeIdentifier) is not { } name || protectedTags.Contains(name.Value))))
+                (node.ChildToken(TokenKind.TypeIdentifier) is not { } name || redaction.Tags.Contains(name.Value))))
                 pending.Enqueue(module.Name);
         }
         while (pending.Count > 0)

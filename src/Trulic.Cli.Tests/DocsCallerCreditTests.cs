@@ -74,7 +74,7 @@ public sealed class DocsCallerCreditTests : IDisposable
         var path = Path.Combine(_dir, "docs", "generated");
         Assert.Contains("| n is at least 0 | `n` | Protected example |",
             File.ReadAllText(Path.Combine(path, "Test.Docs.Through.md")), StringComparison.Ordinal);
-        Assert.Contains("<div class=\"shown-by\">Protected example</div>",
+        Assert.Contains("<div class=\"shown-by\"><span>Protected example</span></div>",
             File.ReadAllText(Path.Combine(path, "index.html")), StringComparison.Ordinal);
         Assert.DoesNotContain("ProtectedRow329", File.ReadAllText(Path.Combine(path, "docs.json")), StringComparison.Ordinal);
     }

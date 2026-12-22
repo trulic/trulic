@@ -245,7 +245,7 @@ public static partial class DocSystemBuilder
             Inferred = inferred;
             ExternTaint = ExternTaintAnalyzer.Analyze(modules);
             Redaction = new DocRedaction(Hir);
-            Withheld = DocListing.Withheld(Hir, Redaction.Tags);
+            Withheld = DocListing.Withheld(Hir, Redaction);
             Run = ProtectImplementations(run, Redaction.Implementations);
             RejectionErrors = inferred.RejectionErrors(Hir);
             ModuleLookup = ModuleVisibility.BuildModuleLookup(modules);
@@ -424,8 +424,7 @@ public static partial class DocSystemBuilder
                 context.Redaction.Implementations.Contains(scope.TargetOf(entry.Declaration))
                     ? new TrustEntry(entry.Kind, entry.Declaration, DocRedaction.Placeholder, null)
                     : entry.Kind is TrustKind.Refused or TrustKind.Sampled
-                        && module.Declaration<BoundFunctionDecl>(entry.Declaration) is { } caller
-                        && context.Redaction.ReachesImplementation(module, caller)
+                        && module.Declarations.Any(d => d.Name == entry.Declaration && context.Redaction.ReachesImplementation(module, d))
                         ? entry with { Reason = null } : entry)],
             // #407: a module the rollup leaves out declares no claim.
             run.ModuleBadges is null ? null

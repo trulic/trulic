@@ -363,6 +363,9 @@ internal sealed class DocRedaction
         }
     }
 
+    public bool HasProtectedImplementation(BoundModule module) =>
+        Implementations.Count > 0 && module.DeclarationsOf<BoundFunctionDecl>().Any(f => Implementations.Contains(module.Name + "." + f.Name));
+
     public HashSet<string> Implementations { get; } = new(StringComparer.Ordinal);
     public HashSet<string> Tags { get; }
     public DocTaggedFields Fields { get; }
@@ -426,7 +429,7 @@ internal sealed class DocRedaction
     /// inputs, rows and results. A branch that reads a protected value decides which inputs reach an outcome, so an
     /// input that reaches it states the value.</summary>
     public bool ProtectsEvidence(BoundModule module, BoundDecl declaration) =>
-        ReachesImplementation(module, declaration) || Protects(declaration) || HiddenValues(module, declaration) is not null
+        Protects(declaration) || HiddenValues(module, declaration) is not null
         || !Results.IsEmpty && Decides(module, declaration);
 
     private readonly Dictionary<SyntaxNode, bool> _protectedCalls = new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);

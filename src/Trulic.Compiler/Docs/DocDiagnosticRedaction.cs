@@ -16,7 +16,7 @@ public sealed class DocDiagnosticRedaction
     private readonly Dictionary<string, List<ProtectedDecl>> _protectedByModule = new(StringComparer.Ordinal);
     private readonly HashSet<(string Module, SourceLocation At)> _protectedRows = [];
 
-    private sealed record ProtectedDecl(string Name, SourceLocation Start, SourceLocation? End);
+    private sealed record ProtectedDecl(string Name, SourceLocation Start, SourceLocation? End, bool GeneratedOnly);
 
     public DocDiagnosticRedaction(IReadOnlyList<ParsedModule> modules)
         : this(modules is { Count: > 0 } ? HirBinder.Bind(modules) : Array.Empty<BoundModule>()) { }
@@ -31,7 +31,7 @@ public sealed class DocDiagnosticRedaction
         _taggedFields = redaction.Fields;
         foreach (var module in bound)
         {
-            if (module.DeclarationsOf<BoundFunctionDecl>().Any(f => redaction.Implementations.Contains(module.Name + "." + f.Name)))
+            if (redaction.HasProtectedImplementation(module))
                 _implementationModules.Add(module.Name);
             var list = new List<ProtectedDecl>();
             var flows = redaction.Results.IsEmpty ? null : redaction.Results.FlowOf(module, []);
@@ -40,9 +40,10 @@ public sealed class DocDiagnosticRedaction
                 if (redaction.ProtectsFlows)
                     foreach (var flow in declaration.VerificationRows().Where(row => row.GivenCount.HasValue))
                         _protectedRows.Add((module.Name, flow.Location));
-                if (redaction.ProtectsEvidence(module, declaration))
-                    list.Add(new ProtectedDecl(declaration.Name, declaration.Location, declaration.End));
-                else if (flows is not null)
+                var values = redaction.ProtectsEvidence(module, declaration);
+                if (values || redaction.ReachesImplementation(module, declaration))
+                    list.Add(new ProtectedDecl(declaration.Name, declaration.Location, declaration.End, GeneratedOnly: !values));
+                if (!values && flows is not null)
                     foreach (var row in declaration.VerificationRows())
                     {
                         var query = row.ObservationIn(module);
@@ -69,17 +70,16 @@ public sealed class DocDiagnosticRedaction
         ProtectsImplementation(target) ? $"{target} ({line},{column})" : entry;
 
     internal bool ProtectsResult(string? module, SourceLocation at, string? message, string? actual, string? expected,
-        bool rejected = false) =>
+        bool rejected = false, bool generated = false) =>
         (module is not null && (_protectedRows.Contains((module, at)) || rejected && _protectedRejections.Contains((module, at))))
-        || (module is not null && ProtectsEvidenceAt(module, at))
+        || (module is not null && ProtectsEvidenceAt(module, at, generated))
         || (message is not null && _taggedFields?.Renders(message) == true)
         || (actual is not null && _taggedFields?.Renders(actual) == true)
         || (expected is not null && _taggedFields?.Renders(expected) == true);
 
-    /// <summary>Whether <paramref name="at"/> lies in a declaration whose evidence a protected value decides
-    /// (<see cref="DocRedaction.ProtectsEvidence"/>).</summary>
-    internal bool ProtectsEvidenceAt(string module, SourceLocation at) =>
-        _protectedByModule.TryGetValue(module, out var declarations) && declarations.Any(decl => Contains(decl.Start, decl.End, at));
+    internal bool ProtectsEvidenceAt(string module, SourceLocation at, bool generated) =>
+        _protectedByModule.TryGetValue(module, out var declarations)
+        && declarations.Any(decl => (generated || !decl.GeneratedOnly) && Contains(decl.Start, decl.End, at));
 
     public DocBuildDiagnostic ToDocDiagnostic(
         Diagnostic diagnostic,
@@ -131,6 +131,7 @@ public sealed class DocDiagnosticRedaction
 
         foreach (var decl in protectedDecls)
         {
+            if (decl.GeneratedOnly && diagnostic.Code == DiagnosticCodes.UntakenOutcome) continue;
             if (Contains(decl.Start, decl.End, diagnostic.Location))
                 return true;
             if (text.StartsWith(decl.Name + ":", StringComparison.Ordinal)

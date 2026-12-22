@@ -103,6 +103,13 @@ public class BoundaryRowActionTests
             .Concat(Enumerable.Repeat($"{DiagnosticCodes.UndefinedSymbol}@26", 2)), Errors(fixedSource));
     }
 
+    [Fact]
+    public async Task AProtectedImplementationGivesNoBoundaryRows()
+    {
+        var source = Shipping("Money").Replace("pure Fee", "tag Secret\n@Secret\npure Fee", StringComparison.Ordinal);
+        Assert.Empty(await ActionsAtAsync(source, ">= FreeShippingFrom"));
+    }
+
     [Theory]
     [InlineData("Decimal")]
     [InlineData("@Secret Money")]

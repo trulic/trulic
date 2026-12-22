@@ -515,8 +515,10 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
                 continue;
             if (disclosure.Value.ProtectsImplementation(result.TargetFunction))
             {
-                ResultOutput.RenderResult(result with { Message = null, Help = null, Actual = null, Expected = null, Trace = null },
-                    displayRoot, result.TargetFunction);
+                ResultOutput.RenderResult(result with
+                {
+                    Message = null, Help = null, Actual = null, Expected = null, Trace = null, CrossCheck = null,
+                }, displayRoot, result.TargetFunction);
                 continue;
             }
             ResultOutput.RenderResult(withheld.GetValueOrDefault(result, result), displayRoot);

@@ -107,14 +107,15 @@ public sealed class DocsFolderTests : IDisposable
     }
 
     [Theory]
-    [InlineData("Secret")]
-    [InlineData("TradeSecret")]
-    public void ImportedImplementationHidesQuotesAndKeepsThePublicRule(string tag)
+    [InlineData("Secret", true)]
+    [InlineData("TradeSecret", true)]
+    [InlineData("MissingTag", false)]
+    public void ImportedImplementationHidesQuotesAndKeepsThePublicRule(string tag, bool declare)
     {
         var root = Workspace("""{"docs":{"formats":["markdown","html","json"],"source":"embedded"}}""");
         File.WriteAllText(Path.Combine(root, "Lib.trulic"), $$"""
             module Policy.Fraud
-            tag {{tag}} redacts
+            {{(declare ? $"tag {tag} redacts" : "")}}
             private pure Above(n: Integer, threshold: Integer): Boolean {
               return n > threshold
             }
@@ -142,6 +143,7 @@ public sealed class DocsFolderTests : IDisposable
             """);
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
         Assert.True(exit == 0, output);
+        if (!declare) Assert.Contains("TRULIC2047", output, StringComparison.Ordinal);
         var folder = Path.Combine(root, "docs", "generated");
         foreach (var file in Directory.GetFiles(folder))
         {
@@ -228,6 +230,77 @@ public sealed class DocsFolderTests : IDisposable
             Assert.DoesNotContain("583721", File.ReadAllText(file), StringComparison.Ordinal));
         Assert.All(diagnostics.Where(d => d.GetProperty("code").GetString() == "TRULIC1001"),
             d => Assert.NotEqual("[redacted]", d.GetProperty("message").GetString()));
+    }
+
+    [Fact]
+    public void AFailedPublicRowKeepsItsOwnEvidenceAndOmitsTheProtectedBranch()
+    {
+        var root = Workspace("""{"docs":{"formats":["markdown","html","json"]}}""");
+        File.WriteAllText(Path.Combine(root, "Lib.trulic"), """
+            module Policy.Fraud
+            tag Secret
+            @Secret
+            pure Review(n: Integer): Boolean {
+              if (n > 583721) { return true }
+              return false
+              verify "threshold" {
+                (583721) == false
+                (583722) == true
+              }
+            }
+            """);
+        File.WriteAllText(Path.Combine(root, "M.trulic"), """
+            module Policy.Payment
+            import Policy.Fraud { Review }
+            pure Fee(n: Integer): Integer {
+              if (Review(n)) { return 1 }
+              return 2
+              verify "fee" {
+                (5) == 3
+                (900000) == 1
+              }
+            }
+            """);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", "--report", "junit=cases.xml");
+        Assert.Equal(1, exit);
+        Assert.Contains("row 1 (n = 5)", output, StringComparison.Ordinal);
+        Assert.Contains("expected 3", output, StringComparison.Ordinal);
+        Assert.Contains("actual   2", output, StringComparison.Ordinal);
+        var report = File.ReadAllText(Path.Combine(root, "cases.xml"));
+        Assert.Contains("actual: 2", report, StringComparison.Ordinal);
+        Assert.Contains("expected: 3", report, StringComparison.Ordinal);
+        foreach (var text in Directory.GetFiles(Path.Combine(root, "docs", "generated")).Select(File.ReadAllText).Concat([output, report]))
+            Assert.DoesNotContain("583721", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ProtectedClaimReplayWithholdsTheCounterexample()
+    {
+        var root = Workspace("""{"docs":{"formats":["markdown","html","json"]}}""");
+        File.WriteAllText(Path.Combine(root, "M.trulic"), """
+            module Policy.Fraud
+            tag Secret
+            @Secret
+            pure IsPin(n: Integer): Boolean {
+              return n == 917333 + 5
+              verify "is" { (1) == false }
+              verify "private replay" forall (n) {
+                (n) == false
+              }
+            }
+            """);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", "--verbose",
+            "--report", "junit=cases.xml", "--report", "trx=cases.trx");
+        Assert.Equal(1, exit);
+        Assert.Contains("FAIL", output, StringComparison.Ordinal);
+        var folder = Path.Combine(root, "docs", "generated");
+        foreach (var text in Directory.GetFiles(folder).Select(File.ReadAllText).Concat(
+            [output, File.ReadAllText(Path.Combine(root, "cases.xml")), File.ReadAllText(Path.Combine(root, "cases.trx"))]))
+        {
+            Assert.DoesNotContain("917338", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("private replay", text, StringComparison.Ordinal);
+        }
+        Assert.Contains("class=\"open-claims\"", File.ReadAllText(Path.Combine(folder, "index.html")), StringComparison.Ordinal);
     }
 
     [Fact]

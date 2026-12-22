@@ -39,9 +39,10 @@ internal sealed record FailedExample(string Title, VerificationResult Display)
         {
             var row = execution.Row;
             var located = CallerRows.Locate(bound, row);
-            var hide = located is null || redaction.ProtectsResult(located.Value.Module.Name,
-                new SourceLocation(row.Line, row.Column), row.Message, row.Actual, row.Expected,
-                DocClaimStatusMap.SubjectRejected(row, bound));
+            var hide = located is null || redaction.ProtectsImplementation(row.TargetFunction)
+                || redaction.ProtectsResult(located.Value.Module.Name,
+                    new SourceLocation(row.Line, row.Column), row.Message, row.Actual, row.Expected,
+                    DocClaimStatusMap.SubjectRejected(row, bound));
             var title = redaction.Entry(row.TargetFunction, Label(bound, row), row.Line, row.Column);
             var selected = new List<(string Name, string What, SourceLocation At)>();
             var calls = row.Calls ?? [];
@@ -54,7 +55,7 @@ internal sealed record FailedExample(string Title, VerificationResult Display)
                 var (module, fn) = owner;
                 hide |= redaction.ProtectsResult(module.Name, fn.Location, null, call.Result, null)
                     || call.Arguments.Any(arg => redaction.ProtectsResult(null, fn.Location, arg, null, null));
-                if (!subject[i]) continue;
+                if (!subject[i] || redaction.ProtectsImplementation(call.Function)) continue;
                 if (row.Subject?.From == i && call.Function == row.TargetFunction
                     && fn.Inputs.Length == call.Arguments.Count)
                     arguments.AddRange(fn.Inputs.Zip(call.Arguments, (input, value) => $"{input.Name} = {value}"));
@@ -135,7 +136,7 @@ internal sealed record FailedExample(string Title, VerificationResult Display)
             var target = CheckOwners.DeclarationTarget(claim.TargetFunction);
             var module = bound.Select(m => m.Name).Where(name => target.StartsWith(name + ".", StringComparison.Ordinal))
                 .MaxBy(name => name.Length);
-            if (!redaction.ProtectsResult(module, new SourceLocation(claim.Line, claim.Column), claim.Message, claim.Actual, claim.Expected))
+            if (!redaction.ProtectsResult(module, new SourceLocation(claim.Line, claim.Column), claim.Message, claim.Actual, claim.Expected, generated: true))
                 continue;
             withheld.Add(claim, claim with
             {

@@ -67,7 +67,7 @@ internal sealed partial class ReaderPage
         foreach (var reference in other)
         {
             if (reference.Protected == true)
-                html.Append(reference.ProtectedLabel);
+                html.Append("<span>").Append(reference.ProtectedLabel).Append("</span>");
             else if (links.Find(reference) is { } claim)
                 html.Append(Link(claim, claim.Text));
             else
