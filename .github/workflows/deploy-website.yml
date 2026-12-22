@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     concurrency:
       group: github-pages
-      cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
       pages: write
