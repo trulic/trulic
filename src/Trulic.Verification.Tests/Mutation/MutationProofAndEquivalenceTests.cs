@@ -80,6 +80,35 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         """;
 
     [Fact]
+    public void VariantStopsAfterTheFirstVerifiedClaimFlipsButTheProjectChecksBoth()
+    {
+        var source = ProofTierSource.Replace("verify \"zero stays zero\"", """
+            verify "not negative" forall (n) {
+                  (n) >= 0
+                }
+                verify "zero stays zero"
+            """, StringComparison.Ordinal);
+        var baseline = Baseline(source);
+        var variant = TrulicParser.Parse(source.Replace("return 1", "return -1", StringComparison.Ordinal));
+        var project = Trulic.Verification.Smt.ProofConjectureDispatcher.Run([variant], baseline.ModulePaths);
+        Assert.Equal([VerificationState.Failed, VerificationState.Verified], project.Results.Select(r => r.State));
+        Assert.Single(project.ClaimOutcomes);
+
+        var rerun = MutationRunner.RerunForallClaims(baseline, [variant], 0, "Sign", default);
+        var first = Assert.Single(rerun.Results);
+        Assert.Equal(project.Results[0].EntryName, first.EntryName);
+        Assert.Equal(VerificationState.Failed, first.State);
+        Assert.Equal(CrossCheckKind.Confirmed, first.CrossCheck?.Kind);
+
+        var last = MutationRunner.RerunForallClaims(baseline, [variant], 0, "Sign", default,
+            new HashSet<string> { project.Results[1].EntryName });
+        var held = Assert.Single(last.Results);
+        Assert.Equal(VerificationState.Verified, held.State);
+        Assert.Equal(CrossCheckKind.Confirmed, held.CrossCheck?.Kind);
+        Assert.Empty(last.ClaimOutcomes);
+    }
+
+    [Fact]
     public void ProofTier_OffByDefault_LeavesTheVariantIndistinguishable()
     {
         var baseline = Baseline(ProofTierSource);

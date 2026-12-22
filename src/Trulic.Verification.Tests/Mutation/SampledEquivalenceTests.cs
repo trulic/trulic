@@ -290,6 +290,22 @@ public class SampledEquivalenceTests
             MutationVariant variant, CancellationToken cancellationToken) => EquivalenceAssessment.Refused("TRULIC3015", "solver unknown");
     }
 
+    private sealed class IncorrectProver : IEquivalenceProver
+    {
+        public EquivalenceAssessment Check(ParsedModule module, IReadOnlyList<ParsedModule> modules,
+            MutationVariant variant, CancellationToken cancellationToken) => new(EquivalenceVerdict.Proved);
+    }
+
+    [Fact]
+    public void RepeatedInputsCannotHideAFalseEquivalenceProof()
+    {
+        var result = Check(DecimalSource, "return n / 3.0;", "return n / 4.0;", new IncorrectProver());
+        Assert.Equal(EquivalenceVerdict.Disproved, result.Verdict);
+        Assert.Equal(DiagnosticCodes.ToolchainDisagreement, result.DiagnosticCode);
+        Assert.Equal("(1.0) == (1.0 / 3.0)", result.Row);
+        Assert.Equal(0, result.Sampling!.Lost);
+    }
+
     private sealed class ResourceProver : IEquivalenceProver
     {
         public EquivalenceAssessment Check(ParsedModule module, IReadOnlyList<ParsedModule> modules,

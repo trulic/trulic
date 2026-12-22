@@ -83,18 +83,19 @@ public static class ProofConjectureDispatcher
             modules, modulePaths, cache, targetHashes, limitToModules,
             collectProofEvidence, proofClaimSink, maxParallelSmt, skipTargets, cancellationToken);
 
-    internal static Output RunForTarget(
+    internal static Output RunForVariant(
         IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
         string moduleName,
         string targetName,
+        IReadOnlySet<string>? verified,
         IReadOnlyDictionary<string, ulong>? targetHashes = null,
         CancellationToken cancellationToken = default)
         => RunCore(
             modules, modulePaths, cache: null, targetHashes,
             limitToModules: new HashSet<string>(StringComparer.Ordinal) { moduleName },
             collectProofEvidence: false, proofClaimSink: null, maxParallelSmt: 1,
-            skipTargets: null, cancellationToken, limitToTarget: $"{moduleName}.{targetName}");
+            skipTargets: null, cancellationToken, variantTarget: $"{moduleName}.{targetName}", verified);
 
     private static Output RunCore(
         IReadOnlyList<ParsedModule> modules,
@@ -107,7 +108,8 @@ public static class ProofConjectureDispatcher
         int maxParallelSmt,
         IReadOnlySet<string>? skipTargets,
         CancellationToken cancellationToken,
-        string? limitToTarget = null)
+        string? variantTarget = null,
+        IReadOnlySet<string>? verified = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maxParallelSmt, 1);
         var boundModules = HirBinder.Bind(modules);
@@ -201,10 +203,11 @@ public static class ProofConjectureDispatcher
                 {
                     cancellationToken.ThrowIfCancellationRequested();
                     var targetFunction = $"{hir.Name}.{owner}";
-                    if (limitToTarget is not null && !string.Equals(targetFunction, limitToTarget, StringComparison.Ordinal))
+                    if (variantTarget is not null && !string.Equals(targetFunction, variantTarget, StringComparison.Ordinal))
                         continue;
                     var entryName = VerifyEntryNaming.ClaimEntryName(
                         RuntimeClaimKind.Forall, owner, source.Name);
+                    if (verified is not null && !verified.Contains(entryName)) continue;
                     var (claimKey, claimSeed) = ClaimKey(hir.Name, decl, owner, source);
                     moduleClaimKeys.Add(claimKey);
                     if (skipTargets?.Contains(targetFunction) == true)
@@ -253,7 +256,7 @@ public static class ProofConjectureDispatcher
                         : () => DischargeForall(
                             capturedBlock, capturedFn, hir, externTaint,
                             collectProofEvidence, proofClaimSink is not null, seed,
-                            entryName, sourceFile, targetFunction);
+                            entryName, sourceFile, targetFunction, creditOutcomes: variantTarget is null);
                     work.Add(new ClaimWork(
                         capturedFn,
                         hir,
@@ -295,11 +298,26 @@ public static class ProofConjectureDispatcher
             }
         }
 
-        SmtWorkScheduler.For(missIndices.Count, maxParallelSmt, mi =>
+        if (variantTarget is not null)
         {
-            var i = missIndices[mi];
-            slots[i] = work[i].Discharge!();
-        }, cancellationToken);
+            // A variant has no claim cache. Only the first flip can change its classification.
+            for (var i = 0; i < work.Count; i++)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                slots[i] = work[i].Discharge!();
+                if (!Mutation.MutationOutcomePolicy.ProofFlipDistinguishes(slots[i].Result.State)) continue;
+                work.RemoveRange(i + 1, work.Count - i - 1);
+                break;
+            }
+        }
+        else
+        {
+            SmtWorkScheduler.For(missIndices.Count, maxParallelSmt, mi =>
+            {
+                var i = missIndices[mi];
+                slots[i] = work[i].Discharge!();
+            }, cancellationToken);
+        }
 
         var results = new List<VerificationResult>(work.Count);
         var diagnostics = new List<Diagnostic>();
@@ -393,7 +411,8 @@ public static class ProofConjectureDispatcher
         ulong seed,
         string entryName,
         string sourceFile,
-        string targetFunction)
+        string targetFunction,
+        bool creditOutcomes)
     {
         PrimaryProofQuery? verifiedProofQuery = null;
         var dischargeResult = ProofDischargeEngine.Discharge(
@@ -402,6 +421,7 @@ public static class ProofConjectureDispatcher
 
         if (dischargeResult.Outcome == ProofDischargeEngine.Outcome.Refused)
         {
+            VerificationWork.Current.Value?.Decision(targetFunction, "sampleAfterRefusal");
             var (sampled, taken) = SampleAfterRefusal(block, fn, hir, seed, dischargeResult,
                 entryName, sourceFile, targetFunction);
             return new ClaimSlot(
@@ -431,6 +451,7 @@ public static class ProofConjectureDispatcher
         }
         else if (dischargeResult.Outcome == ProofDischargeEngine.Outcome.Verified)
         {
+            VerificationWork.Current.Value?.Decision(targetFunction, "checkProof");
             (crossCheck, crossCheckLoss) = ClaimCrossCheck.CheckProof(block, fn, hir, seed);
             if (crossCheck.Kind == CrossCheckKind.EmptyDomain)
             {
@@ -473,7 +494,9 @@ public static class ProofConjectureDispatcher
             Defect: defect,
             ClaimKind: Trulic.Runtime.Internal.Verification.ClaimKind.Forall);
         IReadOnlyList<OutcomeKey>? reached = null;
-        if (state == VerificationState.Verified)
+        if (state == VerificationState.Verified && !creditOutcomes)
+            VerificationWork.Current.Value?.Decision(targetFunction, "variantNeedsVerdictOnly");
+        if (state == VerificationState.Verified && creditOutcomes)
         {
             try { reached = OutcomeReachability.ReachedByClaim(block, fn, hir); }
             catch (EncoderResourceException exception)

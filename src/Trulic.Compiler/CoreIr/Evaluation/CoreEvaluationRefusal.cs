@@ -43,6 +43,8 @@ internal sealed class CoreEvaluationBudget
         MaxCallDepth = maxCallDepth;
     }
 
+    internal long Steps => _steps;
+
     public long MaxSteps { get; }
 
     public int MaxCallDepth { get; }

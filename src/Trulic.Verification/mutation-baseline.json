@@ -1379,7 +1379,7 @@
     },
     "Trulic.Verification.MutationPolicy.DistinguishedBy": {
       "Logic": "979c25031ab8a087",
-      "Rows": "f55eb3709c11f721",
+      "Rows": "3ce86e2f1fb23e1e",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -1396,7 +1396,7 @@
     },
     "Trulic.Verification.MutationPolicy.EquivalenceEvidence": {
       "Logic": "c1cccf14914ffdac",
-      "Rows": "bb83b0725d223c06",
+      "Rows": "43617ded85337142",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2069,7 +2069,24 @@
     },
     "Trulic.Verification.MutationPolicy.MutationOutcome": {
       "Logic": "76dadabe6f626d29",
-      "Rows": "bb83b0725d223c06",
+      "Rows": "43617ded85337142",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
+    "Trulic.Verification.MutationPolicy.NextCheck": {
+      "Logic": "9c13a910b0e15256",
+      "Rows": "a88964ce9a688e5c",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2100,6 +2117,234 @@
         "Unassessed": 0
       },
       "Variants": []
+    },
+    "Trulic.Verification.MutationPolicy.Plan": {
+      "Logic": "3ff7f0151691fa5d",
+      "Rows": "7651c873ed31b7d3",
+      "Verdicts": {
+        "Variants": 10,
+        "ByRow": 10,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Verification.MutationPolicy.Plan",
+          "Owners": [
+            "Trulic.Verification.MutationPolicy.Plan"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(claims: Boolean, compare: Boolean) -> (compare: Boolean, claims: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 10,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 10,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.MutationPolicy.Plan",
+          "Owners": [
+            "Trulic.Verification.MutationPolicy.Plan"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "NextCheck.StopDistinguished -> NextCheck.StopEquivalent",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 10,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.MutationPolicy.Plan",
+          "Owners": [
+            "Trulic.Verification.MutationPolicy.Plan"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "NextCheck.StopEquivalent -> NextCheck.OpenWithoutOracle",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 10,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.MutationPolicy.Plan",
+          "Owners": [
+            "Trulic.Verification.MutationPolicy.Plan"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "NextCheck.OpenWithoutOracle -> NextCheck.OpenAfterLoss",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 10,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.MutationPolicy.Plan",
+          "Owners": [
+            "Trulic.Verification.MutationPolicy.Plan"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "NextCheck.OpenAfterLoss -> NextCheck.OpenOutsideScope",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 10,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.MutationPolicy.Plan",
+          "Owners": [
+            "Trulic.Verification.MutationPolicy.Plan"
+          ],
+          "Op": "ConditionNegation",
+          "Edit": "claims ? … -> !claims ? …",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 10,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.MutationPolicy.Plan",
+          "Owners": [
+            "Trulic.Verification.MutationPolicy.Plan"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "NextCheck.CheckClaims -> NextCheck.CompareResults",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 10,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.MutationPolicy.Plan",
+          "Owners": [
+            "Trulic.Verification.MutationPolicy.Plan"
+          ],
+          "Op": "ConditionNegation",
+          "Edit": "compare ? … -> !compare ? …",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 10,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.MutationPolicy.Plan",
+          "Owners": [
+            "Trulic.Verification.MutationPolicy.Plan"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "NextCheck.CompareResults -> NextCheck.StopDistinguished",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 10,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.MutationPolicy.Plan",
+          "Owners": [
+            "Trulic.Verification.MutationPolicy.Plan"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "NextCheck.OpenOutsideScope -> NextCheck.CheckClaims",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 10,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
     },
     "Trulic.Verification.MutationPolicy.ProgressTally": {
       "Logic": "96c00b5c014b0162",

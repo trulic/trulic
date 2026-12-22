@@ -59,13 +59,13 @@ public sealed partial class ConjectureSampler
         BoundFunctionDecl enclosingFunction,
         BoundModule hir,
         ulong seed,
-        int caseCount = DefaultCaseCount)
+        int caseCount = DefaultCaseCount, bool reuse = true)
     {
         ArgumentNullException.ThrowIfNull(conjecture);
         ArgumentNullException.ThrowIfNull(enclosingFunction);
         ArgumentNullException.ThrowIfNull(hir);
 
-        return RunGuarded(seed, () => SampleCore(conjecture, enclosingFunction, hir, seed, caseCount));
+        return RunGuarded(seed, () => SampleCore(conjecture, enclosingFunction, hir, seed, caseCount, reuse));
     }
 
     internal static Result RunGuarded(ulong seed, Func<Result> core)
@@ -141,7 +141,7 @@ public sealed partial class ConjectureSampler
         BoundFunctionDecl enclosingFunction,
         BoundModule hir,
         ulong seed,
-        int caseCount)
+        int caseCount, bool reuse)
     {
         if (enclosingFunction.Kind == FunctionKind.Extern || enclosingFunction.Body is null)
         {
@@ -158,7 +158,7 @@ public sealed partial class ConjectureSampler
         if (refusal is { } refused) return refused;
 
         var rng = new Random(unchecked((int)(seed ^ (seed >> 32))));
-        var judge = EvaluatedForall.Of(conjecture, enclosingFunction, hir);
+        var judge = EvaluatedForall.Of(conjecture, enclosingFunction, hir, reuse);
         var boundaries = bindings
             .Select(b => BoundariesFor(b.TypeName, b.AliasChecks))
             .ToList();
@@ -253,7 +253,7 @@ public sealed partial class ConjectureSampler
                     return new Result(Outcome.Failed,
                         $"counter-example at case {caseIdx}: "
                         + FormatAssignment(assignment) + Excluded(bindingUnevaluated, recordExhausted),
-                        seed, casesRun);
+                        seed, casesRun) { AcceptedPerAssertion = judge.Accepted };
                 case CaseKind.LandingThrew:
                 {
                     var thrown = (LandingThrewException)verdict.Escape!;

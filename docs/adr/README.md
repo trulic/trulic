@@ -85,6 +85,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0090. Observe rejections before they restrict a claim](0090-rejection-claims.md)
 - [0091. Carry state through a concrete history](0091-verify-histories.md)
 - [0092. Deliver keyed facts in one transaction](0092-one-transaction-for-keyed-facts.md)
+- [0095. Share a pure call within one sample](0095-reuse-in-samples.md)
 
 ## The .NET boundary and test tools
 

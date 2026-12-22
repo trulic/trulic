@@ -2,9 +2,9 @@
   "version": "0.71",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 924,
+    "cc": 931,
     "coverage": {
-      "byExample": 936,
+      "byExample": 945,
       "byProofOnly": 1,
       "sampledOnly": 0,
       "unverifiedOnly": 0,
@@ -12,8 +12,8 @@
       "none": 6
     },
     "mutation": {
-      "variants": 1049,
-      "byRow": 960,
+      "variants": 1059,
+      "byRow": 970,
       "byDefect": 7,
       "byAnalysis": 48,
       "byProof": 0,
@@ -15887,6 +15887,212 @@
           {
             "target": "Trulic.Verification.MutationPolicy.ProgressTallyOf",
             "entry": "ProgressTallyOf_every_outcomes_column_Case3",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.MutationPolicy.Plan",
+          "line": 515,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case1",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case2",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.MutationPolicy.Plan",
+          "line": 515,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case3",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case4",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.MutationPolicy.Plan",
+          "line": 515,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 2
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case5",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.MutationPolicy.Plan",
+          "line": 515,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 3
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case6",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.MutationPolicy.Plan",
+          "line": 515,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 4
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case10",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case7",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case8",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case9",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.MutationPolicy.Plan",
+          "line": 520,
+          "column": 33,
+          "kind": "If",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case7",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case8",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.MutationPolicy.Plan",
+          "line": 520,
+          "column": 33,
+          "kind": "If",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case10",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case9",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.MutationPolicy.Plan",
+          "line": 520,
+          "column": 68,
+          "kind": "If",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case9",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.MutationPolicy.Plan",
+          "line": 520,
+          "column": 68,
+          "kind": "If",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case10",
             "kind": "row"
           }
         ],
@@ -43952,6 +44158,326 @@
           {
             "target": "Trulic.Verification.MutationPolicy.MutateMeasurementLoss",
             "entry": "MutateMeasurementLoss_Measurement_loss_Case7",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.MutationPolicy.Plan",
+        "owners": [
+          "Trulic.Verification.MutationPolicy.Plan"
+        ],
+        "op": "ParameterTransposition",
+        "edit": "(claims: Boolean, compare: Boolean) -> (compare: Boolean, claims: Boolean)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 10,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case8",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case9",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.MutationPolicy.Plan",
+        "owners": [
+          "Trulic.Verification.MutationPolicy.Plan"
+        ],
+        "op": "MatchArmResultStep",
+        "edit": "NextCheck.StopDistinguished -> NextCheck.StopEquivalent",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 2,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case1",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case2",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.MutationPolicy.Plan",
+        "owners": [
+          "Trulic.Verification.MutationPolicy.Plan"
+        ],
+        "op": "MatchArmResultStep",
+        "edit": "NextCheck.StopEquivalent -> NextCheck.OpenWithoutOracle",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 2,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case3",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case4",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.MutationPolicy.Plan",
+        "owners": [
+          "Trulic.Verification.MutationPolicy.Plan"
+        ],
+        "op": "MatchArmResultStep",
+        "edit": "NextCheck.OpenWithoutOracle -> NextCheck.OpenAfterLoss",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case5",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.MutationPolicy.Plan",
+        "owners": [
+          "Trulic.Verification.MutationPolicy.Plan"
+        ],
+        "op": "MatchArmResultStep",
+        "edit": "NextCheck.OpenAfterLoss -> NextCheck.OpenOutsideScope",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case6",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.MutationPolicy.Plan",
+        "owners": [
+          "Trulic.Verification.MutationPolicy.Plan"
+        ],
+        "op": "ConditionNegation",
+        "edit": "claims ? … -> !claims ? …",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case10",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case7",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case8",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case9",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.MutationPolicy.Plan",
+        "owners": [
+          "Trulic.Verification.MutationPolicy.Plan"
+        ],
+        "op": "VariantValueStep",
+        "edit": "NextCheck.CheckClaims -> NextCheck.CompareResults",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 2,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case7",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case8",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.MutationPolicy.Plan",
+        "owners": [
+          "Trulic.Verification.MutationPolicy.Plan"
+        ],
+        "op": "ConditionNegation",
+        "edit": "compare ? … -> !compare ? …",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 2,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case10",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case9",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.MutationPolicy.Plan",
+        "owners": [
+          "Trulic.Verification.MutationPolicy.Plan"
+        ],
+        "op": "VariantValueStep",
+        "edit": "NextCheck.CompareResults -> NextCheck.StopDistinguished",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case9",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.MutationPolicy.Plan",
+        "owners": [
+          "Trulic.Verification.MutationPolicy.Plan"
+        ],
+        "op": "VariantValueStep",
+        "edit": "NextCheck.OpenOutsideScope -> NextCheck.CheckClaims",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 10,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.MutationPolicy.Plan",
+            "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case10",
             "kind": "row"
           }
         ]
@@ -227698,9 +228224,9 @@
       "name": "Trulic.Verification.MutationPolicy",
       "isExtern": false,
       "evidence": {
-        "cc": 51,
+        "cc": 58,
         "coverage": {
-          "byExample": 66,
+          "byExample": 75,
           "byProofOnly": 0,
           "sampledOnly": 0,
           "unverifiedOnly": 0,
@@ -227708,8 +228234,8 @@
           "none": 0
         },
         "mutation": {
-          "variants": 64,
-          "byRow": 60,
+          "variants": 74,
+          "byRow": 70,
           "byDefect": 0,
           "byAnalysis": 0,
           "byProof": 0,
@@ -229363,6 +229889,212 @@
               }
             ],
             "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.MutationPolicy.Plan",
+              "line": 515,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case1",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case2",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.MutationPolicy.Plan",
+              "line": 515,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case3",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case4",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.MutationPolicy.Plan",
+              "line": 515,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 2
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case5",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.MutationPolicy.Plan",
+              "line": 515,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 3
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case6",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.MutationPolicy.Plan",
+              "line": 515,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 4
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case10",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case7",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case8",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case9",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.MutationPolicy.Plan",
+              "line": 520,
+              "column": 33,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case7",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case8",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.MutationPolicy.Plan",
+              "line": 520,
+              "column": 33,
+              "kind": "If",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case10",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case9",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.MutationPolicy.Plan",
+              "line": 520,
+              "column": 68,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case9",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.MutationPolicy.Plan",
+              "line": 520,
+              "column": 68,
+              "kind": "If",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case10",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
           }
         ],
         "variants": [
@@ -230828,6 +231560,326 @@
               {
                 "target": "Trulic.Verification.MutationPolicy.MutateMeasurementLoss",
                 "entry": "MutateMeasurementLoss_Measurement_loss_Case7",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.MutationPolicy.Plan",
+            "owners": [
+              "Trulic.Verification.MutationPolicy.Plan"
+            ],
+            "op": "ParameterTransposition",
+            "edit": "(claims: Boolean, compare: Boolean) -> (compare: Boolean, claims: Boolean)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 10,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case8",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case9",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.MutationPolicy.Plan",
+            "owners": [
+              "Trulic.Verification.MutationPolicy.Plan"
+            ],
+            "op": "MatchArmResultStep",
+            "edit": "NextCheck.StopDistinguished -> NextCheck.StopEquivalent",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 2,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case1",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case2",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.MutationPolicy.Plan",
+            "owners": [
+              "Trulic.Verification.MutationPolicy.Plan"
+            ],
+            "op": "MatchArmResultStep",
+            "edit": "NextCheck.StopEquivalent -> NextCheck.OpenWithoutOracle",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 2,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case3",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case4",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.MutationPolicy.Plan",
+            "owners": [
+              "Trulic.Verification.MutationPolicy.Plan"
+            ],
+            "op": "MatchArmResultStep",
+            "edit": "NextCheck.OpenWithoutOracle -> NextCheck.OpenAfterLoss",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case5",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.MutationPolicy.Plan",
+            "owners": [
+              "Trulic.Verification.MutationPolicy.Plan"
+            ],
+            "op": "MatchArmResultStep",
+            "edit": "NextCheck.OpenAfterLoss -> NextCheck.OpenOutsideScope",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case6",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.MutationPolicy.Plan",
+            "owners": [
+              "Trulic.Verification.MutationPolicy.Plan"
+            ],
+            "op": "ConditionNegation",
+            "edit": "claims ? … -> !claims ? …",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case10",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case7",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case8",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case9",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.MutationPolicy.Plan",
+            "owners": [
+              "Trulic.Verification.MutationPolicy.Plan"
+            ],
+            "op": "VariantValueStep",
+            "edit": "NextCheck.CheckClaims -> NextCheck.CompareResults",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 2,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case7",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case8",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.MutationPolicy.Plan",
+            "owners": [
+              "Trulic.Verification.MutationPolicy.Plan"
+            ],
+            "op": "ConditionNegation",
+            "edit": "compare ? … -> !compare ? …",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 2,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case10",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case9",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.MutationPolicy.Plan",
+            "owners": [
+              "Trulic.Verification.MutationPolicy.Plan"
+            ],
+            "op": "VariantValueStep",
+            "edit": "NextCheck.CompareResults -> NextCheck.StopDistinguished",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case9",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.MutationPolicy.Plan",
+            "owners": [
+              "Trulic.Verification.MutationPolicy.Plan"
+            ],
+            "op": "VariantValueStep",
+            "edit": "NextCheck.OpenOutsideScope -> NextCheck.CheckClaims",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 10,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.MutationPolicy.Plan",
+                "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case10",
                 "kind": "row"
               }
             ]
@@ -236005,6 +237057,567 @@
           },
           "lines": 7,
           "outcomes": 6
+        },
+        {
+          "target": "Trulic.Verification.MutationPolicy.Plan",
+          "kind": "function",
+          "declaration": "Trulic.Verification.MutationPolicy.Plan",
+          "cc": 7,
+          "evidence": {
+            "cc": 7,
+            "coverage": {
+              "byExample": 9,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 10,
+              "byRow": 10,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentExhaustive": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [
+              {
+                "id": {
+                  "owner": "Trulic.Verification.MutationPolicy.Plan",
+                  "line": 515,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case1",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case2",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.MutationPolicy.Plan",
+                  "line": 515,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case3",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case4",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.MutationPolicy.Plan",
+                  "line": 515,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 2
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case5",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.MutationPolicy.Plan",
+                  "line": 515,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 3
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case6",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.MutationPolicy.Plan",
+                  "line": 515,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 4
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case10",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case7",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case8",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case9",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.MutationPolicy.Plan",
+                  "line": 520,
+                  "column": 33,
+                  "kind": "If",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case7",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case8",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.MutationPolicy.Plan",
+                  "line": 520,
+                  "column": 33,
+                  "kind": "If",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case10",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case9",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.MutationPolicy.Plan",
+                  "line": 520,
+                  "column": 68,
+                  "kind": "If",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case9",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.MutationPolicy.Plan",
+                  "line": 520,
+                  "column": 68,
+                  "kind": "If",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case10",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              }
+            ],
+            "variants": [
+              {
+                "subject": "Trulic.Verification.MutationPolicy.Plan",
+                "owners": [
+                  "Trulic.Verification.MutationPolicy.Plan"
+                ],
+                "op": "ParameterTransposition",
+                "edit": "(claims: Boolean, compare: Boolean) -> (compare: Boolean, claims: Boolean)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 10,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case8",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case9",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.MutationPolicy.Plan",
+                "owners": [
+                  "Trulic.Verification.MutationPolicy.Plan"
+                ],
+                "op": "MatchArmResultStep",
+                "edit": "NextCheck.StopDistinguished -> NextCheck.StopEquivalent",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 2,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case1",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case2",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.MutationPolicy.Plan",
+                "owners": [
+                  "Trulic.Verification.MutationPolicy.Plan"
+                ],
+                "op": "MatchArmResultStep",
+                "edit": "NextCheck.StopEquivalent -> NextCheck.OpenWithoutOracle",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 2,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case3",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case4",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.MutationPolicy.Plan",
+                "owners": [
+                  "Trulic.Verification.MutationPolicy.Plan"
+                ],
+                "op": "MatchArmResultStep",
+                "edit": "NextCheck.OpenWithoutOracle -> NextCheck.OpenAfterLoss",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case5",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.MutationPolicy.Plan",
+                "owners": [
+                  "Trulic.Verification.MutationPolicy.Plan"
+                ],
+                "op": "MatchArmResultStep",
+                "edit": "NextCheck.OpenAfterLoss -> NextCheck.OpenOutsideScope",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case6",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.MutationPolicy.Plan",
+                "owners": [
+                  "Trulic.Verification.MutationPolicy.Plan"
+                ],
+                "op": "ConditionNegation",
+                "edit": "claims ? … -> !claims ? …",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case10",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case7",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case8",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case9",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.MutationPolicy.Plan",
+                "owners": [
+                  "Trulic.Verification.MutationPolicy.Plan"
+                ],
+                "op": "VariantValueStep",
+                "edit": "NextCheck.CheckClaims -> NextCheck.CompareResults",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 2,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case7",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case8",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.MutationPolicy.Plan",
+                "owners": [
+                  "Trulic.Verification.MutationPolicy.Plan"
+                ],
+                "op": "ConditionNegation",
+                "edit": "compare ? … -> !compare ? …",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 2,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case10",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case9",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.MutationPolicy.Plan",
+                "owners": [
+                  "Trulic.Verification.MutationPolicy.Plan"
+                ],
+                "op": "VariantValueStep",
+                "edit": "NextCheck.CompareResults -> NextCheck.StopDistinguished",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case9",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.MutationPolicy.Plan",
+                "owners": [
+                  "Trulic.Verification.MutationPolicy.Plan"
+                ],
+                "op": "VariantValueStep",
+                "edit": "NextCheck.OpenOutsideScope -> NextCheck.CheckClaims",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 10,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.MutationPolicy.Plan",
+                    "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case10",
+                    "kind": "row"
+                  }
+                ]
+              }
+            ]
+          },
+          "lines": 6,
+          "outcomes": 9
         }
       ],
       "rationale": "Single source of truth for how a mutation variant's run is classified\n(ADR-0019): fold the (state, reason) evidence of the variant's executed\noracle rows into a native outcome — distinguished (by row failure, by\ndefect, by analysis, by a forall claim), indistinguishable, no independent\noracle, unassessed, or equivalent by proof or exhaustive comparison. The mutation\nrunner calls the generated functions instead of re-implementing the fold;\nthe C# adapter translates vocabulary only.",
@@ -236525,6 +238138,64 @@
               "name": "Other",
               "kind": "inline",
               "docs": "Analysis rejected the variant, no row could judge it, or the run lost\nit. The result says nothing about the rows."
+            }
+          ]
+        },
+        {
+          "name": "NextCheck",
+          "visibility": "public",
+          "docs": "Only a survivor needs another independent check.",
+          "variants": [
+            {
+              "name": "CheckClaims"
+            },
+            {
+              "name": "CompareResults"
+            },
+            {
+              "name": "StopDistinguished"
+            },
+            {
+              "name": "StopEquivalent"
+            },
+            {
+              "name": "OpenWithoutOracle"
+            },
+            {
+              "name": "OpenAfterLoss"
+            },
+            {
+              "name": "OpenOutsideScope"
+            }
+          ],
+          "cases": [
+            {
+              "name": "CheckClaims",
+              "kind": "inline"
+            },
+            {
+              "name": "CompareResults",
+              "kind": "inline"
+            },
+            {
+              "name": "StopDistinguished",
+              "kind": "inline"
+            },
+            {
+              "name": "StopEquivalent",
+              "kind": "inline"
+            },
+            {
+              "name": "OpenWithoutOracle",
+              "kind": "inline"
+            },
+            {
+              "name": "OpenAfterLoss",
+              "kind": "inline"
+            },
+            {
+              "name": "OpenOutsideScope",
+              "kind": "inline"
             }
           ]
         }
@@ -244682,6 +246353,869 @@
               ]
             }
           ]
+        },
+        {
+          "name": "Plan",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "NextCheck",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "outcome",
+              "type": "MutationOutcome"
+            },
+            {
+              "name": "claims",
+              "type": "Boolean"
+            },
+            {
+              "name": "compare",
+              "type": "Boolean"
+            }
+          ],
+          "rule": {
+            "kind": "cases",
+            "subject": {
+              "kind": "shown",
+              "text": "outcome"
+            },
+            "arms": [
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "Distinguished(_)"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "NextCheck.StopDistinguished"
+                },
+                "outcome": {
+                  "owner": "Trulic.Verification.MutationPolicy.Plan",
+                  "line": 515,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 0
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "Equivalent(_)"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "NextCheck.StopEquivalent"
+                },
+                "outcome": {
+                  "owner": "Trulic.Verification.MutationPolicy.Plan",
+                  "line": 515,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 1
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "NoIndependentOracle"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "NextCheck.OpenWithoutOracle"
+                },
+                "outcome": {
+                  "owner": "Trulic.Verification.MutationPolicy.Plan",
+                  "line": 515,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 2
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "Unassessed"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "NextCheck.OpenAfterLoss"
+                },
+                "outcome": {
+                  "owner": "Trulic.Verification.MutationPolicy.Plan",
+                  "line": 515,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 3
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
+                  "text": "Indistinguishable"
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "claims ? NextCheck.CheckClaims : (compare ? NextCheck.CompareResults : NextCheck.OpenOutsideScope)"
+                },
+                "outcome": {
+                  "owner": "Trulic.Verification.MutationPolicy.Plan",
+                  "line": 515,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 4
+                }
+              }
+            ]
+          },
+          "verifications": [
+            {
+              "name": "Each check needs an open question and permission to run",
+              "result": {
+                "kind": "verified"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)",
+                        "type": "MutationOutcome"
+                      }
+                    },
+                    {
+                      "path": "claims",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "compare",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "MutationOutcome",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "NextCheck.StopDistinguished",
+                      "type": "NextCheck"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.MutationPolicy.Plan",
+                      "line": 515,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 0
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.MutationPolicy.Plan",
+                      "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case1",
+                      "kind": "row"
+                    },
+                    "line": 524,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "MutationOutcome.Distinguished(DistinguishedBy.ByProof)",
+                        "type": "MutationOutcome"
+                      }
+                    },
+                    {
+                      "path": "claims",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "compare",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "MutationOutcome",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "NextCheck.StopDistinguished",
+                      "type": "NextCheck"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.MutationPolicy.Plan",
+                      "line": 515,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 0
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.MutationPolicy.Plan",
+                      "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case2",
+                      "kind": "row"
+                    },
+                    "line": 525,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "MutationOutcome.Equivalent(EquivalenceEvidence.Proved)",
+                        "type": "MutationOutcome"
+                      }
+                    },
+                    {
+                      "path": "claims",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "compare",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "MutationOutcome",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "NextCheck.StopEquivalent",
+                      "type": "NextCheck"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.MutationPolicy.Plan",
+                      "line": 515,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.MutationPolicy.Plan",
+                      "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case3",
+                      "kind": "row"
+                    },
+                    "line": 526,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "MutationOutcome.Equivalent(EquivalenceEvidence.Exhaustive)",
+                        "type": "MutationOutcome"
+                      }
+                    },
+                    {
+                      "path": "claims",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "compare",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "MutationOutcome",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "NextCheck.StopEquivalent",
+                      "type": "NextCheck"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.MutationPolicy.Plan",
+                      "line": 515,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.MutationPolicy.Plan",
+                      "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case4",
+                      "kind": "row"
+                    },
+                    "line": 527,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "MutationOutcome.NoIndependentOracle",
+                        "type": "MutationOutcome"
+                      }
+                    },
+                    {
+                      "path": "claims",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "compare",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "MutationOutcome",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "NextCheck.OpenWithoutOracle",
+                      "type": "NextCheck"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.MutationPolicy.Plan",
+                      "line": 515,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 2
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.MutationPolicy.Plan",
+                      "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case5",
+                      "kind": "row"
+                    },
+                    "line": 528,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "MutationOutcome.Unassessed",
+                        "type": "MutationOutcome"
+                      }
+                    },
+                    {
+                      "path": "claims",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "compare",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "MutationOutcome",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "NextCheck.OpenAfterLoss",
+                      "type": "NextCheck"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.MutationPolicy.Plan",
+                      "line": 515,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 3
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.MutationPolicy.Plan",
+                      "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case6",
+                      "kind": "row"
+                    },
+                    "line": 529,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "MutationOutcome.Indistinguishable",
+                        "type": "MutationOutcome"
+                      }
+                    },
+                    {
+                      "path": "claims",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "compare",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "MutationOutcome",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "NextCheck.CheckClaims",
+                      "type": "NextCheck"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.MutationPolicy.Plan",
+                      "line": 515,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 4
+                    },
+                    {
+                      "owner": "Trulic.Verification.MutationPolicy.Plan",
+                      "line": 520,
+                      "column": 33,
+                      "kind": "If",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.MutationPolicy.Plan",
+                      "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case7",
+                      "kind": "row"
+                    },
+                    "line": 530,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "MutationOutcome.Indistinguishable",
+                        "type": "MutationOutcome"
+                      }
+                    },
+                    {
+                      "path": "claims",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "compare",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "MutationOutcome",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "NextCheck.CheckClaims",
+                      "type": "NextCheck"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.MutationPolicy.Plan",
+                      "line": 515,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 4
+                    },
+                    {
+                      "owner": "Trulic.Verification.MutationPolicy.Plan",
+                      "line": 520,
+                      "column": 33,
+                      "kind": "If",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.MutationPolicy.Plan",
+                      "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case8",
+                      "kind": "row"
+                    },
+                    "line": 531,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "MutationOutcome.Indistinguishable",
+                        "type": "MutationOutcome"
+                      }
+                    },
+                    {
+                      "path": "claims",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "compare",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "MutationOutcome",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "NextCheck.CompareResults",
+                      "type": "NextCheck"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.MutationPolicy.Plan",
+                      "line": 515,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 4
+                    },
+                    {
+                      "owner": "Trulic.Verification.MutationPolicy.Plan",
+                      "line": 520,
+                      "column": 33,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Verification.MutationPolicy.Plan",
+                      "line": 520,
+                      "column": 68,
+                      "kind": "If",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.MutationPolicy.Plan",
+                      "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case9",
+                      "kind": "row"
+                    },
+                    "line": 532,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "value": {
+                        "kind": "shown",
+                        "text": "MutationOutcome.Indistinguishable",
+                        "type": "MutationOutcome"
+                      }
+                    },
+                    {
+                      "path": "claims",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "compare",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "MutationOutcome",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "NextCheck.OpenOutsideScope",
+                      "type": "NextCheck"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.MutationPolicy.Plan",
+                      "line": 515,
+                      "column": 10,
+                      "kind": "Match",
+                      "ordinal": 4
+                    },
+                    {
+                      "owner": "Trulic.Verification.MutationPolicy.Plan",
+                      "line": 520,
+                      "column": 33,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Verification.MutationPolicy.Plan",
+                      "line": 520,
+                      "column": 68,
+                      "kind": "If",
+                      "ordinal": 0
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.MutationPolicy.Plan",
+                      "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case10",
+                      "kind": "row"
+                    },
+                    "line": 533,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         }
       ],
       "constants": [],
@@ -246579,6 +249113,186 @@
             "result": {
               "kind": "verified"
             }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.MutationPolicy",
+              "kind": "function",
+              "name": "Plan",
+              "anchor": "/declarations/function/506c616e"
+            },
+            "label": "Each check needs an open question and permission to run",
+            "row": 1,
+            "reference": {
+              "target": "Trulic.Verification.MutationPolicy.Plan",
+              "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case1",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.MutationPolicy",
+              "kind": "function",
+              "name": "Plan",
+              "anchor": "/declarations/function/506c616e"
+            },
+            "label": "Each check needs an open question and permission to run",
+            "row": 2,
+            "reference": {
+              "target": "Trulic.Verification.MutationPolicy.Plan",
+              "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case2",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.MutationPolicy",
+              "kind": "function",
+              "name": "Plan",
+              "anchor": "/declarations/function/506c616e"
+            },
+            "label": "Each check needs an open question and permission to run",
+            "row": 3,
+            "reference": {
+              "target": "Trulic.Verification.MutationPolicy.Plan",
+              "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case3",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.MutationPolicy",
+              "kind": "function",
+              "name": "Plan",
+              "anchor": "/declarations/function/506c616e"
+            },
+            "label": "Each check needs an open question and permission to run",
+            "row": 4,
+            "reference": {
+              "target": "Trulic.Verification.MutationPolicy.Plan",
+              "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case4",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.MutationPolicy",
+              "kind": "function",
+              "name": "Plan",
+              "anchor": "/declarations/function/506c616e"
+            },
+            "label": "Each check needs an open question and permission to run",
+            "row": 5,
+            "reference": {
+              "target": "Trulic.Verification.MutationPolicy.Plan",
+              "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case5",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.MutationPolicy",
+              "kind": "function",
+              "name": "Plan",
+              "anchor": "/declarations/function/506c616e"
+            },
+            "label": "Each check needs an open question and permission to run",
+            "row": 6,
+            "reference": {
+              "target": "Trulic.Verification.MutationPolicy.Plan",
+              "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case6",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.MutationPolicy",
+              "kind": "function",
+              "name": "Plan",
+              "anchor": "/declarations/function/506c616e"
+            },
+            "label": "Each check needs an open question and permission to run",
+            "row": 7,
+            "reference": {
+              "target": "Trulic.Verification.MutationPolicy.Plan",
+              "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case7",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.MutationPolicy",
+              "kind": "function",
+              "name": "Plan",
+              "anchor": "/declarations/function/506c616e"
+            },
+            "label": "Each check needs an open question and permission to run",
+            "row": 8,
+            "reference": {
+              "target": "Trulic.Verification.MutationPolicy.Plan",
+              "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case8",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.MutationPolicy",
+              "kind": "function",
+              "name": "Plan",
+              "anchor": "/declarations/function/506c616e"
+            },
+            "label": "Each check needs an open question and permission to run",
+            "row": 9,
+            "reference": {
+              "target": "Trulic.Verification.MutationPolicy.Plan",
+              "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case9",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.MutationPolicy",
+              "kind": "function",
+              "name": "Plan",
+              "anchor": "/declarations/function/506c616e"
+            },
+            "label": "Each check needs an open question and permission to run",
+            "row": 10,
+            "reference": {
+              "target": "Trulic.Verification.MutationPolicy.Plan",
+              "entry": "Plan_Each_check_needs_an_open_question_and_permission_to_run_Case10",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
           }
         ],
         "forallClaims": []
@@ -246981,6 +249695,56 @@
           "target": {
             "module": "Trulic.Verification.MutationPolicy",
             "kind": "function",
+            "name": "Plan",
+            "anchor": "/declarations/function/506c616e"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Boolean",
+              "parts": [
+                {
+                  "text": "Boolean"
+                }
+              ]
+            },
+            {
+              "text": "MutationOutcome",
+              "parts": [
+                {
+                  "text": "MutationOutcome",
+                  "target": {
+                    "module": "Trulic.Verification.MutationPolicy",
+                    "kind": "union",
+                    "name": "MutationOutcome",
+                    "anchor": "/declarations/union/4d75746174696f6e4f7574636f6d65"
+                  }
+                }
+              ]
+            },
+            {
+              "text": "NextCheck",
+              "parts": [
+                {
+                  "text": "NextCheck",
+                  "target": {
+                    "module": "Trulic.Verification.MutationPolicy",
+                    "kind": "union",
+                    "name": "NextCheck",
+                    "anchor": "/declarations/union/4e657874436865636b"
+                  }
+                }
+              ]
+            }
+          ],
+          "reads": []
+        },
+        {
+          "target": {
+            "module": "Trulic.Verification.MutationPolicy",
+            "kind": "function",
             "name": "ProgressTallyOf",
             "anchor": "/declarations/function/50726f677265737354616c6c794f66"
           },
@@ -247274,6 +250038,19 @@
               ]
             }
           ],
+          "reads": []
+        },
+        {
+          "target": {
+            "module": "Trulic.Verification.MutationPolicy",
+            "kind": "union",
+            "name": "NextCheck",
+            "anchor": "/declarations/union/4e657874436865636b"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [],
           "reads": []
         },
         {
@@ -353290,9 +356067,9 @@
     "outcome": "passed"
   },
   "revision": {
-    "sourceDigest": "b8bc60e37cd460d7740f28876a6ee7652b266fe72fd1292d09053698b94b91a2",
-    "logicDigest": "fdad29cf835b18ae103a7f67e5e97203431f0c3bf5875359be3a3bac730e6834",
+    "sourceDigest": "1c9be0b05796a5aaa6dcea386bd24e76bd55bb4bed620b43d8edf753c557e49b",
+    "logicDigest": "0e39d8cddb1cc5a0ff540fb5e7cc3b70477cc736d1b2da5f3cccf7918d1bd371",
     "toolchain": "1.0.0.0",
-    "evidenceRevision": "b8bc60e37cd460d7740f28876a6ee7652b266fe72fd1292d09053698b94b91a2"
+    "evidenceRevision": "1c9be0b05796a5aaa6dcea386bd24e76bd55bb4bed620b43d8edf753c557e49b"
   }
 }

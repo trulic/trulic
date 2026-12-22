@@ -1116,7 +1116,7 @@ public sealed class MutationRunnerTests : IDisposable
     // ---- (d) defect introduction ---------------------------------------------
 
     [Fact]
-    public void DefectIntroducingVariant_IsDistinguishedByDefect()
+    public void FirstDefectDeterminesTheVerdictAndLaterFailuresStillNameBothRows()
     {
         // `-` → `+` at long.MaxValue overflows the checked runtime integer:
         // a defect the original never had, surfaced by the row as Unverified
@@ -1130,16 +1130,23 @@ public sealed class MutationRunnerTests : IDisposable
 
               verify "nudged" {
                 (9223372036854775807) == 9223372036854775806
+                (2) == 1
+                (4) == 3
               }
             }
             """;
         using var runner = new MutationRunner();
-        var report = runner.Run(Baseline(source));
+        var baseline = Baseline(source);
+        var report = runner.Run(baseline, new MutationRunOptions { IncludeProofTier = true, CheckEquivalence = true });
 
         var variant = Assert.Single(report.Variants);
         Assert.Equal(MutationOp.ArithmeticSwap, variant.Variant.Op);
         Assert.Equal(MutationVariantOutcome.DistinguishedByDefect, variant.Outcome);
-        Assert.Equal(1, variant.ExecutedRowCount);
+        Assert.Equal(3, variant.ExecutedRowCount);
+        Assert.Null(variant.EquivalenceAssessment);
+        var expected = baseline.Results.Skip(1).Select(row => (row.TargetFunction, row.EntryName)).OrderBy(row => row.EntryName, StringComparer.Ordinal);
+        Assert.Equal(2, variant.FailedRows.Count);
+        Assert.Equal(expected, variant.FailedRows);
         Assert.True(variant.CountsInDenominator);
         Assert.Equal(1, report.DistinguishedCount);
     }

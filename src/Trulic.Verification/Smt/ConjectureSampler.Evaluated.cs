@@ -15,23 +15,26 @@ public sealed partial class ConjectureSampler
         private readonly SampleRun _run;
         private readonly CoreForallScope _scope;
         private readonly BoundFunctionDecl _function;
+        private readonly SampleRun.Observations? _observations;
 
         public int[] Accepted { get; }
 
-        private EvaluatedForall(SampleRun run, CoreForallScope scope, BoundFunctionDecl function)
+        private EvaluatedForall(SampleRun run, CoreForallScope scope, BoundFunctionDecl function, bool reuse)
         {
             _run = run;
             _scope = scope;
             _function = function;
+            if (reuse && scope.Block.Rows.Length > 1)
+                _observations = SampleRun.Observations.For(scope.Function);
             Accepted = new int[scope.Block.Rows.Length];
         }
 
-        public static EvaluatedForall Of(BoundForall conjecture, BoundFunctionDecl function, BoundModule hir)
+        public static EvaluatedForall Of(BoundForall conjecture, BoundFunctionDecl function, BoundModule hir, bool reuse = false)
         {
             var run = new SampleRun(SampleProgram.For(hir, function), $"{hir.Name}.{function.Name}") { EvaluatesForall = true };
             var scope = run.Evaluator.Forall(hir.Name, function.Name, conjecture.Location)
                 ?? throw new InvalidOperationException($"the claim `{conjecture.Name}` has no core IR to run");
-            return new EvaluatedForall(run, scope, function);
+            return new EvaluatedForall(run, scope, function, reuse);
         }
 
         private CoreProgramModule Module => _scope.Function.Module;
@@ -160,6 +163,7 @@ public sealed partial class ConjectureSampler
                 }
 
                 counted = true;
+                _observations?.Clear();
                 var anyRowEvaluated = false;
                 for (var row = assertion ?? 0; row < (assertion + 1 ?? _scope.Block.Rows.Length); row++)
                 {
@@ -167,7 +171,8 @@ public sealed partial class ConjectureSampler
                     CoreForallRowOutcome outcome;
                     try
                     {
-                        outcome = bound.Row(row);
+                        outcome = _observations is null ? bound.Row(row)
+                            : bound.Row(row, args => _observations.Invoke(_run, row, args));
                     }
                     catch (SampleCheckRejectedException rejected) when (TransitionClaimFunctions.IsClaimFunction(rejected.Function.Declared))
                     {

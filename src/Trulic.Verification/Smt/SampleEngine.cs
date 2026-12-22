@@ -146,7 +146,7 @@ internal sealed class SampleProgram
 /// that records failures. A forall row observes the subject's returned rejection, including a failed landing
 /// it carries. A synthetic transition signals its outcome through <see cref="SampleCheckRejectedException"/>.
 /// </summary>
-internal sealed class SampleRun : IVerificationRunContext, ICoreRunObserver
+internal sealed partial class SampleRun : IVerificationRunContext, ICoreRunObserver
 {
     private readonly List<string> _calls = [];
     private readonly HashSet<(int Site, int Outcome)> _running = [];
@@ -305,6 +305,7 @@ internal sealed class SampleRun : IVerificationRunContext, ICoreRunObserver
         VerificationWork.Current.Value?.Call(function, arguments, capabilityNames.Length, evaluator: true);
         if (_calls.Count == 0 && string.Equals(function, Enclosing, StringComparison.Ordinal))
             _runEntered = true;
+        _observedCalls?.Add(function);
         _calls.Add(function);
         return _calls.Count - 1;
     }
