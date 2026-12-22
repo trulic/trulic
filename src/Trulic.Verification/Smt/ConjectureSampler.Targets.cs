@@ -82,7 +82,8 @@ public sealed partial class ConjectureSampler
     {
         if (bound is BoundLiteral { Kind: LiteralKind.Boolean } boolean) return boolean.Value == "true";
         if (bound is BoundConstReference { Symbol: BoundDeclarationSymbol symbol }
-            && !targets.Protected.Contains(symbol) && hir.TryConstantValue(symbol, out var held)) return held;
+            && !targets.Protected.Contains(symbol) && hir.TryConstantValue(symbol, out var held))
+            return SampleValues.FromEvaluator(held);
         if (bound is BoundBinary { Operator: "/" } division && SignedNumeral(division.Left) is { } numerator
             && SignedNumeral(division.Right) is { } denominator && denominator != 0)
             return Rational.FromDecimal(numerator) / Rational.FromDecimal(denominator);

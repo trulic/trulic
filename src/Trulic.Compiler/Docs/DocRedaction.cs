@@ -441,38 +441,58 @@ internal sealed class DocRedaction
         Protects(declaration) || HiddenValues(module, declaration) is not null
         || !Results.IsEmpty && Decides(module, declaration);
 
-    // A search can expose even an unused comparison by choosing its threshold as an input.
-    internal bool ProtectsSearch(BoundModule module, BoundFunctionDecl function)
-    {
-        if (ProtectsEvidence(module, function) || ReachesImplementation(module, function)) return true;
-        var seen = new HashSet<SyntaxNode>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
-        return !Results.IsEmpty && ReadsConstant(module, function);
+    internal bool ProtectsSearch(BoundModule module, BoundFunctionDecl function) =>
+        ProtectsEvidence(module, function) || ProtectsGeneratedInputs(module, function);
 
-        bool ReadsConstant(BoundModule owner, BoundFunctionDecl rule)
+    private readonly Dictionary<SyntaxNode, bool> _protectedInputs = new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+
+    // A generated input can reveal a threshold from a callee or a type check, even for an unused comparison.
+    public bool ProtectsGeneratedInputs(BoundModule module, BoundDecl declaration)
+    {
+        if (Implementations.Count == 0 && Results.IsEmpty) return false;
+        if (_protectedInputs.TryGetValue(declaration.Syntax, out var known)) return known;
+        var seen = new HashSet<SyntaxNode>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+        return _protectedInputs[declaration.Syntax] = Visit(module, declaration);
+
+        bool Visit(BoundModule owner, BoundDecl rule)
         {
             if (!seen.Add(rule.Syntax)) return false;
-            foreach (var node in HirWalk.DescendantsAndSelf(rule))
+            if (rule is BoundFunctionDecl function && (Implementations.Contains(owner.Name + "." + function.Name)
+                || function.Parameters.Any(p => Input(owner, p.Type.Type)))) return true;
+            if (rule is BoundTypeAliasDecl alias && Input(owner, alias.Base.Type)) return true;
+            return Reads(owner, rule);
+        }
+
+        bool Reads(BoundModule owner, BoundNode root)
+        {
+            if (root is BoundCheck check && HidesCondition(owner, null, check)) return true;
+            foreach (var node in HirWalk.DescendantsAndSelf(root))
             {
                 if (node is BoundConstReference { Symbol: BoundDeclarationSymbol constant } && Results.Contains(constant))
                     return true;
-                if (node is BoundCall call && Callee(owner, call) is var (other, callee) && ReadsConstant(other, callee))
+                if (node is BoundCall call && Callee(owner, call) is var (other, callee) && Visit(other, callee))
                     return true;
             }
             return false;
         }
-    }
 
-    private readonly Dictionary<SyntaxNode, bool> _protectedCalls = new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
-
-    // Generated witnesses can use literals from any callee, even when its public result carries no tag.
-    public bool ReachesImplementation(BoundModule module, BoundDecl declaration)
-    {
-        if (Implementations.Count == 0) return false;
-        if (declaration is BoundFunctionDecl && Implementations.Contains(module.Name + "." + declaration.Name)) return true;
-        if (_protectedCalls.TryGetValue(declaration.Syntax, out var reaches)) return reaches;
-        _protectedCalls[declaration.Syntax] = false;
-        return _protectedCalls[declaration.Syntax] = HirWalk.DescendantsAndSelf(declaration).OfType<BoundCall>()
-            .Any(call => Callee(module, call) is var (owner, callee) && ReachesImplementation(owner, callee));
+        bool Input(BoundModule owner, BoundType? type)
+        {
+            if (type is null) return false;
+            if (type.TypeArguments.Any(t => Input(owner, t))) return true;
+            if (owner.Analysis.DeclarationOf(type) is not { } found) return false;
+            var source = owner.Declaring(found.Module);
+            if (source.Node(found.Declaration) is not BoundDecl item || !seen.Add(item.Syntax)) return false;
+            return item switch
+            {
+                BoundTypeAliasDecl alias => alias.Checks.Any(c => Reads(source, c)) || Input(source, alias.Base.Type),
+                BoundRecordDecl record => record.Checks.Any(c => Reads(source, c))
+                    || record.Fields.Any(f => Input(source, f.Type.Type)),
+                BoundUnionDecl union => union.TypeCases.Any(c => Input(source, c.Type))
+                    || union.Variants.Any(v => v.Fields.Any(f => Input(source, f.Type.Type))),
+                _ => false,
+            };
+        }
     }
 
     private readonly Dictionary<SyntaxNode, bool> _decides = new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);

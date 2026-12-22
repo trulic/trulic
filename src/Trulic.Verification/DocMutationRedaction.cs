@@ -39,7 +39,7 @@ internal sealed class DocMutationRedaction
                     _hiddenValues[subject] = hidden;
                 if (_redaction.ProtectsEvidence(module, declaration) || _redaction.Implementations.Contains(subject))
                     _secretSubjects.Add(subject);
-                if (_redaction.ReachesImplementation(module, declaration))
+                if (_redaction.ProtectsGeneratedInputs(module, declaration))
                     _protectedSamples.Add(subject);
             }
     }

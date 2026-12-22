@@ -132,6 +132,48 @@ public sealed class OutcomeObligationExitCodeTests : IDisposable
     }
 
     [Fact]
+    public void AProtectedParameterCheckKeepsTheWitnessOutOfTheHintAndFix()
+    {
+        const string source = """
+            module Test.Search
+
+            tag Credential redacts
+
+            error E {
+                Bad
+            }
+
+            @Credential
+            const Threshold: Integer = 53951
+
+            type Big: Integer
+                check value >= Threshold rejects E.Bad
+                verify "big" {
+                    (60000) == 60000
+                    (1) rejects E.Bad
+                }
+
+            pure Rate(n: Big): Integer {
+                if (n > 100000) {
+                    return 7
+                }
+                return 0
+
+                verify "high" { (200000) == 7 }
+            }
+            """;
+        var input = Workspace(source, "{}");
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(input, "compile");
+        Assert.Equal(1, exit);
+        Assert.Equal("  ERR TRULIC3005 Module.trulic(20,5): Rate: the false side of `if (n > 100000)` (line 20) is reached by no verify row. "
+            + "An input reaches it, but the hint leaves it out, because a protected value decides it",
+            Assert.Single(CliCommandHarness.DiagnosticsAndVerdict(output), line => line.Contains("TRULIC3005", StringComparison.Ordinal)));
+        var fix = CliCommandHarness.RunIn<CompileFixCommand>(input, "fix");
+        Assert.Equal(0, fix.ExitCode);
+        Assert.Equal(source + "\n", File.ReadAllText(Path.Combine(input, "Module.trulic")));
+    }
+
+    [Fact]
     public void Compile_ExitsNonZero_AndNamesTheOutcome()
     {
         var input = Workspace(Untaken, "{}");

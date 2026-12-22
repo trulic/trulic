@@ -585,6 +585,77 @@ public sealed class ExplorationTests
         Assert.Equal(8, search.Checked);
     }
 
+    [Theory]
+    [InlineData("const Threshold: Integer = 53951", "Threshold", false)]
+    [InlineData("@Secret\nconst Threshold: Integer = 53951", "Threshold", true)]
+    [InlineData("pure Minimum(): @Secret Integer { return 53951\nverify \"limit\" { () == 53951 } }", "Minimum()", true)]
+    public void ProtectThresholdsInParameterChecks(string declaration, string threshold, bool secret)
+    {
+        var (hir, fn) = Bind($$"""
+            error E { Bad }
+            tag Secret
+            {{declaration}}
+            type Big: Integer
+              check value >= {{threshold}} rejects E.Bad
+              verify "big" {
+                (60000) == 60000
+                (1) rejects E.Bad
+              }
+            pure Rate(n: Big): Integer {
+              if (n > 100000) { return 7 }
+              return 0
+              verify "x" { (200000) == 7 }
+            }
+            """);
+        var key = new OutcomeKey(fn.Location.Line + 1, 3, BranchSiteKind.If, 0);
+        var search = Explore(fn, hir, new(8, 42) { Missing = [key] });
+        Assert.Contains(search.Trials, t => t.Taken.Contains(key));
+        Assert.Equal(secret, search.Withheld);
+    }
+
+    [Fact]
+    public void ProtectChecksInsideAListOfRecords()
+    {
+        var (hir, fn) = Bind("""
+            error E { Bad }
+            @Secret
+            const Threshold: Integer = 53951
+            shape Item {
+              Amount: Integer
+              check Amount >= Threshold rejects E.Bad
+            }
+            pure Rate(items: List<Item>): Integer {
+              return items.Length
+              verify "empty" { ([]) == 0 }
+            }
+            """);
+        var search = Explore(fn, hir, new(8, 42));
+        Assert.True(search.Checked > 0);
+        Assert.True(search.Withheld);
+    }
+
+    [Fact]
+    public void StartAtBothConstrainedConstants()
+    {
+        var (hir, fn) = Bind("""
+            error E { Bad }
+            type Money: Integer
+              check value >= 0 rejects E.Bad
+              verify "valid" {
+                (1) == 1
+                (-1) rejects E.Bad
+              }
+            const Free: Money = 10000
+            const Minimum: Money = 5000
+            pure Rate(amount: Money, deposit: Money): Boolean {
+              return amount >= Free && deposit >= Minimum
+              verify "low" { (1, 1) == false }
+            }
+            """);
+        var search = Explore(fn, hir, new(2, 42));
+        Assert.Equal([false, true], search.Trials.Select(t => (bool)t.Result!.Value.Value));
+    }
+
     [Fact]
     public void KeepNegatedAndExplicitlyFalseConditionsSatisfied()
     {
