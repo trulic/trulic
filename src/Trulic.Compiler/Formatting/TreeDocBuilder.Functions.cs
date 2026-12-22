@@ -2,6 +2,7 @@ using System.Text;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Parsing;
 using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Formatting;
 
@@ -40,8 +41,9 @@ internal sealed partial class TreeDocBuilder
 
         var children = f.ChildNodes().ToList();
         var parameters = f.ChildNode(SyntaxKind.ParameterList)!;
-        var returnTags = string.Concat(f.ChildNodes(SyntaxKind.TagApplication)
-            .Select(t => SyntaxSpelling.Spell(t) + " "));
+        var function = new FunctionDeclarationSyntax(f);
+        var returnTags = string.Concat(function.ReturnTags
+            .Select(t => SyntaxSpelling.Spell(t.Node) + " "));
         var header = Doc.Concat(
             T(prefix + NameOf(f)),
             ParamList(parameters),
@@ -93,7 +95,7 @@ internal sealed partial class TreeDocBuilder
         if (f.ChildNode(SyntaxKind.Block) is { } body)
             doc = Doc.Concat(doc, spec.Count > 0 ? Doc.Hardline : T(" "), BuildBlock(body));
 
-        return WithDocAndTags(f, doc);
+        return WithDocAndTags(f, Doc.Join(Doc.Hardline, function.Tags.Select(tag => TagDoc(tag.Node)).Append(doc).ToList()));
     }
 
     private Doc BuildFunctionSpec(SyntaxNode node) => node.Kind switch

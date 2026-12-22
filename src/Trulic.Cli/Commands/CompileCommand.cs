@@ -31,6 +31,10 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         [Description("Write a report: junit=<file>, trx=<file>, cobertura=<file> (.trulic line and decision coverage) or proofs=<dir> (checked Z3 proof artifacts). Repeat for several kinds")]
         public string[] Reports { get; init; } = [];
 
+        [CommandOption("--docs-source <MODE>")]
+        [Description("Override docs.source for this build: none (default), links or embedded. Workspace member limits still apply")]
+        public string? DocsSource { get; init; }
+
         [CommandOption("--update-baseline")]
         [Description("Write mutation-baseline.json in the project's folder, or in each member's folder in a workspace, with each declaration's hashes, typed variant verdicts and sample evidence")]
         public bool UpdateBaseline { get; init; }
@@ -50,6 +54,11 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
     protected override async Task<int> ExecuteAsync(
         CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
+        if (settings.DocsSource is { } mode && !DocsConfig.IsSourceMode(mode))
+        {
+            AnsiConsole.MarkupLine("[red]Error:[/] --docs-source requires none, links or embedded.");
+            return 1;
+        }
         if (!ReportRequests.TryParse(settings.Reports, CommandInput.StartDirectory, out var reports, out var reportError))
         {
             AnsiConsole.MarkupLine($"[red]Error:[/] {Markup.Escape(reportError)}");
@@ -101,9 +110,17 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             return noRoot;
         }
 
+        var docs = ProjectFolders.Canonical(Path.Combine(system.Directory, DocsOutput.DefaultOutput));
+        if (reports.All.Any(r => r.Kind is not ReportKind.Variants.Proofs
+            && ProjectFolders.IsAtOrBelow(docs, ProjectFolders.CanonicalOrParent(r.Path))))
+        {
+            AnsiConsole.MarkupLine("[red]Error:[/] Keep report files outside docs/generated.");
+            return 1;
+        }
+        if (settings.DocsSource is { } source)
+            system = system.WithDocsSource(source);
         if (proofs is not null)
         {
-            var docs = ProjectFolders.Canonical(Path.Combine(system.Directory, DocsOutput.DefaultOutput));
             var root = ProjectFolders.Canonical(proofs.Root);
             if (ProjectFolders.IsAtOrBelow(docs, root)
                 || reports.All.Any(r => r.Kind is not ReportKind.Variants.Proofs
@@ -155,7 +172,9 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             AnsiConsole.MarkupLine($"[bold]Member {Markup.Escape(folder)}[/]");
             var build = new MemberBuild(
                 workspace.Directory, folder, reports.PathOf(k => k is ReportKind.Variants.Cobertura) is not null);
-            outcomes.Add(await BuildProjectAsync(member, settings, reports, proofs, build, cancellationToken).ConfigureAwait(false));
+            var source = CliPolicy.CliPolicyFunctions.MemberSource(workspace.Config.Docs.Source ?? DocsConfig.None,
+                member.Config.Docs.MemberSource ?? DocsConfig.Embedded);
+            outcomes.Add(await BuildProjectAsync(member.WithDocsSource(source), settings, reports, proofs, build, cancellationToken).ConfigureAwait(false));
         }
 
         var runs = outcomes.Select(o => o.Run).OfType<WorkspaceMemberRun>().ToList();
@@ -488,18 +507,30 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             }
         }
 
+        var disclosure = new Lazy<DocDiagnosticRedaction>(() => new DocDiagnosticRedaction(run.Modules));
         var domains = settings.Verbose && run.Analysis is { } analysis ? ClaimDomain.Index(analysis) : null;
         foreach (var result in run.Results)
         {
             if (failures.ContainsKey(result) || !settings.Verbose && !ResultOutput.PrintsByDefault(result))
                 continue;
+            if (disclosure.Value.ProtectsImplementation(result.TargetFunction))
+            {
+                ResultOutput.RenderResult(result with
+                {
+                    Message = null, Help = null, Actual = null, Expected = null, Trace = null, CrossCheck = null,
+                }, displayRoot, result.TargetFunction);
+                continue;
+            }
             ResultOutput.RenderResult(withheld.GetValueOrDefault(result, result), displayRoot);
             if (domains?.TryGetValue((result.TargetFunction, result.Line, result.Column), out var calls) == true)
                 foreach (var call in calls)
                     AnsiConsole.WriteLine($"       row {call.Row} excludes inputs that {call.Target} rejects (line {call.Line}, column {call.Column})");
         }
         foreach (var claim in run.SkippedClaims)
-            ResultOutput.RenderSkipped(claim, displayRoot);
+            ResultOutput.RenderSkipped(claim with
+            {
+                EntryName = disclosure.Value.Entry(claim.TargetFunction, claim.EntryName, claim.Line, claim.Column),
+            }, displayRoot);
 
         var failOnStates = config.Verify?.FailOn ?? VerifyConfig.DefaultFailOn;
         var failOn = new HashSet<VerificationState>(failOnStates.SelectMany(ToState));

@@ -1,0 +1,44 @@
+namespace Trulic.Compiler.Docs;
+
+public static partial class DocSystemBuilder
+{
+    private static DocRunFacts ProtectImplementations(DocRunFacts run, HashSet<string> implementations)
+    {
+        if (implementations.Count == 0) return run;
+
+        bool Visible(DocEvidenceReference reference) => !implementations.Contains(reference.Target);
+        IReadOnlyList<DocEvidenceReference> Disclose(IEnumerable<DocEvidenceReference> references) =>
+            [.. references.Select(r => Visible(r) ? r : r with
+            {
+                Target = DocRedaction.Placeholder, Entry = DocRedaction.Placeholder, Protected = true,
+            }).Distinct()];
+
+        DocOwnerEvidence Project(DocOwnerEvidence evidence) => evidence with
+        {
+            Outcomes = [.. evidence.Outcomes.Select(outcome => outcome with
+            {
+                References = Disclose(outcome.References),
+                FailedBy = Disclose(outcome.FailedBy),
+            })],
+            Variants = evidence.Variants?.Where(v => !implementations.Contains(v.Subject)).Select(v =>
+                v.CaughtBy is null ? v : v with { CaughtBy = [.. v.CaughtBy.Where(Visible)] }).ToList(),
+        };
+
+        return run with
+        {
+            Evidence = run.Evidence is not { } report ? null : report with
+            {
+                Owners = report.Owners.ToDictionary(p => p.Key, p => Project(p.Value), StringComparer.Ordinal),
+                Modules = report.Modules.ToDictionary(p => p.Key, p => Project(p.Value), StringComparer.Ordinal),
+                Rows = report.Rows.Where(p => Visible(p.Key)).ToDictionary(p => p.Key, p => p.Value),
+                TransitionSources = report.TransitionSources?.ToDictionary(p => p.Key,
+                    p => Disclose(p.Value)),
+            },
+            BuildStatus = run.BuildStatus is not { } status ? null : status with
+            {
+                RejectedClaims = [.. status.RejectedClaims.Select(c => implementations.Contains(c.Target)
+                    ? c with { Entry = DocRedaction.Placeholder, Protected = true } : c)],
+            },
+        };
+    }
+}

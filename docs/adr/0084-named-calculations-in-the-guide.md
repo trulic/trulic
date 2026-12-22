@@ -10,7 +10,7 @@ Substitution would erase that name and could display the same calculation twice 
 
 Keep the final decision and its evidence together.
 List simple prior calculations in source order.
-If a step can reject, emit an event or introduce a separate decision, keep the body as source.
+If a step can reject, emit an event or introduce a separate decision, show the body only when [source disclosure](0094-guide-disclosure.md) permits it.
 A sequence of unconditional calculations would misrepresent that control flow.
 
 A protected argument can pass through several names.

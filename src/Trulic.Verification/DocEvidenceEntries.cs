@@ -64,7 +64,10 @@ internal static class DocEvidenceEntries
                     .OfType<string>()
                     .All(name => mutations.ContainsKey(module.Name + "." + name));
             modules[module.Name] = new DocOwnerEvidence(sourceOwners.Sum(owner => owner.Cc), DocCoverageCounts.Of(moduleOutcomes),
-                !complete || variants is null ? null : DocMutationCounts.Of(variants), moduleOutcomes, variants);
+                !complete || variants is null ? null : DocMutationCounts.Of(variants), moduleOutcomes, variants)
+            {
+                PartialMutation = !complete && variants is { Length: > 0 } ? DocMutationCounts.Of(variants) : null,
+            };
         }
         var transitionSources = BuildTransitionSources(run, coverage);
         return new DocEvidenceReport(owners, modules)

@@ -288,6 +288,7 @@ internal sealed class IncrementalAnalysis
             || !SyntaxListEqual(before.RejectsChannels, after.RejectsChannels)
             || !SyntaxListEqual(before.Params, after.Params)
             || !before.Capabilities.SequenceEqual(after.Capabilities, StringComparer.Ordinal)
+            || !SyntaxListEqual(before.Tags, after.Tags)
             || !SyntaxListEqual(before.ReturnTags, after.ReturnTags)
             || !before.Fulfills.SequenceEqual(after.Fulfills, StringComparer.Ordinal)
             || !string.Equals(before.Because, after.Because, StringComparison.Ordinal)

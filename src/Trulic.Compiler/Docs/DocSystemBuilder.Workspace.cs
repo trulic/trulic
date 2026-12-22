@@ -95,6 +95,6 @@ public static partial class DocSystemBuilder
         var outcomes = members.SelectMany(member => member.Outcomes).ToArray();
         var variants = members.SelectMany(member => member.Variants ?? []).ToArray();
         return new(members.Sum(member => member.Cc), DocCoverageCounts.Of(outcomes),
-            members.Any(member => member.Mutation is null) ? null : DocMutationCounts.Of(variants), outcomes, variants);
+            DocMutationCounts.Total(members), outcomes, variants);
     }
 }

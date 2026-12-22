@@ -72,6 +72,7 @@ internal static class HirWalk
             case BoundFunctionDecl function:
                 AddAll(function.Parameters, destination);
                 destination.Add(function.ReturnType);
+                AddAll(function.Tags, destination);
                 AddAll(function.ReturnTags, destination);
                 AddAll(function.Rejects, destination);
                 AddAll(function.Checks, destination);

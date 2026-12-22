@@ -14,6 +14,7 @@ internal sealed class DocRedaction
     public DocRedaction(IReadOnlyList<BoundModule> modules)
     {
         Tags = CollectRedactingTagNames(modules);
+        Implementations = ProtectedImplementations(modules, Tags);
         ProtectsFlows = modules.Any(m => m.DeclarationsOf<BoundEntityDecl>().Any(e =>
             e.Transitions?.Verify.Any(v => v.Rows.Any(r => r.GivenCount.HasValue)) == true))
             && TransitionFacts.ProtectsFlow(modules.Select(m => m.Analysis.Module), Tags);
@@ -359,6 +360,22 @@ internal sealed class DocRedaction
         }
     }
 
+    public bool HasProtectedImplementation(BoundModule module) =>
+        Implementations.Count > 0 && module.DeclarationsOf<BoundFunctionDecl>().Any(f => Implementations.Contains(module.Name + "." + f.Name));
+
+    public HashSet<string> Implementations { get; }
+
+    internal static HashSet<string> ProtectedImplementations(IReadOnlyList<BoundModule> modules,
+        IReadOnlyCollection<string>? tags = null)
+    {
+        tags ??= CollectRedactingTagNames(modules);
+        var targets = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var module in modules)
+            foreach (var function in module.DeclarationsOf<BoundFunctionDecl>())
+                if (ShouldRedact(function.Tags, tags) || function.Tags.Any(tag => module.ResolveTag(tag.Name) is null))
+                    targets.Add(module.Name + "." + function.Name);
+        return targets;
+    }
     public HashSet<string> Tags { get; }
     public DocTaggedFields Fields { get; }
     public TaintAnalyzer.ProtectedResults Results { get; }
@@ -421,7 +438,21 @@ internal sealed class DocRedaction
     /// inputs, rows and results. A branch that reads a protected value decides which inputs reach an outcome, so an
     /// input that reaches it states the value.</summary>
     public bool ProtectsEvidence(BoundModule module, BoundDecl declaration) =>
-        Protects(declaration) || HiddenValues(module, declaration) is not null || !Results.IsEmpty && Decides(module, declaration);
+        Protects(declaration) || HiddenValues(module, declaration) is not null
+        || !Results.IsEmpty && Decides(module, declaration);
+
+    private readonly Dictionary<SyntaxNode, bool> _protectedCalls = new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+
+    // Generated witnesses can use literals from any callee, even when its public result carries no tag.
+    public bool ReachesImplementation(BoundModule module, BoundDecl declaration)
+    {
+        if (Implementations.Count == 0) return false;
+        if (declaration is BoundFunctionDecl && Implementations.Contains(module.Name + "." + declaration.Name)) return true;
+        if (_protectedCalls.TryGetValue(declaration.Syntax, out var reaches)) return reaches;
+        _protectedCalls[declaration.Syntax] = false;
+        return _protectedCalls[declaration.Syntax] = HirWalk.DescendantsAndSelf(declaration).OfType<BoundCall>()
+            .Any(call => Callee(module, call) is var (owner, callee) && ReachesImplementation(owner, callee));
+    }
 
     private readonly Dictionary<SyntaxNode, bool> _decides = new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
 

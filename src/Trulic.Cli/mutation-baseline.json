@@ -2,6 +2,45 @@
   "SchemaVersion": "0.5",
   "Catalog": 12,
   "Declarations": {
+    "Trulic.Cli.CliPolicy.MemberSource": {
+      "Logic": "7d0d6310fb764fad",
+      "Rows": "51dc567472af1e20",
+      "Verdicts": {
+        "Variants": 1,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 1,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Cli.CliPolicy.MemberSource",
+          "Owners": [
+            "Trulic.Cli.CliPolicy.MemberSource"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(requested: String, limit: String) -> (limit: String, requested: String)",
+          "Occurrence": 1,
+          "Verdict": "EquivalentByExhaustion",
+          "Equivalence": "EquivalentByExhaustion",
+          "DiagnosticCode": null,
+          "Cause": "all 25 combinations of literal names, fresh names and union cases agree",
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 9,
+          "SiteReached": true,
+          "InDenominator": false
+        }
+      ]
+    },
     "Trulic.Cli.CliPolicy.NeedsCompileDefault": {
       "Logic": "13daa70701f52ae6",
       "Rows": "6bb4c1f4252e57d6",

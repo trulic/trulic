@@ -1,7 +1,5 @@
 # Module: Examples.Governance
 
-[Source file](../../examples/Governance.trulic)
-
 _Project: `examples`_
 
 **Imports:** [Examples.Shared](Examples.Shared.md)
@@ -18,7 +16,7 @@ _Project: `examples`_
 - Name redaction returns a placeholder · `RedactName` · verified
 - Sanitize profile · `SanitizeForPublic` · verified
 
-**Evidence in this build** · source `85508ec0c339`
+**Evidence in this build** · source `b8bc60e37cd4`
 
 - **Build:** passed
 - **Examples:** 4 passed ([ExtractEmailDomain](Examples.Governance.md#/declarations/function/45787472616374456d61696c446f6d61696e) 1, [RedactEmail](Examples.Governance.md#/declarations/function/526564616374456d61696c) 1, [RedactName](Examples.Governance.md#/declarations/function/5265646163744e616d65) 1, [SanitizeForPublic](Examples.Governance.md#/declarations/function/53616e6974697a65466f725075626c6963) 1)

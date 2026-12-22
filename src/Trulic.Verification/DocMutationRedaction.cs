@@ -16,6 +16,7 @@ internal sealed class DocMutationRedaction
     private readonly IReadOnlyList<ParsedModule> _modules;
     private readonly DocRedaction _redaction;
     private readonly Dictionary<string, HashSet<SyntaxNode>> _hiddenValues = new(StringComparer.Ordinal);
+    private readonly HashSet<string> _protectedSamples = new(StringComparer.Ordinal);
     private readonly HashSet<string> _secretSubjects = new(StringComparer.Ordinal);
     private readonly Dictionary<string, BoundFunctionDecl> _functions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, BoundModule> _functionOwners = new(StringComparer.Ordinal);
@@ -36,8 +37,10 @@ internal sealed class DocMutationRedaction
                 var hidden = _redaction.HiddenValues(module, declaration);
                 if (hidden is not null)
                     _hiddenValues[subject] = hidden;
-                if (_redaction.ProtectsEvidence(module, declaration))
+                if (_redaction.ProtectsEvidence(module, declaration) || _redaction.Implementations.Contains(subject))
                     _secretSubjects.Add(subject);
+                if (_redaction.ReachesImplementation(module, declaration))
+                    _protectedSamples.Add(subject);
             }
     }
 
@@ -48,7 +51,7 @@ internal sealed class DocMutationRedaction
         // A witness, a row and a cause state the subject's inputs and result.
         var statesSecrets = _secretSubjects.Contains(variant.Subject);
         string? Text(string? text, bool statesInputs) =>
-            text is not null && (statesInputs && statesSecrets || _redaction.Fields.Renders(text)) ? DocRedaction.Placeholder : text;
+            text is not null && (statesInputs && (statesSecrets || _protectedSamples.Contains(variant.Subject)) || _redaction.Fields.Renders(text)) ? DocRedaction.Placeholder : text;
         var edit = ShowsEdit(variant) ? Text(variant.Edit, statesInputs: false)! : DocRedaction.Placeholder;
         var caught = variant.Verdict is DocMutationVerdict.DistinguishedByRowFailure or DocMutationVerdict.DistinguishedByDefect && !statesSecrets
             && edit != DocRedaction.Placeholder && verified is not null
@@ -142,6 +145,7 @@ internal sealed class DocMutationRedaction
 
     private bool ShowsEdit(DocMutationVariant variant)
     {
+        if (_redaction.Implementations.Contains(variant.Subject)) return false;
         var module = ModuleOf(variant.Subject);
         if (module is not null && EditsOf(module).TryGetValue((variant.Subject, variant.Op, variant.Edit, variant.Occurrence), out var shows))
             return shows;
@@ -172,6 +176,7 @@ internal sealed class DocMutationRedaction
 
     private bool ShowsSource(MutationVariant variant)
     {
+        if (_redaction.Implementations.Contains(variant.TargetFqn)) return false;
         _functions.TryGetValue(variant.TargetFqn, out var function);
         var (position, node) = function is null ? (Policy.EditPosition.Value, null) : Locate(function, variant.Location, variant.End);
         // A rounding step edits a `by` increment's literal or a precision.

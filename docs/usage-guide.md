@@ -752,6 +752,29 @@ tag DataOwner {
 - Replace `blocks [...]` with `redacts`. Keep `propagates` before `redacts` if present.
 - Use constants for structured tag arguments on shape and entity fields and on function and transition parameters. See [§9.2](language-reference.md#92-applying-tags).
 
+A tag on the function protects the rule. The same tag on a parameter protects the value.
+Here the guide shows the result counts for `Review` and hides the threshold, even with embedded source.
+
+```trulic emit
+module Risk.Policy
+
+tag TradeSecret redacts
+
+/// Decides whether a payment needs manual review.
+@TradeSecret
+pure Review(amount: Integer): Boolean {
+  return amount > 5000
+
+  verify "boundary" {
+    (5000) == false
+    (5001) == true
+  }
+}
+```
+
+You can use `@Secret` in the same position. Keep the threshold out of prose and public examples.
+See [what the guide retains](language-reference.md#96-generated-documentation-governance-406).
+
 Apply tags to shapes, fields, and function parameters:
 
 ```trulic

@@ -85,6 +85,14 @@ public sealed record VerifyConfig(
 
 public sealed record DocsConfig(IReadOnlyList<string> Formats)
 {
+    public const string None = "none";
+    public const string Links = "links";
+    public const string Embedded = "embedded";
+
+    public string? Source { get; init; }
+    public string? MemberSource { get; init; }
+    public static bool IsSourceMode(string? mode) => mode is None or Links or Embedded;
+
     public const string Markdown = "markdown";
     public const string Html = "html";
     public const string Json = "json";

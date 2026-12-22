@@ -66,7 +66,9 @@ internal sealed partial class ReaderPage
         }
         foreach (var reference in other)
         {
-            if (links.Find(reference) is { } claim)
+            if (reference.Protected == true)
+                html.Append("<span>").Append(reference.ProtectedLabel).Append("</span>");
+            else if (links.Find(reference) is { } claim)
                 html.Append(Link(claim, claim.Text));
             else
                 html.Append("<span class=\"gap\">").Append(Text($"{DocJson.NameOf(reference.Kind)} {reference.Target}.{reference.Entry}"))

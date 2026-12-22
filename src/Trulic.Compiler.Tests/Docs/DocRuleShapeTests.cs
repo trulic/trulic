@@ -1,4 +1,5 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Lowering;
@@ -91,7 +92,7 @@ public sealed class DocRuleShapeTests
         var module = TrulicParser.Parse(Source);
         var analysis = SemanticAnalyzer.Analyze([module]);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        return DocSystemBuilder.Build([module], analysis).System.Modules.Single().Functions.Single(f => f.Name == name).Rule;
+        return DocSystemBuilder.Build([module], analysis, config: TrulicProjectConfig.Empty with { Docs = DocsConfig.Default with { Source = DocsConfig.Embedded } }).System.Modules.Single().Functions.Single(f => f.Name == name).Rule;
     }
 
     [Theory]

@@ -356,9 +356,27 @@ A build writes the formats `docs.formats` in `trulic.json` names. The default, `
 }
 ```
 
+**Source access after v0.4.** For an offline page, set `"docs": { "formats": ["html", "markdown", "json"] }`.
+Run these commands separately and copy each guide before the next build.
+
+```sh
+trulic compile
+trulic compile --docs-source embedded
+```
+
+The first build omits listings and source links by default. The second includes eligible declarations.
+Use `"source": "links"` under `docs` for local links alone. A member can limit a workspace request.
+Formulas, checks and examples can reveal business rules. [Protect confidential functions](language-reference.md#96-generated-documentation-governance-406) before you share the guide.
+
 The index nests the modules by name segment: a heading for each name prefix that two or more modules share, and a chain of prefixes with one module under it collapsed into one entry. An entry gives the module name under its heading, the worst verification outcome across the claims of that module, and the first sentence of its rationale. The first sentence ends at a `.`, `?` or `!` outside a link that a space and a non-lowercase character follow, so `U.S. GAAP` ends it at `U.S.`. Write `U.S\. GAAP` to keep the sentence whole: the escaped terminator does not end a sentence, and the page renders it as `U.S. GAAP`. A module without a rationale is its link alone, and one that declares a `rationale` block and leaves it empty reads `_empty rationale_`. The index also states the numeric model once for the system. A module that makes no claim reads `_[no claims]_`. A module that makes a claim the run did not answer reads `_[no result]_`, which is a different fact from a module that claims nothing.
 
 **`docs/generated` belongs to the tool.** Every build renders into a temporary folder and puts it in place of `docs/generated` whole, so a renamed module leaves no orphan page and a file you add there is deleted by the next build. Keep hand-written pages elsewhere. A file in it that another program holds open or locked makes the swap fail, and the build reports an error and leaves the old folder in place.
+
+**Publication.** Publish only the contents of `docs/generated` under the project or workspace root.
+Require this run’s `Docs: … file(s) written` confirmation and a successful exit for a release.
+A failed verification can still replace the guide with a failure report. Inspect it internally.
+If replacement fails, the previous guide can remain. Stop publication even if the files exist.
+Keep reports, source downloads and backup folders separate. A rebuild cannot revoke copies you already distributed.
 
 ### Pin the CLI version with `dotnet-tools.json`
 

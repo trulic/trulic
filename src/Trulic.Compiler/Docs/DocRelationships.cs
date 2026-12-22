@@ -50,6 +50,7 @@ public sealed record DocDeclarationLinks(
     [property: Description("Displayed type spellings and ordered linkable parts, sorted by spelling. Punctuation, built-ins, type parameters and unresolved names have no target.")]
     IReadOnlyList<DocTypeText> Types)
 {
+    internal bool ListingWithheld { get; init; }
     internal IReadOnlyList<DocLexeme>? Listing { get; init; }
 
     [Description("The module constants the declaration reads, its checks, rules and verify blocks included. Sorted by module, then name. Empty when it reads none.")]

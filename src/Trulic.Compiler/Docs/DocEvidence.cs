@@ -9,7 +9,20 @@ public sealed record DocEvidenceReference(
     [property: Description("The original recorded row or claim host, paired with entry and kind; a transition claim names its host declaration, not the command that receives coverage credit.")]
     string Target,
     string Entry,
-    DocEvidenceReferenceKind Kind);
+    DocEvidenceReferenceKind Kind)
+{
+    [DocOptional]
+    [Description("A protected example or claim reached this outcome. The guide withholds its host and entry.")]
+    public bool? Protected { get; init; }
+
+    [JsonIgnore]
+    internal string ProtectedLabel => Kind switch
+    {
+        DocEvidenceReferenceKind.Row => "Protected example",
+        DocEvidenceReferenceKind.Proof => "Protected proof",
+        _ => "Protected sample",
+    };
+}
 
 [JsonConverter(typeof(DocEnumConverter<DocEvidenceReferenceKind>))]
 public enum DocEvidenceReferenceKind { Proof, Row, Sampled }
@@ -48,6 +61,10 @@ internal static class DocBuckets
 public sealed record DocOwnerEvidence(int Cc, DocCoverageCounts Coverage, DocMutationCounts? Mutation,
     IReadOnlyList<DocOutcomeEvidence> Outcomes, IReadOnlyList<DocMutationVariant>? Variants)
 {
+    [DocOptional]
+    [Description("Counts for the measured declarations when the build skipped mutation analysis for other declarations.")]
+    public DocMutationCounts? PartialMutation { get; init; }
+
     [JsonIgnore] public int PlainWithoutEvidence => Outcomes.Count(outcome => !outcome.RequiresEvidence && outcome.Evidence == DocCoverageKind.None);
 
     [JsonIgnore] public string CoverageSummary => (Outcomes.Count == 0 ? "no decision"
@@ -71,7 +88,7 @@ public sealed record DocEvidenceReport(IReadOnlyDictionary<string, DocOwnerEvide
         var outcomes = Modules.Values.SelectMany(module => module.Outcomes).ToArray();
         var variants = Modules.Values.SelectMany(module => module.Variants ?? []).ToArray();
         return new(Modules.Values.Sum(module => module.Cc), DocCoverageCounts.Of(outcomes),
-            Modules.Values.Any(module => module.Mutation is null) ? null : DocMutationCounts.Of(variants), outcomes, variants);
+            DocMutationCounts.Total(Modules.Values), outcomes, variants);
     }
     internal static readonly JsonSerializerOptions JsonOptions = new()
     {

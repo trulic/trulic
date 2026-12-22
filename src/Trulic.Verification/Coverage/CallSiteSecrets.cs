@@ -25,6 +25,10 @@ internal sealed class CallSiteSecrets
                     _taggedReturns.Add(fn.Name);
     }
 
+    public bool ProtectedTrace(VerificationResult row) =>
+        _redaction.Implementations.Count > 0 && (_redaction.Implementations.Contains(row.TargetFunction)
+            || row.Calls?.Any(call => _redaction.Implementations.Contains(call.Function)) == true);
+
     public TaintAnalyzer.ProtectedResults Results => _redaction.Results;
 
     public DocTaggedFields TaggedFields => _redaction.Fields;

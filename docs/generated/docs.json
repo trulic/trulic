@@ -1,10 +1,10 @@
 {
-  "version": "0.70",
+  "version": "0.71",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 919,
+    "cc": 924,
     "coverage": {
-      "byExample": 931,
+      "byExample": 936,
       "byProofOnly": 1,
       "sampledOnly": 0,
       "unverifiedOnly": 0,
@@ -12,13 +12,13 @@
       "none": 6
     },
     "mutation": {
-      "variants": 1048,
+      "variants": 1049,
       "byRow": 960,
       "byDefect": 7,
       "byAnalysis": 48,
       "byProof": 0,
       "equivalentZ3": 22,
-      "equivalentExhaustive": 11,
+      "equivalentExhaustive": 12,
       "survivors": 0,
       "noIndependentOracle": 0,
       "unassessed": 0
@@ -18468,6 +18468,121 @@
           {
             "target": "Trulic.Cli.CliPolicy.ProofArtifactIsChecked",
             "entry": "ProofArtifactIsChecked_Artifact_result_mapping_Case6",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Cli.CliPolicy.MemberSource",
+          "line": 96,
+          "column": 10,
+          "kind": "Table",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Cli.CliPolicy.MemberSource",
+            "entry": "MemberSource_each_source_mode_and_member_limit_Case1",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Cli.CliPolicy.MemberSource",
+            "entry": "MemberSource_each_source_mode_and_member_limit_Case2",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Cli.CliPolicy.MemberSource",
+            "entry": "MemberSource_each_source_mode_and_member_limit_Case3",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Cli.CliPolicy.MemberSource",
+          "line": 96,
+          "column": 10,
+          "kind": "Table",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Cli.CliPolicy.MemberSource",
+            "entry": "MemberSource_each_source_mode_and_member_limit_Case4",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Cli.CliPolicy.MemberSource",
+            "entry": "MemberSource_each_source_mode_and_member_limit_Case7",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Cli.CliPolicy.MemberSource",
+          "line": 96,
+          "column": 10,
+          "kind": "Table",
+          "ordinal": 2
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Cli.CliPolicy.MemberSource",
+            "entry": "MemberSource_each_source_mode_and_member_limit_Case5",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Cli.CliPolicy.MemberSource",
+            "entry": "MemberSource_each_source_mode_and_member_limit_Case6",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Cli.CliPolicy.MemberSource",
+          "line": 96,
+          "column": 10,
+          "kind": "Table",
+          "ordinal": 3
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Cli.CliPolicy.MemberSource",
+            "entry": "MemberSource_each_source_mode_and_member_limit_Case8",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Cli.CliPolicy.MemberSource",
+          "line": 96,
+          "column": 10,
+          "kind": "Table",
+          "ordinal": 4
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Cli.CliPolicy.MemberSource",
+            "entry": "MemberSource_each_source_mode_and_member_limit_Case9",
             "kind": "row"
           }
         ],
@@ -49218,6 +49333,27 @@
             "kind": "row"
           }
         ]
+      },
+      {
+        "subject": "Trulic.Cli.CliPolicy.MemberSource",
+        "owners": [
+          "Trulic.Cli.CliPolicy.MemberSource"
+        ],
+        "op": "ParameterTransposition",
+        "edit": "(requested: String, limit: String) -> (limit: String, requested: String)",
+        "occurrence": 1,
+        "verdict": "EquivalentByExhaustion",
+        "equivalence": "EquivalentByExhaustion",
+        "diagnosticCode": null,
+        "cause": "all 25 combinations of literal names, fresh names and union cases agree",
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 9,
+        "disqualifiedRows": 0,
+        "executedRows": 9,
+        "siteReached": true,
+        "inDenominator": false
       },
       {
         "subject": "Trulic.Cli.CliPolicy.NeedsCompileDefault",
@@ -278872,9 +279008,9 @@
       "name": "Trulic.Cli.CliPolicy",
       "isExtern": false,
       "evidence": {
-        "cc": 8,
+        "cc": 13,
         "coverage": {
-          "byExample": 7,
+          "byExample": 12,
           "byProofOnly": 0,
           "sampledOnly": 0,
           "unverifiedOnly": 0,
@@ -278882,13 +279018,13 @@
           "none": 0
         },
         "mutation": {
-          "variants": 12,
+          "variants": 13,
           "byRow": 12,
           "byDefect": 0,
           "byAnalysis": 0,
           "byProof": 0,
           "equivalentZ3": 0,
-          "equivalentExhaustive": 0,
+          "equivalentExhaustive": 1,
           "survivors": 0,
           "noIndependentOracle": 0,
           "unassessed": 0
@@ -279051,9 +279187,145 @@
               }
             ],
             "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Cli.CliPolicy.MemberSource",
+              "line": 96,
+              "column": 10,
+              "kind": "Table",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Cli.CliPolicy.MemberSource",
+                "entry": "MemberSource_each_source_mode_and_member_limit_Case1",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Cli.CliPolicy.MemberSource",
+                "entry": "MemberSource_each_source_mode_and_member_limit_Case2",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Cli.CliPolicy.MemberSource",
+                "entry": "MemberSource_each_source_mode_and_member_limit_Case3",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Cli.CliPolicy.MemberSource",
+              "line": 96,
+              "column": 10,
+              "kind": "Table",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Cli.CliPolicy.MemberSource",
+                "entry": "MemberSource_each_source_mode_and_member_limit_Case4",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Cli.CliPolicy.MemberSource",
+                "entry": "MemberSource_each_source_mode_and_member_limit_Case7",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Cli.CliPolicy.MemberSource",
+              "line": 96,
+              "column": 10,
+              "kind": "Table",
+              "ordinal": 2
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Cli.CliPolicy.MemberSource",
+                "entry": "MemberSource_each_source_mode_and_member_limit_Case5",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Cli.CliPolicy.MemberSource",
+                "entry": "MemberSource_each_source_mode_and_member_limit_Case6",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Cli.CliPolicy.MemberSource",
+              "line": 96,
+              "column": 10,
+              "kind": "Table",
+              "ordinal": 3
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Cli.CliPolicy.MemberSource",
+                "entry": "MemberSource_each_source_mode_and_member_limit_Case8",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Cli.CliPolicy.MemberSource",
+              "line": 96,
+              "column": 10,
+              "kind": "Table",
+              "ordinal": 4
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Cli.CliPolicy.MemberSource",
+                "entry": "MemberSource_each_source_mode_and_member_limit_Case9",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
           }
         ],
         "variants": [
+          {
+            "subject": "Trulic.Cli.CliPolicy.MemberSource",
+            "owners": [
+              "Trulic.Cli.CliPolicy.MemberSource"
+            ],
+            "op": "ParameterTransposition",
+            "edit": "(requested: String, limit: String) -> (limit: String, requested: String)",
+            "occurrence": 1,
+            "verdict": "EquivalentByExhaustion",
+            "equivalence": "EquivalentByExhaustion",
+            "diagnosticCode": null,
+            "cause": "all 25 combinations of literal names, fresh names and union cases agree",
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 9,
+            "disqualifiedRows": 0,
+            "executedRows": 9,
+            "siteReached": true,
+            "inDenominator": false
+          },
           {
             "subject": "Trulic.Cli.CliPolicy.NeedsCompileDefault",
             "owners": [
@@ -280110,6 +280382,177 @@
           },
           "lines": 3,
           "outcomes": 2
+        },
+        {
+          "target": "Trulic.Cli.CliPolicy.MemberSource",
+          "kind": "function",
+          "declaration": "Trulic.Cli.CliPolicy.MemberSource",
+          "cc": 5,
+          "evidence": {
+            "cc": 5,
+            "coverage": {
+              "byExample": 5,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 1,
+              "byRow": 0,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentExhaustive": 1,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [
+              {
+                "id": {
+                  "owner": "Trulic.Cli.CliPolicy.MemberSource",
+                  "line": 96,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Cli.CliPolicy.MemberSource",
+                    "entry": "MemberSource_each_source_mode_and_member_limit_Case1",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Cli.CliPolicy.MemberSource",
+                    "entry": "MemberSource_each_source_mode_and_member_limit_Case2",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Cli.CliPolicy.MemberSource",
+                    "entry": "MemberSource_each_source_mode_and_member_limit_Case3",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Cli.CliPolicy.MemberSource",
+                  "line": 96,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Cli.CliPolicy.MemberSource",
+                    "entry": "MemberSource_each_source_mode_and_member_limit_Case4",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Cli.CliPolicy.MemberSource",
+                    "entry": "MemberSource_each_source_mode_and_member_limit_Case7",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Cli.CliPolicy.MemberSource",
+                  "line": 96,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 2
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Cli.CliPolicy.MemberSource",
+                    "entry": "MemberSource_each_source_mode_and_member_limit_Case5",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Cli.CliPolicy.MemberSource",
+                    "entry": "MemberSource_each_source_mode_and_member_limit_Case6",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Cli.CliPolicy.MemberSource",
+                  "line": 96,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 3
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Cli.CliPolicy.MemberSource",
+                    "entry": "MemberSource_each_source_mode_and_member_limit_Case8",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Cli.CliPolicy.MemberSource",
+                  "line": 96,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 4
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Cli.CliPolicy.MemberSource",
+                    "entry": "MemberSource_each_source_mode_and_member_limit_Case9",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              }
+            ],
+            "variants": [
+              {
+                "subject": "Trulic.Cli.CliPolicy.MemberSource",
+                "owners": [
+                  "Trulic.Cli.CliPolicy.MemberSource"
+                ],
+                "op": "ParameterTransposition",
+                "edit": "(requested: String, limit: String) -> (limit: String, requested: String)",
+                "occurrence": 1,
+                "verdict": "EquivalentByExhaustion",
+                "equivalence": "EquivalentByExhaustion",
+                "diagnosticCode": null,
+                "cause": "all 25 combinations of literal names, fresh names and union cases agree",
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 9,
+                "disqualifiedRows": 0,
+                "executedRows": 9,
+                "siteReached": true,
+                "inDenominator": false
+              }
+            ]
+          },
+          "lines": 6,
+          "outcomes": 5
         }
       ],
       "rationale": "Single source of truth for the CLI's pure command-surface decisions:\nwhich report kinds `trulic compile --report` writes, and whether a\nrequested proof artifact counts as checked. The commands call the\nfunctions generated from this module instead of re-implementing the\nrules — the toolchain is its own first adopter.",
@@ -281602,6 +282045,755 @@
               ]
             }
           ]
+        },
+        {
+          "name": "MemberSource",
+          "docs": "A workspace request can narrow a member's explicit source limit.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "String",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "requested",
+              "type": "String"
+            },
+            {
+              "name": "limit",
+              "type": "String"
+            }
+          ],
+          "rule": {
+            "kind": "table",
+            "columns": [
+              {
+                "kind": "shown",
+                "text": "requested"
+              },
+              {
+                "kind": "shown",
+                "text": "limit"
+              }
+            ],
+            "rows": [
+              {
+                "cells": [
+                  {
+                    "kind": "shown",
+                    "text": "\"none\""
+                  },
+                  {
+                    "kind": "shown",
+                    "text": "_"
+                  }
+                ],
+                "result": {
+                  "kind": "shown",
+                  "text": "\"none\""
+                },
+                "outcome": {
+                  "owner": "Trulic.Cli.CliPolicy.MemberSource",
+                  "line": 96,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 0
+                }
+              },
+              {
+                "cells": [
+                  {
+                    "kind": "shown",
+                    "text": "_"
+                  },
+                  {
+                    "kind": "shown",
+                    "text": "\"none\""
+                  }
+                ],
+                "result": {
+                  "kind": "shown",
+                  "text": "\"none\""
+                },
+                "outcome": {
+                  "owner": "Trulic.Cli.CliPolicy.MemberSource",
+                  "line": 96,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 1
+                }
+              },
+              {
+                "cells": [
+                  {
+                    "kind": "shown",
+                    "text": "\"links\""
+                  },
+                  {
+                    "kind": "shown",
+                    "text": "_"
+                  }
+                ],
+                "result": {
+                  "kind": "shown",
+                  "text": "\"links\""
+                },
+                "outcome": {
+                  "owner": "Trulic.Cli.CliPolicy.MemberSource",
+                  "line": 96,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 2
+                }
+              },
+              {
+                "cells": [
+                  {
+                    "kind": "shown",
+                    "text": "_"
+                  },
+                  {
+                    "kind": "shown",
+                    "text": "\"links\""
+                  }
+                ],
+                "result": {
+                  "kind": "shown",
+                  "text": "\"links\""
+                },
+                "outcome": {
+                  "owner": "Trulic.Cli.CliPolicy.MemberSource",
+                  "line": 96,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 3
+                }
+              },
+              {
+                "cells": [
+                  {
+                    "kind": "shown",
+                    "text": "_"
+                  },
+                  {
+                    "kind": "shown",
+                    "text": "_"
+                  }
+                ],
+                "result": {
+                  "kind": "shown",
+                  "text": "\"embedded\""
+                },
+                "outcome": {
+                  "owner": "Trulic.Cli.CliPolicy.MemberSource",
+                  "line": 96,
+                  "column": 10,
+                  "kind": "Table",
+                  "ordinal": 4
+                }
+              }
+            ]
+          },
+          "verifications": [
+            {
+              "name": "each source mode and member limit",
+              "result": {
+                "kind": "verified"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "path": "requested",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"none\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "limit",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"none\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "\"none\"",
+                      "type": "String"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Cli.CliPolicy.MemberSource",
+                      "line": 96,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 0
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Cli.CliPolicy.MemberSource",
+                      "entry": "MemberSource_each_source_mode_and_member_limit_Case1",
+                      "kind": "row"
+                    },
+                    "line": 105,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned",
+                    "observed": {
+                      "kind": "shown",
+                      "text": "\"none\""
+                    }
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "requested",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"none\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "limit",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"links\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "\"none\"",
+                      "type": "String"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Cli.CliPolicy.MemberSource",
+                      "line": 96,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 0
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Cli.CliPolicy.MemberSource",
+                      "entry": "MemberSource_each_source_mode_and_member_limit_Case2",
+                      "kind": "row"
+                    },
+                    "line": 106,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned",
+                    "observed": {
+                      "kind": "shown",
+                      "text": "\"none\""
+                    }
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "requested",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"none\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "limit",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"embedded\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "\"none\"",
+                      "type": "String"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Cli.CliPolicy.MemberSource",
+                      "line": 96,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 0
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Cli.CliPolicy.MemberSource",
+                      "entry": "MemberSource_each_source_mode_and_member_limit_Case3",
+                      "kind": "row"
+                    },
+                    "line": 107,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned",
+                    "observed": {
+                      "kind": "shown",
+                      "text": "\"none\""
+                    }
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "requested",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"links\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "limit",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"none\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "\"none\"",
+                      "type": "String"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Cli.CliPolicy.MemberSource",
+                      "line": 96,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Cli.CliPolicy.MemberSource",
+                      "entry": "MemberSource_each_source_mode_and_member_limit_Case4",
+                      "kind": "row"
+                    },
+                    "line": 108,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned",
+                    "observed": {
+                      "kind": "shown",
+                      "text": "\"none\""
+                    }
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "requested",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"links\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "limit",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"links\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "\"links\"",
+                      "type": "String"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Cli.CliPolicy.MemberSource",
+                      "line": 96,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 2
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Cli.CliPolicy.MemberSource",
+                      "entry": "MemberSource_each_source_mode_and_member_limit_Case5",
+                      "kind": "row"
+                    },
+                    "line": 109,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned",
+                    "observed": {
+                      "kind": "shown",
+                      "text": "\"links\""
+                    }
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "requested",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"links\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "limit",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"embedded\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "\"links\"",
+                      "type": "String"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Cli.CliPolicy.MemberSource",
+                      "line": 96,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 2
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Cli.CliPolicy.MemberSource",
+                      "entry": "MemberSource_each_source_mode_and_member_limit_Case6",
+                      "kind": "row"
+                    },
+                    "line": 110,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned",
+                    "observed": {
+                      "kind": "shown",
+                      "text": "\"links\""
+                    }
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "requested",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"embedded\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "limit",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"none\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "\"none\"",
+                      "type": "String"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Cli.CliPolicy.MemberSource",
+                      "line": 96,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Cli.CliPolicy.MemberSource",
+                      "entry": "MemberSource_each_source_mode_and_member_limit_Case7",
+                      "kind": "row"
+                    },
+                    "line": 111,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned",
+                    "observed": {
+                      "kind": "shown",
+                      "text": "\"none\""
+                    }
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "requested",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"embedded\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "limit",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"links\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "\"links\"",
+                      "type": "String"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Cli.CliPolicy.MemberSource",
+                      "line": 96,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 3
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Cli.CliPolicy.MemberSource",
+                      "entry": "MemberSource_each_source_mode_and_member_limit_Case8",
+                      "kind": "row"
+                    },
+                    "line": 112,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned",
+                    "observed": {
+                      "kind": "shown",
+                      "text": "\"links\""
+                    }
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "requested",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"embedded\"",
+                        "type": "String"
+                      }
+                    },
+                    {
+                      "path": "limit",
+                      "value": {
+                        "kind": "shown",
+                        "text": "\"embedded\"",
+                        "type": "String"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "String",
+                    "String"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "\"embedded\"",
+                      "type": "String"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Cli.CliPolicy.MemberSource",
+                      "line": 96,
+                      "column": 10,
+                      "kind": "Table",
+                      "ordinal": 4
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Cli.CliPolicy.MemberSource",
+                      "entry": "MemberSource_each_source_mode_and_member_limit_Case9",
+                      "kind": "row"
+                    },
+                    "line": 113,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned",
+                    "observed": {
+                      "kind": "shown",
+                      "text": "\"embedded\""
+                    }
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         }
       ],
       "constants": [],
@@ -281969,6 +283161,168 @@
             "result": {
               "kind": "verified"
             }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Cli.CliPolicy",
+              "kind": "function",
+              "name": "MemberSource",
+              "anchor": "/declarations/function/4d656d626572536f75726365"
+            },
+            "label": "each source mode and member limit",
+            "row": 1,
+            "reference": {
+              "target": "Trulic.Cli.CliPolicy.MemberSource",
+              "entry": "MemberSource_each_source_mode_and_member_limit_Case1",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Cli.CliPolicy",
+              "kind": "function",
+              "name": "MemberSource",
+              "anchor": "/declarations/function/4d656d626572536f75726365"
+            },
+            "label": "each source mode and member limit",
+            "row": 2,
+            "reference": {
+              "target": "Trulic.Cli.CliPolicy.MemberSource",
+              "entry": "MemberSource_each_source_mode_and_member_limit_Case2",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Cli.CliPolicy",
+              "kind": "function",
+              "name": "MemberSource",
+              "anchor": "/declarations/function/4d656d626572536f75726365"
+            },
+            "label": "each source mode and member limit",
+            "row": 3,
+            "reference": {
+              "target": "Trulic.Cli.CliPolicy.MemberSource",
+              "entry": "MemberSource_each_source_mode_and_member_limit_Case3",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Cli.CliPolicy",
+              "kind": "function",
+              "name": "MemberSource",
+              "anchor": "/declarations/function/4d656d626572536f75726365"
+            },
+            "label": "each source mode and member limit",
+            "row": 4,
+            "reference": {
+              "target": "Trulic.Cli.CliPolicy.MemberSource",
+              "entry": "MemberSource_each_source_mode_and_member_limit_Case4",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Cli.CliPolicy",
+              "kind": "function",
+              "name": "MemberSource",
+              "anchor": "/declarations/function/4d656d626572536f75726365"
+            },
+            "label": "each source mode and member limit",
+            "row": 5,
+            "reference": {
+              "target": "Trulic.Cli.CliPolicy.MemberSource",
+              "entry": "MemberSource_each_source_mode_and_member_limit_Case5",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Cli.CliPolicy",
+              "kind": "function",
+              "name": "MemberSource",
+              "anchor": "/declarations/function/4d656d626572536f75726365"
+            },
+            "label": "each source mode and member limit",
+            "row": 6,
+            "reference": {
+              "target": "Trulic.Cli.CliPolicy.MemberSource",
+              "entry": "MemberSource_each_source_mode_and_member_limit_Case6",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Cli.CliPolicy",
+              "kind": "function",
+              "name": "MemberSource",
+              "anchor": "/declarations/function/4d656d626572536f75726365"
+            },
+            "label": "each source mode and member limit",
+            "row": 7,
+            "reference": {
+              "target": "Trulic.Cli.CliPolicy.MemberSource",
+              "entry": "MemberSource_each_source_mode_and_member_limit_Case7",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Cli.CliPolicy",
+              "kind": "function",
+              "name": "MemberSource",
+              "anchor": "/declarations/function/4d656d626572536f75726365"
+            },
+            "label": "each source mode and member limit",
+            "row": 8,
+            "reference": {
+              "target": "Trulic.Cli.CliPolicy.MemberSource",
+              "entry": "MemberSource_each_source_mode_and_member_limit_Case8",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Cli.CliPolicy",
+              "kind": "function",
+              "name": "MemberSource",
+              "anchor": "/declarations/function/4d656d626572536f75726365"
+            },
+            "label": "each source mode and member limit",
+            "row": 9,
+            "reference": {
+              "target": "Trulic.Cli.CliPolicy.MemberSource",
+              "entry": "MemberSource_each_source_mode_and_member_limit_Case9",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
           }
         ],
         "forallClaims": []
@@ -281976,6 +283330,28 @@
       "project": "src/Trulic.Cli",
       "sourceFile": "CliPolicy.trulic",
       "declarationLinks": [
+        {
+          "target": {
+            "module": "Trulic.Cli.CliPolicy",
+            "kind": "function",
+            "name": "MemberSource",
+            "anchor": "/declarations/function/4d656d626572536f75726365"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "String",
+              "parts": [
+                {
+                  "text": "String"
+                }
+              ]
+            }
+          ],
+          "reads": []
+        },
         {
           "target": {
             "module": "Trulic.Cli.CliPolicy",
@@ -328292,7 +329668,6 @@
         "forallClaims": []
       },
       "project": "examples",
-      "sourceFile": "Governance.trulic",
       "declarationLinks": [
         {
           "target": {
@@ -351915,9 +353290,9 @@
     "outcome": "passed"
   },
   "revision": {
-    "sourceDigest": "85508ec0c33940614c6255a82d9c954d081d3d6df3b75f465f1d6813542ef579",
-    "logicDigest": "0af56b461186f936a48c217278b2293d05d467d07b62b8a1977d80fe8be8eb0a",
+    "sourceDigest": "b8bc60e37cd460d7740f28876a6ee7652b266fe72fd1292d09053698b94b91a2",
+    "logicDigest": "fdad29cf835b18ae103a7f67e5e97203431f0c3bf5875359be3a3bac730e6834",
     "toolchain": "1.0.0.0",
-    "evidenceRevision": "85508ec0c33940614c6255a82d9c954d081d3d6df3b75f465f1d6813542ef579"
+    "evidenceRevision": "b8bc60e37cd460d7740f28876a6ee7652b266fe72fd1292d09053698b94b91a2"
   }
 }

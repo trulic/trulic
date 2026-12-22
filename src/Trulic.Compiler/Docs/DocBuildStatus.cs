@@ -140,4 +140,8 @@ public sealed record DocRejectedClaim(
     [property: Description("The result that fails the build, named as in `verify.failOn`.")]
     DocFailOnState State,
     [property: Description("The rule that rejects the result.")]
-    DocRejectingRule Rule);
+    DocRejectingRule Rule)
+{
+    [DocOptional, Description("The guide withholds the entry name because the implementation is protected.")]
+    public bool? Protected { get; init; }
+}

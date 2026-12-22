@@ -9,7 +9,7 @@ A reader can open a guide offline for one project or for a workspace.
 An absolute path would expose the local checkout and change between machines.
 A repository URL would require a known host and revision even for a local build.
 
-Resolve each source path relative to its project, with the member folder as the base in a workspace.
+When [disclosure permits a link](0094-guide-disclosure.md), resolve each source path relative to its project, with the member folder as the base in a workspace.
 Keep links inside that project. Link to JSON only when the build supplies it.
 A published guide can instead identify the source at the published revision.
 

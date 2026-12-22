@@ -296,7 +296,7 @@ public static class DocumentationHtmlEmitter
         {
             foreach (var site in tag.AppliedTo)
             {
-                var side = site.Target is DocTagTarget.Param or DocTagTarget.Return or DocTagTarget.Assertion
+                var side = site.Target is DocTagTarget.Function or DocTagTarget.Param or DocTagTarget.Return or DocTagTarget.Assertion
                     ? DeclarationSide.Function
                     : DeclarationSide.Type;
                 Set(map, (site.Module, side, site.Owner)).Add(tag.Name.ToLowerInvariant());
@@ -324,7 +324,7 @@ public static class DocumentationHtmlEmitter
     private static DeclarationSide SideOf(DocModule module, TrustEntry entry) =>
         (entry.IsTypeCheck(module.Name)
             || entry.Kind is TrustKind.Refused or TrustKind.Sampled
-            && !module.Functions.Any(f => f.Name == entry.Declaration && f.ForallClaims.Any(c => c.Name == entry.Subject)))
+            && !module.Functions.Any(f => f.Name == entry.Declaration && (f.Protected is not null || f.ForallClaims.Any(c => c.Name == entry.Subject))))
             ? DeclarationSide.Type
             : DeclarationSide.Function;
 
@@ -830,6 +830,8 @@ public static class DocumentationHtmlEmitter
             summary.textContent = "How this is verified";
             var count = decl.querySelectorAll("a[data-result]").length;
             var proofs = decl.querySelectorAll(".proofs .badge.proven").length;
+            decl.querySelectorAll("[data-examples]").forEach(function (item) { count += Number(item.dataset.examples); });
+            decl.querySelectorAll("[data-proofs]").forEach(function (item) { proofs += Number(item.dataset.proofs); });
             var counts = [];
             if (count) counts.push(count + (count === 1 ? " example" : " examples"));
             if (proofs) counts.push(proofs + (proofs === 1 ? " proof" : " proofs"));
@@ -1127,9 +1129,9 @@ public static class DocumentationHtmlEmitter
             heading.textContent = "System evidence";
             report.append(heading);
             var counts = new Map();
-            document.querySelectorAll(".decl a[data-result]").forEach(function (row) {
+            document.querySelectorAll(".decl a[data-result], .decl [data-examples]").forEach(function (row) {
               var result = row.dataset.result;
-              counts.set(result, (counts.get(result) || 0) + 1);
+              counts.set(result, (counts.get(result) || 0) + Number(row.dataset.examples || 1));
             });
             if (counts.size) addText(report, "p", "Examples · " + Array.from(counts, function (entry) {
               return entry[1].toLocaleString("en-US") + " " + entry[0];

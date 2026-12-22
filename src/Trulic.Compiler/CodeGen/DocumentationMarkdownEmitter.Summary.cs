@@ -103,7 +103,7 @@ public static partial class DocumentationMarkdownEmitter
         var claims = module.Summary is { } summary ? summary.Examples.Concat(summary.ForallClaims).ToList() : [];
         return rejected
             .Select(entry => (Claim: claims.FirstOrDefault(c => c.Reference.Target == entry.Target && c.Reference.Entry == entry.Entry), Entry: entry))
-            .GroupBy(item => (item.Entry.Rule, item.Entry.State, Kind: item.Claim is null ? RejectedKind.Condition
+            .GroupBy(item => (item.Entry.Rule, item.Entry.State, Kind: item.Entry.Protected == true ? RejectedKind.Protected : item.Claim is null ? RejectedKind.Condition
                 : item.Claim.Row is not null ? RejectedKind.Example : RejectedKind.Claim))
             .OrderBy(group => group.Key.Rule).ThenBy(group => group.Key.State).ThenBy(group => group.Key.Kind)
             .Select(group =>
@@ -112,11 +112,12 @@ public static partial class DocumentationMarkdownEmitter
                 var noun = group.Key.Kind switch
                 {
                     RejectedKind.Example => count == 1 ? "example" : "examples",
+                    RejectedKind.Protected => count == 1 ? "protected claim" : "protected claims",
                     RejectedKind.Claim => count == 1 ? "claim" : "claims",
                     _ => count == 1 ? "verification condition" : "verification conditions",
                 };
                 var counted = count.ToString(CultureInfo.InvariantCulture) + " " + DocJson.NameOf(group.Key.State) + " " + noun;
-                var names = group.Key.Kind == RejectedKind.Condition
+                var names = group.Key.Kind is RejectedKind.Condition or RejectedKind.Protected
                     ? "of " + string.Join(", ", group.Select(item => InlineCode(DeclarationOf(module, item.Entry.Target))).Distinct(StringComparer.Ordinal))
                     : string.Join(", ", group.Select(item => ClaimName(page, item.Claim!)));
                 return group.Key.Rule == DocRejectingRule.FailOn
@@ -125,7 +126,7 @@ public static partial class DocumentationMarkdownEmitter
             });
     }
 
-    private enum RejectedKind { Example, Claim, Condition }
+    private enum RejectedKind { Example, Claim, Condition, Protected }
 
     private static string DeclarationOf(DocModule module, string target) =>
         target.StartsWith(module.Name + ".", StringComparison.Ordinal) ? target[(module.Name.Length + 1)..] : target;
@@ -157,7 +158,10 @@ public static partial class DocumentationMarkdownEmitter
 
     private static string Claims(Page page, DocModule module, IReadOnlyList<DocSummaryClaim> claims, bool forall)
     {
-        if (claims.Count == 0) return "none";
+        var hidden = module.Functions.Where(f => f.Protected is not null)
+            .SelectMany(f => (forall ? f.Protected!.ForallClaims : f.Protected!.Examples)
+                .Select(c => $"{c.Count} {ResultWord(ResultKey(c.Result), forall)} ({EscapeInline(f.Name)}, protected)")).ToList();
+        if (claims.Count == 0) return hidden.Count == 0 ? "none" : string.Join(" · ", hidden);
         var groups = claims.GroupBy(claim => ResultKey(claim.Result))
             .OrderBy(group => Array.IndexOf(ResultOrder, group.Key));
         return string.Join(" · ", groups.Select(group =>
@@ -168,7 +172,7 @@ public static partial class DocumentationMarkdownEmitter
                 return count + " (" + string.Join(", ", group.GroupBy(claim => claim.Declaration).Select(declaration =>
                     DeclarationLink(module, declaration.Key) + " " + declaration.Count().ToString(CultureInfo.InvariantCulture))) + ")";
             return count + ": " + string.Join(", ", group.Select(claim => ClaimLink(page, module, claim)));
-        }));
+        }).Concat(hidden));
     }
 
     private static string ClaimName(Page page, DocSummaryClaim claim)
@@ -218,9 +222,9 @@ public static partial class DocumentationMarkdownEmitter
         }
         var owed = outcomes.Where(o => o.Owed).ToList();
         Gap([.. owed.Where(o => o.FailedBy.Count > 0)], "reached only by a failed example",
-            o => o.FailedBy.Select(reference => RowLink(page, module, reference)));
+            o => o.FailedBy.Select(reference => reference.Protected == true ? OwnerLink(module, o.Id.Owner) : RowLink(page, module, reference)));
         Gap([.. owed.Where(o => o.FailedBy.Count == 0 && o.Obligation == DocCoverageKind.UnverifiedOnly)], "reached only by an unverified example",
-            o => o.References.Where(r => r.Kind == DocEvidenceReferenceKind.Row).Select(reference => RowLink(page, module, reference)));
+            o => o.References.Where(r => r.Kind == DocEvidenceReferenceKind.Row).Select(reference => reference.Protected == true ? OwnerLink(module, o.Id.Owner) : RowLink(page, module, reference)));
         Gap([.. owed.Where(o => o.Obligation == DocCoverageKind.None)], "reached by no example", o => [OutcomeLink(module, o.Id)]);
         Gap([.. outcomes.Where(o => o.Obligation == DocCoverageKind.Dead)], "proved unreachable", o => [OutcomeLink(module, o.Id)]);
         var plain = outcomes.Where(o => !o.RequiresEvidence && o.Obligation is DocCoverageKind.None or DocCoverageKind.UnverifiedOnly).ToList();
@@ -258,7 +262,7 @@ public static partial class DocumentationMarkdownEmitter
         var skipped = module.OutcomeOwners.Where(owner => owner.Evidence is { Mutation: null })
             .Select(owner => owner.Declaration).Distinct(StringComparer.Ordinal)
             .Select(declaration => DeclarationNamed(module, declaration)).ToList();
-        var counts = evidence.Mutation ?? DocMutationCounts.Of(evidence.Variants ?? []);
+        var counts = evidence.Mutation ?? evidence.PartialMutation ?? DocMutationCounts.Of(evidence.Variants ?? []);
         var parts = new List<string>();
         if (counts.Variants > 0)
         {
@@ -271,9 +275,9 @@ public static partial class DocumentationMarkdownEmitter
                 parts.Add(unresolved.ToString(CultureInfo.InvariantCulture) + " unresolved ("
                     + DocBuckets.Nonzero((counts.Survivors, counts.Survivors == 1 ? "survivor" : "survivors"),
                         (counts.NoIndependentOracle, "no independent oracle"), (counts.Unassessed, "unassessed"))
-                    + "): " + string.Join(", ", (evidence.Variants ?? [])
-                        .Where(v => v.Verdict is DocMutationVerdict.Indistinguishable or DocMutationVerdict.NoIndependentOracle or DocMutationVerdict.Unassessed)
-                        .Select(v => v.Subject).Distinct(StringComparer.Ordinal).Select(subject => DeclarationNamed(module, subject))));
+                    + "): " + string.Join(", ", module.OutcomeOwners
+                        .Where(o => o.Evidence?.Mutation is { Survivors: > 0 } or { NoIndependentOracle: > 0 } or { Unassessed: > 0 })
+                        .Select(o => o.Declaration).Distinct(StringComparer.Ordinal).Select(subject => DeclarationNamed(module, subject))));
         }
         if (skipped.Count > 0)
             parts.Add("not measured: " + string.Join(", ", skipped));

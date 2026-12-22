@@ -346,7 +346,7 @@ internal static class DocsOutput
             buildTrust =
             [
                 .. DocTrustEntries.FromRun(modules, run.Results),
-                .. evidence is not null ? DocTrustEntries.UnresolvedComparisons(modules, evidence) : [],
+                .. evidence is not null ? DocTrustEntries.UnresolvedComparisons(run.Modules, evidence) : [],
             ];
         }
 
@@ -400,7 +400,7 @@ internal static class DocsOutput
         {
             var redaction = new DocDiagnosticRedaction(run.Modules);
             var converted = docErrorDiags.Select(e => redaction.ToDocDiagnostic(e.Diagnostic, e.ModuleName, e.SourceFile));
-            var baseStatus = buildStatus is { Outcome: DocBuildOutcome.Failed } existing
+            var baseStatus = build.System.Build is { Outcome: DocBuildOutcome.Failed } existing
                 ? existing
                 : new DocBuildStatus(DocBuildOutcome.Failed, [], [], []);
             var reasons = baseStatus.Reasons.Count > 0

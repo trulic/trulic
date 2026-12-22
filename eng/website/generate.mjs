@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { publishedDocs, root, read } from "./docs.mjs";
 import { version, releaseTag, boundaryRow, checkedDownload, declaration, excerpt, fixed, parcelEvidence, walkthrough } from "./verify.mjs";
 
-const { modules, build } = JSON.parse(read("docs/generated/docs.json"));
+const { modules, build, version: artifactVersion } = JSON.parse(read("docs/generated/docs.json"));
 assert.equal(build.outcome, "passed");
 const find = (items, name) => {
   const match = items.find(item => item.name === name);
@@ -111,7 +111,12 @@ const repo = "https://github.com/" + slug;
 const tag = "v" + version;
 const ref = releaseTag ?? execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
 const run = process.env.GITHUB_RUN_ID;
+const [major, minor] = artifactVersion.split(".").map(Number);
 const fields = {
+  disclosure: major > 0 || minor >= 71
+    ? `<p>By default, the guide shows formulas and examples without source listings. Run <code>trulic compile --docs-source embedded</code> to include eligible declarations, as this workspace does.</p>
+          <p>Use <code>@Secret</code> or a tag with <code>redacts</code> on a function to hide its implementation. On a parameter or result, the tag protects values. Public examples and prose can still reveal a rule. <a href="${escape(repo + "/blob/" + ref)}/docs/language-reference.md#96-generated-documentation-governance-406">Read the disclosure rules</a>.</p>`
+    : "",
   version: tag, cli: escape(version), tree: escape(repo + "/tree/" + ref), source: escape(repo + "/blob/" + ref),
   raw: escape(`https://raw.githubusercontent.com/${slug}/${ref}`),
   runLink: run ? `<a href="${escape(repo + "/actions/runs/" + run)}">View verification run</a>` : "",

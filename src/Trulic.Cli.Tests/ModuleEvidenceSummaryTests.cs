@@ -258,7 +258,7 @@ public sealed class ModuleEvidenceSummaryTests : IDisposable
     [Fact]
     public void AFailedWorkspaceMember_KeepsItsIdentity_AndItsNeighbourSaysTheFailureIsElsewhere()
     {
-        Write("trulic.json", """{"projects":["good","bad"],"docs":{"formats":["markdown","json","html"]}}""");
+        Write("trulic.json", """{"projects":["good","bad"],"docs":{"source":"links","formats":["markdown","json","html"]}}""");
         Write("good/trulic.json", "{}");
         Write("bad/trulic.json", "{}");
         Write("good/Plain.trulic", """

@@ -101,6 +101,13 @@ function recoveryBoundary(end: string): boolean {
   return end.includes("(?=^(?:@|///|") || end.includes("(?=^[ \\t]*@)");
 }
 
+it("keeps declaration tags separate from a private function and its return tag", () => {
+  const all = tokens("@Secret\nprivate pure Fee(n: Integer): @Public Integer { return n }");
+  expect(scopeOf(all, "Secret")).toBe("entity.name.tag.trulic");
+  expect(scopeOf(all, "Fee")).toBe("entity.name.function.trulic");
+  expect(scopeOf(all, "Public")).toBe("entity.name.tag.trulic");
+});
+
 describe("alias declarations with verification", () => {
   const ALIAS = [
     "type RadiusKm: Integer",

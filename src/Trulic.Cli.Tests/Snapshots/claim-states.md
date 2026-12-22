@@ -1,7 +1,5 @@
 # Module: Test.Docs.States
 
-[Source file](../../States.trulic)
-
 ## Guarantees
 
 - proven claim · `Same` · proven

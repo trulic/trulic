@@ -61,6 +61,24 @@ public sealed class DocsCallerCreditTests : IDisposable
 
         """;
 
+    [Fact]
+    public void HelperCreditsAProtectedExampleWithoutNamingTheRow()
+    {
+        CliCommandHarness.MakeRoot(_dir);
+        File.WriteAllText(Path.Combine(_dir, "Module.trulic"),
+            Source.Replace("pure Price", "tag Secret\n@Secret\npure Price", StringComparison.Ordinal)
+                .Replace("verify \"Price\"", "verify \"ProtectedRow329\"", StringComparison.Ordinal));
+        File.WriteAllText(Path.Combine(_dir, "trulic.json"), """{"docs":{"formats":["markdown","html","json"]}}""");
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
+        Assert.True(exit == 0, output);
+        var path = Path.Combine(_dir, "docs", "generated");
+        Assert.Contains("| n is at least 0 | `n` | Protected example |",
+            File.ReadAllText(Path.Combine(path, "Test.Docs.Through.md")), StringComparison.Ordinal);
+        Assert.Contains("<div class=\"shown-by\"><span>Protected example</span></div>",
+            File.ReadAllText(Path.Combine(path, "index.html")), StringComparison.Ordinal);
+        Assert.DoesNotContain("ProtectedRow329", File.ReadAllText(Path.Combine(path, "docs.json")), StringComparison.Ordinal);
+    }
+
     private const string SecretSource = """
         module Test.Docs.Through
 

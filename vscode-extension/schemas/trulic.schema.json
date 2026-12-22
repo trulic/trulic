@@ -178,6 +178,11 @@
       "description": "What `trulic compile` renders into docs/generated, which each build replaces whole.",
       "additionalProperties": false,
       "properties": {
+        "source": {
+          "enum": ["none", "links", "embedded"],
+          "default": "none",
+          "description": "Include eligible source links or embed declarations. All modes can show formulas and examples. A workspace member can limit disclosure."
+        },
         "formats": {
           "type": "array",
           "items": { "enum": ["markdown", "html", "json"] },

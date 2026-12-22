@@ -1,5 +1,6 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Docs;
@@ -13,7 +14,29 @@ internal sealed class DocTaggedFields
 
     private readonly Dictionary<SyntaxNode, HashSet<SyntaxNode>> _rowResults = new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
 
-    private DocTaggedFields() { }
+    private readonly IReadOnlyCollection<string> _redacting;
+
+    private DocTaggedFields(IReadOnlyCollection<string> redacting) => _redacting = redacting;
+
+    public bool Protects(BoundModule module, BoundType? owner, string name)
+    {
+        if (!_names.Contains(name)) return false;
+        if (owner is null || module.Analysis.ResolvedDeclarationOf(owner)?.Declaration is not RecordDeclarationSyntax record)
+            return true;
+        var field = record.Fields.FirstOrDefault(f => f.Name == name);
+        return field is null || field.Tags.Any(t => t.Name is null || _redacting.Contains(t.Name));
+    }
+
+    public bool Protects(BoundModule module, BoundPath path)
+    {
+        for (var i = 1; i < path.Parts.Length; i++)
+        {
+            if (!_names.Contains(path.Parts[i])) continue;
+            var owner = i == path.Parts.Length - 1 ? (path.Symbol as BoundMemberSymbol)?.Owner : null;
+            if (Protects(module, owner ?? module.PathPrefixTypeOf(path, i), path.Parts[i])) return true;
+        }
+        return false;
+    }
 
     public void HideResult(BoundVerifyRow row, BoundExpr value)
     {
@@ -30,7 +53,7 @@ internal sealed class DocTaggedFields
     /// an error, by position.</summary>
     public static DocTaggedFields Of(IEnumerable<BoundModule> modules, IReadOnlyCollection<string> redacting)
     {
-        var fields = new DocTaggedFields();
+        var fields = new DocTaggedFields(redacting);
         foreach (var module in modules)
             foreach (var declaration in module.Declarations)
             {

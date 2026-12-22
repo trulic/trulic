@@ -36,6 +36,13 @@ internal static class GovernanceViews
         string Owner,           // shape/entity/union/error/function name the target belongs to
         string? Field);         // field name for field, Variant.Field for variantField, param name for param, verify-block name for assertion; null for shape/entity/return
 
+    internal static List<string> RequirementsOf(BoundFunctionDecl function) =>
+        function.Fulfills
+            .Concat(function.Verify.SelectMany(v => v.Fulfills))
+            .Concat(function.Forall.SelectMany(p => p.Fulfills))
+            .Distinct()
+            .ToList();
+
     internal static IReadOnlyList<RequirementEntry> BuildRequirements(
         IReadOnlyList<BoundModule> modules, DocRedaction redaction)
     {
@@ -45,9 +52,12 @@ internal static class GovernanceViews
         {
             foreach (var func in module.DeclarationsOf<BoundFunctionDecl>())
             {
-                foreach (var req in func.Fulfills)
+                var protect = redaction.Implementations.Contains(module.Name + "." + func.Name);
+                IEnumerable<string> requirements = protect ? RequirementsOf(func) : func.Fulfills;
+                foreach (var req in requirements)
                     Add(byId, req, new Anchor(module.Name, "function", func.Name, null, null, null));
 
+                if (protect) continue;
                 foreach (var vb in func.Verify)
                     foreach (var req in vb.Fulfills)
                         Add(byId, req, new Anchor(module.Name, "verification", func.Name, vb.Name, null, null));
@@ -133,6 +143,9 @@ internal static class GovernanceViews
                         }
                     }
                 }
+
+                foreach (var ta in func.Tags)
+                    applications.GetOrAdd(ta.Name).Add(new TagApplicationSite(module.Name, "function", func.Name, null));
 
                 foreach (var ta in func.ReturnTags)
                 {

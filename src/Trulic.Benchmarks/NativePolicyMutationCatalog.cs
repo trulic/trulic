@@ -97,6 +97,10 @@ internal static class NativePolicyMutationCatalog
         Arm("ReportKindOf", "_", "ReportKind.Unknown", "ReportKind.Junit"),
         Arm("ProofArtifactIsChecked", "GeneratedAndChecked", "true", "false"),
         Arm("ProofArtifactIsChecked", "_", "false", "true"),
+        new("MemberSource", "ParameterTransposition",
+            "pure MemberSource(requested: String, limit: String)", "requested: String, limit: String", "limit: String, requested: String",
+            "(requested: String, limit: String)", "(limit: String, requested: String)",
+            Body: new("return match (requested, limit)", "requested, limit", "limit, requested")),
     ];
 
     private static readonly NativeMutationSite[] LspSites =

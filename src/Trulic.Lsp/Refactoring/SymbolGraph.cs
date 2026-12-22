@@ -434,6 +434,7 @@ internal sealed class DocumentSymbolWalker
         }
 
         WalkTypeRef(function.ReturnType);
+        WalkTags(function.Tags);
         WalkTags(function.ReturnTags);
         foreach (var channel in function.Rejects)
             WalkRejectsChannel(channel);

@@ -86,7 +86,7 @@ public sealed class DocsClaimStatesTests : IDisposable
     {
         _root = Path.Combine(Path.GetTempPath(), "trulic-claim-states-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(_root);
-        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{ "docs": { "formats": ["markdown", "html", "json"] } }""");
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{ "docs": { "source":"embedded","formats": ["markdown", "html", "json"] } }""");
         File.WriteAllText(Path.Combine(_root, "States.trulic"), Source);
     }
 

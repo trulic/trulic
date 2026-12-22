@@ -165,6 +165,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.Wrapping",
         "docs/language-reference.md#Shop.Shipping",
         "docs/usage-guide.md#Guide.SafeDivide",
+        "docs/usage-guide.md#Risk.Policy",
     ];
 
     [Fact]
@@ -447,6 +448,7 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.Wrapping", 2),
         ("docs/language-reference.md#Shop.Shipping", 4),
         ("docs/usage-guide.md#Guide.SafeDivide", 4),
+        ("docs/usage-guide.md#Risk.Policy", 2),
     ];
 
     [Fact]

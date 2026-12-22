@@ -162,8 +162,9 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
         if (previousHash is { } old) Assert.Equal(old, hash);
         var keys = high ? new[] { new OutcomeKey(4, 2, BranchSiteKind.If, 1), new OutcomeKey(5, 2, BranchSiteKind.If, 1) }
             : new[] { new OutcomeKey(4, 2, BranchSiteKind.If, 1) };
-        Assert.Equal(JsonSerializer.Serialize(new CallerContext.Snapshot(1, TrulicVersion.ProofCacheKey,
-            [.. keys.Select(k => new CallerContext.Entry("Gate.Lib.Clamp", hash, k, [caller]))])), text);
+        var identity = new CallerContext.Caller(caller.Split(':')[0], caller);
+        Assert.Equal(JsonSerializer.Serialize(new CallerContext.Snapshot(2, TrulicVersion.ProofCacheKey,
+            [.. keys.Select(k => new CallerContext.Entry("Gate.Lib.Clamp", hash, k, [identity]))])), text);
         return hash;
     }
 

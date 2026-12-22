@@ -4,14 +4,20 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using Trulic.Compiler.Analysis;
-using Trulic.Verification.Coverage;
+using Trulic.Compiler.Docs;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
+using Trulic.Verification.Coverage;
 
 namespace Trulic.Verification;
 
 public sealed class CallerContext
 {
-    public sealed record Entry(string Target, ulong Hash, OutcomeKey Outcome, string[] Callers);
+    private const int CurrentFormat = 2;
+    private static readonly Caller Protected = new(null, "a protected example");
+    public sealed record Caller(string? Target, string Label);
+    public sealed record Entry(string Target, ulong Hash, OutcomeKey Outcome, Caller[] Callers);
     public sealed record Snapshot(int Format, string Version, Entry[] Entries);
 
     private readonly Dictionary<(string, OutcomeKey), Entry> _entries = new();
@@ -23,9 +29,9 @@ public sealed class CallerContext
         try
         {
             var snapshot = JsonSerializer.Deserialize<Snapshot>(File.ReadAllText(PathFor(root)));
-            if (snapshot is { Format: 1, Entries: not null } && snapshot.Version == TrulicVersion.ProofCacheKey
+            if (snapshot is { Format: CurrentFormat, Entries: not null } && snapshot.Version == TrulicVersion.ProofCacheKey
                 && snapshot.Entries.All(e => e is not null && e.Target is not null
-                    && e.Callers is { Length: > 0 } && e.Callers.All(c => !string.IsNullOrWhiteSpace(c))))
+                    && e.Callers is { Length: > 0 } && e.Callers.All(c => c is not null && !string.IsNullOrWhiteSpace(c.Label))))
                 foreach (var entry in snapshot.Entries)
                     context.SetEntryLocked(entry);
         }
@@ -53,8 +59,18 @@ public sealed class CallerContext
         IReadOnlyDictionary<string, string> hosts,
         IReadOnlySet<string>? workspaceModuleNames)
     {
+        var hidden = modules.Any(m => m.Declarations.OfType<FunctionDeclarationSyntax>().Any(f => f.Tags.Count > 0))
+            ? DocRedaction.ProtectedImplementations(HirBinder.Bind(modules)) : null;
+        Caller Disclose(Caller caller) => caller.Target is { } target && hidden?.Contains(target) == true ? Protected : caller;
+        static Caller[] Sorted(IEnumerable<Caller> callers) =>
+            callers.Distinct().OrderBy(c => c.Label, StringComparer.Ordinal).ToArray();
+
         lock (_entries)
         {
+            // A caller can acquire a confidential tag after its row stops covering this outcome.
+            if (hidden is { Count: > 0 })
+                foreach (var entry in _entries.Values.Where(e => e.Callers.Any(c => Disclose(c) != c)).ToList())
+                    SetEntryLocked(entry with { Callers = Sorted(entry.Callers.Select(Disclose)) });
             ulong? Hash(string target) => hashes.TryGetValue(hosts.GetValueOrDefault(target, target), out var hash) ? hash : null;
             var measured = coverage.Select(f => f.Target).ToHashSet(StringComparer.Ordinal);
             if (_entries.Count > 0)
@@ -124,9 +140,8 @@ public sealed class CallerContext
                 foreach (var outcome in function.Outcomes)
                 {
                     var key = (function.Target, outcome.Key);
-                    var callers = outcome.ThroughCallers.Where(r => r.State == VerificationState.Verified)
-                        .Select(r => CallerRows.Identity(modules, r)).Distinct(StringComparer.Ordinal)
-                        .OrderBy(s => s, StringComparer.Ordinal).ToArray();
+                    var callers = Sorted(outcome.ThroughCallers.Where(r => r.State == VerificationState.Verified)
+                        .Select(r => Disclose(new Caller(r.TargetFunction, CallerRows.Identity(modules, r)))));
                     if (callers.Length > 0) SetEntryLocked(new Entry(function.Target, hash, outcome.Key, callers));
                     else if (outcome.MeetsObligation || outcome.Evidence == CoverageEvidence.Dead) RemoveEntryLocked(key);
                 }
@@ -170,7 +185,7 @@ public sealed class CallerContext
     public string Sentence(string target, OutcomeKey outcome)
     {
         lock (_entries) return _entries.TryGetValue((target, outcome), out var entry)
-            ? ". Previously reached through " + string.Join("; ", entry.Callers)
+            ? ". Previously reached through " + string.Join("; ", entry.Callers.Select(c => c.Label))
             : "";
     }
 
@@ -185,7 +200,7 @@ public sealed class CallerContext
                 var entries = _entries.Values.OrderBy(e => e.Target, StringComparer.Ordinal)
                     .ThenBy(e => e.Outcome.Line).ThenBy(e => e.Outcome.Column)
                     .ThenBy(e => e.Outcome.Kind).ThenBy(e => e.Outcome.OutcomeId).ToArray();
-                File.WriteAllText(path, JsonSerializer.Serialize(new Snapshot(1, TrulicVersion.ProofCacheKey, entries)));
+                File.WriteAllText(path, JsonSerializer.Serialize(new Snapshot(CurrentFormat, TrulicVersion.ProofCacheKey, entries)));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
         }

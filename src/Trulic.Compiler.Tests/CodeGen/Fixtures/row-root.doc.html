@@ -376,7 +376,6 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 </ul>
 </li>
 </ul>
-<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. This declaration or its dependencies may contain protected values.</p></details>
 </div>
 <h2>Tags</h2>
 <table>
@@ -443,7 +442,6 @@ flowchart LR
 </ul>
 </li>
 </ul>
-<details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. This declaration or its dependencies may contain protected values.</p></details>
 </div>
 </section>
 <section id="trust-report" class="page">
@@ -510,6 +508,8 @@ mermaid.initialize({
     summary.textContent = "How this is verified";
     var count = decl.querySelectorAll("a[data-result]").length;
     var proofs = decl.querySelectorAll(".proofs .badge.proven").length;
+    decl.querySelectorAll("[data-examples]").forEach(function (item) { count += Number(item.dataset.examples); });
+    decl.querySelectorAll("[data-proofs]").forEach(function (item) { proofs += Number(item.dataset.proofs); });
     var counts = [];
     if (count) counts.push(count + (count === 1 ? " example" : " examples"));
     if (proofs) counts.push(proofs + (proofs === 1 ? " proof" : " proofs"));
@@ -807,9 +807,9 @@ mermaid.initialize({
     heading.textContent = "System evidence";
     report.append(heading);
     var counts = new Map();
-    document.querySelectorAll(".decl a[data-result]").forEach(function (row) {
+    document.querySelectorAll(".decl a[data-result], .decl [data-examples]").forEach(function (row) {
       var result = row.dataset.result;
-      counts.set(result, (counts.get(result) || 0) + 1);
+      counts.set(result, (counts.get(result) || 0) + Number(row.dataset.examples || 1));
     });
     if (counts.size) addText(report, "p", "Examples · " + Array.from(counts, function (entry) {
       return entry[1].toLocaleString("en-US") + " " + entry[0];

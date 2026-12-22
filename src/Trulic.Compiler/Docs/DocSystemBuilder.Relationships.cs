@@ -1,4 +1,5 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Hir;
 
 namespace Trulic.Compiler.Docs;
@@ -8,7 +9,6 @@ public static partial class DocSystemBuilder
     private static List<DocModule> Relationships(Context context, List<DocModule> built, ISet<string>? documented)
     {
         var modules = context.Hir;
-        var withheld = DocListing.Withheld(modules, context.Redaction.Tags);
         var candidates = new List<DocDeclarationTarget>();
         var uniqueModules = new HashSet<string>(modules.GroupBy(m => m.Name, StringComparer.Ordinal)
             .Where(group => group.Count() == 1).Select(group => group.Key), StringComparer.Ordinal);
@@ -77,7 +77,8 @@ public static partial class DocSystemBuilder
                     Ordered(calls.Where(e => e.From == target).Select(e => e.To!)),
                     Ordered(calls.Where(e => e.To == target).Select(e => e.From!)), types)
                 {
-                    Listing = withheld.Contains(module.Name) || documented?.Contains(module.Name) == false
+                    ListingWithheld = context.Config.Docs.Source == DocsConfig.Embedded && context.Withheld.Contains(module.Name),
+                    Listing = !context.Embeds(module.Name) || documented?.Contains(module.Name) == false
                         ? null : DocListing.Of(declaration),
                     Reads = Ordered(HirWalk.DescendantsAndSelf(declaration).OfType<BoundConstReference>()
                         .Select(read => read.Symbol is BoundDeclarationSymbol constant
