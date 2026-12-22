@@ -324,7 +324,7 @@ internal sealed partial class HirBinder
             BindParameters(function.Params), returnType, BindTags(function.ReturnTags),
             [.. function.RejectsChannels.Select(BindDeclaredType)], [.. function.Capabilities],
             BindChecks(function.Checks), BindVerifyBlocks(function.VerifyBlocks), BindForallBlocks(function.ForallBlocks),
-            function.Body is null ? null : BindBlock(function.Body), [.. function.Fulfills], function.Because);
+            function.Body is null ? null : BindBlock(function.Body), [.. function.Fulfills], function.Because) { Tags = BindTags(function.Tags) };
     }
 
     /// <summary>The checks of a shape or an entity, which read the record's fields.</summary>

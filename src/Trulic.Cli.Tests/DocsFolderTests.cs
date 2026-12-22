@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using Trulic.Cli.Build;
@@ -66,6 +67,204 @@ public sealed class DocsFolderTests : IDisposable
             .ToArray();
 
     [Fact]
+    public void WorkspaceRequestRespectsExplicitMemberLimits()
+    {
+        var root = Workspace("""{"projects":["A","B","C","D"],"docs":{"formats":["json","html"],"source":"none"}}""");
+        File.Delete(Path.Combine(root, "M.trulic"));
+        foreach (var (member, config) in new[]
+        {
+            ("A", """{"docs":{"formats":["html"]}}"""),
+            ("B", """{"docs":{"source":"none"}}"""),
+            ("C", """{"docs":{"source":"links"}}"""),
+            ("D", """{"docs":{"source":"embedded"}}"""),
+        })
+        {
+            var dir = Directory.CreateDirectory(Path.Combine(root, member)).FullName;
+            File.WriteAllText(Path.Combine(dir, "trulic.json"), config);
+            File.WriteAllText(Path.Combine(dir, "M.trulic"), Module.Replace("Test.Docs.Page", "Policy." + member, StringComparison.Ordinal)
+                .Replace("Twice", "Double" + member, StringComparison.Ordinal));
+        }
+
+        void Check(string mode, bool[] links, bool[] listings)
+        {
+            var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", "--docs-source", mode);
+            Assert.True(exit == 0, output);
+            var folder = Path.Combine(root, "docs", "generated");
+            using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, "docs.json")));
+            var modules = json.RootElement.GetProperty("modules").EnumerateArray().OrderBy(m => m.GetProperty("project").GetString()).ToArray();
+            Assert.Equal(links, modules.Select(m => m.TryGetProperty("sourceFile", out _)));
+            var html = File.ReadAllText(Path.Combine(folder, "index.html"));
+            var declarations = html.Split("<pre class=\"trulic\">").Skip(1)
+                .Select(code => System.Xml.Linq.XElement.Parse("<pre>" + code.Split("</pre>")[0] + "</pre>").Value)
+                .ToArray();
+            Assert.Equal(listings.Count(include => include), declarations.Length);
+            Assert.Equal(listings, modules.Select(m => declarations.Any(text =>
+                text.Contains("Double" + m.GetProperty("project").GetString() + "(", StringComparison.Ordinal))));
+        }
+        Check("embedded", [true, false, true, true], [true, false, false, true]);
+        Check("links", [true, false, true, true], [false, false, false, false]);
+        Check("none", [false, false, false, false], [false, false, false, false]);
+    }
+
+    [Theory]
+    [InlineData("Secret")]
+    [InlineData("TradeSecret")]
+    public void ImportedImplementationHidesQuotesAndKeepsThePublicRule(string tag)
+    {
+        var root = Workspace("""{"docs":{"formats":["markdown","html","json"],"source":"embedded"}}""");
+        File.WriteAllText(Path.Combine(root, "Lib.trulic"), $$"""
+            module Policy.Fraud
+            tag {{tag}} redacts
+            private pure Above(n: Integer, threshold: Integer): Boolean {
+              return n > threshold
+            }
+
+            @{{tag}}
+            pure Review(n: Integer): Boolean {
+              return Above(n: n, threshold: 583721)
+              verify "PrivateCase583" {
+                (583721) == false
+                (583722) == true
+              }
+            }
+            """);
+        File.WriteAllText(Path.Combine(root, "M.trulic"), """
+            module Policy.Payment
+            import Policy.Fraud { Review }
+
+            pure CheckPay(n: Integer): Boolean {
+              return Review(n)
+              verify "public" {
+                (23) == false
+                (900000) == true
+              }
+            }
+            """);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        Assert.True(exit == 0, output);
+        var folder = Path.Combine(root, "docs", "generated");
+        foreach (var file in Directory.GetFiles(folder))
+        {
+            var text = File.ReadAllText(file);
+            foreach (var withheld in new[] { "583721", "583722", "PrivateCase583", "Lib.trulic", "M.trulic" })
+                Assert.DoesNotContain(withheld, text, StringComparison.Ordinal);
+        }
+        using var docs = JsonDocument.Parse(File.ReadAllText(Path.Combine(folder, "docs.json")));
+        var functions = docs.RootElement.GetProperty("modules").EnumerateArray()
+            .SelectMany(m => m.GetProperty("functions").EnumerateArray()).ToDictionary(f => f.GetProperty("name").GetString()!);
+        Assert.Equal("Review(n)", functions["CheckPay"].GetProperty("rule").GetProperty("text").GetProperty("text").GetString());
+        Assert.False(functions["Review"].TryGetProperty("rule", out _));
+        Assert.False(functions["Above"].TryGetProperty("callers", out _));
+    }
+
+    [Fact]
+    public void InvalidSourceModeNeverPublishesAGuide()
+    {
+        var root = Workspace("""{"docs":{"source":"everything"}}""");
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        Assert.Equal(1, exit);
+        Assert.Contains("TRULIC4001", output, StringComparison.Ordinal);
+        Assert.Contains("docs.source", output, StringComparison.Ordinal);
+        File.WriteAllText(Path.Combine(root, "trulic.json"), "{}");
+        (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", "--docs-source", "everything");
+        Assert.Equal(1, exit);
+        Assert.Contains("--docs-source requires none, links or embedded", output, StringComparison.Ordinal);
+        Assert.False(Directory.Exists(Path.Combine(root, "docs", "generated")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RebuildPublishesOnlyTheCurrentGuide(bool workspace)
+    {
+        const string formats = """{"docs":{"formats":["markdown","html","json"]}}""";
+        const string source = """
+            module Demo.Limits
+
+            tag TradeSecret redacts
+
+            pure Charge(n: Integer): Integer {
+              if (n == 583721) { return 1 }
+              if (n == 2) { return 2 }
+              let residualFee = 593723
+              return residualFee
+
+              verify "PrivateCase583" {
+                (583721) == 1
+                (2) == 2
+                (3) == 593723
+              }
+            }
+            """;
+        var root = Workspace(formats);
+        var member = root;
+        if (workspace)
+        {
+            member = Directory.CreateDirectory(Path.Combine(root, "rules")).FullName;
+            File.Move(Path.Combine(root, "M.trulic"), Path.Combine(member, "M.trulic"));
+            File.WriteAllText(Path.Combine(member, "trulic.json"), "{}");
+            File.WriteAllText(Path.Combine(root, "trulic.json"), """{"projects":["rules"],"docs":{"formats":["markdown","html","json"]}}""");
+        }
+        var file = Path.Combine(member, "M.trulic");
+        var generated = Path.Combine(root, "docs", "generated");
+        File.WriteAllText(file, source);
+        void Compile(int expected, params string[] args)
+        {
+            var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", args);
+            Assert.True(exit == expected, output);
+            Assert.Contains("Docs: ", output, StringComparison.Ordinal);
+        }
+        Dictionary<string, string> Snapshot() => Directory.GetFiles(generated, "*", SearchOption.AllDirectories)
+            .ToDictionary(path => Path.GetRelativePath(generated, path), File.ReadAllText, StringComparer.Ordinal);
+        void CompareFresh(int exit, params string[] args)
+        {
+            var reused = Snapshot();
+            Directory.Delete(generated, recursive: true);
+            Compile(exit, args);
+            Assert.Equal(reused.OrderBy(p => p.Key), Snapshot().OrderBy(p => p.Key));
+        }
+
+        Compile(0, "--docs-source", "embedded");
+        var internalGuide = Snapshot();
+        foreach (var name in new[] { "Demo.Limits.md", "docs.json", "index.html" })
+            Assert.Contains("residualFee", internalGuide[name], StringComparison.Ordinal);
+        Compile(0);
+        Assert.All(Snapshot().Values, text =>
+        {
+            Assert.DoesNotContain("residualFee", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("M.trulic", text, StringComparison.Ordinal);
+        });
+        CompareFresh(0);
+        Compile(0, "--docs-source", "links");
+        Assert.All(Snapshot().Values, text => Assert.DoesNotContain("residualFee", text, StringComparison.Ordinal));
+        Assert.Contains("M.trulic", Snapshot()["docs.json"], StringComparison.Ordinal);
+
+        File.WriteAllText(file, source.Replace("pure Charge", "@TradeSecret\npure Charge", StringComparison.Ordinal));
+        Compile(0, "--docs-source", "embedded");
+        CompareFresh(0, "--docs-source", "embedded");
+        File.WriteAllText(file, File.ReadAllText(file).Replace("(2) == 2", "(2) == 7", StringComparison.Ordinal));
+        Compile(1, "--docs-source", "embedded");
+        CompareFresh(1, "--docs-source", "embedded");
+        Assert.All(Snapshot().Values, text =>
+        {
+            Assert.DoesNotContain("583721", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("PrivateCase583", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("M.trulic#L", text, StringComparison.Ordinal);
+        });
+        using var json = JsonDocument.Parse(Snapshot()["docs.json"]);
+        var function = json.RootElement.GetProperty("modules")[0].GetProperty("functions")[0];
+        Assert.Equal(0, function.GetProperty("verifications").GetArrayLength());
+        Assert.Equal(new[] { ("verified", 2), ("failed", 1) },
+            function.GetProperty("protected").GetProperty("examples").EnumerateArray()
+                .Select(c => (c.GetProperty("result").GetProperty("kind").GetString()!, c.GetProperty("count").GetInt32())));
+        File.WriteAllText(Path.Combine(root, "trulic.json"), workspace ? """{"projects":["rules"]}""" : "{}");
+        Compile(1);
+        Assert.DoesNotContain("index.html", Entries(generated));
+        Assert.DoesNotContain("docs.json", Entries(generated));
+        CompareFresh(1);
+    }
+
+    [Fact]
     public void ABuild_ReplacesTheFolder_SoNoStalePageOrHandMadeFileSurvives()
     {
         var root = Workspace("{}");
@@ -115,8 +314,8 @@ public sealed class DocsFolderTests : IDisposable
     public void LinksIdentifyTheLocalSourceAndOnlyTheRequestedArtifact(bool json)
     {
         var root = Workspace(json
-            ? """{ "docs": { "formats": ["markdown", "html", "json"] } }"""
-            : """{ "docs": { "formats": ["markdown", "html"] } }""");
+            ? """{ "docs": { "source":"links","formats": ["markdown", "html", "json"] } }"""
+            : """{ "docs": { "source":"links","formats": ["markdown", "html"] } }""");
         const string relative = "Fees 50%/Å (#1).trulic";
         const string url = "../../Fees%2050%25/%C3%85%20%28%231%29.trulic";
         Directory.CreateDirectory(Path.Combine(root, "Fees 50%"));

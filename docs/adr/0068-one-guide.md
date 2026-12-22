@@ -26,7 +26,7 @@ A verification default does not relieve the host of its obligation ([ADR-0011](0
 ## Source in the page
 
 A source link can lead to a later revision or a file the reader cannot open.
-Use declaration tokens from the build. Omit comments and let the reader reveal long verification blocks separately.
+When the author enables [embedded source](0094-guide-disclosure.md), use declaration tokens from the build. Omit comments and let the reader reveal long verification blocks separately.
 Withhold listings when a protected declaration, missing import or syntax error prevents safe disclosure.
 This can hide unrelated rules in the same module and its importers.
 A narrower policy would require reliable evidence for each disclosed token.

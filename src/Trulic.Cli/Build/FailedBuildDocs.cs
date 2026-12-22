@@ -299,8 +299,13 @@ internal static class FailedBuildDocs
             reasons.Add("compilation aborted due to build errors");
 
         var redaction = new DocDiagnosticRedaction(run.Modules);
+        var unparsedFiles = unparsedByPath.Values.Select(item => item.RelFile).ToHashSet(ProjectFolders.Comparer);
         var docDiagnostics = SortDiagnostics(allErrorDiags.Select(e =>
-            redaction.ToDocDiagnostic(e.Diagnostic, e.ModuleName, e.SourceFile)));
+        {
+            var diagnostic = redaction.ToDocDiagnostic(e.Diagnostic, e.ModuleName, e.SourceFile);
+            return diagnostic.File is { } file && unparsedFiles.Contains(file)
+                ? diagnostic with { Message = DocRedaction.Placeholder, Help = null } : diagnostic;
+        }));
         var sortedUnavailable = SortUnavailable(unavailableEntries);
         var buildStatus = new DocBuildStatus(DocBuildOutcome.Failed, reasons, docDiagnostics, sortedUnavailable);
 

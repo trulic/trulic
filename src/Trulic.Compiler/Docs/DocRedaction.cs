@@ -14,6 +14,10 @@ internal sealed class DocRedaction
     public DocRedaction(IReadOnlyList<BoundModule> modules)
     {
         Tags = CollectRedactingTagNames(modules);
+        foreach (var module in modules)
+            foreach (var function in module.DeclarationsOf<BoundFunctionDecl>())
+                if (ShouldRedact(function.Tags, Tags))
+                    Implementations.Add(module.Name + "." + function.Name);
         ProtectsFlows = modules.Any(m => m.DeclarationsOf<BoundEntityDecl>().Any(e =>
             e.Transitions?.Verify.Any(v => v.Rows.Any(r => r.GivenCount.HasValue)) == true))
             && TransitionFacts.ProtectsFlow(modules.Select(m => m.Analysis.Module), Tags);
@@ -359,6 +363,7 @@ internal sealed class DocRedaction
         }
     }
 
+    public HashSet<string> Implementations { get; } = new(StringComparer.Ordinal);
     public HashSet<string> Tags { get; }
     public DocTaggedFields Fields { get; }
     public TaintAnalyzer.ProtectedResults Results { get; }

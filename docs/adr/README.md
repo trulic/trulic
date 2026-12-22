@@ -127,6 +127,8 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0084. Show named calculations before the result](0084-named-calculations-in-the-guide.md)
 - [0088. Distinguish event links from observed delivery](0088-event-links.md)
 
+- [0094. Separate source access from protection of a rule](0094-guide-disclosure.md)
+
 ## Distribution
 
 - [0089. Keep one stable line while the next release develops on main](0089-release-channels.md)

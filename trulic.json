@@ -16,7 +16,8 @@
     "TRULIC9001": "error"
   },
   "docs": {
-    "formats": ["markdown", "json", "html"]
+    "formats": ["markdown", "json", "html"],
+    "source": "embedded"
   },
   "trackers": {
     "PRIV": "https://example.com/privacy/{id}"

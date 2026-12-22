@@ -377,6 +377,8 @@ public static class SyntaxWalk
     {
         if (declaration is FunctionDeclarationSyntax function)
         {
+            foreach (var tag in function.Tags)
+                yield return (tag, false);
             foreach (var parameter in function.Params)
                 foreach (var tag in parameter.Tags)
                     yield return (tag, true);

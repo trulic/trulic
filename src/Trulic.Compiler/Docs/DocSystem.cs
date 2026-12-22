@@ -25,7 +25,7 @@ public sealed record DocSystem(
     [property: Description("The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier.")]
     IReadOnlyDictionary<string, string> Trackers)
 {
-    public const string ArtifactVersion = "0.70";
+    public const string ArtifactVersion = "0.71";
 
     [DocOptional]
     [Description("Cases of unions that functions emit or machines take as facts. Sorted by declaring module, union and case.")]
@@ -149,7 +149,7 @@ public sealed record DocModule(
     public string? Project { get; init; }
 
     [DocOptional]
-    [Description("The source file relative to the owning project with / between segments. Present when the build can locate the file inside that project.")]
+    [Description("The source file relative to the owning project with / between segments. Present only for an eligible local link in links or embedded mode.")]
     public string? SourceFile { get; init; }
 
     internal static bool IsSourceFile(string path) =>
@@ -511,7 +511,7 @@ public sealed record DocFunction(
     [property: Description("Every reference the function and its verify blocks fulfil, without repeats.")]
     IReadOnlyList<string> Fulfills,
     [property: DocOptional]
-    [property: Description("The rule the body states, which a page shows above the examples. Absent for an extern, whose body is the host's.")]
+    [property: Description("The rule the body states, which a page shows above the examples. Absent for an extern or when disclosure would require a withheld implementation.")]
     DocRule? Rule,
     IReadOnlyList<DocVerification> Verifications,
     [property: DocOptional]
@@ -519,7 +519,20 @@ public sealed record DocFunction(
     IReadOnlyList<DocForallClaim> ForallClaims,
     [property: DocOptional]
     [property: Description("The rows of other functions that took this function's outcomes. Present when the build measured them.")]
-    DocCallerRows? Callers);
+    DocCallerRows? Callers)
+{
+    [DocOptional, Description("Tags on the implementation, separate from parameter and return tags.")]
+    public IReadOnlyList<DocTagUse> Tags { get; init; } = [];
+
+    [DocOptional, Description("When present, the guide withholds this implementation and gives only counts by verification result.")]
+    public DocProtectedImplementation? Protected { get; init; }
+}
+
+public sealed record DocProtectedImplementation(
+    IReadOnlyList<DocResultCount> Examples,
+    IReadOnlyList<DocResultCount> ForallClaims);
+
+public sealed record DocResultCount(ClaimResult Result, [property: DocRange(1)] int Count);
 
 [JsonConverter(typeof(DocEnumConverter<DocFunctionKind>))]
 public enum DocFunctionKind { Pure, Contextual, Extern }
@@ -1007,4 +1020,4 @@ public sealed record DocTagApplicationSite(
     string? Field);
 
 [JsonConverter(typeof(DocEnumConverter<DocTagTarget>))]
-public enum DocTagTarget { Field, VariantField, Param, Return, Shape, Entity, Assertion }
+public enum DocTagTarget { Field, VariantField, Param, Return, Shape, Entity, Assertion, Function }

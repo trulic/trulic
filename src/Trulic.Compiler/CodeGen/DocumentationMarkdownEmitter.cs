@@ -1096,6 +1096,23 @@ public static partial class DocumentationMarkdownEmitter
 
             if (page.Reader is null) WriteDoc(page, f.Docs);
 
+            WriteTypeLevelTags(sb, f.Tags);
+            if (f.Protected is { } hidden)
+            {
+                sb.Append("**Implementation protected.**\n\n");
+                WriteCounts("Examples", hidden.Examples);
+                WriteCounts("Forall claims", hidden.ForallClaims);
+
+                void WriteCounts(string label, IReadOnlyList<DocResultCount> counts)
+                {
+                    if (counts.Count > 0)
+                        sb.Append("**").Append(label).Append(":** ").Append(string.Join(" · ",
+                            counts.Select(c => $"{c.Count} {c.Result.Label()}"))).Append("\n\n");
+                }
+            }
+            else if (f.Kind != DocFunctionKind.Extern && f.Rule is null)
+                sb.Append("_The guide omits the function body. See the signature and verification evidence._\n\n");
+
             if (f.ReachesExtern)
                 sb.Append("_Reaches an `extern`: a `verify … forall` claim on this function cannot be proven (TRULIC3013); use `verify` rows._\n\n");
 

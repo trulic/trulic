@@ -780,9 +780,9 @@ The tables show possible steps, even those without a history. An unkeyed group n
 A sequence diagram shows the deliveries a history attempted. Check the result before you infer that the transaction succeeded.
 See [ADR-0088](adr/0088-event-links.md).
 
-A module page opens with what a reader needs first (#1384): the module's `rationale`, the evidence summary of the current build, then each public function in source order, before the types and records that support them. Each function states its rule above its examples: the returned expression as a formula, a returned `?:` conditional, or an `if` that returns one of two values, as two branches in a table (or separate blocks when a part spans multiple lines), a returned `match` over several inputs as a decision table, a returned `match` over one input or a `match` statement as its cases, and any other body as its source, collapsed. Each row of a conditional or table and each case names the verify rows that took its outcome, links to them, and says when no row took it or when only a proof or a sample reached it. An `extern` has no rule.
+A module page opens with what a reader needs first (#1384): the module's `rationale`, the evidence summary of the current build, then each public function in source order, before the types and records that support them. Each function states its rule above its examples: the returned expression as a formula, a returned `?:` conditional, or an `if` that returns one of two values, as two branches in a table (or separate blocks when a part spans multiple lines), a returned `match` over several inputs as a decision table, a returned `match` over one input or a `match` statement as its cases, and other bodies only when the author enables embedded source and disclosure permits it. Each row of a conditional or table and each case names the verify rows that took its outcome, links to them, and says when no row took it or when only a proof or a sample reached it. An `extern` has no rule.
 
-The guide shows each pure `let` calculation before the result, in source order. In `docs.json`, `rule.steps` gives each name, any written type and the expression that computes the value. The result refers to those names. A step that can reject, emit or contain a separate decision keeps the whole body as source. [ADR-0084](adr/0084-named-calculations-in-the-guide.md) explains the limit.
+The guide shows each pure `let` calculation before the result, in source order. In `docs.json`, `rule.steps` gives each name, any written type and the expression that computes the value. The result refers to those names. A step that can reject, emit or contain a separate decision requires a whole body. The guide omits that rule unless it can show the source. [ADR-0084](adr/0084-named-calculations-in-the-guide.md) explains the limit.
 
 For a simple conditional, the page states when each branch applies. For example, `weightKg > 20` gives “weightKg is greater than 20” and “weightKg is at most 20”. The exact condition stays visible. This applies to a Boolean parameter, its negation and direct comparisons between a numeric parameter and a numeric literal. Numeric limits keep their precision without digit separators. Other conditions keep the original expression. Redacted conditions get no explanation.
 
@@ -809,8 +809,8 @@ Each module page, `docs.json` and the single HTML page carry three things no com
 - **Host inputs.** A contextual function or a transitions block names the capabilities that the host must supply. The example table separates function inputs from capabilities. An omitted capability can use a verification default. That default applies only to verification. In **System evidence**, select a capability to see which declarations require it. You can also search for `cap:` or `cap:Moment`.
 - **How this is verified.** A short table can show up to three verified expectations. Select an input to see the exact example. A claim over a range of inputs has its own result and scope. Trulic names the example that caught a change only when the mutation run credits that example. The page calls out failures and missed changes before you expand the evidence. An author’s description has no verdict.
 - **Changes to the rule.** Trulic tries one change at a time. Select an input to see the example that caught it. A compiler rejection, a runtime error and a change to a claim have separate results. For a simple comparison with two literal results, the page can show which result a different boundary would select. A proposed example for a missed change has no verification badge.
-- **Read the rule.** The page can show the Trulic declaration from the build. When the listing is the only rule of a function, it stands above the examples, as each rule does (#1946). Select **Show verification blocks** to see the checks in their original positions. The listing omits comments and can adjust spacing. Trulic withholds the listing when the module or a dependency uses a protected tag, has syntax errors or lacks an import. The disclosed details remain available. See [ADR-0068](adr/0068-one-guide.md). The graph in `docs.json` lists state transition signatures in `stateCommands`.
-- **Find the source.** The module page links to its local source file when the build can locate it inside the project. Open the link in the original source tree. A later edit can change the file. The link does not identify a revision. The module index links to `docs.json` when the same build writes JSON. See [ADR-0064](adr/0064-local-source-links.md).
+- **Read the rule.** With [embedded source](#96-generated-documentation-governance-406), the page can show the Trulic declaration from the build. When the listing is the only rule of a function, it stands above the examples, as each rule does (#1946). Select **Show verification blocks** to see the checks in their original positions. The listing omits comments and can adjust spacing. Trulic withholds the listing when the module or a dependency uses a protected tag, has syntax errors or lacks an import. The disclosed details remain available. See [ADR-0068](adr/0068-one-guide.md). The graph in `docs.json` lists state transition signatures in `stateCommands`.
+- **Find the source.** In `links` and `embedded` modes the module page can link to an eligible file inside the project. Open the link in the original source tree. A later edit can change the file. The link does not identify a revision. The module index links to `docs.json` when the same build writes JSON. See [ADR-0064](adr/0064-local-source-links.md).
 - **Find a case.** Search by module, declaration, command, example input, result or requirement ID. You can also search by the words of a rule: a description, a rationale, an author’s reason, the rule itself, a check, an arrow, a `never` claim or the title of a verify block. Each result shows the declaration name above its module, the kind of passage and the words that matched. A verify block, a row and a claim show their own result. Select a result or press Enter for the first match. A link opens that passage and the details that contain it, including after a reload. Two owners with the same title give two results. The search reads only the text that the page shows, so a redacted value cannot match. These links identify positions in this build. A later build can reorder examples. See [ADR-0075](adr/0075-search-the-text-the-guide-shows.md).
 - **Filter the page.** Open **System evidence** for example totals and counts of declarations with failures, coverage gaps, unproven claims, missed changes or trust entries. A declaration can appear in several counts. Select a count to see the declarations. Use **Expand all evidence** to inspect the results together. Use `@Tag` for a tagged declaration, `trust:` or `trust:sampled` for trust entries and `missing:` or `missing:Variant` for unmet obligations. The page ends with the trust report, unresolved mutation comparisons, extern justifications and the obligation map. Each system uses the same script for navigation and diagrams.
 
@@ -10712,7 +10712,7 @@ tag DataOwner {
 
 Tags apply to shapes and entities, their fields, trait and tag fields,
 union and error variant fields, function and transition parameters,
-function return types, and module constants ([§4.9](#49-module-constants)). These fragments show some of those positions.
+function return types, `pure` and `contextual` declarations, and module constants ([§4.9](#49-module-constants)). These fragments show some of those positions.
 
 ```trulic ignore
 @DataOwner(Team: "Compliance", Contact: "dpo@example.com")
@@ -10733,7 +10733,7 @@ union AuditEvent {
 }
 ```
 
-A tag marks a field, a parameter or a return. It is not a type, and no value has a tag as its type, so a tag in a type position (a field type, a parameter or return type, a type argument, an alias base, a `let` annotation or a construction) is `TRULIC2150`.
+A tag can mark a declaration, a field, a parameter or a return. It is not a type, and no value has a tag as its type, so a tag in a type position (a field type, a parameter or return type, a type argument, an alias base, a `let` annotation or a construction) is `TRULIC2150`.
 
 An `@Tag` application that names no declared or imported tag is reported as `TRULIC2047` — a typo'd tag would otherwise silently disable tracking.
 
@@ -10909,6 +10909,28 @@ the propagating tag. The guide can hide a result that depends on a protected
 input even when the signature has no return tag.
 
 ## 9.6 Generated-Documentation Governance (#406)
+
+`docs.source` controls source access in every format. `trulic compile --docs-source MODE` overrides it for one invocation.
+The workspace request applies to each member. An explicit member setting caps that request in the order below.
+When you compile a project directly, the CLI can override its setting.
+
+| Mode | What the guide can show |
+| --- | --- |
+| `none` (default) | Signatures, descriptions, formulas, calculations, cases, checks and evidence. No listings, whole bodies, nested blocks or source links. |
+| `links` | The same details plus eligible local source links. |
+| `embedded` | Also whole bodies in the rule and declaration listings in HTML, including verification blocks. |
+
+A formula can express the entire business rule. All modes include private declarations, revision digests and evidence locations.
+Relative paths can remain in diagnostics, workspace names and host file references.
+Trulic withholds links, listings and whole bodies for modules with protected tags, syntax errors or missing imports, and for their importers.
+
+Put `@Secret` or a tag with `redacts` before a `pure` or `contextual` function to protect its implementation in every mode.
+Keep the tag before `private` if present. An extern has no body to protect.
+The guide retains the signature, description and counts by verification result.
+It omits the rule, preconditions, individual examples, claim text, mutation edits and caller quotes that could disclose the implementation.
+The tag does not mark the inputs or result. A value tag does not protect the function itself.
+Callers and helpers keep their own rules. Mark sensitive helpers separately.
+Review public examples, names, tag arguments and prose for facts readers could infer. See [ADR-0094](adr/0094-guide-disclosure.md).
 
 The living-documentation emitters treat tagged sample data by a fixed,
 non-configurable policy:

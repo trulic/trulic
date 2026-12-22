@@ -18,14 +18,14 @@ public static partial class DocSystemBuilder
         {
             if (HirWalk.DescendantsAndSelf(step.Value).Any(node => node is BoundMatch or BoundTable or BoundConditional or BoundBlock)
                 || scope.HasEffect(step))
-                return new DocRule.Source(disclosure.Result(body, [], ModuleScope.FormatBlock));
+                return scope.Context.Embeds(scope.Name) ? new DocRule.Source(disclosure.Result(body, [], ModuleScope.FormatBlock)) : null;
             disclosure.Bind(step);
             count++;
         }
         var tail = count == 0 ? body : body with { Statements = body.Statements.RemoveRange(0, count) };
         var result = ResultRule(tail, disclosure, target);
         if (result is null)
-            return new DocRule.Source(disclosure.Result(body, [], ModuleScope.FormatBlock));
+            return scope.Context.Embeds(scope.Name) ? new DocRule.Source(disclosure.Result(body, [], ModuleScope.FormatBlock)) : null;
         return count == 0 ? result : result with { Steps = disclosure.Steps(body, count) };
     }
 
@@ -300,6 +300,7 @@ public static partial class DocSystemBuilder
 
         public DocValue Shown(BoundNode node, Func<BoundNode, ISet<SyntaxNode>?, string> format)
             => _redacted?.Contains(node.Syntax) == true
+                || !_scope.Context.Embeds(_scope.Name) && HirWalk.DescendantsAndSelf(node).Any(n => n is BoundBlock { Form: BoundBlockForm.Block })
                 ? new DocValue.Redacted()
                 : new DocValue.Shown(format(node, _redacted), null);
     }

@@ -242,10 +242,11 @@ public static partial class DocSystemBuilder
             Hir = [.. modules.Select(module => _hirOf[module])];
             Complexities = complexities;
             Config = config;
-            Run = run;
             Inferred = inferred;
             ExternTaint = ExternTaintAnalyzer.Analyze(modules);
             Redaction = new DocRedaction(Hir);
+            Withheld = DocListing.Withheld(Hir, Redaction.Tags);
+            Run = ProtectImplementations(run, Redaction.Implementations);
             RejectionErrors = inferred.RejectionErrors(Hir);
             ModuleLookup = ModuleVisibility.BuildModuleLookup(modules);
         }
@@ -255,6 +256,8 @@ public static partial class DocSystemBuilder
         public IReadOnlyList<BoundModule> Hir { get; }
 
         public IReadOnlyDictionary<string, int> Complexities { get; }
+        public HashSet<string> Withheld { get; }
+        public bool Embeds(string module) => Config.Docs.Source == DocsConfig.Embedded && !Withheld.Contains(module);
         public TrulicProjectConfig Config { get; }
         public DocRunFacts Run { get; }
         public DocInferredTypes Inferred { get; }
@@ -417,12 +420,15 @@ public static partial class DocSystemBuilder
             [.. module.DeclarationsOf<BoundFunctionDecl>().Select(function => Function(
                 scope, function, obligations.TryGetValue(function.Name, out var owed) ? owed : null))],
             [.. module.DeclarationsOf<BoundConstDecl>().Select(constant => Constant(scope, constant))],
-            TrustReport.For(scope.Hir, context.ExternTaint, run.BuildTrust),
+            [.. TrustReport.For(scope.Hir, context.ExternTaint, run.BuildTrust).Select(entry =>
+                context.Redaction.Implementations.Contains(scope.TargetOf(entry.Declaration))
+                    ? new TrustEntry(entry.Kind, entry.Declaration, DocRedaction.Placeholder, null) : entry)],
             // #407: a module the rollup leaves out declares no claim.
             run.ModuleBadges is null ? null
                 : run.ModuleBadges.TryGetValue(module.Name, out var badge) ? badge : DocModuleBadge.NoClaims)
         {
-            SourceFile = run.SourceFiles is { } files && files.TryGetValue(module.Name, out var file) && DocModule.IsSourceFile(file) ? file : null,
+            SourceFile = context.Config.Docs.Source is DocsConfig.Links or DocsConfig.Embedded
+                && !context.Withheld.Contains(module.Name) && run.SourceFiles is { } files && files.TryGetValue(module.Name, out var file) && DocModule.IsSourceFile(file) ? file : null,
         };
         if (run.Claims is not null)
             built = built with { Summary = Summary(built) };
@@ -895,7 +901,8 @@ public static partial class DocSystemBuilder
             .ToList();
         CheckTrackers(scope.Context, fulfills, function.Location, diagnostics);
 
-        var rule = Rule(scope, function, target);
+        var protect = scope.Context.Redaction.Implementations.Contains(target);
+        var rule = protect ? null : Rule(scope, function, target);
         var host = new RowHost(target, function.Name, VerifyEntryNaming.EntryName, TransitionRows: false,
             Capabilities: function.Capabilities,
             Literals: run.Claims is not null && !function.Verify.IsEmpty && function.Kind == FunctionKind.Pure
@@ -938,12 +945,22 @@ public static partial class DocSystemBuilder
             effectiveRejects is null ? null : string.Join(" | ", channels),
             channels,
             function.Capabilities.ToList(),
-            Checks(scope, function.Checks, "/functions/" + function.Name, aliasName: null, function),
+            protect ? [] : Checks(scope, function.Checks, "/functions/" + function.Name, aliasName: null, function),
             fulfills,
             rule,
-            verifications,
-            foralls,
-            credit is null ? null : new DocCallerRows(credit.Summary, credit.Quotes.ToList()));
+            protect ? [] : verifications,
+            protect ? [] : foralls,
+            protect || credit is null ? null : new DocCallerRows(credit.Summary, credit.Quotes.ToList()))
+        {
+            Tags = TagUses(scope, function.Tags),
+            Protected = protect ? new DocProtectedImplementation(
+                Counts(verifications.SelectMany(v => v.Assertions).Select(a => a.Example!.Result)),
+                Counts(foralls.Select(f => f.Result))) : null,
+        };
+
+        static List<DocResultCount> Counts(IEnumerable<ClaimResult> results) =>
+            [.. results.Select(r => r is ClaimResult.Proven ? new ClaimResult.Proven(null) : r)
+                .GroupBy(r => r).Select(g => new DocResultCount(g.Key, g.Count()))];
     }
 
     private static DocRequirement Requirement(GovernanceViews.RequirementEntry entry, IReadOnlyList<DocModule> built) =>
@@ -994,6 +1011,7 @@ public static partial class DocSystemBuilder
                     "variantField" => DocTagTarget.VariantField,
                     "param" => DocTagTarget.Param,
                     "return" => DocTagTarget.Return,
+                    "function" => DocTagTarget.Function,
                     "shape" => DocTagTarget.Shape,
                     "entity" => DocTagTarget.Entity,
                     "assertion" => DocTagTarget.Assertion,

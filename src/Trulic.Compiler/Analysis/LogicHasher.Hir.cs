@@ -369,6 +369,7 @@ public static partial class LogicHasher
                     _out.Number((long)function.Kind);
                     Nodes(function.Parameters);
                     Node(function.ReturnType);
+                    if (!function.Tags.IsEmpty) Nodes(function.Tags);
                     Nodes(function.ReturnTags);
                     Nodes(function.Rejects);
                     _out.Texts(function.Capabilities);

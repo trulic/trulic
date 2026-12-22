@@ -296,7 +296,7 @@ public static class DocumentationHtmlEmitter
         {
             foreach (var site in tag.AppliedTo)
             {
-                var side = site.Target is DocTagTarget.Param or DocTagTarget.Return or DocTagTarget.Assertion
+                var side = site.Target is DocTagTarget.Function or DocTagTarget.Param or DocTagTarget.Return or DocTagTarget.Assertion
                     ? DeclarationSide.Function
                     : DeclarationSide.Type;
                 Set(map, (site.Module, side, site.Owner)).Add(tag.Name.ToLowerInvariant());

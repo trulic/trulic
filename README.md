@@ -7,6 +7,8 @@
 
 Trulic (from Truth + Logic) is a small language for the rules at the core of a business application: what is valid, which state transitions are allowed, and how decisions follow from inputs. You write `.trulic` modules. The toolchain compiles them to C# through a .NET source generator, runs the verifications written beside each function, and renders documentation from the same model. The host application keeps I/O, persistence, and orchestration.
 
+The guide shows formulas and examples by default. [Choose source access and protect sensitive rules](docs/language-reference.md#96-generated-documentation-governance-406) before you share it.
+
 See [trulic.io](https://trulic.io) for a guided example and the living documentation that Trulic generates.
 
 > [!IMPORTANT]

@@ -17,14 +17,15 @@ _Project: `src/Trulic.Cli`_
 - default build routing · `NeedsCompileDefault` · verified
 - Report kind names · `ReportKindOf` · verified
 - Artifact result mapping · `ProofArtifactIsChecked` · verified
+- each source mode and member limit · `MemberSource` · verified
 
-**Evidence in this build** · source `85508ec0c339`
+**Evidence in this build** · source `b8bc60e37cd4`
 
 - **Build:** passed
-- **Examples:** 20 passed ([NeedsCompileDefault](Trulic.Cli.CliPolicy.md#/declarations/function/4e65656473436f6d70696c6544656661756c74) 8, [ReportKindOf](Trulic.Cli.CliPolicy.md#/declarations/function/5265706f72744b696e644f66) 6, [ProofArtifactIsChecked](Trulic.Cli.CliPolicy.md#/declarations/function/50726f6f6641727469666163744973436865636b6564) 6)
+- **Examples:** 29 passed ([NeedsCompileDefault](Trulic.Cli.CliPolicy.md#/declarations/function/4e65656473436f6d70696c6544656661756c74) 8, [ReportKindOf](Trulic.Cli.CliPolicy.md#/declarations/function/5265706f72744b696e644f66) 6, [ProofArtifactIsChecked](Trulic.Cli.CliPolicy.md#/declarations/function/50726f6f6641727469666163744973436865636b6564) 6, [MemberSource](Trulic.Cli.CliPolicy.md#/declarations/function/4d656d626572536f75726365) 9)
 - **Forall claims:** none
-- **Outcomes:** 7 of 7 with passing evidence (7 by examples: [ReportKindOf](Trulic.Cli.CliPolicy.md#/declarations/function/5265706f72744b696e644f66) 5, [ProofArtifactIsChecked](Trulic.Cli.CliPolicy.md#/declarations/function/50726f6f6641727469666163744973436865636b6564) 2)
-- **Mutations:** [12 variants](Trulic.Cli.CliPolicy.md#/evidence) · 12 detected
+- **Outcomes:** 12 of 12 with passing evidence (12 by examples: [ReportKindOf](Trulic.Cli.CliPolicy.md#/declarations/function/5265706f72744b696e644f66) 5, [ProofArtifactIsChecked](Trulic.Cli.CliPolicy.md#/declarations/function/50726f6f6641727469666163744973436865636b6564) 2, [MemberSource](Trulic.Cli.CliPolicy.md#/declarations/function/4d656d626572536f75726365) 5)
+- **Mutations:** [13 variants](Trulic.Cli.CliPolicy.md#/evidence) · 12 detected · 1 equivalent
 - **Trust:** none
 
 ## Functions
@@ -126,6 +127,39 @@ the Z3 proof checker. Generation alone cannot satisfy the request.
 - `true -> false` (occurrence 1) caught by `Trulic.Cli.CliPolicy.ProofArtifactIsChecked` ["Artifact result mapping", row 2](Trulic.Cli.CliPolicy.md#/functions/ProofArtifactIsChecked/verify/1/row/2)
 - `false -> true` (occurrence 1) caught by `Trulic.Cli.CliPolicy.ProofArtifactIsChecked` ["Artifact result mapping", row 1](Trulic.Cli.CliPolicy.md#/functions/ProofArtifactIsChecked/verify/1/row/1), `Trulic.Cli.CliPolicy.ProofArtifactIsChecked` ["Artifact result mapping", row 3](Trulic.Cli.CliPolicy.md#/functions/ProofArtifactIsChecked/verify/1/row/3), `Trulic.Cli.CliPolicy.ProofArtifactIsChecked` ["Artifact result mapping", row 4](Trulic.Cli.CliPolicy.md#/functions/ProofArtifactIsChecked/verify/1/row/4), `Trulic.Cli.CliPolicy.ProofArtifactIsChecked` ["Artifact result mapping", row 5](Trulic.Cli.CliPolicy.md#/functions/ProofArtifactIsChecked/verify/1/row/5), `Trulic.Cli.CliPolicy.ProofArtifactIsChecked` ["Artifact result mapping", row 6](Trulic.Cli.CliPolicy.md#/functions/ProofArtifactIsChecked/verify/1/row/6)
 
+<a id="/declarations/function/4d656d626572536f75726365"></a>
+
+### `pure MemberSource`(requested: `String`, limit: `String`): `String`
+
+A workspace request can narrow a member's explicit source limit.
+
+**Rule:** decision table
+
+| `requested` | `limit` | result | shown by |
+|---|---|---|---|
+| `"none"` | `_` | `"none"` | ["each source mode and member limit", row 1](Trulic.Cli.CliPolicy.md#/functions/MemberSource/verify/1/row/1), ["each source mode and member limit", row 2](Trulic.Cli.CliPolicy.md#/functions/MemberSource/verify/1/row/2), ["each source mode and member limit", row 3](Trulic.Cli.CliPolicy.md#/functions/MemberSource/verify/1/row/3) |
+| `_` | `"none"` | `"none"` | ["each source mode and member limit", row 4](Trulic.Cli.CliPolicy.md#/functions/MemberSource/verify/1/row/4), ["each source mode and member limit", row 7](Trulic.Cli.CliPolicy.md#/functions/MemberSource/verify/1/row/7) |
+| `"links"` | `_` | `"links"` | ["each source mode and member limit", row 5](Trulic.Cli.CliPolicy.md#/functions/MemberSource/verify/1/row/5), ["each source mode and member limit", row 6](Trulic.Cli.CliPolicy.md#/functions/MemberSource/verify/1/row/6) |
+| `_` | `"links"` | `"links"` | ["each source mode and member limit", row 8](Trulic.Cli.CliPolicy.md#/functions/MemberSource/verify/1/row/8) |
+| `_` | `_` | `"embedded"` | ["each source mode and member limit", row 9](Trulic.Cli.CliPolicy.md#/functions/MemberSource/verify/1/row/9) |
+
+**Verified behaviors:**
+
+- **each source mode and member limit** _[verified]_ — listed examples checked
+  - <a id="/functions/MemberSource/verify/1/row/1"></a>`(requested: "none", limit: "none")` == "none" _[verified]_ — returned `"none"`
+  - <a id="/functions/MemberSource/verify/1/row/2"></a>`(requested: "none", limit: "links")` == "none" _[verified]_ — returned `"none"`
+  - <a id="/functions/MemberSource/verify/1/row/3"></a>`(requested: "none", limit: "embedded")` == "none" _[verified]_ — returned `"none"`
+  - <a id="/functions/MemberSource/verify/1/row/4"></a>`(requested: "links", limit: "none")` == "none" _[verified]_ — returned `"none"`
+  - <a id="/functions/MemberSource/verify/1/row/5"></a>`(requested: "links", limit: "links")` == "links" _[verified]_ — returned `"links"`
+  - <a id="/functions/MemberSource/verify/1/row/6"></a>`(requested: "links", limit: "embedded")` == "links" _[verified]_ — returned `"links"`
+  - <a id="/functions/MemberSource/verify/1/row/7"></a>`(requested: "embedded", limit: "none")` == "none" _[verified]_ — returned `"none"`
+  - <a id="/functions/MemberSource/verify/1/row/8"></a>`(requested: "embedded", limit: "links")` == "links" _[verified]_ — returned `"links"`
+  - <a id="/functions/MemberSource/verify/1/row/9"></a>`(requested: "embedded", limit: "embedded")` == "embedded" _[verified]_ — returned `"embedded"`
+
+**Evidence:** 5 outcomes · 5 by rows · CC 5
+
+**Mutation:** 1 variants · 1 equivalent (exhaustive)
+
 ## Unions
 
 <a id="/declarations/union/5265706f72744b696e64"></a>
@@ -157,9 +191,9 @@ The result of a requested proof artifact operation.
 
 ## Module evidence
 
-**Evidence:** 7 outcomes · 7 by rows · CC 8
+**Evidence:** 12 outcomes · 12 by rows · CC 13
 
-**Mutation:** 12 variants · 12 by rows
+**Mutation:** 13 variants · 12 by rows · 1 equivalent (exhaustive)
 
 ## Trust
 

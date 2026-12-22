@@ -315,7 +315,6 @@ public sealed partial class Parser
                 break;
             case TokenKind.Pure:
             case TokenKind.Contextual:
-                RequireNoTags(hasTags, "function");
                 ParseBodyFunction();
                 break;
             case TokenKind.Extern:
@@ -368,7 +367,7 @@ public sealed partial class Parser
         throw Error(
             $"tags cannot be applied to a {declarationKind} declaration",
             Current,
-            help: "`@Tag` annotations are only valid on shapes, entities, constants, and fields");
+            help: "`@Tag` annotations are only valid on shapes, entities, constants, fields, and functions with bodies");
     }
 
     private void RequireNoDoc(bool hasDoc, string declarationKind)

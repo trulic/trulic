@@ -18,6 +18,16 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.71 — Source disclosure and protected functions (#2025)
+
+A function can carry declaration `tags`. The governance target is `function`.
+A `protected` function gives counts by result for examples and universal claims.
+Its rule, checks and detailed evidence are withheld. A rejected claim can carry `protected: true`.
+Mutation totals include withheld variants. The module summary lists disclosed examples and claims only.
+
+The default omits `sourceFile` and whole-body rules. A missing `rule` no longer implies an extern.
+See the [disclosure rules](../language-reference.md#96-generated-documentation-governance-406).
+
 ## 0.70 — Transactions across machines (#1580)
 
 A fact group can carry a `key` in identity order. A fact arrow lists its

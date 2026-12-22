@@ -48,6 +48,7 @@ internal static class GovernanceViews
                 foreach (var req in func.Fulfills)
                     Add(byId, req, new Anchor(module.Name, "function", func.Name, null, null, null));
 
+                if (redaction.Implementations.Contains(module.Name + "." + func.Name)) continue;
                 foreach (var vb in func.Verify)
                     foreach (var req in vb.Fulfills)
                         Add(byId, req, new Anchor(module.Name, "verification", func.Name, vb.Name, null, null));
@@ -133,6 +134,9 @@ internal static class GovernanceViews
                         }
                     }
                 }
+
+                foreach (var ta in func.Tags)
+                    applications.GetOrAdd(ta.Name).Add(new TagApplicationSite(module.Name, "function", func.Name, null));
 
                 foreach (var ta in func.ReturnTags)
                 {

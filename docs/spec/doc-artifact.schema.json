@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.70",
+      "const": "0.71",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -2053,7 +2053,7 @@
         },
         "rule": {
           "$ref": "#/$defs/rule",
-          "description": "The rule the body states, which a page shows above the examples. Absent for an extern, whose body is the host's."
+          "description": "The rule the body states, which a page shows above the examples. Absent for an extern or when disclosure would require a withheld implementation."
         },
         "verifications": {
           "type": "array",
@@ -2071,6 +2071,17 @@
         "callers": {
           "$ref": "#/$defs/callerRows",
           "description": "The rows of other functions that took this function's outcomes. Present when the build measured them."
+        },
+        "tags": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/tagUse"
+          },
+          "description": "Tags on the implementation, separate from parameter and return tags."
+        },
+        "protected": {
+          "$ref": "#/$defs/protectedImplementation",
+          "description": "When present, the guide withholds this implementation and gives only counts by verification result."
         }
       },
       "allOf": [
@@ -2520,7 +2531,7 @@
         },
         "sourceFile": {
           "type": "string",
-          "description": "The source file relative to the owning project with / between segments. Present when the build can locate the file inside that project."
+          "description": "The source file relative to the owning project with / between segments. Present only for an eligible local link in links or embedded mode."
         },
         "declarationLinks": {
           "type": "array",
@@ -3252,6 +3263,28 @@
         }
       ]
     },
+    "protectedImplementation": {
+      "type": "object",
+      "required": [
+        "examples",
+        "forallClaims"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "examples": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resultCount"
+          }
+        },
+        "forallClaims": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/resultCount"
+          }
+        }
+      }
+    },
     "referenceEdge": {
       "type": "object",
       "required": [
@@ -3351,6 +3384,10 @@
             }
           ],
           "description": "The rule that rejects the result."
+        },
+        "protected": {
+          "type": "boolean",
+          "description": "The guide withholds the entry name because the implementation is protected."
         }
       }
     },
@@ -3450,6 +3487,23 @@
           }
         }
       ]
+    },
+    "resultCount": {
+      "type": "object",
+      "required": [
+        "result",
+        "count"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "result": {
+          "$ref": "#/$defs/claimResult"
+        },
+        "count": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
     },
     "revision": {
       "type": "object",
@@ -4077,7 +4131,8 @@
             "return",
             "shape",
             "entity",
-            "assertion"
+            "assertion",
+            "function"
           ],
           "description": "Which AST node carried the `@<tag>` application. `field` is a shape/entity field; `variantField` is a union/error variant field; `return` is a function's return-type annotation."
         },

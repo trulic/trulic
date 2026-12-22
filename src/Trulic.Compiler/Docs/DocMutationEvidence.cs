@@ -71,6 +71,16 @@ public sealed record DocMutationCounts(
     int Variants, int ByRow, int ByDefect, int ByAnalysis, int ByProof, int EquivalentZ3,
     int EquivalentExhaustive, int Survivors, int NoIndependentOracle, int Unassessed)
 {
+    internal static DocMutationCounts? Total(IEnumerable<DocOwnerEvidence> owners)
+    {
+        var counts = owners.Select(o => o.Mutation).ToArray();
+        if (counts.Any(c => c is null)) return null;
+        return new(counts.Sum(c => c!.Variants), counts.Sum(c => c!.ByRow), counts.Sum(c => c!.ByDefect),
+            counts.Sum(c => c!.ByAnalysis), counts.Sum(c => c!.ByProof), counts.Sum(c => c!.EquivalentZ3),
+            counts.Sum(c => c!.EquivalentExhaustive), counts.Sum(c => c!.Survivors),
+            counts.Sum(c => c!.NoIndependentOracle), counts.Sum(c => c!.Unassessed));
+    }
+
     public static DocMutationCounts Of(IEnumerable<DocMutationVariant> source)
     {
         var variants = source.ToArray();

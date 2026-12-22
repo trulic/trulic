@@ -103,7 +103,7 @@ public static partial class DocumentationMarkdownEmitter
         var claims = module.Summary is { } summary ? summary.Examples.Concat(summary.ForallClaims).ToList() : [];
         return rejected
             .Select(entry => (Claim: claims.FirstOrDefault(c => c.Reference.Target == entry.Target && c.Reference.Entry == entry.Entry), Entry: entry))
-            .GroupBy(item => (item.Entry.Rule, item.Entry.State, Kind: item.Claim is null ? RejectedKind.Condition
+            .GroupBy(item => (item.Entry.Rule, item.Entry.State, Kind: item.Entry.Protected == true ? RejectedKind.Protected : item.Claim is null ? RejectedKind.Condition
                 : item.Claim.Row is not null ? RejectedKind.Example : RejectedKind.Claim))
             .OrderBy(group => group.Key.Rule).ThenBy(group => group.Key.State).ThenBy(group => group.Key.Kind)
             .Select(group =>
@@ -112,11 +112,12 @@ public static partial class DocumentationMarkdownEmitter
                 var noun = group.Key.Kind switch
                 {
                     RejectedKind.Example => count == 1 ? "example" : "examples",
+                    RejectedKind.Protected => count == 1 ? "protected claim" : "protected claims",
                     RejectedKind.Claim => count == 1 ? "claim" : "claims",
                     _ => count == 1 ? "verification condition" : "verification conditions",
                 };
                 var counted = count.ToString(CultureInfo.InvariantCulture) + " " + DocJson.NameOf(group.Key.State) + " " + noun;
-                var names = group.Key.Kind == RejectedKind.Condition
+                var names = group.Key.Kind is RejectedKind.Condition or RejectedKind.Protected
                     ? "of " + string.Join(", ", group.Select(item => InlineCode(DeclarationOf(module, item.Entry.Target))).Distinct(StringComparer.Ordinal))
                     : string.Join(", ", group.Select(item => ClaimName(page, item.Claim!)));
                 return group.Key.Rule == DocRejectingRule.FailOn
@@ -125,7 +126,7 @@ public static partial class DocumentationMarkdownEmitter
             });
     }
 
-    private enum RejectedKind { Example, Claim, Condition }
+    private enum RejectedKind { Example, Claim, Condition, Protected }
 
     private static string DeclarationOf(DocModule module, string target) =>
         target.StartsWith(module.Name + ".", StringComparison.Ordinal) ? target[(module.Name.Length + 1)..] : target;
@@ -157,7 +158,10 @@ public static partial class DocumentationMarkdownEmitter
 
     private static string Claims(Page page, DocModule module, IReadOnlyList<DocSummaryClaim> claims, bool forall)
     {
-        if (claims.Count == 0) return "none";
+        var hidden = module.Functions.Where(f => f.Protected is not null)
+            .SelectMany(f => (forall ? f.Protected!.ForallClaims : f.Protected!.Examples)
+                .Select(c => $"{c.Count} {ResultWord(ResultKey(c.Result), forall)} ({EscapeInline(f.Name)}, protected)")).ToList();
+        if (claims.Count == 0) return hidden.Count == 0 ? "none" : string.Join(" · ", hidden);
         var groups = claims.GroupBy(claim => ResultKey(claim.Result))
             .OrderBy(group => Array.IndexOf(ResultOrder, group.Key));
         return string.Join(" · ", groups.Select(group =>
@@ -168,7 +172,7 @@ public static partial class DocumentationMarkdownEmitter
                 return count + " (" + string.Join(", ", group.GroupBy(claim => claim.Declaration).Select(declaration =>
                     DeclarationLink(module, declaration.Key) + " " + declaration.Count().ToString(CultureInfo.InvariantCulture))) + ")";
             return count + ": " + string.Join(", ", group.Select(claim => ClaimLink(page, module, claim)));
-        }));
+        }).Concat(hidden));
     }
 
     private static string ClaimName(Page page, DocSummaryClaim claim)

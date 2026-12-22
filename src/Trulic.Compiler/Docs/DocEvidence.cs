@@ -71,7 +71,7 @@ public sealed record DocEvidenceReport(IReadOnlyDictionary<string, DocOwnerEvide
         var outcomes = Modules.Values.SelectMany(module => module.Outcomes).ToArray();
         var variants = Modules.Values.SelectMany(module => module.Variants ?? []).ToArray();
         return new(Modules.Values.Sum(module => module.Cc), DocCoverageCounts.Of(outcomes),
-            Modules.Values.Any(module => module.Mutation is null) ? null : DocMutationCounts.Of(variants), outcomes, variants);
+            DocMutationCounts.Total(Modules.Values), outcomes, variants);
     }
     internal static readonly JsonSerializerOptions JsonOptions = new()
     {

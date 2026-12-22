@@ -80,6 +80,7 @@ public static class CallerRows
         var quotes = new List<string>();
         foreach (var (row, calls) in fn.Runs)
         {
+            if (secrets.ProtectedTrace(row)) continue;
             var ordinary = credited.TryGetValue(row, out var keys);
             if (!ordinary && (!straightPrivate || row.State != VerificationState.Verified || row.TargetFunction == fn.Target)) continue;
             var subjects = ordinary ? null : TrulicCoverage.SubjectCalls(row);
@@ -126,7 +127,7 @@ public static class CallerRows
             var quotes = QuotesCore(fn, run.Modules, bound, run.Config, scopes.GetValueOrDefault(fn.ModuleName), secrets);
             measured.TryGetValue(fn.Target, out var obligations);
             if (quotes.Count > 0 || obligations is not null)
-                credit[fn.Target] = new DocCallerCredit(SummaryCore(fn, row => Label(bound, row)), quotes) { Obligations = obligations };
+                credit[fn.Target] = new DocCallerCredit(SummaryCore(fn, row => secrets.ProtectedTrace(row) ? DocRedaction.Placeholder : Label(bound, row)), quotes) { Obligations = obligations };
         }
         return credit;
     }

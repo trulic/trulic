@@ -355,8 +355,8 @@ internal static class DocRowDisclosure
             BoundConstReference { Symbol: BoundDeclarationSymbol constant } => results.Contains(constant),
             BoundReference reference => names.Contains(reference.Name),
             BoundPath path => path.Parts.Length > 0
-                && (names.Contains(path.Parts[0]) || path.Parts.Skip(1).Any(fields.Contains)),
-            BoundMemberAccess member => fields.Contains(member.Member),
+                && (names.Contains(path.Parts[0]) || fields.Protects(module, path)),
+            BoundMemberAccess member => fields.Protects(module, member.Object.Type, member.Member),
             BoundCall call => results.Contains(CalledFunction(call, module)),
             _ => false,
         };

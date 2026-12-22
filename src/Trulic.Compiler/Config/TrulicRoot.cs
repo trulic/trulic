@@ -33,6 +33,15 @@ public sealed class TrulicRoot
 
     public IReadOnlyList<Diagnostic> Diagnostics { get; }
 
+    public TrulicRoot WithDocsSource(string source) =>
+        new(Directory, ConfigPath, Config with { Docs = Config.Docs with { Source = source } }, Sources, Diagnostics)
+        {
+            WorkspaceConfigPath = WorkspaceConfigPath,
+            Members = Members,
+            References = References,
+            ClaimedSubdirectories = ClaimedSubdirectories,
+        };
+
     public bool IsWorkspace => Config.IsWorkspace;
 
     /// <summary>The workspace that lists this project as a member, if any.</summary>

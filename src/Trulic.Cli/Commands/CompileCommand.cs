@@ -31,6 +31,10 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         [Description("Write a report: junit=<file>, trx=<file>, cobertura=<file> (.trulic line and decision coverage) or proofs=<dir> (checked Z3 proof artifacts). Repeat for several kinds")]
         public string[] Reports { get; init; } = [];
 
+        [CommandOption("--docs-source <MODE>")]
+        [Description("Override docs.source for this build: none (default), links or embedded. Workspace member limits still apply")]
+        public string? DocsSource { get; init; }
+
         [CommandOption("--update-baseline")]
         [Description("Write mutation-baseline.json in the project's folder, or in each member's folder in a workspace, with each declaration's hashes, typed variant verdicts and sample evidence")]
         public bool UpdateBaseline { get; init; }
@@ -50,6 +54,11 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
     protected override async Task<int> ExecuteAsync(
         CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
+        if (settings.DocsSource is { } mode && !DocsConfig.IsSourceMode(mode))
+        {
+            AnsiConsole.MarkupLine("[red]Error:[/] --docs-source requires none, links or embedded.");
+            return 1;
+        }
         if (!ReportRequests.TryParse(settings.Reports, CommandInput.StartDirectory, out var reports, out var reportError))
         {
             AnsiConsole.MarkupLine($"[red]Error:[/] {Markup.Escape(reportError)}");
@@ -101,9 +110,17 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             return noRoot;
         }
 
+        var docs = ProjectFolders.Canonical(Path.Combine(system.Directory, DocsOutput.DefaultOutput));
+        if (reports.All.Any(r => r.Kind is not ReportKind.Variants.Proofs
+            && ProjectFolders.IsAtOrBelow(docs, ProjectFolders.CanonicalOrParent(r.Path))))
+        {
+            AnsiConsole.MarkupLine("[red]Error:[/] Keep report files outside docs/generated.");
+            return 1;
+        }
+        if (settings.DocsSource is { } source)
+            system = system.WithDocsSource(source);
         if (proofs is not null)
         {
-            var docs = ProjectFolders.Canonical(Path.Combine(system.Directory, DocsOutput.DefaultOutput));
             var root = ProjectFolders.Canonical(proofs.Root);
             if (ProjectFolders.IsAtOrBelow(docs, root)
                 || reports.All.Any(r => r.Kind is not ReportKind.Variants.Proofs
@@ -155,7 +172,9 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             AnsiConsole.MarkupLine($"[bold]Member {Markup.Escape(folder)}[/]");
             var build = new MemberBuild(
                 workspace.Directory, folder, reports.PathOf(k => k is ReportKind.Variants.Cobertura) is not null);
-            outcomes.Add(await BuildProjectAsync(member, settings, reports, proofs, build, cancellationToken).ConfigureAwait(false));
+            var source = CliPolicy.CliPolicyFunctions.MemberSource(workspace.Config.Docs.Source ?? DocsConfig.None,
+                member.Config.Docs.MemberSource ?? DocsConfig.Embedded);
+            outcomes.Add(await BuildProjectAsync(member.WithDocsSource(source), settings, reports, proofs, build, cancellationToken).ConfigureAwait(false));
         }
 
         var runs = outcomes.Select(o => o.Run).OfType<WorkspaceMemberRun>().ToList();

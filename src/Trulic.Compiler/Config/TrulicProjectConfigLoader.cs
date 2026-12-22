@@ -350,8 +350,18 @@ public static class TrulicProjectConfigLoader
 
         var valid = string.Join(", ", DocsConfig.AllFormats.Select(f => $"\"{f}\""));
         List<string>? formats = null;
+        string? source = null;
         foreach (var prop in element.EnumerateObject())
         {
+            if (prop.Name == "source")
+            {
+                source = prop.Value.ValueKind == JsonValueKind.String ? StringOrNull(prop.Value) : null;
+                if (!DocsConfig.IsSourceMode(source))
+                    diagnostics.Add(new Diagnostic(DiagnosticCodes.ConfigJsonParseError,
+                        $"'docs.source' in '{configPath}' must be \"none\", \"links\" or \"embedded\".",
+                        DiagnosticSeverity.Error, FileLocation));
+                continue;
+            }
             if (prop.Name != "formats")
             {
                 diagnostics.Add(new Diagnostic(
@@ -390,7 +400,7 @@ public static class TrulicProjectConfigLoader
             }
         }
 
-        return formats is null || formats.Count == 0 ? null : new DocsConfig(formats);
+        return new DocsConfig(formats is { Count: > 0 } ? formats : DocsConfig.Default.Formats) { Source = source };
     }
 
     /// <summary>The string, or null when its escapes do not decode to valid UTF-16 (a lone surrogate).</summary>
@@ -460,7 +470,11 @@ public static class TrulicProjectConfigLoader
             Writes("module_names") ? member.ModuleNames : workspace.ModuleNames)
         {
             Complexity = Writes("complexity") ? member.Complexity : workspace.Complexity,
-            Docs = Writes("docs") ? member.Docs : workspace.Docs,
+            Docs = (Writes("docs") ? member.Docs : workspace.Docs) with
+            {
+                Source = member.Docs.Source ?? workspace.Docs.Source,
+                MemberSource = member.Docs.Source,
+            },
             Boundary = Writes("boundary") ? member.Boundary : workspace.Boundary,
             Layout = member.Layout,
             Exclude = member.Exclude,

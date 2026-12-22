@@ -90,3 +90,26 @@ pure ProofArtifactIsChecked(status: ProofArtifactStatus): Boolean {
     (ProofArtifactStatus.TimedOut) == false
   }
 }
+
+/// A workspace request can narrow a member's explicit source limit.
+pure MemberSource(requested: String, limit: String): String {
+  return match (requested, limit) {
+    ("none", _) => "none"
+    (_, "none") => "none"
+    ("links", _) => "links"
+    (_, "links") => "links"
+    (_, _) => "embedded"
+  }
+
+  verify "each source mode and member limit" {
+    (requested: "none", limit: "none") == "none"
+    (requested: "none", limit: "links") == "none"
+    (requested: "none", limit: "embedded") == "none"
+    (requested: "links", limit: "none") == "none"
+    (requested: "links", limit: "links") == "links"
+    (requested: "links", limit: "embedded") == "links"
+    (requested: "embedded", limit: "none") == "none"
+    (requested: "embedded", limit: "links") == "links"
+    (requested: "embedded", limit: "embedded") == "embedded"
+  }
+}

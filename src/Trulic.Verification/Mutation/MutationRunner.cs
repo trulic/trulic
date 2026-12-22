@@ -787,6 +787,7 @@ internal sealed class MutationRunner : IMutationRunner
             && SameTypeRefs(a.Rejects, b.Rejects)
             && SameParameters(a.Parameters, b.Parameters)
             && a.Capabilities.SequenceEqual(b.Capabilities, StringComparer.Ordinal)
+            && SameTags(a.Tags, b.Tags)
             && SameTags(a.ReturnTags, b.ReturnTags)
             && a.Fulfills.SequenceEqual(b.Fulfills, StringComparer.Ordinal)
             && string.Equals(a.Because, b.Because, StringComparison.Ordinal)

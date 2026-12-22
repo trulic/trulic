@@ -947,6 +947,7 @@ public static partial class LogicHasher
                     || baseFn.Visibility != candidateFn.Visibility
                     || !SameSyntax(baseFn.ReturnType, baseText, candidateFn.ReturnType, replText)
                     || !SameSyntaxList(baseFn.RejectsChannels, baseText, candidateFn.RejectsChannels, replText)
+                    || !SameSyntaxList(baseFn.Tags, baseText, candidateFn.Tags, replText)
                     || !SameSyntaxList(baseFn.ReturnTags, baseText, candidateFn.ReturnTags, replText)
                     || !SemanticAnalyzer.ParamsAreSameTypePermutation(baseFn.Params, candidateFn.Params, out paramsPermuted)
                     || !baseFn.Capabilities.SequenceEqual(candidateFn.Capabilities, StringComparer.Ordinal))

@@ -325,7 +325,7 @@ public sealed class DocsReviewRegressionTests : IDisposable
     public void OneGuideShowsASourceRuleBeforeItsExamples()
     {
         Directory.CreateDirectory(_root);
-        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"docs":{"formats":["html"]}}""");
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"docs":{"source":"embedded","formats":["html"]}}""");
         File.WriteAllText(Path.Combine(_root, "Rates.trulic"), """
             module Rental.Rates
 
@@ -402,7 +402,7 @@ public sealed class DocsReviewRegressionTests : IDisposable
     public void OneGuideQuotesDeclarationsWithoutCommentsOrProtectedDependencies()
     {
         Directory.CreateDirectory(_root);
-        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"docs":{"formats":["html","json"]}}""");
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"docs":{"source":"embedded","formats":["html","json"]}}""");
         const string rule = """
             pure Charge(days: Integer): Integer
             {

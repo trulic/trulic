@@ -637,7 +637,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
     {
         Workspace();
 
-        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile", "--docs-source", "links");
 
         Assert.True(exit == 0, output);
         var lib = output.IndexOf("Member Lib", StringComparison.Ordinal);

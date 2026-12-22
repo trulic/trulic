@@ -554,16 +554,13 @@ public class ParserErrorPathTests
     }
 
     [Fact]
-    public void TagApplication_OnFunction_Fails()
+    public void TagApplication_OnExternFunction_Fails()
     {
         var errors = ParseErrors("""
             module Test.Tags
 
             @Sensitive
-            pure Fn(a: Integer): Integer
-            {
-              return a;
-            }
+            extern Fn(a: Integer): Integer
             """);
         AssertMessageContains(errors, "function");
     }

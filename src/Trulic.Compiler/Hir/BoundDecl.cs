@@ -174,6 +174,8 @@ internal sealed record BoundFunctionDecl(
     ImmutableArray<string> Fulfills,
     string? Because) : BoundDecl(Syntax, Name, Visibility, Doc)
 {
+    public ImmutableArray<BoundTag> Tags { get; init; } = [];
+
     public bool SamplesDecoratedCommand { get; init; }
 
     /// <summary>A command claim takes the first matching arm, including an arm with no events.</summary>

@@ -21,6 +21,21 @@ public class FormatterTests
         Formatter.FormatOrThrow(src, new FormattingOptions(width, style));
 
     [Fact]
+    public void FunctionTagsKeepTheirSite()
+    {
+        const string expected = """
+            module M
+
+            @Secret
+            private pure F(n: @Input Integer): @Output Integer {
+              return n
+            }
+
+            """;
+        Assert.Equal(expected, Fmt(expected));
+    }
+
+    [Fact]
     public void FunctionRowLabels_PreserveTheirWrittenOrderAndCase()
     {
         const string expected = """

@@ -9,6 +9,7 @@ namespace Trulic.Compiler.Docs;
 /// <c>@Secret</c> or any tag with <c>redacts</c> never appear in failed-build pages or <c>docs.json</c>.</summary>
 public sealed class DocDiagnosticRedaction
 {
+    private readonly HashSet<string> _implementationModules = new(StringComparer.Ordinal);
     private readonly HashSet<(string Module, SourceLocation At)> _protectedRejections = [];
     private readonly DocTaggedFields? _taggedFields;
     private readonly Dictionary<string, List<ProtectedDecl>> _protectedByModule = new(StringComparer.Ordinal);
@@ -28,6 +29,8 @@ public sealed class DocDiagnosticRedaction
         _taggedFields = redaction.Fields;
         foreach (var module in bound)
         {
+            if (module.DeclarationsOf<BoundFunctionDecl>().Any(f => redaction.Implementations.Contains(module.Name + "." + f.Name)))
+                _implementationModules.Add(module.Name);
             var list = new List<ProtectedDecl>();
             var flows = redaction.Results.IsEmpty ? null : redaction.Results.FlowOf(module, []);
             foreach (var declaration in module.Declarations)
@@ -108,6 +111,8 @@ public sealed class DocDiagnosticRedaction
         if (_taggedFields is not null && _taggedFields.Renders(text))
             return true;
 
+        if (moduleName is null ? _implementationModules.Count > 0 : _implementationModules.Contains(moduleName))
+            return true;
         if (!CarriesValueText(diagnostic.Code))
             return false;
 
