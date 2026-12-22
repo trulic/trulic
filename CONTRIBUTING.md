@@ -368,8 +368,8 @@ The README and guides on `main` describe the development version.
 Keep the templates and assets in [website](website/) and the generator and checks in [eng/website](eng/website/).
 Changes to the site, generator, [website action](.github/actions/verify-website/) or website build workflows trigger two checks.
 The [dogfood job](.github/workflows/dotnet-tests.yml) checks the site with the CLI and documentation from the proposed change.
-The [stable check](.github/workflows/stable-website.yml) repeats the deployment build without publication.
-To run them manually, select **.NET Tests** on `main` in GitHub Actions.
+The [stable check](.github/workflows/stable-website.yml) builds the same site with the latest stable CLI and workspace.
+Pull requests check both builds without publication. To repeat the checks without deployment, run **.NET Tests** on `main` in GitHub Actions.
 Use excerpts from the compiler output for all product previews. Keep the generated HTML, styles and diagram renderer intact.
 The walkthrough shows the CLI output, the diagnostic and the Cobertura report from the same example run.
 Edit the example modules and regenerate the site to change the results.
@@ -393,14 +393,16 @@ Open `bin/site/index.html` from the repository root. Git and the Trulic workspac
 Select **GitHub Actions** in **Settings → Pages → Build and deployment → Source** for the public repository.
 Allow `main` and release tags to deploy to the `github-pages` environment.
 
-To publish website changes without a release, run [Deploy website](.github/workflows/website.yml) on `main` in GitHub Actions.
-The workflow takes the templates, assets and site generator from `main`.
-It installs the latest stable CLI from NuGet and builds the starter project.
-It verifies the examples and documentation in the workspace from that release.
-The example source links and default install commands refer to that release. If `main` or the latest release changes before deployment, start a new run.
+When a website change reaches `main`, [GitHub Actions](.github/workflows/dotnet-tests.yml) publishes the stable build after both website checks pass.
+Private repositories and forks skip automatic deployment.
+The site uses the templates, assets and generator from `main`. Its examples, generated documentation and default install commands match the latest stable release.
+
+If another website change reaches `main` first, its run takes over. Unrelated commits do not interrupt automatic deployment.
+The [deployment](.github/workflows/deploy-website.yml) stops if the latest release changes. A manual deployment also stops if `main` changes.
+To retry or publish manually, run [Deploy website](.github/workflows/website.yml) on `main`. It rebuilds and publishes the stable site.
 
 To restore the original site archive, run **Publish** with the latest stable tag and select **pages-only**.
-This replaces any later website changes. Neither option publishes packages or the extension.
+This replaces any later website changes. Website deployments leave packages and the extension unchanged.
 
 ### Trusted publishing
 

@@ -24,6 +24,10 @@ jobs:
       docs: ${{ steps.changes.outputs.docs }}
       dogfood: ${{ steps.changes.outputs.dogfood }}
       website: ${{ steps.changes.outputs.website }}
+      deploy_website: >-
+        ${{ steps.changes.outputs.website == 'true' &&
+            github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+            github.event.repository.visibility == 'public' && !github.event.repository.fork }}
 
     steps:
       - uses: actions/checkout@v4
@@ -278,6 +282,19 @@ jobs:
     permissions:
       contents: read
     uses: ./.github/workflows/stable-website.yml
+    with:
+      pages: ${{ needs.build.outputs.deploy_website == 'true' }}
+
+  deploy-website:
+    needs: [build, dogfood, stable-website]
+    if: needs.build.outputs.deploy_website == 'true'
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/deploy-website.yml
+    with:
+      tag: ${{ needs.stable-website.outputs.tag }}
 
   main-gates:
     if: github.event_name != 'pull_request'

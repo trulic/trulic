@@ -14,30 +14,10 @@ jobs:
 
   deploy:
     needs: build
-    runs-on: ubuntu-latest
-    concurrency:
-      group: github-pages
-      cancel-in-progress: false
     permissions:
       contents: read
       pages: write
       id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
-    steps:
-      - name: Check that the site and release are still current
-        env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.build.outputs.tag }}
-        run: |
-          test "$(gh api "repos/$GITHUB_REPOSITORY" --jq .visibility)" = public
-          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ||
-                "$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name)" != "$TAG" ]]; then
-            echo "::error::main or the latest release changed. Start a new deployment."
-            exit 1
-          fi
-
-      - name: Publish the verified site
-        id: deploy
-        uses: actions/deploy-pages@v4
+    uses: ./.github/workflows/deploy-website.yml
+    with:
+      tag: ${{ needs.build.outputs.tag }}
