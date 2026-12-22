@@ -239,10 +239,14 @@ public sealed class DocsFolderTests : IDisposable
         File.WriteAllText(Path.Combine(root, "Lib.trulic"), """
             module Policy.Fraud
             tag Secret
+            private pure Above(n: Integer, threshold: Integer): Boolean {
+              if (n > threshold) { return true }
+              return false
+            }
             @Secret
             pure Review(n: Integer): Boolean {
-              if (n > 583721) { return true }
-              return false
+              let limit = 583721
+              return Above(n: n, threshold: limit)
               verify "threshold" {
                 (583721) == false
                 (583722) == true
@@ -266,11 +270,65 @@ public sealed class DocsFolderTests : IDisposable
         Assert.Contains("row 1 (n = 5)", output, StringComparison.Ordinal);
         Assert.Contains("expected 3", output, StringComparison.Ordinal);
         Assert.Contains("actual   2", output, StringComparison.Ordinal);
+        Assert.Contains("Fee selected the false side of `if (Review(n))`", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Above selected", output, StringComparison.Ordinal);
         var report = File.ReadAllText(Path.Combine(root, "cases.xml"));
         Assert.Contains("actual: 2", report, StringComparison.Ordinal);
         Assert.Contains("expected: 3", report, StringComparison.Ordinal);
         foreach (var text in Directory.GetFiles(Path.Combine(root, "docs", "generated")).Select(File.ReadAllText).Concat([output, report]))
             Assert.DoesNotContain("583721", text, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PreviousCoverageWithholdsProtectedRowNames(bool initiallyProtected)
+    {
+        var root = Workspace("""{"docs":{"formats":["markdown","html","json"]}}""");
+        File.WriteAllText(Path.Combine(root, "Review.trulic"), """
+            module Gate.Policy
+            tag Secret
+            @Secret
+            pure Review(n: Integer): Boolean {
+              return n < 0
+              verify "check" {
+                (-1) == true
+                (0) == false
+              }
+            }
+            """);
+        File.WriteAllText(Path.Combine(root, "Clamp.trulic"), """
+            module Gate.Lib
+            import Gate.Policy { Review }
+            pure Clamp(n: Integer): Integer {
+              if (Review(n)) { return 0 }
+              return n
+              verify "own" { (5) == 5 }
+            }
+            """);
+        void Price(bool protect, string row) => File.WriteAllText(Path.Combine(root, "Price.trulic"), $$"""
+            module Gate.App
+            import Gate.Lib { Clamp }
+            tag Secret
+            {{(protect ? "@Secret" : "")}}
+            pure Price(n: Integer): Integer {
+              return Clamp(n)
+              verify "privatePriceCase" { {{row}} }
+            }
+            """);
+        Price(initiallyProtected, "(-3) == 0");
+        var first = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        Assert.DoesNotContain("TRULIC3005", first.Output, StringComparison.Ordinal);
+        var history = Path.Combine(root, ".trulic", "caller-context.json");
+        Assert.Equal(!initiallyProtected, File.ReadAllText(history).Contains("privatePriceCase", StringComparison.Ordinal));
+        Price(true, "(5) == 5");
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        Assert.Equal(1, exit);
+        Assert.Contains("TRULIC3005", output, StringComparison.Ordinal);
+        Assert.Contains("Previously reached through a protected example", output, StringComparison.Ordinal);
+        var cache = File.ReadAllText(history);
+        foreach (var text in Directory.GetFiles(Path.Combine(root, "docs", "generated")).Select(File.ReadAllText).Concat([output, cache]))
+            Assert.DoesNotContain("privatePriceCase", text, StringComparison.Ordinal);
     }
 
     [Fact]

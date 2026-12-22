@@ -14,10 +14,7 @@ internal sealed class DocRedaction
     public DocRedaction(IReadOnlyList<BoundModule> modules)
     {
         Tags = CollectRedactingTagNames(modules);
-        foreach (var module in modules)
-            foreach (var function in module.DeclarationsOf<BoundFunctionDecl>())
-                if (ShouldRedact(function.Tags, Tags) || function.Tags.Any(tag => module.ResolveTag(tag.Name) is null))
-                    Implementations.Add(module.Name + "." + function.Name);
+        Implementations = ProtectedImplementations(modules, Tags);
         ProtectsFlows = modules.Any(m => m.DeclarationsOf<BoundEntityDecl>().Any(e =>
             e.Transitions?.Verify.Any(v => v.Rows.Any(r => r.GivenCount.HasValue)) == true))
             && TransitionFacts.ProtectsFlow(modules.Select(m => m.Analysis.Module), Tags);
@@ -366,7 +363,19 @@ internal sealed class DocRedaction
     public bool HasProtectedImplementation(BoundModule module) =>
         Implementations.Count > 0 && module.DeclarationsOf<BoundFunctionDecl>().Any(f => Implementations.Contains(module.Name + "." + f.Name));
 
-    public HashSet<string> Implementations { get; } = new(StringComparer.Ordinal);
+    public HashSet<string> Implementations { get; }
+
+    internal static HashSet<string> ProtectedImplementations(IReadOnlyList<BoundModule> modules,
+        IReadOnlyCollection<string>? tags = null)
+    {
+        tags ??= CollectRedactingTagNames(modules);
+        var targets = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var module in modules)
+            foreach (var function in module.DeclarationsOf<BoundFunctionDecl>())
+                if (ShouldRedact(function.Tags, tags) || function.Tags.Any(tag => module.ResolveTag(tag.Name) is null))
+                    targets.Add(module.Name + "." + function.Name);
+        return targets;
+    }
     public HashSet<string> Tags { get; }
     public DocTaggedFields Fields { get; }
     public TaintAnalyzer.ProtectedResults Results { get; }

@@ -9443,8 +9443,10 @@ rejection obligations (`TRULIC3002`).
 #### Caller diagnostic history
 
 TRULIC3005 names former caller rows when the same unchanged outcome loses
-current evidence. Each label names the caller, verify block and original
-row position. History explains the diagnostic and never meets an obligation.
+current evidence. Each public label names the caller, verify block and original
+row position. History replaces a protected caller’s identity with “a protected example”,
+even if the author protects the caller after the first build.
+History explains the diagnostic and never meets an obligation.
 The suggested row still belongs to the callee.
 
 CLI processes replace a versioned `.trulic/caller-context.json` snapshot after
@@ -10931,6 +10933,9 @@ It omits the rule, preconditions, individual examples, claim text, mutation edit
 The tag does not mark the inputs or result. A value tag does not protect the function itself.
 Callers and helpers keep their own rules. Mark sensitive helpers separately.
 The guide hides generated inputs that could reveal a protected callee’s boundaries.
+If a failed public example calls a protected function, the CLI and editor omit local values from the trace.
+They hide branch choices within the protected call, including calls to helpers.
+The public caller keeps its own branch choices, arguments and results.
 It credits protected examples without a row link. The requirements index links their identifiers to the function.
 Failed guides retain diagnostic codes and locations. They omit diagnostic text for modules with protected implementations and for files that fail to parse and contain a tag.
 Trulic treats an unresolved tag on a function as confidential.
