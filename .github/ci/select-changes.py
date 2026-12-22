@@ -6,6 +6,12 @@ import subprocess
 
 WEBSITE_PREFIXES = ("website/", "eng/website/", ".github/actions/verify-website/")
 
+WEBSITE_FILES = {
+    ".github/workflows/stable-website.yml",
+    ".github/workflows/website.yml",
+    ".github/workflows/dotnet-tests.yml",
+}
+
 DOGFOOD_PREFIXES = (
     *WEBSITE_PREFIXES,
     "src/Trulic.Compiler/",
@@ -28,7 +34,7 @@ DOGFOOD_FILES = {
     "src/Z3Acquisition.targets",
     "global.json",
     "nuget.config",
-    ".github/workflows/dotnet-tests.yml",
+    *WEBSITE_FILES,
 }
 
 
@@ -98,7 +104,9 @@ def main():
             ])
             paths = decode_paths(raw)
     result = dict(zip(("net", "docs", "extension", "dogfood"), select(paths, event)))
-    result["website"] = any(path.startswith(WEBSITE_PREFIXES) for path in paths)
+    result["website"] = event == "workflow_dispatch" or any(
+        path.startswith(WEBSITE_PREFIXES) or path in WEBSITE_FILES for path in paths
+    )
     result["run"] = result[os.environ["CI_LANE"]]
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:
         for lane, enabled in result.items():

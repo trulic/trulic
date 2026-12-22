@@ -51,6 +51,7 @@ Before starting an item, check native issue status and open PRs using [Work alre
 
 - Change the code that owns the behavior. Reuse existing functions, types, and conventions.
 - Follow `AGENTS.md`.
+- Update the relevant documentation with each change. After the last implementation step, complete the [plan-wide review](#review-the-documentation-and-website) before PR review.
 - When the code forces a design choice that the up-front decisions did not cover, bring a genuine design choice to the user as [Review](#5-review) says. Record each such decision as [step 2](#2-settle-decisions-with-the-user) says.
 - Run focused checks while iterating. Check each process exit code and confirm that the expected tests ran.
 - Bugs you find in code the PR already touches, or that share a root cause with the plan: fix them in the PR and list them in its body, even when `main` already has them. A ship request brings these into scope, so this overrides the "file what `main` already has" rule in `AGENTS.md`. Bugs elsewhere: collect them for [handoff](#file-what-does-not-ship).
@@ -63,6 +64,15 @@ Keep an eye on performance throughout the plan.
 - Put before/after numbers in the PR body when they moved, and in `state.md` for multi-PR plans.
 - Take improvements where they make sense: a clear win in code you are already changing belongs in the PR. Larger optimization ideas go in the handoff list.
 - Treat a measurable slowdown as a regression to fix before merge, unless the user agreed to the trade-off.
+
+### Review the documentation and website
+
+Review the whole plan from a Trulic author's perspective, even when each PR has its own documentation.
+
+- Check the README, setup and usage guides, language reference, examples, and relevant decision records against the final behavior.
+- Check the homepage, installation steps and examples. Does the combined change deserve a new explanation or a better example? Follow the [website release rules](../../../CONTRIBUTING.md#website).
+- Fix gaps in the final PR before review. If the code has already merged, use a documentation PR within the agreed scope. Leave accurate material alone.
+- Verify affected examples and both website builds for site changes. Repeat the affected checks if review changes the behavior.
 
 ## 5. Review
 
@@ -120,6 +130,8 @@ If GitHub Actions minutes run out (jobs fail with no steps), ask the user once w
 ## File what does not ship
 
 At handoff, summarize what merged — PRs, issues closed, and performance changes — and collect what is left: bugs found outside the plan, deferred work, optimization ideas, and open owner decisions.
+
+Report the documentation and website review. Say what changed, what awaits a release, or why the existing material still fits.
 
 - Re-check each leftover on `main`, and search existing issues first; comment on a match instead of duplicating it.
 - Group by root cause or subsystem. Aim for a few issues, plus at most one `Decision` issue with one section per open owner question (evidence, options, recommendation, source SHA).

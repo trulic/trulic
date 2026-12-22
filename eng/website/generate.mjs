@@ -51,7 +51,9 @@ assert.deepEqual(after.rows, parcel.rows);
 const json = JSON.stringify(parcel.fn, null, 2);
 const eligibility = declaration("Core", "pure ShippingFee(");
 const downloads = new Map();
-for (const name of ["MutationUnderConstrained", "MutationStrengthened", "Orders", "WeightedSettlement"]) {
+const examples = ["MutationUnderConstrained", "MutationStrengthened", "Orders", "WeightedSettlement"];
+if (modules.some(module => module.name === "Commerce.Fulfilment")) examples.push("Fulfilment");
+for (const name of examples) {
   const file = name + ".trulic";
   downloads.set(file, checkedDownload(file, read("examples/" + file)));
 }
@@ -113,6 +115,8 @@ const fields = {
   version: tag, cli: escape(version), tree: escape(repo + "/tree/" + ref), source: escape(repo + "/blob/" + ref),
   raw: escape(`https://raw.githubusercontent.com/${slug}/${ref}`),
   runLink: run ? `<a href="${escape(repo + "/actions/runs/" + run)}">View verification run</a>` : "",
+  fulfilmentLink: downloads.has("Fulfilment.trulic")
+    ? '<p><a class="link" href="Fulfilment.trulic" download>How a payment updates one order and starts a shipment</a></p>' : "",
   sample: escape(before.code), correctedSample: escape(after.code), fixed: escape(fixed), json: escape(json),
   order: escape((excerpt("Orders", "  transitions on Status", "\n  }") + "\n  }").replace(/^  /gm, "")),
   payment: escape(declaration("WeightedSettlement", "pure Allocate(")),

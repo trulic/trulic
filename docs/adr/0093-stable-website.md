@@ -1,0 +1,16 @@
+---
+status: accepted
+date: 2026-12-22
+---
+
+# ADR-0093. Match website claims to the stable release
+
+An author who follows the default installation steps expects to reproduce the examples on the same page.
+The [release channels](0089-release-channels.md) let authors try newer features separately.
+
+Keep the [website](../../CONTRIBUTING.md#website) accurate for the latest stable release. Give experimental builds a separate invitation.
+This assumes most visitors want the default installation and that authors who try experimental builds can use the development guide.
+
+Publication directly from the development branch could advertise features that the default installation lacks.
+A freeze between releases would delay corrections to the site.
+Allow independent edits and check them against both builds. A reviewer must still check claims that no example exercises.
