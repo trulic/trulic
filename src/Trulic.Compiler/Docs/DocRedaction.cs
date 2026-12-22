@@ -441,6 +441,27 @@ internal sealed class DocRedaction
         Protects(declaration) || HiddenValues(module, declaration) is not null
         || !Results.IsEmpty && Decides(module, declaration);
 
+    // A search can expose even an unused comparison by choosing its threshold as an input.
+    internal bool ProtectsSearch(BoundModule module, BoundFunctionDecl function)
+    {
+        if (ProtectsEvidence(module, function) || ReachesImplementation(module, function)) return true;
+        var seen = new HashSet<SyntaxNode>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+        return !Results.IsEmpty && ReadsConstant(module, function);
+
+        bool ReadsConstant(BoundModule owner, BoundFunctionDecl rule)
+        {
+            if (!seen.Add(rule.Syntax)) return false;
+            foreach (var node in HirWalk.DescendantsAndSelf(rule))
+            {
+                if (node is BoundConstReference { Symbol: BoundDeclarationSymbol constant } && Results.Contains(constant))
+                    return true;
+                if (node is BoundCall call && Callee(owner, call) is var (other, callee) && ReadsConstant(other, callee))
+                    return true;
+            }
+            return false;
+        }
+    }
+
     private readonly Dictionary<SyntaxNode, bool> _protectedCalls = new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
 
     // Generated witnesses can use literals from any callee, even when its public result carries no tag.

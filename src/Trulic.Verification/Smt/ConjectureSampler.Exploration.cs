@@ -96,11 +96,8 @@ public sealed partial class ConjectureSampler
         function is { Body: not null, Kind: FunctionKind.Pure, Capabilities.Length: 0, Synthesized: false }
         && !ExternTaintAnalyzer.Analyze(SampleProgram.ModulesFor(hir)).ReachesExtern(hir.Name + "." + function.Name);
 
-    private static bool Withhold(BoundFunctionDecl function, BoundModule hir)
-    {
-        var protection = new DocRedaction([.. SampleProgram.ModulesFor(hir).Select(m => hir.Declaring(m))]);
-        return protection.ProtectsEvidence(hir, function) || protection.ReachesImplementation(hir, function);
-    }
+    private static DocRedaction Disclosure(BoundModule hir) =>
+        new([.. SampleProgram.ModulesFor(hir).Select(m => hir.Declaring(m))]);
 
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness",
         Justification = "A seed reproduces the order of verification inputs.")]
@@ -120,7 +117,8 @@ public sealed partial class ConjectureSampler
         }
 
         EquivalenceSide? variant = null;
-        search.Withheld = Withhold(function, hir);
+        var disclosure = Disclosure(hir);
+        search.Withheld = disclosure.ProtectsSearch(hir, function);
         if (options.Variant is { } other)
         {
             if (other.Name != hir.Name || other.Declaration<BoundFunctionDecl>(function.Name) is not { } changed
@@ -131,7 +129,7 @@ public sealed partial class ConjectureSampler
                 search.Reason = "incompatible variant";
                 return;
             }
-            search.Withheld |= Withhold(changed, other);
+            search.Withheld |= Disclosure(other).ProtectsSearch(other, changed);
             if (options.Comparison?.Verdict is EquivalenceVerdict.Proved or EquivalenceVerdict.EquivalentByExhaustion)
             {
                 search.Stop = SearchStop.Equivalent;
@@ -144,7 +142,7 @@ public sealed partial class ConjectureSampler
         var assertion = AssertionRoots(options).ToArray();
         var seeds = EquivalenceChecker.SeedsFor(hir, function, assertion);
         var roots = assertion.Concat(function.Checks.Select(c => c.Condition)).Append(function.Body!);
-        BoundNode[] targets = options.Guided ? [.. roots.SelectMany(HirWalk.DescendantsAndSelf)] : [];
+        var targets = options.Guided ? new TargetSet([.. roots.SelectMany(HirWalk.DescendantsAndSelf)], disclosure.Results) : null;
         var axes = new Axis[parameters.Length];
         for (var i = 0; i < parameters.Length; i++)
         {

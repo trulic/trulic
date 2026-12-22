@@ -547,4 +547,41 @@ public sealed class ExplorationTests
         var search = Explore(fn, hir, new(6, 42));
         Assert.Equal([0L, 5L, 0L, 0L, 0L, 5L], search.Trials.Select(t => (long)(BigInteger)t.Result!.Value.Value));
     }
+
+    [Fact]
+    public void NeverProposeAProtectedConstantOrItsNeighbours()
+    {
+        var (hir, fn) = Bind("""
+            tag Credential redacts
+            @Credential
+            const Threshold: Integer = 9139
+            pure Rate(n: Integer): Boolean {
+              return n >= Threshold
+
+              verify "low" { (1) == false }
+            }
+            """);
+        var search = Explore(fn, hir, new(8, 42));
+        Assert.Equal(8, search.Checked);
+        Assert.DoesNotContain(search.Trials, t => Math.Abs((decimal)(BigInteger)t.Input.Values["n"] - 9139) <= 1);
+        Assert.True(search.Withheld);
+    }
+
+    [Fact]
+    public void ProtectEvidenceWhenAHelperReadsAProtectedConstant()
+    {
+        var (hir, fn) = Bind("""
+            @Secret
+            const Threshold: Integer = 53951
+            private pure Above(n: Integer): Boolean { return n >= Threshold }
+            pure Rate(n: Integer): Boolean {
+              return Above(n)
+
+              verify "low" { (1) == false }
+            }
+            """);
+        var search = Explore(fn, hir, new(8, 42));
+        Assert.True(search.Withheld);
+        Assert.Equal(8, search.Checked);
+    }
 }

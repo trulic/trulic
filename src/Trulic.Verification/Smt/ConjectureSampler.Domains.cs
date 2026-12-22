@@ -59,7 +59,7 @@ public sealed partial class ConjectureSampler
 
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Verification inputs must reproduce from a seed.")]
     private static Axis? Domain(BoundType type, BoundModule hir, int depth, EquivalenceSeeds seeds,
-        string slot, BoundNode[] targets, IReadOnlyList<BoundCheck>? checks = null)
+        string slot, TargetSet? targets, IReadOnlyList<BoundCheck>? checks = null)
     {
         var analysis = hir.Analysis;
         if (depth > MaxRecordDepth || analysis.ResolveBaseType(type) is not { } resolved) return null;
@@ -68,7 +68,7 @@ public sealed partial class ConjectureSampler
             return new Axis([false, true], true, value => value is bool);
         if (basis.Identity is BoundTypeIdentity.BuiltIn { Name: "List" } && basis.TypeArguments.Count == 1)
         {
-            if (Domain(basis.TypeArguments[0], hir, depth + 1, seeds, slot, []) is not { } element) return null;
+            if (Domain(basis.TypeArguments[0], hir, depth + 1, seeds, slot, null) is not { } element) return null;
             var lists = new List<object> { Array.Empty<object>() };
             foreach (var item in element.Values.Take(AxisLimit / MaxDrawnListLength))
                 for (var length = 1; length <= MaxDrawnListLength; length++)
@@ -131,7 +131,7 @@ public sealed partial class ConjectureSampler
                     foreach (var field in variant.Fields)
                     {
                         if (field.Type.Type is not { } fieldType
-                            || Domain(fieldType, owner, depth + 1, seeds, field.Name, []) is not { } axis) return null;
+                            || Domain(fieldType, owner, depth + 1, seeds, field.Name, null) is not { } axis) return null;
                         fields.Add(axis);
                     }
                     cases.Add(variant.Name, Product([.. fields],

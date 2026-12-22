@@ -76,10 +76,12 @@ public sealed partial class ConjectureSampler
         _ => Binder(expression),
     };
 
-    private static object? Threshold(BoundExpr bound, BoundModule hir)
+    private sealed record TargetSet(BoundNode[] Nodes, TaintAnalyzer.ProtectedResults Protected);
+
+    private static object? Threshold(BoundExpr bound, BoundModule hir, TargetSet targets)
     {
         if (bound is BoundConstReference { Symbol: BoundDeclarationSymbol symbol }
-            && hir.TryConstantValue(symbol, out var held)) return held;
+            && !targets.Protected.Contains(symbol) && hir.TryConstantValue(symbol, out var held)) return held;
         if (bound is BoundBinary { Operator: "/" } division && SignedNumeral(division.Left) is { } numerator
             && SignedNumeral(division.Right) is { } denominator && denominator != 0)
             return Rational.FromDecimal(numerator) / Rational.FromDecimal(denominator);
@@ -91,11 +93,12 @@ public sealed partial class ConjectureSampler
         return number;
     }
 
-    private static object[] Targets(string slot, BoundType type, BoundModule hir, BoundNode[] nodes, Axis axis)
+    private static object[] Targets(string slot, BoundType type, BoundModule hir, TargetSet? targets, Axis axis)
     {
+        if (targets is null) return axis.Values;
         var name = hir.Analysis.BaseTypeName(type);
         var values = new List<object>();
-        foreach (var node in nodes)
+        foreach (var node in targets.Nodes)
         {
             if (name == "Boolean" && node is BoundExpr read && Slot(read) == slot) values.Add(true);
             if (node is not BoundBinary { Operator: "<" or "<=" or ">" or ">=" or "==" or "!=" } test)
@@ -111,7 +114,7 @@ public sealed partial class ConjectureSampler
             }
             var lower = reverse ? test.Operator == ">" : test.Operator == "<";
             var upper = reverse ? test.Operator == "<" : test.Operator == ">";
-            var constant = Threshold(bound, hir);
+            var constant = Threshold(bound, hir, targets);
             if (constant is null) continue;
             if (name == "Boolean" && constant is bool flag) { values.Add(flag); continue; }
             if (!IsExactNumber(constant)) continue;
