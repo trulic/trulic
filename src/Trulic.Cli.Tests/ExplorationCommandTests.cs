@@ -296,7 +296,7 @@ public sealed class ExplorationCommandTests : IDisposable
 
         (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "b"), "compile", "--explore-budget", "5");
         Assert.True(exit == 0, output);
-        Assert.Equal(["Exploration skipped. The workspace rule belongs to another member."], ExplorationLines(output));
+        Assert.Equal(["Exploration skipped. The selected module belongs to another member."], ExplorationLines(output));
 
         File.WriteAllText(Path.Combine(_root, "a/trulic.json"), """{"verify":{"failOn":["failed"]}}""");
         Assert.Equal(["Exploration uses the member's verify settings. They replace the workspace rule selection."], Compile(0));

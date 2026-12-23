@@ -69,7 +69,7 @@ internal static class ExplorationOutput
                 && Owner(TrulicRoot.Open(path).Members, config.Rule, token) is { } owner
                 && !ProjectFolders.SamePath(owner.ConfigPath, project.ConfigPath))
             {
-                if (requested) AnsiConsole.WriteLine("Exploration skipped. The workspace rule belongs to another member.");
+                if (requested) AnsiConsole.WriteLine("Exploration skipped. The selected module belongs to another member.");
                 return 0;
             }
             const string error = "Exploration failed: no pure rule matches the selected name in this project.";
