@@ -11,21 +11,30 @@ public sealed partial class ConjectureSampler
         HirBinder.Unwrap(expression) is BoundReference { Symbol: BoundForallBinderSymbol or BoundParameterSymbol } binder
             ? binder.Name : null;
 
+    private static Dictionary<string, string> ParameterSlots(BoundForall claim, BoundVerifyRow assertion, bool includeNamed)
+    {
+        var slots = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var input in assertion.Inputs)
+        {
+            var value = includeNamed && HirBinder.Unwrap(input.Value) is BoundFieldInit { IsMapEntry: false } named
+                ? named.Value : input.Value;
+            if (input.Slot is { Kind: BoundRowSlotKind.Parameter, Type: { } type } slot
+                && Binder(value) is { } name
+                && claim.Bindings.FirstOrDefault(b => b.Name == name)?.Type is { } range
+                && ModuleAnalysis.SameType(type, range))
+                slots.Add(slot.Name, name);
+        }
+        return slots;
+    }
+
     private static IEnumerable<Dictionary<string, object>> Examples(
         BoundForall claim, EvaluatedForall judge, int limit)
     {
         if (limit == 0 || claim.Bindings.IsEmpty) yield break;
         foreach (var assertion in claim.Rows)
         {
-            var slots = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var input in assertion.Inputs)
-            {
-                if (input.Slot is { Kind: BoundRowSlotKind.Parameter, Type: { } type } slot
-                    && Binder(input.Value) is { } name
-                    && claim.Bindings.FirstOrDefault(b => b.Name == name)?.Type is { } range
-                    && ModuleAnalysis.SameType(type, range))
-                    slots.Add(slot.Name, name);
-            }
+            // Keep the ordinary sampler's candidate order stable for a given seed.
+            var slots = ParameterSlots(claim, assertion, includeNamed: false);
             if (slots.Values.Distinct(StringComparer.Ordinal).Count() != claim.Bindings.Length)
                 continue;
 

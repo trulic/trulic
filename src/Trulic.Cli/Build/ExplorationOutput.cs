@@ -1,7 +1,9 @@
 using System.Globalization;
 using Spectre.Console;
 using Trulic.Cli.Commands;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Config;
+using Trulic.Compiler.Syntax;
 using Trulic.Verification;
 using Trulic.Verification.ExplorationPolicy;
 using Trulic.Verification.Smt;
@@ -28,6 +30,22 @@ internal static class ExplorationOutput
         return null;
     }
 
+    internal static TrulicRoot? Owner(IEnumerable<TrulicRoot> members, string selector, CancellationToken token)
+    {
+        var dot = selector.LastIndexOf('.');
+        if (dot <= 0) return null;
+        var name = selector[..dot];
+        foreach (var member in members)
+            foreach (var path in member.Sources)
+            {
+                token.ThrowIfCancellationRequested();
+                if (TrulicParser.TryParse(File.ReadAllText(path)).Module is not { } parsed) continue;
+                var (modules, _) = ModuleIdentityResolver.Resolve([parsed], [path], member.Config, member.Directory);
+                if (modules[0].Name == name) return member;
+            }
+        return null;
+    }
+
     internal static int Run(VerifyRun run, TrulicRoot project, CompileCommand.Settings settings, BuildReports? reports,
         CancellationToken token)
     {
@@ -46,12 +64,20 @@ internal static class ExplorationOutput
         var checks = ProjectExploration.Run(run, config, token);
         if (config.Rule is not null && checks.Count == 0)
         {
+            if (settings.Rule is null && !project.Config.WrittenKeys.Contains("verify") && project.WorkspaceConfigPath is { } path
+                && Owner(TrulicRoot.Open(path).Members, config.Rule, token) is { } owner
+                && !ProjectFolders.SamePath(owner.ConfigPath, project.ConfigPath)) return 0;
             const string error = "Exploration failed: no pure rule matches the selected name in this project.";
             AnsiConsole.WriteLine(error);
             reports?.Error("Invalid exploration rule", project.ConfigPath, error);
             return 1;
         }
 
+        return Report(run, config, checks, reports);
+    }
+
+    internal static int Report(VerifyRun run, ExplorationConfig config, IReadOnlyList<ExplorationCheck> checks, BuildReports? reports)
+    {
         var errors = 0;
         foreach (var check in checks)
         {
@@ -61,7 +87,7 @@ internal static class ExplorationOutput
             var size = search.Population is { } count ? $", population {count}" : "";
             var lost = search.Trials.Count(t => t.Lost);
             var reason = search.Reason ?? search.Trials.FirstOrDefault(t => t.Lost)?.Engines?.Reason;
-            var detail = $"{stop}, {search.Checked} checked, {search.Excluded} excluded, {lost} incomplete{size}";
+            var detail = $"{stop}, {search.Checked} checked, {search.Excluded} excluded, {lost} lost{size}";
             if (reason is not null) detail += search.Withheld ? ", reason withheld" : ", " + reason;
             if (check.Assertion is not null && search.Checked == 0) detail += ", no admitted assertion";
             if (check.Witness is { } witness)

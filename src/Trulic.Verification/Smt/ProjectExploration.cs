@@ -60,7 +60,8 @@ internal static class ProjectExploration
             foreach (var q in group)
             {
                 token.ThrowIfCancellationRequested();
-                var budget = q.Proved ? calls!.Trials.Count : (remaining + open - 1) / open--;
+                var budget = q.Proved ? calls!.Trials.Count : (remaining + open - 1) / open;
+                if (!q.Proved) open--;
                 var options = new SearchOptions(budget, (ulong)config.Seed) { Claim = q.Claim, Assertion = q.Row };
                 if (q.Proved)
                 {
@@ -79,7 +80,8 @@ internal static class ProjectExploration
                 Search Execute(SearchOptions settings) => q.Claim is null
                     ? batch.Run(q.Function, settings, compare: config.Engines == "both")
                     : Explore(q.Function, q.Module, settings, token);
-                var search = budget == 0 ? new Search(0, options.Seed) { Reason = "no budget" } : Execute(options);
+                var search = budget == 0 ? NewSearch(q.Function, q.Module, options) : Execute(options);
+                if (budget == 0) search.Reason = q.Proved ? "no inputs from the rule" : "no budget";
                 if (q.Claim is null) calls = search;
                 var spent = q.Proved ? 0 : search.Trials.Count;
                 remaining -= spent;
@@ -94,11 +96,13 @@ internal static class ProjectExploration
 
     internal static (Finding? Finding, Trial? Witness) Confirm(Search search, bool proved, Func<SearchInput, Trial?> replay)
     {
-        Trial? incomplete = null;
+        (Finding? Finding, Trial? Witness) best = default;
         foreach (var trial in search.Trials)
         {
             var failure = Failure(trial);
             if (failure is null) continue;
+            if (best.Finding == Finding.Defect && trial.Engines?.State != ComparisonState.Disagreement
+                && trial.Assertion?.Kind != CaseKind.Fails) continue;
             var fresh = replay(trial.Input);
             var reproduced = fresh is not null && Failure(fresh) == failure
                 && fresh.Engines?.EvaluatedFailure == trial.Engines?.EvaluatedFailure
@@ -106,10 +110,10 @@ internal static class ProjectExploration
                 && (fresh.Engines?.Differences ?? []).SequenceEqual(trial.Engines?.Differences ?? []);
             var finding = ExplorationPolicyFunctions.Confirm(reproduced,
                 trial.Engines?.State == ComparisonState.Disagreement, proved, trial.Assertion?.Kind == CaseKind.Fails);
-            if (finding != Finding.Incomplete) return (finding, trial);
-            incomplete ??= trial;
+            if (finding is Finding.ToolchainError or Finding.Violation) return (finding, trial);
+            if (best.Finding is null or Finding.Incomplete) best = (finding, trial);
         }
-        return incomplete is null ? (null, null) : (Finding.Incomplete, incomplete);
+        return best;
     }
 
     internal static string? Failure(Trial trial)
@@ -120,6 +124,7 @@ internal static class ProjectExploration
         {
             { Kind: CaseKind.Fails } => "assertion failed",
             { Kind: CaseKind.LandingThrew } => "validation failed",
+            { Kind: CaseKind.FilterDefect, Escape: { } error } => "filter " + DefectOf(error),
             { Escape: { } error } when DefectOf(error) is { } defect => defect.ToString(),
             _ => null,
         };

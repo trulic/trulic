@@ -47,14 +47,15 @@ public sealed class CompileOptionBindingTests
     {
         const BindingFlags publicInstance = BindingFlags.Public | BindingFlags.Instance;
         var settings = typeof(CompileCommand.Settings);
-        Assert.Equal(new[] { "DocsSource", "Reports", "UpdateBaseline", "Verbose" },
+        Assert.Equal(new[] { "Budget", "Claims", "DocsSource", "Engines", "Explore", "Reports", "Rule", "Seed", "UpdateBaseline", "Verbose" },
             settings.GetProperties(publicInstance | BindingFlags.DeclaredOnly)
                 .Select(property => property.Name).Order(StringComparer.Ordinal));
         var options = settings.GetProperties(publicInstance)
             .SelectMany(property => property.GetCustomAttributes<CommandOptionAttribute>())
             .SelectMany(option => option.LongNames.Select(name => "--" + name)
                 .Concat(option.ShortNames.Select(name => "-" + name)));
-        Assert.Equal(new[] { "--docs-source", "--report", "--update-baseline", "--verbose", "-v" },
+        Assert.Equal(new[] { "--docs-source", "--explore", "--explore-budget", "--explore-claims",
+            "--explore-engines", "--explore-rule", "--explore-seed", "--report", "--update-baseline", "--verbose", "-v" },
             options.Order(StringComparer.Ordinal));
     }
 

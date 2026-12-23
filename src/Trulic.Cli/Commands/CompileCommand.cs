@@ -199,14 +199,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         TrulicRoot? owner = null;
         if (selector is not null)
         {
-            var dot = selector.LastIndexOf('.');
-            if (dot > 0)
-                owner = members.FirstOrDefault(m => (settings.Rule is not null || m.Config.Verify?.Explore?.Rule == selector)
-                    && m.Sources.Any(path =>
-                    {
-                        cancellationToken.ThrowIfCancellationRequested();
-                        return TrulicParser.TryParse(File.ReadAllText(path)).Module?.Name == selector[..dot];
-                    }));
+            owner = ExplorationOutput.Owner(members, selector, cancellationToken);
             if (owner is null)
             {
                 const string error = "Exploration failed: no workspace member declares the selected module.";
@@ -224,7 +217,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             var build = new MemberBuild(
                 workspace.Directory, folder, reports.PathOf(k => k is ReportKind.Variants.Cobertura) is not null,
                 owner is not null && owner != member
-                    && (settings.Rule is not null || member.Config.Verify?.Explore?.Rule == selector));
+                    && (settings.Rule is not null || !member.Config.WrittenKeys.Contains("verify")));
             var source = CliPolicy.CliPolicyFunctions.MemberSource(workspace.Config.Docs.Source ?? DocsConfig.None,
                 member.Config.Docs.MemberSource ?? DocsConfig.Embedded);
             outcomes.Add(await BuildProjectAsync(member.WithDocsSource(source), settings, reports, proofs, build, cancellationToken).ConfigureAwait(false));

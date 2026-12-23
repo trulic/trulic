@@ -3,7 +3,11 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using System.Xml.Linq;
+using Trulic.Cli.Build;
 using Trulic.Cli.Commands;
+using Trulic.Compiler.Syntax;
+using Trulic.Verification;
+using Trulic.Verification.Smt;
 using Xunit;
 
 namespace Trulic.Cli.Tests;
@@ -52,16 +56,16 @@ public sealed class ExplorationCommandTests : IDisposable
         Write(Either);
         Assert.Empty(Compile(0));
         Assert.Equal([
-            "Explore Test.Fees.Either: Budget, 3 checked, 0 excluded, 0 incomplete, population 4.",
+            "Explore Test.Fees.Either: Budget, 3 checked, 0 excluded, 0 lost, population 4.",
             "Exploration: 3/3 inputs, seed 42, engines both, 0 failures."
         ], Compile(0, "--explore-budget", "3"));
         Write(Either, """{"verify":{"explore":{"rule":"Test.Fees.Either","budget":4,"seed":9,"engines":"evaluator"}}}""");
         Assert.Equal([
-            "Explore Test.Fees.Either: Exhausted, 4 checked, 0 excluded, 0 incomplete, population 4.",
+            "Explore Test.Fees.Either: Exhausted, 4 checked, 0 excluded, 0 lost, population 4.",
             "Exploration: 4/4 inputs, seed 9, engines evaluator, 0 failures."
         ], Compile(0));
         Assert.Equal([
-            "Explore Test.Fees.Either: Exhausted, 4 checked, 0 excluded, 0 incomplete, population 4.",
+            "Explore Test.Fees.Either: Exhausted, 4 checked, 0 excluded, 0 lost, population 4.",
             "Exploration: 4/6 inputs, seed 1, engines both, 0 failures."
         ], Compile(0, "--explore-budget", "6", "--explore-seed", "1", "--explore-engines", "both"));
         Assert.Equal(["Exploration failed: no pure rule matches the selected name in this project."],
@@ -101,8 +105,8 @@ public sealed class ExplorationCommandTests : IDisposable
         var lines = Compile(1, "--explore", "--explore-budget", "25", "--update-baseline",
             "--report", "junit=x.xml", "--report", "trx=y.trx");
         Assert.Equal([
-            "Explore Test.Fees.Double: Budget, 25 checked, 0 excluded, 0 incomplete, Defect, ArithmeticOverflow, case 5.",
-            "Explore Test.Fees.Double claim at 7:5 assertion 1: proof control, 7 checked, 18 excluded, 0 incomplete.",
+            "Explore Test.Fees.Double: Budget, 25 checked, 0 excluded, 0 lost, Defect, ArithmeticOverflow, case 5.",
+            "Explore Test.Fees.Double claim at 7:5 assertion 1: proof control, 7 checked, 18 excluded, 0 lost.",
             "Exploration: 25/25 inputs, seed 42, engines both, 1 failures.",
             "Exploration failed. The mutation baseline stays unchanged."
         ], lines);
@@ -141,7 +145,7 @@ public sealed class ExplorationCommandTests : IDisposable
         Write(rule + "\n}");
         var calls = Compile(0, "--explore-budget", "40");
         Assert.Equal([
-            "Explore Test.Discount.Due: Budget, 40 checked, 0 excluded, 0 incomplete.",
+            "Explore Test.Discount.Due: Budget, 40 checked, 0 excluded, 0 lost.",
             "Exploration: 40/40 inputs, seed 42, engines both, 0 failures."
         ], calls);
         Write(rule + "\n" + """
@@ -152,8 +156,8 @@ public sealed class ExplorationCommandTests : IDisposable
             """, """{"verify":{"failOn":[],"explore":{"budget":40}}}""");
         Assert.Equal(calls, Compile(0, "--explore-claims", "off"));
         Assert.Equal([
-            "Explore Test.Discount.Due: Budget, 20 checked, 0 excluded, 0 incomplete.",
-            "Explore Test.Discount.Due claim at 11:5 assertion 1: Budget, 2 checked, 18 excluded, 0 incomplete, Violation, assertion failed, case 1.",
+            "Explore Test.Discount.Due: Budget, 20 checked, 0 excluded, 0 lost.",
+            "Explore Test.Discount.Due claim at 11:5 assertion 1: Budget, 2 checked, 18 excluded, 0 lost, Violation, assertion failed, case 1.",
             "Exploration: 40/40 inputs, seed 42, engines both, 1 failures."
         ], Compile(1));
     }
@@ -161,18 +165,39 @@ public sealed class ExplorationCommandTests : IDisposable
     [Fact]
     public void AnUnavailableRuleDoesNotSpendTheNextRulesBudget()
     {
-        Write(Either + "\n\n" + """
+        Write(Either.Replace("pure Either", """
             pure Count(name: String): Integer {
                 return name.Length
 
                 verify "two" { ("ab") == 2 }
             }
-            """);
+
+            pure Either
+            """, StringComparison.Ordinal));
         Assert.Equal([
-            "Explore Test.Fees.Either: Exhausted, 4 checked, 0 excluded, 0 incomplete, population 4.",
-            "Explore Test.Fees.Count: Unavailable, 0 checked, 0 excluded, 0 incomplete, no generator for String.",
-            "Exploration: 4/8 inputs, seed 42, engines both, 0 failures."
-        ], Compile(0, "--explore-budget", "8"));
+            "Explore Test.Fees.Count: Unavailable, 0 checked, 0 excluded, 0 lost, no generator for String.",
+            "Explore Test.Fees.Either: Exhausted, 4 checked, 0 excluded, 0 lost, population 4.",
+            "Exploration: 4/4 inputs, seed 42, engines both, 0 failures."
+        ], Compile(0, "--explore-budget", "4"));
+    }
+
+    [Fact]
+    public void AProofControlUsesTheSelectedAssertionsParameterSlots()
+    {
+        Write(Either.Replace("verify \"both\"", """
+            verify "identity" forall (x: Boolean) {
+                    (a: false, b: x) == x
+                    (a: x, b: false) == x
+                }
+
+                verify "both"
+            """, StringComparison.Ordinal));
+        Assert.Equal([
+            "Explore Test.Fees.Either: Budget, 2 checked, 0 excluded, 0 lost, population 4.",
+            "Explore Test.Fees.Either claim at 6:5 assertion 1: proof control, 1 checked, 0 excluded, 0 lost, population 2.",
+            "Explore Test.Fees.Either claim at 6:5 assertion 2: proof control, 2 checked, 0 excluded, 0 lost, population 2.",
+            "Exploration: 2/2 inputs, seed 42, engines both, 0 failures."
+        ], Compile(0, "--explore-budget", "2"));
     }
 
     [Fact]
@@ -187,7 +212,7 @@ public sealed class ExplorationCommandTests : IDisposable
                 Either.Replace("Test.Fees", member == "a" ? "Test.First" : "Test.Second", StringComparison.Ordinal) + "\n");
         }
         Assert.Equal([
-            "Explore Test.Second.Either: Exhausted, 4 checked, 0 excluded, 0 incomplete, population 4.",
+            "Explore Test.Second.Either: Exhausted, 4 checked, 0 excluded, 0 lost, population 4.",
             "Exploration: 4/1000 inputs, seed 42, engines both, 0 failures."
         ], Compile(0, "--explore-rule", "Test.Second.Either"));
         Assert.Equal(["Exploration failed: no workspace member declares the selected module."],
@@ -208,8 +233,160 @@ public sealed class ExplorationCommandTests : IDisposable
             }
             """);
         Assert.Equal([
-            "Explore Test.Fees.Double: Budget, 10 checked, 0 excluded, 0 incomplete, Defect, evidence withheld.",
+            "Explore Test.Fees.Double: Budget, 10 checked, 0 excluded, 0 lost, Defect, evidence withheld.",
             "Exploration: 10/10 inputs, seed withheld, engines both, 1 failures."
         ], Compile(1, "--explore-budget", "10", "--explore-seed", "9901"));
+    }
+
+    [Fact]
+    public void RepeatedDrawsDoNotCountAsCompleteEnumeration()
+    {
+        Write("""
+            module Test.Rate
+
+            pure Rate(n: Integer): Integer {
+                return n
+
+                verify "one" { (1) == 1 }
+            }
+            """);
+        Assert.Equal([
+            "Explore Test.Rate.Rate: Incomplete, 2053 checked, 0 excluded, 0 lost, draw limit reached.",
+            "Exploration: 2053/10000 inputs, seed 42, engines evaluator, 0 failures."
+        ], Compile(0, "--explore-budget", "10000", "--explore-engines", "evaluator"));
+    }
+
+    [Fact]
+    public void TheSelectedRuleUsesTheDerivedModuleName()
+    {
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"projects":["a"]}""");
+        var folder = Directory.CreateDirectory(Path.Combine(_root, "a/domain/billing"));
+        File.WriteAllText(Path.Combine(_root, "a/trulic.json"),
+            """{"module_names":{"mode":"folders","root":"domain","prefix":"Acme"}}""");
+        File.WriteAllText(Path.Combine(folder.FullName, "Orders.trulic"),
+            Either.Replace("Test.Fees", "Orders", StringComparison.Ordinal) + "\n");
+        Assert.Equal([
+            "Explore Acme.billing.Orders.Either: Exhausted, 4 checked, 0 excluded, 0 lost, population 4.",
+            "Exploration: 4/1000 inputs, seed 42, engines both, 0 failures."
+        ], Compile(0, "--explore-rule", "Acme.billing.Orders.Either"));
+    }
+
+    [Fact]
+    public void AnInheritedSelectorAppliesOnlyToTheMemberThatOwnsTheRule()
+    {
+        File.WriteAllText(Path.Combine(_root, "trulic.json"),
+            """{"projects":["a","b"],"verify":{"explore":{"rule":"Test.First.Either"}}}""");
+        foreach (var member in new[] { "a", "b" })
+        {
+            var directory = Directory.CreateDirectory(Path.Combine(_root, member)).FullName;
+            File.WriteAllText(Path.Combine(directory, "trulic.json"), "{}");
+            File.WriteAllText(Path.Combine(directory, "Rule.trulic"),
+                Either.Replace("Test.Fees", member == "a" ? "Test.First" : "Test.Second", StringComparison.Ordinal) + "\n");
+        }
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "b"), "compile");
+        Assert.True(exit == 0, output);
+        Assert.DoesNotContain("Explor", output);
+        Assert.Equal([
+            "Explore Test.First.Either: Exhausted, 4 checked, 0 excluded, 0 lost, population 4.",
+            "Exploration: 4/1000 inputs, seed 42, engines both, 0 failures."
+        ], Compile(0));
+    }
+
+    [Fact]
+    public void AnExhaustedBudgetDoesNotHideTheSeed()
+    {
+        Write(Either + "\n\n" + """
+            pure Amount(n: Integer): Integer {
+                return n
+
+                verify "one" { (1) == 1 }
+            }
+            """);
+        Assert.Equal([
+            "Explore Test.Fees.Either: Budget, 1 checked, 0 excluded, 0 lost, population 4.",
+            "Explore Test.Fees.Amount: Unavailable, 0 checked, 0 excluded, 0 lost, no budget.",
+            "Exploration: 1/1 inputs, seed 42, engines both, 0 failures."
+        ], Compile(0, "--explore-budget", "1"));
+    }
+
+    [Theory]
+    [InlineData("where n == 9223372036854775807 ", "== 0", "1 checked, 19 excluded, 0 lost, Defect, ArithmeticOverflow, case 2")]
+    [InlineData("where n == 9223372036854775807 && n * 2 > 0 ", "== 0", "0 checked, 19 excluded, 0 lost, no admitted assertion, Defect, filter ArithmeticOverflow, case 2")]
+    [InlineData("", "<= 100", "20 checked, 0 excluded, 0 lost, Violation, assertion failed, case 6")]
+    public void DistinguishAssertionViolationsAndDefectsInTheAssertionOrFilter(string filter, string expectation, string expected)
+    {
+        Write($$"""
+            module Test.Rate
+
+            pure Double(n: Integer): Integer {
+                return n * 2
+
+                verify "one" { (1) == 2 }
+                verify "edge" forall (n) {{filter}}{
+                    (n) {{expectation}}
+                }
+            }
+            """, """{"verify":{"failOn":[]}}""");
+        Assert.Equal([
+            "Explore Test.Rate.Double: Budget, 20 checked, 0 excluded, 0 lost, Defect, ArithmeticOverflow, case 4.",
+            $"Explore Test.Rate.Double claim at 7:5 assertion 1: Budget, {expected}.",
+            "Exploration: 40/40 inputs, seed 42, engines both, 2 failures."
+        ], Compile(1, "--explore-budget", "40"));
+    }
+
+    [Fact]
+    public void EmptyDomainLeavesTheMandatoryErrorInForce()
+    {
+        Write("""
+            module Test.Rate
+
+            pure Rate(n: Boolean): Boolean {
+                return n
+
+                verify "one" { (true) == true }
+                verify "empty" forall (n) where n && !n {
+                    (n) == n
+                }
+            }
+            """, """{"verify":{"failOn":[]}}""");
+        Assert.Equal([
+            "Explore Test.Rate.Rate: Exhausted, 2 checked, 0 excluded, 0 lost, population 2.",
+            "Explore Test.Rate.Rate claim at 7:5 assertion 1: Empty, 0 checked, 2 excluded, 0 lost, population 2, no admitted assertion.",
+            "Exploration: 4/40 inputs, seed 42, engines both, 0 failures."
+        ], Compile(1, "--explore-budget", "40"));
+    }
+
+    [Fact]
+    public void AContradictedProofIsAToolchainErrorInBothReports()
+    {
+        var parsed = TrulicParser.Parse(Either.Replace("verify \"both\"", """
+            verify "incorrect" forall (a, b) { (a: a, b: b) == false }
+                verify "both"
+            """, StringComparison.Ordinal));
+        var file = Path.Combine(_root, "Rule.trulic");
+        var target = "Test.Fees.Either";
+        var proof = new VerificationResult("forall_Either_incorrect", file, 6, 5, VerificationState.Verified,
+            TargetFunction: target, ClaimKind: Trulic.Runtime.Internal.Verification.ClaimKind.Forall);
+        var run = new VerifyRun([], [proof])
+        {
+            Modules = [parsed], ModulePaths = [file],
+            ModuleFiles = new Dictionary<string, string> { [parsed.Name] = file },
+        };
+        var settings = new Trulic.Compiler.Config.ExplorationConfig();
+        var checks = ProjectExploration.Run(run, settings, default);
+        Assert.True(checks.Last().Proved);
+        Assert.True(ReportRequests.TryParse(["junit=x.xml", "trx=y.trx"], _root, out var output, out var error), error);
+        Assert.Equal(1, ExplorationOutput.Report(run, settings, checks, output.Results));
+        Assert.Equal(0, output.Results!.Write());
+        var junit = XDocument.Load(Path.Combine(_root, "x.xml"));
+        Assert.Equal("1", junit.Root!.Attribute("errors")!.Value);
+        Assert.Equal("0", junit.Root.Attribute("failures")!.Value);
+        Assert.Equal("Infrastructure", Assert.Single(junit.Descendants("error")).Attribute("type")!.Value);
+        var trx = XDocument.Load(Path.Combine(_root, "y.trx"));
+        var ns = trx.Root!.Name.Namespace;
+        Assert.Equal("Error", Assert.Single(trx.Descendants(ns + "UnitTestResult")).Attribute("outcome")!.Value);
+        var counters = trx.Descendants(ns + "Counters").Single();
+        Assert.Equal(1, (int)counters.Attribute("error")!);
+        Assert.Equal(0, (int)counters.Attribute("failed")!);
     }
 }
