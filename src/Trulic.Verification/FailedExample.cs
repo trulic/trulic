@@ -145,17 +145,20 @@ internal sealed record FailedExample(string Title, VerificationResult Display)
                 continue;
 
             // A sample's position can identify its input. An undecided fallback starts with the solver's refusal.
-            bool hideSample = claim.Sample is not null && claim.CrossCheck is not null
-                || claim.SampledCases is not null && claim.State == VerificationState.Failed;
-            string? DisplayText(string? text) => hideSample && text is not null ? DocRedaction.Placeholder : WithholdInputs(text);
+            var check = claim.CrossCheck;
+            var hideMessage = claim.SampledCases is not null && claim.State == VerificationState.Failed
+                || claim.Sample is not null && check is not null && claim.Message == check.Detail;
             withheld.Add(claim, claim with
             {
-                Message = DisplayText(claim.Message),
+                Message = hideMessage && claim.Message is not null ? DocRedaction.Placeholder : WithholdInputs(claim.Message),
                 Actual = claim.Actual is null ? null : DocRedaction.Placeholder,
                 Expected = claim.Expected is null ? null : DocRedaction.Placeholder,
                 Help = null,
                 Trace = null,
-                CrossCheck = claim.CrossCheck is { } check ? check with { Detail = DisplayText(check.Detail)! } : null,
+                CrossCheck = check is null ? null : check with
+                {
+                    Detail = claim.Sample is not null ? DocRedaction.Placeholder : WithholdInputs(check.Detail)!,
+                },
             });
         }
         return withheld;

@@ -217,6 +217,24 @@ public sealed class ExplorationCommandTests : IDisposable
     }
 
     [Fact]
+    public void AProtectedSampleKeepsTheProofExplanation()
+    {
+        Write("""
+            module Test.Fees
+            tag Secret redacts
+            pure Fee(n: @Secret Integer): Integer {
+              return n
+              verify "one" { (1) == 1 }
+              verify "identity" forall (n) where n > 0 { (n) == n }
+            }
+            """, """{"verify":{"collectProofEvidence":true}}""");
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile", "-v");
+        Assert.Equal(0, exit);
+        Assert.Equal("INF TRULIC3018 Rule.trulic(6,3): Proof 'identity' on `Test.Fees.Fee` has assumptions absent from an obligation's unsat core: [redacted]",
+            Assert.Single(output.Split('\n').Select(line => line.Trim()), line => line.Contains("TRULIC3018", StringComparison.Ordinal)));
+    }
+
+    [Fact]
     public void TheGuideWithholdsTheSamplePositionOfAProtectedDecision()
     {
         File.WriteAllText(Path.Combine(_root, "Pin.trulic"), """
