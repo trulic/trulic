@@ -9,15 +9,21 @@ Two assertions can ask different questions about the same call.
 In [the workspace measurement](https://github.com/trulic/trulic/pull/2051), 16,669 of 20,000 scalar input pairs repeated within a comparison.
 A second call adds cost. A shared verdict could hide a failed assertion.
 
-Keep an observation only within one [evaluator](0049-core-ir-evaluator.md) sample of one bound pure rule.
+For a sampled assertion, keep an observation only within one [evaluator](0049-core-ir-evaluator.md) sample of one bound pure rule.
 Give the original and each variant separate observations.
 This fixes the engine, imports, rule revision and execution context for the life of each observation.
 A wider cache would need independent evidence that all those inputs still match.
 
-Share only complete results with exact scalar arguments and no capabilities or host effects.
+Share only complete sample results with exact scalar arguments and no capabilities or host effects.
 Keep the source, calls, decisions and step cost. Repeat the call if the consumer needs more evidence.
 Each [assertion](0065-evidence-for-each-sampled-assertion.md) keeps its own inputs, admission, expectation and source location.
 A sample can reuse a repeated draw within a comparison. It cannot supply an independent check or a fresh replay.
+
+A [comparison of two engines](0049-core-ir-evaluator.md) has a separate budget for each public call.
+The batch fixes the program, imports, settings and step limit.
+This lets a second check reuse a complete observation from the same engine for the same rule and exact input.
+Include every field and the order of list elements. Keep no observations after the batch ends.
+Independent draws and replays always call the engines again.
 
 Run all entitled examples before optional [mutation checks](0019-mutation-analysis-native-model.md).
 The first distinction decides the verdict. Later failed examples still explain which rows detect the change.

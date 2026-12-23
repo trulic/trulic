@@ -34,3 +34,40 @@ pure AfterTraversal(
     (lost: false, complete: false, checkedAny: true, atLimit: false) == SearchStop.Incomplete
   }
 }
+
+enum ComparisonState {
+  Agreement = 0
+  Disagreement = 1
+  SharedDefect = 2
+  Refused = 3
+  ResourceLimit = 4
+}
+
+/// Agreement about a defect still gives the author a failure to correct.
+pure CompareCalls(
+  lost: Boolean,
+  refused: Boolean,
+  different: Boolean,
+  defect: Boolean
+): ComparisonState {
+  if (lost) {
+    return ComparisonState.ResourceLimit
+  }
+  if (refused) {
+    return ComparisonState.Refused
+  }
+  if (different) {
+    return ComparisonState.Disagreement
+  }
+  return defect ? ComparisonState.SharedDefect : ComparisonState.Agreement
+
+  verify "two complete observations" {
+    (lost: false, refused: false, different: false, defect: false) == ComparisonState.Agreement
+    (lost: false, refused: false, different: false, defect: true) == ComparisonState.SharedDefect
+    (lost: false, refused: false, different: true, defect: true) == ComparisonState.Disagreement
+  }
+  verify "a partial observation cannot establish a difference" {
+    (lost: false, refused: true, different: true, defect: true) == ComparisonState.Refused
+    (lost: true, refused: true, different: true, defect: true) == ComparisonState.ResourceLimit
+  }
+}

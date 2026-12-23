@@ -173,7 +173,7 @@ public sealed partial class ConjectureSampler
     }
 
     // Equality of an entity can ignore fields. Reproduction needs every field, including decimal representation.
-    private static object Identity(object value) => value switch
+    internal static object Identity(object value) => value switch
     {
         decimal d => decimal.GetBits(d),
         RecordValue record => new object[] { record.TypeName, record.Fields.OrderBy(p => p.Key, StringComparer.Ordinal)

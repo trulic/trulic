@@ -9,6 +9,8 @@ namespace Trulic.Verification.Internal;
 internal sealed class CapturingRunContext
     : IVerificationRunContext, IVerificationSubjectRecorder, IVerificationCheckRecorder, IVerificationExceptionRecorder, IVerificationFlowRecorder
 {
+    internal bool Evaluator { get; init; }
+
     internal const string NoOutcomeMessage = "Run delegate did not report an outcome.";
 
     private readonly XxHash64 _traceHash = new();
@@ -133,7 +135,7 @@ internal sealed class CapturingRunContext
 
     public int EnterCall(string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities)
     {
-        VerificationWork.Current.Value?.Call(function, arguments, capabilityNames.Length);
+        VerificationWork.Current.Value?.Call(function, arguments, capabilityNames.Length, Evaluator);
         if (!_recordCalls) return -1;
         var parent = _open.Count > 0 ? _open[_open.Count - 1] : -1;
         var call = _calls.Count;
@@ -202,6 +204,44 @@ internal sealed class CapturingRunContext
         if (_subjectFrom < 0) return null;
         var to = _subjectTo >= 0 ? _subjectTo : _calls.Count;
         return new CallSpan(_subjectFrom, to);
+    }
+
+    internal IReadOnlyList<BranchStep> Branches => _branchPath;
+
+    internal object? Observe(string target, Func<object?> invoke, Action? prepare)
+    {
+        VerificationContext.BeginVerifiedRun();
+        try
+        {
+            // An assumed state needs the verification token. Its construction precedes the subject's evidence.
+            prepare?.Invoke();
+            VerificationContext.SetCurrent(this);
+            return VerificationContext.EndSubject(VerificationContext.BeginSubject(target), invoke());
+        }
+        finally
+        {
+            VerificationContext.SetCurrent(null);
+            VerificationContext.EndVerifiedRun();
+        }
+    }
+
+    /// <summary>Compare pure calls before rendering. An entity's equality can ignore part of an argument.</summary>
+    internal bool SameCalls(CapturingRunContext other, Func<object?, object?, bool> equal, Func<string, bool> sameSignature)
+    {
+        if (Subject() != other.Subject() || _calls.Count != other._calls.Count) return false;
+        for (var i = 0; i < _calls.Count; i++)
+        {
+            var a = _calls[i];
+            var b = other._calls[i];
+            if (a.Function != b.Function || a.CheckClause != b.CheckClause || a.Checks != b.Checks ||
+                a.Stage != b.Stage || a.Line != b.Line || a.Exit != b.Exit || a.Parent != b.Parent ||
+                a.PathFrom != b.PathFrom || a.PathTo != b.PathTo || a.Arguments.Length != b.Arguments.Length ||
+                a.Capabilities.Length != 0 || b.Capabilities.Length != 0 ||
+                (a.CheckClause is null && !sameSignature(a.Function)) || !equal(a.Result, b.Result)) return false;
+            for (var j = 0; j < a.Arguments.Length; j++)
+                if (!equal(a.Arguments[j], b.Arguments[j])) return false;
+        }
+        return true;
     }
 
     private sealed class OpenCall(

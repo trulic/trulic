@@ -16,7 +16,7 @@ _Project: `examples`_
 - Name redaction returns a placeholder · `RedactName` · verified
 - Sanitize profile · `SanitizeForPublic` · verified
 
-**Evidence in this build** · source `c3d30f018bd7`
+**Evidence in this build** · source `326333275f58`
 
 - **Build:** passed
 - **Examples:** 4 passed ([ExtractEmailDomain](Examples.Governance.md#/declarations/function/45787472616374456d61696c446f6d61696e) 1, [RedactEmail](Examples.Governance.md#/declarations/function/526564616374456d61696c) 1, [RedactName](Examples.Governance.md#/declarations/function/5265646163744e616d65) 1, [SanitizeForPublic](Examples.Governance.md#/declarations/function/53616e6974697a65466f725075626c6963) 1)

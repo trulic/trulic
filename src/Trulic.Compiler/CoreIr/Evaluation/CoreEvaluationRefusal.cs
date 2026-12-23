@@ -17,6 +17,8 @@ internal sealed class CoreEvaluationRefusal : Exception
 
     public string Reason { get; }
 
+    internal bool ResourceLimit { get; init; }
+
     /// <summary>Whether <paramref name="exception"/> or an exception it wraps is a refusal.</summary>
     public static CoreEvaluationRefusal? Within(Exception? exception)
     {
@@ -55,7 +57,7 @@ internal sealed class CoreEvaluationBudget
     public void Step()
     {
         if (++_steps > MaxSteps)
-            throw new CoreEvaluationRefusal($"the run spent its budget of {MaxSteps} steps");
+            throw new CoreEvaluationRefusal($"the run spent its budget of {MaxSteps} steps") { ResourceLimit = true };
         if ((_steps & 0x3FF) == 0)
             CancellationToken.ThrowIfCancellationRequested();
     }
@@ -66,7 +68,7 @@ internal sealed class CoreEvaluationBudget
         if (++_depth > MaxCallDepth)
         {
             _depth--;
-            throw new CoreEvaluationRefusal($"the run passed its call-depth budget of {MaxCallDepth}");
+            throw new CoreEvaluationRefusal($"the run passed its call-depth budget of {MaxCallDepth}") { ResourceLimit = true };
         }
         try
         {
@@ -75,7 +77,7 @@ internal sealed class CoreEvaluationBudget
         catch (InsufficientExecutionStackException)
         {
             _depth--;
-            throw new CoreEvaluationRefusal("the run ran low on stack");
+            throw new CoreEvaluationRefusal("the run ran low on stack") { ResourceLimit = true };
         }
     }
 

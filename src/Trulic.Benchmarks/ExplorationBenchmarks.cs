@@ -32,6 +32,16 @@ public class ExplorationBenchmarks
     [Benchmark]
     public int Guided() => Outcomes(true);
 
+    [Benchmark]
+    public int CompareEngines()
+    {
+        using var batch = new EngineBatch(_module, ["Delivery.trulic"]);
+        var search = batch.Run(_fee, new(50, 42));
+        if (search.Checked != 50 || search.Trials.Any(t => t.Engines?.State != Trulic.Verification.ExplorationPolicy.ComparisonState.Agreement))
+            throw new InvalidOperationException("The engines must agree on all 50 fees.");
+        return batch.EmittedCalls;
+    }
+
     private int Outcomes(bool guided)
     {
         var search = ConjectureSampler.Explore(_fee, _module, new(50, 42, guided));

@@ -38,6 +38,7 @@ public sealed partial class ConjectureSampler
     {
         internal SearchInput Input { get; } = input;
         internal SubjectOutcome? Result { get; set; }
+        internal EngineComparison? Engines { get; set; }
         internal SubjectOutcome? Variant { get; set; }
         internal CaseVerdict? Assertion { get; set; }
         internal IReadOnlyList<OutcomeKey> Taken { get; set; } = [];
@@ -46,7 +47,7 @@ public sealed partial class ConjectureSampler
         internal bool Differs => Result is { } left && Variant is { } right && !Lost && !SameOutcome(left, right);
     }
 
-    // One search answers one question. The only data shared across searches are proposed inputs.
+    // Each search makes its own admission decisions and counts distinct inputs.
     internal sealed class Search(int budget, ulong seed)
     {
         internal const int GeneratorVersion = 1;
@@ -70,6 +71,8 @@ public sealed partial class ConjectureSampler
         internal EquivalenceAssessment? Comparison { get; init; }
         internal BoundForall? Claim { get; init; }
         internal int Assertion { get; init; }
+        internal Action<Trial>? Observe { get; init; }
+        internal SearchInput? Replay { get; init; }
     }
 
     internal static Search Explore(BoundFunctionDecl function, BoundModule hir, SearchOptions options,
@@ -202,6 +205,12 @@ public sealed partial class ConjectureSampler
                 trial.Excluded = true;
                 return;
             }
+            if (options.Observe is { } observe)
+            {
+                observe(trial);
+                if (!trial.Lost) remaining.ExceptWith(trial.Taken);
+                return;
+            }
             trial.Result = subject.Observe(arguments, completed: run =>
             {
                 run.CommitRow();
@@ -229,6 +238,12 @@ public sealed partial class ConjectureSampler
             Visit(tuple, source);
         }
 
+        if (options.Replay is { } replay)
+        {
+            Propose(replay.Values, replay.Source);
+            search.Stop = SearchStop.Incomplete;
+            return;
+        }
         if (options.Guided && search.Budget > 0)
         {
             foreach (var example in subject.Examples(search.Budget)) Propose(example, InputSource.Example);

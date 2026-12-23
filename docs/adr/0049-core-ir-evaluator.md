@@ -22,6 +22,12 @@ Include outcomes, calls, traces and failures.
 Keep branch identities local to one execution and compare the source decisions they represent.
 A mismatch sends the scope back to compiled execution.
 
+For [exploration](0096-exploration-inputs.md), compile the pure rule and its imports once per batch.
+Give each engine the same typed input through its public entry.
+Compare every field, the decimal representation, rejection payloads, defect kinds, calls and source decisions in order.
+A shared defect still fails. Agreement alone cannot detect an error that both engines inherit from the same source.
+Keep independent expectations and repeat both calls before reporting a difference.
+
 Keep an [attached example](../language-reference.md#8-attached-examples) for one row execution.
 A mutation scope can omit the first reader of a shared example from another module.
 With a project cache, even identical row order would then give different calls and checks ([#1968](https://github.com/trulic/trulic/issues/1968)).

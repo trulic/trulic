@@ -149,6 +149,15 @@ internal static class CoreEvaluatorParity
         return differences;
     }
 
+    internal static string? Decisions(IReadOnlyList<BranchStep> steps,
+        IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> tables)
+    {
+        var sites = SitesOf(tables);
+        if (steps.Any(step => !sites.ContainsKey(step.BranchId)))
+            throw new CoreEvaluationRefusal("missing source decision");
+        return Path(steps, sites);
+    }
+
     private static string Show<T>(T value) => value is null ? "null" : value.ToString() ?? "null";
 
     private static Dictionary<int, (string Target, EmittedBranchSite Site)> SitesOf(
