@@ -13,14 +13,15 @@ _Project: `src/Trulic.Verification`_
 - the first signal decides · `Prioritize` · verified
 - relative shares · `Turns` · verified
 - the first missing condition decides · `Replay` · verified
+- prefer more gaps, then less text · `PreferDraft` · verified
 
-**Evidence in this build** · source `a9a683929c79`
+**Evidence in this build** · source `641e91b10b8e`
 
 - **Build:** passed
-- **Examples:** 33 passed ([AfterTraversal](Trulic.Verification.ExplorationPolicy.md#/declarations/function/416674657254726176657273616c) 5, [CompareCalls](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6d7061726543616c6c73) 5, [Confirm](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6e6669726d) 5, [Prioritize](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5072696f726974697a65) 7, [Turns](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5475726e73) 7, [Replay](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5265706c6179) 4)
+- **Examples:** 38 passed ([AfterTraversal](Trulic.Verification.ExplorationPolicy.md#/declarations/function/416674657254726176657273616c) 5, [CompareCalls](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6d7061726543616c6c73) 5, [Confirm](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6e6669726d) 5, [Prioritize](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5072696f726974697a65) 7, [Turns](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5475726e73) 7, [Replay](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5265706c6179) 4, [PreferDraft](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5072656665724472616674) 5)
 - **Forall claims:** none
-- **Outcomes:** 58 of 58 with passing evidence (58 by examples: [AfterTraversal](Trulic.Verification.ExplorationPolicy.md#/declarations/function/416674657254726176657273616c) 8, [CompareCalls](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6d7061726543616c6c73) 8, [Confirm](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6e6669726d) 10, [Prioritize](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5072696f726974697a65) 12, [Turns](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5475726e73) 14, [Replay](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5265706c6179) 6)
-- **Mutations:** [79 variants](Trulic.Verification.ExplorationPolicy.md#/evidence) · 78 detected · 1 equivalent
+- **Outcomes:** 60 of 60 with passing evidence (60 by examples: [AfterTraversal](Trulic.Verification.ExplorationPolicy.md#/declarations/function/416674657254726176657273616c) 8, [CompareCalls](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6d7061726543616c6c73) 8, [Confirm](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6e6669726d) 10, [Prioritize](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5072696f726974697a65) 12, [Turns](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5475726e73) 14, [Replay](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5265706c6179) 6, [PreferDraft](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5072656665724472616674) 2)
+- **Mutations:** [86 variants](Trulic.Verification.ExplorationPolicy.md#/evidence) · 84 detected · 2 equivalent
 - **Trust:** none
 
 ## Functions
@@ -347,6 +348,39 @@ Only a fresh observation of the original failure permits a reduction.
 - `Reproduction.Confirmed -> Reproduction.Stale` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Replay` ["the first missing condition decides", row 4](Trulic.Verification.ExplorationPolicy.md#/functions/Replay/verify/1/row/4)
 - `Reproduction.Irreproducible -> Reproduction.Confirmed` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Replay` ["the first missing condition decides", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/Replay/verify/1/row/3)
 
+<a id="/declarations/function/5072656665724472616674"></a>
+
+### `pure PreferDraft`(gain: `Integer`, length: `Integer`, bestGain: `Integer`, bestLength: `Integer`): `Boolean`
+
+Count each open gap once. For equal gains, keep the shorter draft and then the first in source text order.
+
+**Rule:** conditional
+
+| when | result | shown by |
+|---|---|---|
+| `gain != bestGain` | `gain > bestGain` | ["prefer more gaps, then less text", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/1), ["prefer more gaps, then less text", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/2) |
+| _otherwise_ | `length < bestLength` | ["prefer more gaps, then less text", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/3), ["prefer more gaps, then less text", row 4](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/4), ["prefer more gaps, then less text", row 5](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/5) |
+
+**Verified behaviors:**
+
+- **prefer more gaps, then less text** _[verified]_ — listed examples checked
+  - <a id="/functions/PreferDraft/verify/1/row/1"></a>`(gain: 2, length: 10, bestGain: 1, bestLength: 5)` == true _[verified]_ — returned a value
+  - <a id="/functions/PreferDraft/verify/1/row/2"></a>`(gain: 1, length: 5, bestGain: 2, bestLength: 10)` == false _[verified]_ — returned a value
+  - <a id="/functions/PreferDraft/verify/1/row/3"></a>`(gain: 1, length: 5, bestGain: 1, bestLength: 6)` == true _[verified]_ — returned a value
+  - <a id="/functions/PreferDraft/verify/1/row/4"></a>`(gain: 1, length: 6, bestGain: 1, bestLength: 6)` == false _[verified]_ — returned a value
+  - <a id="/functions/PreferDraft/verify/1/row/5"></a>`(gain: 1, length: 7, bestGain: 1, bestLength: 6)` == false _[verified]_ — returned a value
+
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 7 variants · 6 by rows · 1 equivalent (Z3)
+
+- `(gain: Integer, length: Integer) -> (length: Integer, gain: Integer)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.PreferDraft` ["prefer more gaps, then less text", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/2), `Trulic.Verification.ExplorationPolicy.PreferDraft` ["prefer more gaps, then less text", row 4](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/4), `Trulic.Verification.ExplorationPolicy.PreferDraft` ["prefer more gaps, then less text", row 5](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/5)
+- `(length: Integer, bestGain: Integer) -> (bestGain: Integer, length: Integer)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.PreferDraft` ["prefer more gaps, then less text", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/1), `Trulic.Verification.ExplorationPolicy.PreferDraft` ["prefer more gaps, then less text", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/3)
+- `(bestGain: Integer, bestLength: Integer) -> (bestLength: Integer, bestGain: Integer)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.PreferDraft` ["prefer more gaps, then less text", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/1), `Trulic.Verification.ExplorationPolicy.PreferDraft` ["prefer more gaps, then less text", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/3)
+- `if (gain != bestGain) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.PreferDraft` ["prefer more gaps, then less text", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/1), `Trulic.Verification.ExplorationPolicy.PreferDraft` ["prefer more gaps, then less text", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/2)
+- `!= -> ==` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.PreferDraft` ["prefer more gaps, then less text", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/1), `Trulic.Verification.ExplorationPolicy.PreferDraft` ["prefer more gaps, then less text", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/2), `Trulic.Verification.ExplorationPolicy.PreferDraft` ["prefer more gaps, then less text", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/3)
+- `< -> <=` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.PreferDraft` ["prefer more gaps, then less text", row 4](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/4)
+
 ## Enums
 
 <a id="/declarations/enum/53656172636853746f70"></a>
@@ -417,9 +451,9 @@ Why a search stopped. An exhausted search can include a failed assertion.
 
 ## Module evidence
 
-**Evidence:** 58 outcomes · 58 by rows · CC 32
+**Evidence:** 60 outcomes · 60 by rows · CC 34
 
-**Mutation:** 79 variants · 78 by rows · 1 equivalent (Z3)
+**Mutation:** 86 variants · 84 by rows · 2 equivalent (Z3)
 
 ## Trust
 

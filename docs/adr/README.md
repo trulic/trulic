@@ -90,6 +90,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0097. Explore extra inputs on request](0097-opt-in-exploration.md)
 - [0098. Share the exploration budget across open questions](0098-exploration-budget.md)
 - [0099. Repeat the original failure before a reduction](0099-replay-original-input.md)
+- [0100. Choose examples by the gaps still open](0100-example-suggestions.md)
 
 ## The .NET boundary and test tools
 

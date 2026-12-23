@@ -54,6 +54,60 @@ public sealed class ExplorationCommandTests : IDisposable
         """;
 
     [Fact]
+    public void DraftsCanAddressDifferentGapsWithoutClosingThem()
+    {
+        Write("""
+            module Test.Fees
+            pure Fee(n: Integer): Integer {
+              return n > 20 ? 12 : 5
+              verify "low" { (10) == 5 }
+            }
+            """);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile", "--explore-budget", "30");
+        Assert.Equal(1, exit);
+        Assert.Equal([
+            "Draft Test.Fees.Fee: (20) == ___ could address 1 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
+            "Draft Test.Fees.Fee: (21) == ___ could address 0 additional variant(s) and 1 additional outcome(s), 0 already suggested.",
+            "Drafts leave 0 variant(s) and 0 outcome(s) without a suggestion. Only completed examples count."
+        ], output.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("Draft", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ADraftCannotChangeTheMutationVerdict(bool protect)
+    {
+        const string rule = """
+            module Test.Fees
+            pure Fee(n: Integer): Integer {
+              return n > 20 ? 12 : 5
+              verify "rates" {
+                (10) == 5
+                (30) == 12
+              }
+            }
+            """;
+        Write(protect ? rule.Replace("pure Fee", "@Secret\npure Fee", StringComparison.Ordinal) : rule);
+        string[] Drafts(int expected, params string[] args)
+        {
+            var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile", args);
+            Assert.True(exit == expected, output);
+            return output.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("Draft", StringComparison.Ordinal)).ToArray();
+        }
+
+        Assert.Empty(Drafts(1));
+        string[] drafts = protect
+            ? ["Drafts leave 1 variant(s) and 0 outcome(s) without a suggestion. Only completed examples count."]
+            : [
+                "Draft Test.Fees.Fee: (20) == ___ could address 1 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
+                "Drafts leave 0 variant(s) and 0 outcome(s) without a suggestion. Only completed examples count."
+            ];
+        Assert.Equal(drafts, Drafts(1, "--explore-budget", "30"));
+        Write(rule.Replace("(10) == 5", "(10) == 5\n    (20) == 5", StringComparison.Ordinal));
+        Assert.Empty(Drafts(0, "--explore-budget", "30"));
+    }
+
+    [Fact]
     public void ACompleteComparisonNeedsAllFourInputs()
     {
         Write(Either);

@@ -10233,6 +10233,29 @@ The best input can still have a smaller reproduction. Replay leaves the source, 
 
 See [ADR-0099](adr/0099-replay-original-input.md) for the choice of evidence.
 
+### 6.10.3 Choose an example
+
+After mutation analysis, an exploration can suggest up to three examples per project.
+Each `Draft` line shows how many additional surviving variants and missed outcomes the input could address.
+It also shows how many of those gaps an earlier draft already addresses.
+The last line counts gaps in scope for which the build offers no draft.
+
+For example, the [parcel fee](../examples/MutationUnderConstrained.trulic) has a surviving change from `>` to `>=`.
+Explore that rule to see the draft `(20) == ___`. Decide the expected fee from the business rule.
+Add the completed row to the rule and compile again. The build applies the usual independence checks.
+A draft gives no credit and cannot make a build pass.
+
+The build replays inputs from the selected rules in the evaluator.
+For each input it compares the rule with each surviving function edit in that rule or its callees.
+A change inside a helper counts only if it changes the result the caller exposes.
+The build skips dead outcomes, equivalent variants, incomplete comparisons and inputs it cannot disclose or express.
+Each rule can replay up to its input allocation divided by the number of applicable variants, rounded down.
+With no applicable variant, the full allocation is available for missed outcomes. These replays generate no new inputs.
+
+The next draft covers the most gaps left open. Each gap counts once.
+Ties favour the shorter row, then the rule name and row in ordinal order.
+See [ADR-0100](adr/0100-example-suggestions.md) for the limits of this choice.
+
 ## 6.11 Understanding Failures: Value Trace & Source Mapping
 
 When a `verify` row fails, the question is *why*. Trulic answers it without a debugger.

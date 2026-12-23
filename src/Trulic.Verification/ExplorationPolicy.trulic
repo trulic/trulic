@@ -195,3 +195,19 @@ pure Replay(current: Boolean, complete: Boolean, same: Boolean): Reproduction {
     (current: true, complete: true, same: true) == Reproduction.Confirmed
   }
 }
+
+/// Count each open gap once. For equal gains, keep the shorter draft and then the first in source text order.
+pure PreferDraft(gain: Integer, length: Integer, bestGain: Integer, bestLength: Integer): Boolean {
+  if (gain != bestGain) {
+    return gain > bestGain
+  }
+  return length < bestLength
+
+  verify "prefer more gaps, then less text" {
+    (gain: 2, length: 10, bestGain: 1, bestLength: 5) == true
+    (gain: 1, length: 5, bestGain: 2, bestLength: 10) == false
+    (gain: 1, length: 5, bestGain: 1, bestLength: 6) == true
+    (gain: 1, length: 6, bestGain: 1, bestLength: 6) == false
+    (gain: 1, length: 7, bestGain: 1, bestLength: 6) == false
+  }
+}

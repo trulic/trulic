@@ -193,7 +193,7 @@ public sealed partial class ConjectureSampler
         var seen = new Hashtable(Math.Min(search.Budget, 256), StructuralComparisons.StructuralEqualityComparer);
         var remaining = options.Missing.Except(options.Dead).ToHashSet();
         bool Full() => search.Trials.Count >= search.Budget || search.Trials.Count == search.Population
-            || search.Stop == SearchStop.Distinguished;
+            || !options.PriorOnly && search.Stop == SearchStop.Distinguished;
 
         void Visit(object[] tuple, InputSource source)
         {
