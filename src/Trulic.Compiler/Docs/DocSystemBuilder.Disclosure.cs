@@ -26,6 +26,13 @@ public static partial class DocSystemBuilder
 
         return run with
         {
+            Work = run.Work?.ToDictionary(p => p.Key, p => p.Value with
+            {
+                Claims = [.. p.Value.Claims.Where(c => !implementations.Contains(c.Target))],
+                Searches = [.. p.Value.Searches.Where(s => !implementations.Contains(s.Target))],
+                HiddenSearches = p.Value.Searches.Count(s => implementations.Contains(s.Target)),
+                HiddenFailures = p.Value.Searches.Count(s => implementations.Contains(s.Target) && s.Failed),
+            }, StringComparer.Ordinal),
             Evidence = run.Evidence is not { } report ? null : report with
             {
                 Owners = report.Owners.ToDictionary(p => p.Key, p => Project(p.Value), StringComparer.Ordinal),

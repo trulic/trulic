@@ -104,6 +104,7 @@ public sealed class ObservationTests
         var sample = ConjectureSampler.Sample(claim, fn, hir, 1, 1);
         Assert.Equal(expected, sample.Outcome);
         Assert.Equal([1, 1], sample.AcceptedPerAssertion);
+        Assert.True(sample.Measurement is { Attempts: 1, Executions: 1, Reused: 1, Excluded: 0, Lost: 0, Accepted: [1, 1] });
         Assert.Equal(["Test.Fees.Rate"], work.Calls);
         Assert.Equal([(1, 0)], work.Reused);
 
@@ -111,6 +112,7 @@ public sealed class ObservationTests
         var control = ConjectureSampler.Sample(claim, fn, hir, 1, 1, reuse: false);
         Assert.Equal(JsonSerializer.Serialize(control), JsonSerializer.Serialize(sample));
         Assert.Equal(control.AcceptedPerAssertion, sample.AcceptedPerAssertion);
+        Assert.True(control.Measurement is { Attempts: 1, Executions: 2, Reused: 0, Excluded: 0, Lost: 0, Accepted: [1, 1] });
         Assert.Equal(["Test.Fees.Rate", "Test.Fees.Rate"], work.Calls);
         if (expected == ConjectureSampler.Outcome.Verified)
         {

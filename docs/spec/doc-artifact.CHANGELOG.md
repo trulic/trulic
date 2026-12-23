@@ -18,6 +18,13 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.72 — Claim checks and exploration (#2038, #2040)
+
+A module can report `work` for claims and optional exploration.
+Each search identifies its rule or assertion, population, budget, outcome and limits.
+The system and module totals count executions separately from assertion checks.
+See [verification work](../language-reference.md#read-the-guide) for disclosure and scope.
+
 ## 0.71 — Source disclosure and protected functions (#2025)
 
 A function can carry declaration `tags`. The governance target is `function`.

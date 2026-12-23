@@ -44,10 +44,11 @@ internal static class ClaimCrossCheck
     };
 
     internal static (CrossCheck Check, VerificationFailureReason? Loss) CheckProof(
-        BoundForall block, BoundFunctionDecl fn, BoundModule hir, ulong seed)
+        BoundForall block, BoundFunctionDecl fn, BoundModule hir, ulong seed, out SampleMeasurement? measurement)
     {
         using var workScope = VerificationWork.Current.Value?.Scope("proofCheck");
         var (check, sample) = SampleProof(block, fn, hir, seed);
+        measurement = sample.Measurement;
         if (sample.Outcome == ConjectureSampler.Outcome.Failed || sample.Reason is not null)
             return (check, sample.LandingThrew ? VerificationFailureReason.SolverIncomplete : sample.Reason);
         if (sample.Outcome == ConjectureSampler.Outcome.Verified) return (check, null);

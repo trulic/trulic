@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.71",
+      "const": "0.72",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -62,6 +62,9 @@
         "type": "string"
       },
       "description": "The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier."
+    },
+    "work": {
+      "$ref": "#/$defs/workTotals"
     },
     "events": {
       "type": "array",
@@ -453,6 +456,45 @@
         "because": {
           "type": "string",
           "description": "The `because \"…\"` rationale."
+        }
+      }
+    },
+    "claimCheck": {
+      "type": "object",
+      "description": "Work on one forall claim. A proof can have an independent sample. Its verdict stays with the claim.",
+      "required": [
+        "target",
+        "line",
+        "column",
+        "verdict"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "verdict": {
+          "$ref": "#/$defs/claimResult"
+        },
+        "independentCheck": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "sample": {
+          "$ref": "#/$defs/sample"
+        },
+        "limitation": {
+          "type": "string"
         }
       }
     },
@@ -2529,6 +2571,9 @@
           "$ref": "#/$defs/moduleSummary",
           "description": "Each example and `forall` claim of the module with its result. Present when the build ran its claims."
         },
+        "work": {
+          "$ref": "#/$defs/verificationWork"
+        },
         "project": {
           "type": "string",
           "description": "The workspace member that declares the module: its folder relative to the workspace, with `/` between segments. Present only in the docs a workspace compile writes."
@@ -3852,6 +3897,47 @@
         }
       }
     },
+    "sample": {
+      "type": "object",
+      "description": "The original sample, including retained evidence. Accepted counts follow assertion order. One execution can serve several assertions.",
+      "required": [
+        "attempts",
+        "excluded",
+        "lost",
+        "executions",
+        "reused",
+        "accepted"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "attempts": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "excluded": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "lost": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "executions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reused": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "accepted": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        }
+      }
+    },
     "samplingEvidence": {
       "type": "object",
       "required": [
@@ -3948,6 +4034,164 @@
               "type": "null"
             }
           ]
+        }
+      }
+    },
+    "search": {
+      "type": "object",
+      "description": "One rule call domain or one assertion's bindings. Population counts possible tuples before admission. Only Exhausted covers the nonempty domain in full.",
+      "required": [
+        "target",
+        "line",
+        "column",
+        "proofControl",
+        "engines",
+        "focus",
+        "stop",
+        "budget",
+        "spent",
+        "independent",
+        "inputs",
+        "checked",
+        "excluded",
+        "lost",
+        "filterDefects",
+        "evaluations",
+        "emitted",
+        "reused",
+        "agreements",
+        "sharedDefects",
+        "disagreements",
+        "sources",
+        "generator",
+        "withheld",
+        "failed",
+        "unresolved"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "target": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "assertion": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "proofControl": {
+          "type": "boolean"
+        },
+        "engines": {
+          "type": "string"
+        },
+        "focus": {
+          "type": "string"
+        },
+        "stop": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "population": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "budget": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "spent": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "independent": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "inputs": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "checked": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "excluded": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "lost": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "filterDefects": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "evaluations": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "emitted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reused": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "agreements": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sharedDefects": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "disagreements": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sources": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "integer"
+          },
+          "description": "An input can come from several sources."
+        },
+        "generator": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "seed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "withheld": {
+          "type": "boolean"
+        },
+        "finding": {
+          "type": "string"
+        },
+        "failed": {
+          "type": "boolean"
+        },
+        "failure": {
+          "type": "string"
+        },
+        "input": {
+          "type": "string"
+        },
+        "unresolved": {
+          "type": "boolean"
         }
       }
     },
@@ -5070,6 +5314,131 @@
           }
         }
       ]
+    },
+    "verificationWork": {
+      "type": "object",
+      "required": [
+        "claims",
+        "searches",
+        "hiddenSearches",
+        "hiddenFailures",
+        "totals"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "claims": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/claimCheck"
+          }
+        },
+        "searches": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/search"
+          }
+        },
+        "hiddenSearches": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "hiddenFailures": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "totals": {
+          "$ref": "#/$defs/workTotals"
+        }
+      }
+    },
+    "workTotals": {
+      "type": "object",
+      "description": "Totals over recorded questions only. Executions exclude fresh confirmation, reduction and draft comparisons.",
+      "required": [
+        "modules",
+        "samples",
+        "sampleExecutions",
+        "sampleReuses",
+        "searches",
+        "hiddenSearches",
+        "failures",
+        "unresolved",
+        "spent",
+        "evaluations",
+        "emitted",
+        "reused",
+        "agreements",
+        "sharedDefects",
+        "disagreements",
+        "lost"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "modules": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "samples": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sampleExecutions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sampleReuses": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "searches": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "hiddenSearches": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failures": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unresolved": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "spent": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "evaluations": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "emitted": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "reused": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "agreements": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "sharedDefects": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "disagreements": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "lost": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
     }
   }
 }

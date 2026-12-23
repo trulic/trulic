@@ -645,9 +645,11 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             failOnSampled);
 
         Action<MutationGateOutcome>? suggest = null;
+        IReadOnlyList<DocSearch> searches = [];
         var explorationErrors = verifies && member?.SkipExploration != true
-            ? ExplorationOutput.Run(run, system, settings, reports.Results, cancellationToken, out suggest)
+            ? ExplorationOutput.Run(run, system, settings, reports.Results, cancellationToken, out suggest, out searches)
             : 0;
+        if (searches.Count > 0) run = run with { Searches = searches };
         if (explorationErrors > 0 && settings.UpdateBaseline)
             AnsiConsole.WriteLine("Exploration failed. The mutation baseline stays unchanged.");
 

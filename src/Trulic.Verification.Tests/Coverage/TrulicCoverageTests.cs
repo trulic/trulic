@@ -1900,6 +1900,16 @@ public class TrulicCoverageTests : IDisposable
                     "Kind": "Confirmed",
                     "Detail": "sampled 99 cases, seed 0x820FCBC5505AC56B, no counter-example",
                     "Cases": 99
+                  },
+                  "Sample": {
+                    "Attempts": 200,
+                    "Excluded": 101,
+                    "Lost": 0,
+                    "Executions": 99,
+                    "Reused": 0,
+                    "Accepted": [
+                      99
+                    ]
                   }
                 }
                 """.Replace("SOURCE_FILE", System.Text.Json.JsonEncodedText.Encode(path).ToString(), StringComparison.Ordinal).ReplaceLineEndings("\n"),
@@ -1918,6 +1928,11 @@ public class TrulicCoverageTests : IDisposable
             "Test.CoverageForall.Abs::forall_Abs_non_negative_input_passes_through=7:3:If:0",
             Credits(warm));
         Assert.Equal(fn(cold).Mix, fn(warm).Mix);
+        foreach (var run in new[] { cold, warm })
+        {
+            var work = DocWorkEntries.From(run)["Test.CoverageForall"];
+            Assert.True(Assert.Single(work.Claims).Sample is { Attempts: 200, Executions: 99, Accepted: [99] });
+        }
 
         static FunctionCoverage fn(VerifyRun run) => Assert.Single(TrulicCoverage.Compute(run));
         static string Credits(VerifyRun run) => string.Join("; ", run.ClaimOutcomes.Select(kv =>

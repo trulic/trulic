@@ -164,6 +164,19 @@ public static partial class DocumentationMarkdownEmitter
                 }.Where(part => part.Count > 0).Select(part => part.Count.ToString(CultureInfo.InvariantCulture) + " " + (part.Count == 1 ? part.One : part.Many))),
                     StringComparer.Ordinal);
 
+        if (docs.Work is { } work)
+        {
+            sb.Append("\n## Verification work\n\n");
+            foreach (var module in docs.Modules.Where(m => m.Work?.Totals.Failures > 0))
+            {
+                moduleErrors.TryGetValue(module.Name, out var existing);
+                moduleErrors[module.Name] = (existing is null ? "" : existing + ", ") + "exploration failed";
+                sb.Append("- **Exploration failed** in ").Append(InlineCode(module.Name)).Append(".\n");
+            }
+            sb.Append("- Results from ").Append(work.Modules).Append(" of ").Append(docs.Modules.Count).Append(" modules.\n");
+            WriteWorkTotals(sb, work);
+        }
+
         if (docs.Modules.Count == 0 && failed is not null)
         {
             sb.Append("\n_No valid module model is available from this build attempt._\n");
@@ -455,6 +468,8 @@ public static partial class DocumentationMarkdownEmitter
                     : "> **Build failed:** This module fails this `trulic compile` attempt and does not authorize release.\n>\n");
                 foreach (var diag in diagnostics)
                     sb.Append("> - ").Append(FormatDiagnostic(diag)).Append('\n');
+                if (module.Work?.Totals.Failures > 0)
+                    sb.Append("> - Exploration confirmed a failure in this module.\n");
                 foreach (var rejection in Rejections(page, module, rejected))
                     sb.Append("> - ").Append(rejection).Append('\n');
                 sb.Append('\n');
@@ -501,6 +516,8 @@ public static partial class DocumentationMarkdownEmitter
             WriteSummary(page, docs, module);
         else if (module.Badge is { } badge)
             sb.Append("**Claims:** ").Append(BadgeText(badge)).Append("\n\n");
+
+        if (module.Work is { } work) WriteWork(page, work);
 
         var publicFunctions = module.Functions.Where(d => DeclarationHeadings.Public.Shows(d.Visibility)).ToList();
         if (publicFunctions.Count > 0)

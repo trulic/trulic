@@ -378,6 +378,7 @@ internal static class DocsOutput
                         .Where(owner => !owner.IsMetadataOnly)
                         .ToDictionary(owner => owner.Target, owner => new DocOwnerFigures(owner.Lines.Count, owner.Outcomes.Count()), StringComparer.Ordinal)
                     : null,
+                Work = verified ? DocWorkEntries.From(run) : null,
                 Evidence = evidenceReport,
                 BuildStatus = buildStatus,
             },

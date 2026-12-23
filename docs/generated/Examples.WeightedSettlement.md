@@ -34,6 +34,14 @@ _Project: `examples`_
 - **Mutations:** [30 variants](Examples.WeightedSettlement.md#/evidence) · 29 detected · 1 equivalent
 - **Trust:** none
 
+## Verification work
+
+- `Examples.WeightedSettlement.Entitlement` at 48:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 192, lost 0. Completed checks per assertion #1 = 8. Evaluator calls 29, reused observations 0.
+- `Examples.WeightedSettlement.Allocate` at 79:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 187, lost 0. Completed checks per assertion #1 = 13. Evaluator calls 36, reused observations 0.
+- `Examples.WeightedSettlement.ToStorage` at 89:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 197, lost 0. Completed checks per assertion #1 = 3. Evaluator calls 3, reused observations 0.
+- No exploration results.
+- Claim samples 3 · evaluator calls 68, reused observations 0.
+
 ## Functions
 
 <a id="/declarations/function/456e7469746c656d656e74"></a>

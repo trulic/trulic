@@ -1,0 +1,120 @@
+using System.Text;
+using Trulic.Compiler.Docs;
+
+namespace Trulic.Compiler.CodeGen;
+
+public static partial class DocumentationMarkdownEmitter
+{
+    private static void WriteWorkTotals(StringBuilder sb, DocWorkTotals work)
+    {
+        if (work.Searches > 0)
+        {
+            sb.Append($"- Exploration · questions {work.Searches}, failures {work.Failures}, unresolved {work.Unresolved}.");
+            if (work.HiddenSearches > 0)
+                sb.Append($" Protected questions {work.HiddenSearches}. The counts below cover disclosed questions only.");
+            sb.Append('\n');
+            if (work.Searches > work.HiddenSearches)
+            {
+                sb.Append($"- Inputs from the budget {work.Spent}. Evaluator calls {work.Evaluations}, emitted calls {work.Emitted}, reused observations {work.Reused}.\n");
+                sb.Append($"- Engine agreements {work.Agreements}, shared defects {work.SharedDefects}, disagreements {work.Disagreements}. Lost inputs {work.Lost}.\n");
+            }
+        }
+        else sb.Append("- No exploration results.\n");
+        if (work.Samples > 0)
+            sb.Append($"- Claim samples {work.Samples} · evaluator calls {work.SampleExecutions}, reused observations {work.SampleReuses}.\n");
+    }
+
+    private static void WriteWork(Page page, DocVerificationWork work)
+    {
+        if (work.Claims.Count == 0 && work.Totals.Searches == 0) return;
+        var sb = page.Builder;
+        var start = sb.Length;
+        sb.Append("## Verification work\n\n");
+        foreach (var search in work.Searches.Where(s => s.Failed)) WriteSearch(sb, search);
+        if (work.HiddenFailures > 0) sb.Append($"- Protected questions with confirmed failures {work.HiddenFailures}.\n");
+        foreach (var claim in work.Claims.OrderBy(c => c.Verdict is ClaimResult.Proven && c.IndependentCheck == "Confirmed"))
+        {
+            sb.Append($"- {InlineCode(claim.Target)} at {claim.Line}:{claim.Column} · {claim.Verdict.Label()}.");
+            if (claim.IndependentCheck is { } check)
+                sb.Append(" Independent check ").Append(check switch
+                {
+                    "NotRun" => "could not confirm an input",
+                    "EmptyDomain" => "found an empty domain",
+                    "Disputed" => "disputes the solver result",
+                    _ => "confirms the solver result on the inputs it checked",
+                }).Append('.');
+            else if (claim.Sample is not null) sb.Append(" The solver declined this claim.");
+            if (claim.Limitation is { } limitation) sb.Append(' ').Append(EscapeInline(limitation)).Append('.');
+            if (claim.Reason is { } reason)
+                sb.Append(' ').Append(reason switch
+                {
+                    "OutOfModuleCall" => "The solver cannot see the called rule in this module",
+                    "ExternTaint" => "The result depends on host code",
+                    "SolverIncomplete" => "The solver could not decide the claim",
+                    "RefusedOperator" => "The solver does not support an operation in this claim",
+                    "OperationalResourceFailure" => "The check reached a resource limit",
+                    "ToolchainDisagreement" => "The evaluator and solver disagree",
+                    _ => InlineCode(reason),
+                }).Append('.');
+            if (claim.Sample is { } sample)
+            {
+                sb.Append($" Sample attempts {sample.Attempts}, excluded {sample.Excluded}, lost {sample.Lost}.");
+                sb.Append(" Completed checks per assertion ").Append(string.Join(", ", sample.Accepted.Select((n, i) => $"#{i + 1} = {n}"))).Append('.');
+                sb.Append($" Evaluator calls {sample.Executions}, reused observations {sample.Reused}.");
+            }
+            sb.Append('\n');
+        }
+        foreach (var search in work.Searches.Where(s => !s.Failed).OrderByDescending(s => s.Unresolved))
+            WriteSearch(sb, search);
+        WriteWorkTotals(sb, work.Totals);
+        if (work.Searches.Count > 0)
+            sb.Append("\nExploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.\n");
+        sb.Append('\n');
+        page.Part(start, "verification-work");
+    }
+
+    private static void WriteSearch(StringBuilder sb, DocSearch s)
+    {
+        sb.Append("- ").Append(InlineCode(s.Target));
+        if (s.Assertion is { } row) sb.Append($" claim at {s.Line}:{s.Column}, assertion {row} bindings");
+        else sb.Append(" arguments");
+        if (s.Finding is { } finding) sb.Append(" · **").Append(finding).Append("**");
+        if (s.Failure is { } failure) sb.Append(" · ").Append(EscapeInline(failure));
+        if (s.Input is { Length: > 0 } input) sb.Append(" · ").Append(InlineCode(input));
+        if (s.ProofControl) sb.Append(" · proof control on prior inputs only");
+        else if (s.Stop != "Unavailable") sb.Append(" · ").Append(s.Focus switch
+        {
+            "SolverGap" => "unresolved claim",
+            "MissedOutcome" => "missed outcome",
+            "Survivor" => "surviving variant",
+            "Changed" => "changed rule",
+            "History" => "multi-step history",
+            "Disagreement" => "prior disagreement",
+            _ => "routine check",
+        });
+        sb.Append(" · ").Append(s.Stop switch
+        {
+            "Exhausted" => "checked the full admitted domain",
+            "Empty" => "no input in the domain passed admission",
+            "Budget" when s.ProofControl => "checked only the available bindings",
+            "Budget" => "reached the input budget",
+            "Incomplete" => "incomplete search",
+            _ => "search unavailable",
+        }).Append('.');
+        if (s.Reason is not null) sb.Append(" Reason · ").Append(EscapeInline(s.Reason)).Append('.');
+        if (s.Checked == 0 && s.Assertion is not null) sb.Append(" No assertion check completed.");
+        if (s.Population is { } population) sb.Append($" Population {population} before admission.");
+        sb.Append($" Distinct inputs {s.Inputs} of {s.Budget}, checked {s.Checked}, excluded {s.Excluded}, lost {s.Lost}.");
+        if (s.FilterDefects > 0) sb.Append($" Filter defects {s.FilterDefects}.");
+        sb.Append($" Evaluator calls {s.Evaluations}.");
+        if (s.Engines == "both")
+            sb.Append($" Emitted calls {s.Emitted}, agreements {s.Agreements}, shared defects {s.SharedDefects}, disagreements {s.Disagreements}.");
+        else sb.Append(" Evaluator only.");
+        if (s.Reused > 0) sb.Append($" Reused observations {s.Reused}.");
+        if (s.Sources.Count > 0)
+            sb.Append(" Sources ").Append(string.Join(", ", s.Sources.Select(p => $"{p.Key} {p.Value}"))).Append('.');
+        sb.Append($" Independent draws {s.Independent}. Generator {s.Generator}, seed ").Append(s.Seed?.ToString() ?? "withheld").Append('.');
+        if (s.Withheld) sb.Append(" Input details withheld.");
+        sb.Append('\n');
+    }
+}

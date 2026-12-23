@@ -18,6 +18,8 @@ public sealed partial class ConjectureSampler
         private readonly SampleRun.Observations? _observations;
         private readonly Func<int, object?[], object?>? _subject;
 
+        public int Executions => _run.Executions;
+        public int Reused => _run.Reused;
         public int[] Accepted { get; }
 
         private EvaluatedForall(SampleRun run, CoreForallScope scope, BoundFunctionDecl function, bool reuse)

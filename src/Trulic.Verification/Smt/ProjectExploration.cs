@@ -10,6 +10,7 @@ namespace Trulic.Verification.Smt;
 internal sealed record ExplorationCheck(string Target, SourceLocation Location, int? Assertion, bool Proved,
     Search Search, Finding? Finding, Trial? Witness, int Spent, Focus Focus)
 {
+    internal string? Reason => Search.Reason ?? Search.Trials.FirstOrDefault(t => t.Lost)?.Engines?.Reason;
     internal bool Failed => Finding is ExplorationPolicy.Finding.ToolchainError or ExplorationPolicy.Finding.Defect
         or ExplorationPolicy.Finding.Violation;
 }
@@ -97,9 +98,16 @@ internal static partial class ProjectExploration
                 Search Execute(SearchOptions settings) => q.Claim is null
                     ? batch.Run(q.Function, settings, compare: config.Engines == "both")
                     : Explore(q.Function, q.Module, settings, token);
+                var before = (batch.Evaluations, batch.EmittedCalls, batch.Hits);
                 var search = budget == 0 && q.Control?.Capacity != 0 ? NewSearch(q.Function, q.Module, options) : Execute(options);
                 if (budget == 0) search.Reason ??= q.Proved ? "no inputs from the rule" : "no budget";
-                if (q.Claim is null) calls = search;
+                if (q.Claim is null)
+                {
+                    calls = search;
+                    search.Executions = batch.Evaluations - before.Evaluations;
+                    search.Emitted = batch.EmittedCalls - before.EmittedCalls;
+                    search.Reused = batch.Hits - before.Hits;
+                }
                 var spent = q.Proved ? 0 : search.Trials.Count;
                 released += q.Budget - spent;
                 var (finding, witness) = Confirm(search, q.Proved, input =>

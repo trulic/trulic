@@ -46,6 +46,12 @@ _Project: `examples`_
 - **Mutations:** [38 variants](Examples.Core.md#/evidence) · 38 detected
 - **Trust:** none
 
+## Verification work
+
+- `Examples.Core.DeletionStatus` at 270:5 · proven. Independent check could not confirm an input. Z3's domain input holds a value the interpreter cannot build.
+- `Examples.Core.DeletionStatus` at 273:5 · proven. Independent check could not confirm an input. Z3's domain input holds a value the interpreter cannot build.
+- No exploration results.
+
 ## Functions
 
 <a id="/declarations/function/4368616e6e656c4c6162656c"></a>

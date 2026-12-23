@@ -3,6 +3,9 @@ using System.Collections.Generic;
 
 namespace Trulic.Verification;
 
+public sealed record SampleMeasurement(int Attempts, int Excluded, int Lost, int Executions, int Reused,
+    IReadOnlyList<int> Accepted);
+
 public sealed record Delivery(string Sender, string Event, string Recipient, string Key);
 
 public enum VerificationState
@@ -87,6 +90,9 @@ public sealed record VerificationResult(
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     ConfirmedDefect? Defect = null)
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal SampleMeasurement? Sample { get; init; }
+
     public IReadOnlyList<Delivery> Deliveries { get; init; } = [];
     public string? FlowTrace { get; init; }
 

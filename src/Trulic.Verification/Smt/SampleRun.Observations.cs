@@ -46,6 +46,7 @@ internal sealed partial class SampleRun
             {
                 for (long step = 0; step < found.Steps; step++) budget.Step();
                 run._running.UnionWith(found.Decisions);
+                run.Reused++;
                 run._runEntered = true;
                 var work = VerificationWork.Current.Value;
                 work?.Decision(_function.Target, "reuse", index, found.Source);

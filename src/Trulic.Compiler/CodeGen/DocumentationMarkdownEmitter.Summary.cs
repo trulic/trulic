@@ -69,9 +69,6 @@ public static partial class DocumentationMarkdownEmitter
 
     private enum ModuleBuild { Unknown, Passed, Own, Elsewhere }
 
-    /// <summary>Where the build failed, as this module's page tells it: the banner and the summary both read it. The
-    /// module failed the build when it has an error diagnostic or holds a result in <c>build.rejectedClaims</c>
-    /// (#1949); otherwise the failure is elsewhere.</summary>
     private static (ModuleBuild Verdict, IReadOnlyList<DocBuildDiagnostic> Diagnostics, IReadOnlyList<DocRejectedClaim> Rejected)
         BuildOf(DocSystem docs, DocModule module)
     {
@@ -79,7 +76,8 @@ public static partial class DocumentationMarkdownEmitter
         if (build.Outcome == DocBuildOutcome.Passed) return (ModuleBuild.Passed, [], []);
         var diagnostics = build.Diagnostics.Where(d => string.Equals(d.Module, module.Name, StringComparison.Ordinal)).ToList();
         var rejected = build.RejectedClaims.Where(claim => string.Equals(claim.Module, module.Name, StringComparison.Ordinal)).ToList();
-        return (diagnostics.Count + rejected.Count > 0 ? ModuleBuild.Own : ModuleBuild.Elsewhere, diagnostics, rejected);
+        return (diagnostics.Count + rejected.Count > 0 || module.Work?.Totals.Failures > 0
+            ? ModuleBuild.Own : ModuleBuild.Elsewhere, diagnostics, rejected);
     }
 
     private static string? BuildLine(Page page, DocSystem docs, DocModule module) => BuildOf(docs, module) switch
@@ -89,6 +87,7 @@ public static partial class DocumentationMarkdownEmitter
             + string.Join("; ", new[]
             {
                 string.Join(", ", diagnostics.Select(d => d.Code).Distinct(StringComparer.Ordinal).OrderBy(code => code, StringComparer.Ordinal).Select(code => $"`{code}`")),
+                module.Work?.Totals.Failures > 0 ? "exploration failed" : "",
             }.Concat(Rejections(page, module, rejected)).Where(part => part.Length > 0)) + ")",
         (ModuleBuild.Elsewhere, _, _) => "failed in another part of this build ([Modules](README.md))",
         _ => null,

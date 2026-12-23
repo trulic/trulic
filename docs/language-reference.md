@@ -788,9 +788,10 @@ For a simple conditional, the page states when each branch applies. For example,
 
 In `docs.json`, `rule.test` expresses the comparison with the parameter on the left. The optional `explanations` object holds English labels by qualified function name. They restate the condition and make no claim about the checks or examples. See [ADR-0062](adr/0062-conditional-rule-explanations.md).
 
-Each module page, `docs.json` and the single HTML page carry three things no comment states, because the build derives them (#922):
+Each module page, `docs.json` and the single HTML page show what the build derives from the source and its checks (#922).
 
 - **The evidence summary (#1047).** Each module page lists guarantees and scenarios before the declaration reference. Each label has its owner, verdict and optional reason. A separate summary gives the build verdict, examples and `forall` claims by result, outcomes, mutations and trust entries. A count is never combined with another. An outcome that an example reached and failed stays apart from one that no example reached. A failed result links to its row or claim, and a passed count links to its declarations. A page says when the build ran no claims or withheld stale evidence. The verdict says that the build failed in this module only when the module holds an error or a claim that `verify.failOn` or the green baseline rule rejects, and names that claim. In `docs.json`, `build.rejectedClaims` lists the rejected claims, `summary` lists each example and claim, and each outcome has `obligation` and `failedBy`. See [ADR-0076](adr/0076-lead-each-module-with-what-its-build-establishes.md).
+- **Verification work (#2038).** The guide shows how the evaluator checked a solver answer or sampled a claim after a refusal. Each sample records attempts, exclusions, losses and completed checks in assertion order. A rule can run once for two assertions. In that case the guide counts one execution and one reuse. These counts describe the original sample, even when the build retains its evidence. A solver input can confirm an assertion that the sample missed. The independent check reports that result separately. See [exploration](#6101-explore-extra-inputs) for additional checks.
 - **The evidence block (#1280).** Each executable owner and module shows its strongest coverage-kind counts, mutation-verdict counts and CC, below the declaration that holds the owner, as [Rendered evidence](#612-mutation-analysis) states. Pages show counts; JSON holds the complete typed variant list. [The generated evidence rule](coverage.md#generated-evidence-blocks) separates executable owners from recorded claim hosts. See [Mutation Analysis](#612-mutation-analysis).
 - **The trust report (#1047).** A `## Trust` section ends every module page and lists what the module's claims rest on, or says `No trust entries.` There are five kinds:
   - `extern reached`: a function whose call graph reaches an `extern`, with that extern's `because` text (§4.1, Extern Functions).
@@ -10214,6 +10215,24 @@ A confirmed disagreement between engines or a contradiction of a proof fails as 
 These failures also appear in JUnit and TRX. They block a new mutation baseline for that project even with `verify.failOn` set to `[]`.
 A gap alone does not fail the build. Protected evidence omits the seed and case position.
 See [ADR-0097](adr/0097-opt-in-exploration.md) for the limits of this evidence.
+
+#### Read the guide
+
+Read the guarantees and the build verdict first. **Verification work** shows the result for each rule and each assertion that exploration selected.
+The rule uses its argument domain. Each assertion uses its own bindings and filter.
+Population counts the possible tuples before the checks and the filter apply.
+A full comparison covers only the admitted inputs for that question.
+A proof control checks prior inputs and spends no additional budget.
+
+Each search counts distinct inputs. An example can also be an independent draw or an enumerated input.
+Checked, excluded and lost inputs plus defects in the filter account for the full input count.
+The evaluator and emitted code each count their own calls. Agreement, a shared defect and disagreement are separate results.
+These counts exclude fresh confirmation, failure reduction and draft comparisons.
+A failure can show its original input. The guide applies the same disclosure rules as replay.
+
+The module's `work` in `docs.json` holds the claim checks, searches and totals. The system totals count only modules with recorded work.
+The guide withholds the details for protected implementations but counts their searches and failures.
+No entry means no current result. The guide omits stale evidence.
 
 ### 6.10.2 Replay a failure
 

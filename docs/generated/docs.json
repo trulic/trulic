@@ -1,5 +1,5 @@
 {
-  "version": "0.71",
+  "version": "0.72",
   "numericModel": "exact-rational-v1",
   "evidence": {
     "cc": 965,
@@ -339294,6 +339294,51 @@
           }
         ]
       },
+      "work": {
+        "claims": [
+          {
+            "target": "Examples.Core.DeletionStatus",
+            "line": 270,
+            "column": 5,
+            "verdict": {
+              "kind": "proven"
+            },
+            "independentCheck": "NotRun",
+            "limitation": "Z3's domain input holds a value the interpreter cannot build"
+          },
+          {
+            "target": "Examples.Core.DeletionStatus",
+            "line": 273,
+            "column": 5,
+            "verdict": {
+              "kind": "proven"
+            },
+            "independentCheck": "NotRun",
+            "limitation": "Z3's domain input holds a value the interpreter cannot build"
+          }
+        ],
+        "searches": [],
+        "hiddenSearches": 0,
+        "hiddenFailures": 0,
+        "totals": {
+          "modules": 1,
+          "samples": 0,
+          "sampleExecutions": 0,
+          "sampleReuses": 0,
+          "searches": 0,
+          "hiddenSearches": 0,
+          "failures": 0,
+          "unresolved": 0,
+          "spent": 0,
+          "evaluations": 0,
+          "emitted": 0,
+          "reused": 0,
+          "agreements": 0,
+          "sharedDefects": 0,
+          "disagreements": 0,
+          "lost": 0
+        }
+      },
       "project": "examples",
       "sourceFile": "Core.trulic",
       "declarationLinks": [
@@ -357876,6 +357921,41 @@
           }
         ]
       },
+      "work": {
+        "claims": [
+          {
+            "target": "Commerce.Orders.AmountDue",
+            "line": 82,
+            "column": 3,
+            "verdict": {
+              "kind": "proven"
+            },
+            "independentCheck": "NotRun",
+            "limitation": "Z3's domain input holds a value the interpreter cannot build"
+          }
+        ],
+        "searches": [],
+        "hiddenSearches": 0,
+        "hiddenFailures": 0,
+        "totals": {
+          "modules": 1,
+          "samples": 0,
+          "sampleExecutions": 0,
+          "sampleReuses": 0,
+          "searches": 0,
+          "hiddenSearches": 0,
+          "failures": 0,
+          "unresolved": 0,
+          "spent": 0,
+          "evaluations": 0,
+          "emitted": 0,
+          "reused": 0,
+          "agreements": 0,
+          "sharedDefects": 0,
+          "disagreements": 0,
+          "lost": 0
+        }
+      },
       "project": "examples",
       "sourceFile": "Orders.trulic",
       "declarationLinks": [
@@ -360543,6 +360623,145 @@
             "scope": "forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0"
           }
         ]
+      },
+      "work": {
+        "claims": [
+          {
+            "target": "Examples.PropertyVerification.Double",
+            "line": 31,
+            "column": 3,
+            "verdict": {
+              "kind": "proven"
+            },
+            "independentCheck": "Confirmed",
+            "sample": {
+              "attempts": 200,
+              "excluded": 6,
+              "lost": 0,
+              "executions": 194,
+              "reused": 0,
+              "accepted": [
+                194
+              ]
+            }
+          },
+          {
+            "target": "Examples.PropertyVerification.Sum",
+            "line": 58,
+            "column": 3,
+            "verdict": {
+              "kind": "proven"
+            },
+            "independentCheck": "Confirmed",
+            "sample": {
+              "attempts": 200,
+              "excluded": 125,
+              "lost": 0,
+              "executions": 150,
+              "reused": 0,
+              "accepted": [
+                75
+              ]
+            }
+          },
+          {
+            "target": "Examples.PropertyVerification.Sum",
+            "line": 61,
+            "column": 3,
+            "verdict": {
+              "kind": "proven"
+            },
+            "independentCheck": "Confirmed",
+            "sample": {
+              "attempts": 200,
+              "excluded": 8,
+              "lost": 0,
+              "executions": 192,
+              "reused": 0,
+              "accepted": [
+                192
+              ]
+            }
+          },
+          {
+            "target": "Examples.PropertyVerification.Abs",
+            "line": 78,
+            "column": 3,
+            "verdict": {
+              "kind": "proven"
+            },
+            "independentCheck": "Confirmed",
+            "sample": {
+              "attempts": 200,
+              "excluded": 103,
+              "lost": 0,
+              "executions": 97,
+              "reused": 0,
+              "accepted": [
+                97
+              ]
+            }
+          },
+          {
+            "target": "Examples.PropertyVerification.ApplyDiscount",
+            "line": 92,
+            "column": 3,
+            "verdict": {
+              "kind": "proven"
+            },
+            "independentCheck": "Confirmed",
+            "sample": {
+              "attempts": 200,
+              "excluded": 0,
+              "lost": 0,
+              "executions": 200,
+              "reused": 0,
+              "accepted": [
+                200
+              ]
+            }
+          },
+          {
+            "target": "Examples.PropertyVerification.ApplyDiscount",
+            "line": 95,
+            "column": 3,
+            "verdict": {
+              "kind": "proven"
+            },
+            "independentCheck": "Confirmed",
+            "sample": {
+              "attempts": 200,
+              "excluded": 164,
+              "lost": 0,
+              "executions": 36,
+              "reused": 0,
+              "accepted": [
+                36
+              ]
+            }
+          }
+        ],
+        "searches": [],
+        "hiddenSearches": 0,
+        "hiddenFailures": 0,
+        "totals": {
+          "modules": 1,
+          "samples": 6,
+          "sampleExecutions": 869,
+          "sampleReuses": 0,
+          "searches": 0,
+          "hiddenSearches": 0,
+          "failures": 0,
+          "unresolved": 0,
+          "spent": 0,
+          "evaluations": 0,
+          "emitted": 0,
+          "reused": 0,
+          "agreements": 0,
+          "sharedDefects": 0,
+          "disagreements": 0,
+          "lost": 0
+        }
       },
       "project": "examples",
       "sourceFile": "PropertyVerification.trulic",
@@ -373148,6 +373367,88 @@
           }
         ]
       },
+      "work": {
+        "claims": [
+          {
+            "target": "Examples.WeightedSettlement.Entitlement",
+            "line": 48,
+            "column": 3,
+            "verdict": {
+              "kind": "proven"
+            },
+            "independentCheck": "Confirmed",
+            "sample": {
+              "attempts": 200,
+              "excluded": 192,
+              "lost": 0,
+              "executions": 29,
+              "reused": 0,
+              "accepted": [
+                8
+              ]
+            }
+          },
+          {
+            "target": "Examples.WeightedSettlement.Allocate",
+            "line": 79,
+            "column": 3,
+            "verdict": {
+              "kind": "proven"
+            },
+            "independentCheck": "Confirmed",
+            "sample": {
+              "attempts": 200,
+              "excluded": 187,
+              "lost": 0,
+              "executions": 36,
+              "reused": 0,
+              "accepted": [
+                13
+              ]
+            }
+          },
+          {
+            "target": "Examples.WeightedSettlement.ToStorage",
+            "line": 89,
+            "column": 3,
+            "verdict": {
+              "kind": "proven"
+            },
+            "independentCheck": "Confirmed",
+            "sample": {
+              "attempts": 200,
+              "excluded": 197,
+              "lost": 0,
+              "executions": 3,
+              "reused": 0,
+              "accepted": [
+                3
+              ]
+            }
+          }
+        ],
+        "searches": [],
+        "hiddenSearches": 0,
+        "hiddenFailures": 0,
+        "totals": {
+          "modules": 1,
+          "samples": 3,
+          "sampleExecutions": 68,
+          "sampleReuses": 0,
+          "searches": 0,
+          "hiddenSearches": 0,
+          "failures": 0,
+          "unresolved": 0,
+          "spent": 0,
+          "evaluations": 0,
+          "emitted": 0,
+          "reused": 0,
+          "agreements": 0,
+          "sharedDefects": 0,
+          "disagreements": 0,
+          "lost": 0
+        }
+      },
       "project": "examples",
       "sourceFile": "WeightedSettlement.trulic",
       "declarationLinks": [
@@ -373832,6 +374133,24 @@
   ],
   "trackers": {
     "PRIV": "https://example.com/privacy/{id}"
+  },
+  "work": {
+    "modules": 4,
+    "samples": 9,
+    "sampleExecutions": 937,
+    "sampleReuses": 0,
+    "searches": 0,
+    "hiddenSearches": 0,
+    "failures": 0,
+    "unresolved": 0,
+    "spent": 0,
+    "evaluations": 0,
+    "emitted": 0,
+    "reused": 0,
+    "agreements": 0,
+    "sharedDefects": 0,
+    "disagreements": 0,
+    "lost": 0
   },
   "events": [
     {
