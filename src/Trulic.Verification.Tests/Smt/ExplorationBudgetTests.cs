@@ -316,4 +316,53 @@ public sealed class ExplorationBudgetTests
         Assert.Equal(Finding.Violation, claim.Finding);
         Assert.True(claim.Search.Checked >= 100, $"Only {claim.Search.Checked} triples passed the filter.");
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void NamedLimitsGuideTheSearch(bool alias)
+    {
+        var type = alias ? "Percent" : "Integer";
+        var filter = alias ? "" : "where a >= Least && a <= Most && b >= Least && b <= Most";
+        var module = TrulicParser.Parse($$"""
+            module Check.Rates
+            error E { Invalid }
+            union Event { Done }
+            const Least: Integer = 0
+            const Most: Integer = 100
+            type Percent: Integer
+              check value >= Least && value <= Most rejects E.Invalid
+              verify "one" { (1) == 1 }
+            pure Total(a: {{type}}, b: {{type}}): Integer {
+              emit Event.Done
+              return a * 7 + b * 3 > 500 && a * 7 + b * 3 < 600 && a + b < 95 ? 0 : a
+              verify "one" { (1, 1) == 1 emits [Event.Done] }
+              verify "same" forall (a: {{type}}, b: {{type}}) {{filter}} { (a, b) == a + 0 }
+            }
+            """);
+        var run = new VerifyRun([], []) { Modules = [module], ModulePaths = ["Rates.trulic"] };
+        var claim = Assert.Single(ProjectExploration.Run(run, new(Budget: 10000, Seed: 2), default), c => c.Assertion == 1);
+        Assert.Equal(Finding.Violation, claim.Finding);
+        Assert.True(claim.Search.Checked >= 1000, $"Only {claim.Search.Checked} pairs reached the assertion.");
+    }
+
+    [Fact]
+    public void RepeatedPercentagesDoNotEndTheSearchEarly()
+    {
+        var module = TrulicParser.Parse("""
+            module Check.Rates
+            error E { Invalid }
+            type Percent: Integer
+              check value >= 0 && value <= 100 rejects E.Invalid
+              verify "zero" { (0) == 0 }
+            pure Keep(a: Percent): Integer {
+              return a + 0
+              verify "one" { (1) == 1 }
+            }
+            """);
+        var run = new VerifyRun([], []) { Modules = [module], ModulePaths = ["Rates.trulic"] };
+        var check = Assert.Single(ProjectExploration.Run(run, new(Budget: 1000, Seed: 42), default));
+        Assert.Equal((SearchStop.Budget, 1000, 101, 899),
+            (check.Search.Stop, check.Spent, check.Search.Checked, check.Search.Excluded));
+    }
 }

@@ -277,8 +277,7 @@ public sealed partial class ConjectureSampler
         {
             var reserve = Math.Max(1, search.Budget / 10);
             var independent = new Random(unchecked((int)search.Seed ^ 0x51ed270b));
-            for (var draw = 0; !Full() && search.Trials.Count < reserve && draw < 4 * reserve; draw++)
-                Visit(control.Draw(independent), InputSource.Draw);
+            Draw(independent, reserve, control.Draw);
             search.Independent = search.Trials.Count;
         }
         if (options.Guided && search.Budget > 0)
@@ -327,20 +326,27 @@ public sealed partial class ConjectureSampler
                         && ModelArguments(function, hir, model) is { } input) Propose(input, InputSource.Outcome);
             }
         }
-        if (!options.PriorOnly && !Full()) Draw();
+        if (!options.PriorOnly && !Full())
+        {
+            var random = new Random(unchecked((int)(search.Seed ^ (search.Seed >> 32))));
+            Draw(random, search.Budget, (rng, retry) => DrawTuple(axes, rng, retry));
+            if (!Full()) search.Reason ??= "draw limit reached";
+        }
         if (search.Stop == SearchStop.Distinguished) return;
         search.Stop = ExplorationPolicyFunctions.AfterTraversal(search.Trials.Any(t => t.Lost),
             search.Trials.Count == search.Population,
             search.Checked > 0 || search.Trials.Any(t => t.Assertion?.Kind == CaseKind.FilterDefect),
             options.PriorOnly || search.Trials.Count == search.Budget);
 
-        void Draw()
+        void Draw(Random random, int limit, Func<Random, bool, object[]> next)
         {
-            var random = new Random(unchecked((int)(search.Seed ^ (search.Seed >> 32))));
-            // Bound retries even when every independent draw duplicates an earlier tuple.
-            for (long draw = 0; !Full() && draw < 4L * search.Budget; draw++)
-                Visit(DrawTuple(axes, random), InputSource.Draw);
-            if (!Full()) search.Reason ??= "draw limit reached";
+            var retry = false;
+            for (long draw = 0; !Full() && search.Trials.Count < limit && draw < 4L * limit; draw++)
+            {
+                var before = search.Trials.Count;
+                Visit(next(random, retry), InputSource.Draw);
+                retry = search.Trials.Count == before;
+            }
         }
     }
 }

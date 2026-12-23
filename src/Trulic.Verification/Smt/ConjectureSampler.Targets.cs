@@ -78,11 +78,11 @@ public sealed partial class ConjectureSampler
 
     private sealed record TargetSet(BoundNode[] Nodes, TaintAnalyzer.ProtectedResults Protected, BoundExpr? Filter);
 
-    private static object? Threshold(BoundExpr bound, BoundModule hir, TargetSet targets)
+    private static object? Threshold(BoundExpr bound, BoundModule hir, TargetSet? targets)
     {
         if (bound is BoundLiteral { Kind: LiteralKind.Boolean } boolean) return boolean.Value == "true";
         if (bound is BoundConstReference { Symbol: BoundDeclarationSymbol symbol }
-            && !targets.Protected.Contains(symbol) && hir.TryConstantValue(symbol, out var held))
+            && !(targets?.Protected ?? Disclosure(hir).Results).Contains(symbol) && hir.TryConstantValue(symbol, out var held))
             return SampleValues.FromEvaluator(held);
         if (bound is BoundBinary { Operator: "/" } division && SignedNumeral(division.Left) is { } numerator
             && SignedNumeral(division.Right) is { } denominator && denominator != 0)

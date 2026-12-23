@@ -12,17 +12,17 @@ public sealed partial class ConjectureSampler
     // One axis may itself be a product. A truncated axis can supply examples but cannot certify exhaustion.
     private const int AxisLimit = RecordDrawBudget;
 
-    private sealed record Axis(object[] Values, bool Finite, Func<object, bool> Fits, Func<Random, object>? Draw = null)
+    private sealed record Axis(object[] Values, bool Finite, Func<object, bool> Fits, Func<Random, bool, object>? Draw = null)
     {
         [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Verification inputs must reproduce from a seed.")]
-        public object Pick(Random random) => Draw is null || random.Next(4) == 0
-            ? Values[random.Next(Values.Length)] : Draw(random);
+        public object Pick(Random random, bool retry) => Draw is null || random.Next(4) == 0
+            ? Values[random.Next(Values.Length)] : Draw(random, retry);
     }
 
-    private static object[] DrawTuple(Axis[] axes, Random random)
+    private static object[] DrawTuple(Axis[] axes, Random random, bool retry)
     {
         var tuple = new object[axes.Length];
-        for (var i = 0; i < axes.Length; i++) tuple[i] = axes[i].Pick(random);
+        for (var i = 0; i < axes.Length; i++) tuple[i] = axes[i].Pick(random, retry);
         return tuple;
     }
 
@@ -39,7 +39,7 @@ public sealed partial class ConjectureSampler
 
         internal static readonly IndependentInputs Unavailable = new([], 0);
         internal int Capacity { get; }
-        internal object[] Draw(Random random) => DrawTuple(_axes, random);
+        internal object[] Draw(Random random, bool retry) => DrawTuple(_axes, random, retry);
 
         internal static IndependentInputs For(BoundFunctionDecl function, BoundModule module, BoundForall? claim, int assertion)
         {
@@ -95,31 +95,42 @@ public sealed partial class ConjectureSampler
         var finite = size is <= AxisLimit && axes.All(a => a.Finite);
         var tuples = finite ? Enumerable.Range(0, (int)size!.Value).Select(i => TupleAt(values, i))
             : Neighbours(values).Take(AxisLimit);
-        return new Axis([.. tuples.Select(make)], finite, fits, random => make(DrawTuple(axes, random)));
+        return new Axis([.. tuples.Select(make)], finite, fits, (random, retry) => make(DrawTuple(axes, random, retry)));
     }
 
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Verification inputs must reproduce from a seed.")]
-    private static Func<Random, object> IntegerDraws(IReadOnlyList<BoundCheck> checks, BoundExpr? filter, string slot)
+    private static Func<Random, bool, object> IntegerDraws(IReadOnlyList<BoundCheck> checks, TargetSet? targets,
+        string slot, BoundModule hir)
     {
-        static object AnyInteger(Random random) => random.Next(2) == 0 ? Generators["Integer"].Random(random)
-            : new BigInteger(random.NextInt64(long.MinValue, long.MaxValue));
+        static object AnyInteger(Random random, bool retry) => !retry && random.Next(2) == 0
+            ? Generators["Integer"].Random(random) : new BigInteger(random.NextInt64(long.MinValue, long.MaxValue));
 
-        if (checks.Count == 0 && filter is null) return AnyInteger;
-        // The literals suggest useful intervals. Only the checks and filter can admit an input.
-        var literals = AliasBoundLiterals(checks, Generators["Integer"].Domain!.Value);
-        if (filter is not null)
-            literals = literals.Concat(HirWalk.DescendantsAndSelf(filter).OfType<BoundBinary>()
-                .Select(test => ComparedWith(test, slot) is { } pair ? SignedNumeral(pair.Bound) : null)
-                .OfType<decimal>());
-        var points = literals.Where(n => n is >= long.MinValue and <= long.MaxValue && n == decimal.Truncate(n))
-            .Select(n => (long)n).Distinct().Order().ToArray();
-        if (points.Length < 2) return AnyInteger;
-        return random =>
+        if (checks.Count == 0 && targets?.Filter is null) return AnyInteger;
+        // The limits suggest useful intervals. Only the checks and filter can admit an input.
+        var points = new SortedSet<long>();
+        foreach (var check in checks)
+            foreach (var expression in HirWalk.DescendantsAndSelf(check.Condition).OfType<BoundExpr>())
+                if (expression is BoundLiteral or BoundUnary or BoundConstReference) Add(expression);
+        if (targets?.Filter is { } filter)
+            foreach (var test in HirWalk.DescendantsAndSelf(filter).OfType<BoundBinary>())
+                if (ComparedWith(test, slot) is { } pair) Add(pair.Bound);
+        if (points.Count < 2) return AnyInteger;
+        var limits = points.ToArray();
+        return (random, retry) =>
         {
-            if (random.Next(4) == 0) return AnyInteger(random);
-            var i = random.Next(points.Length - 1);
-            return new BigInteger(random.NextInt64(points[i], points[i + 1]));
+            if (retry || random.Next(4) == 0) return AnyInteger(random, retry);
+            var i = random.Next(limits.Length - 1);
+            return new BigInteger(random.NextInt64(limits[i], limits[i + 1]));
         };
+
+        void Add(BoundExpr bound)
+        {
+            var value = Threshold(bound, hir, targets);
+            if (value is null || !IsExactNumber(value)) return;
+            var number = ToRational(value);
+            if (number.Denominator.IsOne && number >= long.MinValue && number <= long.MaxValue)
+                points.Add((long)number.Numerator);
+        }
     }
 
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Verification inputs must reproduce from a seed.")]
@@ -139,8 +150,8 @@ public sealed partial class ConjectureSampler
                 for (var length = 1; length <= MaxDrawnListLength; length++)
                     lists.Add(Enumerable.Repeat(item, length).ToArray());
             return new Axis([.. lists], false, value => value is IList and IReadOnlyList<object> list
-                && list.All(element.Fits), random => Enumerable.Range(0, random.Next(MaxDrawnListLength + 1))
-                    .Select(_ => element.Pick(random)).ToArray());
+                && list.All(element.Fits), (random, retry) => Enumerable.Range(0, random.Next(MaxDrawnListLength + 1))
+                    .Select(_ => element.Pick(random, retry)).ToArray());
         }
         if (basis.Identity is BoundTypeIdentity.BuiltIn builtin)
         {
@@ -156,7 +167,8 @@ public sealed partial class ConjectureSampler
                     "Decimal" => value is decimal,
                     "Rational" => value is Rational,
                     _ => false,
-                }, builtin.Name == "Integer" ? IntegerDraws(constraints, targets?.Filter, slot) : Generators[scalar.BaseType].Random);
+                }, builtin.Name == "Integer" ? IntegerDraws(constraints, targets, slot, hir)
+                    : (random, _) => Generators[scalar.BaseType].Random(random));
             }
             if (builtin.Name == "String" && analysis.AliasChecksOf(type).Count != 0)
                 return TextDomain(hir.Checks(analysis.AliasChecksOf(type)), seeds);
@@ -212,7 +224,7 @@ public sealed partial class ConjectureSampler
                 return new Axis([.. variants.SelectMany(c => c.Values)], variants.All(c => c.Finite),
                     value => value is VariantValue v && v.Union == union.Name
                         && cases.TryGetValue(v.Variant, out var axis) && axis.Fits(value),
-                    random => variants[random.Next(variants.Length)].Pick(random));
+                    (random, retry) => variants[random.Next(variants.Length)].Pick(random, retry));
             }
             default:
                 return null;
