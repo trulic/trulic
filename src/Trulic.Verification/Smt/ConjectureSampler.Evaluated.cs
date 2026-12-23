@@ -148,23 +148,13 @@ public sealed partial class ConjectureSampler
                     var values = assignment is not null ? Binders(assignment, reached) : _scope.Block.Binders.Select(binder =>
                         Complete(binder.Type!, Module, witness?.Fields?.GetValueOrDefault(binder.SourceName), 0)).ToArray();
                     bound = _run.Evaluator.Bind(_scope, values);
-                    if (reached is { FixedInputs.Count: > 0 } && assertion is { } index)
-                    {
-                        var inputs = bound.Inputs(index);
-                        foreach (var (name, actual) in reached.FixedInputs)
-                        {
-                            var raw = inputs.FirstOrDefault(pair => pair.Slot.Name == name).Value;
-                            if (SampleValues.FromEvaluator(raw) is not { } expected)
-                                return new(CaseKind.BindingUnevaluated, false);
-                            if (!ValueEquals(expected, actual)) return new(CaseKind.Excluded, false);
-                        }
-                    }
                 }
                 catch (Exception bindingEscape) when (DefectOf(bindingEscape) is not null)
                 {
                     return new(CaseKind.BindingUnevaluated, Counted: false);
                 }
 
+                CaseVerdict? filterFailure = null;
                 try
                 {
                     if (!bound.Where())
@@ -173,12 +163,17 @@ public sealed partial class ConjectureSampler
                 catch (Exception rejected) when (rejected is SampleCheckRejectedException or SampleLandingRejectedException
                     or CoreForallRejectionException || _run.LandingOf(rejected) is not null)
                 {
-                    return new(CaseKind.FilterRejected, Counted: false);
+                    filterFailure = new(CaseKind.FilterRejected, Counted: false);
                 }
                 catch (Exception escaped) when (DefectOf(escaped) is not null)
                 {
-                    return new(CaseKind.FilterDefect, Counted: false, escaped);
+                    filterFailure = new(CaseKind.FilterDefect, Counted: false, escaped);
                 }
+
+                // A filter fault belongs to this history only if the row describes the reached call.
+                if (reached is not null && assertion is { } index && reached.CheckInputs(bound, index) is { } mismatch)
+                    return mismatch;
+                if (filterFailure is { } failure) return failure;
 
                 counted = true;
                 _observations?.Clear();

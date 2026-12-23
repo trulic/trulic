@@ -230,9 +230,11 @@ public sealed class ExplorationHistoryTests
     }
 
     [Theory]
-    [InlineData(1, true)]
-    [InlineData(2, false)]
-    public void AFixedSourceIncludesThePayloadOfTheReachedState(int count, bool violation)
+    [InlineData("1", "", true)]
+    [InlineData("2", "", false)]
+    [InlineData("n + 9223372036854775807 - 9223372036854775807", "where n <= 0", false)]
+    [InlineData("2", "where n + 9223372036854775807 > 0", false)]
+    public void AFixedSourceIncludesThePayloadOfTheReachedState(string count, string filter, bool violation)
     {
         var run = Parse($$"""
             union Status {
@@ -245,7 +247,7 @@ public sealed class ExplorationHistoryTests
                   Enter(Open) == Hold(1)
                   then Leave(1) == Done
                 }
-                verify "wrong" forall (n) {
+                verify "wrong" forall (n) {{filter}} {
                   Leave(Hold({{count}}), n) == Open
                 }
               }

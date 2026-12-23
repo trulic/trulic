@@ -1,4 +1,5 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Hir;
 using Trulic.Verification.Mutation;
 
@@ -17,7 +18,29 @@ public sealed partial class ConjectureSampler
     }
 
     // A reached state can contain options and maps that no input generator constructs.
-    private sealed record ReachedCall(string? Binder, object? State, Dictionary<string, object> FixedInputs);
+    private sealed record ReachedCall(string? Binder, object? State, Dictionary<string, object> FixedInputs)
+    {
+        internal CaseVerdict? CheckInputs(CoreForallCase bound, int index)
+        {
+            if (FixedInputs.Count == 0) return null;
+            try
+            {
+                var inputs = bound.Inputs(index);
+                foreach (var (name, actual) in FixedInputs)
+                {
+                    var raw = inputs.FirstOrDefault(pair => pair.Slot.Name == name).Value;
+                    if (SampleValues.FromEvaluator(raw) is not { } expected)
+                        return new(CaseKind.BindingUnevaluated, false);
+                    if (!ValueEquals(expected, actual)) return new(CaseKind.Excluded, false);
+                }
+                return null;
+            }
+            catch (Exception error) when (DefectOf(error) is not null)
+            {
+                return new(CaseKind.BindingUnevaluated, false);
+            }
+        }
+    }
 
     internal static CaseVerdict? CheckHistoryClaim(BoundModule module, TransitionClaimFunctions.Claim claim,
         int row, object? state, IReadOnlyList<object> arguments, CancellationToken token)
