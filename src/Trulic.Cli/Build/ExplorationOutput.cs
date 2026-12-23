@@ -82,14 +82,18 @@ internal static class ExplorationOutput
         }
 
         var errors = Report(run, config, checks, reports, settings.Verbose);
+        var seed = PublicSeed(checks, config);
         foreach (var check in checks.Where(c => c.Failed))
         {
             token.ThrowIfCancellationRequested();
             if (ReplayRecord.Capture(run, check, config.Engines) is { } record)
-                CompileReplayCommand.Save(project, record);
+                CompileReplayCommand.Save(project, record with { Seed = seed });
         }
         return errors;
     }
+
+    private static ulong? PublicSeed(IReadOnlyList<ExplorationCheck> checks, ExplorationConfig config) =>
+        checks.Any(check => check.Search.Withheld) ? null : (ulong)config.Seed;
 
     internal static int Report(VerifyRun run, ExplorationConfig config, IReadOnlyList<ExplorationCheck> checks, BuildReports? reports, bool verbose = false)
     {
@@ -124,7 +128,7 @@ internal static class ExplorationOutput
             reports?.Exploration("Explore " + name, run.ModuleFiles[check.Target[..check.Target.LastIndexOf('.')]],
                 check.Location.Line, check.Location.Column, detail, check.Finding == Finding.ToolchainError);
         }
-        var seed = checks.Any(check => check.Search.Withheld) ? "withheld" : config.Seed.ToString(CultureInfo.InvariantCulture);
+        var seed = PublicSeed(checks, config)?.ToString(CultureInfo.InvariantCulture) ?? "withheld";
         AnsiConsole.WriteLine($"Exploration: {checks.Sum(c => c.Spent)}/{config.Budget} inputs, seed {seed}, engines {config.Engines}, {errors} failures.");
         return errors;
     }

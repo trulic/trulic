@@ -95,6 +95,12 @@ internal sealed class CoreForallCase
     public bool Where() => _interpreter.ForallWhere(Scope, _frame);
 
     /// <summary>Runs row <paramref name="index"/> for the binding.</summary>
-    public CoreForallRowOutcome Row(int index, Func<int, object?[], object?>? subject = null) =>
-        _interpreter.ForallRow(Scope, index, _frame, subject);
+    public CoreForallRowOutcome Row(int index, Func<int, object?[], object?>? subject = null)
+    {
+        var result = _interpreter.ForallRow(Scope, index, _frame, subject, out var rejected);
+        Rejection = rejected;
+        return result;
+    }
+
+    public object? Rejection { get; private set; }
 }

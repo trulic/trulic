@@ -2,16 +2,19 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Config;
+using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Hir;
+using Trulic.Runtime;
 using Trulic.Verification.ExplorationPolicy;
+using Trulic.Verification.Internal;
 using Trulic.Verification.Mutation;
 using static Trulic.Verification.Smt.ConjectureSampler;
 
 namespace Trulic.Verification.Smt;
 
 internal sealed record ReplayObservation(string Failure, string? Assertion, string? Result, string? Variant,
-    string? Comparison, string? EvaluatedFailure, string? EmittedFailure, string Differences, string? Decisions)
+    string? Comparison, string? EvaluatedFailure, string? EmittedFailure, string Differences, string? Decisions, string? Cause)
 {
     internal static ReplayObservation? Of(Trial? trial)
     {
@@ -22,19 +25,33 @@ internal sealed record ReplayObservation(string Failure, string? Assertion, stri
             trial.Engines?.State.ToString(), trial.Engines?.EvaluatedFailure, trial.Engines?.EmittedFailure,
             string.Join(", ", trial.Engines?.Differences ?? []),
             trial.Result?.Kind == SubjectOutcomeKind.Faulted || trial.Engines?.State == ComparisonState.Disagreement
-                ? ReplayRecord.Digest(trial.Taken) : null);
+                ? ReplayRecord.Digest(trial.Taken) : null,
+            trial.Assertion?.Escape is { } error ? FaultOf(error) : trial.Assertion?.Rejection);
+    }
+
+    internal static string? FaultOf(Exception error)
+    {
+        var site = CoreInterpreter.FaultSite(error);
+        return error switch
+        {
+            LandingThrewException landing => $"{landing.Type.Name}:{landing.Check.Location}",
+            AliasValidationException alias => $"{site}:{alias.RejectionKind}:{alias.CheckLabel}",
+            RecordValidationException record => $"{site}:{record.RejectionKind}:{record.CheckLabel}",
+            LandingRejectionException { InnerException: { } inner } => $"{site}:{FaultOf(inner)}",
+            _ => site,
+        };
     }
 
     private static string? Outcome(SubjectOutcome? outcome) => outcome switch
     {
-        { Kind: SubjectOutcomeKind.Faulted } fault => "Faulted " + fault.Value,
+        { Kind: SubjectOutcomeKind.Faulted } fault => $"Faulted {fault.Value} at {fault.Cause}",
         { Kind: SubjectOutcomeKind.Rejected, Value: VariantValue error } => "Rejected " + error.Union + "." + error.Variant,
         _ => outcome?.Kind.ToString(),
     };
 }
 
 internal sealed record ReplayRecord(string Revision, string Configuration, string Toolchain, string Runtime, int Generator,
-    string Target, int Line, int Column, int? Assertion, string? Mutation, string Engines, ulong Seed, int Case,
+    string Target, int Line, int Column, int? Assertion, string? Mutation, string Engines, ulong? Seed, int Case,
     string Source, Dictionary<string, ReplayValue> Input, ReplayObservation Observation)
 {
     internal static string Digest<T>(T value) => Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
@@ -71,7 +88,7 @@ internal static partial class ProjectExploration
             || saved.Runtime != ReplayRecord.RuntimeVersion)
             return new(Reproduction.Stale);
 
-        if (run.HasFailures || saved.Engines is not ("both" or "evaluator") || saved.Case <= 0
+        if (VerificationPipeline.StopTheRun(run.Diagnostics, run.Config) || saved.Engines is not ("both" or "evaluator") || saved.Case <= 0
             || !Enum.TryParse<InputSource>(saved.Source, out var source) || source.ToString() != saved.Source
             || (int)source is < 1 or > 255 || saved.Seed > int.MaxValue
             || saved.Engines == "both" && (saved.Assertion is not null || saved.Mutation is not null))
@@ -94,7 +111,7 @@ internal static partial class ProjectExploration
         }
 
         using var batch = new EngineBatch(q.Module, run.ModulePaths, run.Config, reuse: false, token: token);
-        var settings = new SearchOptions(1, saved.Seed) { Claim = q.Claim, Assertion = q.Row, Variant = variant };
+        var settings = new SearchOptions(1, saved.Seed ?? 0) { Claim = q.Claim, Assertion = q.Row, Variant = variant };
         Trial? Execute(SearchInput input)
         {
             token.ThrowIfCancellationRequested();

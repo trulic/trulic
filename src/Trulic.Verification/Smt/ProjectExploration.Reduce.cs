@@ -24,16 +24,19 @@ internal static partial class ProjectExploration
         while (attempts < limit)
         {
             var prior = best;
-            foreach (var fields in Edits(prior.Values, module))
+            // Give each argument a chance before a large number takes a second step.
+            foreach (var (name, value) in prior.Values)
             {
-                var candidate = new SearchInput(original.Source, fields);
-                attempts++;
-                if (Check(candidate) == Reproduction.Confirmed)
+                foreach (var simpler in Smaller(value, module))
                 {
+                    if (attempts == limit) return new(status, best, attempts);
+                    var fields = new Dictionary<string, object>(best.Values, StringComparer.Ordinal) { [name] = simpler };
+                    var candidate = new SearchInput(original.Source, fields);
+                    attempts++;
+                    if (Check(candidate) != Reproduction.Confirmed) continue;
                     best = candidate;
                     break;
                 }
-                if (attempts == limit) break;
             }
             if (ReferenceEquals(prior, best)) break;
         }

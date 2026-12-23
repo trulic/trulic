@@ -179,6 +179,22 @@ internal sealed partial class CoreInterpreter
     /// <summary>The value <paramref name="value"/> holds in <paramref name="frame"/>.</summary>
     internal object? Eval(CoreExpr value, Frame frame)
     {
+        try
+        {
+            return Evaluate(value, frame);
+        }
+        catch (Exception error) when (error is ArithmeticException or ArgumentException or InvalidOperationException or LandingRejectionException
+            && FaultSite(error) is null)
+        {
+            error.Data[typeof(CoreInterpreter)] = $"{frame.Module.Name}:{value.Origin.Location}:{value.Origin.End}";
+            throw;
+        }
+    }
+
+    internal static string? FaultSite(Exception error) => error.Data[typeof(CoreInterpreter)] as string;
+
+    private object? Evaluate(CoreExpr value, Frame frame)
+    {
         _budget.Step();
         if (frame.Hoisted is { } hoisted && hoisted.TryGetValue(value, out var held))
             return held;

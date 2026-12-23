@@ -354,7 +354,7 @@ public sealed partial class ConjectureSampler
 
     internal enum CaseKind { Excluded, BindingUnevaluated, FilterRejected, FilterDefect, Unreached, Held, Fails, LandingThrew, Escaped }
 
-    internal readonly record struct CaseVerdict(CaseKind Kind, bool Counted, Exception? Escape = null);
+    internal readonly record struct CaseVerdict(CaseKind Kind, bool Counted, Exception? Escape = null, string? Rejection = null);
 
     private static bool ValueEquals(object a, object b)
     {

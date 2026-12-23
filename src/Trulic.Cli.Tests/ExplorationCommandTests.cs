@@ -223,6 +223,29 @@ public sealed class ExplorationCommandTests : IDisposable
     }
 
     [Fact]
+    public void AReplayCannotPublishTheSharedSeedOfAProtectedSearch()
+    {
+        Write("""
+            module Test.Fees
+            @Secret
+            pure Double(n: Integer): Integer {
+              return n * 2
+              verify "low" { (2) == 4 }
+            }
+            pure Public(n: Integer): Integer {
+              return n * 2
+              verify "low" { (2) == 4 }
+            }
+            """);
+        var lines = Compile(1, "--explore-budget", "20", "--explore-seed", "9901");
+        Assert.Equal("Exploration: 20/20 inputs, seed withheld, engines both, 2 failures.", lines.Last());
+        var file = Assert.Single(Directory.GetFiles(Path.Combine(_root, ".trulic", "replays"), "*.json"));
+        using var saved = JsonDocument.Parse(File.ReadAllText(file));
+        Assert.Equal("Test.Fees.Public", saved.RootElement.GetProperty("target").GetString());
+        Assert.Equal(JsonValueKind.Null, saved.RootElement.GetProperty("seed").ValueKind);
+    }
+
+    [Fact]
     public void ProtectedCasesDoNotExposeASeedOrPosition()
     {
         Write("""

@@ -56,6 +56,24 @@ public sealed class CompileArgumentsTests : IDisposable
     public void Arguments_NameTheDefaultCommandForABuildOnly(string[] args, string[] expected) =>
         Assert.Equal(expected, CliApp.Arguments(args));
 
+    [Fact]
+    public void AReplayCannotBeBlockedByAnEscalatedRowLabelWarning()
+    {
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"diagnostics":{"TRULIC6006":"error"}}""");
+        File.WriteAllText(Path.Combine(_root, "Rate.trulic"), """
+            module Test.Rate
+            pure Total(a: Integer, b: Integer): Integer {
+              return a * 2 + b
+              verify "low" { (1, 3) == 5 }
+            }
+            """);
+        var build = Run("compile", "--explore-budget", "30");
+        Assert.Equal(1, build.Exit);
+        Assert.Contains("ERR TRULIC6006", build.Output, StringComparison.Ordinal);
+        var file = Assert.Single(Directory.GetFiles(Path.Combine(_root, ".trulic", "replays"), "*.json"));
+        Assert.Equal(0, Run("compile", "replay", file).Exit);
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]

@@ -21,6 +21,90 @@ public sealed class ExplorationReplayTests
     }
 
     [Fact]
+    public void AReplayCanReproduceAFailedClaimFromTheCompletedBuild()
+    {
+        var run = VerifyRunner.RunParsed([ParsedSource.Parse("Fee.trulic", """
+            module Test.Fee
+            pure Fee(n: Integer): Integer {
+              return n
+              verify "low" { (1) == 1 }
+              verify "zero" forall (n) { (n) == 0 }
+            }
+            """)], null, null, null, null, default);
+        Assert.Contains(run.Results, r => r.State == VerificationState.Failed);
+        var check = Assert.Single(ProjectExploration.Run(run, new(Budget: 30), default), c => c.Assertion == 1);
+        var saved = Assert.IsType<ReplayRecord>(ReplayRecord.Capture(run, check, "both"));
+        Assert.Equal(Reproduction.Confirmed, ProjectExploration.Replay(run, saved, default).Status);
+    }
+
+    [Fact]
+    public void PreserveTheFailureButRemoveUnusedLinesAfterALargePrice()
+    {
+        var run = Parse("""
+            pure Fee(price: Integer, lines: List<Integer>): Integer {
+              return price * 2 + lines.Length
+              verify "low" { (1, [1]) == 3 }
+            }
+            """);
+        var module = EngineModules.Bind(run.Modules.Single());
+        var fn = module.DeclarationsOf<Trulic.Compiler.Hir.BoundFunctionDecl>().Single();
+        using var batch = new EngineBatch(module, run.ModulePaths);
+        var input = new SearchInput(InputSource.Trace, new Dictionary<string, object>
+        {
+            ["price"] = new BigInteger(long.MaxValue), ["lines"] = Enumerable.Repeat<object>(BigInteger.One, 137).ToArray(),
+        });
+        var original = Assert.IsType<ReplayObservation>(ReplayObservation.Of(batch.Replay(fn, input)));
+        var result = ProjectExploration.Reduce(input, original, next => batch.Replay(fn, next));
+        Assert.Empty(Assert.IsType<object[]>(result.Best!.Values["lines"]));
+    }
+
+    [Fact]
+    public void PreserveTheFailureSiteForTwoOverflowsInTheSameExpression()
+    {
+        var run = Parse("""
+            pure Fee(a: Integer, b: Integer): Integer {
+              return a * 2 + b * 2
+              verify "low" { (1, 2) == 6 }
+            }
+            """);
+        var module = EngineModules.Bind(run.Modules.Single());
+        var fn = module.DeclarationsOf<Trulic.Compiler.Hir.BoundFunctionDecl>().Single();
+        using var batch = new EngineBatch(module, run.ModulePaths);
+        var input = new SearchInput(InputSource.Trace, new Dictionary<string, object>
+        {
+            ["a"] = new BigInteger(long.MaxValue), ["b"] = new BigInteger(long.MaxValue),
+        });
+        var original = Assert.IsType<ReplayObservation>(ReplayObservation.Of(batch.Replay(fn, input)));
+        var result = ProjectExploration.Reduce(input, original, next => batch.Replay(fn, next), limit: 1);
+        Assert.Same(input, result.Best);
+    }
+
+    [Fact]
+    public void PreserveTheFailureWhenAnotherRejectionAlsoViolatesTheAssertion()
+    {
+        var run = Parse("""
+            error E { TooSmall, TooLarge }
+            pure Fee(n: Integer): Integer rejects E
+              check n > 0 rejects E.TooSmall
+              check n <= 10 rejects E.TooLarge
+            {
+              return n
+              verify "range" {
+                (11) rejects E.TooLarge
+                (0) rejects E.TooSmall
+                (1) == 1
+              }
+              verify "accepted" forall (n) { (n) never rejects }
+            }
+            """);
+        var check = Assert.Single(ProjectExploration.Run(run, new(Budget: 50), default), c => c.Assertion == 1);
+        var original = Assert.Single(check.Search.Trials, t => t.Input.Values["n"].Equals(new BigInteger(11)));
+        var saved = Assert.IsType<ReplayRecord>(ReplayRecord.Capture(run, check with { Witness = original }, "both"));
+        var result = ProjectExploration.Replay(run, saved, default);
+        Assert.Equal("n = 11", ReplayValue.Display(result.Best!.Values));
+    }
+
+    [Fact]
     public void ReduceAnExampleToOneAdmittedLine()
     {
         var lines = string.Join(", ", Enumerable.Repeat(9, 137));

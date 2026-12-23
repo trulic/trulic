@@ -10215,11 +10215,13 @@ For each confirmed exploration failure, the build prints a command of the form
 The project keeps the original case in `.trulic/replays/`. A workspace uses the member's directory.
 The file contains the rule or assertion, input source, typed values, observation, generator version, seed and case number.
 It also identifies the source revision, configuration, toolchain and runtime.
-A protected failure produces no file. The build reports when it cannot save a case or the file exceeds 1 MiB.
+A protected failure produces no file. If any search in the project protects its evidence, all files omit the shared seed.
+The build reports when it cannot save a case or the file exceeds 1 MiB.
 
 Replay checks the original input first. It bypasses observation reuse and repeats the checks of admission.
 It then tries up to 128 smaller inputs. It can remove list elements, simplify a field or case and reduce numbers and text.
 It keeps a change only if the original question still fails in the same way.
+For example, an overflow at another operation or a different rejection cannot replace the original failure.
 The best input can still have a smaller reproduction. Replay leaves the source, build evidence and original case unchanged.
 
 | Result | Exit | Meaning |
