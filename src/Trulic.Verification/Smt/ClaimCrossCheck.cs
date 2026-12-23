@@ -43,19 +43,18 @@ internal static class ClaimCrossCheck
         _ => new(CrossCheckKind.NotRun, $"the interpreter cannot run Z3's counterexample: {replay.Detail}"),
     };
 
-    internal static (CrossCheck Check, VerificationFailureReason? Loss) CheckProof(
-        BoundForall block, BoundFunctionDecl fn, BoundModule hir, ulong seed, out SampleMeasurement? measurement)
+    internal static (CrossCheck Check, VerificationFailureReason? Loss, SampleMeasurement? Sample,
+        IReadOnlyList<int>? SolverInputs) CheckProof(BoundForall block, BoundFunctionDecl fn, BoundModule hir, ulong seed)
     {
         using var workScope = VerificationWork.Current.Value?.Scope("proofCheck");
         var (check, sample) = SampleProof(block, fn, hir, seed);
-        measurement = sample.Measurement;
         if (sample.Outcome == ConjectureSampler.Outcome.Failed || sample.Reason is not null)
-            return (check, sample.LandingThrew ? VerificationFailureReason.SolverIncomplete : sample.Reason);
-        if (sample.Outcome == ConjectureSampler.Outcome.Verified) return (check, null);
+            return (check, sample.LandingThrew ? VerificationFailureReason.SolverIncomplete : sample.Reason, sample.Measurement, null);
+        if (sample.Outcome == ConjectureSampler.Outcome.Verified) return (check, null, sample.Measurement, null);
 
         List<int> replayed = [];
         var (result, loss) = CheckMissed(block, fn, hir, sample.AcceptedPerAssertion, replayed);
-        return (replayed.Count == 0 ? result : result with { SolverInputs = replayed }, loss);
+        return (result, loss, sample.Measurement, replayed.Count == 0 ? null : replayed);
     }
 
     private static (CrossCheck Check, VerificationFailureReason? Loss) CheckMissed(

@@ -132,6 +132,44 @@ public sealed class ObservationTests
     }
 
     [Fact]
+    public void AProtectedProofCheckWithholdsTheRejectedFilterPosition()
+    {
+        var source = TrulicParser.Parse("""
+            module Test.Fees
+            tag Secret redacts
+            error E { Invalid }
+            @Secret
+            const Pin: Integer = 0
+            pure Check(n: Integer): Integer rejects E
+              check n > Pin rejects E.Invalid
+            {
+              return n
+              verify "works" {
+                (0) rejects E.Invalid
+                (1) == 1
+              }
+            }
+            pure Rate(n: Integer): Integer {
+              return n
+              verify "one" { (1) == 1 }
+              verify "all" forall (n) where Check(n) > Pin { (n) == n }
+            }
+            """);
+        var hir = EngineModules.Bind(source);
+        var fn = hir.DeclarationsOf<BoundFunctionDecl>().Single(f => f.Name == "Rate");
+        var claim = fn.Forall.Single();
+        var (check, loss, sample, _) = ClaimCrossCheck.CheckProof(claim, fn, hir, 1);
+        Assert.Equal(CrossCheckKind.NotRun, check.Kind);
+        Assert.Equal(VerificationFailureReason.SolverIncomplete, loss);
+        var result = new VerificationResult("forall_Rate_all", "Rule.trulic", claim.Location.Line, claim.Location.Column,
+            VerificationState.Unverified, check.Detail, TargetFunction: "Test.Fees.Rate", CrossCheck: check,
+            ClaimKind: Trulic.Runtime.Internal.Verification.ClaimKind.Forall) { Sample = sample };
+        var shown = FailedExample.WithheldClaims([source], [result])[result];
+        Assert.Equal("[redacted]", shown.Message);
+        Assert.Equal(new CrossCheck(CrossCheckKind.NotRun, "[redacted]"), shown.CrossCheck);
+    }
+
+    [Fact]
     public void ARejectedInputCanStillAnswerARejectionAssertion()
     {
         var (hir, fn) = Bind("""

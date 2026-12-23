@@ -49,11 +49,7 @@ public enum CrossCheckKind
     EmptyDomain,
 }
 
-public sealed record CrossCheck(CrossCheckKind Kind, string Detail, int? Cases = null)
-{
-    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
-    public IReadOnlyList<int>? SolverInputs { get; init; }
-}
+public sealed record CrossCheck(CrossCheckKind Kind, string Detail, int? Cases = null);
 
 public sealed record ConfirmedDefect(DefectKind Kind, int? FilterLine = null, int? FilterColumn = null);
 
@@ -96,6 +92,9 @@ public sealed record VerificationResult(
 {
     [System.Text.Json.Serialization.JsonIgnore]
     internal SampleMeasurement? Sample { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal IReadOnlyList<int>? SolverInputs { get; init; }
 
     public IReadOnlyList<Delivery> Deliveries { get; init; } = [];
     public string? FlowTrace { get; init; }

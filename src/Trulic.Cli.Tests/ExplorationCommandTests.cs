@@ -167,6 +167,8 @@ public sealed class ExplorationCommandTests : IDisposable
         Assert.Equal([2], claim.GetProperty("solverInputs").EnumerateArray().Select(n => n.GetInt32()));
         foreach (var file in new[] { "Audit.One.md", "index.html" })
             Assert.Contains("The evaluator confirmed a solver input for assertion 2.", Artifact(file));
+        Compile(0);
+        Assert.Equal(claim.GetRawText(), Assert.Single(Work().GetProperty("claims").EnumerateArray()).GetRawText());
     }
 
     [Fact]
@@ -228,7 +230,7 @@ public sealed class ExplorationCommandTests : IDisposable
                 verify "one" { (1) == 1 }
             }
             """);
-        Write("""
+        const string rule = """
             module Audit.Desk
             import Audit.Codes
             pure Open(n: Integer): Boolean {
@@ -238,7 +240,8 @@ public sealed class ExplorationCommandTests : IDisposable
                     (n) == false
                 }
             }
-            """, Guide);
+            """;
+        Write(rule, Guide);
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
         Assert.Equal(1, exit);
         Assert.Equal(["[redacted]"], output.Split('\n').Where(line => line.Contains("[redacted]", StringComparison.Ordinal))
@@ -256,6 +259,12 @@ public sealed class ExplorationCommandTests : IDisposable
             Assert.DoesNotContain("Sample attempts", Artifact(file));
             Assert.Contains("Check details withheld.", Artifact(file));
         }
+
+        Write(rule.Replace("< 5000", "< 0", StringComparison.Ordinal), Guide);
+        (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        Assert.Equal(1, exit);
+        Assert.Equal("call to `Shift` reaches a function whose body is not visible in this module; the sampler did not answer either: [redacted]",
+            Assert.Single(output.Split('\n').Select(line => line.Trim()), line => line.StartsWith("call to", StringComparison.Ordinal)));
     }
 
     private string[] Suggestions(string source, params string[] args)

@@ -22,7 +22,7 @@ internal static class DocWorkEntries
                 result.Reason?.ToString(), !hidden && result.Sample is { } sample
                     ? new(sample.Attempts, sample.Excluded, sample.Lost, sample.Executions, sample.Reused, sample.Accepted)
                     : null, !hidden && check?.Kind == CrossCheckKind.NotRun ? check.Detail : null,
-                hidden ? null : check?.SolverInputs, hidden);
+                hidden ? null : result.SolverInputs, hidden);
         }
 
         var claims = run.Results.Where(VerificationStatePolicy.IsForall).Select(Claim)
