@@ -231,7 +231,7 @@ internal static class OperatorAnalyzer
     {
         foreach (var (row, query) in hir.Observations())
             CheckRows([row], hir.SuccessTypeOf(query), hir, diagnostics);
-        foreach (var fn in hir.DeclarationsOf<BoundFunctionDecl>())
+        foreach (var fn in hir.TargetDeclarationsOf<BoundFunctionDecl>())
         {
             var successType = hir.SuccessTypeOf(fn);
             foreach (var block in fn.Verify)
@@ -276,7 +276,7 @@ internal static class OperatorAnalyzer
                         DiagnosticCodes.TraitOperandEquality, TraitMessage(binary.Operator, trait), DiagnosticSeverity.Error, binary.Location));
             }
         }
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             switch (decl)
             {
@@ -797,7 +797,7 @@ internal static class OperatorAnalyzer
 
     private static IEnumerable<BoundTypeRef> DeclaredTypes(BoundModule hir)
     {
-        foreach (var declaration in hir.Declarations)
+        foreach (var declaration in hir.TargetDeclarations)
         {
             switch (declaration)
             {
@@ -969,7 +969,7 @@ internal static class OperatorAnalyzer
 
     private static IEnumerable<BoundNode> CodeRoots(BoundModule hir)
     {
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             switch (decl)
             {
@@ -1011,7 +1011,7 @@ internal static class OperatorAnalyzer
     {
         foreach (var root in hir.DeclarationTagArguments(emittedOnly: !includeForall))
             yield return root;
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             switch (decl)
             {

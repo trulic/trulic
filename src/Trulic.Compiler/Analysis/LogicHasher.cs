@@ -417,6 +417,11 @@ public static partial class LogicHasher
         GetOrComputeCached(TargetHashCache, modules, ms =>
         {
             var written = Written(ms);
+            if (precomputedAnalyses is null && HirBinder.TryGetCachedBound(ms) is { } cachedBound)
+            {
+                var (boundOwn, boundRefs) = BuildBoundReferenceGraphCore(cachedBound, specified: false);
+                return new SourceHashes(TransitiveHashes(boundOwn, boundRefs), written);
+            }
             var (ownHash, refs) = BuildWrittenReferenceGraph(written, specified: false, precomputedAnalyses);
             return new SourceHashes(TransitiveHashes(ownHash, refs), written);
         });
@@ -1552,6 +1557,9 @@ public static partial class LogicHasher
 
     internal static (Dictionary<string, ulong> OwnHash, Dictionary<string, HashSet<string>> Refs)
         BuildReferenceGraph(IReadOnlyList<ParsedModule> modules) => BuildWrittenReferenceGraph(Written(modules), specified: false);
+
+    internal static (Dictionary<string, ulong> OwnHash, Dictionary<string, HashSet<string>> Refs)
+        BuildReferenceGraph(IReadOnlyList<BoundModule> modules) => BuildBoundReferenceGraphCore(modules, specified: false);
 
     private static List<ParsedModule> Written(IReadOnlyList<ParsedModule> modules) =>
         modules?.ToList() ?? throw new ArgumentNullException(nameof(modules));

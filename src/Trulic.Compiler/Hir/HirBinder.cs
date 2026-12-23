@@ -21,7 +21,39 @@ internal sealed partial class HirBinder
 {
     private const int BoundCachePerHead = 4;
     private static readonly ConditionalWeakTable<ParsedModule, List<BoundCacheEntry>> BoundCache = new();
-    private sealed record BoundCacheEntry(ParsedModule[] Modules, BoundModuleList Bound);
+    private sealed record BoundCacheEntry(ParsedModule[] Modules, IReadOnlyList<BoundModule> Bound);
+
+    /// <summary>Registers a pre-bound single-module IR for <paramref name="module"/> so subsequent reads of
+    /// <see cref="Bind(IReadOnlyList{ParsedModule})"/> on that exact module reuse it without re-binding.</summary>
+    internal static void CacheSingleModule(ParsedModule module, BoundModule bound)
+    {
+        var snapshot = new[] { module };
+        var list = BoundCache.GetValue(module, static _ => []);
+        lock (list)
+        {
+            for (var i = 0; i < list.Count; i++)
+                if (SameModuleSequence(list[i].Modules, snapshot))
+                    return;
+            list.Insert(0, new BoundCacheEntry(snapshot, new[] { bound }));
+            if (list.Count > BoundCachePerHead)
+                list.RemoveRange(BoundCachePerHead, list.Count - BoundCachePerHead);
+        }
+    }
+
+    internal static IReadOnlyList<BoundModule>? TryGetCachedBound(IReadOnlyList<ParsedModule> modules)
+    {
+        if (modules.Count == 0) return null;
+        if (BoundCache.TryGetValue(modules[0], out var existing))
+        {
+            lock (existing)
+            {
+                for (var i = 0; i < existing.Count; i++)
+                    if (SameModuleSequence(existing[i].Modules, modules))
+                        return existing[i].Bound;
+            }
+        }
+        return null;
+    }
 
     private static bool SameModuleSequence(ParsedModule[] a, IReadOnlyList<ParsedModule> b)
     {
@@ -100,6 +132,25 @@ internal sealed partial class HirBinder
     /// module as it stands, such as one a check of another module's type is read with.</summary>
     internal static BoundModule BindOver(ParsedModule module, ModuleAnalysis analysis) =>
         new HirBinder(module, analysis).BindModule(static () => []);
+
+    internal static BoundModule BindOver(
+        ParsedModule module, ModuleAnalysis analysis, Func<IReadOnlyList<ModuleDiagnostic>> diagnostics) =>
+        new HirBinder(module, analysis).BindModule(() => [.. diagnostics()
+            .Where(report => string.Equals(report.ModuleName, module.Name, StringComparison.Ordinal))
+            .Select(report => report.Diagnostic)]);
+
+    /// <summary>Binds only the changed function declaration at <paramref name="declarationIndex"/>, reusing all
+    /// sibling declarations and imports from <paramref name="baseline"/>.</summary>
+    internal static BoundModule BindSingleFunction(
+        ParsedModule module,
+        ModuleAnalysis analysis,
+        BoundModule baseline,
+        ImmutableArray<BoundDecl> strippedBaselineDecls,
+        int declarationIndex,
+        Func<IReadOnlyList<ModuleDiagnostic>> diagnostics) =>
+        new HirBinder(module, analysis).BindSingleFunctionModule(baseline, strippedBaselineDecls, declarationIndex, () => [.. diagnostics()
+            .Where(report => string.Equals(report.ModuleName, module.Name, StringComparison.Ordinal))
+            .Select(report => report.Diagnostic)]);
 
     /// <summary>The typed IR of each of <paramref name="declarations"/>, declarations of <paramref name="module"/>, read
     /// from <paramref name="analysis"/> as <see cref="BindOver"/> reads them, without binding the rest of the module.</summary>
@@ -210,6 +261,44 @@ internal sealed partial class HirBinder
         return new BoundModule(
             _module, imports, declarations, diagnostics,
             [.. _facts.ReferencedTypes], _analysis, _bySyntax, _slotted, rootValues);
+    }
+
+    private BoundModule BindSingleFunctionModule(
+        BoundModule baseline,
+        ImmutableArray<BoundDecl> strippedBaselineDecls,
+        int declarationIndex,
+        Func<ImmutableArray<Diagnostic>> diagnostics)
+    {
+        var syntax = _module.SyntaxTree is { } tree ? ModuleSyntax.Of(tree) : null;
+        if (syntax is null
+            || strippedBaselineDecls.IsDefaultOrEmpty
+            || (uint)declarationIndex >= (uint)syntax.Declarations.Count
+            || syntax.Declarations.Count != strippedBaselineDecls.Length
+            || syntax.Declarations[declarationIndex] is not FunctionDeclarationSyntax onlyFn)
+            return BindModule(diagnostics);
+
+        var decls = strippedBaselineDecls.SetItem(declarationIndex, BindDeclaration(onlyFn));
+        var rootValues = new Dictionary<SourceLocation, BoundExpr>();
+        foreach (var root in ExpressionRootEnumerator.EnumerateFunction(_module, onlyFn))
+        {
+            var value = root.Node switch
+            {
+                FieldAssignmentSyntax { Value: { } assigned } => assigned,
+                FieldExpectationSyntax { Value: { } expected } => expected,
+                _ => root.Node,
+            };
+            if (rootValues.ContainsKey(value.Location) || TypeOf(value) is null)
+                continue;
+            rootValues[value.Location] = _bySyntax.TryGetValue(value.Node, out var known) && known is BoundExpr expression
+                ? expression
+                : Unwrap(BindExpr(value));
+        }
+        return new BoundModule(
+            _module, baseline.Imports, decls, diagnostics,
+            [.. _facts.ReferencedTypes], _analysis, _bySyntax, _slotted, rootValues)
+        {
+            SingleDeclarationIndex = declarationIndex,
+        };
     }
 
     private T Register<T>(T node) where T : BoundNode

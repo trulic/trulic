@@ -22,12 +22,17 @@ internal sealed class SampleProgram
     private static readonly object Gate = new();
     private static readonly LinkedList<(ParsedModule[] Modules, SampleProgram Program)> Recent = new();
     private static readonly LinkedList<(ParsedModule[] Modules, BoundFunctionDecl Extra, SampleProgram Program)> RecentExtra = new();
+    private static readonly ConditionalWeakTable<BoundModule, SampleProgram> BoundProgramCache = new();
 
-    private SampleProgram(CoreProgram program)
+    private SampleProgram(CoreProgram program, CoreBranchSites? sites = null)
     {
         Program = program;
-        Sites = CoreBranchSites.Of(program);
+        Sites = sites ?? CoreBranchSites.Of(program);
     }
+
+    /// <summary>Wraps an already-lowered <see cref="CoreProgram"/> without re-lowering.</summary>
+    public static SampleProgram FromCoreProgram(CoreProgram program, CoreBranchSites? sites = null) =>
+        new(program, sites);
 
     public CoreProgram Program { get; }
 
@@ -68,8 +73,41 @@ internal sealed class SampleProgram
         if (function is null
             || (!function.Synthesized
                 && hir.DeclarationsOf<BoundFunctionDecl>().Any(each => ReferenceEquals(each, function))))
-            return Of(ModulesFor(hir));
+            return OfBound(hir);
         return OfExtra(hir, function);
+    }
+
+    private static SampleProgram OfBound(BoundModule hir)
+    {
+        if (hir.Analysis.ReadsShadowedSubjectsByName)
+            return Of(ModulesFor(hir));
+        if (BoundProgramCache.TryGetValue(hir, out var fast))
+            return fast;
+        var key = ModulesFor(hir).ToArray();
+        lock (Gate)
+        {
+            for (var node = Recent.First; node is not null; node = node.Next)
+            {
+                if (!Same(node.Value.Modules, key))
+                    continue;
+                Recent.Remove(node);
+                Recent.AddFirst(node);
+                var hit = node.Value.Program;
+                BoundProgramCache.TryAdd(hir, hit);
+                return hit;
+            }
+        }
+        var boundModules = BoundModulesFor(hir);
+        var built = new SampleProgram(CoreProgram.Build(
+            boundModules, extraFunctions: null, [.. boundModules.Select(m => m.Name + ".trulic")], config: null));
+        lock (Gate)
+        {
+            Recent.AddFirst((key, built));
+            while (Recent.Count > Kept)
+                Recent.RemoveLast();
+        }
+        BoundProgramCache.TryAdd(hir, built);
+        return built;
     }
 
     private static SampleProgram OfExtra(BoundModule hir, BoundFunctionDecl function)
@@ -148,9 +186,9 @@ internal sealed class SampleProgram
 /// </summary>
 internal sealed partial class SampleRun : IVerificationRunContext, ICoreRunObserver
 {
-    private readonly List<string> _calls = [];
-    private readonly HashSet<(int Site, int Outcome)> _running = [];
-    private readonly HashSet<(int Site, int Outcome)> _taken = [];
+    private readonly List<string> _calls = new(4);
+    private readonly List<(int Site, int Outcome)> _running = new(8);
+    private readonly List<(int Site, int Outcome)> _taken = new(8);
     private readonly Dictionary<Exception, SampleLanding> _landings = new(ReferenceEqualityComparer.Instance);
     private bool _runEntered;
     private bool _bodyEntered;
@@ -172,40 +210,314 @@ internal sealed partial class SampleRun : IVerificationRunContext, ICoreRunObser
     /// <summary>The target, <c>Module.Function</c>, whose body the run's branches and landings are read in.</summary>
     public string Enclosing { get; }
 
-    /// <summary>Runs <paramref name="body"/> with this run as the context and the observer, its budget reset.</summary>
-    public T Run<T>(Func<T> body)
+    /// <summary>Begins a direct run without closure allocation; pair with <see cref="EndDirectRun"/> in a finally block.</summary>
+    internal IVerificationRunContext? BeginDirectRun()
     {
         var previous = VerificationContext.Current;
         VerificationContext.SetCurrent(this);
         Evaluator.Observer = this;
         Evaluator.BeginRun(CancellationToken);
+        return previous;
+    }
+
+    internal void EndDirectRun(IVerificationRunContext? previous)
+    {
+        Evaluator.Observer = null;
+        VerificationContext.SetCurrent(previous);
+        if (_calls.Count > 0) _calls.Clear();
+    }
+
+    internal void ClearCalls()
+    {
+        if (_calls.Count > 0) _calls.Clear();
+    }
+
+    /// <summary>Runs <paramref name="body"/> with this run as the context and the observer, its budget reset.</summary>
+    public T Run<T>(Func<T> body)
+    {
+        var previous = BeginDirectRun();
         try
         {
             return body();
         }
         finally
         {
-            Evaluator.Observer = null;
-            VerificationContext.SetCurrent(previous);
-            _calls.Clear();
+            EndDirectRun(previous);
         }
+    }
+
+    /// <summary>Resets all per-observation state so this run and its evaluator can be reused across trials.</summary>
+    public void ResetForNextObservation()
+    {
+        if (_calls.Count > 0) _calls.Clear();
+        if (_running.Count > 0) _running.Clear();
+        if (_taken.Count > 0) _taken.Clear();
+        if (_landings.Count > 0) _landings.Clear();
+        _runEntered = false;
+        _bodyEntered = false;
+        Executions = 0;
+        Reused = 0;
     }
 
     /// <summary>Starts a row: the branches it takes count only once <see cref="CommitRow"/> keeps them.</summary>
     public void BeginRow()
     {
         Evaluator.BeginRun(CancellationToken);
-        _running.Clear();
+        if (_running.Count > 0) _running.Clear();
         _runEntered = false;
-        _calls.Clear();
+        if (_calls.Count > 0) _calls.Clear();
     }
 
     /// <summary>Keeps the branches of the row that ran.</summary>
     public void CommitRow()
     {
-        _taken.UnionWith(_running);
+        if (_running.Count > 0)
+            _taken.AddRange(_running);
         _bodyEntered |= _runEntered;
         BeginRow();
+    }
+
+    /// <summary>Precomputed mapping from runtime (branchId, outcomeId) to canonical <see cref="Coverage.OutcomeKey"/>
+    /// and deterministic sort order so high-volume trials do not re-walk HIR decision sites per trial.</summary>
+    internal sealed class TakenSiteIndex
+    {
+        private static readonly ConditionalWeakTable<IReadOnlyList<Compiler.Lowering.EmittedBranchSite>, TakenSiteIndex> Cache = new();
+        private readonly Dictionary<(int Site, int Outcome), (Coverage.OutcomeKey Key, int Rank)> _map;
+        private readonly int _minSite;
+        private readonly int[]? _siteBase;
+        private readonly int[]? _outcomeRanks;
+        private readonly Coverage.OutcomeKey[] _byRank;
+        private readonly Coverage.OutcomeKey[]?[]? _smallMaskCache;
+        private readonly Dictionary<ulong, Coverage.OutcomeKey[]>? _maskCache;
+        private readonly object? _maskGate;
+
+        private TakenSiteIndex(
+            Dictionary<(int Site, int Outcome), (Coverage.OutcomeKey Key, int Rank)> map,
+            Coverage.OutcomeKey[] byRank)
+        {
+            _map = map;
+            _byRank = byRank;
+            if (map.Count > 0)
+            {
+                var minSite = int.MaxValue;
+                var maxSite = int.MinValue;
+                var maxOutcome = 0;
+                foreach (var (site, outcome) in map.Keys)
+                {
+                    if (site < minSite) minSite = site;
+                    if (site > maxSite) maxSite = site;
+                    if (outcome > maxOutcome) maxOutcome = outcome;
+                }
+                var siteSpan = maxSite - minSite + 1;
+                if (minSite >= 0 && siteSpan <= 64 && maxOutcome >= 0 && maxOutcome < 16)
+                {
+                    var stride = maxOutcome + 1;
+                    var ranks = new int[siteSpan * stride];
+                    Array.Fill(ranks, -1);
+                    foreach (var kv in map)
+                        ranks[(kv.Key.Site - minSite) * stride + kv.Key.Outcome] = kv.Value.Rank;
+                    _minSite = minSite;
+                    _siteBase = [siteSpan, stride];
+                    _outcomeRanks = ranks;
+                }
+            }
+            if (byRank.Length > 0 && byRank.Length <= 10)
+            {
+                _smallMaskCache = new Coverage.OutcomeKey[]?[1 << byRank.Length];
+            }
+            else if (byRank.Length > 0 && byRank.Length <= 64)
+            {
+                _maskCache = new Dictionary<ulong, Coverage.OutcomeKey[]>(16);
+                _maskGate = new object();
+            }
+        }
+
+        private int LookupRank(int site, int outcome)
+        {
+            if (_outcomeRanks is not null)
+            {
+                var s = site - _minSite;
+                var span = _siteBase![0];
+                var stride = _siteBase[1];
+                if ((uint)s < (uint)span && (uint)outcome < (uint)stride)
+                    return _outcomeRanks[s * stride + outcome];
+                return -1;
+            }
+            return _map.TryGetValue((site, outcome), out var entry) ? entry.Rank : -1;
+        }
+
+        private Coverage.OutcomeKey[] BuildMaskArray(ulong mask)
+        {
+            var count = BitOperations.PopCount(mask);
+            var result = new Coverage.OutcomeKey[count];
+            var pos = 0;
+            var bits = mask;
+            while (bits != 0)
+            {
+                var bit = BitOperations.TrailingZeroCount(bits);
+                result[pos++] = _byRank[bit];
+                bits &= bits - 1;
+            }
+            return result;
+        }
+
+        private Coverage.OutcomeKey[] FromMask(ulong mask)
+        {
+            if (mask == 0) return [];
+            if (_smallMaskCache is not null)
+            {
+                var idx = (int)mask;
+                var cached = Volatile.Read(ref _smallMaskCache[idx]);
+                if (cached is not null) return cached;
+                var built = BuildMaskArray(mask);
+                Volatile.Write(ref _smallMaskCache[idx], built);
+                return built;
+            }
+            lock (_maskGate!)
+            {
+                if (_maskCache!.TryGetValue(mask, out var cached))
+                    return cached;
+                var result = BuildMaskArray(mask);
+                if (_maskCache.Count < 1024)
+                    _maskCache[mask] = result;
+                return result;
+            }
+        }
+
+        public static TakenSiteIndex Empty { get; } = new(new(), []);
+
+        public bool IsEmpty => _map.Count == 0;
+
+        public static TakenSiteIndex For(
+            BoundFunctionDecl function,
+            IReadOnlyDictionary<string, IReadOnlyList<Compiler.Lowering.EmittedBranchSite>> tables,
+            string enclosing)
+        {
+            if (!tables.TryGetValue(enclosing, out var table) || table.Count == 0)
+                return Empty;
+            if (Cache.TryGetValue(table, out var cached))
+                return cached;
+            var sites = Coverage.BoundDecisionSites.Of(function);
+            var pairs = new List<(int Site, int Outcome, Coverage.OutcomeKey Key)>();
+            foreach (var site in table)
+            {
+                foreach (var outcome in site.Outcomes)
+                {
+                    var key = Coverage.OutcomeKey.At(site.Location, site.Kind, outcome.OutcomeId);
+                    if (sites.IndexOf(key) is not null)
+                        pairs.Add((site.BranchId, outcome.OutcomeId, key));
+                }
+            }
+            if (pairs.Count == 0)
+            {
+                var built = new TakenSiteIndex(new(), []);
+                Cache.TryAdd(table, built);
+                return built;
+            }
+            pairs.Sort((a, b) =>
+            {
+                var cmp = a.Key.Line.CompareTo(b.Key.Line);
+                if (cmp != 0) return cmp;
+                cmp = a.Key.Column.CompareTo(b.Key.Column);
+                if (cmp != 0) return cmp;
+                cmp = a.Key.Kind.CompareTo(b.Key.Kind);
+                if (cmp != 0) return cmp;
+                return a.Key.OutcomeId.CompareTo(b.Key.OutcomeId);
+            });
+            var map = new Dictionary<(int Site, int Outcome), (Coverage.OutcomeKey Key, int Rank)>(pairs.Count);
+            var uniqueKeys = new List<Coverage.OutcomeKey>(pairs.Count);
+            var rank = 0;
+            for (var i = 0; i < pairs.Count; i++)
+            {
+                if (i == 0 || !pairs[i].Key.Equals(pairs[i - 1].Key))
+                {
+                    if (i > 0) rank++;
+                    uniqueKeys.Add(pairs[i].Key);
+                }
+                map[(pairs[i].Site, pairs[i].Outcome)] = (pairs[i].Key, rank);
+            }
+            var index = new TakenSiteIndex(map, uniqueKeys.ToArray());
+            Cache.TryAdd(table, index);
+            return index;
+        }
+
+        public IReadOnlyList<Coverage.OutcomeKey> Resolve(List<(int Site, int Outcome)> raw)
+        {
+            if (raw.Count == 0 || _map.Count == 0)
+                return [];
+            if (_smallMaskCache is not null || _maskCache is not null)
+            {
+                ulong mask = 0;
+                for (var i = 0; i < raw.Count; i++)
+                {
+                    var item = raw[i];
+                    var r = LookupRank(item.Site, item.Outcome);
+                    if (r >= 0) mask |= 1UL << r;
+                }
+                return FromMask(mask);
+            }
+            if (raw.Count == 1)
+                return _map.TryGetValue(raw[0], out var single) ? [single.Key] : [];
+            var found = new List<(Coverage.OutcomeKey Key, int Rank)>(raw.Count);
+            for (var i = 0; i < raw.Count; i++)
+            {
+                if (!_map.TryGetValue(raw[i], out var entry)) continue;
+                var dup = false;
+                for (var j = 0; j < found.Count; j++)
+                {
+                    if (found[j].Rank == entry.Rank && found[j].Key.Equals(entry.Key))
+                    {
+                        dup = true;
+                        break;
+                    }
+                }
+                if (!dup) found.Add(entry);
+            }
+            if (found.Count == 0) return [];
+            if (found.Count == 1) return [found[0].Key];
+            for (var i = 1; i < found.Count; i++)
+            {
+                var cur = found[i];
+                var j = i - 1;
+                while (j >= 0 && found[j].Rank > cur.Rank)
+                {
+                    found[j + 1] = found[j];
+                    j--;
+                }
+                found[j + 1] = cur;
+            }
+            var result = new Coverage.OutcomeKey[found.Count];
+            for (var i = 0; i < found.Count; i++)
+                result[i] = found[i].Key;
+            return result;
+        }
+
+        public IReadOnlyList<Coverage.OutcomeKey> ResolveSteps(IReadOnlyList<BranchStep> steps)
+        {
+            if (steps.Count == 0 || _map.Count == 0)
+                return [];
+            if (_smallMaskCache is not null || _maskCache is not null)
+            {
+                ulong mask = 0;
+                for (var i = 0; i < steps.Count; i++)
+                {
+                    var s = steps[i];
+                    var r = LookupRank(s.BranchId, s.OutcomeId);
+                    if (r >= 0) mask |= 1UL << r;
+                }
+                return FromMask(mask);
+            }
+            if (steps.Count == 1)
+                return _map.TryGetValue((steps[0].BranchId, steps[0].OutcomeId), out var single) ? [single.Key] : [];
+            var found = new List<Coverage.OutcomeKey>(steps.Count);
+            for (var i = 0; i < steps.Count; i++)
+            {
+                if (!_map.TryGetValue((steps[i].BranchId, steps[i].OutcomeId), out var entry)) continue;
+                if (!found.Contains(entry.Key))
+                    found.Add(entry.Key);
+            }
+            return found.Count == 0 ? [] : found;
+        }
     }
 
     /// <summary>The failed landing that threw <paramref name="thrown"/>, or null.</summary>
@@ -213,22 +525,17 @@ internal sealed partial class SampleRun : IVerificationRunContext, ICoreRunObser
 
     /// <summary>The outcomes of <paramref name="function"/>'s decision sites the kept rows took in its body, or null
     /// when no kept row entered its body.</summary>
-    public IReadOnlyList<Coverage.OutcomeKey>? Taken(BoundFunctionDecl function)
-    {
-        if (!_bodyEntered)
-            return null;
-        var sites = Coverage.BoundDecisionSites.Of(function);
-        var table = Evaluator.BranchTables.TryGetValue(Enclosing, out var found) ? found : [];
-        var byId = new Dictionary<int, Compiler.Lowering.EmittedBranchSite>();
-        foreach (var site in table)
-            byId.TryAdd(site.BranchId, site);
-        return [.. _taken
-            .Where(taken => byId.ContainsKey(taken.Site))
-            .Select(taken => Coverage.OutcomeKey.At(byId[taken.Site].Location, byId[taken.Site].Kind, taken.Outcome))
-            .Distinct()
-            .Where(key => sites.IndexOf(key) is not null)
-            .OrderBy(key => key.Line).ThenBy(key => key.Column).ThenBy(key => key.Kind).ThenBy(key => key.OutcomeId)];
-    }
+    public IReadOnlyList<Coverage.OutcomeKey>? Taken(BoundFunctionDecl function) =>
+        _bodyEntered ? TakenSiteIndex.For(function, Evaluator.BranchTables, Enclosing).Resolve(_taken) : null;
+
+    /// <summary>Fast-path <see cref="Taken(BoundFunctionDecl)"/> using a prebuilt <see cref="TakenSiteIndex"/>.</summary>
+    internal IReadOnlyList<Coverage.OutcomeKey>? Taken(TakenSiteIndex index) =>
+        _bodyEntered ? index.Resolve(_taken) : null;
+
+    /// <summary>Resolves taken outcomes directly from the current observation's <c>_running</c> list without copying
+    /// into <c>_taken</c> or re-running <see cref="BeginRow"/>.</summary>
+    internal IReadOnlyList<Coverage.OutcomeKey>? TakeRunning(TakenSiteIndex index) =>
+        _runEntered ? index.Resolve(_running) : null;
 
     private bool InEnclosingBody => _calls.Count == 1 && string.Equals(_calls[0], Enclosing, StringComparison.Ordinal);
 
@@ -305,8 +612,8 @@ internal sealed partial class SampleRun : IVerificationRunContext, ICoreRunObser
 
     public int EnterCall(string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities)
     {
-        VerificationWork.Current.Value?.Call(function, arguments, capabilityNames.Length, evaluator: true);
-        if (_calls.Count == 0 && string.Equals(function, Enclosing, StringComparison.Ordinal))
+        VerificationWork.Active?.Call(function, arguments, capabilityNames.Length, evaluator: true);
+        if (_calls.Count == 0 && (ReferenceEquals(function, Enclosing) || string.Equals(function, Enclosing, StringComparison.Ordinal)))
         {
             Executions++;
             _runEntered = true;
@@ -395,9 +702,108 @@ internal static class SampleValues
             case IList items when type.Identity is BoundTypeIdentity.BuiltIn { Name: "List" } && type.TypeArguments.Count == 1:
                 return TrulicList.Of([.. items.Cast<object?>().Select(item => ToEvaluator(evaluator, item, type.TypeArguments[0], module, at))]);
             case BigInteger integer:
+                if (type.Identity is BoundTypeIdentity.BuiltIn { Name: "Integer" })
+                    return (long)integer;
                 return evaluator.Land(type, (long)integer, module, at);
+            case decimal or Rational when type.Identity is BoundTypeIdentity.BuiltIn { Name: "Decimal" or "Rational" }:
+                return value;
             default:
                 return evaluator.Land(type, value, module, at);
+        }
+    }
+
+    /// <summary>Non-throwing conversion to an evaluator value: returns false without throwing when an alias or record
+    /// check fails.</summary>
+    public static bool TryToEvaluator(
+        CoreEvaluator evaluator, object? value, BoundType type, CoreProgramModule module, CoreNode at, out object? result)
+    {
+        var analysis = module.Analysis;
+        if (analysis.ResolveBaseType(type) is { AliasHops: > 0 } aliased)
+        {
+            if (!TryToEvaluator(evaluator, value, aliased.Base, module, at, out var inner))
+            {
+                result = null;
+                return false;
+            }
+            return evaluator.TryLand(type, inner, module, at, out result);
+        }
+        switch (value)
+        {
+            case null:
+                result = null;
+                return true;
+            case ConjectureSampler.RecordValue record:
+                if (evaluator.TryRecord(type, module, (name, fieldType, fieldModule) =>
+                {
+                    if (record.Fields.TryGetValue(name, out var field) && fieldType is not null)
+                        return TryToEvaluator(evaluator, field, fieldType, fieldModule, at, out var fieldVal)
+                            ? (true, fieldVal)
+                            : (false, null);
+                    throw new InvalidOperationException($"the drawn {record.TypeName} has no value for `{name}`");
+                }, at, out var evalRecord))
+                {
+                    result = evalRecord;
+                    return true;
+                }
+                result = null;
+                return false;
+            case ConjectureSampler.VariantValue { Payload: null or { Count: 0 } } variant:
+                result = evaluator.Member(type, variant.Variant, module, at);
+                return true;
+            case ConjectureSampler.VariantValue { Payload: { } payload } variant:
+                var convertedPayload = new object?[payload.Count];
+                var ok = true;
+                var payloadVal = evaluator.PayloadCase(type, variant.Variant, payload.Count, (index, fieldType, owner) =>
+                {
+                    if (!ok) return null;
+                    if (!TryToEvaluator(evaluator, payload[index], fieldType, owner, at, out var item))
+                    {
+                        ok = false;
+                        return null;
+                    }
+                    convertedPayload[index] = item;
+                    return item;
+                }, module, at);
+                if (!ok)
+                {
+                    result = null;
+                    return false;
+                }
+                result = payloadVal;
+                return true;
+            case string or bool:
+                result = value;
+                return true;
+            case IList items when type.Identity is BoundTypeIdentity.BuiltIn { Name: "List" } && type.TypeArguments.Count == 1:
+                var itemType = type.TypeArguments[0];
+                var list = new object?[items.Count];
+                for (var i = 0; i < items.Count; i++)
+                {
+                    if (!TryToEvaluator(evaluator, items[i], itemType, module, at, out list[i]))
+                    {
+                        result = null;
+                        return false;
+                    }
+                }
+                result = TrulicList.Of(list);
+                return true;
+            case BigInteger integer:
+                if (integer < long.MinValue || integer > long.MaxValue)
+                {
+                    result = null;
+                    return false;
+                }
+                if (type.Identity is BoundTypeIdentity.BuiltIn { Name: "Integer" })
+                {
+                    result = (long)integer;
+                    return true;
+                }
+                return evaluator.TryLand(type, (long)integer, module, at, out result);
+            case decimal or Rational when type.Identity is BoundTypeIdentity.BuiltIn { Name: "Decimal" or "Rational" }:
+                result = value;
+                return true;
+            default:
+                return evaluator.TryLand(type, value, module, at, out result);
         }
     }
 

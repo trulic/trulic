@@ -47,6 +47,8 @@ internal sealed class CoreEvaluationBudget
 
     internal long Steps => _steps;
 
+    internal bool HasRoom(long steps) => _steps + steps <= MaxSteps && _depth < MaxCallDepth;
+
     public long MaxSteps { get; }
 
     public int MaxCallDepth { get; }
@@ -60,6 +62,17 @@ internal sealed class CoreEvaluationBudget
             throw new CoreEvaluationRefusal($"the run spent its budget of {MaxSteps} steps") { ResourceLimit = true };
         if ((_steps & 0x3FF) == 0)
             CancellationToken.ThrowIfCancellationRequested();
+    }
+
+    /// <summary>Counts <paramref name="count"/> steps at once, refusing if the budget is spent.</summary>
+    public void AddSteps(long count)
+    {
+        if (count <= 0)
+            return;
+        _steps += count;
+        if (_steps > MaxSteps)
+            throw new CoreEvaluationRefusal($"the run spent its budget of {MaxSteps} steps") { ResourceLimit = true };
+        CancellationToken.ThrowIfCancellationRequested();
     }
 
     /// <summary>Enters a call, and refuses past the call-depth budget or when the thread's stack runs low.</summary>

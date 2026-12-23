@@ -55,10 +55,19 @@ internal sealed partial class CoreEvaluator
     public object? Land(BoundType type, object? value, CoreProgramModule module, CoreNode at) =>
         _interpreter.Land(type, value, module, at);
 
+    /// <summary>Attempts to land <paramref name="value"/> into <paramref name="type"/> without throwing on a failed check.</summary>
+    public bool TryLand(BoundType type, object? value, CoreProgramModule module, CoreNode at, out object? landed) =>
+        _interpreter.TryLand(type, value, module, at, out landed);
+
     /// <inheritdoc cref="CoreInterpreter.Record"/>
     public EvaluatedRecord Record(
         BoundType type, CoreProgramModule module, Func<string, BoundType?, CoreProgramModule, object?> field, CoreNode at) =>
         _interpreter.Record(type, module, field, at);
+
+    /// <summary>Attempts to build a record of <paramref name="type"/> without throwing on a failed check.</summary>
+    public bool TryRecord(
+        BoundType type, CoreProgramModule module, Func<string, BoundType?, CoreProgramModule, (bool Ok, object? Value)> field, CoreNode at, out EvaluatedRecord? built) =>
+        _interpreter.TryRecord(type, module, field, at, out built);
 
     /// <inheritdoc cref="CoreInterpreter.IntoTypeUnion"/>
     public object TypeCase(object value, BoundType owner, CoreProgramModule module, CoreNode at) =>
@@ -68,9 +77,19 @@ internal sealed partial class CoreEvaluator
         Func<int, BoundType, CoreProgramModule, object?> field, CoreProgramModule module, CoreNode at) =>
         _interpreter.PayloadCase(owner, name, count, field, module, at);
 
+    private Dictionary<(BoundType Owner, string Name), object?>? _memberCache;
+
     /// <inheritdoc cref="CoreInterpreter.Member"/>
-    public object? Member(BoundType owner, string name, CoreProgramModule module, CoreNode at) =>
-        _interpreter.Member(owner, name, module, at);
+    public object? Member(BoundType owner, string name, CoreProgramModule module, CoreNode at)
+    {
+        var cache = _memberCache ??= new Dictionary<(BoundType, string), object?>();
+        var key = (owner, name);
+        if (cache.TryGetValue(key, out var cached))
+            return cached;
+        var created = _interpreter.Member(owner, name, module, at);
+        cache[key] = created;
+        return created;
+    }
 
     /// <inheritdoc cref="CoreInterpreter.SettleTo"/>
     public object? Settle(object? value, BoundType? type, CoreProgramModule module) => _interpreter.SettleTo(value, type, module);

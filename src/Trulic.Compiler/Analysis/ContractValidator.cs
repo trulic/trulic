@@ -60,6 +60,19 @@ public sealed class ContractValidator
         return _diagnostics;
     }
 
+    internal IReadOnlyList<Diagnostic> ValidateSingleFunction(BoundModule hir, BoundFunctionDecl func)
+    {
+        if (hir is null) throw new ArgumentNullException(nameof(hir));
+        if (func is null) throw new ArgumentNullException(nameof(func));
+
+        _conversions = TemporalRejectionSites.Collect(hir.Syntax, hir.Analysis).ByNode;
+        _analysis = hir.Analysis;
+
+        ValidateFunction(func);
+        ValidateFulfills(func);
+        return _diagnostics;
+    }
+
     internal IReadOnlyList<Diagnostic> Validate(BoundModule hir)
     {
         if (hir is null) throw new ArgumentNullException(nameof(hir));

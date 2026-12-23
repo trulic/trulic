@@ -94,6 +94,46 @@ public sealed partial class Parser
         IReadOnlyList<Token> tokens, string source) =>
         ParseModuleWithTree(tokens, source, authoringRules: false);
 
+    /// <summary>Parses a declaration slice without authoring rules for single-declaration CST splicing.</summary>
+    internal static (IReadOnlyList<Diagnostic> Diagnostics, GreenNode Tree) ParseDeclarationsByGrammarWithTree(
+        IReadOnlyList<Token> tokens, string source)
+    {
+        var parser = new Parser(tokens, source, authoringRules: false);
+        var cst = parser._cst;
+        cst.Open(SyntaxKind.SourceFile);
+        try
+        {
+            using (parser.Node(SyntaxKind.Module))
+            {
+                parser.SkipNewlines();
+                parser.ParseDeclarations();
+            }
+        }
+        catch (ParseFailureException)
+        {
+        }
+        cst.CloseTo(1);
+        if (parser._pos < parser._tokens.Count - 1)
+        {
+            cst.Open(SyntaxKind.Error);
+            while (parser._pos < parser._tokens.Count - 1)
+                parser.Advance();
+            cst.Close();
+        }
+        cst.Token(parser._tokens.Count - 1);
+        cst.Close();
+        GreenNode tree;
+        try
+        {
+            tree = cst.Build(parser._tokens, source);
+        }
+        catch (InvalidOperationException)
+        {
+            tree = new SyntaxTreeBuilder().Build(parser._tokens, source);
+        }
+        return (parser._diagnostics, tree);
+    }
+
     private static (IReadOnlyList<Diagnostic> Diagnostics, GreenNode Tree) ParseModuleWithTree(
         IReadOnlyList<Token> tokens, string source, bool authoringRules)
     {

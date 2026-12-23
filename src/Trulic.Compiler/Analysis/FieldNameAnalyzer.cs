@@ -97,7 +97,7 @@ internal static class FieldNameAnalyzer
                     yield return list;
         }
 
-        foreach (var declaration in hir.Declarations)
+        foreach (var declaration in hir.TargetDeclarations)
         {
             if (declaration is BoundRecordDecl record)
                 foreach (var example in record.Examples)
@@ -147,7 +147,7 @@ internal static class FieldNameAnalyzer
         foreach (var (tag, _) in hir.TagApplications())
             yield return TagList(tag, hir);
 
-        foreach (var declaration in hir.Declarations)
+        foreach (var declaration in hir.TargetDeclarations)
         {
             if (declaration is BoundProjectionDecl or BoundUnknownDecl)
                 continue;

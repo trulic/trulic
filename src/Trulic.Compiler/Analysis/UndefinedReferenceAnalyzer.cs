@@ -85,7 +85,7 @@ public static class UndefinedReferenceAnalyzer
         context.PreciseValueScope = false;
 
         context.PreciseValueScope = true;
-        foreach (var fn in hir.DeclarationsOf<BoundFunctionDecl>())
+        foreach (var fn in hir.TargetDeclarationsOf<BoundFunctionDecl>())
         {
             foreach (var block in fn.Forall)
             {
@@ -110,7 +110,7 @@ public static class UndefinedReferenceAnalyzer
         foreach (var root in TransitionClaimValueRoots(hir))
             CheckQualifiedHeadsUnder(root.Node, Scope(root.ScopeNames), context);
 
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             switch (decl)
             {
@@ -184,7 +184,7 @@ public static class UndefinedReferenceAnalyzer
     {
         foreach (var argument in hir.DeclarationTagArguments())
             yield return new EvaluatedRoot(argument, EmptyEntryScope);
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             switch (decl)
             {
@@ -313,7 +313,7 @@ public static class UndefinedReferenceAnalyzer
 
     private static IEnumerable<BoundNode> ClaimRoots(BoundModule hir, bool valueReferencesOnly)
     {
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             switch (decl)
             {
@@ -419,7 +419,7 @@ public static class UndefinedReferenceAnalyzer
     {
         foreach (var argument in hir.DeclarationTagArguments())
             yield return new ValueRoot(argument, []);
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             switch (decl)
             {
@@ -477,7 +477,7 @@ public static class UndefinedReferenceAnalyzer
 
     private static IEnumerable<ValueRoot> TransitionClaimValueRoots(BoundModule hir)
     {
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             var (transitions, host) = decl switch
             {

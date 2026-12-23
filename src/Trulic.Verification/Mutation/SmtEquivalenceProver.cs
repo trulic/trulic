@@ -22,6 +22,17 @@ internal interface IEquivalenceProver
         CancellationToken cancellationToken);
 }
 
+/// <summary>Precomputed baseline and single-function variant state shared across equivalence proof and sampling
+/// so neither re-binds or re-lowers the surrounding module scope.</summary>
+internal sealed record EquivalenceContext(
+    BoundModule? OriginalHir = null,
+    Compiler.CoreIr.Evaluation.CoreProgram? OriginalProgram = null,
+    ExternTaintAnalyzer? OriginalTaint = null,
+    CallGraph? OriginalCallGraph = null,
+    bool HasExternInScope = true,
+    BoundModule? CandidateHir = null,
+    Compiler.CoreIr.Evaluation.CoreProgram? CandidateProgram = null);
+
 internal enum EquivalenceOutcomeKind { Returned, Rejected, Faulted, Unknown }
 
 internal sealed record EquivalenceNamedValue(string Name, string Display);
@@ -64,6 +75,14 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         ParsedModule originalModule,
         IReadOnlyList<ParsedModule> allModules,
         MutationVariant variant,
+        CancellationToken cancellationToken) =>
+        CheckWithContext(originalModule, allModules, variant, context: null, cancellationToken);
+
+    internal static EquivalenceAssessment CheckWithContext(
+        ParsedModule originalModule,
+        IReadOnlyList<ParsedModule> allModules,
+        MutationVariant variant,
+        EquivalenceContext? context,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(originalModule);
@@ -74,7 +93,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         try
         {
             using var executionCancellation = SolverBounds.UseExecutionCancellation(cancellationToken);
-            return CheckCore(originalModule, allModules, variant);
+            return CheckCore(originalModule, allModules, variant, context);
         }
         catch (EncoderResourceException exception)
         {
@@ -96,22 +115,22 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
     }
 
     private static EquivalenceAssessment CheckCore(
-        ParsedModule originalModule, IReadOnlyList<ParsedModule> allModules, MutationVariant variant)
+        ParsedModule originalModule, IReadOnlyList<ParsedModule> allModules, MutationVariant variant, EquivalenceContext? context)
     {
         if (variant.SubjectKind == MutationSubjectKind.TypeAlias)
-            return CheckAlias(originalModule, allModules, variant);
+            return CheckAlias(originalModule, allModules, variant, context);
         if (KindName(variant.SubjectKind) is { } kind)
             return Refused($"the target `{variant.TargetFqn}` is {kind}, and the equivalence check decides functions and aliases only");
         var targetName = SimpleName(variant.TargetFqn);
-        var originalHir = EngineModules.Bind(originalModule, allModules);
+        var originalHir = context?.OriginalHir ?? EngineModules.Bind(originalModule, allModules);
         var original = originalHir.Declaration<BoundFunctionDecl>(targetName);
         if (original is null) return Refused($"no function `{targetName}` is declared in the original module");
         var candidateModules = Substitute(allModules, originalModule, variant.Module);
-        var candidateHir = EngineModules.Bind(variant.Module, candidateModules);
+        var candidateHir = context?.CandidateHir ?? EngineModules.Bind(variant.Module, candidateModules);
         var mutated = candidateHir.Declaration<BoundFunctionDecl>(targetName);
         if (mutated is null) return Refused($"no function `{targetName}` is declared in the variant module");
 
-        return CheckFunctions(originalHir, candidateHir, allModules, candidateModules, original, mutated);
+        return CheckFunctions(originalHir, candidateHir, allModules, candidateModules, original, mutated, context);
     }
 
     private static EquivalenceAssessment CheckFunctions(
@@ -120,7 +139,8 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         IReadOnlyList<ParsedModule> originalModules,
         IReadOnlyList<ParsedModule> candidateModules,
         BoundFunctionDecl original,
-        BoundFunctionDecl mutated)
+        BoundFunctionDecl mutated,
+        EquivalenceContext? context = null)
     {
         if (original.Kind != FunctionKind.Pure) return Refused("the target function is not pure");
         if (original.Body is null || mutated.Body is null) return Refused("the target function has no body");
@@ -154,7 +174,9 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
             candidateName = CandidateName;
         }
 
-        var candidateTaint = ExternTaintAnalyzer.Analyze(candidateModules);
+        var candidateTaint = context is { HasExternInScope: false, OriginalTaint: { } cleanTaint }
+            ? cleanTaint
+            : ExternTaintAnalyzer.Analyze(candidateModules);
         if (ProofRefusalPredicate.Check(null, [], edited is null ? mutated : candidate, candidateHir, candidateTaint) is { } candidateRefusal)
         {
             return candidateRefusal.RefusalKind == ProofRefusalPredicate.Kind.ExternTaint
@@ -219,7 +241,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         };
 
         var analysis = originalHir.Analysis;
-        var externTaint = ExternTaintAnalyzer.Analyze(originalModules);
+        var externTaint = context?.OriginalTaint ?? ExternTaintAnalyzer.Analyze(originalModules);
         var result = ProofDischargeEngine.Discharge(
             proof, enclosing, originalHir, externTaint,
             resolveRecordWitnesses: true, compareCalleeRejections: true, extraFunctions: [candidate]);
@@ -255,12 +277,12 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
     }
 
     private static EquivalenceAssessment CheckAlias(
-        ParsedModule originalModule, IReadOnlyList<ParsedModule> allModules, MutationVariant variant)
+        ParsedModule originalModule, IReadOnlyList<ParsedModule> allModules, MutationVariant variant, EquivalenceContext? context)
     {
         var name = SimpleName(variant.TargetFqn);
-        var originalHir = EngineModules.Bind(originalModule, allModules);
+        var originalHir = context?.OriginalHir ?? EngineModules.Bind(originalModule, allModules);
         var candidateModules = Substitute(allModules, originalModule, variant.Module);
-        var candidateHir = EngineModules.Bind(variant.Module, candidateModules);
+        var candidateHir = context?.CandidateHir ?? EngineModules.Bind(variant.Module, candidateModules);
         var original = BoundCheckOwner.Of(originalHir)
             .SingleOrDefault(owner => owner.IsCheckedType && owner.Name == name);
         var candidate = BoundCheckOwner.Of(candidateHir)
@@ -272,7 +294,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
                 !SameText(left.Condition, right.Condition) || !SameText(left.Rejects, right.Rejects)).Count(changed => changed) != 1)
             return Refused("the alias variant does not edit one existing check");
 
-        return CheckFunctions(originalHir, candidateHir, allModules, candidateModules, original.AsBoundFunction(), candidate.AsBoundFunction());
+        return CheckFunctions(originalHir, candidateHir, allModules, candidateModules, original.AsBoundFunction(), candidate.AsBoundFunction(), context);
     }
 
     private static EquivalenceAssessment Disproved(

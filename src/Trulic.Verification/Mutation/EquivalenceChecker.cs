@@ -34,13 +34,17 @@ internal sealed class EquivalenceChecker(
     private readonly Func<EquivalenceAssessment>? _sampleOverride = sampleOverride;
 
     public EquivalenceAssessment Check(ParsedModule originalModule, IReadOnlyList<ParsedModule> allModules,
-        MutationVariant variant, CancellationToken cancellationToken)
+        MutationVariant variant, CancellationToken cancellationToken) =>
+        Check(originalModule, allModules, variant, context: null, cancellationToken);
+
+    internal EquivalenceAssessment Check(ParsedModule originalModule, IReadOnlyList<ParsedModule> allModules,
+        MutationVariant variant, EquivalenceContext? context, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(originalModule);
         ArgumentNullException.ThrowIfNull(allModules);
         ArgumentNullException.ThrowIfNull(variant);
         cancellationToken.ThrowIfCancellationRequested();
-        try { return NormalizeEvidence(CheckCore(originalModule, allModules, variant, cancellationToken)); }
+        try { return NormalizeEvidence(CheckCore(originalModule, allModules, variant, context, cancellationToken)); }
         catch (EncoderResourceException exception)
         {
             return NormalizeEvidence(new EquivalenceAssessment(EquivalenceVerdict.Refused, DiagnosticCodes.ProofUndischarged,
@@ -60,9 +64,11 @@ internal sealed class EquivalenceChecker(
             : assessment;
 
     private EquivalenceAssessment CheckCore(ParsedModule originalModule, IReadOnlyList<ParsedModule> allModules,
-        MutationVariant variant, CancellationToken cancellationToken)
+        MutationVariant variant, EquivalenceContext? context, CancellationToken cancellationToken)
     {
-        var assessment = _prover.Check(originalModule, allModules, variant, cancellationToken);
+        var assessment = _prover is SmtEquivalenceProver
+            ? SmtEquivalenceProver.CheckWithContext(originalModule, allModules, variant, context, cancellationToken)
+            : _prover.Check(originalModule, allModules, variant, cancellationToken);
         if (assessment.Reason == VerificationFailureReason.OperationalResourceFailure)
             return assessment;
         if (assessment.DiagnosticCode == DiagnosticCodes.ToolchainDisagreement)
@@ -70,23 +76,24 @@ internal sealed class EquivalenceChecker(
         cancellationToken.ThrowIfCancellationRequested();
         var checkedAssessment = assessment.Verdict switch
         {
-            EquivalenceVerdict.Refused => SampleRefusal(assessment, originalModule, allModules, variant, cancellationToken),
-            EquivalenceVerdict.Proved => CrossCheckProof(assessment, originalModule, allModules, variant, cancellationToken),
+            EquivalenceVerdict.Refused => SampleRefusal(assessment, originalModule, allModules, variant, context, cancellationToken),
+            EquivalenceVerdict.Proved => CrossCheckProof(assessment, originalModule, allModules, variant, context, cancellationToken),
             EquivalenceVerdict.Disproved => CrossCheckDisproof(
-                assessment, originalModule, allModules, variant, cancellationToken),
+                assessment, originalModule, allModules, variant, context, cancellationToken),
             _ => assessment,
         };
         return keepInputs ? checkedAssessment : checkedAssessment with { Arguments = null, ArgumentsComplete = false };
     }
 
     private EquivalenceAssessment SampleRefusal(EquivalenceAssessment assessment, ParsedModule originalModule,
-        IReadOnlyList<ParsedModule> allModules, MutationVariant variant, CancellationToken cancellationToken)
+        IReadOnlyList<ParsedModule> allModules, MutationVariant variant, EquivalenceContext? context, CancellationToken cancellationToken)
     {
-        var (pair, tainted) = Prepare(originalModule, allModules, variant);
+        var (pair, tainted) = Prepare(originalModule, allModules, variant, context);
         if (tainted) return EquivalenceAssessment.Refused(DiagnosticCodes.ProofTaintedByExtern, "extern-tainted equivalence has only the row oracle");
         if (pair is null) return assessment;
         if (pair.AliasOwner is null && ConjectureSampler.ExhaustiveComparison(
-                pair.Original, pair.Candidate, pair.OriginalHir, pair.CandidateHir, cancellationToken) is { } exhaustive)
+                pair.Original, pair.Candidate, pair.OriginalHir, pair.CandidateHir, cancellationToken,
+                pair.OriginalProgram, pair.CandidateProgram) is { } exhaustive)
             return exhaustive.Verdict == EquivalenceVerdict.Disproved
                 ? Distinguished(exhaustive, pair, exhaustive.Arguments!) : exhaustive;
         return SampleAfterProverOutcome(assessment, pair, SamplingPremise.Refusal, cancellationToken);
@@ -127,9 +134,9 @@ internal sealed class EquivalenceChecker(
     }
 
     private EquivalenceAssessment CrossCheckProof(EquivalenceAssessment assessment, ParsedModule originalModule,
-        IReadOnlyList<ParsedModule> allModules, MutationVariant variant, CancellationToken cancellationToken)
+        IReadOnlyList<ParsedModule> allModules, MutationVariant variant, EquivalenceContext? context, CancellationToken cancellationToken)
     {
-        var (pair, _) = Prepare(originalModule, allModules, variant);
+        var (pair, _) = Prepare(originalModule, allModules, variant, context);
         if (pair is null) return assessment;
         var sampled = Sample(pair, cancellationToken);
         if (sampled.Reason == VerificationFailureReason.OperationalResourceFailure) return sampled;
@@ -145,9 +152,9 @@ internal sealed class EquivalenceChecker(
     }
 
     private EquivalenceAssessment CrossCheckDisproof(EquivalenceAssessment assessment, ParsedModule originalModule,
-        IReadOnlyList<ParsedModule> allModules, MutationVariant variant, CancellationToken cancellationToken)
+        IReadOnlyList<ParsedModule> allModules, MutationVariant variant, EquivalenceContext? context, CancellationToken cancellationToken)
     {
-        var (pair, _) = Prepare(originalModule, allModules, variant);
+        var (pair, _) = Prepare(originalModule, allModules, variant, context);
         if (pair is null) return EquivalenceAssessment.Refused(DiagnosticCodes.ProofRefusedNonExactOperation,
             "the interpreter cannot run this subject") with { Witness = assessment.Witness };
         if (assessment.Arguments is not { } arguments)
@@ -159,7 +166,7 @@ internal sealed class EquivalenceChecker(
         if (edited is { } index)
         {
             var predicate = ConjectureSampler.ReplayEquivalence(pair.Original, pair.Candidate, pair.OriginalHir,
-                pair.CandidateHir, arguments, index);
+                pair.CandidateHir, arguments, index, originalProgram: pair.OriginalProgram, candidateProgram: pair.CandidateProgram);
             EquivalenceAssessment Disputed(string what) => EquivalenceAssessment.Refused(
                 DiagnosticCodes.ToolchainDisagreement,
                 $"Z3 found an input that tells the variant apart, and {what}: {predicate.Detail}") with
@@ -178,7 +185,8 @@ internal sealed class EquivalenceChecker(
         }
 
         var whole = ConjectureSampler.ReplayEquivalence(pair.Original, pair.Candidate, pair.OriginalHir,
-            pair.CandidateHir, arguments, editedCheck: null, aliasOwner: pair.AliasOwner);
+            pair.CandidateHir, arguments, editedCheck: null, aliasOwner: pair.AliasOwner,
+            originalProgram: pair.OriginalProgram, candidateProgram: pair.CandidateProgram);
         if (whole.Kind == ConjectureSampler.ReplayKind.Falsified)
             return Distinguished(assessment, pair, arguments);
         if (whole.Original is not null && whole.Candidate is not null)
@@ -267,7 +275,8 @@ internal sealed class EquivalenceChecker(
     {
         var chosen = pair.AliasOwner is null ? arguments : ReadableAliasDifference(pair) ?? arguments;
         var compared = ConjectureSampler.ReplayEquivalence(pair.Original, pair.Candidate, pair.OriginalHir,
-            pair.CandidateHir, chosen, editedCheck: null, aliasOwner: pair.AliasOwner);
+            pair.CandidateHir, chosen, editedCheck: null, aliasOwner: pair.AliasOwner,
+            originalProgram: pair.OriginalProgram, candidateProgram: pair.CandidateProgram);
         if (compared.Kind != ConjectureSampler.ReplayKind.Falsified)
             return Refused(assessment, "whole-subject comparison did not retain a distinguishing input");
         var row = ConjectureSampler.ValidatedEquivalenceRow(pair.Original, pair.Candidate,
@@ -326,7 +335,8 @@ internal sealed class EquivalenceChecker(
                 if (!ConjectureSampler.AdmitsEquivalenceInput(pair.Original, parameter.Type, value, pair.OriginalHir)) continue;
                 var arguments = new Dictionary<string, object>(StringComparer.Ordinal) { [parameter.Name] = value };
                 var compared = ConjectureSampler.ReplayEquivalence(pair.Original, pair.Candidate, pair.OriginalHir,
-                    pair.CandidateHir, arguments, editedCheck: null, aliasOwner: pair.AliasOwner);
+                    pair.CandidateHir, arguments, editedCheck: null, aliasOwner: pair.AliasOwner,
+                    originalProgram: pair.OriginalProgram, candidateProgram: pair.CandidateProgram);
                 if (compared.Kind == ConjectureSampler.ReplayKind.Falsified
                     && ConjectureSampler.ValidatedEquivalenceRow(pair.Original, pair.Candidate,
                         pair.OriginalHir, pair.CandidateHir, arguments, compared, pair.AliasOwner) is not null)
@@ -337,19 +347,22 @@ internal sealed class EquivalenceChecker(
     }
 
     private static (Pair? Pair, bool Tainted) Prepare(ParsedModule originalModule, IReadOnlyList<ParsedModule> allModules,
-        MutationVariant variant)
+        MutationVariant variant, EquivalenceContext? context = null)
     {
         if (variant.SubjectKind is not (MutationSubjectKind.Unknown or MutationSubjectKind.Function or MutationSubjectKind.TypeAlias))
             return (null, false);
         var originalScope = ImportClosureOf(originalModule, allModules);
         var candidateScope = originalScope.Select(module => ReferenceEquals(module, originalModule) ? variant.Module : module).ToArray();
-        if (ExternTaintAnalyzer.Analyze(originalScope).ReachesExtern(variant.TargetFqn)
-            || ExternTaintAnalyzer.Analyze(candidateScope).ReachesExtern(variant.TargetFqn)) return (null, true);
+        var originalTaint = context?.OriginalTaint ?? ExternTaintAnalyzer.Analyze(originalScope);
+        if (originalTaint.ReachesExtern(variant.TargetFqn))
+            return (null, true);
+        if (context is not { HasExternInScope: false } && ExternTaintAnalyzer.Analyze(candidateScope).ReachesExtern(variant.TargetFqn))
+            return (null, true);
         var name = variant.TargetFqn[(variant.TargetFqn.LastIndexOf('.') + 1)..];
         var original = originalScope.Single(module => module.Name == originalModule.Name);
         var candidate = candidateScope.Single(module => module.Name == variant.Module.Name);
-        var originalHir = EngineModules.Bind(original, originalScope);
-        var candidateHir = EngineModules.Bind(candidate, candidateScope);
+        var originalHir = context?.OriginalHir ?? EngineModules.Bind(original, originalScope);
+        var candidateHir = context?.CandidateHir ?? EngineModules.Bind(candidate, candidateScope);
         if (variant.SubjectKind == MutationSubjectKind.TypeAlias)
         {
             var leftAlias = BoundCheckOwner.Of(originalHir)
@@ -398,19 +411,23 @@ internal sealed class EquivalenceChecker(
         var right = candidateHir.Declaration<BoundFunctionDecl>(name);
         if (left is null || right is null || left.Kind != FunctionKind.Pure || right.Kind != FunctionKind.Pure
             || left.Body is null || right.Body is null || left.Parameters.Length == 0) return (null, false);
-        var seeds = Seeds(Reached(originalHir, originalScope, variant.TargetFqn)
-            .Concat(Reached(candidateHir, candidateScope, variant.TargetFqn)));
-        return (new Pair(left, right, originalHir, candidateHir, seeds, AliasOwner: null), false);
+        var seeds = Seeds(Reached(originalHir, originalScope, variant.TargetFqn, context?.OriginalCallGraph)
+            .Concat(Reached(candidateHir, candidateScope, variant.TargetFqn,
+                context?.CandidateHir is not null ? context.OriginalCallGraph : null,
+                candidateOverride: context?.CandidateHir is not null ? right : null)));
+        return (new Pair(left, right, originalHir, candidateHir, seeds, AliasOwner: null,
+            OriginalProgram: context?.OriginalProgram, CandidateProgram: context?.CandidateProgram), false);
     }
 
     private EquivalenceAssessment Sample(Pair pair, CancellationToken cancellationToken) =>
         _sampleOverride?.Invoke()
         ?? ConjectureSampler.SampleEquivalence(pair.Original, pair.Candidate, pair.OriginalHir, pair.CandidateHir,
             pair.Seeds, (ulong)Policy.EquivalenceSampling.Seed, (int)Policy.EquivalenceSampling.Cases, cancellationToken,
-            aliasOwner: pair.AliasOwner);
+            aliasOwner: pair.AliasOwner, originalProgram: pair.OriginalProgram, candidateProgram: pair.CandidateProgram);
 
     private sealed record Pair(BoundFunctionDecl Original, BoundFunctionDecl Candidate, BoundModule OriginalHir,
-        BoundModule CandidateHir, EquivalenceSeeds Seeds, string? AliasOwner);
+        BoundModule CandidateHir, EquivalenceSeeds Seeds, string? AliasOwner,
+        CoreProgram? OriginalProgram = null, CoreProgram? CandidateProgram = null);
 
     internal static ParsedModule[] ImportClosureOf(ParsedModule root, IReadOnlyList<ParsedModule> allModules)
     {
@@ -438,24 +455,78 @@ internal sealed class EquivalenceChecker(
 
     internal static EquivalenceSeeds SeedsFor(BoundModule hir, BoundFunctionDecl function, IEnumerable<BoundNode> assertion)
     {
+        var hasCalls = false;
+        foreach (var check in function.Checks)
+        {
+            if (ContainsCall(check.Condition) || ContainsCall(check.Rejects)) { hasCalls = true; break; }
+        }
+        if (!hasCalls && function.Body is { } body && ContainsCall(body))
+            hasCalls = true;
+        if (!hasCalls)
+        {
+            Func<BoundDeclarationSymbol, bool> lazyProtects = constant =>
+            {
+                var scope = ImportClosureOf(hir.Syntax, SampleProgram.ModulesFor(hir));
+                return new DocRedaction([.. scope.Select(module => Bound(hir, module))]).Results.Contains(constant);
+            };
+            var direct = new List<(BoundModule Hir, BoundNode Root, Func<BoundDeclarationSymbol, bool> Protects)>();
+            foreach (var check in function.Checks)
+            {
+                direct.Add((hir, check.Condition, lazyProtects));
+                direct.Add((hir, check.Rejects, lazyProtects));
+            }
+            if (function.Body is { } directBody)
+                direct.Add((hir, directBody, lazyProtects));
+            foreach (var node in assertion)
+                direct.Add((hir, node, lazyProtects));
+            return Seeds(direct);
+        }
         var modules = ImportClosureOf(hir.Syntax, SampleProgram.ModulesFor(hir));
         var protects = Protection(hir, modules);
         return Seeds(Reached(hir, modules, hir.Name + "." + function.Name)
             .Concat(assertion.Select(node => (hir, node, protects))));
     }
 
+    private static bool ContainsCall(BoundNode root)
+    {
+        foreach (var node in HirWalk.DescendantsAndSelf(root))
+            if (node is BoundCall { Target: BoundDeclarationSymbol })
+                return true;
+        return false;
+    }
+
     /// <summary>The checks and bodies of each function that <paramref name="target"/> reaches, each with the module
     /// that binds it.</summary>
     private static IEnumerable<(BoundModule Hir, BoundNode Root, Func<BoundDeclarationSymbol, bool> Protects)> Reached(
-        BoundModule rootHir, ParsedModule[] modules, string target)
+        BoundModule rootHir, ParsedModule[] modules, string target, CallGraph? precomputedGraph = null,
+        BoundFunctionDecl? candidateOverride = null)
     {
         var protects = Protection(rootHir, modules);
-        var graph = CallGraph.Build(modules);
+        var graph = precomputedGraph ?? CallGraph.Build(modules);
         var reached = new HashSet<string>(StringComparer.Ordinal);
         void Visit(string name)
         {
             if (!reached.Add(name)) return;
+            if (candidateOverride is not null && string.Equals(name, target, StringComparison.Ordinal))
+            {
+                foreach (var check in candidateOverride.Checks)
+                {
+                    VisitBoundCalls(check.Condition);
+                    VisitBoundCalls(check.Rejects);
+                }
+                if (candidateOverride.Body is { } body)
+                    VisitBoundCalls(body);
+                return;
+            }
             if (graph.Edges.TryGetValue(name, out var calls)) foreach (var call in calls) Visit(call);
+        }
+        void VisitBoundCalls(BoundNode root)
+        {
+            foreach (var node in HirWalk.DescendantsAndSelf(root))
+            {
+                if (node is BoundCall { Target: BoundDeclarationSymbol sym })
+                    Visit(sym.Module + "." + sym.Name);
+            }
         }
         Visit(target);
         foreach (var module in modules.OrderBy(module => module.Name, StringComparer.Ordinal))

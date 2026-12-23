@@ -50,6 +50,7 @@ public static class ModuleVcGenerator
         IReadOnlySet<ModuleVcClaim>? claimFilter,
         bool proveOnly = false,
         Func<string, bool>? rootFilter = null,
+        Func<int, BoundModule?>? prebound = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(modules);
@@ -68,7 +69,7 @@ public static class ModuleVcGenerator
             cancellationToken.ThrowIfCancellationRequested();
             if (limitToModules is not null && !limitToModules.Contains(modules[i].Name))
                 continue;
-            var hir = EngineModules.Bind(modules[i], modules);
+            var hir = prebound?.Invoke(i) ?? EngineModules.Bind(modules[i], modules);
             var sourceFile = modulePaths[i];
 
             if (Wants(ModuleVcClaim.CheckSatisfiability))

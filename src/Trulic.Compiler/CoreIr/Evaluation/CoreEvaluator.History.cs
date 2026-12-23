@@ -11,7 +11,7 @@ internal sealed partial class CoreInterpreter
 {
     internal object? Start(MachineInfo machine, string example)
     {
-        _examples.Clear();
+        _examples?.Clear();
         return example.Length == 0 ? Seed(machine, machine.Core)
             : ExampleValue(machine.OwnerType, example, machine.Core, new Frame(machine.Module, 1));
     }

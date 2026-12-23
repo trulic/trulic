@@ -12,7 +12,7 @@ internal static class BuiltInHeadedQualifiedNames
         ModuleAnalysis analysis)
     {
         var sites = new HashSet<ValueHeadedQualifiedNames.Site>();
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
+        foreach (var root in ExpressionRootEnumerator.EnumerateFor(module, analysis))
         {
             var bound = HirReader.After.Collect(root, analysis, static node =>
                 node is QualifiedNameExpressionSyntax or CallExpressionSyntax or MatchExpressionSyntax

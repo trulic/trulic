@@ -192,6 +192,9 @@ internal sealed class ModuleAnalysis
 
     internal bool WithCallReturnTypes { get; private init; }
 
+    /// <summary>When set by <see cref="WithSingleFunction"/>, typing only needs to type this one function declaration.</summary>
+    internal FunctionDeclarationSyntax? SingleFunction { get; private init; }
+
     internal bool IsTyping => System.Threading.Volatile.Read(ref _typingThread) == Environment.CurrentManagedThreadId;
 
     private ConcurrentDictionary<ExprRootCacheKey, BoundSite[]>? _exprRootSites;
@@ -345,10 +348,19 @@ internal sealed class ModuleAnalysis
             return Build(module, allModules, WithCallReturnTypes, TransitionFold, computeFold: false);
 
         var functions = new Dictionary<string, FunctionDeclarationSyntax>(FunctionsByName.Count, StringComparer.Ordinal);
-        foreach (var decl in DeclarationsOf(module))
+        if (replacedFunction is { Name: { } onlyFnName })
         {
-            if (decl is FunctionDeclarationSyntax { Name: { } fnName } fn && !functions.ContainsKey(fnName))
-                functions[fnName] = fn;
+            foreach (var kv in FunctionsByName)
+                functions[kv.Key] = kv.Value;
+            functions[onlyFnName] = replacedFunction;
+        }
+        else
+        {
+            foreach (var decl in DeclarationsOf(module))
+            {
+                if (decl is FunctionDeclarationSyntax { Name: { } fnName } fn && !functions.ContainsKey(fnName))
+                    functions[fnName] = fn;
+            }
         }
 
         var byName = new Dictionary<string, ParsedModule>(_moduleLookup.Count, StringComparer.Ordinal);
@@ -385,14 +397,25 @@ internal sealed class ModuleAnalysis
         if (!ReferenceEquals(module.SyntaxTree, _module.SyntaxTree))
         {
             var mergedScopes = new Dictionary<SyntaxNode, ParsedModule>(
-                _typeScopes.Count, RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+                _typeScopes.Count + 8, RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
             foreach (var kv in _typeScopes)
                 mergedScopes[kv.Key] = kv.Value;
             var mergedParameters = new Dictionary<SyntaxNode, BoundTypeIdentity.TypeParameter>(
                 _typeParameters.Count, RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
             foreach (var kv in _typeParameters)
                 mergedParameters[kv.Key] = kv.Value;
-            AddModuleTypeScopes(module, TransitionFold, mergedScopes, mergedParameters);
+            if (replacedFunction is { Name: { } singleFnName } && _typeParameters.Count == 0)
+            {
+                if (replacedFunction.ReturnType is { } returnType)
+                    AddTypeRefScope(returnType, module, singleFnName, null, mergedScopes, mergedParameters);
+                foreach (var parameter in replacedFunction.Params)
+                    if (parameter.Type is { } paramType)
+                        AddTypeRefScope(paramType, module, singleFnName, null, mergedScopes, mergedParameters);
+            }
+            else
+            {
+                AddModuleTypeScopes(module, TransitionFold, mergedScopes, mergedParameters);
+            }
             typeScopes = mergedScopes;
             typeParameters = mergedParameters;
         }
@@ -421,7 +444,43 @@ internal sealed class ModuleAnalysis
             _variantInjectionScope = sharedInjectionScope,
             _bareVariantCandidateNames = Volatile.Read(ref _bareVariantCandidateNames),
             _typed = prebuiltTyped,
+            SingleFunction = replacedFunction,
+            _declaringModules = _declaringModules,
+            _builtInNamesOwnedInCSharp = _builtInNamesOwnedInCSharp,
+            _importedTypesByQualifier = _importedTypesByQualifier,
         };
+    }
+
+    private IReadOnlyCollection<string>? _builtInNamesOwnedInCSharp;
+    private IReadOnlyDictionary<string, IReadOnlyCollection<string>>? _importedTypesByQualifier;
+
+    internal IReadOnlyCollection<string> CachedBuiltInNamesOwnedInCSharp()
+    {
+        if (Volatile.Read(ref _builtInNamesOwnedInCSharp) is { } cached)
+            return cached;
+        var built = VariantDomains.BuiltInNamesOwnedInCSharp(_module, _moduleLookup);
+        return Interlocked.CompareExchange(ref _builtInNamesOwnedInCSharp, built, null) ?? built;
+    }
+
+    internal IReadOnlyDictionary<string, IReadOnlyCollection<string>> CachedImportedTypesByQualifier()
+    {
+        if (Volatile.Read(ref _importedTypesByQualifier) is { } cached)
+            return cached;
+        var built = Lowering.ImportQualifiers.BuildImportedTypesByQualifier(_module, _moduleLookup);
+        return Interlocked.CompareExchange(ref _importedTypesByQualifier, built, null) ?? built;
+    }
+
+    private Dictionary<SyntaxNode, string>? _declaringModules;
+
+    internal Dictionary<SyntaxNode, string> SharedDeclaringModules()
+    {
+        if (Volatile.Read(ref _declaringModules) is { } cached)
+            return cached;
+        var map = new Dictionary<SyntaxNode, string>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
+        foreach (var visible in VisibleModules)
+            foreach (var declaration in DeclarationsOf(visible))
+                map[declaration.Node] = visible.Name;
+        return Interlocked.CompareExchange(ref _declaringModules, map, null) ?? map;
     }
 
     internal VariantDomainIndex? DomainsOfModule(string moduleName)

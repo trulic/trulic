@@ -82,7 +82,7 @@ internal static class VisibilityAnalyzer
         foreach (var reference in RejectionOwners(hir))
             if (reference.Domain is { DeclaringModule: { } owner } domain)
                 Refuse(reference.Location, owner, domain.Name);
-        foreach (var function in hir.DeclarationsOf<BoundFunctionDecl>())
+        foreach (var function in hir.TargetDeclarationsOf<BoundFunctionDecl>())
         {
             if (function.EffectiveRejects is not null)
                 continue;
@@ -158,7 +158,7 @@ internal static class VisibilityAnalyzer
                     field.Type);
         }
 
-        foreach (var declaration in hir.Declarations)
+        foreach (var declaration in hir.TargetDeclarations)
         {
             switch (declaration)
             {
@@ -205,7 +205,7 @@ internal static class VisibilityAnalyzer
     {
         var analysis = hir.Analysis;
         var scope = analysis.RejectionScope;
-        foreach (var declaration in hir.Declarations)
+        foreach (var declaration in hir.TargetDeclarations)
         {
             if (declaration is BoundFunctionDecl function)
                 foreach (var channel in function.ChannelsIn(scope.Domains).Entries)

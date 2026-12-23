@@ -14,10 +14,14 @@ namespace Trulic.Compiler.Analysis;
 internal static class OptionPresence
 {
     internal static ISet<SyntaxNode> PresentReads(
-        ParsedModule module, IReadOnlyList<ParsedModule> modules, TransitionFold? fold = null)
+        ParsedModule module, IReadOnlyList<ParsedModule> modules, TransitionFold? fold = null) =>
+        PresentReads(Roots(module, modules, fold));
+
+    internal static ISet<SyntaxNode> PresentReads(
+        IEnumerable<(BoundNode Root, IReadOnlyList<BoundExpr> Facts, ISet<BoundExpr>? ByName)> roots)
     {
         var present = new HashSet<SyntaxNode>(ByIdentity.Instance);
-        foreach (var (root, facts, byName) in Roots(module, modules, fold))
+        foreach (var (root, facts, byName) in roots)
             GuardFlow.Walk(root, facts, new Collector(present, byName));
         return present;
     }
@@ -32,7 +36,12 @@ internal static class OptionPresence
         var diagnostics = new List<Diagnostic>();
         var analysis = hir.Analysis;
         var codeRoots = new Dictionary<SyntaxNode, CodeRoot>(ByIdentity.Instance);
-        foreach (var codeRoot in CodeRootEnumerator.Enumerate(analysis.Module, analysis.BuiltOver, boundaryParser: true))
+        IEnumerable<CodeRoot> enumeratedCodeRoots = hir.SingleDeclarationIndex is { } singleIdx
+            && VariantDomains.TryModuleSyntax(analysis.Module) is { } singleModSyntax
+            && (uint)singleIdx < (uint)singleModSyntax.Declarations.Count
+                ? CodeRootEnumerator.Enumerate(analysis.Module, singleModSyntax.Declarations[singleIdx], analysis.BuiltOver, boundaryParser: true)
+                : CodeRootEnumerator.Enumerate(analysis.Module, analysis.BuiltOver, boundaryParser: true);
+        foreach (var codeRoot in enumeratedCodeRoots)
             if (!codeRoots.ContainsKey(codeRoot.Node.Node))
                 codeRoots[codeRoot.Node.Node] = codeRoot;
 
@@ -93,7 +102,7 @@ internal static class OptionPresence
     {
         foreach (var root in hir.DeclarationTagArguments())
             yield return (root, null, true);
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             switch (decl)
             {
@@ -554,6 +563,34 @@ internal static class OptionPresence
 
     /// <summary>Each expression root of <paramref name="module"/> with the facts that hold on entry to it, and those
     /// of them that read <c>self.Field</c> as the field <c>Field</c>.</summary>
+    internal static IEnumerable<(BoundNode Root, IReadOnlyList<BoundExpr> Facts, ISet<BoundExpr>? ByName)> RootsForFunction(
+        ParsedModule module, FunctionDeclarationSyntax function)
+    {
+        var codeRoots = CodeRootEnumerator.Enumerate(module, function, boundaryParser: true).ToList();
+        Dictionary<SyntaxNode, SyntaxView>? filters = null;
+        if (function.ForallBlocks.Count > 0)
+        {
+            filters = new Dictionary<SyntaxNode, SyntaxView>(ByIdentity.Instance);
+            foreach (var block in function.ForallBlocks)
+            {
+                if (block.Where is null) continue;
+                foreach (var assertion in block.Assertions)
+                    foreach (var root in ExpressionRootEnumerator.RootsOf(assertion))
+                        filters[root.Node.Node] = block.Where;
+            }
+        }
+        foreach (var root in ExpressionRootEnumerator.EnumerateFunction(module, function))
+        {
+            IReadOnlyList<BoundExpr> facts = EntryGuards(root, codeRoots);
+            var byName = !root.Scope.ContainsKey("self") && facts.Count > 0
+                ? new HashSet<BoundExpr>(facts, ByBoundIdentity.Instance)
+                : null;
+            if (filters is not null && filters.TryGetValue(root.Node.Node, out var where))
+                facts = GuardFlow.Concat(facts, GuardFlow.FactsOf(LiftExpression(where)));
+            yield return (LiftExpression(root.Node), facts, byName);
+        }
+    }
+
     internal static IEnumerable<(BoundNode Root, IReadOnlyList<BoundExpr> Facts, ISet<BoundExpr>? ByName)> Roots(
         ParsedModule module, IReadOnlyList<ParsedModule> modules, TransitionFold? fold = null)
     {

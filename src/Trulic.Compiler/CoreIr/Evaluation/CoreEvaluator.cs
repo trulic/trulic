@@ -70,6 +70,11 @@ internal sealed partial class CoreEvaluator
     /// names and places it. Run them with the verification executor; read each entry's refusal after its run.</summary>
     public IReadOnlyList<CoreRowEntry> Rows => _rows ??= _interpreter.RowEntries(_targetHashes);
 
+    /// <summary>Only the entries matching <paramref name="selectEntry"/>, avoiding building unselected entries.</summary>
+    public IReadOnlyList<CoreRowEntry> RowsFor(
+        Func<string, string, bool> selectEntry, ISet<string>? targetFilter = null) =>
+        _interpreter.RowEntries(_targetHashes, selectEntry, targetFilter);
+
     /// <summary>Calls <c>module.function</c> through its public entry with <paramref name="arguments"/>, as values of
     /// the evaluator's value model (runtime scalars and containers, and evaluated declared values). The call records
     /// its evidence on the active run, if any.</summary>

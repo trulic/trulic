@@ -310,7 +310,20 @@ internal sealed partial class CoreInterpreter
     {
         if (Resolve(type, module.Analysis) is not { AliasHops: > 0 })
             return Settle(value, type, module.Analysis);
-        return CastToAlias(type, value, new Frame(module, 1), at);
+        var frame = RentFrame(module, 1);
+        try { return CastToAlias(type, value, frame, at); }
+        finally { ReturnFrame(frame); }
+    }
+
+    /// <summary>Attempts to land <paramref name="value"/> into <paramref name="type"/> without throwing on a failed check.</summary>
+    internal bool TryLand(BoundType type, object? value, CoreProgramModule module, CoreNode at, out object? landed)
+    {
+        if (Resolve(type, module.Analysis) is not { AliasHops: > 0 })
+        {
+            landed = Settle(value, type, module.Analysis);
+            return true;
+        }
+        return TryCastToAlias(type, value, at, out landed);
     }
 
     /// <summary>A record of <paramref name="type"/> whose fields <paramref name="field"/> gives by name, type and the
@@ -327,6 +340,33 @@ internal sealed partial class CoreInterpreter
             values[i] = Settle(field(info.FieldNames[i], fieldType, fieldModule), fieldType, fieldAnalysis);
         }
         return Construct(info, values, at: at);
+    }
+
+    /// <summary>Attempts to build a record of <paramref name="type"/> without throwing on a failed check.</summary>
+    internal bool TryRecord(
+        BoundType type, CoreProgramModule module, Func<string, BoundType?, CoreProgramModule, (bool Ok, object? Value)> field, CoreNode at, out EvaluatedRecord? built)
+    {
+        var info = RecordOf(type, module.Analysis, at);
+        var values = new object?[info.FieldNames.Count];
+        for (var i = 0; i < values.Length; i++)
+        {
+            var (fieldType, fieldAnalysis) = FieldTypeOf(info, type, i, module.Analysis);
+            var fieldModule = ReferenceEquals(fieldAnalysis, info.Module.Analysis) ? info.Module : module;
+            var (ok, val) = field(info.FieldNames[i], fieldType, fieldModule);
+            if (!ok)
+            {
+                built = null;
+                return false;
+            }
+            values[i] = Settle(val, fieldType, fieldAnalysis);
+        }
+        if (!TryGuard(info, values))
+        {
+            built = null;
+            return false;
+        }
+        built = info.New(values);
+        return true;
     }
 
     internal object PayloadCase(BoundType owner, string name, int count,
@@ -347,8 +387,12 @@ internal sealed partial class CoreInterpreter
 
     /// <summary>The member <paramref name="name"/> of the enum, or the payload-free case of the union,
     /// <paramref name="owner"/> names.</summary>
-    internal object? Member(BoundType owner, string name, CoreProgramModule module, CoreNode at) =>
-        MemberOfOwner(owner, name, at, new Frame(module, 1));
+    internal object? Member(BoundType owner, string name, CoreProgramModule module, CoreNode at)
+    {
+        var frame = RentFrame(module, 1);
+        try { return MemberOfOwner(owner, name, at, frame); }
+        finally { ReturnFrame(frame); }
+    }
 
     /// <summary><paramref name="value"/> as a value of <paramref name="type"/>: a whole number or a decimal widened
     /// to the number type <paramref name="type"/> names, as C# converts a value it returns or passes. A rational a

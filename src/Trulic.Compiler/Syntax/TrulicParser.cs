@@ -42,6 +42,153 @@ public static class TrulicParser
         return (parsed, diagnostics);
     }
 
+    /// <summary>Re-parses only <paramref name="declaration"/> when <paramref name="changes"/> lie strictly inside its
+    /// token span and splices the resulting green node into <paramref name="originalTree"/>, returning null if a
+    /// full-module parse is needed.</summary>
+    internal static ParsedModule? TryReplaceDeclarationByGrammar(
+        SyntaxTree originalTree,
+        SyntaxNode declaration,
+        string fullEditedText,
+        IReadOnlyList<TextChange> changes)
+    {
+        var declSpan = declaration.Span;
+        var fullSpan = declaration.FullSpan;
+        var delta = 0;
+        for (var i = 0; i < changes.Count; i++)
+        {
+            var span = changes[i].Span;
+            if (span.Start < declSpan.Start || span.End > declSpan.End)
+                return null;
+            delta += changes[i].NewText.Length - span.Length;
+        }
+        var editedSpanLength = declSpan.Length + delta;
+        var editedFullLength = fullSpan.Length + delta;
+        if (editedSpanLength <= 0 || declSpan.Start + editedSpanLength > fullEditedText.Length)
+            return null;
+
+        var origFirst = FirstGreenToken(declaration.Green);
+        var origLast = LastGreenToken(declaration.Green);
+        if (origFirst is null || origLast is null
+            || origFirst.LeadingWidth != declSpan.Start - fullSpan.Start
+            || origLast.TrailingWidth != fullSpan.End - declSpan.End)
+            return null;
+
+        var declText = fullEditedText.Substring(declSpan.Start, editedSpanLength);
+        var lexResult = Lexer.Tokenize(declText);
+        if (lexResult.Diagnostics.Count > 0)
+            return null;
+
+        var (diagnostics, sliceRoot) = Parsing.Parser.ParseDeclarationsByGrammarWithTree(lexResult.Tokens, declText);
+        if (diagnostics.Count > 0 || sliceRoot.Children.Length != 2)
+            return null;
+        if (sliceRoot.Children[0] is not GreenNode { Kind: SyntaxKind.Module, Children.Length: 1 } sliceModule
+            || sliceModule.Children[0] is not GreenNode parsedDecl
+            || parsedDecl.Kind != declaration.Kind
+            || parsedDecl.FullWidth != editedSpanLength)
+            return null;
+
+        var newDecl = parsedDecl;
+        if (origFirst.Leading.Length > 0)
+            newDecl = (GreenNode)PrependLeadingTrivia(newDecl, origFirst.Leading);
+        if (origLast.Trailing.Length > 0)
+            newDecl = (GreenNode)AppendTrailingTrivia(newDecl, origLast.Trailing);
+        if (newDecl.FullWidth != editedFullLength)
+            return null;
+
+        var origRootChildren = originalTree.Green.Children;
+        var newRootChildren = new GreenElement[origRootChildren.Length];
+        var replaced = false;
+        for (var i = 0; i < origRootChildren.Length; i++)
+        {
+            if (!replaced && origRootChildren[i] is GreenNode { Kind: SyntaxKind.Module } origModule)
+            {
+                var origDecls = origModule.Children;
+                var newDecls = new GreenElement[origDecls.Length];
+                for (var j = 0; j < origDecls.Length; j++)
+                {
+                    if (!replaced && ReferenceEquals(origDecls[j], declaration.Green))
+                    {
+                        newDecls[j] = newDecl;
+                        replaced = true;
+                    }
+                    else
+                    {
+                        newDecls[j] = origDecls[j];
+                    }
+                }
+                newRootChildren[i] = new GreenNode(origModule.Kind, newDecls);
+            }
+            else
+            {
+                newRootChildren[i] = origRootChildren[i];
+            }
+        }
+        if (!replaced)
+            return null;
+
+        var newRoot = new GreenNode(originalTree.Green.Kind, newRootChildren);
+        if (newRoot.FullWidth != fullEditedText.Length)
+            return null;
+        var tree = new SyntaxTree(fullEditedText, newRoot, Array.Empty<Diagnostic>());
+        var parsed = BuildModule(tree, Array.Empty<Diagnostic>());
+        tree.Module = parsed;
+        return parsed;
+    }
+
+    private static GreenToken? FirstGreenToken(GreenElement element)
+    {
+        if (element is GreenToken token) return token;
+        var children = ((GreenNode)element).Children;
+        for (var i = 0; i < children.Length; i++)
+            if (children[i].HasToken)
+                return FirstGreenToken(children[i]);
+        return null;
+    }
+
+    private static GreenToken? LastGreenToken(GreenElement element)
+    {
+        if (element is GreenToken token) return token;
+        var children = ((GreenNode)element).Children;
+        for (var i = children.Length - 1; i >= 0; i--)
+            if (children[i].HasToken)
+                return LastGreenToken(children[i]);
+        return null;
+    }
+
+    private static GreenElement PrependLeadingTrivia(GreenElement element, GreenTrivia[] trivia)
+    {
+        if (element is GreenToken token)
+            return new GreenToken(token.Kind, token.Text, token.Value, [.. trivia, .. token.Leading], token.Trailing);
+        var node = (GreenNode)element;
+        var children = (GreenElement[])node.Children.Clone();
+        for (var i = 0; i < children.Length; i++)
+        {
+            if (children[i].HasToken)
+            {
+                children[i] = PrependLeadingTrivia(children[i], trivia);
+                break;
+            }
+        }
+        return new GreenNode(node.Kind, children);
+    }
+
+    private static GreenElement AppendTrailingTrivia(GreenElement element, GreenTrivia[] trivia)
+    {
+        if (element is GreenToken token)
+            return new GreenToken(token.Kind, token.Text, token.Value, token.Leading, [.. token.Trailing, .. trivia]);
+        var node = (GreenNode)element;
+        var children = (GreenElement[])node.Children.Clone();
+        for (var i = children.Length - 1; i >= 0; i--)
+        {
+            if (children[i].HasToken)
+            {
+                children[i] = AppendTrailingTrivia(children[i], trivia);
+                break;
+            }
+        }
+        return new GreenNode(node.Kind, children);
+    }
+
     public static (ParsedModule? Module, IReadOnlyList<Diagnostic> Diagnostics, LexResult Lex) TryParseWithLex(string source)
     {
         var lexResult = Lexer.Tokenize(source);

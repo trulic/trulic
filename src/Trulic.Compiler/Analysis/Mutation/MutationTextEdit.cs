@@ -20,6 +20,11 @@ internal sealed class MutationTextEdit
     private readonly MutationSource _source;
     private readonly IReadOnlyList<TextChange> _written;
     private readonly Lazy<Resolved> _resolved;
+    private Func<ParsedModule, BoundModule>? _preboundFactory;
+
+    /// <summary>Attaches a pre-bound HIR factory registered into <see cref="HirBinder"/> when <see cref="Apply"/>
+    /// materializes the edited <see cref="ParsedModule"/>.</summary>
+    internal void SetPreboundCache(Func<ParsedModule, BoundModule> factory) => _preboundFactory = factory;
 
     /// <param name="intended">Each node the changes replace, with the <see cref="BoundNode"/> the operator means in its
     /// place: the HIR its label spells. The new parse must read so (<see cref="Apply"/>).</param>
@@ -65,7 +70,10 @@ internal sealed class MutationTextEdit
     public ParsedModule Apply()
     {
         var parsed = _resolved.Value.ParsedModule;
-        return parsed with { Name = Module.Name, ImplPaths = Module.ImplPaths };
+        var result = parsed with { Name = Module.Name, ImplPaths = Module.ImplPaths };
+        if (_preboundFactory is { } factory)
+            HirBinder.CacheSingleModule(result, factory(result));
+        return result;
     }
 
     private sealed record Resolved(IReadOnlyList<TextChange> Changes, string Text, ParsedModule ParsedModule);
@@ -76,14 +84,23 @@ internal sealed class MutationTextEdit
     {
         var written = DeclarationAt(Source.Module)
             ?? throw new InvalidOperationException($"The mutated declaration of {Module.Name} is not in the parse of its text.");
-        var parenthesized = _source.Parenthesized(_written);
-        var candidates = parenthesized.SequenceEqual(_written) ? new[] { _written } : new[] { _written, parenthesized };
         string? first = null;
-        foreach (var candidate in candidates)
+        for (var attempt = 0; attempt < 2; attempt++)
         {
-            var changes = _source.Separated(candidate);
+            IReadOnlyList<TextChange> candidate;
+            if (attempt == 0)
+            {
+                candidate = _written;
+            }
+            else
+            {
+                candidate = _source.Parenthesized(_written);
+                if (candidate.SequenceEqual(_written))
+                    break;
+            }
+            var changes = _source.Separated(candidate, Declaration);
             var text = TextChange.Apply(Source.Text, changes);
-            var (parsed, declaration, failure) = TryParseDeclaration(text);
+            var (parsed, declaration, failure) = TryParseDeclaration(text, changes);
             failure ??= Misread(written, declaration!);
             if (failure is null)
                 return new Resolved(changes, text, parsed!);
@@ -98,7 +115,7 @@ internal sealed class MutationTextEdit
     // part alone and walked in lockstep via HirWalk.
     private string? Misread(DeclarationSyntax written, DeclarationSyntax edited)
     {
-        var writtenPart = Part.Bind(written);
+        var writtenPart = _source.CachedPart(Declaration, Part, written);
         var editedPart = Part.Bind(edited);
         if (writtenPart is null || editedPart is null)
             return "loses the edited part";
@@ -131,8 +148,14 @@ internal sealed class MutationTextEdit
             CollectCorrespondence(left[i], right[i], counterparts);
     }
 
-    private (ParsedModule? Parsed, DeclarationSyntax? Declaration, string? Failure) TryParseDeclaration(string text)
+    private (ParsedModule? Parsed, DeclarationSyntax? Declaration, string? Failure) TryParseDeclaration(
+        string text, IReadOnlyList<TextChange> changes)
     {
+        if (TrulicParser.TryReplaceDeclarationByGrammar(Source.Tree, Declaration, text, changes) is { } spliced
+            && DeclarationAt(spliced) is { } splicedDecl)
+        {
+            return (spliced, splicedDecl, null);
+        }
         var (parsed, diagnostics) = TrulicParser.TryParseByGrammar(text);
         if (parsed is null)
             return (null, null, $"does not parse: {diagnostics.FirstOrDefault(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)?.Message}");
@@ -750,6 +773,8 @@ internal sealed class MutationSource
 {
     private readonly Lazy<IReadOnlyList<Token>> _tokens;
     private readonly Lazy<HashSet<SourceSpan>> _values;
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<SyntaxNode, (string Text, IReadOnlyList<Token> Tokens)> _declSlices = new();
+    private readonly System.Collections.Concurrent.ConcurrentDictionary<(SyntaxNode Declaration, MutationEditedPart Part), BoundNode?> _writtenParts = new();
 
     public MutationSource(SourceModule source)
     {
@@ -757,6 +782,9 @@ internal sealed class MutationSource
         _values = new Lazy<HashSet<SourceSpan>>(() => Values(source.Tree));
         _tokens = new Lazy<IReadOnlyList<Token>>(() => Lexer.Tokenize(source.Text).Tokens);
     }
+
+    internal BoundNode? CachedPart(SyntaxNode declaration, MutationEditedPart part, DeclarationSyntax written) =>
+        _writtenParts.GetOrAdd((declaration, part), key => key.Part.Bind(written));
 
     public SourceModule Source { get; }
 
@@ -775,8 +803,87 @@ internal sealed class MutationSource
 
     /// <summary><paramref name="changes"/> of <see cref="Source"/>, with a space where a change would join the text
     /// beside it (<see cref="Separate"/>).</summary>
-    public IReadOnlyList<TextChange> Separated(IReadOnlyList<TextChange> changes) =>
-        Separate(Source.Text, _tokens.Value, changes);
+    public IReadOnlyList<TextChange> Separated(IReadOnlyList<TextChange> changes, SyntaxNode? declaration = null)
+    {
+        if (TryFastSeparated(Source.Text, changes) is { } fast)
+            return fast;
+        if (declaration is not null)
+        {
+            var declSpan = declaration.Span;
+            var fullSpan = declaration.FullSpan;
+            var inside = true;
+            for (var i = 0; i < changes.Count; i++)
+            {
+                var span = changes[i].Span;
+                if (span.Start < declSpan.Start || span.End > declSpan.End)
+                {
+                    inside = false;
+                    break;
+                }
+            }
+            if (inside && fullSpan.Length > 0 && fullSpan.End <= Source.Text.Length)
+            {
+                var (sliceText, sliceTokens) = _declSlices.GetOrAdd(declaration, decl =>
+                {
+                    var text = Source.Text.Substring(decl.FullSpan.Start, decl.FullSpan.Length);
+                    return (text, Lexer.Tokenize(text).Tokens);
+                });
+                var offset = fullSpan.Start;
+                var relative = new TextChange[changes.Count];
+                for (var i = 0; i < changes.Count; i++)
+                    relative[i] = new TextChange(new SourceSpan(changes[i].Span.Start - offset, changes[i].Span.Length), changes[i].NewText);
+                var separated = Separate(sliceText, sliceTokens, relative);
+                var shifted = new TextChange[separated.Count];
+                for (var i = 0; i < separated.Count; i++)
+                    shifted[i] = new TextChange(new SourceSpan(separated[i].Span.Start + offset, separated[i].Span.Length), separated[i].NewText);
+                return shifted;
+            }
+        }
+        return Separate(Source.Text, _tokens.Value, changes);
+    }
+
+    // Fast path when every change sits strictly between token-separating delimiters/whitespace and contains no
+    // comment or string syntax that could swallow surrounding text.
+    private static IReadOnlyList<TextChange>? TryFastSeparated(string text, IReadOnlyList<TextChange> changes)
+    {
+        if (changes.Count == 0)
+            return changes;
+        var sorted = changes.Count == 1
+            ? changes
+            : [.. changes.OrderBy(c => c.Span.Start).ThenBy(c => c.Span.Length == 0 ? 0 : 1)];
+        var prevEnd = -1;
+        for (var i = 0; i < sorted.Count; i++)
+        {
+            var change = sorted[i];
+            var start = change.Span.Start;
+            var end = change.Span.End;
+            if (start < prevEnd || start < 0 || end > text.Length)
+                return null;
+            prevEnd = end;
+            var replacement = change.NewText;
+            for (var j = 0; j < replacement.Length; j++)
+            {
+                if (replacement[j] is '/' or '*' or '"' or '\'' or '\\' or '\n' or '\r')
+                    return null;
+            }
+            var leftSafe = start == 0 || IsSafeLeftBoundary(text[start - 1], replacement);
+            var rightSafe = end == text.Length || IsSafeRightBoundary(text[end], replacement.Length == 0);
+            if (!leftSafe || !rightSafe)
+                return null;
+            // Reject when a replacement touches a leading/trailing dot on an adjacent token (e.g., `1` before `.2`).
+            if (replacement.Length > 0 && (replacement[0] == '.' || replacement[replacement.Length - 1] == '.'))
+                return null;
+        }
+        return sorted;
+
+        static bool IsSafeLeftBoundary(char c, string replacement) =>
+            c is ' ' or '\t' or '\n' or '\r'
+            || (replacement.Length > 0 && (c is '(' or '[' or '{' or ','
+                || (c == '.' && (char.IsLetter(replacement[0]) || replacement[0] == '_'))));
+
+        static bool IsSafeRightBoundary(char c, bool isEmpty) =>
+            c is ' ' or '\t' or '\n' or '\r' || (!isEmpty && c is ')' or ']' or '}' or ',');
+    }
 
     /// <summary><paramref name="changes"/> with each change that writes a whole value, in place of a value written
     /// in the text, in parentheses: the fix for a value that reads otherwise in its new place.</summary>

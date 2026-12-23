@@ -1,4 +1,6 @@
 using System.Collections;
+using System.Collections.Concurrent;
+using System.Linq.Expressions;
 using System.Numerics;
 using System.Reflection;
 using Trulic.Compiler.Analysis;
@@ -61,11 +63,15 @@ internal static class EngineValues
         return factory is ConstructorInfo ctor ? ctor.Invoke(args) : factory.Invoke(null, args)!;
     }
 
+    private static readonly ConcurrentDictionary<Type, string> DeclarationNameCache = new();
+    private static readonly ConcurrentDictionary<(Type Type, string Name), Func<object, object?>?> PropertyGetterCache = new();
+
     private static string Name(Type type) => type.IsGenericType ? type.Name.Split('`')[0] : type.Name;
 
     private static string Declaration(Type type) =>
-        type.DeclaringType is { } outer ? Declaration(outer) + "+" + Name(type)
-            : type.Namespace is { } ns ? ns + "." + Name(type) : Name(type);
+        DeclarationNameCache.GetOrAdd(type, static t =>
+            t.DeclaringType is { } outer ? Declaration(outer) + "+" + Name(t)
+                : t.Namespace is { } ns ? ns + "." + Name(t) : Name(t));
 
     // The evaluator erases generic arguments. Empty containers give no element from which to recover them.
     internal static bool Matches(BoundType type, Type emitted, ModuleAnalysis analysis, TrulicProjectConfig? config)
@@ -100,19 +106,43 @@ internal static class EngineValues
         return same && type.TypeArguments.Zip(emitted.GenericTypeArguments).All(pair => Matches(pair.First, pair.Second, analysis, config));
     }
 
-    internal static object? Read(object value, string name) =>
-        (value.GetType().GetProperty(name) ?? throw new CoreEvaluationRefusal("unsupported emitted value")).GetValue(value);
+    internal static object? Read(object value, string name)
+    {
+        var type = value.GetType();
+        var getter = PropertyGetterCache.GetOrAdd((type, name), static key =>
+        {
+            var prop = key.Type.GetProperty(key.Name);
+            if (prop is null) return null;
+            var param = Expression.Parameter(typeof(object), "v");
+            var access = Expression.Property(Expression.Convert(param, key.Type), prop);
+            var body = access.Type == typeof(object) ? (Expression)access : Expression.Convert(access, typeof(object));
+            return Expression.Lambda<Func<object, object?>>(body, param).Compile();
+        });
+        if (getter is null)
+            throw new CoreEvaluationRefusal("unsupported emitted value");
+        return getter(value);
+    }
 
     // Entity equality can ignore fields. Rendered numbers can lose scale, and a call can return a nested result.
     internal static bool Equal(object? evaluated, object? emitted)
     {
         if (evaluated is null || emitted is null) return evaluated is null && emitted is null;
+        if (evaluated is long lv) return emitted is long rv && lv == rv;
+        if (evaluated is bool bv) return emitted is bool rbv && bv == rbv;
+        if (evaluated is string sv) return emitted is string rsv && string.Equals(sv, rsv, StringComparison.Ordinal);
+        if (evaluated is decimal number)
+        {
+            if (emitted is not decimal other) return false;
+            Span<int> ba = stackalloc int[4];
+            Span<int> bb = stackalloc int[4];
+            decimal.GetBits(number, ba);
+            decimal.GetBits(other, bb);
+            return ba[0] == bb[0] && ba[1] == bb[1] && ba[2] == bb[2] && ba[3] == bb[3];
+        }
         if (emitted is Exception && evaluated is not Exception) return false;
         var generic = emitted.GetType().IsGenericType ? emitted.GetType().GetGenericTypeDefinition() : null;
         switch (evaluated)
         {
-            case decimal number:
-                return emitted is decimal other && decimal.GetBits(number).SequenceEqual(decimal.GetBits(other));
             case Result<object?, object?> result:
                 return generic == typeof(Result<,>) && Equals(Read(emitted, "IsOk"), result.IsOk) && (result.IsOk
                     ? Equal(result.Value, Read(emitted, "Value")) : Equal(result.Error, Read(emitted, "Error")));

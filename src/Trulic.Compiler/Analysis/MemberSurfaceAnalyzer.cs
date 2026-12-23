@@ -32,11 +32,8 @@ internal static class MemberSurfaceAnalyzer
         IReadOnlyList<ParsedModule> allModules = analysis.BuiltOver.Count > 0 ? analysis.BuiltOver : [module];
         var emitContext = precomputedEmitContext ?? EmitContext.Build(allModules);
         var temporalMembers = TemporalMembers.Collect(module, analysis);
-        var moduleLookup = ModuleVisibility.BuildModuleLookup(allModules);
-        var builtInNamesOwnedInCSharp =
-            VariantDomains.BuiltInNamesOwnedInCSharp(module, moduleLookup);
-        var importedTypesByQualifier =
-            ImportQualifiers.BuildImportedTypesByQualifier(module, moduleLookup);
+        var builtInNamesOwnedInCSharp = analysis.CachedBuiltInNamesOwnedInCSharp();
+        var importedTypesByQualifier = analysis.CachedImportedTypesByQualifier();
 
         foreach (var node in MemberCallAnalyzer.MemberOperations(hir))
         {

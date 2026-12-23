@@ -102,7 +102,7 @@ public static class DivisionGuardAnalyzer
     {
         foreach (var root in hir.DeclarationTagArguments())
             yield return (root, EmptyScope);
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             switch (decl)
             {

@@ -108,7 +108,7 @@ public static class ForeignVariantPatternAnalyzer
         BoundModule hir, SymbolTable symbols, ModuleAnalysis analysis,
         VariantDomains.InjectionScope injectionScope, List<Diagnostic> diagnostics)
     {
-        foreach (var declaration in hir.Declarations)
+        foreach (var declaration in hir.TargetDeclarations)
         {
             BoundTransitions? transitions;
             if (declaration is BoundRecordDecl record)

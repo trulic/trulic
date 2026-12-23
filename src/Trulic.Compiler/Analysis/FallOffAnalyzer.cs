@@ -14,7 +14,7 @@ internal static class FallOffAnalyzer
 
     public static IEnumerable<Diagnostic> Analyze(BoundModule hir)
     {
-        var lambdas = hir.Declarations.SelectMany(HirWalk.DescendantsAndSelf).OfType<BoundLambda>()
+        var lambdas = hir.TargetNodes().OfType<BoundLambda>()
             .Where(lambda => lambda.HasBlockBody).ToList();
         var inLambda = new HashSet<BoundNode>(
             lambdas.SelectMany(lambda => HirWalk.DescendantsAndSelf(lambda.Body)),
@@ -34,7 +34,7 @@ internal static class FallOffAnalyzer
                 Help = "end every path of the lambda's body with `return`",
             };
         }
-        foreach (var function in hir.Declarations.OfType<BoundFunctionDecl>())
+        foreach (var function in hir.TargetDeclarationsOf<BoundFunctionDecl>())
         {
             if (function.Body is not { } body)
                 continue;

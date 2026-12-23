@@ -156,7 +156,7 @@ internal sealed class MutationRunner : IMutationRunner
         var oracle = new MutationOracleIndex(baseline, options.IncludeHostCallEdges);
         List<MutationVariant>? catalog = baseline.SkippedRows.Count > 0 || baseline.UntakenOutcomes.Count > 0 ? [] : null;
         var ordered = OrderedVariants(baseline, options, oracle, catalog);
-        var references = VerificationPipeline.BuildReferences();
+        var references = new Lazy<MetadataReference[]>(VerificationPipeline.BuildReferences);
         var variantConfig = VariantAnalysisConfig(baseline.Config);
 
         var results = new MutationVariantResult[ordered.Count];
@@ -175,7 +175,8 @@ internal sealed class MutationRunner : IMutationRunner
         var forwardScopes = scopes.Keys.ToDictionary(m => m, m => BuildForwardScope(baseline, m));
         var cache = options.CacheRoot is null ? null : MutationOutcomeCache.ForRoot(options.CacheRoot);
         var anyCheckedTypes = ordered.Count > 0 && HasAnyCheckedType(baseline.Modules);
-        var baselineHashState = ordered.Count > 0 && (anyCheckedTypes || cache is not null)
+        var anyTypeTarget = anyCheckedTypes && ordered.Any(o => o.Variant.SubjectKind is not (MutationSubjectKind.Function or MutationSubjectKind.Unknown));
+        var baselineHashState = ordered.Count > 0 && (anyTypeTarget || cache is not null)
             ? LogicHasher.CreateBaselineHashState(baseline.Modules)
             : null;
         var hostCode = scopes.Values.DistinctBy(scope => scope.Key)
@@ -183,8 +184,7 @@ internal sealed class MutationRunner : IMutationRunner
         // One full analysis per scope; a variant that changes one function body is analyzed against it (ADR-0049).
         var incremental = scopes.Values.DistinctBy(scope => scope.Key).ToDictionary(
             scope => scope.Key,
-            scope => new Lazy<IncrementalAnalysis>(() => IncrementalAnalysis.Of(
-                scope.Modules, variantConfig, scope.AbsolutePaths, scope.ConfigDirectory)),
+            scope => new Lazy<IncrementalAnalysis>(() => CreateIncrementalAnalysis(baseline, scope, variantConfig)),
             StringComparer.Ordinal);
         var analysisTally = new AnalysisTally();
 
@@ -265,6 +265,20 @@ internal sealed class MutationRunner : IMutationRunner
         var roundingGateCapacity = Math.Max(1, Math.Min(4, maxWorkers / 2));
         using var roundingZ3Gate = new SemaphoreSlim(roundingGateCapacity, roundingGateCapacity);
 
+        var scopeEquivalence = new ConcurrentDictionary<int, Lazy<ScopeEquivalenceState>>();
+        ScopeEquivalenceState ScopeEqState(int moduleIndex) => scopeEquivalence.GetOrAdd(moduleIndex, static (m, arg) =>
+            new Lazy<ScopeEquivalenceState>(() =>
+            {
+                var eqScope = EquivalenceChecker.ImportClosureOf(arg.Baseline.Modules[m], arg.Baseline.Modules);
+                var graph = CallGraph.Build(eqScope);
+                var taint = ExternTaintAnalyzer.From(graph);
+                var hasExtern = graph.ExternNodes.Count > 0;
+                var scopeKey = arg.Scopes[m].Key;
+                var origProgram = arg.Trust.TryGetValue(scopeKey, out var st) ? st.Program : null;
+                var origHir = m < arg.Baseline.BoundModules.Count ? arg.Baseline.BoundModules[m] : null;
+                return new ScopeEquivalenceState(eqScope, origHir, origProgram, taint, graph, hasExtern);
+            }), (Baseline: baseline, Scopes: scopes, Trust: trust)).Value;
+
         void RunPrepareItem(int index, bool reportProgress)
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -274,8 +288,8 @@ internal sealed class MutationRunner : IMutationRunner
             var fscope = forwardScopes[moduleIndex];
             var gate = scopePriority[moduleIndex].HasRoundingCheck != 0 ? roundingZ3Gate : null;
             prepared[index] = Prepare(
-                baseline, scope, fscope, baselineHashState, options, oracle, references, variantConfig, moduleIndex, variant,
-                trust.GetValueOrDefault(scope.Key), cache, incremental[scope.Key].Value, analysisTally, cancellationToken, gate);
+                baseline, scope, fscope, baselineHashState, options, oracle, variantConfig, moduleIndex, variant,
+                trust.GetValueOrDefault(scope.Key), cache, incremental[scope.Key].Value, analysisTally, ScopeEqState, cancellationToken, gate);
             if (prepared[index] is Pending { EvaluatorRefusal: { } refusal } refused)
             {
                 evaluatorFallbacks.Enqueue(
@@ -416,7 +430,7 @@ internal sealed class MutationRunner : IMutationRunner
                     CancellationToken = cancellationToken,
                 };
                 hostExecTask = Task.Run(() => RunHostVariants(
-                    baseline, options, variantConfig, references, bgParallelOptions,
+                    baseline, options, variantConfig, references.Value, bgParallelOptions,
                     knownModuleNames, hostRemaining, prepared, fragments, spent,
                     compiledModules, executedRows, cancellationToken), cancellationToken);
             }
@@ -468,7 +482,7 @@ internal sealed class MutationRunner : IMutationRunner
                             }
                         }
                         scopedIncrementalRunners[grp.Key] = new ExecutionStage.IncrementalVariantRunner(
-                            runBaseModules, runBasePaths, variantConfig, references, cancellationToken,
+                            runBaseModules, runBasePaths, variantConfig, references.Value, cancellationToken,
                             mutableModules, manifestModules);
                     });
                 }
@@ -486,7 +500,7 @@ internal sealed class MutationRunner : IMutationRunner
                 fragments[i] = await Bounded(
                     scopedRunner is not null
                         ? IncrementalVariantCall(scopedRunner, p, cancellationToken)
-                        : VariantCall(p, variantConfig, references, cancellationToken),
+                        : VariantCall(p, variantConfig, references.Value, cancellationToken),
                     options, cancellationToken).ConfigureAwait(false);
                 if (fragments[i] is { } fragment)
                     Record(i, p, fragment);
@@ -520,7 +534,7 @@ internal sealed class MutationRunner : IMutationRunner
             Parallel.ForEach(pending, parallelOptions, i =>
             {
                 var started = _timestamp();
-                results[i] = Complete(baseline, options, (Pending)prepared[i], fragments[i], cancellationToken);
+                results[i] = Complete(baseline, options, (Pending)prepared[i], fragments[i], ScopeEqState, cancellationToken);
                 spent[i] += _timestamp() - started;
                 progress?.Advanced(MutationPhase.Assess);
                 progress?.Assessed(results[i], Stopwatch.GetElapsedTime(0, spent[i]));
@@ -551,7 +565,7 @@ internal sealed class MutationRunner : IMutationRunner
                         foreach (var m in p.RunModules)
                             compiledModules.TryAdd(m.Name, 0);
                         fragment = Bounded(
-                            VariantCall(p, variantConfig, references, cancellationToken),
+                            VariantCall(p, variantConfig, references.Value, cancellationToken),
                             options, cancellationToken).GetAwaiter().GetResult();
                         if (fragment is not null)
                         {
@@ -561,7 +575,7 @@ internal sealed class MutationRunner : IMutationRunner
                                 cache!.Put(key, p.Selected, fragment);
                         }
                     }
-                    results[idx] = Complete(baseline, options, p, fragment, cancellationToken);
+                    results[idx] = Complete(baseline, options, p, fragment, ScopeEqState, cancellationToken);
                     spent[idx] += _timestamp() - started;
                     progress?.Assessed(results[idx], Stopwatch.GetElapsedTime(0, spent[idx]));
                 }
@@ -672,15 +686,32 @@ internal sealed class MutationRunner : IMutationRunner
         });
     }
 
-    internal IEnumerable<(int ModuleIndex, MutationVariant Variant)> Catalog(MutationBaseline baseline)
+    private static IncrementalAnalysis CreateIncrementalAnalysis(
+        MutationBaseline baseline, MutationScope scope, Trulic.Compiler.Config.TrulicProjectConfig? variantConfig)
     {
+        if (baseline.Analysis is { } existing
+            && existing.Modules.Count == scope.Modules.Count
+            && scope.Modules.Select((m, idx) => ReferenceEquals(m, existing.Modules[idx])).All(same => same))
+        {
+            return IncrementalAnalysis.FromBaseline(scope.Modules, variantConfig, existing);
+        }
+        return IncrementalAnalysis.Of(scope.Modules, variantConfig, scope.AbsolutePaths, scope.ConfigDirectory);
+    }
+
+    internal IEnumerable<(int ModuleIndex, MutationVariant Variant)> Catalog(
+        MutationBaseline baseline, Func<string, bool>? targetFilter = null)
+    {
+        var boundModules = _variantSource is GeneratorVariantSource ? baseline.BoundModules : null;
         for (var m = 0; m < baseline.Modules.Count; m++)
         {
             var module = baseline.Modules[m];
             var source = baseline.SourceOf(module)
                 ?? throw new InvalidOperationException(
                     $"The mutation baseline holds no text for module '{module.Name}', so no variant of it can be written.");
-            foreach (var variant in MutationRatchet.InRunOrder(_variantSource.VariantsOf(module, baseline.Modules, source)))
+            var variants = boundModules is not null
+                ? MutationVariantGenerator.Generate(module, baseline.Modules, source, boundModules[m], targetFilter)
+                : _variantSource.VariantsOf(module, baseline.Modules, source);
+            foreach (var variant in MutationRatchet.InRunOrder(variants))
                 yield return (m, variant);
         }
     }
@@ -688,8 +719,13 @@ internal sealed class MutationRunner : IMutationRunner
     private List<(int ModuleIndex, MutationVariant Variant)> OrderedVariants(
         MutationBaseline baseline, MutationRunOptions options, MutationOracleIndex oracle, List<MutationVariant>? catalog = null)
     {
+        Func<string, bool>? filter = options.TargetFqn is not null
+            ? (options.TargetFilter is not null
+                ? fqn => fqn == options.TargetFqn && options.TargetFilter(fqn)
+                : fqn => fqn == options.TargetFqn)
+            : options.TargetFilter;
         var all = new List<(int ModuleIndex, MutationVariant Variant)>();
-        foreach (var (index, variant) in Catalog(baseline))
+        foreach (var (index, variant) in Catalog(baseline, filter))
         {
             if (options.TargetFqn is not null && variant.TargetFqn != options.TargetFqn
                 || options.TargetFilter?.Invoke(variant.TargetFqn) == false)
@@ -954,7 +990,6 @@ internal sealed class MutationRunner : IMutationRunner
         LogicHasher.BaselineHashState? baselineHashState,
         MutationRunOptions options,
         MutationOracleIndex oracle,
-        MetadataReference[] references,
         Trulic.Compiler.Config.TrulicProjectConfig? variantConfig,
         int moduleIndex,
         MutationVariant variant,
@@ -962,6 +997,7 @@ internal sealed class MutationRunner : IMutationRunner
         MutationOutcomeCache? cache,
         IncrementalAnalysis analyses,
         AnalysisTally analysisTally,
+        Func<int, ScopeEquivalenceState> scopeEqState,
         CancellationToken cancellationToken,
         SemaphoreSlim? landingZ3Gate = null)
     {
@@ -979,12 +1015,125 @@ internal sealed class MutationRunner : IMutationRunner
             else qualified.Add(row);
         }
 
+        // Fast path: provably validity-preserving single-expression body mutations patch baseline HIR + CoreIR
+        // directly without re-parsing text, re-running incremental semantic analysis, or re-lowering.
+        if (analyses.Unavailable is null
+            && trust is { Program: { } fastBaselineProgram }
+            && moduleIndex < baseline.BoundModules.Count
+            && variant.SubjectKind == MutationSubjectKind.Function
+            && variant.Edit is not null)
+        {
+            var baseModName = baseline.Modules[moduleIndex].Name;
+            var baseHir = baseline.BoundModules[moduleIndex];
+            var fnName = SimpleName(variant.TargetFqn);
+            var baseFn = fastBaselineProgram.Function(baseModName, fnName);
+            if (baseFn is not null
+                && analyses.CanPatchFunction(IndexOf(scope.Indices, moduleIndex), fnName)
+                && Compiler.CoreIr.Evaluation.CoreMutationPatcher.TryPatch(
+                    baseHir, baseFn, variant,
+                    (analyses.ScopeFeatures & IncrementalAnalysis.ScopeFeatureFlags.HasCheckedType) != 0,
+                    out var patchedBound, out var patchedCore))
+            {
+                var declIdx = FindFunctionDeclIndex(baseHir, fnName);
+                if (declIdx >= 0)
+                {
+                    analysisTally.Record(null);
+                    if (baseline.Modules.Count == 1)
+                    {
+                        var capturedDeclIdx = declIdx;
+                        var capturedBound = patchedBound;
+                        variant.Edit.SetPreboundCache(m => baseHir.WithReplacedFunction(capturedDeclIdx, capturedBound, baseHir.Analysis, m));
+                    }
+                    if (qualified.Count == 0 && relevant.Count > 0)
+                    {
+                        return Finish(
+                            variant, MutationOutcomePolicy.Classify(false, oracleEmpty: true, MutationOutcomePolicy.AgreesSignal),
+                            oracleRowCount: 0, disqualifiedCount, executedRowCount: 0, siteReached: false,
+                            equivalenceAssessment: null);
+                    }
+                    var fastRequired = oracle.RequiredSteps(variant);
+                    var fastCovering = qualified
+                        .Where(r => oracle.RowCoversSite(r, fastRequired, variant))
+                        .ToList();
+                    if (fastCovering.Count == 0)
+                    {
+                        var uncoveredOutcome = MutationOutcomePolicy.Classify(
+                            false, oracleEmpty: false, MutationOutcomePolicy.AgreesSignal);
+                        var uncoveredAssessment = ApplyProofAndEquivalence(
+                            baseline, [], moduleIndex, variant, options, ref uncoveredOutcome,
+                            () =>
+                            {
+                                var fastCandHir = baseHir.WithReplacedFunction(declIdx, patchedBound, baseHir.Analysis, variant.Module);
+                                var fastOverlay = fastBaselineProgram.WithReplacedFunction(baseModName, fastCandHir, patchedBound, patchedCore);
+                                var eqState = scopeEqState(moduleIndex);
+                                return (eqState.EqScope, new EquivalenceContext(
+                                    eqState.OriginalHir, eqState.OriginalProgram, eqState.OriginalTaint, eqState.OriginalCallGraph,
+                                    eqState.HasExternInScope, fastCandHir, fastOverlay));
+                            },
+                            cancellationToken);
+                        return Finish(
+                            variant, uncoveredOutcome,
+                            qualified.Count, disqualifiedCount, executedRowCount: 0, siteReached: false,
+                            uncoveredAssessment);
+                    }
+                    var fastSelected = new HashSet<(string, string)>(fastCovering.Count);
+                    for (var c = 0; c < fastCovering.Count; c++)
+                        fastSelected.Add((fastCovering[c].TargetFunction, fastCovering[c].EntryName));
+                    if (trust.Admits(fastSelected))
+                    {
+                        string? fastKey = null;
+                        if (cache is not null && baselineHashState is not null)
+                        {
+                            fastKey = cache.Key(baselineHashState, moduleIndex, variant.Module, variant.TargetFqn, fastSelected);
+                            if (fastKey is not null && cache.TryGet(fastKey, fastSelected) is { } fastStored)
+                            {
+                                return new Pending(moduleIndex, variant, scope, [], [], fastSelected, qualified.Count, disqualifiedCount)
+                                {
+                                    Evaluated = fastStored,
+                                    EvaluatedFromCache = true,
+                                    PatchedDeclIndex = declIdx,
+                                    PatchedBoundFunction = patchedBound,
+                                };
+                            }
+                        }
+                        using var fastWorkScope = VerificationWork.Current.Value?.Scope("variant");
+                        var fastEvaluated = MutationEvaluatorStage.RunPatchedFunctionVariant(
+                            fastBaselineProgram, baseModName, baseHir, patchedBound, patchedCore,
+                            fastSelected, out var fastRefusal, out var fastOverlayProg, cancellationToken);
+                        if (fastEvaluated is not null)
+                        {
+                            return new Pending(moduleIndex, variant, scope, [], [], fastSelected, qualified.Count, disqualifiedCount)
+                            {
+                                Evaluated = fastEvaluated,
+                                EvaluatorRefusal = fastRefusal,
+                                CacheKey = fastKey,
+                                OverlayProgram = fastOverlayProg,
+                                PatchedDeclIndex = declIdx,
+                                PatchedBoundFunction = patchedBound,
+                            };
+                        }
+                        // Evaluator refused patched variant: fall through to Roslyn with materialized module.
+                        var fallbackSubst = Substitute(baseline.Modules, moduleIndex, variant.Module);
+                        var fallbackRunMods = scope.ForRun(scope.Substitute(moduleIndex, variant.Module), baseline.Modules);
+                        return new Pending(moduleIndex, variant, scope, fallbackSubst, fallbackRunMods, fastSelected, qualified.Count, disqualifiedCount)
+                        {
+                            EvaluatorRefusal = fastRefusal,
+                            CacheKey = fastKey,
+                            PatchedDeclIndex = declIdx,
+                            PatchedBoundFunction = patchedBound,
+                        };
+                    }
+                }
+            }
+        }
+
         var substituted = Substitute(baseline.Modules, moduleIndex, variant.Module);
         var scoped = scope.Substitute(moduleIndex, variant.Module);
 
         bool analysisRejected;
         IReadOnlyList<ParsedModule> analyzedModules;
         ModuleAnalysisSet? typed;
+        IReadOnlyList<BoundModule>? analyzedBound = null;
         var changed = analyses.Analyze(IndexOf(scope.Indices, moduleIndex), variant.Module, out var fullBecause);
         analysisTally.Record(fullBecause);
         if (changed is not null)
@@ -992,6 +1141,23 @@ internal sealed class MutationRunner : IMutationRunner
             analysisRejected = Internal.VerificationPipeline.TheBuildRejects(baseline.Judging(changed.ModuleDiagnostics), variantConfig);
             analyzedModules = changed.Modules;
             typed = changed.Typed;
+            if (baseline.Modules.Count == 1
+                && moduleIndex < baseline.BoundModules.Count
+                && changed is { ChangedDeclarationIndex: >= 0, ChangedBoundFunction: { } changedFnBound, SkeletonHir: { } skelHirBound }
+                && changed.ChangedDeclarationIndex < baseline.BoundModules[moduleIndex].Declarations.Length)
+            {
+                var baseHirForCache = baseline.BoundModules[moduleIndex];
+                var restoredFn = changedFnBound;
+                if (baseHirForCache.Declarations[changed.ChangedDeclarationIndex] is BoundFunctionDecl baseFnForCache
+                    && (restoredFn.Verify.IsEmpty && !baseFnForCache.Verify.IsEmpty
+                        || restoredFn.Forall.IsEmpty && !baseFnForCache.Forall.IsEmpty))
+                {
+                    restoredFn = restoredFn with { Verify = baseFnForCache.Verify, Forall = baseFnForCache.Forall };
+                }
+                HirBinder.CacheSingleModule(
+                    variant.Module,
+                    baseHirForCache.WithReplacedFunction(changed.ChangedDeclarationIndex, restoredFn, skelHirBound.Analysis, variant.Module));
+            }
         }
         else if (forwardScope.Indices.Length < scope.Indices.Count
             && HasUnchangedPublicInterface(baseline.Modules[moduleIndex], variant.Module))
@@ -1056,6 +1222,7 @@ internal sealed class MutationRunner : IMutationRunner
                     merged.Add(analyzedByName.TryGetValue(m.Name, out var am) ? am : m);
                 analyzedModules = merged;
                 typed = analysis.Analyses;
+                analyzedBound = analysis.Bound;
             }
             else
             {
@@ -1064,6 +1231,7 @@ internal sealed class MutationRunner : IMutationRunner
                 analysisRejected = Internal.VerificationPipeline.TheBuildRejects(baseline.Judging(analysis), variantConfig);
                 analyzedModules = analysis.Modules;
                 typed = analysis.Analyses;
+                analyzedBound = analysis.Bound;
             }
         }
         else
@@ -1073,17 +1241,26 @@ internal sealed class MutationRunner : IMutationRunner
             analysisRejected = Internal.VerificationPipeline.TheBuildRejects(baseline.Judging(analysis), variantConfig);
             analyzedModules = analysis.Modules;
             typed = analysis.Analyses;
+            analyzedBound = analysis.Bound;
         }
 
         var landingRejected = false;
         if (!analysisRejected && HasAnyCheckedType(scoped))
         {
+            BoundModule? preboundVariantHir = null;
+            if (changed is { ChangedDeclarationIndex: >= 0, ChangedBoundFunction: { } changedFn, SkeletonHir: { } skelHir }
+                && moduleIndex < baseline.BoundModules.Count
+                && changed.ChangedDeclarationIndex < baseline.BoundModules[moduleIndex].Declarations.Length)
+            {
+                preboundVariantHir = baseline.BoundModules[moduleIndex].WithReplacedFunction(
+                    changed.ChangedDeclarationIndex, changedFn, skelHir.Analysis, variant.Module);
+            }
             if (landingZ3Gate is not null)
             {
                 landingZ3Gate.Wait(cancellationToken);
                 try
                 {
-                    landingRejected = TargetLandingRejected(scoped, scope.ModulePaths, variant, baselineHashState, cancellationToken);
+                    landingRejected = TargetLandingRejected(scoped, scope.ModulePaths, variant, baselineHashState, preboundVariantHir, analyzedBound, cancellationToken);
                 }
                 finally
                 {
@@ -1092,7 +1269,7 @@ internal sealed class MutationRunner : IMutationRunner
             }
             else
             {
-                landingRejected = TargetLandingRejected(scoped, scope.ModulePaths, variant, baselineHashState, cancellationToken);
+                landingRejected = TargetLandingRejected(scoped, scope.ModulePaths, variant, baselineHashState, preboundVariantHir, analyzedBound, cancellationToken);
             }
         }
 
@@ -1121,7 +1298,9 @@ internal sealed class MutationRunner : IMutationRunner
             var uncoveredOutcome = MutationOutcomePolicy.Classify(
                 false, oracleEmpty: false, MutationOutcomePolicy.AgreesSignal);
             var uncoveredAssessment = ApplyProofAndEquivalence(
-                baseline, substituted, moduleIndex, variant, options, ref uncoveredOutcome, cancellationToken);
+                baseline, substituted, moduleIndex, variant, options, ref uncoveredOutcome,
+                () => BuildEquivalenceContext(scopeEqState(moduleIndex), variant, changed, overlayProgram: null),
+                cancellationToken);
             return Finish(
                 variant, uncoveredOutcome,
                 qualified.Count, disqualifiedCount, executedRowCount: 0, siteReached: false,
@@ -1147,17 +1326,42 @@ internal sealed class MutationRunner : IMutationRunner
             }
             // The evaluator binds over the typing this analysis did, so a variant costs no second typing (ADR-0049).
             using var workScope = VerificationWork.Current.Value?.Scope("variant");
-            var evaluated = MutationEvaluatorStage.RunVariant(
-                runModules, scope.RunModulePaths, variantConfig, typed, selected, out var refusal, cancellationToken);
+            ExecutionStage.RunFragment? evaluated;
+            string? refusal;
+            Compiler.CoreIr.Evaluation.CoreProgram? overlayProgram = null;
+            if (trust.Program is { } baselineProgram
+                && changed is { SkeletonHir: { } skeletonHir, ChangedBoundFunction: { } changedFn })
+            {
+                evaluated = MutationEvaluatorStage.RunSingleFunctionVariant(
+                    baselineProgram, variant.Module.Name, skeletonHir, changedFn, selected, out refusal, out overlayProgram, cancellationToken);
+            }
+            else if (trust.Program is { } baselineProgramForMod
+                && analyzedBound is { Count: > 0 }
+                && analyzedBound.FirstOrDefault(b => string.Equals(b.Name, variant.Module.Name, StringComparison.Ordinal)) is { } variantBoundMod
+                && ReferenceEquals(variantBoundMod.Syntax, variant.Module))
+            {
+                evaluated = MutationEvaluatorStage.RunSingleModuleVariant(
+                    baselineProgramForMod, variant.Module.Name, variantBoundMod, runModules, selected, out refusal, cancellationToken);
+            }
+            else
+            {
+                evaluated = MutationEvaluatorStage.RunVariant(
+                    runModules, scope.RunModulePaths, variantConfig, typed, selected, out refusal, cancellationToken);
+            }
             return new Pending(moduleIndex, variant, scope, substituted, runModules, selected, qualified.Count, disqualifiedCount)
             {
                 Evaluated = evaluated,
                 EvaluatorRefusal = refusal,
                 CacheKey = key,
+                IncrementalChange = changed,
+                OverlayProgram = overlayProgram,
             };
         }
         return new Pending(moduleIndex, variant, scope, substituted, runModules, selected,
-            qualified.Count, disqualifiedCount);
+            qualified.Count, disqualifiedCount)
+        {
+            IncrementalChange = changed,
+        };
     }
 
     private static int IndexOf(IReadOnlyList<int> indices, int moduleIndex)
@@ -1205,11 +1409,28 @@ internal sealed class MutationRunner : IMutationRunner
         /// <summary>Why the evaluator refused the variant, which then runs as compiled C#.</summary>
         public string? EvaluatorRefusal { get; init; }
 
+        public IncrementalAnalysis.Result? IncrementalChange { get; init; }
+
+        public Compiler.CoreIr.Evaluation.CoreProgram? OverlayProgram { get; init; }
+
         /// <summary>Whether <see cref="Evaluated"/> came from the outcome cache rather than an evaluator run.</summary>
         public bool EvaluatedFromCache { get; init; }
 
         /// <summary>The outcome-cache key of the evaluator run, if the run has one.</summary>
         public string? CacheKey { get; init; }
+
+        public int PatchedDeclIndex { get; init; } = -1;
+
+        public BoundFunctionDecl? PatchedBoundFunction { get; init; }
+    }
+
+    private static int FindFunctionDeclIndex(BoundModule hir, string functionName)
+    {
+        var decls = hir.Declarations;
+        for (var i = 0; i < decls.Length; i++)
+            if (decls[i] is BoundFunctionDecl fn && string.Equals(fn.Name, functionName, StringComparison.Ordinal))
+                return i;
+        return -1;
     }
 
     private static void ForEachVariant(
@@ -1322,6 +1543,7 @@ internal sealed class MutationRunner : IMutationRunner
         MutationRunOptions options,
         Pending pending,
         ExecutionStage.RunFragment? timedFragment,
+        Func<int, ScopeEquivalenceState> scopeEqState,
         CancellationToken cancellationToken)
     {
         var variant = pending.Variant;
@@ -1348,7 +1570,9 @@ internal sealed class MutationRunner : IMutationRunner
         var outcome = MutationOutcomePolicy.Classify(false, oracleEmpty: false, folded);
 
         var equivalenceAssessment = ApplyProofAndEquivalence(
-            baseline, substituted, moduleIndex, variant, options, ref outcome, cancellationToken);
+            baseline, substituted, moduleIndex, variant, options, ref outcome,
+            () => BuildEquivalenceContext(scopeEqState(moduleIndex), variant, pending.IncrementalChange, pending.OverlayProgram, pending.PatchedDeclIndex, pending.PatchedBoundFunction),
+            cancellationToken);
 
         var result = Finish(
             variant, outcome, qualifiedCount, disqualifiedCount,
@@ -1364,6 +1588,61 @@ internal sealed class MutationRunner : IMutationRunner
         };
     }
 
+    private sealed record ScopeEquivalenceState(
+        ParsedModule[] EqScope,
+        BoundModule? OriginalHir,
+        Compiler.CoreIr.Evaluation.CoreProgram? OriginalProgram,
+        ExternTaintAnalyzer OriginalTaint,
+        CallGraph OriginalCallGraph,
+        bool HasExternInScope);
+
+    private static (ParsedModule[] EqScope, EquivalenceContext Context) BuildEquivalenceContext(
+        ScopeEquivalenceState state,
+        MutationVariant variant,
+        IncrementalAnalysis.Result? changed,
+        Compiler.CoreIr.Evaluation.CoreProgram? overlayProgram,
+        int patchedDeclIndex = -1,
+        BoundFunctionDecl? patchedBoundFunction = null)
+    {
+        BoundModule? candidateHir = null;
+        if (state.OriginalHir is { } origHir)
+        {
+            if (patchedDeclIndex >= 0 && patchedBoundFunction is not null && patchedDeclIndex < origHir.Declarations.Length)
+            {
+                candidateHir = origHir.WithReplacedFunction(
+                    patchedDeclIndex, patchedBoundFunction, origHir.Analysis, variant.Module);
+            }
+            else if (changed is { ChangedDeclarationIndex: >= 0, ChangedBoundFunction: { } changedFn, SkeletonHir: { } skelHir }
+                && changed.ChangedDeclarationIndex < origHir.Declarations.Length)
+            {
+                candidateHir = origHir.WithReplacedFunction(
+                    changed.ChangedDeclarationIndex, changedFn, skelHir.Analysis, variant.Module);
+            }
+        }
+        var candidateProgram = overlayProgram;
+        if (candidateProgram is null && state.OriginalProgram is { } origProg && candidateHir is not null)
+        {
+            var fn = patchedBoundFunction ?? changed?.ChangedBoundFunction;
+            if (fn is not null)
+            {
+                try
+                {
+                    var lowered = Compiler.CoreIr.CoreLowerer.LowerFunction(candidateHir, fn);
+                    candidateProgram = origProg.WithReplacedFunction(variant.Module.Name, candidateHir, fn, lowered);
+                }
+#pragma warning disable CA1031
+                catch (Exception)
+#pragma warning restore CA1031
+                {
+                    candidateProgram = null;
+                }
+            }
+        }
+        return (state.EqScope, new EquivalenceContext(
+            state.OriginalHir, state.OriginalProgram, state.OriginalTaint, state.OriginalCallGraph,
+            state.HasExternInScope, candidateHir, candidateProgram));
+    }
+
     private EquivalenceAssessment? ApplyProofAndEquivalence(
         MutationBaseline baseline,
         List<ParsedModule> substituted,
@@ -1371,23 +1650,26 @@ internal sealed class MutationRunner : IMutationRunner
         MutationVariant variant,
         MutationRunOptions options,
         ref Policy.MutationOutcome outcome,
+        Func<(ParsedModule[] EqScope, EquivalenceContext Context)> buildEq,
         CancellationToken cancellationToken)
     {
         var work = VerificationWork.Current.Value;
         var next = Policy.MutationPolicyFunctions.Plan(outcome, options.IncludeProofTier, options.CheckEquivalence);
         if (next is Policy.NextCheck.Variants.CheckClaims)
         {
+            var effectiveSubst = substituted.Count > 0 ? substituted : Substitute(baseline.Modules, moduleIndex, variant.Module);
             outcome = MutationOutcomePolicy.ApplyProofTier(
-                outcome, ProofTierDistinguishes(baseline, substituted, moduleIndex, variant, cancellationToken));
+                outcome, ProofTierDistinguishes(baseline, effectiveSubst, moduleIndex, variant, cancellationToken));
             next = Policy.MutationPolicyFunctions.Plan(outcome, false, options.CheckEquivalence);
         }
         if (next is not Policy.NextCheck.Variants.CompareResults) return null;
         work?.Decision(variant.TargetFqn, nameof(Policy.NextCheck.Variants.CompareResults));
 
-        var eqScope = EquivalenceChecker.ImportClosureOf(baseline.Modules[moduleIndex], baseline.Modules);
+        var eq = buildEq();
         using var workScope = VerificationWork.Current.Value?.Scope("equivalence");
-        var assessment = _equivalenceProver.Check(
-            baseline.Modules[moduleIndex], eqScope, variant, cancellationToken);
+        var assessment = _equivalenceProver is EquivalenceChecker checker
+            ? checker.Check(baseline.Modules[moduleIndex], eq.EqScope, variant, eq.Context, cancellationToken)
+            : _equivalenceProver.Check(baseline.Modules[moduleIndex], eq.EqScope, variant, cancellationToken);
         outcome = MutationOutcomePolicy.ApplyEquivalence(outcome, assessment.Verdict);
         return assessment;
     }
@@ -1488,12 +1770,23 @@ internal sealed class MutationRunner : IMutationRunner
     private static bool TargetLandingRejected(
         List<ParsedModule> modules, IReadOnlyList<string> modulePaths, MutationVariant variant,
         LogicHasher.BaselineHashState? baselineHashState,
+        BoundModule? preboundVariantHir,
+        IReadOnlyList<BoundModule>? analyzedBound,
         CancellationToken cancellationToken)
     {
         var target = variant.TargetFqn;
         var typeTarget = variant.Module.Declarations.Any(declaration =>
             declaration is TypeAliasDeclarationSyntax or RecordDeclarationSyntax { Checks.Count: > 0 }
             && $"{variant.Module.Name}.{declaration.Name}" == target);
+        if (!typeTarget && preboundVariantHir is not null)
+        {
+            var fnName = SimpleName(target);
+            if (preboundVariantHir.Declaration<BoundFunctionDecl>(fnName) is { } fn
+                && !Compiler.CoreIr.Evaluation.CoreMutationPatcher.FunctionUsesCheckedTypes(fn, preboundVariantHir.Analysis))
+            {
+                return false;
+            }
+        }
         var judged = new HashSet<string>(StringComparer.Ordinal) { variant.Module.Name };
         if (typeTarget)
         {
@@ -1515,12 +1808,27 @@ internal sealed class MutationRunner : IMutationRunner
                 ? fqn => baselineHashState.TransitivelyReferences(fqn, target)
                 : static _ => true)
             : fqn => string.Equals(fqn, target, StringComparison.Ordinal);
+        Func<int, BoundModule?>? prebound = null;
+        if (!typeTarget && preboundVariantHir is not null)
+        {
+            prebound = i => string.Equals(modules[i].Name, variant.Module.Name, StringComparison.Ordinal) ? preboundVariantHir : null;
+        }
+        else if (analyzedBound is { Count: > 0 })
+        {
+            Dictionary<string, BoundModule>? byName = null;
+            prebound = i =>
+            {
+                byName ??= analyzedBound.ToDictionary(b => b.Name, StringComparer.Ordinal);
+                return byName.TryGetValue(modules[i].Name, out var b) && ReferenceEquals(b.Syntax, modules[i]) ? b : null;
+            };
+        }
         var subjects = ModuleVcGenerator.CollectSubjects(
                 modules, modulePaths, judged,
                 landingCache: null,
                 claimFilter: typeTarget ? LandingAndInvariantClaims : LandingClaimsOnly,
                 proveOnly: true,
                 rootFilter: rootFilter,
+                prebound: prebound,
                 cancellationToken: cancellationToken)
             .Where(subject => subject.Claim == ModuleVcClaim.AliasLanding
                     && (typeTarget || string.Equals(subject.TargetFunction, target, StringComparison.Ordinal))

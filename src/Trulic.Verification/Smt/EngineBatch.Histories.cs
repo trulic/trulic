@@ -36,7 +36,7 @@ internal sealed partial class EngineBatch
         internal bool Enter(string example, Trial trial)
         {
             var left = batch.Capture(machine.Host, true, () => evaluator.History.Start(machine, example));
-            var right = emitted is null ? null : batch.Capture(machine.Host, false, () =>
+            Observation? right = emitted is null ? null : batch.Capture(machine.Host, false, () =>
             {
                 if (example.Length > 0)
                     return Method(_ns + EmittedTypeNames.ManifestSubNamespace + "." + EmittedTypeNames.ManifestClass,
@@ -110,15 +110,15 @@ internal sealed partial class EngineBatch
                 trial.Hits = [.. trial.Hits.Concat(left.Evidence.Branches.Select(step =>
                     gaps.GetValueOrDefault((step.BranchId, step.OutcomeId))).OfType<MissedOutcome>()).Distinct()];
             if (left.Value is Exception) trial.Result = Outcome(left);
-            if (right is not null)
+            if (right is { } rightObs)
             {
                 var differences = new List<string>();
-                if (!EngineValues.Equal(left.Value, right.Value)) differences.Add("Result");
-                if (!entry && !left.Evidence.SameCalls(right.Evidence, EngineValues.Equal, _ => true)) differences.Add("Calls");
+                if (!EngineValues.Equal(left.Value, rightObs.Value)) differences.Add("Result");
+                if (!entry && !left.Evidence.SameCalls(rightObs.Evidence, EngineValues.Equal, _ => true)) differences.Add("Calls");
                 if (CoreEvaluatorParity.Decisions(left.Evidence.Branches, evaluator.BranchTables)
-                    != CoreEvaluatorParity.Decisions(right.Evidence.Branches, batch._loaded!.BranchTables)) differences.Add("BranchPath");
+                    != CoreEvaluatorParity.Decisions(rightObs.Evidence.Branches, batch._loaded!.BranchTables)) differences.Add("BranchPath");
                 trial.Engines = new(ExplorationPolicyFunctions.CompareCalls(false, false, differences.Count > 0, left.Failure is not null),
-                    differences, left.Failure, right.Failure);
+                    differences, left.Failure, rightObs.Failure);
                 if (differences.Count == 0 && left.Failure is null) return true;
             }
             else if (left.Failure is null) return true;

@@ -153,7 +153,7 @@ internal static class SurfaceRulesAnalyzer
         var calls = new List<BoundCall>();
         var binaries = new List<BoundBinary>();
 
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             if (decl is BoundProjectionDecl) continue;
             foreach (var node in HirWalk.DescendantsAndSelf(decl))
@@ -362,7 +362,7 @@ internal static class SurfaceRulesAnalyzer
     internal static IReadOnlyList<Diagnostic> SubjectKeywords(BoundModule hir)
     {
         var diagnostics = new List<Diagnostic>();
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             switch (decl)
             {
@@ -453,7 +453,7 @@ internal static class SurfaceRulesAnalyzer
     internal static IReadOnlyList<Diagnostic> ExpressionPositionMatches(BoundModule hir)
     {
         var diagnostics = new List<Diagnostic>();
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             if (decl is BoundProjectionDecl) continue;
             VisitMatch(decl, inStatementPosition: false, new Context(decl is BoundFunctionDecl, LeavesFunction: false), diagnostics);
@@ -899,9 +899,9 @@ internal static class SurfaceRulesAnalyzer
         BoundModule hir, HashSet<string> eventUnions, bool eventUnionsKnown, HashSet<string>? contracts)
     {
         var analysis = hir.Analysis;
-        var functions = hir.DeclarationsOf<BoundFunctionDecl>().Where(fn => fn.Body is not null)
+        var functions = hir.TargetDeclarationsOf<BoundFunctionDecl>().Where(fn => fn.Body is not null)
             .SelectMany(fn => HirWalk.EvaluatedDescendantsAndSelf(fn.Body!).OfType<BoundEmit>().Select(e => e.Event));
-        var events = hir.Declarations.SelectMany(declaration => declaration switch
+        var events = hir.TargetDeclarations.SelectMany(declaration => declaration switch
             {
                 BoundRecordDecl r => r.Transitions,
                 BoundUnionDecl u => u.Transitions,
@@ -927,7 +927,7 @@ internal static class SurfaceRulesAnalyzer
             yield return new Diagnostic(DiagnosticCodes.NotAnEvent, msg, DiagnosticSeverity.Error, value.Location);
         }
 
-        foreach (var rawValue in hir.Declarations.SelectMany(d => d.VerificationRows())
+        foreach (var rawValue in hir.TargetDeclarations.SelectMany(d => d.VerificationRows())
                      .SelectMany(row => row.Expectation.Emits ?? ImmutableArray<BoundExpr>.Empty))
         {
             var value = HirBinder.Unwrap(rawValue);

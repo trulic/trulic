@@ -41,7 +41,7 @@ internal sealed partial class CoreInterpreter
 
     internal void BeginRun(CancellationToken cancellationToken = default)
     {
-        _examples.Clear();
+        _examples?.Clear();
         _budget.Reset();
         _budget.CancellationToken = cancellationToken;
     }
@@ -50,6 +50,35 @@ internal sealed partial class CoreInterpreter
 
     internal static CoreEvaluationRefusal Refuse(CoreNode node, string reason) =>
         new($"{reason} at line {node.Origin.Location.Line}, column {node.Origin.Location.Column}");
+
+    private static readonly object BoxedTrue = true;
+    private static readonly object BoxedFalse = false;
+    private static object BoxBool(bool value) => value ? BoxedTrue : BoxedFalse;
+
+    private Stack<Frame>? _framePool;
+
+    internal Frame RentFrame(CoreProgramModule module, int size)
+    {
+        if (_framePool is { Count: > 0 })
+        {
+            var frame = _framePool.Pop();
+            frame.Reset(module, size);
+            return frame;
+        }
+        return new Frame(module, size);
+    }
+
+    internal void ReturnFrame(Frame frame)
+    {
+        if (frame.Escaped)
+            return;
+        var pool = _framePool ??= new Stack<Frame>(8);
+        if (pool.Count < 16)
+        {
+            frame.Clear();
+            pool.Push(frame);
+        }
+    }
 
     // ── Frames ──────────────────────────────────────────────────────────────────────────────────────────────────
 
@@ -63,14 +92,59 @@ internal sealed partial class CoreInterpreter
             Locals = new object?[Math.Max(size, 1)];
         }
 
-        public CoreProgramModule Module { get; }
+        public CoreProgramModule Module { get; private set; }
 
         public ModuleAnalysis Analysis => Module.Analysis;
 
         public object?[] Locals { get; private set; }
 
+        internal void Reset(CoreProgramModule module, int size)
+        {
+            Module = module;
+            if (size > Locals.Length)
+                Locals = new object?[size];
+            else
+                Array.Clear(Locals, 0, Locals.Length);
+            Function = null;
+            HasErrorType = false;
+            Call = -1;
+            Stage = 0;
+            Line = 0;
+            RecordsLines = false;
+            Intents = null;
+            Self = null;
+            SelfField = null;
+            Capabilities = null;
+            It = null;
+            HasIt = false;
+            LambdaDepth = 0;
+            BranchTarget = null;
+            Bindings = null;
+            InRow = false;
+            UnwrapsCalls = false;
+            Escaped = false;
+            Hoisted?.Clear();
+        }
+
+        internal void Clear()
+        {
+            Array.Clear(Locals, 0, Locals.Length);
+            Function = null;
+            Intents = null;
+            Self = null;
+            SelfField = null;
+            Capabilities = null;
+            It = null;
+            BranchTarget = null;
+            Bindings = null;
+            Hoisted?.Clear();
+        }
+
         /// <summary>The function the body belongs to, when it is a function's.</summary>
         public CoreProgramFunction? Function { get; set; }
+
+        /// <summary>Set when a closure captures this frame beyond the current call so it is not pooled or cleared.</summary>
+        public bool Escaped { get; set; }
 
         /// <summary>Whether a rejection the body propagates returns as an error result.</summary>
         public bool HasErrorType { get; set; }
@@ -387,28 +461,42 @@ internal sealed partial class CoreInterpreter
 
     // ── Literals and names ──────────────────────────────────────────────────────────────────────────────────────
 
+    private Dictionary<CoreLiteral, object?>? _literals;
+
     private object? LiteralValue(CoreLiteral literal, Frame frame)
     {
+        if (_literals is not null && _literals.TryGetValue(literal, out var cached))
+            return cached;
         var type = BuiltInNameOf(literal.Type, frame.Analysis);
+        object? computed;
         switch (literal.Kind)
         {
             case LiteralKind.String:
                 if (type is not null && type != "String" && !IsTextLike(type))
-                    return TextLiteralScalar(type, literal.Value) ?? throw Refuse(literal, $"a text literal of a {type}");
-                return literal.Value;
+                    computed = TextLiteralScalar(type, literal.Value) ?? throw Refuse(literal, $"a text literal of a {type}");
+                else
+                    computed = literal.Value;
+                break;
             case LiteralKind.Integer or LiteralKind.Decimal when type is "Rational" or "Decimal":
-                return NumberAt(type, ExactDigits(literal.Value));
+                computed = NumberAt(type, ExactDigits(literal.Value));
+                break;
             case LiteralKind.Integer or LiteralKind.HexByte:
-                return ParseWhole(literal.Value, literal);
+                computed = ParseWhole(literal.Value, literal);
+                break;
             case LiteralKind.Decimal:
-                return Rational.ParseExact(literal.Value);
+                computed = Rational.ParseExact(literal.Value);
+                break;
             case LiteralKind.Boolean:
-                return string.Equals(literal.Value, "true", StringComparison.OrdinalIgnoreCase);
+                computed = BoxBool(string.Equals(literal.Value, "true", StringComparison.OrdinalIgnoreCase));
+                break;
             case LiteralKind.None:
-                return NoneOf(literal.Type, literal, frame);
+                computed = NoneOf(literal.Type, literal, frame);
+                break;
             default:
                 throw Refuse(literal, $"a {literal.Kind} literal");
         }
+        (_literals ??= new Dictionary<CoreLiteral, object?>(ReferenceComparer<CoreLiteral>.Instance))[literal] = computed;
+        return computed;
     }
 
     private static bool IsTextLike(string type) => type is "String";
@@ -479,6 +567,7 @@ internal sealed partial class CoreInterpreter
             {
                 var target = _program.Function(function.Module, function.Name)
                     ?? throw Refuse(symbol, $"the function {function.Module}.{function.Name} has no core IR");
+                frame.Escaped = true;
                 return new EvaluatedFunction(arguments => InvokeEntry(target, arguments, frame));
             }
             case (CoreSymbolKind.Constant, BoundDeclarationSymbol constant):
@@ -749,7 +838,17 @@ internal sealed partial class CoreInterpreter
 
     private Rational RoundingValue(CoreRounding rounding, Frame frame)
     {
-        var mode = (TrulicRounding)Enum.Parse(typeof(TrulicRounding), rounding.Mode.ToString());
+        var mode = rounding.Mode switch
+        {
+            CoreRoundingMode.HalfUp => TrulicRounding.HalfUp,
+            CoreRoundingMode.HalfDown => TrulicRounding.HalfDown,
+            CoreRoundingMode.HalfEven => TrulicRounding.HalfEven,
+            CoreRoundingMode.Floor => TrulicRounding.Floor,
+            CoreRoundingMode.Ceiling => TrulicRounding.Ceiling,
+            CoreRoundingMode.Truncate => TrulicRounding.Truncate,
+            CoreRoundingMode.Away => TrulicRounding.Away,
+            _ => (TrulicRounding)Enum.Parse(typeof(TrulicRounding), rounding.Mode.ToString()),
+        };
         var value = ToRational(ScalarValue(rounding.Operand, frame), rounding);
         if (rounding.Increment is { } increment)
             return value.Round(ToRational(Eval(increment, frame), rounding), mode);
@@ -895,13 +994,16 @@ internal sealed partial class CoreInterpreter
         return BranchAt(conditional.Else, conditional.Type, frame);
     }
 
-    private EvaluatedFunction? LambdaValue(CoreLambda lambda, Frame frame) =>
-        new EvaluatedFunction(arguments =>
+    private EvaluatedFunction? LambdaValue(CoreLambda lambda, Frame frame)
+    {
+        frame.Escaped = true;
+        return new EvaluatedFunction(arguments =>
         {
             if (arguments.Length != lambda.Parameters.Length)
                 throw Refuse(lambda, $"a lambda of {lambda.Parameters.Length} parameters called with {arguments.Length} arguments");
             return InvokeLambda(lambda, arguments, frame);
         });
+    }
 
     private object? InvokeLambda(CoreLambda lambda, object?[] arguments, Frame frame)
     {

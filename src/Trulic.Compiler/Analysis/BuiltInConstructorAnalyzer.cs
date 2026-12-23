@@ -74,7 +74,7 @@ public static class BuiltInConstructorAnalyzer
         ModuleAnalysis analysis)
     {
         var facts = new Dictionary<SiteKey, SiteFact>();
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
+        foreach (var root in ExpressionRootEnumerator.EnumerateFor(module, analysis))
         {
             var sites = HirReader.After.Collect(root, analysis, node => IsSite(owner.Name, node));
             foreach (var site in sites)

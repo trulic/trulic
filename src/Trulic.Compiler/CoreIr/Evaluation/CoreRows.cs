@@ -58,73 +58,131 @@ internal sealed class CoreRowEntry
 internal sealed partial class CoreInterpreter
 {
     /// <summary>The entries of every row of the program, in the order of the emitted manifests.</summary>
-    internal IReadOnlyList<CoreRowEntry> RowEntries(IReadOnlyDictionary<string, ulong>? targetHashes = null)
+    internal IReadOnlyList<CoreRowEntry> RowEntries(
+        IReadOnlyDictionary<string, ulong>? targetHashes = null,
+        Func<string, string, bool>? selectEntry = null,
+        ISet<string>? targetFilter = null)
     {
         var entries = new List<CoreRowEntry>();
         foreach (var module in _program.Modules)
-            AddRowEntries(module, targetHashes, entries);
+            AddRowEntries(module, targetHashes, selectEntry, targetFilter, entries);
         return entries;
     }
 
-    private void AddRowEntries(CoreProgramModule module, IReadOnlyDictionary<string, ulong>? targetHashes, List<CoreRowEntry> entries)
+    private static Dictionary<(SourceLocation Location, SourceLocation? End), CoreVerifyRow> CollectVerifyRows(CoreModule module)
+    {
+        var rows = new Dictionary<(SourceLocation, SourceLocation?), CoreVerifyRow>();
+        static void AddBlocks(ImmutableArray<CoreVerifyBlock> blocks, Dictionary<(SourceLocation, SourceLocation?), CoreVerifyRow> dest)
+        {
+            for (var b = 0; b < blocks.Length; b++)
+            {
+                var blockRows = blocks[b].Rows;
+                for (var r = 0; r < blockRows.Length; r++)
+                {
+                    var row = blockRows[r];
+                    var key = (row.Origin.Location, row.Origin.End);
+                    if (!dest.ContainsKey(key))
+                        dest[key] = row;
+                }
+            }
+        }
+        foreach (var decl in module.Declarations)
+        {
+            switch (decl)
+            {
+                case CoreFunction fn when !fn.Verify.IsEmpty:
+                    AddBlocks(fn.Verify, rows);
+                    break;
+                case CoreTypeAlias alias when !alias.Verify.IsEmpty:
+                    AddBlocks(alias.Verify, rows);
+                    break;
+                case CoreRecordDecl { Transitions: { } machine } when !machine.Verify.IsEmpty:
+                    AddBlocks(machine.Verify, rows);
+                    break;
+                case CoreUnion { Transitions: { } machine } when !machine.Verify.IsEmpty:
+                    AddBlocks(machine.Verify, rows);
+                    break;
+            }
+        }
+        return rows;
+    }
+
+    private void AddRowEntries(
+        CoreProgramModule module,
+        IReadOnlyDictionary<string, ulong>? targetHashes,
+        Func<string, string, bool>? selectEntry,
+        ISet<string>? targetFilter,
+        List<CoreRowEntry> entries)
     {
         var bound = module.Core.Source;
         if (!ManifestSurface.EmitsManifest(bound))
             return;
-        var rows = CoreWalk.DescendantsAndSelf(module.Core).OfType<CoreVerifyRow>()
-            .GroupBy(row => (row.Origin.Location, row.Origin.End))
-            .ToDictionary(group => group.Key, group => group.First());
-        CoreVerifyRow? RowOf(BoundVerifyRow written) =>
-            rows.TryGetValue((written.Location, written.End), out var row) ? row : null;
+        Dictionary<(SourceLocation Location, SourceLocation? End), CoreVerifyRow>? rowsCache = null;
+        CoreVerifyRow? RowOf(BoundVerifyRow written)
+        {
+            rowsCache ??= module.GetOrBuildVerifyRows(CollectVerifyRows);
+            return rowsCache.TryGetValue((written.Location, written.End), out var row) ? row : null;
+        }
         ulong HashOf(string target) => targetHashes is not null && targetHashes.TryGetValue(target, out var hash) ? hash : 0UL;
 
-        foreach (var func in bound.DeclarationsOf<BoundFunctionDecl>().Where(f => f.Verify.Length > 0))
+        foreach (var func in bound.DeclarationsOf<BoundFunctionDecl>())
         {
+            if (func.Verify.Length == 0) continue;
             var target = $"{bound.Name}.{func.Name}";
+            if (targetFilter is not null && !targetFilter.Contains(target)) continue;
             foreach (var block in func.Verify)
             {
                 for (var i = 0; i < block.Rows.Length; i++)
                 {
+                    var entryName = VerifyEntryNaming.EntryName(func.Name, block.Name, i, block.Rows.Length);
+                    if (selectEntry is not null && !selectEntry(target, entryName)) continue;
                     var written = block.Rows[i];
                     var row = RowOf(written);
                     entries.Add(new CoreRowEntry(
-                        bound.Name, row, VerifyEntryNaming.EntryName(func.Name, block.Name, i, block.Rows.Length), block.Name,
+                        bound.Name, row, entryName, block.Name,
                         module.SourceFile, written.Location, target, HashOf(target),
-                        ctx => RunRow(ctx, row, written, frame => FunctionRow(ctx, module, func, written, row!, frame))));
+                        ctx => RunRow(ctx, module, row, written, frame => FunctionRow(ctx, module, func, written, row!, frame))));
                 }
             }
         }
-        foreach (var alias in bound.DeclarationsOf<BoundTypeAliasDecl>().Where(a => a.Verify.Length > 0))
+        foreach (var alias in bound.DeclarationsOf<BoundTypeAliasDecl>())
         {
+            if (alias.Verify.Length == 0) continue;
             var target = CheckOwners.CheckTarget(bound.Name, alias.Name);
+            if (targetFilter is not null && !targetFilter.Contains(target)) continue;
             var hash = HashOf(CheckOwners.DeclarationTarget(target));
             foreach (var block in alias.Verify)
             {
                 for (var i = 0; i < block.Rows.Length; i++)
                 {
+                    var entryName = VerifyEntryNaming.AliasEntryName(alias.Name, block.Name, i, block.Rows.Length);
+                    if (selectEntry is not null && !selectEntry(target, entryName)) continue;
                     var written = block.Rows[i];
                     var row = RowOf(written);
                     entries.Add(new CoreRowEntry(
-                        bound.Name, row, VerifyEntryNaming.AliasEntryName(alias.Name, block.Name, i, block.Rows.Length), block.Name,
+                        bound.Name, row, entryName, block.Name,
                         module.SourceFile, written.Location, target, hash,
-                        ctx => RunRow(ctx, row, written, frame => AliasRow(ctx, module, alias, written, row!, frame))));
+                        ctx => RunRow(ctx, module, row, written, frame => AliasRow(ctx, module, alias, written, row!, frame))));
                 }
             }
         }
         foreach (var (host, transitions) in ManifestSurface.TransitionDeclsWithVerify(bound))
         {
             var target = $"{bound.Name}.{host.Name}";
+            if (targetFilter is not null && !targetFilter.Contains(target)) continue;
             foreach (var block in transitions.Verify)
             {
                 for (var i = 0; i < block.Rows.Length; i++)
                 {
+                    var entryName = VerifyEntryNaming.EntryName(host.Name, block.Name, i, block.Rows.Length);
+                    if (selectEntry is not null && !selectEntry(target, entryName)) continue;
                     var written = block.Rows[i];
                     var row = RowOf(written);
                     var index = i;
                     entries.Add(new CoreRowEntry(
-                        bound.Name, row, VerifyEntryNaming.EntryName(host.Name, block.Name, i, block.Rows.Length), block.Name,
+                        bound.Name, row, entryName, block.Name,
                         module.SourceFile, written.Location, target, HashOf(target),
-                        ctx => RunRow(ctx, row, written, frame =>
+                        ctx => RunRow(ctx, module, row, written, frame =>
                         {
                             if (written.ContinuesHistory)
                             {
@@ -159,6 +217,7 @@ internal sealed partial class CoreInterpreter
             var name = judged.ExampleName is { } example
                 ? VerifyEntryNaming.ExampleEntryName(judged.OwnerName, example)
                 : VerifyEntryNaming.SeedEntryName(judged.OwnerName);
+            if (selectEntry is not null && !selectEntry(target, name)) continue;
             entries.Add(new CoreRowEntry(
                 bound.Name, null, name, judged.ExampleName is null ? "init" : "example", module.SourceFile, judged.At, target, HashOf(target),
                 ctx => JudgeValue(ctx, module, judged)));
@@ -167,7 +226,7 @@ internal sealed partial class CoreInterpreter
 
     /// <summary>Runs one row as the emitted entry's <c>Run</c> does: under the run, a thrown exception reported as the
     /// row unverified.</summary>
-    private void RunRow(IVerificationRunContext ctx, CoreVerifyRow? row, BoundVerifyRow written, Action<Frame> run)
+    private void RunRow(IVerificationRunContext ctx, CoreProgramModule module, CoreVerifyRow? row, BoundVerifyRow written, Action<Frame> run)
     {
         if (written.IsFactSequence && written.Expectation.Emits is not null)
             throw Refuse("an event expectation runs the live fact API");
@@ -176,8 +235,8 @@ internal sealed partial class CoreInterpreter
         if (row is null)
             throw Refuse($"the verify row at {written.Location} has no core IR");
         BeginRun(ctx.CancellationToken);
-        var module = _program.Module(ModuleOf(row)) ?? throw Refuse(row, "the row's module has no core IR");
-        var frame = new Frame(module, CoreProgram.FrameSizeOf(row.Locals)) { InRow = true };
+        var frame = RentFrame(module, CoreProgram.FrameSizeOf(row.Locals));
+        frame.InRow = true;
         VerificationContext.SetCurrent(ctx);
         try
         {
@@ -195,6 +254,7 @@ internal sealed partial class CoreInterpreter
         finally
         {
             VerificationContext.SetCurrent(null);
+            ReturnFrame(frame);
         }
     }
 
@@ -249,10 +309,11 @@ internal sealed partial class CoreInterpreter
         var expected = written.Expectation;
         var core = row.Expectation;
         var function = _program.Function(module.Name, func.Name) ?? throw Refuse(row, $"the function {func.Name} has no core IR");
-        var declaredRejects = func.Synthesized
-            ? (func.Rejects.Length == 1 ? func.Rejects[0] : null)
-            : func.EffectiveRejectsType;
-        if (expected.Rejects is not null && core.Rejects is not null && func.Checks.Length > 0 && declaredRejects is null)
+        var declared = function.Declared;
+        var declaredRejects = declared.Synthesized
+            ? (declared.Rejects.Length == 1 ? declared.Rejects[0] : null)
+            : declared.EffectiveRejectsType;
+        if (expected.Rejects is not null && core.Rejects is not null && declared.Checks.Length > 0 && declaredRejects is null)
             throw Refuse(row, "a row that expects a rejection the function's checks throw");
 
         using var inputs = new RowValues();

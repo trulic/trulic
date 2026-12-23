@@ -5,11 +5,13 @@ using Trulic.Verification.Smt;
 
 namespace Trulic.Benchmarks;
 
+[MemoryDiagnoser]
 [ShortRunJob]
 public class ExplorationBenchmarks
 {
     private BoundModule _module = null!;
     private BoundFunctionDecl _fee = null!;
+    private EngineBatch _precompiledBatch = null!;
 
     [GlobalSetup]
     public void Setup()
@@ -24,13 +26,24 @@ public class ExplorationBenchmarks
             }
             """));
         _fee = _module.DeclarationsOf<BoundFunctionDecl>().Single();
+        _precompiledBatch = new EngineBatch(_module, ["Delivery.trulic"]);
+        // Warm up the emitted stage once so CompareEngines_10000 measures dual-engine fuzzing throughput.
+        var warmup = _precompiledBatch.Run(_fee, new(1, 42, true));
+        if (warmup.Checked != 1 || warmup.Trials[0].Engines?.State != Trulic.Verification.ExplorationPolicy.ComparisonState.Agreement)
+            throw new InvalidOperationException("Precompiled EngineBatch warmup must agree.");
     }
 
+    [GlobalCleanup]
+    public void Cleanup() => _precompiledBatch.Dispose();
+
     [Benchmark(Baseline = true)]
-    public int Independent() => Outcomes(false);
+    public int Independent() => Outcomes(false, 50);
 
     [Benchmark]
-    public int Guided() => Outcomes(true);
+    public int Guided() => Outcomes(true, 50);
+
+    [Benchmark]
+    public int Guided_10000() => Outcomes(true, 10_000);
 
     [Benchmark]
     public int CompareEngines()
@@ -42,10 +55,19 @@ public class ExplorationBenchmarks
         return batch.EmittedCalls;
     }
 
-    private int Outcomes(bool guided)
+    [Benchmark]
+    public int CompareEngines_10000()
     {
-        var search = ConjectureSampler.Explore(_fee, _module, new(50, 42, guided));
-        if (search.Checked != 50) throw new InvalidOperationException("The fee must admit all 50 inputs.");
+        var search = _precompiledBatch.Run(_fee, new(10_000, 42, true));
+        if (search.Checked != 10_000 || search.Trials.Any(t => t.Engines?.State != Trulic.Verification.ExplorationPolicy.ComparisonState.Agreement))
+            throw new InvalidOperationException("The engines must agree on all 10,000 fees.");
+        return search.Checked;
+    }
+
+    private int Outcomes(bool guided, int budget)
+    {
+        var search = ConjectureSampler.Explore(_fee, _module, new(budget, 42, guided));
+        if (search.Checked != budget) throw new InvalidOperationException($"The fee must admit all {budget} inputs.");
         return search.Trials.SelectMany(trial => trial.Taken).Distinct().Count();
     }
 }

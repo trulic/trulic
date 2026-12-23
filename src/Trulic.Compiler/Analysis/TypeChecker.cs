@@ -83,7 +83,7 @@ public sealed partial class TypeChecker
         _bracedOwnedHeads = null;
         _channelIndex = null;
 
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             switch (decl)
             {
@@ -1358,7 +1358,7 @@ public sealed partial class TypeChecker
         if (_activeAnalysis is not { } analysis)
             return found;
         var scope = analysis.RejectionScope;
-        foreach (var declaration in hir.Declarations)
+        foreach (var declaration in hir.TargetDeclarations)
         {
             RejectionHeadSite site;
             IEnumerable<BoundExpr> heads;
@@ -1423,7 +1423,7 @@ public sealed partial class TypeChecker
     private void CheckRejectionMessages(BoundModule hir)
     {
         var index = ChannelIndex();
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             IEnumerable<BoundVerify> blocks = decl switch
             {
@@ -1966,7 +1966,7 @@ public sealed partial class TypeChecker
     {
         var functionsByName = RejectionSites.IndexModuleFunctions(allFunctionsSource ?? hir.Analysis.Module);
 
-        foreach (var func in hir.DeclarationsOf<BoundFunctionDecl>())
+        foreach (var func in hir.TargetDeclarationsOf<BoundFunctionDecl>())
         {
             var (unhandledCalls, unhandledConversions) = UnhandledInFunction(func, hir);
             foreach (var (qualifier, name) in unhandledCalls)
@@ -2108,7 +2108,7 @@ public sealed partial class TypeChecker
 
     private static IEnumerable<BoundNode> CodeRoots(BoundModule hir)
     {
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             switch (decl)
             {
@@ -2192,7 +2192,7 @@ public sealed partial class TypeChecker
             yield return root;
         foreach (var root in CodeRoots(hir))
             yield return root;
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             switch (decl)
             {

@@ -241,7 +241,7 @@ public static class IntrinsicReceivers
     {
         var sites = new Dictionary<BytesMembers.Site, Refusal>();
         var callTargets = new HashSet<BytesMembers.Site>();
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
+        foreach (var root in ExpressionRootEnumerator.EnumerateFor(module, analysis))
         {
             foreach (var site in HirReader.After.Collect(root, analysis, IsCandidate))
             {

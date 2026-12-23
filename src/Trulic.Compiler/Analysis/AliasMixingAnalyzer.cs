@@ -669,7 +669,7 @@ public static class AliasMixingAnalyzer
     // HIR root enumeration
     private static IEnumerable<BoundFieldInit> EmittedExpectationFields(BoundModule hir)
     {
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             var verifies = decl switch
             {
@@ -690,7 +690,7 @@ public static class AliasMixingAnalyzer
 
     private static IEnumerable<BoundNode> CodeRoots(BoundModule hir)
     {
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             switch (decl)
             {
@@ -732,7 +732,7 @@ public static class AliasMixingAnalyzer
     {
         foreach (var root in hir.DeclarationTagArguments())
             yield return root;
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             switch (decl)
             {

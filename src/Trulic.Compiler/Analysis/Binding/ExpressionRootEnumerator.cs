@@ -43,6 +43,30 @@ internal static class ExpressionRootEnumerator
         ParsedModule module, IReadOnlyList<ParsedModule>? modules = null, TransitionFold? fold = null) =>
         Roots(module, RootFilter.None, modules, fold);
 
+    /// <summary>Enumerates roots for <paramref name="analysis"/>: only the single changed function during incremental
+    /// analysis, or the entire module otherwise.</summary>
+    internal static IEnumerable<ExpressionRoot> EnumerateFor(ParsedModule module, ModuleAnalysis analysis) =>
+        analysis.SingleFunction is { } onlyFn && ReferenceEquals(onlyFn.Node.Tree, module.SyntaxTree)
+            ? EnumerateFunction(module, onlyFn)
+            : Enumerate(module, analysis.BuiltOver, analysis.TransitionFold);
+
+    /// <summary>Enumerates all expression roots within a single function declaration.</summary>
+    internal static IEnumerable<ExpressionRoot> EnumerateFunction(ParsedModule module, FunctionDeclarationSyntax fn)
+    {
+        foreach (var root in CodeRootEnumerator.Enumerate(module, fn))
+            yield return new ExpressionRoot(root.Node, root.Scope, root.Types)
+            {
+                HostFields = root.HostFields,
+                SecondaryOverload = root.SecondaryOverload,
+            };
+        foreach (var root in SpecificationRoots(fn, RootFilter.None))
+            yield return root;
+        foreach (var (tag, _) in SyntaxWalk.DeclarationTags(fn, false))
+            foreach (var argument in tag.Args)
+                if (argument.Value is { } value)
+                    yield return new ExpressionRoot(value, EmptyScope);
+    }
+
     internal static IEnumerable<SyntaxView> WrittenNodes(ParsedModule module)
     {
         foreach (var root in Enumerate(module))

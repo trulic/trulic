@@ -13,7 +13,7 @@ internal sealed class CapturingRunContext
 
     internal const string NoOutcomeMessage = "Run delegate did not report an outcome.";
 
-    private readonly XxHash64 _traceHash = new();
+    private readonly XxHash64? _traceHash;
     private VerificationState? _state;
     private string? _message;
     private string? _actual;
@@ -43,7 +43,8 @@ internal sealed class CapturingRunContext
         CancellationToken cancellationToken,
         bool captureBindings = false,
         Trulic.Runtime.Collation? collation = null,
-        bool recordCalls = true)
+        bool recordCalls = true,
+        bool computeTraceHash = true)
     {
         Now = now;
         CauseId = causeId;
@@ -52,8 +53,32 @@ internal sealed class CapturingRunContext
         CancellationToken = cancellationToken;
         _captureBindings = captureBindings;
         _recordCalls = recordCalls;
+        if (computeTraceHash)
+            _traceHash = new XxHash64();
         if (captureBindings)
             _bindings = new List<BindingValue>();
+    }
+
+    internal void ResetForReuse()
+    {
+        _traceHash?.Reset();
+        _state = null;
+        _message = null;
+        _actual = null;
+        _expected = null;
+        _branchRecorded = false;
+        _thrownValidation = null;
+        if (_branchPath.Count > 0) _branchPath.Clear();
+        _bindings?.Clear();
+        if (_calls.Count > 0) _calls.Clear();
+        if (_open.Count > 0) _open.Clear();
+        _subjectOpen = false;
+        _subjectFunction = null;
+        _subjectPinned = false;
+        _subjectFrom = -1;
+        _subjectTo = -1;
+        _deliveries?.Clear();
+        _flowTrace = null;
     }
 
     internal static string Unrenderable(Type failure) => $"<{failure.Name} rendering the value>";
@@ -122,10 +147,13 @@ internal sealed class CapturingRunContext
 
     public void RecordBranch(int branchId, int outcomeId)
     {
-        Span<byte> buffer = stackalloc byte[8];
-        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(buffer[..4], branchId);
-        System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(buffer[4..], outcomeId);
-        _traceHash.Append(buffer);
+        if (_traceHash is not null)
+        {
+            Span<byte> buffer = stackalloc byte[8];
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(buffer[..4], branchId);
+            System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(buffer[4..], outcomeId);
+            _traceHash.Append(buffer);
+        }
         _branchRecorded = true;
         _branchPath.Add(new BranchStep(branchId, outcomeId));
     }
@@ -135,7 +163,7 @@ internal sealed class CapturingRunContext
 
     public int EnterCall(string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities)
     {
-        VerificationWork.Current.Value?.Call(function, arguments, capabilityNames.Length, Evaluator);
+        VerificationWork.Active?.Call(function, arguments, capabilityNames.Length, Evaluator);
         if (!_recordCalls) return -1;
         var parent = _open.Count > 0 ? _open[_open.Count - 1] : -1;
         var call = _calls.Count;
@@ -153,18 +181,23 @@ internal sealed class CapturingRunContext
     public int EnterCheckCall(string owner, int clause)
     {
         var call = EnterCall(owner, 0, [], [], []);
-        if (call >= 0) _calls[call].CheckClause = clause;
+        if (call >= 0)
+        {
+            ref var open = ref System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_calls)[call];
+            open.CheckClause = clause;
+        }
         return call;
     }
 
     public void ExitCall(int call, int stage, int line, CallExit exit, object? value)
     {
-        if (call < 0 || call >= _calls.Count || _calls[call].Exit is not null) return;
+        if (call < 0 || call >= _calls.Count) return;
+        ref var open = ref System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_calls)[call];
+        if (open.Exit is not null) return;
         var at = _open.LastIndexOf(call);
         if (at >= 0) _open.RemoveRange(at, _open.Count - at);
         if (_subjectOpen && call == _subjectFrom && _subjectFunction is not null)
             _subjectTo = _calls.Count;
-        var open = _calls[call];
         open.Stage = stage;
         open.Line = line;
         open.Exit = exit;
@@ -206,6 +239,10 @@ internal sealed class CapturingRunContext
         return new CallSpan(_subjectFrom, to);
     }
 
+    internal int CallCount => _calls.Count;
+
+    internal string? SingleCallFunction => _calls.Count == 1 ? _calls[0].Function : null;
+
     internal IReadOnlyList<BranchStep> Branches => _branchPath;
 
     internal IEnumerable<BranchStep> SubjectBranches()
@@ -214,6 +251,23 @@ internal sealed class CapturingRunContext
         var call = _calls[span.From];
         var end = call.PathTo ?? _branchPath.Count;
         for (var i = call.PathFrom; i < end; i++) yield return _branchPath[i];
+    }
+
+    internal static IDisposable OpenSession(IVerificationRunContext proxy)
+    {
+        var previous = VerificationContext.Current;
+        VerificationContext.BeginVerifiedRun();
+        VerificationContext.SetCurrent(proxy);
+        return new SessionScope(previous);
+    }
+
+    private sealed class SessionScope(IVerificationRunContext? previous) : IDisposable
+    {
+        public void Dispose()
+        {
+            VerificationContext.SetCurrent(previous);
+            VerificationContext.EndVerifiedRun();
+        }
     }
 
     internal object? Observe(string target, Func<object?> invoke, Action? prepare)
@@ -239,10 +293,12 @@ internal sealed class CapturingRunContext
     internal bool SameCalls(CapturingRunContext other, Func<object?, object?, bool> equal, Func<string, bool> sameSignature)
     {
         if (Subject() != other.Subject() || _calls.Count != other._calls.Count) return false;
-        for (var i = 0; i < _calls.Count; i++)
+        var leftSpan = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_calls);
+        var rightSpan = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(other._calls);
+        for (var i = 0; i < leftSpan.Length; i++)
         {
-            var a = _calls[i];
-            var b = other._calls[i];
+            ref readonly var a = ref leftSpan[i];
+            ref readonly var b = ref rightSpan[i];
             if (a.Function != b.Function || a.CheckClause != b.CheckClause || a.Checks != b.Checks ||
                 a.Stage != b.Stage || a.Line != b.Line || a.Exit != b.Exit || a.Parent != b.Parent ||
                 a.PathFrom != b.PathFrom || a.PathTo != b.PathTo || a.Arguments.Length != b.Arguments.Length ||
@@ -254,23 +310,23 @@ internal sealed class CapturingRunContext
         return true;
     }
 
-    private sealed class OpenCall(
+    private struct OpenCall(
         string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities, int pathFrom,
         int parent)
     {
         public string Function { get; } = function;
-        public int? CheckClause { get; set; }
+        public int? CheckClause { get; set; } = null;
         public int Checks { get; } = checks;
         public object?[] Arguments { get; } = arguments;
         public string[] CapabilityNames { get; } = capabilityNames;
         public object?[] Capabilities { get; } = capabilities;
         public int PathFrom { get; } = pathFrom;
         public int Parent { get; } = parent;
-        public int? PathTo { get; set; }
-        public int Stage { get; set; }
-        public int Line { get; set; }
-        public CallExit? Exit { get; set; }
-        public object? Result { get; set; }
+        public int? PathTo { get; set; } = null;
+        public int Stage { get; set; } = 0;
+        public int Line { get; set; } = 0;
+        public CallExit? Exit { get; set; } = null;
+        public object? Result { get; set; } = null;
 
         public CallRecord ToRecord(int pathEnd)
         {
@@ -416,7 +472,7 @@ internal sealed class CapturingRunContext
             message = NoOutcomeMessage;
         }
 
-        IReadOnlyList<ulong>? hashes = _branchRecorded
+        IReadOnlyList<ulong>? hashes = _branchRecorded && _traceHash is not null
             ? new[] { _traceHash.GetCurrentHashAsUInt64() }
             : null;
 

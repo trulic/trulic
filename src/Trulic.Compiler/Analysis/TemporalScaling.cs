@@ -15,7 +15,7 @@ public static class TemporalScaling
         ParsedModule module, ModuleAnalysis analysis)
     {
         var shapes = new Dictionary<TemporalMembers.Site, string>();
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
+        foreach (var root in ExpressionRootEnumerator.EnumerateFor(module, analysis))
         {
             foreach (var site in HirReader.After.Collect(root, analysis, IsCandidate))
             {

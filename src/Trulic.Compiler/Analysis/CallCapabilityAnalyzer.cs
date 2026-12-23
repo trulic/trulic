@@ -34,7 +34,7 @@ public static class CallCapabilityAnalyzer
         var diagnostics = new List<Diagnostic>();
         var analysis = hir.Analysis;
 
-        foreach (var function in hir.Declarations.OfType<BoundFunctionDecl>())
+        foreach (var function in hir.TargetDeclarationsOf<BoundFunctionDecl>())
         {
             var held = function.Kind == FunctionKind.Contextual
                 ? function.Capabilities
@@ -53,7 +53,7 @@ public static class CallCapabilityAnalyzer
             }
         }
 
-        foreach (var declaration in hir.Declarations)
+        foreach (var declaration in hir.TargetDeclarations)
         {
             var (kind, name, verifyBlocks, examples) = declaration switch
             {
@@ -100,7 +100,7 @@ public static class CallCapabilityAnalyzer
                             "Write the value the call returns, or call a function that requires no capability."));
         }
 
-        foreach (var declaration in hir.Declarations)
+        foreach (var declaration in hir.TargetDeclarations)
         {
             var (kind, name, checks) = declaration switch
             {
@@ -123,7 +123,7 @@ public static class CallCapabilityAnalyzer
             }
         }
 
-        foreach (var declaration in hir.Declarations)
+        foreach (var declaration in hir.TargetDeclarations)
         {
             var (kind, name, transitions) = declaration switch
             {

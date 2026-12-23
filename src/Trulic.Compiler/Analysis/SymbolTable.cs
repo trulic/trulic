@@ -197,6 +197,42 @@ public sealed class SymbolTable
         _injectedErrorsShared = injectedErrorsShared;
     }
 
+    internal SymbolTable CloneWithReplacedSingleFunction(ParsedModule skelModule, FunctionDeclarationSyntax function)
+    {
+        var functions = new Dictionary<string, SymbolEntry>(_functions.Count, StringComparer.Ordinal);
+        foreach (var kv in _functions)
+            functions[kv.Key] = kv.Value;
+        if (function.Name is { Length: > 0 } name
+            && functions.TryGetValue(name, out var existing)
+            && string.Equals(existing.ModuleName, skelModule.Name, StringComparison.Ordinal))
+        {
+            functions[name] = new SymbolEntry(name, function, skelModule.Name);
+        }
+        var syntaxModule = VariantDomains.TryModuleSyntax(skelModule);
+        var registered = new Dictionary<string, ParsedModule>(_registeredModules.Count, StringComparer.Ordinal);
+        foreach (var kv in _registeredModules)
+            registered[kv.Key] = kv.Value;
+        registered[skelModule.Name] = skelModule;
+        var registeredSyntax = new Dictionary<string, ModuleSyntax>(_registeredSyntaxModules.Count, StringComparer.Ordinal);
+        foreach (var kv in _registeredSyntaxModules)
+            registeredSyntax[kv.Key] = kv.Value;
+        if (syntaxModule is not null)
+            registeredSyntax[skelModule.Name] = syntaxModule;
+        else
+            registeredSyntax.Remove(skelModule.Name);
+        return new SymbolTable(
+            ModuleName,
+            _types,
+            functions,
+            _privateSpellings,
+            _contestedTypeNames,
+            _contestedFunctionNames,
+            registered,
+            registeredSyntax,
+            _injectedErrors,
+            _injectedErrorsShared);
+    }
+
     internal SymbolTable CloneWithReplacedModuleFunctions(ParsedModule skelModule)
     {
         var functions = new Dictionary<string, SymbolEntry>(_functions.Count, StringComparer.Ordinal);

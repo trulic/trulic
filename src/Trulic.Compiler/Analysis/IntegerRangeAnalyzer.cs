@@ -206,7 +206,7 @@ public static class IntegerRangeAnalyzer
     {
         foreach (var root in hir.DeclarationTagArguments(emittedOnly: !includeForall))
             yield return (root, null, false);
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             switch (decl)
             {
