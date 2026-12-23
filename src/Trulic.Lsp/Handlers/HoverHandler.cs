@@ -75,6 +75,17 @@ public static class HoverProvider
                 measured = measured with { Current = false };
             }
 
+            if (kind == Trulic.Compiler.Analysis.Mutation.MutationSubjectKind.Function && sourceUri is not null)
+            {
+                if (ExplorationStatus.Build(workspace, sourceUri) is { } build)
+                    foreach (var description in ExplorationStatus.Describe(build.Report, build.Module + "." + name))
+                        markdown = AppendStatus(markdown, description);
+                if (live?.Exploration is { } local && workspace.ScopeForDocument(sourceUri) is { } project
+                    && ReferenceEquals(workspace.GetAnalyzedScope(result.Symbol.ModuleName), project.Modules)
+                    && workspace.IsCurrent(sourceUri, project))
+                    markdown = AppendStatus(markdown, local);
+            }
+
             if (MutationStatus.Describe(
                 measured,
                 MutationProgressStatus.MeasuringNow(workspace, result.Symbol.ModuleName, name),

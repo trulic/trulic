@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Xml.Linq;
 using Trulic.Cli.Build;
 using Trulic.Cli.Commands;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification;
 using Trulic.Verification.Smt;
@@ -293,6 +294,89 @@ public sealed class ExplorationCommandTests : IDisposable
         return output.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("Draft", StringComparison.Ordinal)).ToArray();
     }
 
+    private string[] EditorLines(int line)
+    {
+        var path = Path.Combine(_root, "Rule.trulic");
+        var config = Path.Combine(_root, "trulic.json");
+        var workspace = new Lsp.TrulicWorkspace { ProjectConfig = TrulicProjectConfigLoader.Load(config).Config };
+        workspace.InitializeRoot(_root, configPath: config);
+        return EditorLines(workspace, path, line);
+    }
+
+    private static string[] EditorLines(Lsp.TrulicWorkspace workspace, string path, int line)
+    {
+        var uri = new Uri(path).AbsoluteUri;
+        workspace.OpenDocument(uri, File.ReadAllText(path), version: 1);
+        var hover = Lsp.Handlers.HoverProvider.GetHover(workspace, uri, line, 6);
+        Assert.NotNull(hover);
+        return hover.Markdown.Split('\n').Where(l => l.StartsWith("Build exploration", StringComparison.Ordinal)
+            || l.StartsWith("Draft ", StringComparison.Ordinal)).ToArray();
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheEditorReadsTheDeclaringProjectsReport(bool reference)
+    {
+        var config = Path.Combine(_root, "trulic.json");
+        File.WriteAllText(config, """{"projects":["a","b"]}""");
+        string Member(string member, string module, int limit, string settings)
+        {
+            var directory = Directory.CreateDirectory(Path.Combine(_root, member)).FullName;
+            File.WriteAllText(Path.Combine(directory, "trulic.json"), settings);
+            var path = Path.Combine(directory, "Fee.trulic");
+            File.WriteAllText(path, $$"""
+                module {{module}}
+                pure Fee(n: Integer): Integer {
+                  return n > {{limit}} ? 12 : 5
+                  verify "low" { (1) == 5 }
+                }
+                """);
+            return path;
+        }
+        var a = Member("a", "Test.Shop", 20, reference ? """{"references":["../b"]}""" : "{}");
+        var b = Member("b", reference ? "Test.Lib" : "Test.Shop", 40, "{}");
+        if (reference) File.WriteAllText(Path.Combine(_root, "b", "Another.trulic"), "module Test.More\ntype Count: Integer\n");
+        Compile(1, "--explore-budget", "30");
+        var workspace = new Lsp.TrulicWorkspace();
+        // A buffer can predate the workspace load, so its insertion order can differ from the build.
+        workspace.OpenDocument(new Uri(b).AbsoluteUri, File.ReadAllText(b), version: 1);
+        workspace.InitializeProjects(TrulicRoot.Open(config));
+        static string[] Rows(string[] lines) => lines.Where(l => l.StartsWith("Draft ", StringComparison.Ordinal))
+            .Select(l => l.Split('`')[1]).ToArray();
+        Assert.Equal(["(20) == ___", "(21) == ___"], Rows(EditorLines(workspace, a, 2)));
+        Assert.Equal(["(40) == ___", "(41) == ___"], Rows(EditorLines(workspace, b, 2)));
+        workspace.ReceiveText(new Uri(b).AbsoluteUri, File.ReadAllText(b) + "\n", version: 2);
+        Assert.Equal(reference ? [] : new[] { "(20) == ___", "(21) == ___" }, Rows(EditorLines(workspace, a, 2)));
+    }
+
+    [Fact]
+    public void TheEditorFindsTheFolderNamedRule()
+    {
+        Write(Either.Replace("Test.Fees", "Fees", StringComparison.Ordinal),
+            """{"module_names":{"mode":"folders","prefix":"Acme"}}""");
+        Compile(0, "--explore-rule", "Acme.Fees.Either");
+        Assert.Equal(["Build exploration · rule · checked · Exhausted, 4 checked, 0 excluded, 0 lost · 4 agreements, 0 shared defects, 0 disagreements"],
+            EditorLines(3));
+    }
+
+    [Fact]
+    public void TheEditorDistinguishesEditsToTheSamePrecision()
+    {
+        Suggestions("""
+            pure Third(n: Decimal): Rational {
+              return n / 3.0 rounded HalfUp to 2
+              verify "one" { (3.0) == 1.0 }
+            }
+            """);
+        var gaps = EditorLines(2).Skip(1).SelectMany(line => line.Split(" · ")[2].Split(", "));
+        Assert.Equal([
+            "Test.Fees.Third RoundingDigitStep at 3:10–3:37 `to 2` -> `to 1`",
+            "Test.Fees.Third RoundingDigitStep at 3:10–3:37 `to 2` -> `to 3`",
+            "Test.Fees.Third RoundingModeFlip at 3:10–3:37 `HalfUp` -> `HalfDown`"
+        ], gaps.Order(StringComparer.Ordinal));
+    }
+
     private const string AllSuggested = "Drafts leave 0 variant(s) and 0 outcome(s) without a suggestion. Only completed examples count.";
 
     [Fact]
@@ -527,7 +611,8 @@ public sealed class ExplorationCommandTests : IDisposable
             """, "--explore-rule", "Test.Fees.Fee", "--explore-budget", "30"));
 
     [Fact]
-    public void AFinitePopulationDoesNotCapComparisonsAcrossVariants() =>
+    public void AFinitePopulationDoesNotCapComparisonsAcrossVariants()
+    {
         Assert.Equal([
             "Draft Test.Fees.Allowed: (true, false, true) == ___ could address 2 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
             "Draft Test.Fees.Allowed: (false, false, true) == ___ could address 2 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
@@ -541,6 +626,15 @@ public sealed class ExplorationCommandTests : IDisposable
               }
             }
             """));
+        Assert.Equal([
+            "Build exploration · rule · checked · Exhausted, 8 checked, 0 excluded, 0 lost · 8 agreements, 0 shared defects, 0 disagreements",
+            "Draft `(true, false, true) == ___` · new gaps · Test.Fees.Allowed BooleanConnectiveSwap at 3:11–3:64 `||` -> `&&`, Test.Fees.Allowed BooleanConnectiveSwap at 3:11–3:46 `||` -> `&&`",
+            "Draft `(false, false, true) == ___` · new gaps · Test.Fees.Allowed BooleanConnectiveSwap at 3:31–3:45 `&&` -> `||`, Test.Fees.Allowed BooleanConnectiveSwap at 3:51–3:63 `&&` -> `||`",
+            "Draft `(false, true, false) == ___` · new gaps · Test.Fees.Allowed BooleanConnectiveSwap at 3:11–3:25 `&&` -> `||` · already suggested · Test.Fees.Allowed BooleanConnectiveSwap at 3:51–3:63 `&&` -> `||`"
+        ], EditorLines(2));
+        Compile(1);
+        Assert.Empty(EditorLines(2));
+    }
 
     [Fact]
     public void TryNewBoundariesBeforeExistingRowsAndDraws() =>
@@ -680,6 +774,10 @@ public sealed class ExplorationCommandTests : IDisposable
             "Exploration: 25/25 inputs, seed 42, engines both, 1 failures.",
             "Exploration failed. The mutation baseline stays unchanged."
         ], lines);
+        Assert.Equal([
+            "Build exploration · rule · **Defect** · ArithmeticOverflow · `n = 9223372036854775807` · Budget, 25 checked, 0 excluded, 0 lost · 19 agreements, 6 shared defects, 0 disagreements",
+            "Build exploration · claim at line 7, assertion 1 · checked · Budget, 4 checked, 21 excluded, 0 lost · evaluator only · proof control"
+        ], EditorLines(3));
         Assert.False(File.Exists(Path.Combine(_root, "mutation-baseline.json")));
         using var docs = JsonDocument.Parse(File.ReadAllText(Path.Combine(_root, "docs/generated/docs.json")));
         var work = docs.RootElement.GetProperty("modules")[0].GetProperty("work");
@@ -848,6 +946,7 @@ public sealed class ExplorationCommandTests : IDisposable
             "Exploration: 10/10 inputs, seed withheld, engines both, 1 failures."
         ], Compile(1, "--explore-budget", "10", "--explore-seed", "9901"));
         Assert.False(Directory.Exists(Path.Combine(_root, ".trulic", "replays")));
+        Assert.Equal(["Build exploration · protected check · **Defect** · evidence withheld"], EditorLines(4));
         var work = Work();
         Assert.Empty(work.GetProperty("searches").EnumerateArray());
         Assert.Equal(1, work.GetProperty("hiddenFailures").GetInt32());

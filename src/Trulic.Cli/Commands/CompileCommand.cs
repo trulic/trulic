@@ -13,6 +13,7 @@ using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification;
 using Trulic.Verification.Mutation;
+using Trulic.Verification.Smt;
 using MutationBaseline = Trulic.Verification.Mutation.MutationBaseline;
 using MutationResults = Trulic.Verification.Mutation.MutationResults;
 using ReportKind = Trulic.Cli.CliPolicy.ReportKind;
@@ -390,6 +391,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         TrulicRoot system, Settings settings, ReportRequests reports, ProofArtifactWriter? proofs, MemberBuild? member,
         CancellationToken cancellationToken)
     {
+        ExplorationFeedback.Clear(system.Directory);
         var displayRoot = member?.DisplayRoot ?? system.Directory;
         using var sourceRoot = DiagnosticOutput.WithSourceRoot(displayRoot);
 
@@ -645,9 +647,10 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             failOnSampled);
 
         Action<MutationGateOutcome>? suggest = null;
+        Action? publish = null;
         IReadOnlyList<DocSearch> searches = [];
         var explorationErrors = verifies && member?.SkipExploration != true
-            ? ExplorationOutput.Run(run, system, settings, reports.Results, cancellationToken, out suggest, out searches)
+            ? ExplorationOutput.Run(run, system, settings, reports.Results, cancellationToken, out suggest, out searches, out publish)
             : 0;
         if (searches.Count > 0) run = run with { Searches = searches };
         if (explorationErrors > 0 && settings.UpdateBaseline)
@@ -660,6 +663,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
                 cancellationToken, settings.Verbose, member?.DisplayRoot, suggest)
             : new MutationGateResult(0, null);
         if (verifies && mutation.Evidence is null) MutationResults.RecordSkipped(system.Directory);
+        publish?.Invoke();
         errors += mutation.Errors + explorationErrors;
         reports.Results?.Mutation(mutation, run, system.Directory);
 

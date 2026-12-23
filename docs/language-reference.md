@@ -10295,6 +10295,26 @@ The next draft covers the most gaps left open. Each gap counts once.
 Ties favour the shorter row, then the rule name and row in ordinal order.
 See [ADR-0100](adr/0100-example-suggestions.md) for the limits of this choice.
 
+### 6.10.4 Exploration in the editor
+
+Hover over the rule name after a build with exploration.
+The hover lists confirmed failures first. It names each claim by line and assertion number.
+It shows the checks that remain open and any differences between the evaluator and emitted code.
+A protected check shows only its status and the kind of failure.
+
+Each draft lists the variants and outcomes it could address. Shared gaps refer to an earlier draft in the same project.
+Use **Add draft** in the rule to insert the input. Supply the expected result yourself and compile again.
+The editor offers only drafts that the build replayed. It never applies an edit on its own.
+
+The build stores this report in `.trulic/exploration.json` in the project directory.
+The next build clears it. A change to the project sources, imported sources, verification settings, toolchain or runtime invalidates the report.
+The editor waits for analysis to catch up with unsaved edits.
+
+If the project sets `verify.explore`, the editor can also sample pure rules after an idle edit.
+It uses the selected rule and seed, with at most eight inputs per rule and 24 per batch, within the configured budget.
+A newer edit cancels the work. **Local evaluator** marks these observations.
+Confirm a possible defect with a build. Only the build can use the solver or emitted code for exploration.
+
 ## 6.11 Understanding Failures: Value Trace & Source Mapping
 
 When a `verify` row fails, the question is *why*. Trulic answers it without a debugger.

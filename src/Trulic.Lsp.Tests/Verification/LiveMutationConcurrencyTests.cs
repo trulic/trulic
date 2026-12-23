@@ -104,6 +104,7 @@ public sealed class LiveMutationConcurrencyTests : IDisposable
         var evidence = coordinator.GetLiveEvidence(workspace, "Editor.Active", "Passes");
         Assert.Equal(Policy.LiveEvidenceState.Current, evidence.State);
         Assert.Equal(1, evidence.Counts!.ByRow);
+        Assert.Equal($"sample {second.Request.SnapshotVersion}", evidence.Exploration);
     }
 
     [Fact]
@@ -1066,6 +1067,7 @@ public sealed class LiveMutationConcurrencyTests : IDisposable
             CompiledModules: [],
             ExecutedRows: [],
             VariantExecutedRowCount: 0,
-            Timings: new LiveMutationStageTimings(0, 0, 0, 0, 0, 0, 0, 0));
+            Timings: new LiveMutationStageTimings(0, 0, 0, 0, 0, 0, 0, 0),
+            Exploration: request.Targets.ToDictionary(t => t.TargetFqn, _ => $"sample {request.SnapshotVersion}", StringComparer.Ordinal));
     }
 }

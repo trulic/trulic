@@ -22,7 +22,7 @@ namespace Trulic.Lsp.Verification;
 
 internal sealed record LiveMutationSnapshot(
     Policy.LiveEvidenceState State,
-    DocMutationCounts? Counts = null);
+    DocMutationCounts? Counts = null, string? Exploration = null);
 
 internal sealed record LiveMutationPublishCheck(
     bool SameSnapshot,
@@ -378,13 +378,15 @@ internal sealed class LiveMutationCoordinator : IDisposable
         if (kind != MutationSubjectKind.Unknown && stored.Shared is { } shared
             && stored.State is Policy.LiveEvidenceState.Variants.Current or Policy.LiveEvidenceState.Variants.UnavailableOwnRowsFailed)
             return (kind == MutationSubjectKind.Function ? shared.Function : shared.Type) is { } counts
-                ? new LiveMutationSnapshot(Policy.LiveEvidenceState.Current, counts)
+                ? new LiveMutationSnapshot(Policy.LiveEvidenceState.Current, counts,
+                    kind == MutationSubjectKind.Function ? stored.Exploration : null)
                 : new LiveMutationSnapshot(Policy.LiveEvidenceState.UnavailableOwnRowsFailed);
 
         if (stored.State is Policy.LiveEvidenceState.Variants.Current && stored.Counts is null)
             return new LiveMutationSnapshot(Policy.LiveEvidenceState.UnavailableCheckFailed);
 
-        return new LiveMutationSnapshot(stored.State, stored.Counts);
+        return new LiveMutationSnapshot(stored.State, stored.Counts,
+            stored.State is Policy.LiveEvidenceState.Variants.Current ? stored.Exploration : null);
     }
 
     private void ReconcileIfPending(TrulicWorkspace? workspace)
@@ -1153,7 +1155,8 @@ internal sealed class LiveMutationCoordinator : IDisposable
                             hasHostCode,
                             supersededStamp,
                             ConsecutiveFaults: 0,
-                            Shared: output.SharedNames?.GetValueOrDefault(target));
+                            Shared: output.SharedNames?.GetValueOrDefault(target),
+                            Exploration: output.Exploration?.GetValueOrDefault(target));
                     }
                     else if (output.CountsByTarget.TryGetValue(target, out var measuredCounts))
                     {
@@ -1169,7 +1172,8 @@ internal sealed class LiveMutationCoordinator : IDisposable
                             hasHostCode,
                             supersededStamp,
                             ConsecutiveFaults: 0,
-                            Shared: output.SharedNames?.GetValueOrDefault(target));
+                            Shared: output.SharedNames?.GetValueOrDefault(target),
+                            Exploration: output.Exploration?.GetValueOrDefault(target));
                     }
                     else if (sameSnapshot && storedEntry is { State: Policy.LiveEvidenceState.Variants.Checking })
                     {
@@ -1642,7 +1646,7 @@ internal sealed class LiveMutationCoordinator : IDisposable
             config.Diagnostics
                 .OrderBy(kv => kv.Key, StringComparer.Ordinal)
                 .Select(kv => $"{kv.Key}={kv.Value}"));
-        return $"{config.NamespacePrefix ?? ""}|{moduleNames}|{diags}";
+        return $"{config.NamespacePrefix ?? ""}|{moduleNames}|{diags}|{config.Verify?.Explore}";
     }
 
     private static string? ResolveEditedModuleName(
@@ -1744,7 +1748,7 @@ internal sealed class LiveMutationCoordinator : IDisposable
         bool HasHostCode,
         (System.DateTime WrittenUtc, long Length)? SupersededBuildStamp,
         int ConsecutiveFaults = 0,
-        SharedNameCounts? Shared = null);
+        SharedNameCounts? Shared = null, string? Exploration = null);
 
     private sealed record InFlightBatch(
         CancellationTokenSource Cts,
