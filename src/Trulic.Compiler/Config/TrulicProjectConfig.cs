@@ -73,11 +73,23 @@ public sealed record ModuleNamesConfig(
     string? Root = null,
     string? Prefix = null);
 
+public sealed record ExplorationConfig(
+    string? Rule = null,
+    int Budget = 1000,
+    int Seed = 42,
+    string Engines = "both",
+    bool Claims = true)
+{
+    public const int MaximumBudget = 100000;
+}
+
 public sealed record VerifyConfig(
     int? MaxParallelSmt = null,
     bool CollectProofEvidence = false,
     IReadOnlyList<string>? FailOn = null)
 {
+    public ExplorationConfig? Explore { get; init; }
+
     public static readonly IReadOnlyList<string> FailOnStates = ["failed", "unverified", "refused", "sampled"];
 
     public static readonly IReadOnlyList<string> DefaultFailOn = ["failed", "unverified"];

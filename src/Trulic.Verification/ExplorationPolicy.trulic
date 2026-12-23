@@ -71,3 +71,34 @@ pure CompareCalls(
     (lost: true, refused: true, different: true, defect: true) == ComparisonState.ResourceLimit
   }
 }
+
+enum Finding {
+  Incomplete = 0
+  ToolchainError = 1
+  Defect = 2
+  Violation = 3
+}
+
+/// A fresh call must reproduce the same failure before it can fail the build.
+pure Confirm(
+  reproduced: Boolean,
+  disagreement: Boolean,
+  proved: Boolean,
+  violation: Boolean
+): Finding {
+  if (!reproduced) {
+    return Finding.Incomplete
+  }
+  if (disagreement || proved) {
+    return Finding.ToolchainError
+  }
+  return violation ? Finding.Violation : Finding.Defect
+
+  verify "fresh evidence" {
+    (reproduced: false, disagreement: true, proved: true, violation: true) == Finding.Incomplete
+    (reproduced: true, disagreement: true, proved: false, violation: false) == Finding.ToolchainError
+    (reproduced: true, disagreement: false, proved: true, violation: true) == Finding.ToolchainError
+    (reproduced: true, disagreement: false, proved: false, violation: true) == Finding.Violation
+    (reproduced: true, disagreement: false, proved: false, violation: false) == Finding.Defect
+  }
+}

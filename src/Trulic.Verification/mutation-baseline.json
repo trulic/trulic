@@ -1092,6 +1092,327 @@
       },
       "Variants": []
     },
+    "Trulic.Verification.ExplorationPolicy.Confirm": {
+      "Logic": "9aa6bd7e502f56f4",
+      "Rows": "fb9b4d5adcecd6f6",
+      "Verdicts": {
+        "Variants": 12,
+        "ByRow": 11,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 1,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Verification.ExplorationPolicy.Confirm",
+          "Owners": [
+            "Trulic.Verification.ExplorationPolicy.Confirm"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(reproduced: Boolean, disagreement: Boolean) -> (disagreement: Boolean, reproduced: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 5,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 5,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.ExplorationPolicy.Confirm",
+          "Owners": [
+            "Trulic.Verification.ExplorationPolicy.Confirm"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(disagreement: Boolean, proved: Boolean) -> (proved: Boolean, disagreement: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "EquivalentProved",
+          "Equivalence": "Proved",
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": {
+            "Seed": 1285,
+            "Requested": 1000,
+            "Attempted": 1000,
+            "Compared": 1000,
+            "Excluded": 0,
+            "Lost": 0,
+            "RequiredBoundaryCases": 13,
+            "BoundariesComplete": true,
+            "BoundaryInputs": [
+              "reproduced = False, disagreement = False, proved = False, violation = False",
+              "reproduced = False, disagreement = False, proved = False, violation = False",
+              "reproduced = False, disagreement = False, proved = False, violation = False",
+              "reproduced = True, disagreement = False, proved = False, violation = False",
+              "reproduced = False, disagreement = False, proved = False, violation = False",
+              "reproduced = False, disagreement = False, proved = False, violation = False",
+              "reproduced = False, disagreement = True, proved = False, violation = False",
+              "reproduced = False, disagreement = False, proved = False, violation = False",
+              "reproduced = False, disagreement = False, proved = False, violation = False",
+              "reproduced = False, disagreement = False, proved = True, violation = False",
+              "reproduced = False, disagreement = False, proved = False, violation = False",
+              "reproduced = False, disagreement = False, proved = False, violation = False",
+              "reproduced = False, disagreement = False, proved = False, violation = True"
+            ],
+            "InputDigest": "2e5cf911fe4842a676eaaa32098b1d8dd812035676039345245c79eb59707e7d",
+            "ParameterDomains": [
+              "reproduced: Boolean",
+              "disagreement: Boolean",
+              "proved: Boolean",
+              "violation: Boolean"
+            ],
+            "Limitation": null,
+            "ProverDiagnosticCode": null,
+            "ProverCause": null
+          },
+          "OracleRows": 5,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 5,
+          "SiteReached": true,
+          "InDenominator": false
+        },
+        {
+          "Subject": "Trulic.Verification.ExplorationPolicy.Confirm",
+          "Owners": [
+            "Trulic.Verification.ExplorationPolicy.Confirm"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(proved: Boolean, violation: Boolean) -> (violation: Boolean, proved: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 5,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 5,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.ExplorationPolicy.Confirm",
+          "Owners": [
+            "Trulic.Verification.ExplorationPolicy.Confirm"
+          ],
+          "Op": "GuardDeletion",
+          "Edit": "if (!reproduced) { … } -> (removed)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 5,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 5,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.ExplorationPolicy.Confirm",
+          "Owners": [
+            "Trulic.Verification.ExplorationPolicy.Confirm"
+          ],
+          "Op": "NegationRemoval",
+          "Edit": "!reproduced -> reproduced",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 5,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 5,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.ExplorationPolicy.Confirm",
+          "Owners": [
+            "Trulic.Verification.ExplorationPolicy.Confirm"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "Finding.Incomplete -> Finding.ToolchainError",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 5,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.ExplorationPolicy.Confirm",
+          "Owners": [
+            "Trulic.Verification.ExplorationPolicy.Confirm"
+          ],
+          "Op": "GuardDeletion",
+          "Edit": "if (disagreement || proved) { … } -> (removed)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 5,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.ExplorationPolicy.Confirm",
+          "Owners": [
+            "Trulic.Verification.ExplorationPolicy.Confirm"
+          ],
+          "Op": "BooleanConnectiveSwap",
+          "Edit": "|| -> &&",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 5,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.ExplorationPolicy.Confirm",
+          "Owners": [
+            "Trulic.Verification.ExplorationPolicy.Confirm"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "Finding.ToolchainError -> Finding.Defect",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 5,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.ExplorationPolicy.Confirm",
+          "Owners": [
+            "Trulic.Verification.ExplorationPolicy.Confirm"
+          ],
+          "Op": "ConditionNegation",
+          "Edit": "violation ? … -> !violation ? …",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 5,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.ExplorationPolicy.Confirm",
+          "Owners": [
+            "Trulic.Verification.ExplorationPolicy.Confirm"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "Finding.Violation -> Finding.Incomplete",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 5,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.ExplorationPolicy.Confirm",
+          "Owners": [
+            "Trulic.Verification.ExplorationPolicy.Confirm"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "Finding.Defect -> Finding.Violation",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 5,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
+    "Trulic.Verification.ExplorationPolicy.Finding": {
+      "Logic": "9a2c6307ec1b8fac",
+      "Rows": "e0545d9f9d36c7bb",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
     "Trulic.Verification.ExplorationPolicy.SearchStop": {
       "Logic": "d330450bd4034342",
       "Rows": "0b78bafeb0ab1104",

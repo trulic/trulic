@@ -73,6 +73,7 @@ public sealed partial class ConjectureSampler
         internal int Assertion { get; init; }
         internal Action<Trial>? Observe { get; init; }
         internal SearchInput? Replay { get; init; }
+        internal bool PriorOnly { get; init; }
     }
 
     internal static Search Explore(BoundFunctionDecl function, BoundModule hir, SearchOptions options,
@@ -108,16 +109,16 @@ public sealed partial class ConjectureSampler
         Search search, CancellationToken token)
     {
         if (!hir.DeclarationsOf<BoundFunctionDecl>().Any(f => ReferenceEquals(f, function)) || !Supported(function, hir)) { search.Reason = "unsupported function"; return; }
-        var parameters = function.Parameters;
         var claim = options.Claim;
         if (claim is not null && (options.Variant is not null || !function.Forall.Any(c => ReferenceEquals(c, claim))
-            || (uint)options.Assertion >= claim.Rows.Length || claim.Bindings.Length != parameters.Length
-            || parameters.Any(p => !claim.Bindings.Any(b => b.Name == p.Name && b.Type is { } range
-                && p.Type.Type is { } type && ModuleAnalysis.SameType(type, range)))))
+            || (uint)options.Assertion >= claim.Rows.Length || claim.Bindings.Any(b => b.UsedAtTwoTypes)))
         {
             search.Reason = "the claim needs different bindings";
             return;
         }
+        var parameters = claim is null
+            ? function.Parameters.Select(p => (p.Name, Type: p.Type.Type)).ToArray()
+            : claim.Bindings.Select(b => (b.Name, b.Type)).ToArray();
 
         EquivalenceSide? variant = null;
         var disclosure = Disclosure(hir);
@@ -126,7 +127,7 @@ public sealed partial class ConjectureSampler
         {
             if (other.Name != hir.Name || other.Declaration<BoundFunctionDecl>(function.Name) is not { } changed
                 || !Supported(changed, other) || changed.Parameters.Length != parameters.Length
-                || parameters.Zip(changed.Parameters).Any(pair => pair.First.Name != pair.Second.Name
+                || function.Parameters.Zip(changed.Parameters).Any(pair => pair.First.Name != pair.Second.Name
                     || pair.First.Type.Type is not { } a || pair.Second.Type.Type is not { } b || !ModuleAnalysis.SameType(a, b)))
             {
                 search.Reason = "incompatible variant";
@@ -150,10 +151,10 @@ public sealed partial class ConjectureSampler
         for (var i = 0; i < parameters.Length; i++)
         {
             token.ThrowIfCancellationRequested();
-            if (parameters[i].Type.Type is not { } type
+            if (parameters[i].Type is not { } type
                 || Domain(type, hir, 0, seeds, parameters[i].Name, targets) is not { Values.Length: > 0 } axis)
             {
-                search.Reason = "no generator for " + parameters[i].Type.Head;
+                search.Reason = "no generator for " + parameters[i].Type?.Name.Head;
                 return;
             }
             axes[i] = axis;
@@ -246,10 +247,21 @@ public sealed partial class ConjectureSampler
         }
         if (options.Guided && search.Budget > 0)
         {
-            foreach (var example in subject.Examples(search.Budget)) Propose(example, InputSource.Example);
+            if (!options.PriorOnly)
+            {
+                foreach (var example in subject.Examples(search.Budget)) Propose(example, InputSource.Example);
+                if (judge is not null)
+                    foreach (var example in Examples(claim!, judge, search.Budget)) Propose(example, InputSource.Example);
+            }
             foreach (var input in options.Prior) Propose(input.Values, input.Source);
             if (variant is not null && options.Comparison is { ArgumentsComplete: true, Arguments: { } args })
                 Propose(args, InputSource.Mutation);
+        }
+        if (options.PriorOnly)
+        {
+            search.Stop = ExplorationPolicyFunctions.AfterTraversal(search.Trials.Any(t => t.Lost),
+                search.Trials.Count == search.Population, search.Checked > 0, true);
+            return;
         }
         if (options.Guided && search.Population is { } size)
         {
@@ -258,7 +270,7 @@ public sealed partial class ConjectureSampler
         }
         else if (options.Guided && !Full())
         {
-            var boundaries = parameters.Select((p, i) => Targets(p.Name, p.Type.Type!, hir, targets, axes[i])).ToArray();
+            var boundaries = parameters.Select((p, i) => Targets(p.Name, p.Type!, hir, targets, axes[i])).ToArray();
             using var neighbours = Neighbours(boundaries).GetEnumerator();
             if (judge is null && remaining.Count != 0)
             {

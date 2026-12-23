@@ -423,6 +423,27 @@ The export bypasses the proof cache. Z3 checks its own log for the primary
 query only. [ADR-0035](adr/0035-opt-in-z3-proof-artifacts.md) explains the
 assumptions, the separate defect-freedom check and the limits of this evidence.
 
+### Check extra inputs for one rule
+
+Run this command from the repository root to check the parcel fee.
+
+```sh
+trulic compile --explore-rule Examples.MutationStrengthened.ParcelFee --explore-budget 50
+```
+
+The two engines can agree on a wrong fee. Keep an example for the exact threshold or a claim that states the expected price.
+To run the same search on every build, set `verify.explore` in the project’s `trulic.json`.
+
+```json
+{
+  "verify": {
+    "explore": { "rule": "Examples.MutationStrengthened.ParcelFee", "budget": 50 }
+  }
+}
+```
+
+See [Explore extra inputs](language-reference.md#6101-explore-extra-inputs) for the controls and verdicts.
+
 ## 8. State Machines
 
 A `transitions` block declares a state machine on the type whose value is the state. This is declarative: you specify which transitions are legal, what checks apply, and what fields update.

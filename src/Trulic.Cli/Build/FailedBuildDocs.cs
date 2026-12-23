@@ -54,7 +54,7 @@ internal static class FailedBuildDocs
         bool failOnSampled,
         int mutationErrors,
         int proofErrors,
-        IReadOnlySet<string>? skippedMutationTargets)
+        IReadOnlySet<string>? skippedMutationTargets, int explorationErrors = 0)
     {
         var reasons = new List<string>();
         if (failed > 0 && failOn.Contains(VerificationState.Failed))
@@ -67,6 +67,8 @@ internal static class FailedBuildDocs
             reasons.Add($"{sampled} sampled claim(s) fail by verify.failOn");
         if (errorDiagnostics.Count > 0)
             reasons.Add($"{errorDiagnostics.Count} error diagnostic(s) reported");
+        if (explorationErrors > 0)
+            reasons.Add("exploration failed");
         if (mutationErrors > 0)
             reasons.Add("mutation gate failed");
         if (proofErrors > 0)

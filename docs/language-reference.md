@@ -10151,6 +10151,39 @@ A sampled claim is **never** labelled `proven`. The state stays `verified` for u
 
 Generators cover `Integer`, `Decimal`, `Rational` and `Boolean`, plus constrained aliases. Rational fixed samples include signed thirds, signed 1/1000003, zero and a large whole value; random numerators range from -1024 to 1024 and denominators from 1 to 1000003. Decimal random samples use coefficients from -1024 to 1024 and scales from 0 to 28. These are finite sampling distributions, not mathematical bounds or exhaustive evidence. Exact Rational witnesses serialize as fraction text and suggested rows use exact division expressions; replay preserves skips, exclusions and resource losses. A raw `String` binding is refused (`TRULIC3008`): when Z3 refuses a claim over one, the claim is `refused`. A string claim needs a recognised predicate on a constrained alias to be sampled.
 
+### 6.10.1 Explore extra inputs
+
+`trulic compile --explore` checks extra inputs for pure rules in each project.
+An ordinary build skips this search unless `verify.explore` is present in `trulic.json`.
+Any exploration option enables the search. Command options override individual fields for this build.
+A member's `verify` object replaces the workspace object.
+
+| Command option | Field in `verify.explore` | Default and limits |
+| --- | --- | --- |
+| `--explore-rule` | `rule` | All pure rules in the project. Give one full name such as `Examples.MutationStrengthened.ParcelFee` to select its owner. |
+| `--explore-budget` | `budget` | 1,000 candidate inputs per project, from 1 to 100,000 |
+| `--explore-seed` | `seed` | 42, from 0 to 2,147,483,647 |
+| `--explore-engines` | `engines` | `both` compares generated C# with the evaluator. `evaluator` checks the rule in the evaluator alone. |
+| `--explore-claims` | `claims` | `on` or `off`. Use a Boolean in JSON. The default is `true`. |
+
+An unknown selector or invalid option fails the build.
+The search divides the remaining inputs among the remaining rules and unproved assertions.
+Each question counts a distinct input once, even when a check or filter excludes it.
+A proof control can use inputs from the rule without a separate search.
+Ordinary examples, proof checks and fresh confirmation retain their own limits.
+
+Read each line separately. `Exhausted` means the search visited the full finite population.
+`Empty` means the full traversal admitted no input.
+`Budget` gives bounded evidence only. `Incomplete` and `Unavailable` leave gaps.
+For example, the search cannot generate an unrestricted String or a value from a trait alone.
+A permitted rejection can satisfy an assertion that expects it. A different assertion can exclude the same input.
+
+The build fails if fresh execution confirms a defect or a violated assertion.
+A confirmed disagreement between engines or a contradiction of a proof fails as a toolchain error.
+These failures also appear in JUnit and TRX. They block a new mutation baseline for that project even with `verify.failOn` set to `[]`.
+A gap alone does not fail the build. Protected evidence omits the seed and case position.
+See [ADR-0097](adr/0097-opt-in-exploration.md) for the limits of this evidence.
+
 ## 6.11 Understanding Failures: Value Trace & Source Mapping
 
 When a `verify` row fails, the question is *why*. Trulic answers it without a debugger.

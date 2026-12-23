@@ -129,6 +129,9 @@ internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
                 || Infrastructure(item.Claim) ? BuildProblemKind.Error : BuildProblemKind.Failure));
     }
 
+    public void Exploration(string name, string file, int line, int column, string detail, bool toolchain) =>
+        Add(new(name, file, line, column, detail, toolchain ? BuildProblemKind.Error : BuildProblemKind.Failure));
+
     public void Mutation(MutationGateResult mutation, VerifyRun run, string project)
     {
         var redaction = new DocDiagnosticRedaction(run.Modules);
