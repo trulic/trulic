@@ -934,7 +934,8 @@ use the names below. A reserved name gives `TRULIC2169` at the example.
   block generates commands.
 - `Equals`, `GetHashCode`, `ToString`, `GetType`, `MemberwiseClone` and `ReferenceEquals`.
 - On a non-generic record, its fields, `Clone` and the members in its row of
-  the table above. These include `Create` even without a check.
+  the table above. These include `Create` even without a check. Trulic also
+  reserves `With` if the record has checks and no `transitions` block.
 
 On a generic record, `example K` beside a field `K` compiles. An example can
 also share a transition's name. Two examples with the same name give `TRULIC2003`.
@@ -2340,8 +2341,8 @@ record implements `CompareTo` explicitly, so `rejects CompareTo` is free;
 `rejects Clone` is refused too, since the rejection is a member of the record
 (§2.3), and so is a member `object` gives that the rejection would hide
 (`GetType`, `MemberwiseClone`, `ReferenceEquals`), on a generic record's
-companion as well. A generic record's rejections sit on its companion, with its examples and nested
-types, so there a rejection may take the name of a field or of a member only
+companion as well. A generic record's rejections sit on its companion with
+its nested types. A rejection may take the name of a field or of a member only
 the generic type holds, such as `Parse`, `Create` or `Deconstruct`, or
 `Clone` (`rejects Parse` in `shape Box<T>`). The `Command` a
 `transitions` block generates is taken only where the block generates it, so
