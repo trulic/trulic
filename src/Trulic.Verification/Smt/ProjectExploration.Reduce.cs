@@ -24,30 +24,69 @@ internal static partial class ProjectExploration
         while (attempts < limit)
         {
             var prior = best;
-            // Give each argument a chance before a large number takes a second step.
-            foreach (var (name, value) in prior.Values)
+            Fields(best.Values, fields =>
             {
-                foreach (var simpler in Smaller(value, module))
-                {
-                    if (attempts == limit) return new(status, best, attempts);
-                    var fields = new Dictionary<string, object>(best.Values, StringComparer.Ordinal) { [name] = simpler };
-                    var candidate = new SearchInput(original.Source, fields);
-                    attempts++;
-                    if (Check(candidate) != Reproduction.Confirmed) continue;
-                    best = candidate;
-                    break;
-                }
-            }
+                var candidate = new SearchInput(original.Source, fields);
+                attempts++;
+                if (Check(candidate) != Reproduction.Confirmed) return false;
+                best = candidate;
+                return true;
+            });
             if (ReferenceEquals(prior, best)) break;
         }
         return new(status, best, attempts);
-    }
 
-    private static IEnumerable<Dictionary<string, object>> Edits(IReadOnlyDictionary<string, object> values, BoundModule? module)
-    {
-        foreach (var (name, value) in values)
+        // Visit siblings before a second reduction at the same position, even inside a record or payload.
+        void Visit(object value, Func<object, bool> accept)
+        {
             foreach (var simpler in Smaller(value, module))
-                yield return new Dictionary<string, object>(values, StringComparer.Ordinal) { [name] = simpler };
+            {
+                if (attempts == limit || accept(simpler)) return;
+            }
+            switch (value)
+            {
+                case RecordValue record:
+                    Fields(record.Fields, fields => accept(record with { Fields = fields }));
+                    break;
+                case VariantValue { Payload: { } items } variant:
+                    Elements(items, payload => accept(variant with { Payload = payload }));
+                    break;
+                case IReadOnlyList<object> list:
+                    Elements(list, accept);
+                    break;
+            }
+        }
+
+        void Fields(IReadOnlyDictionary<string, object> values, Func<Dictionary<string, object>, bool> accept)
+        {
+            foreach (var (name, value) in values)
+            {
+                if (attempts == limit) return;
+                Visit(value, simpler =>
+                {
+                    var changed = new Dictionary<string, object>(values, StringComparer.Ordinal) { [name] = simpler };
+                    if (!accept(changed)) return false;
+                    values = changed;
+                    return true;
+                });
+            }
+        }
+
+        void Elements(IReadOnlyList<object> values, Func<object[], bool> accept)
+        {
+            for (var i = 0; i < values.Count && attempts < limit; i++)
+            {
+                var index = i;
+                Visit(values[index], simpler =>
+                {
+                    var changed = values.ToArray();
+                    changed[index] = simpler;
+                    if (!accept(changed)) return false;
+                    values = changed;
+                    return true;
+                });
+            }
+        }
     }
 
     private static IEnumerable<object> Smaller(object value, BoundModule? module)
@@ -79,21 +118,15 @@ internal static partial class ProjectExploration
                         && (start + length == text.Length || !char.IsLowSurrogate(text[start + length])))
                         yield return text.Remove(start, length);
                 break;
-            case RecordValue record:
-                foreach (var fields in Edits(record.Fields, module)) yield return record with { Fields = fields };
-                break;
             case VariantValue variant:
                 if (module?.Declaration<BoundUnionDecl>(variant.Union) is { } union)
                     foreach (var member in union.Variants.Where(m => m.Fields.Length == 0))
                         if (variant.Payload is { Count: > 0 } || string.CompareOrdinal(member.Name, variant.Variant) < 0)
                             yield return new VariantValue(variant.Union, member.Name);
-                if (variant.Payload is { } payload)
-                    foreach (var changed in Elements(payload, module)) yield return variant with { Payload = changed };
                 break;
             case IReadOnlyList<object> list:
                 foreach (var (start, length) in Cuts(list.Count))
                     yield return list.Take(start).Concat(list.Skip(start + length)).ToArray();
-                foreach (var changed in Elements(list, module)) yield return changed;
                 break;
         }
     }
@@ -103,16 +136,5 @@ internal static partial class ProjectExploration
         for (var size = count; size > 0; size /= 2)
             for (var i = 0; i < count; i += size)
                 yield return (i, Math.Min(size, count - i));
-    }
-
-    private static IEnumerable<object[]> Elements(IReadOnlyList<object> values, BoundModule? module)
-    {
-        for (var i = 0; i < values.Count; i++)
-            foreach (var simpler in Smaller(values[i], module))
-            {
-                var changed = values.ToArray();
-                changed[i] = simpler;
-                yield return changed;
-            }
     }
 }

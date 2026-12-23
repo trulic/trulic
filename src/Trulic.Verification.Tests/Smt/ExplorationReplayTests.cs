@@ -20,6 +20,44 @@ public sealed class ExplorationReplayTests
         return run;
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PreserveBothTheLandingAndTheCheckThatFailed(bool claim)
+    {
+        var run = Parse("""
+            error E { Invalid }
+            type Level: Integer
+              check value > 0 rejects E.Invalid
+              check value <= 10 rejects E.Invalid
+              verify "range" {
+                (1) == 1
+                (0) rejects E.Invalid
+                (11) rejects E.Invalid
+              }
+            pure Fee(a: Integer, b: Integer): Integer {
+              let first = Level(a)
+              let second = Level(b)
+              return first + second
+              verify "low" { (1, 1) == 2 }
+              verify "sum" forall (a, b) { (a, b) == a + b }
+            }
+            """);
+        var module = EngineModules.Bind(run.Modules.Single());
+        var fn = module.DeclarationsOf<Trulic.Compiler.Hir.BoundFunctionDecl>().Single();
+        using var batch = new EngineBatch(module, run.ModulePaths);
+        Trial? Execute(SearchInput next) => claim
+            ? Explore(fn, module, new(1, 42) { Replay = next, Claim = fn.Forall.Single() }).Trials.SingleOrDefault()
+            : batch.Replay(fn, next);
+        var input = new SearchInput(InputSource.Trace, new Dictionary<string, object>
+        {
+            ["a"] = new BigInteger(11), ["b"] = new BigInteger(11),
+        });
+        var original = Assert.IsType<ReplayObservation>(ReplayObservation.Of(Execute(input)));
+        var result = ProjectExploration.Reduce(input, original, Execute);
+        Assert.Equal("a = 11, b = 0", ReplayValue.Display(result.Best!.Values));
+    }
+
     [Fact]
     public void AReplayCanReproduceAFailedClaimFromTheCompletedBuild()
     {
@@ -37,25 +75,41 @@ public sealed class ExplorationReplayTests
         Assert.Equal(Reproduction.Confirmed, ProjectExploration.Replay(run, saved, default).Status);
     }
 
-    [Fact]
-    public void PreserveTheFailureButRemoveUnusedLinesAfterALargePrice()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void PreserveTheFailureButRemoveUnusedLinesAfterALargePrice(bool record)
     {
-        var run = Parse("""
+        var run = Parse(record ? """
+            shape Order {
+              Price: Integer
+              Lines: List<Integer>
+            }
+            pure Fee(order: Order): Integer {
+              return order.Price * 3 + order.Lines.Length
+              verify "low" { (Order { Price: 1, Lines: [1] }) == 4 }
+            }
+            """ : """
             pure Fee(price: Integer, lines: List<Integer>): Integer {
-              return price * 2 + lines.Length
-              verify "low" { (1, [1]) == 3 }
+              return price * 3 + lines.Length
+              verify "low" { (1, [1]) == 4 }
             }
             """);
         var module = EngineModules.Bind(run.Modules.Single());
         var fn = module.DeclarationsOf<Trulic.Compiler.Hir.BoundFunctionDecl>().Single();
         using var batch = new EngineBatch(module, run.ModulePaths);
-        var input = new SearchInput(InputSource.Trace, new Dictionary<string, object>
+        var fields = new Dictionary<string, object>
         {
-            ["price"] = new BigInteger(long.MaxValue), ["lines"] = Enumerable.Repeat<object>(BigInteger.One, 137).ToArray(),
-        });
+            [record ? "Price" : "price"] = new BigInteger(long.MaxValue),
+            [record ? "Lines" : "lines"] = Enumerable.Repeat<object>(BigInteger.One, 137).ToArray(),
+        };
+        var input = new SearchInput(InputSource.Trace, record
+            ? new Dictionary<string, object> { ["order"] = new RecordValue("Order", fields) } : fields);
         var original = Assert.IsType<ReplayObservation>(ReplayObservation.Of(batch.Replay(fn, input)));
         var result = ProjectExploration.Reduce(input, original, next => batch.Replay(fn, next));
-        Assert.Empty(Assert.IsType<object[]>(result.Best!.Values["lines"]));
+        var best = result.Best!.Values;
+        if (record) best = Assert.IsType<RecordValue>(best["order"]).Fields;
+        Assert.Empty(Assert.IsType<object[]>(best[record ? "Lines" : "lines"]));
     }
 
     [Fact]

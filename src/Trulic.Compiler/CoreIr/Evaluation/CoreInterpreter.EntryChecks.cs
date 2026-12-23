@@ -121,7 +121,7 @@ internal sealed partial class CoreInterpreter
         for (var i = 0; i < alias.Core.Checks.Length; i++)
         {
             if (!AliasCheckHolds(alias, i, held.Value))
-                throw AliasFailure(alias, i, held.Value);
+                throw AliasFailure(alias, i, held.Value, at);
         }
     }
 

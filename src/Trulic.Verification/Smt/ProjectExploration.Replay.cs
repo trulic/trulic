@@ -34,7 +34,7 @@ internal sealed record ReplayObservation(string Failure, string? Assertion, stri
         var site = CoreInterpreter.FaultSite(error);
         return error switch
         {
-            LandingThrewException landing => $"{landing.Type.Name}:{landing.Check.Location}",
+            LandingThrewException { InnerException: { } failure } => FaultOf(failure),
             AliasValidationException alias => $"{site}:{alias.RejectionKind}:{alias.CheckLabel}",
             RecordValidationException record => $"{site}:{record.RejectionKind}:{record.CheckLabel}",
             LandingRejectionException { InnerException: { } inner } => $"{site}:{FaultOf(inner)}",

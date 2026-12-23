@@ -867,9 +867,9 @@ public sealed partial class ConjectureSampler
 
 internal sealed class LandingThrewException : Exception
 {
-    public LandingThrewException(CheckedType type, BoundCheck check, object value)
+    private LandingThrewException(CheckedType type, BoundCheck check, object value, Exception cause)
         : base($"`{ConjectureSampler.Show(value)}` lands as a {type.Name} and fails `{AstShape.Format(check.Condition)}`, "
-            + "and the function does not carry that rejection, so the host throws")
+            + "and the function does not carry that rejection, so the host throws", cause)
     {
         Type = type;
         Check = check;
@@ -881,5 +881,5 @@ internal sealed class LandingThrewException : Exception
 
     /// <summary>The landing <paramref name="landing"/> failed in a body that does not carry it.</summary>
     internal static LandingThrewException Of(SampleLanding landing) =>
-        new(landing.Failure.Type, landing.Failure.Check, SampleValues.FromEvaluator(landing.Failure.Value) ?? "");
+        new(landing.Failure.Type, landing.Failure.Check, SampleValues.FromEvaluator(landing.Failure.Value) ?? "", landing.Failure.Thrown);
 }

@@ -359,7 +359,7 @@ internal sealed partial class CoreInterpreter
         {
             if (AliasCheckHolds(alias, i, inner))
                 continue;
-            var failure = AliasFailure(alias, i, inner);
+            var failure = AliasFailure(alias, i, inner, at, frame);
             _observer?.ValueCheckFailed(new CoreValueCheckFailure(
                 alias.Checked, alias.Declared.Checks[i], inner, at, frame.Function, failure));
             throw failure;
@@ -389,12 +389,12 @@ internal sealed partial class CoreInterpreter
         return RunCheck(alias.CheckTarget, index, alias.Core.Checks[index], frame);
     }
 
-    private AliasValidationException AliasFailure(AliasInfo alias, int index, object? value)
+    private AliasValidationException AliasFailure(AliasInfo alias, int index, object? value, CoreNode at, Frame? frame = null)
     {
         var failure = alias.Failures[index];
         var said = failure.Message is null ? string.Empty : ": " + failure.Message;
         var rejection = AliasRejection(alias, index, value);
-        return new AliasValidationException(
+        var thrown = new AliasValidationException(
             new ValidationError("value", failure.Code, failure.Message),
             failure.RejectionKind, failure.Label, nameof(value),
             $"Value '{EvaluatedText.Interpolated(value)}' is not a valid {alias.Core.Name}{said}",
@@ -402,7 +402,12 @@ internal sealed partial class CoreInterpreter
         {
             EvaluatedOwner = alias.Core.Name,
         };
+        RecordFailedCheck(thrown, alias.Key, alias.Declared.Checks[index], frame, at);
+        return thrown;
     }
+
+    private static void RecordFailedCheck(Exception error, string owner, BoundCheck check, Frame? frame, CoreNode? at) =>
+        error.Data[typeof(CoreInterpreter)] = $"{frame?.Module.Name}:{at?.Origin}:{owner}:{check.Location}";
 
     /// <summary>The rejection a failed alias check names: the alias's own inline kind, or the value the check
     /// rejects with.</summary>
@@ -656,6 +661,7 @@ internal sealed partial class CoreInterpreter
                 failure.RejectionKind, failure.Label, null,
                 $"Not a valid {info.Core.Name}{said}",
                 RecordRejection(info, i, values));
+            RecordFailedCheck(thrown, info.Key, info.Declared.Checks[i], frame, at);
             _observer?.ValueCheckFailed(new CoreValueCheckFailure(
                 info.Checked ?? throw Refuse($"the record {info.Key} has no checked type"), info.Declared.Checks[i],
                 new EvaluatedRecord(info.Key, info.Core.Name, info.FullName, info.FieldNames, values), at, frame?.Function, thrown));
