@@ -116,8 +116,8 @@ public sealed class EngineBatchTests
             """);
         using var batch = new EngineBatch(hir, ["Share.trulic"]);
         var fault = batch.Replay(fn, Input(long.MaxValue))!;
-        Assert.Equal((ComparisonState.SharedDefect, DefectKind.ArithmeticOverflow, DefectKind.ArithmeticOverflow),
-            (fault.Engines!.State, fault.Engines.EvaluatedDefect, fault.Engines.EmittedDefect));
+        Assert.Equal((ComparisonState.SharedDefect, nameof(DefectKind.ArithmeticOverflow), nameof(DefectKind.ArithmeticOverflow)),
+            (fault.Engines!.State, fault.Engines.EvaluatedFailure, fault.Engines.EmittedFailure));
         Assert.Empty(fault.Engines.Differences);
         using var limited = new EngineBatch(hir, ["Share.trulic"], maxSteps: 0);
         var search = limited.Run(fn, new(1, 1));
@@ -126,6 +126,7 @@ public sealed class EngineBatchTests
         using var unavailable = new EngineBatch(hir, ["Share.trulic"], compile: () => new(null, [], new Dictionary<string,
             IReadOnlyList<Trulic.Compiler.Lowering.EmittedBranchSite>>(), new HashSet<string>(StringComparer.Ordinal)));
         var refused = unavailable.Run(fn, new(1, 1));
+        Assert.Equal("emission failed", Assert.Single(refused.Trials).Engines!.Reason);
         Assert.Equal((SearchStop.Incomplete, 0, ComparisonState.Refused),
             (refused.Stop, refused.Checked, Assert.Single(refused.Trials).Engines!.State));
     }
@@ -258,8 +259,193 @@ public sealed class EngineBatchTests
             ExecutionStage.Load([other.Syntax], ["Count.trulic"], null, VerificationPipeline.BuildReferences(), default));
         var comparison = batch.Replay(fn, Input(long.MaxValue))!.Engines!;
         Assert.Equal(ComparisonState.Disagreement, comparison.State);
-        Assert.Equal(DefectKind.ArithmeticOverflow, comparison.EvaluatedDefect);
-        Assert.Null(comparison.EmittedDefect);
+        Assert.Equal(nameof(DefectKind.ArithmeticOverflow), comparison.EvaluatedFailure);
+        Assert.Null(comparison.EmittedFailure);
         Assert.Equal(["Defect", "Calls"], comparison.Differences);
+    }
+
+    [Fact]
+    public void GuidedDrawsStillRunIndependently()
+    {
+        var (hir, fn) = Bind(Fee);
+        using var batch = new EngineBatch(hir, ["Fee.trulic"]);
+        var options = new SearchOptions(100, 42);
+        var first = batch.Run(fn, options);
+        var draws = first.Trials.Count(t => t.Input.Source == InputSource.Draw);
+        Assert.InRange(draws, 1, 99);
+        Assert.Equal(100, batch.Run(fn, options).Checked);
+        Assert.Equal((100 + draws, 100 + draws), (batch.Evaluations, batch.EmittedCalls));
+    }
+
+    [Fact]
+    public void TheEmittedEntryReceivesOnlyValidCheckedRecords()
+    {
+        var (hir, fn) = Bind("""
+            module Check.Orders
+            error Fault { Bad }
+            shape Order {
+              N: Integer
+              check N >= 10000 && N <= 10001 rejects Fault.Bad
+            }
+            pure Due(order: Order): Integer {
+              return order.N
+              verify "first" { (Order { N: 10000 }) == 10000 }
+            }
+            """);
+        using var batch = new EngineBatch(hir, ["Orders.trulic"]);
+        var search = batch.Run(fn, new(30, 42));
+        Assert.Equal((2, 2, 2), (search.Checked, batch.Evaluations, batch.EmittedCalls));
+        Assert.Equal(search.Trials.Count - 2, search.Excluded);
+        Assert.All(search.Trials.Where(t => !t.Excluded), t => Assert.Equal(ComparisonState.Agreement, t.Engines!.State));
+    }
+
+    [Theory]
+    [InlineData("Integer", "Box<Integer>", "Box<Integer> { Item: n }", "1", "Box<Integer> { Item: 1 }")]
+    [InlineData("Box<Integer>", "Integer", "n.Item", "Box<Integer> { Item: 1 }", "1")]
+    public void ClosedGenericRecordsCrossBothSignatures(string input, string output, string body, string argument, string expected)
+    {
+        var (hir, fn) = Bind($$"""
+            module Check.Boxes
+            shape Box<T> { Item: T }
+            pure Due(n: {{input}}): {{output}} {
+              return {{body}}
+              verify "one" { ({{argument}}) == {{expected}} }
+            }
+            """);
+        using var batch = new EngineBatch(hir, ["Boxes.trulic"]);
+        var search = batch.Run(fn, new(8, 42));
+        Assert.Equal(8, search.Checked);
+        Assert.All(search.Trials, t => Assert.Equal(ComparisonState.Agreement, t.Engines!.State));
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    public void CompareMapEntries(int emitted, bool same)
+    {
+        const string source = """
+            module Check.Index
+            pure Due(): Map<String, Integer> {
+              return Map<String, Integer> { "x": 1 }
+              verify "one" { () == Map<String, Integer> { "x": 1 } }
+            }
+            """;
+        var (hir, fn) = Bind(source);
+        var (other, _) = Bind(source.Replace(": 1", ": " + emitted, StringComparison.Ordinal));
+        using var batch = new EngineBatch(hir, ["Index.trulic"], compile: () =>
+            ExecutionStage.Load([other.Syntax], ["Index.trulic"], null, VerificationPipeline.BuildReferences(), default));
+        var comparison = Assert.Single(batch.Run(fn, new(1, 1)).Trials).Engines!;
+        Assert.Equal(same ? ComparisonState.Agreement : ComparisonState.Disagreement, comparison.State);
+        Assert.Equal(same ? [] : new[] { "Result", "Calls" }, comparison.Differences);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AFailedLandingIsACompleteOutcome(bool shared)
+    {
+        const string source = """
+            module Check.Aliases
+            error E { Invalid }
+            type Money: Integer
+              check value >= 0 rejects E.Invalid
+              verify "positive" {
+                (1) == 1
+                (-1) rejects E.Invalid
+              }
+            pure Due(n: Integer): Money {
+              return Money(n)
+              verify "one" { (1) == 1 }
+            }
+            """;
+        var (hir, fn) = Bind(shared ? source : source.Replace("Money(n)", "Money(1)", StringComparison.Ordinal));
+        var (other, _) = Bind(source);
+        using var batch = new EngineBatch(hir, ["Aliases.trulic"], compile: () =>
+            ExecutionStage.Load([other.Syntax], ["Aliases.trulic"], null, VerificationPipeline.BuildReferences(), default));
+        var trial = batch.Replay(fn, Input(-1))!;
+        Assert.Equal(shared ? ComparisonState.SharedDefect : ComparisonState.Disagreement, trial.Engines!.State);
+        Assert.False(trial.Lost);
+        Assert.Equal(shared ? [] : new[] { "Defect", "BranchPath", "Calls" }, trial.Engines.Differences);
+    }
+
+    [Theory]
+    [InlineData("main", true)]
+    [InlineData("renamed", false)]
+    public void CompareEveryFieldOfARejectedEntity(string label, bool same)
+    {
+        const string source = """
+            module Check.Accounts
+            entity Account { Id: Uuid, Label: String }
+            error E { TooBig(Holder: Account) }
+            pure Due(n: Integer): Integer rejects E {
+              if (n > 10) {
+                reject E.TooBig { Holder: Account { Id: "11111111-1111-1111-1111-111111111111", Label: "main" } }
+              }
+              return n
+              verify "limit" {
+                (5) == 5
+                (11) rejects E.TooBig
+              }
+            }
+            """;
+        var (hir, fn) = Bind(source);
+        var (other, _) = Bind(source.Replace("main", label, StringComparison.Ordinal));
+        using var batch = new EngineBatch(hir, ["Accounts.trulic"], compile: () =>
+            ExecutionStage.Load([other.Syntax], ["Accounts.trulic"], null, VerificationPipeline.BuildReferences(), default));
+        var actual = batch.Replay(fn, Input(11))!.Engines!;
+        Assert.Equal(same ? ComparisonState.Agreement : ComparisonState.Disagreement, actual.State);
+        Assert.Equal(same ? [] : new[] { "Result", "Calls" }, actual.Differences);
+    }
+
+    [Fact]
+    public void UnsupportedCasesKeepTheEvaluatorReason()
+    {
+        var (hir, fn) = Bind("""
+            module Check.Choices
+            union Choice<T> {
+              Full(Item: T)
+              Empty
+            }
+            pure Due(n: Integer): Choice<Integer> {
+              return Choice.Full(n)
+              verify "one" { (1) == Choice.Full(1) }
+            }
+            """);
+        using var batch = new EngineBatch(hir, ["Choices.trulic"]);
+        var actual = Assert.Single(batch.Run(fn, new(1, 42)).Trials).Engines!;
+        Assert.Equal(ComparisonState.Refused, actual.State);
+        Assert.Equal("a case of the generic Choice at line 7, column 10", actual.Reason);
+    }
+
+    [Fact]
+    public void CompareAssumedStatesWithoutAnOrdinaryConstructor()
+    {
+        var (hir, fn) = Bind("""
+            module Check.States
+            union Light { Off, On }
+            shape Lamp {
+              State: Light
+              transitions on State {
+                Go: Off => On
+                verify "on" { Go(Lamp { State: Light.Off }) is { State: Light.On } }
+              }
+            }
+            union Switch {
+              Open
+              Closed
+              transitions {
+                Close: Open => Closed
+                verify "close" { Close(Open) == Closed }
+              }
+            }
+            pure Due(lamp: Lamp, s: Switch): Boolean {
+              return match s { Open => false, Closed => lamp.State == Light.On }
+              verify "off" { (Lamp { State: Light.Off }, Switch.Open) == false }
+            }
+            """);
+        using var batch = new EngineBatch(hir, ["States.trulic"]);
+        var result = batch.Run(fn, new(4, 42));
+        Assert.Equal((SearchStop.Exhausted, 4, 4), (result.Stop, result.Checked, batch.EmittedCalls));
+        Assert.All(result.Trials, t => Assert.Equal(ComparisonState.Agreement, t.Engines!.State));
     }
 }

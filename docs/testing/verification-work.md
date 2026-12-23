@@ -68,7 +68,7 @@ Managed allocation includes the counters and excludes worker processes.
 ## Compare with reuse off
 
 Repeat the same command in another fresh copy with `TRULIC_VERIFICATION_REUSE=off`.
-This disables [reuse within samples](../adr/0095-reuse-in-samples.md). The proof and mutation caches still apply.
+This disables [reuse within samples and across typed calls in one batch](../adr/0095-reuse-in-samples.md). The proof and mutation caches still apply.
 Compare the same cache states. Run both copies with `TRULIC_SMT_SOLVER=cross-check` to check internal answers against Z3.
 
 - `reuse` counts consumers that share a completed call. `avoidedCalls` includes the nested calls they save.
@@ -98,3 +98,8 @@ The independent search draws each parameter separately.
 The guided search first tries examples and changes one condition at a time.
 The benchmark includes input selection, validation and evaluation.
 It measures elapsed time. The [search rules](../adr/0096-exploration-inputs.md) explain what a comparison can establish.
+
+The third benchmark compiles the fee once and compares both engines on the 50 guided inputs.
+It includes compilation in the elapsed time.
+Each engine must give a complete observation of every call and agree on the result, nested calls and source decisions.
+See [ADR-0049](../adr/0049-core-ir-evaluator.md) for what agreement means.

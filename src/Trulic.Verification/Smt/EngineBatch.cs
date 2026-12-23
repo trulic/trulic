@@ -7,6 +7,7 @@ using Trulic.Compiler.Hir;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification.Coverage;
 using Trulic.Verification.ExplorationPolicy;
 using Trulic.Verification.Internal;
@@ -16,12 +17,15 @@ using static Trulic.Verification.Smt.ConjectureSampler;
 namespace Trulic.Verification.Smt;
 
 internal sealed record EngineComparison(ComparisonState State, IReadOnlyList<string> Differences,
-    DefectKind? EvaluatedDefect = null, DefectKind? EmittedDefect = null);
+    string? EvaluatedFailure = null, string? EmittedFailure = null, string? Reason = null);
 
 /// <summary>One pure program, configuration and evaluator budget. Only the public entries share observations.</summary>
 internal sealed class EngineBatch : IDisposable
 {
-    private sealed record Observation(object? Value, DefectKind? Defect, CapturingRunContext Evidence);
+    private sealed record Observation(object? Value, CapturingRunContext Evidence)
+    {
+        internal string? Failure => Value is Exception ex ? DefectOf(ex)?.ToString() ?? ex.GetType().Name : null;
+    }
 
     private readonly BoundModule _hir;
     private readonly IReadOnlyList<ParsedModule> _modules;
@@ -84,7 +88,8 @@ internal sealed class EngineBatch : IDisposable
     private void Observe(BoundFunctionDecl function, string target, Trial trial, bool compare, bool reuse)
     {
         var tuple = function.Parameters.Select(p => trial.Input.Values[p.Name]).ToArray();
-        var key = reuse ? new object[] { target, tuple.Select(Identity).ToArray() } : null;
+        var key = reuse && !trial.Input.Source.HasFlag(InputSource.Draw)
+            ? new object[] { target, tuple.Select(Identity).ToArray() } : null;
         try
         {
             var evaluator = _evaluator ??= CoreEvaluator.Build(_modules, _paths, _config, _budget);
@@ -111,23 +116,31 @@ internal sealed class EngineBatch : IDisposable
                 _token.ThrowIfCancellationRequested();
                 var loaded = _loaded ??= _compile?.Invoke()
                     ?? ExecutionStage.Load(_modules, _paths, _config, VerificationPipeline.BuildReferences(), _token);
+                if (loaded.Stage is null)
+                {
+                    var codes = loaded.Diagnostics.Select(d => d.Code).Distinct().ToArray();
+                    throw new CoreEvaluationRefusal("emission failed" + (codes.Length == 0 ? "" : " (" + string.Join(", ", codes) + ")"));
+                }
                 var right = Get(_emitted, key, () =>
                 {
                     var type = EmitNamespaceResolver.Resolve(_hir, _config) + "." + EmittedTypeNames.FunctionsClass(_hir.Name);
-                    var method = loaded.Stage?.Function(type, function.Name);
+                    var method = loaded.Stage.Function(type, function.Name);
                     if (method is null || method.ContainsGenericParameters) throw new CoreEvaluationRefusal("no emitted entry");
-                    var args = method.GetParameters().Select((p, i) => EngineValues.Argument(p.ParameterType, tuple[i])).ToArray();
-                    EmittedCalls++;
-                    return Capture(target, false, () => method.Invoke(null, args));
+                    object?[]? args = null;
+                    return Capture(target, false, () =>
+                    {
+                        EmittedCalls++;
+                        return method.Invoke(null, args);
+                    }, () => args = method.GetParameters().Select((p, i) => EngineValues.Argument(p.ParameterType, tuple[i])).ToArray());
                 });
                 var differences = new List<string>();
-                if (left.Defect != right.Defect) differences.Add("Defect");
-                else if (left.Defect is null && !EngineValues.Equal(left.Value, right.Value)) differences.Add("Result");
+                if (!EngineValues.Equal(left.Value, right.Value))
+                    differences.Add(left.Failure is not null || right.Failure is not null ? "Defect" : "Result");
                 if (CoreEvaluatorParity.Decisions(left.Evidence.Branches, evaluator.BranchTables)
                     != CoreEvaluatorParity.Decisions(right.Evidence.Branches, loaded.BranchTables)) differences.Add("BranchPath");
                 if (!left.Evidence.SameCalls(right.Evidence, EngineValues.Equal)) differences.Add("Calls");
-                trial.Engines = new(ExplorationPolicyFunctions.CompareCalls(false, false, differences.Count > 0, left.Defect.HasValue),
-                    differences, left.Defect, right.Defect);
+                trial.Engines = new(ExplorationPolicyFunctions.CompareCalls(false, false, differences.Count > 0, left.Failure is not null),
+                    differences, left.Failure, right.Failure);
             }
             trial.Lost = false;
         }
@@ -136,8 +149,10 @@ internal sealed class EngineBatch : IDisposable
             or MemberAccessException or AmbiguousMatchException || OperationalReason(ex) is not null)
         {
             _token.ThrowIfCancellationRequested();
-            var lost = CoreEvaluationRefusal.Within(ex)?.ResourceLimit == true || OperationalReason(ex) is not null;
-            trial.Engines = new(ExplorationPolicyFunctions.CompareCalls(lost, true, false, false), []);
+            var refusal = CoreEvaluationRefusal.Within(ex);
+            var lost = refusal?.ResourceLimit == true || OperationalReason(ex) is not null;
+            trial.Engines = new(ExplorationPolicyFunctions.CompareCalls(lost, true, false, false), [],
+                Reason: refusal?.Reason ?? (lost ? "resource limit" : "unsupported emitted signature"));
             trial.Lost = true;
         }
     }
@@ -150,35 +165,38 @@ internal sealed class EngineBatch : IDisposable
             return cached;
         }
         var result = run();
-        if (key is not null && result.Defect is null) cache.Add(key, result);
+        if (key is not null && result.Failure is null) cache.Add(key, result);
         return result;
     }
 
     private static SubjectOutcome Outcome(Observation observation)
     {
-        if (observation.Defect is { } defect) return new(SubjectOutcomeKind.Faulted, defect.ToString());
+        if (observation.Failure is { } defect) return new(SubjectOutcomeKind.Faulted, defect);
         if (observation.Value is Result<object?, object?> result)
             return result.IsOk ? new(SubjectOutcomeKind.Returned, SampleValues.FromEvaluator(result.Value)!)
                 : new(SubjectOutcomeKind.Rejected, SampleValues.FromEvaluator(result.Error)!);
         return new(SubjectOutcomeKind.Returned, SampleValues.FromEvaluator(observation.Value)!);
     }
 
-    private Observation Capture(string target, bool evaluator, Func<object?> invoke)
+    private Observation Capture(string target, bool evaluator, Func<object?> invoke, Action? prepare = null)
     {
         var context = new CapturingRunContext(CapabilityDefaults.Moment, CapabilityDefaults.CauseId,
             CapabilityDefaults.Seed, _token, collation: CapabilityDefaults.Collation) { Evaluator = evaluator };
         try
         {
-            var value = context.Observe(target, invoke);
+            var value = context.Observe(target, invoke, prepare);
             _token.ThrowIfCancellationRequested();
-            return new(value, null, context);
+            return new(value, context);
         }
         catch (Exception ex)
         {
             _token.ThrowIfCancellationRequested();
             var error = ex is TargetInvocationException { InnerException: { } inner } ? inner : ex;
-            if (DefectOf(error) is { } defect) return new(null, defect, context);
-            throw CoreEvaluationRefusal.Within(error) ?? new CoreEvaluationRefusal("incomplete call") { ResourceLimit = OperationalReason(error) is not null };
+            if (CoreEvaluationRefusal.Within(error) is { } refusal) throw refusal;
+            if (OperationalReason(error) is not null) throw new CoreEvaluationRefusal("resource limit") { ResourceLimit = true };
+            if (error is ComputedRefusalException) throw new CoreEvaluationRefusal("computed refusal");
+            if (!evaluator && ex is not TargetInvocationException) throw;
+            return new(error, context);
         }
     }
 

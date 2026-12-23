@@ -4,6 +4,7 @@ using System.Reflection;
 using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Runtime;
 using Trulic.Runtime.Internal;
+using Trulic.Runtime.Internal.Verification;
 using static Trulic.Verification.Smt.ConjectureSampler;
 
 namespace Trulic.Verification.Smt;
@@ -22,24 +23,46 @@ internal static class EngineValues
             for (var i = 0; i < list.Count; i++) items.SetValue(Argument(element, list[i]), i);
             return typeof(TrulicList).GetMethod(nameof(TrulicList.Of))!.MakeGenericMethod(element).Invoke(null, [items])!;
         }
+        const BindingFlags flags = BindingFlags.Public | BindingFlags.Static;
+        var constructor = type.GetConstructors() is [var single] ? single : null;
+        if (type.IsValueType && constructor?.GetParameters() is [var parameter] && parameter.ParameterType != type)
+            return constructor.Invoke([Argument(parameter.ParameterType, sample)]);
         if (sample is VariantValue variant)
         {
             if (type.IsEnum) return Enum.Parse(type, variant.Variant);
-            if (type.GetField(variant.Variant)?.GetValue(null) is { } member) return member;
-            if (type.GetMethod(variant.Variant, BindingFlags.Public | BindingFlags.Static) is { } factory
-                && variant.Payload is { } payload && factory.GetParameters().Length == payload.Count)
-                return factory.Invoke(null, factory.GetParameters().Select((p, i) => Argument(p.ParameterType, payload[i])).ToArray())!;
+            if (type.GetField(variant.Variant, flags)?.GetValue(null) is { } member) return member;
+            var factory = type.GetMethod(variant.Variant, flags) ?? type.GetMethod("__VerifyCase_" + variant.Variant, flags);
+            var payload = variant.Payload ?? [];
+            if (factory is not null) return Construct(factory, payload.Count, (_, i) => payload[i]);
         }
-        if (type.GetConstructors() is [var constructor])
+        if (sample is RecordValue record && record.TypeName == Name(type))
         {
-            var parameters = constructor.GetParameters();
-            if (sample is RecordValue record && record.TypeName == type.Name && parameters.Length == record.Fields.Count)
-                return constructor.Invoke(parameters.Select(p => Argument(p.ParameterType, record.Fields[p.Name!])).ToArray());
-            if (parameters is [var parameter] && parameter.ParameterType != type)
-                return constructor.Invoke([Argument(parameter.ParameterType, sample)]);
+            MethodBase? factory = (MethodBase?)constructor ?? type.GetMethod("__VerifyNew", flags) ?? type.GetMethod("__Checked", flags);
+            if (factory is not null)
+                return Construct(factory, record.Fields.Count, (name, _) => record.Fields.TryGetValue(name, out var item)
+                    ? item : throw new CoreEvaluationRefusal("missing record field"));
         }
         throw new CoreEvaluationRefusal("unsupported emitted parameter");
     }
+
+    private static object Construct(MethodBase factory, int count, Func<string, int, object> field)
+    {
+        var parameters = factory.GetParameters();
+        var token = parameters.Length > 0 && parameters[0].ParameterType == typeof(VerificationToken);
+        var start = token ? 1 : 0;
+        if (count != parameters.Length - start) throw new CoreEvaluationRefusal("unsupported constructor");
+        var args = new object[parameters.Length];
+        if (token) args[0] = VerificationContext.RequireToken();
+        for (var i = start; i < parameters.Length; i++)
+            args[i] = Argument(parameters[i].ParameterType, field(parameters[i].Name!, i - start));
+        return factory is ConstructorInfo ctor ? ctor.Invoke(args) : factory.Invoke(null, args)!;
+    }
+
+    private static string Name(Type type) => type.IsGenericType ? type.Name.Split('`')[0] : type.Name;
+
+    private static string Declaration(Type type) =>
+        type.DeclaringType is { } outer ? Declaration(outer) + "+" + Name(type)
+            : type.Namespace is { } ns ? ns + "." + Name(type) : Name(type);
 
     private static object? Read(object value, string name) =>
         (value.GetType().GetProperty(name) ?? throw new CoreEvaluationRefusal("unsupported emitted value")).GetValue(value);
@@ -48,45 +71,67 @@ internal static class EngineValues
     internal static bool Equal(object? evaluated, object? emitted)
     {
         if (evaluated is null || emitted is null) return evaluated is null && emitted is null;
+        if (emitted is Exception && evaluated is not Exception) return false;
+        var generic = emitted.GetType().IsGenericType ? emitted.GetType().GetGenericTypeDefinition() : null;
         switch (evaluated)
         {
             case decimal number:
                 return emitted is decimal other && decimal.GetBits(number).SequenceEqual(decimal.GetBits(other));
             case Result<object?, object?> result:
-                return Equals(Read(emitted, "IsOk"), result.IsOk) && (result.IsOk
+                return generic == typeof(Result<,>) && Equals(Read(emitted, "IsOk"), result.IsOk) && (result.IsOk
                     ? Equal(result.Value, Read(emitted, "Value")) : Equal(result.Error, Read(emitted, "Error")));
             case Option<object?> option:
-                return Equals(Read(emitted, "IsSome"), option.IsSome)
+                return generic == typeof(Option<>) && Equals(Read(emitted, "IsSome"), option.IsSome)
                     && (!option.IsSome || Equal(option.Value, Read(emitted, "Value")));
             case EvaluatedRejectionUnion rejection:
                 return emitted is IRejectionUnion union && Equal(rejection.Kind, union.Kind);
             case EvaluatedTypeUnion unionValue:
-                return Equals(unionValue.CaseTag, Read(emitted, "Case")) && Equal(unionValue.Value, Read(emitted, "Value"));
+                return unionValue.HostTypeFullName == Declaration(emitted.GetType())
+                    && Equals(unionValue.CaseTag, Read(emitted, "Case")) && Equal(unionValue.Value, Read(emitted, "Value"));
             case EvaluatedAlias alias:
-                return alias.HostTypeName == emitted.GetType().Name && Equal(alias.Value, Read(emitted, "Value"));
+                return alias.HostTypeFullName == Declaration(emitted.GetType()) && Equal(alias.Value, Read(emitted, "Value"));
             case EvaluatedRecord record:
-                return record.HostTypeName == emitted.GetType().Name
+                return record.HostTypeFullName == Declaration(emitted.GetType())
                     && record.FieldNames.Select((name, i) => Equal(record.Values[i], Read(emitted, name))).All(same => same);
             case EvaluatedEnum member:
-                return emitted is Enum e && e.ToString() == member.Member && Convert.ToInt64(e, System.Globalization.CultureInfo.InvariantCulture) == member.Value;
+                return emitted is Enum e && member.HostTypeFullName == Declaration(e.GetType())
+                    && e.ToString() == member.Member && Convert.ToInt64(e, System.Globalization.CultureInfo.InvariantCulture) == member.Value;
             case EvaluatedCase variant:
-                return emitted is IDeclaredVariant otherCase && variant.HostTypeFullName == emitted.GetType().FullName
+                return emitted is IDeclaredVariant otherCase && variant.HostTypeFullName == Declaration(emitted.GetType())
                     && variant.FieldNames.SequenceEqual(otherCase.Payload.Select(pair => pair.Key))
                     && Sequence(variant.Values, otherCase.Payload.Select(pair => pair.Value));
             case EvaluatedInlineRejection inline:
-                return inline.HostTypeFullName == emitted.GetType().FullName;
+                return inline.HostTypeFullName == Declaration(emitted.GetType());
+            case AliasValidationException aliasFailure:
+                return emitted is AliasValidationException otherAlias && aliasFailure.Error == otherAlias.Error
+                    && aliasFailure.CheckLabel == otherAlias.CheckLabel && aliasFailure.RejectionKind == otherAlias.RejectionKind
+                    && Equal(aliasFailure.Rejection, otherAlias.Rejection);
+            case RecordValidationException recordFailure:
+                return emitted is RecordValidationException otherRecord && recordFailure.Error == otherRecord.Error
+                    && recordFailure.CheckLabel == otherRecord.CheckLabel && recordFailure.RejectionKind == otherRecord.RejectionKind
+                    && Equal(recordFailure.Rejection, otherRecord.Rejection);
+            case LandingRejectionException landing:
+                return emitted is LandingRejectionException otherLanding && Equal(landing.Kind, otherLanding.Kind);
             case Exception fault:
-                return emitted is Exception otherFault && DefectOf(fault) is { } kind && DefectOf(otherFault) == kind;
-            case string or long or bool or Rational:
+                return emitted is Exception otherFault && (DefectOf(fault) is { } kind
+                    ? DefectOf(otherFault) == kind : DefectOf(otherFault) is null && fault.GetType() == otherFault.GetType());
+            case DateTimeOffset instant:
+                return emitted is DateTimeOffset otherInstant && instant.EqualsExact(otherInstant);
+            case string or long or bool or Rational or Guid or DateTime or TimeSpan or CalendarDuration
+                or DateOnly or TimeOnly or Trulic.Runtime.DayOfWeek or TrulicBytes or Locale or Zone:
                 return evaluated.Equals(emitted);
-            case IEnumerable items when emitted is IEnumerable others:
-                return Sequence(items.Cast<object?>(), others.Cast<object?>());
+            case KeyValuePair<object, object?> entry:
+                return Equal(entry.Key, Read(emitted, "Key")) && Equal(entry.Value, Read(emitted, "Value"));
+            case IEnumerable items:
+                return emitted is IEnumerable others && items.GetType().IsGenericType
+                    && items.GetType().GetGenericTypeDefinition() == generic
+                    && Sequence(items.Cast<object?>(), others.Cast<object?>());
             default:
                 throw new CoreEvaluationRefusal("unsupported comparison value");
         }
     }
 
-    internal static bool Sequence(IEnumerable<object?> evaluated, IEnumerable<object?> emitted)
+    private static bool Sequence(IEnumerable<object?> evaluated, IEnumerable<object?> emitted)
     {
         using var right = emitted.GetEnumerator();
         foreach (var item in evaluated)

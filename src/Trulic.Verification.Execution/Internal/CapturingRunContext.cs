@@ -208,12 +208,14 @@ internal sealed class CapturingRunContext
 
     internal IReadOnlyList<BranchStep> Branches => _branchPath;
 
-    internal object? Observe(string target, Func<object?> invoke)
+    internal object? Observe(string target, Func<object?> invoke, Action? prepare)
     {
         VerificationContext.BeginVerifiedRun();
-        VerificationContext.SetCurrent(this);
         try
         {
+            // An assumed state needs the verification token. Its construction precedes the subject's evidence.
+            prepare?.Invoke();
+            VerificationContext.SetCurrent(this);
             return VerificationContext.EndSubject(VerificationContext.BeginSubject(target), invoke());
         }
         finally
