@@ -340,7 +340,11 @@ public class MutationTextEditTests
                 gap = "";
             }
             else
-                gap = $"/* gap{form["comment ".Length..]}*/";
+            {
+                // A slash touching the opening delimiter would start a line comment.
+                var separator = left.Kind == TokenKind.Slash ? " " : "";
+                gap = $"{separator}/* gap{form["comment ".Length..]}*/";
+            }
             rewritten.Append(text, cursor, left.End - cursor).Append(gap);
             cursor = right.Start;
         }
