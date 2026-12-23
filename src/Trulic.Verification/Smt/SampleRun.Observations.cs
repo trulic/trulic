@@ -7,6 +7,9 @@ namespace Trulic.Verification.Smt;
 
 internal sealed partial class SampleRun
 {
+    internal static bool ReuseEnabled =>
+        !string.Equals(Environment.GetEnvironmentVariable("TRULIC_VERIFICATION_REUSE"), "off", StringComparison.OrdinalIgnoreCase);
+
     private List<string>? _observedCalls;
 
     // A table belongs to one bound subject in one sample. Neither replay nor compiled rows use it.
@@ -23,7 +26,7 @@ internal sealed partial class SampleRun
         internal static Observations? For(CoreProgramFunction function) =>
             function.Core is { Kind: FunctionKind.Pure, Capabilities.Length: 0, Body: not null }
                 && !function.Emits && !function.Declared.Synthesized
-                && !string.Equals(Environment.GetEnvironmentVariable("TRULIC_VERIFICATION_REUSE"), "off", StringComparison.OrdinalIgnoreCase)
+                && ReuseEnabled
                 ? new(function) : null;
 
         internal void Clear() => _seen.Clear();

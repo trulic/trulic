@@ -7,14 +7,16 @@ _Project: `src/Trulic.Verification`_
 ## Scenarios
 
 - evidence at the limit · `AfterTraversal` · verified
+- two complete observations · `CompareCalls` · verified
+- a partial observation cannot establish a difference · `CompareCalls` · verified
 
-**Evidence in this build** · source `c3d30f018bd7`
+**Evidence in this build** · source `326333275f58`
 
 - **Build:** passed
-- **Examples:** 5 passed ([AfterTraversal](Trulic.Verification.ExplorationPolicy.md#/declarations/function/416674657254726176657273616c) 5)
+- **Examples:** 10 passed ([AfterTraversal](Trulic.Verification.ExplorationPolicy.md#/declarations/function/416674657254726176657273616c) 5, [CompareCalls](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6d7061726543616c6c73) 5)
 - **Forall claims:** none
-- **Outcomes:** 8 of 8 with passing evidence (8 by examples: [AfterTraversal](Trulic.Verification.ExplorationPolicy.md#/declarations/function/416674657254726176657273616c) 8)
-- **Mutations:** [12 variants](Trulic.Verification.ExplorationPolicy.md#/evidence) · 12 detected
+- **Outcomes:** 16 of 16 with passing evidence (16 by examples: [AfterTraversal](Trulic.Verification.ExplorationPolicy.md#/declarations/function/416674657254726176657273616c) 8, [CompareCalls](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6d7061726543616c6c73) 8)
+- **Mutations:** [24 variants](Trulic.Verification.ExplorationPolicy.md#/evidence) · 24 detected
 - **Trust:** none
 
 ## Functions
@@ -69,6 +71,60 @@ Only a complete traversal can establish that a filter excludes every input.
 - `SearchStop.Budget -> SearchStop.Exhausted` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.AfterTraversal` ["evidence at the limit", row 4](Trulic.Verification.ExplorationPolicy.md#/functions/AfterTraversal/verify/1/row/4)
 - `SearchStop.Incomplete -> SearchStop.Distinguished` (occurrence 2) caught by `Trulic.Verification.ExplorationPolicy.AfterTraversal` ["evidence at the limit", row 5](Trulic.Verification.ExplorationPolicy.md#/functions/AfterTraversal/verify/1/row/5)
 
+<a id="/declarations/function/436f6d7061726543616c6c73"></a>
+
+### `pure CompareCalls`(lost: `Boolean`, refused: `Boolean`, different: `Boolean`, defect: `Boolean`): [ComparisonState](Trulic.Verification.ExplorationPolicy.md#/declarations/enum/436f6d70617269736f6e5374617465)
+
+Agreement about a defect still gives the author a failure to correct.
+
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    if (lost) {
+        return ComparisonState.ResourceLimit
+    }
+    if (refused) {
+        return ComparisonState.Refused
+    }
+    if (different) {
+        return ComparisonState.Disagreement
+    }
+    return defect ? ComparisonState.SharedDefect : ComparisonState.Agreement
+}
+```
+
+</details>
+
+**Verified behaviors:**
+
+- **two complete observations** _[verified]_ — listed examples checked
+  - <a id="/functions/CompareCalls/verify/1/row/1"></a>`(lost: false, refused: false, different: false, defect: false)` == ComparisonState.Agreement _[verified]_ — returned a value
+  - <a id="/functions/CompareCalls/verify/1/row/2"></a>`(lost: false, refused: false, different: false, defect: true)` == ComparisonState.SharedDefect _[verified]_ — returned a value
+  - <a id="/functions/CompareCalls/verify/1/row/3"></a>`(lost: false, refused: false, different: true, defect: true)` == ComparisonState.Disagreement _[verified]_ — returned a value
+- **a partial observation cannot establish a difference** _[verified]_ — listed examples checked
+  - <a id="/functions/CompareCalls/verify/2/row/1"></a>`(lost: false, refused: true, different: true, defect: true)` == ComparisonState.Refused _[verified]_ — returned a value
+  - <a id="/functions/CompareCalls/verify/2/row/2"></a>`(lost: true, refused: true, different: true, defect: true)` == ComparisonState.ResourceLimit _[verified]_ — returned a value
+
+**Evidence:** 8 outcomes · 8 by rows · CC 5
+
+**Mutation:** 12 variants · 12 by rows
+
+- `(lost: Boolean, refused: Boolean) -> (refused: Boolean, lost: Boolean)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.CompareCalls` ["a partial observation cannot establish a difference", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/CompareCalls/verify/2/row/1)
+- `(refused: Boolean, different: Boolean) -> (different: Boolean, refused: Boolean)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.CompareCalls` ["two complete observations", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/CompareCalls/verify/1/row/3)
+- `(different: Boolean, defect: Boolean) -> (defect: Boolean, different: Boolean)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.CompareCalls` ["two complete observations", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/CompareCalls/verify/1/row/2)
+- `if (lost) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.CompareCalls` ["a partial observation cannot establish a difference", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/CompareCalls/verify/2/row/2)
+- `ComparisonState.ResourceLimit -> ComparisonState.Agreement` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.CompareCalls` ["a partial observation cannot establish a difference", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/CompareCalls/verify/2/row/2)
+- `if (refused) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.CompareCalls` ["a partial observation cannot establish a difference", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/CompareCalls/verify/2/row/1)
+- `ComparisonState.Refused -> ComparisonState.ResourceLimit` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.CompareCalls` ["a partial observation cannot establish a difference", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/CompareCalls/verify/2/row/1)
+- `if (different) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.CompareCalls` ["two complete observations", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/CompareCalls/verify/1/row/3)
+- `ComparisonState.Disagreement -> ComparisonState.SharedDefect` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.CompareCalls` ["two complete observations", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/CompareCalls/verify/1/row/3)
+- `defect ? … -> !defect ? …` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.CompareCalls` ["two complete observations", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/CompareCalls/verify/1/row/1), `Trulic.Verification.ExplorationPolicy.CompareCalls` ["two complete observations", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/CompareCalls/verify/1/row/2)
+- `ComparisonState.SharedDefect -> ComparisonState.Refused` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.CompareCalls` ["two complete observations", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/CompareCalls/verify/1/row/2)
+- `ComparisonState.Agreement -> ComparisonState.Disagreement` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.CompareCalls` ["two complete observations", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/CompareCalls/verify/1/row/1)
+
 ## Enums
 
 <a id="/declarations/enum/53656172636853746f70"></a>
@@ -87,13 +143,25 @@ Why a search stopped. An exhausted search can include a failed assertion.
 | `Distinguished` | 5 | `Distinguished` |
 | `Equivalent` | 6 | `Equivalent` |
 
+<a id="/declarations/enum/436f6d70617269736f6e5374617465"></a>
+
+### `ComparisonState`
+
+| Member | Value | Wire string |
+|---|---|---|
+| `Agreement` | 0 | `Agreement` |
+| `Disagreement` | 1 | `Disagreement` |
+| `SharedDefect` | 2 | `SharedDefect` |
+| `Refused` | 3 | `Refused` |
+| `ResourceLimit` | 4 | `ResourceLimit` |
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
-**Evidence:** 8 outcomes · 8 by rows · CC 5
+**Evidence:** 16 outcomes · 16 by rows · CC 10
 
-**Mutation:** 12 variants · 12 by rows
+**Mutation:** 24 variants · 24 by rows
 
 ## Trust
 

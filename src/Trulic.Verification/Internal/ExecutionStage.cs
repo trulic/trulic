@@ -269,6 +269,9 @@ internal sealed class ExecutionStage : IDisposable
         return VerificationExecutor.Run(entries, recordCalls, captureTraceOnFailure, cancellationToken);
     }
 
+    internal MethodInfo? Function(string typeName, string name) =>
+        LoadedAssembly.GetType(typeName)?.GetMethod(name, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
+
     private Assembly LoadedAssembly =>
         _assembly ?? throw new ObjectDisposedException(nameof(ExecutionStage));
 

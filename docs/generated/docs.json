@@ -2,9 +2,9 @@
   "version": "0.71",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 936,
+    "cc": 941,
     "coverage": {
-      "byExample": 953,
+      "byExample": 961,
       "byProofOnly": 1,
       "sampledOnly": 0,
       "unverifiedOnly": 0,
@@ -12,8 +12,8 @@
       "none": 6
     },
     "mutation": {
-      "variants": 1071,
-      "byRow": 982,
+      "variants": 1083,
+      "byRow": 994,
       "byDefect": 7,
       "byAnalysis": 48,
       "byProof": 0,
@@ -14121,6 +14121,188 @@
           {
             "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
             "entry": "AfterTraversal_evidence_at_the_limit_Case5",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+          "line": 53,
+          "column": 3,
+          "kind": "If",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "entry": "CompareCalls_a_partial_observation_cannot_establish_a_difference_Case2",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+          "line": 53,
+          "column": 3,
+          "kind": "If",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "entry": "CompareCalls_a_partial_observation_cannot_establish_a_difference_Case1",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "entry": "CompareCalls_two_complete_observations_Case1",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "entry": "CompareCalls_two_complete_observations_Case2",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "entry": "CompareCalls_two_complete_observations_Case3",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+          "line": 56,
+          "column": 3,
+          "kind": "If",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "entry": "CompareCalls_a_partial_observation_cannot_establish_a_difference_Case1",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+          "line": 56,
+          "column": 3,
+          "kind": "If",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "entry": "CompareCalls_two_complete_observations_Case1",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "entry": "CompareCalls_two_complete_observations_Case2",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "entry": "CompareCalls_two_complete_observations_Case3",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+          "line": 59,
+          "column": 3,
+          "kind": "If",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "entry": "CompareCalls_two_complete_observations_Case3",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+          "line": 59,
+          "column": 3,
+          "kind": "If",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "entry": "CompareCalls_two_complete_observations_Case1",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "entry": "CompareCalls_two_complete_observations_Case2",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+          "line": 62,
+          "column": 17,
+          "kind": "If",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "entry": "CompareCalls_two_complete_observations_Case2",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+          "line": 62,
+          "column": 17,
+          "kind": "If",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "entry": "CompareCalls_two_complete_observations_Case1",
             "kind": "row"
           }
         ],
@@ -42842,6 +43024,347 @@
           {
             "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
             "entry": "AfterTraversal_evidence_at_the_limit_Case5",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.CompareCalls"
+        ],
+        "op": "ParameterTransposition",
+        "edit": "(lost: Boolean, refused: Boolean) -> (refused: Boolean, lost: Boolean)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 5,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "entry": "CompareCalls_a_partial_observation_cannot_establish_a_difference_Case1",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.CompareCalls"
+        ],
+        "op": "ParameterTransposition",
+        "edit": "(refused: Boolean, different: Boolean) -> (different: Boolean, refused: Boolean)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 5,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "entry": "CompareCalls_two_complete_observations_Case3",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.CompareCalls"
+        ],
+        "op": "ParameterTransposition",
+        "edit": "(different: Boolean, defect: Boolean) -> (defect: Boolean, different: Boolean)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 5,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "entry": "CompareCalls_two_complete_observations_Case2",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.CompareCalls"
+        ],
+        "op": "GuardDeletion",
+        "edit": "if (lost) { … } -> (removed)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 5,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "entry": "CompareCalls_a_partial_observation_cannot_establish_a_difference_Case2",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.CompareCalls"
+        ],
+        "op": "VariantValueStep",
+        "edit": "ComparisonState.ResourceLimit -> ComparisonState.Agreement",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "entry": "CompareCalls_a_partial_observation_cannot_establish_a_difference_Case2",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.CompareCalls"
+        ],
+        "op": "GuardDeletion",
+        "edit": "if (refused) { … } -> (removed)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "entry": "CompareCalls_a_partial_observation_cannot_establish_a_difference_Case1",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.CompareCalls"
+        ],
+        "op": "VariantValueStep",
+        "edit": "ComparisonState.Refused -> ComparisonState.ResourceLimit",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "entry": "CompareCalls_a_partial_observation_cannot_establish_a_difference_Case1",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.CompareCalls"
+        ],
+        "op": "GuardDeletion",
+        "edit": "if (different) { … } -> (removed)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 3,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "entry": "CompareCalls_two_complete_observations_Case3",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.CompareCalls"
+        ],
+        "op": "VariantValueStep",
+        "edit": "ComparisonState.Disagreement -> ComparisonState.SharedDefect",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "entry": "CompareCalls_two_complete_observations_Case3",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.CompareCalls"
+        ],
+        "op": "ConditionNegation",
+        "edit": "defect ? … -> !defect ? …",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 2,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "entry": "CompareCalls_two_complete_observations_Case1",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "entry": "CompareCalls_two_complete_observations_Case2",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.CompareCalls"
+        ],
+        "op": "VariantValueStep",
+        "edit": "ComparisonState.SharedDefect -> ComparisonState.Refused",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "entry": "CompareCalls_two_complete_observations_Case2",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.CompareCalls"
+        ],
+        "op": "VariantValueStep",
+        "edit": "ComparisonState.Agreement -> ComparisonState.Disagreement",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "entry": "CompareCalls_two_complete_observations_Case1",
             "kind": "row"
           }
         ]
@@ -224203,9 +224726,9 @@
       "name": "Trulic.Verification.ExplorationPolicy",
       "isExtern": false,
       "evidence": {
-        "cc": 5,
+        "cc": 10,
         "coverage": {
-          "byExample": 8,
+          "byExample": 16,
           "byProofOnly": 0,
           "sampledOnly": 0,
           "unverifiedOnly": 0,
@@ -224213,8 +224736,8 @@
           "none": 0
         },
         "mutation": {
-          "variants": 12,
-          "byRow": 12,
+          "variants": 24,
+          "byRow": 24,
           "byDefect": 0,
           "byAnalysis": 0,
           "byProof": 0,
@@ -224397,6 +224920,188 @@
               {
                 "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
                 "entry": "AfterTraversal_evidence_at_the_limit_Case5",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+              "line": 53,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "entry": "CompareCalls_a_partial_observation_cannot_establish_a_difference_Case2",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+              "line": 53,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "entry": "CompareCalls_a_partial_observation_cannot_establish_a_difference_Case1",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "entry": "CompareCalls_two_complete_observations_Case1",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "entry": "CompareCalls_two_complete_observations_Case2",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "entry": "CompareCalls_two_complete_observations_Case3",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+              "line": 56,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "entry": "CompareCalls_a_partial_observation_cannot_establish_a_difference_Case1",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+              "line": 56,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "entry": "CompareCalls_two_complete_observations_Case1",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "entry": "CompareCalls_two_complete_observations_Case2",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "entry": "CompareCalls_two_complete_observations_Case3",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+              "line": 59,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "entry": "CompareCalls_two_complete_observations_Case3",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+              "line": 59,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "entry": "CompareCalls_two_complete_observations_Case1",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "entry": "CompareCalls_two_complete_observations_Case2",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+              "line": 62,
+              "column": 17,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "entry": "CompareCalls_two_complete_observations_Case2",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+              "line": 62,
+              "column": 17,
+              "kind": "If",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "entry": "CompareCalls_two_complete_observations_Case1",
                 "kind": "row"
               }
             ],
@@ -224771,6 +225476,347 @@
               {
                 "target": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
                 "entry": "AfterTraversal_evidence_at_the_limit_Case5",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.CompareCalls"
+            ],
+            "op": "ParameterTransposition",
+            "edit": "(lost: Boolean, refused: Boolean) -> (refused: Boolean, lost: Boolean)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 5,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "entry": "CompareCalls_a_partial_observation_cannot_establish_a_difference_Case1",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.CompareCalls"
+            ],
+            "op": "ParameterTransposition",
+            "edit": "(refused: Boolean, different: Boolean) -> (different: Boolean, refused: Boolean)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 5,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "entry": "CompareCalls_two_complete_observations_Case3",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.CompareCalls"
+            ],
+            "op": "ParameterTransposition",
+            "edit": "(different: Boolean, defect: Boolean) -> (defect: Boolean, different: Boolean)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 5,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "entry": "CompareCalls_two_complete_observations_Case2",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.CompareCalls"
+            ],
+            "op": "GuardDeletion",
+            "edit": "if (lost) { … } -> (removed)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 5,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "entry": "CompareCalls_a_partial_observation_cannot_establish_a_difference_Case2",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.CompareCalls"
+            ],
+            "op": "VariantValueStep",
+            "edit": "ComparisonState.ResourceLimit -> ComparisonState.Agreement",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "entry": "CompareCalls_a_partial_observation_cannot_establish_a_difference_Case2",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.CompareCalls"
+            ],
+            "op": "GuardDeletion",
+            "edit": "if (refused) { … } -> (removed)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "entry": "CompareCalls_a_partial_observation_cannot_establish_a_difference_Case1",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.CompareCalls"
+            ],
+            "op": "VariantValueStep",
+            "edit": "ComparisonState.Refused -> ComparisonState.ResourceLimit",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "entry": "CompareCalls_a_partial_observation_cannot_establish_a_difference_Case1",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.CompareCalls"
+            ],
+            "op": "GuardDeletion",
+            "edit": "if (different) { … } -> (removed)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 3,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "entry": "CompareCalls_two_complete_observations_Case3",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.CompareCalls"
+            ],
+            "op": "VariantValueStep",
+            "edit": "ComparisonState.Disagreement -> ComparisonState.SharedDefect",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "entry": "CompareCalls_two_complete_observations_Case3",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.CompareCalls"
+            ],
+            "op": "ConditionNegation",
+            "edit": "defect ? … -> !defect ? …",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 2,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "entry": "CompareCalls_two_complete_observations_Case1",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "entry": "CompareCalls_two_complete_observations_Case2",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.CompareCalls"
+            ],
+            "op": "VariantValueStep",
+            "edit": "ComparisonState.SharedDefect -> ComparisonState.Refused",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "entry": "CompareCalls_two_complete_observations_Case2",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.CompareCalls"
+            ],
+            "op": "VariantValueStep",
+            "edit": "ComparisonState.Agreement -> ComparisonState.Disagreement",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "entry": "CompareCalls_two_complete_observations_Case1",
                 "kind": "row"
               }
             ]
@@ -225360,6 +226406,564 @@
           },
           "lines": 5,
           "outcomes": 8
+        },
+        {
+          "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+          "kind": "function",
+          "declaration": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+          "cc": 5,
+          "evidence": {
+            "cc": 5,
+            "coverage": {
+              "byExample": 8,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 12,
+              "byRow": 12,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentExhaustive": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [
+              {
+                "id": {
+                  "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                  "line": 53,
+                  "column": 3,
+                  "kind": "If",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                    "entry": "CompareCalls_a_partial_observation_cannot_establish_a_difference_Case2",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                  "line": 53,
+                  "column": 3,
+                  "kind": "If",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                    "entry": "CompareCalls_a_partial_observation_cannot_establish_a_difference_Case1",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                    "entry": "CompareCalls_two_complete_observations_Case1",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                    "entry": "CompareCalls_two_complete_observations_Case2",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                    "entry": "CompareCalls_two_complete_observations_Case3",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                  "line": 56,
+                  "column": 3,
+                  "kind": "If",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                    "entry": "CompareCalls_a_partial_observation_cannot_establish_a_difference_Case1",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                  "line": 56,
+                  "column": 3,
+                  "kind": "If",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                    "entry": "CompareCalls_two_complete_observations_Case1",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                    "entry": "CompareCalls_two_complete_observations_Case2",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                    "entry": "CompareCalls_two_complete_observations_Case3",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                  "line": 59,
+                  "column": 3,
+                  "kind": "If",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                    "entry": "CompareCalls_two_complete_observations_Case3",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                  "line": 59,
+                  "column": 3,
+                  "kind": "If",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                    "entry": "CompareCalls_two_complete_observations_Case1",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                    "entry": "CompareCalls_two_complete_observations_Case2",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                  "line": 62,
+                  "column": 17,
+                  "kind": "If",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                    "entry": "CompareCalls_two_complete_observations_Case2",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                  "line": 62,
+                  "column": 17,
+                  "kind": "If",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                    "entry": "CompareCalls_two_complete_observations_Case1",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              }
+            ],
+            "variants": [
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.CompareCalls"
+                ],
+                "op": "ParameterTransposition",
+                "edit": "(lost: Boolean, refused: Boolean) -> (refused: Boolean, lost: Boolean)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 5,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                    "entry": "CompareCalls_a_partial_observation_cannot_establish_a_difference_Case1",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.CompareCalls"
+                ],
+                "op": "ParameterTransposition",
+                "edit": "(refused: Boolean, different: Boolean) -> (different: Boolean, refused: Boolean)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 5,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                    "entry": "CompareCalls_two_complete_observations_Case3",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.CompareCalls"
+                ],
+                "op": "ParameterTransposition",
+                "edit": "(different: Boolean, defect: Boolean) -> (defect: Boolean, different: Boolean)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 5,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                    "entry": "CompareCalls_two_complete_observations_Case2",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.CompareCalls"
+                ],
+                "op": "GuardDeletion",
+                "edit": "if (lost) { … } -> (removed)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 5,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                    "entry": "CompareCalls_a_partial_observation_cannot_establish_a_difference_Case2",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.CompareCalls"
+                ],
+                "op": "VariantValueStep",
+                "edit": "ComparisonState.ResourceLimit -> ComparisonState.Agreement",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                    "entry": "CompareCalls_a_partial_observation_cannot_establish_a_difference_Case2",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.CompareCalls"
+                ],
+                "op": "GuardDeletion",
+                "edit": "if (refused) { … } -> (removed)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                    "entry": "CompareCalls_a_partial_observation_cannot_establish_a_difference_Case1",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.CompareCalls"
+                ],
+                "op": "VariantValueStep",
+                "edit": "ComparisonState.Refused -> ComparisonState.ResourceLimit",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                    "entry": "CompareCalls_a_partial_observation_cannot_establish_a_difference_Case1",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.CompareCalls"
+                ],
+                "op": "GuardDeletion",
+                "edit": "if (different) { … } -> (removed)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 3,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                    "entry": "CompareCalls_two_complete_observations_Case3",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.CompareCalls"
+                ],
+                "op": "VariantValueStep",
+                "edit": "ComparisonState.Disagreement -> ComparisonState.SharedDefect",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                    "entry": "CompareCalls_two_complete_observations_Case3",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.CompareCalls"
+                ],
+                "op": "ConditionNegation",
+                "edit": "defect ? … -> !defect ? …",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 2,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                    "entry": "CompareCalls_two_complete_observations_Case1",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                    "entry": "CompareCalls_two_complete_observations_Case2",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.CompareCalls"
+                ],
+                "op": "VariantValueStep",
+                "edit": "ComparisonState.SharedDefect -> ComparisonState.Refused",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                    "entry": "CompareCalls_two_complete_observations_Case2",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.CompareCalls"
+                ],
+                "op": "VariantValueStep",
+                "edit": "ComparisonState.Agreement -> ComparisonState.Disagreement",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                    "entry": "CompareCalls_two_complete_observations_Case1",
+                    "kind": "row"
+                  }
+                ]
+              }
+            ]
+          },
+          "lines": 7,
+          "outcomes": 8
         }
       ],
       "imports": [],
@@ -225400,6 +227004,32 @@
             {
               "name": "Equivalent",
               "value": 6
+            }
+          ]
+        },
+        {
+          "name": "ComparisonState",
+          "visibility": "public",
+          "members": [
+            {
+              "name": "Agreement",
+              "value": 0
+            },
+            {
+              "name": "Disagreement",
+              "value": 1
+            },
+            {
+              "name": "SharedDefect",
+              "value": 2
+            },
+            {
+              "name": "Refused",
+              "value": 3
+            },
+            {
+              "name": "ResourceLimit",
+              "value": 4
             }
           ]
         }
@@ -225907,6 +227537,521 @@
               ]
             }
           ]
+        },
+        {
+          "name": "CompareCalls",
+          "docs": "Agreement about a defect still gives the author a failure to correct.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "ComparisonState",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "lost",
+              "type": "Boolean"
+            },
+            {
+              "name": "refused",
+              "type": "Boolean"
+            },
+            {
+              "name": "different",
+              "type": "Boolean"
+            },
+            {
+              "name": "defect",
+              "type": "Boolean"
+            }
+          ],
+          "rule": {
+            "kind": "source",
+            "body": {
+              "kind": "shown",
+              "text": "{\n    if (lost) {\n        return ComparisonState.ResourceLimit\n    }\n    if (refused) {\n        return ComparisonState.Refused\n    }\n    if (different) {\n        return ComparisonState.Disagreement\n    }\n    return defect ? ComparisonState.SharedDefect : ComparisonState.Agreement\n}"
+            }
+          },
+          "verifications": [
+            {
+              "name": "two complete observations",
+              "result": {
+                "kind": "verified"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "path": "lost",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "refused",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "different",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "defect",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "ComparisonState.Agreement",
+                      "type": "ComparisonState"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                      "line": 53,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                      "line": 56,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                      "line": 59,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                      "line": 62,
+                      "column": 17,
+                      "kind": "If",
+                      "ordinal": 0
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                      "entry": "CompareCalls_two_complete_observations_Case1",
+                      "kind": "row"
+                    },
+                    "line": 65,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "lost",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "refused",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "different",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "defect",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "ComparisonState.SharedDefect",
+                      "type": "ComparisonState"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                      "line": 53,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                      "line": 56,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                      "line": 59,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                      "line": 62,
+                      "column": 17,
+                      "kind": "If",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                      "entry": "CompareCalls_two_complete_observations_Case2",
+                      "kind": "row"
+                    },
+                    "line": 66,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "lost",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "refused",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "different",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "defect",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "ComparisonState.Disagreement",
+                      "type": "ComparisonState"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                      "line": 53,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                      "line": 56,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                      "line": 59,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                      "entry": "CompareCalls_two_complete_observations_Case3",
+                      "kind": "row"
+                    },
+                    "line": 67,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                }
+              ]
+            },
+            {
+              "name": "a partial observation cannot establish a difference",
+              "result": {
+                "kind": "verified"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "path": "lost",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "refused",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "different",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "defect",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "ComparisonState.Refused",
+                      "type": "ComparisonState"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                      "line": 53,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                      "line": 56,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                      "entry": "CompareCalls_a_partial_observation_cannot_establish_a_difference_Case1",
+                      "kind": "row"
+                    },
+                    "line": 70,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "lost",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "refused",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "different",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "defect",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "ComparisonState.ResourceLimit",
+                      "type": "ComparisonState"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                      "line": 53,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+                      "entry": "CompareCalls_a_partial_observation_cannot_establish_a_difference_Case2",
+                      "kind": "row"
+                    },
+                    "line": 71,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         }
       ],
       "constants": [],
@@ -226004,6 +228149,96 @@
             "result": {
               "kind": "verified"
             }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.ExplorationPolicy",
+              "kind": "function",
+              "name": "CompareCalls",
+              "anchor": "/declarations/function/436f6d7061726543616c6c73"
+            },
+            "label": "two complete observations",
+            "row": 1,
+            "reference": {
+              "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+              "entry": "CompareCalls_two_complete_observations_Case1",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.ExplorationPolicy",
+              "kind": "function",
+              "name": "CompareCalls",
+              "anchor": "/declarations/function/436f6d7061726543616c6c73"
+            },
+            "label": "two complete observations",
+            "row": 2,
+            "reference": {
+              "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+              "entry": "CompareCalls_two_complete_observations_Case2",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.ExplorationPolicy",
+              "kind": "function",
+              "name": "CompareCalls",
+              "anchor": "/declarations/function/436f6d7061726543616c6c73"
+            },
+            "label": "two complete observations",
+            "row": 3,
+            "reference": {
+              "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+              "entry": "CompareCalls_two_complete_observations_Case3",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.ExplorationPolicy",
+              "kind": "function",
+              "name": "CompareCalls",
+              "anchor": "/declarations/function/436f6d7061726543616c6c73"
+            },
+            "label": "a partial observation cannot establish a difference",
+            "row": 1,
+            "reference": {
+              "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+              "entry": "CompareCalls_a_partial_observation_cannot_establish_a_difference_Case1",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.ExplorationPolicy",
+              "kind": "function",
+              "name": "CompareCalls",
+              "anchor": "/declarations/function/436f6d7061726543616c6c73"
+            },
+            "label": "a partial observation cannot establish a difference",
+            "row": 2,
+            "reference": {
+              "target": "Trulic.Verification.ExplorationPolicy.CompareCalls",
+              "entry": "CompareCalls_a_partial_observation_cannot_establish_a_difference_Case2",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
           }
         ],
         "forallClaims": []
@@ -226011,6 +228246,19 @@
       "project": "src/Trulic.Verification",
       "sourceFile": "ExplorationPolicy.trulic",
       "declarationLinks": [
+        {
+          "target": {
+            "module": "Trulic.Verification.ExplorationPolicy",
+            "kind": "enum",
+            "name": "ComparisonState",
+            "anchor": "/declarations/enum/436f6d70617269736f6e5374617465"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [],
+          "reads": []
+        },
         {
           "target": {
             "module": "Trulic.Verification.ExplorationPolicy",
@@ -226053,6 +228301,42 @@
                     "kind": "enum",
                     "name": "SearchStop",
                     "anchor": "/declarations/enum/53656172636853746f70"
+                  }
+                }
+              ]
+            }
+          ],
+          "reads": []
+        },
+        {
+          "target": {
+            "module": "Trulic.Verification.ExplorationPolicy",
+            "kind": "function",
+            "name": "CompareCalls",
+            "anchor": "/declarations/function/436f6d7061726543616c6c73"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Boolean",
+              "parts": [
+                {
+                  "text": "Boolean"
+                }
+              ]
+            },
+            {
+              "text": "ComparisonState",
+              "parts": [
+                {
+                  "text": "ComparisonState",
+                  "target": {
+                    "module": "Trulic.Verification.ExplorationPolicy",
+                    "kind": "enum",
+                    "name": "ComparisonState",
+                    "anchor": "/declarations/enum/436f6d70617269736f6e5374617465"
                   }
                 }
               ]
@@ -358478,9 +360762,9 @@
     "outcome": "passed"
   },
   "revision": {
-    "sourceDigest": "c3d30f018bd7af7e1a9e0f5eacb1b393501685cf80b18d569ced1e63530b1154",
-    "logicDigest": "2e3393b76887bcd2413c733217fed4e375426d018413d15820c50cd63e4092e4",
+    "sourceDigest": "326333275f584ce9c499c3df8cd854c092d050c6aa199ea6a53d0bdef6c336ce",
+    "logicDigest": "7024c4d84b80b3fc605b86ebb9f0a591ec525761646261160277f7f2949bad04",
     "toolchain": "1.0.0.0",
-    "evidenceRevision": "c3d30f018bd7af7e1a9e0f5eacb1b393501685cf80b18d569ced1e63530b1154"
+    "evidenceRevision": "326333275f584ce9c499c3df8cd854c092d050c6aa199ea6a53d0bdef6c336ce"
   }
 }

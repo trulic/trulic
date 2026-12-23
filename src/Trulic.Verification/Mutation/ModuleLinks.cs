@@ -72,8 +72,13 @@ internal sealed class ModuleLinks
                 if (dependents.Add(dependent))
                     pending.Push(dependent);
 
-        var scope = new HashSet<int>(dependents);
-        pending = new Stack<int>(dependents);
+        return WithImports(dependents);
+    }
+
+    internal IReadOnlyList<int> WithImports(IEnumerable<int> roots)
+    {
+        var scope = new HashSet<int>(roots);
+        var pending = new Stack<int>(scope);
         while (pending.Count > 0)
         {
             var at = pending.Pop();
