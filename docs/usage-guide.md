@@ -449,6 +449,22 @@ See [Replay a failure](language-reference.md#6102-replay-a-failure) for the poss
 
 See [Explore extra inputs](language-reference.md#6101-explore-extra-inputs) for the controls and verdicts.
 
+### Explore beyond a proven claim
+
+Trulic proves that [`Abs`](https://github.com/trulic/trulic/blob/76a423806fe42e780b3ff0506f0c9290182678df/examples/PropertyVerification.trulic#L66-L81) returns every non-negative integer unchanged.
+The example for `-5` also passes. What happens at the smallest integer?
+
+Copy that version of `PropertyVerification.trulic` into an empty project. Run these commands there. Expect the second build to fail.
+
+```sh
+trulic compile
+trulic compile --explore-rule Examples.PropertyVerification.Abs --explore-budget 50
+```
+
+Run the replay command that the build prints. It confirms an overflow at `-9223372036854775808`.
+The positive result exceeds the largest `Integer`. The proof still holds because its `where n >= 0` filter excludes this input.
+Exploration found [overflows in five rules](https://github.com/trulic/trulic/issues/2067) that passed the ordinary build.
+
 ## 8. State Machines
 
 A `transitions` block declares a state machine on the type whose value is the state. This is declarative: you specify which transitions are legal, what checks apply, and what fields update.
