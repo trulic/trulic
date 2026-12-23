@@ -10208,6 +10208,29 @@ These failures also appear in JUnit and TRX. They block a new mutation baseline 
 A gap alone does not fail the build. Protected evidence omits the seed and case position.
 See [ADR-0097](adr/0097-opt-in-exploration.md) for the limits of this evidence.
 
+### 6.10.2 Replay a failure
+
+For each confirmed exploration failure, the build prints a command of the form
+`trulic compile replay <file>`. Run it from the same directory.
+The project keeps the original case in `.trulic/replays/`. A workspace uses the member's directory.
+The file contains the rule or assertion, input source, typed values, observation, generator version, seed and case number.
+It also identifies the source revision, configuration, toolchain and runtime.
+A protected failure produces no file. The build reports when it cannot save a case or the file exceeds 1 MiB.
+
+Replay checks the original input first. It bypasses observation reuse and repeats the checks of admission.
+It then tries up to 128 smaller inputs. It can remove list elements, simplify a field or case and reduce numbers and text.
+It keeps a change only if the original question still fails in the same way.
+The best input can still have a smaller reproduction. Replay leaves the source, build evidence and original case unchanged.
+
+| Result | Exit | Meaning |
+| --- | ---: | --- |
+| Confirmed | 0 | A fresh run reproduced the failure. The original build still fails. |
+| Stale | 1 | The source, a dependency, the verification settings or the execution environment changed. Repeat the search. |
+| Incomplete | 1 | The file or the project could not supply a complete check. |
+| Irreproducible | 1 | The original input no longer shows the recorded failure. |
+
+See [ADR-0099](adr/0099-replay-original-input.md) for the choice of evidence.
+
 ## 6.11 Understanding Failures: Value Trace & Source Mapping
 
 When a `verify` row fails, the question is *why*. Trulic answers it without a debugger.

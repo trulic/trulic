@@ -239,6 +239,7 @@ public sealed class ExplorationCommandTests : IDisposable
             "Explore Test.Fees.Double: Budget, 10 checked, 0 excluded, 0 lost, Defect, evidence withheld.",
             "Exploration: 10/10 inputs, seed withheld, engines both, 1 failures."
         ], Compile(1, "--explore-budget", "10", "--explore-seed", "9901"));
+        Assert.False(Directory.Exists(Path.Combine(_root, ".trulic", "replays")));
     }
 
     [Fact]

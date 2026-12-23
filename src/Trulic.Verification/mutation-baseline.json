@@ -1826,6 +1826,272 @@
         }
       ]
     },
+    "Trulic.Verification.ExplorationPolicy.Replay": {
+      "Logic": "316a89936f27573d",
+      "Rows": "c6d027f2c938048d",
+      "Verdicts": {
+        "Variants": 11,
+        "ByRow": 11,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Verification.ExplorationPolicy.Replay",
+          "Owners": [
+            "Trulic.Verification.ExplorationPolicy.Replay"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(current: Boolean, complete: Boolean) -> (complete: Boolean, current: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.ExplorationPolicy.Replay",
+          "Owners": [
+            "Trulic.Verification.ExplorationPolicy.Replay"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(complete: Boolean, same: Boolean) -> (same: Boolean, complete: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.ExplorationPolicy.Replay",
+          "Owners": [
+            "Trulic.Verification.ExplorationPolicy.Replay"
+          ],
+          "Op": "GuardDeletion",
+          "Edit": "if (!current) { … } -> (removed)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.ExplorationPolicy.Replay",
+          "Owners": [
+            "Trulic.Verification.ExplorationPolicy.Replay"
+          ],
+          "Op": "NegationRemoval",
+          "Edit": "!current -> current",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.ExplorationPolicy.Replay",
+          "Owners": [
+            "Trulic.Verification.ExplorationPolicy.Replay"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "Reproduction.Stale -> Reproduction.Incomplete",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.ExplorationPolicy.Replay",
+          "Owners": [
+            "Trulic.Verification.ExplorationPolicy.Replay"
+          ],
+          "Op": "GuardDeletion",
+          "Edit": "if (!complete) { … } -> (removed)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 3,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.ExplorationPolicy.Replay",
+          "Owners": [
+            "Trulic.Verification.ExplorationPolicy.Replay"
+          ],
+          "Op": "NegationRemoval",
+          "Edit": "!complete -> complete",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 3,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.ExplorationPolicy.Replay",
+          "Owners": [
+            "Trulic.Verification.ExplorationPolicy.Replay"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "Reproduction.Incomplete -> Reproduction.Irreproducible",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.ExplorationPolicy.Replay",
+          "Owners": [
+            "Trulic.Verification.ExplorationPolicy.Replay"
+          ],
+          "Op": "ConditionNegation",
+          "Edit": "same ? … -> !same ? …",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.ExplorationPolicy.Replay",
+          "Owners": [
+            "Trulic.Verification.ExplorationPolicy.Replay"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "Reproduction.Confirmed -> Reproduction.Stale",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.ExplorationPolicy.Replay",
+          "Owners": [
+            "Trulic.Verification.ExplorationPolicy.Replay"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "Reproduction.Irreproducible -> Reproduction.Confirmed",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
+    "Trulic.Verification.ExplorationPolicy.Reproduction": {
+      "Logic": "d7264e5f9c9fad03",
+      "Rows": "17f09a0137d0b3d9",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
     "Trulic.Verification.ExplorationPolicy.SearchStop": {
       "Logic": "d330450bd4034342",
       "Rows": "0b78bafeb0ab1104",

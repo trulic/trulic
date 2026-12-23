@@ -89,6 +89,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0096. Count distinct inputs for each check](0096-exploration-inputs.md)
 - [0097. Explore extra inputs on request](0097-opt-in-exploration.md)
 - [0098. Share the exploration budget across open questions](0098-exploration-budget.md)
+- [0099. Repeat the original failure before a reduction](0099-replay-original-input.md)
 
 ## The .NET boundary and test tools
 

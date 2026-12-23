@@ -15,6 +15,7 @@ public static class CliApp
 {
     private const string CompileBranch = "compile";
     private const string CompileFix = "fix";
+    private const string CompileReplay = "replay";
 
     private const string SpectreDefaultCommand = "__default_command";
 
@@ -25,7 +26,7 @@ public static class CliApp
         ArgumentNullException.ThrowIfNull(args);
 
         var isBuild = args.Count > 0 && CliPolicy.CliPolicyFunctions.NeedsCompileDefault(
-            args[0], args.Count == 1 || (args[1] != CompileFix && args[1] != SpectreDefaultCommand),
+            args[0], args.Count == 1 || (args[1] is not (CompileFix or CompileReplay or SpectreDefaultCommand)),
             args.Any(HelpOptions.Contains));
         return isBuild ? [CompileBranch, SpectreDefaultCommand, .. args.Skip(1)] : [.. args];
     }
@@ -72,6 +73,10 @@ public static class CliApp
             compile.SetDefaultCommand<CompileCommand>();
             compile.AddExample("compile");
             compile.AddExample("compile", "--report", "junit=results.xml", "--report", "cobertura=coverage.xml");
+
+            AddUnder<CompileReplayCommand>(compile, compilePath, CompileReplay)
+                .WithDescription("Repeat an exploration failure and try smaller inputs")
+                .WithExample("compile", "replay", "case.json");
 
             AddUnder<CompileFixCommand>(compile, compilePath, CompileFix)
                 .WithDescription("Apply the automatic fixes and reprint every source in the canonical format")

@@ -12,14 +12,15 @@ _Project: `src/Trulic.Verification`_
 - fresh evidence · `Confirm` · verified
 - the first signal decides · `Prioritize` · verified
 - relative shares · `Turns` · verified
+- the first missing condition decides · `Replay` · verified
 
-**Evidence in this build** · source `d922804c4be4`
+**Evidence in this build** · source `a9a683929c79`
 
 - **Build:** passed
-- **Examples:** 29 passed ([AfterTraversal](Trulic.Verification.ExplorationPolicy.md#/declarations/function/416674657254726176657273616c) 5, [CompareCalls](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6d7061726543616c6c73) 5, [Confirm](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6e6669726d) 5, [Prioritize](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5072696f726974697a65) 7, [Turns](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5475726e73) 7)
+- **Examples:** 33 passed ([AfterTraversal](Trulic.Verification.ExplorationPolicy.md#/declarations/function/416674657254726176657273616c) 5, [CompareCalls](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6d7061726543616c6c73) 5, [Confirm](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6e6669726d) 5, [Prioritize](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5072696f726974697a65) 7, [Turns](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5475726e73) 7, [Replay](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5265706c6179) 4)
 - **Forall claims:** none
-- **Outcomes:** 52 of 52 with passing evidence (52 by examples: [AfterTraversal](Trulic.Verification.ExplorationPolicy.md#/declarations/function/416674657254726176657273616c) 8, [CompareCalls](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6d7061726543616c6c73) 8, [Confirm](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6e6669726d) 10, [Prioritize](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5072696f726974697a65) 12, [Turns](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5475726e73) 14)
-- **Mutations:** [68 variants](Trulic.Verification.ExplorationPolicy.md#/evidence) · 67 detected · 1 equivalent
+- **Outcomes:** 58 of 58 with passing evidence (58 by examples: [AfterTraversal](Trulic.Verification.ExplorationPolicy.md#/declarations/function/416674657254726176657273616c) 8, [CompareCalls](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6d7061726543616c6c73) 8, [Confirm](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6e6669726d) 10, [Prioritize](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5072696f726974697a65) 12, [Turns](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5475726e73) 14, [Replay](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5265706c6179) 6)
+- **Mutations:** [79 variants](Trulic.Verification.ExplorationPolicy.md#/evidence) · 78 detected · 1 equivalent
 - **Trust:** none
 
 ## Functions
@@ -298,6 +299,54 @@ Each open question gets up to seven turns before the extra turns start.
 - `== -> !=` (occurrence 5) caught by `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/1), `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/2), `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/3)
 - `Focus.Routine -> Focus.Changed` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/1), `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/2)
 
+<a id="/declarations/function/5265706c6179"></a>
+
+### `pure Replay`(current: `Boolean`, complete: `Boolean`, same: `Boolean`): [Reproduction](Trulic.Verification.ExplorationPolicy.md#/declarations/enum/526570726f64756374696f6e)
+
+Only a fresh observation of the original failure permits a reduction.
+
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    if (!current) {
+        return Reproduction.Stale
+    }
+    if (!complete) {
+        return Reproduction.Incomplete
+    }
+    return same ? Reproduction.Confirmed : Reproduction.Irreproducible
+}
+```
+
+</details>
+
+**Verified behaviors:**
+
+- **the first missing condition decides** _[verified]_ — listed examples checked
+  - <a id="/functions/Replay/verify/1/row/1"></a>`(current: false, complete: false, same: false)` == Reproduction.Stale _[verified]_ — returned a value
+  - <a id="/functions/Replay/verify/1/row/2"></a>`(current: true, complete: false, same: false)` == Reproduction.Incomplete _[verified]_ — returned a value
+  - <a id="/functions/Replay/verify/1/row/3"></a>`(current: true, complete: true, same: false)` == Reproduction.Irreproducible _[verified]_ — returned a value
+  - <a id="/functions/Replay/verify/1/row/4"></a>`(current: true, complete: true, same: true)` == Reproduction.Confirmed _[verified]_ — returned a value
+
+**Evidence:** 6 outcomes · 6 by rows · CC 4
+
+**Mutation:** 11 variants · 11 by rows
+
+- `(current: Boolean, complete: Boolean) -> (complete: Boolean, current: Boolean)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Replay` ["the first missing condition decides", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/Replay/verify/1/row/2)
+- `(complete: Boolean, same: Boolean) -> (same: Boolean, complete: Boolean)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Replay` ["the first missing condition decides", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/Replay/verify/1/row/3)
+- `if (!current) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Replay` ["the first missing condition decides", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/Replay/verify/1/row/1)
+- `!current -> current` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Replay` ["the first missing condition decides", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/Replay/verify/1/row/1), `Trulic.Verification.ExplorationPolicy.Replay` ["the first missing condition decides", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/Replay/verify/1/row/2), `Trulic.Verification.ExplorationPolicy.Replay` ["the first missing condition decides", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/Replay/verify/1/row/3), `Trulic.Verification.ExplorationPolicy.Replay` ["the first missing condition decides", row 4](Trulic.Verification.ExplorationPolicy.md#/functions/Replay/verify/1/row/4)
+- `Reproduction.Stale -> Reproduction.Incomplete` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Replay` ["the first missing condition decides", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/Replay/verify/1/row/1)
+- `if (!complete) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Replay` ["the first missing condition decides", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/Replay/verify/1/row/2)
+- `!complete -> complete` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Replay` ["the first missing condition decides", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/Replay/verify/1/row/2), `Trulic.Verification.ExplorationPolicy.Replay` ["the first missing condition decides", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/Replay/verify/1/row/3), `Trulic.Verification.ExplorationPolicy.Replay` ["the first missing condition decides", row 4](Trulic.Verification.ExplorationPolicy.md#/functions/Replay/verify/1/row/4)
+- `Reproduction.Incomplete -> Reproduction.Irreproducible` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Replay` ["the first missing condition decides", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/Replay/verify/1/row/2)
+- `same ? … -> !same ? …` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Replay` ["the first missing condition decides", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/Replay/verify/1/row/3), `Trulic.Verification.ExplorationPolicy.Replay` ["the first missing condition decides", row 4](Trulic.Verification.ExplorationPolicy.md#/functions/Replay/verify/1/row/4)
+- `Reproduction.Confirmed -> Reproduction.Stale` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Replay` ["the first missing condition decides", row 4](Trulic.Verification.ExplorationPolicy.md#/functions/Replay/verify/1/row/4)
+- `Reproduction.Irreproducible -> Reproduction.Confirmed` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Replay` ["the first missing condition decides", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/Replay/verify/1/row/3)
+
 ## Enums
 
 <a id="/declarations/enum/53656172636853746f70"></a>
@@ -353,13 +402,24 @@ Why a search stopped. An exhausted search can include a failed assertion.
 | `Survivor` | 5 | `Survivor` |
 | `Disagreement` | 6 | `Disagreement` |
 
+<a id="/declarations/enum/526570726f64756374696f6e"></a>
+
+### `Reproduction`
+
+| Member | Value | Wire string |
+|---|---|---|
+| `Stale` | 0 | `Stale` |
+| `Incomplete` | 1 | `Incomplete` |
+| `Irreproducible` | 2 | `Irreproducible` |
+| `Confirmed` | 3 | `Confirmed` |
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
-**Evidence:** 52 outcomes · 52 by rows · CC 28
+**Evidence:** 58 outcomes · 58 by rows · CC 32
 
-**Mutation:** 68 variants · 67 by rows · 1 equivalent (Z3)
+**Mutation:** 79 variants · 78 by rows · 1 equivalent (Z3)
 
 ## Trust
 

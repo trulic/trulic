@@ -35,7 +35,7 @@ _Project: `examples`_
 - a cut past the end keeps everything · `TopMedia` · verified
 - a cut at zero keeps nothing · `TopMedia` · verified
 
-**Evidence in this build** · source `d922804c4be4`
+**Evidence in this build** · source `a9a683929c79`
 
 - **Build:** passed
 - **Examples:** 14 passed ([Row](Examples.GroupAndRank.md#/declarations/function/526f77) 1, [GroupingKey](Examples.GroupAndRank.md#/declarations/function/47726f7570696e674b6579) 2, [Counts](Examples.GroupAndRank.md#/declarations/function/436f756e7473) 3, [TotalFor](Examples.GroupAndRank.md#/declarations/function/546f74616c466f72) 2, [Accumulate](Examples.GroupAndRank.md#/declarations/function/416363756d756c617465) 1, [Totals](Examples.GroupAndRank.md#/declarations/function/546f74616c73) 2, [TopMedia](Examples.GroupAndRank.md#/declarations/function/546f704d65646961) 3)

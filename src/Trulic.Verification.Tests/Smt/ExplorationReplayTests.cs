@@ -1,0 +1,145 @@
+using System.Numerics;
+using System.Text.Json;
+using Trulic.Compiler.Analysis.Mutation;
+using Trulic.Compiler.Config;
+using Trulic.Runtime;
+using Trulic.Verification.ExplorationPolicy;
+using Trulic.Verification.Smt;
+using Xunit;
+using static Trulic.Verification.Smt.ConjectureSampler;
+
+namespace Trulic.Verification.Tests.Smt;
+
+public sealed class ExplorationReplayTests
+{
+    private static VerifyRun Parse(string source)
+    {
+        var run = VerifyRunner.RunParsed([ParsedSource.Parse("Fee.trulic", "module Test.Fee\n" + source)],
+            null, null, null, null, default, execute: false);
+        Assert.False(run.HasFailures, string.Join("\n", run.Diagnostics.Select(d => d.Message)));
+        return run;
+    }
+
+    [Fact]
+    public void ReduceAnExampleToOneAdmittedLine()
+    {
+        var lines = string.Join(", ", Enumerable.Repeat(9, 137));
+        var run = Parse($$"""
+            pure Fee(lines: List<Integer>): Integer {
+              return lines.Length
+              verify "long" { ([{{lines}}]) == 137 }
+              verify "empty" forall (lines) where lines.Length > 0 { (lines) == 0 }
+            }
+            """);
+        var check = Assert.Single(ProjectExploration.Run(run, new(Budget: 50), default), c => c.Assertion == 1);
+        var original = Assert.Single(check.Search.Trials, t => t.Input.Source.HasFlag(InputSource.Example));
+        var saved = Assert.IsType<ReplayRecord>(ReplayRecord.Capture(run, check with { Witness = original }, "both"));
+        var result = ProjectExploration.Replay(run, saved, default);
+        Assert.Equal(Reproduction.Confirmed, result.Status);
+        Assert.InRange(result.Attempts, 1, 128);
+        Assert.Equal("lines = [0]", ReplayValue.Display(result.Best!.Values));
+        Assert.Equal(137, saved.Input["lines"].Items!.Length);
+    }
+
+    [Fact]
+    public void TheFirstFreshCallCanContradictTheStoredObservation()
+    {
+        var run = Parse("""
+            pure Fee(n: Integer): Integer {
+              return n * 2
+              verify "low" { (1) == 2 }
+            }
+            """);
+        var check = Assert.Single(ProjectExploration.Run(run, new(Budget: 30), default));
+        var saved = Assert.IsType<ReplayRecord>(ReplayRecord.Capture(run, check, "both"));
+        Assert.Equal(Reproduction.Confirmed, ProjectExploration.Replay(run, saved, default).Status);
+        var held = saved with { Input = new() { ["n"] = ReplayValue.Pack(BigInteger.One) } };
+        Assert.Equal(new ReplayedCase(Reproduction.Irreproducible), ProjectExploration.Replay(run, held, default));
+        Assert.Equal(new ReplayedCase(Reproduction.Incomplete), ProjectExploration.Replay(run, saved with { Input = [] }, default));
+        foreach (var stale in new[] { saved with { Generator = 0 }, saved with { Toolchain = "" },
+                     saved with { Revision = "" }, saved with { Configuration = "" }, saved with { Column = 9 } })
+            Assert.Equal(new ReplayedCase(Reproduction.Stale), ProjectExploration.Replay(run, stale, default));
+    }
+
+    [Fact]
+    public void AShorterInputWithADifferentDefectDoesNotReplaceTheWitness()
+    {
+        var run = Parse("""
+            error E { Invalid }
+            type Money: Integer
+              check value >= 0 rejects E.Invalid
+              verify "positive" {
+                (1) == 1
+                (-1) rejects E.Invalid
+              }
+            pure Fee(n: Integer): Money {
+              return Money(n * 2 - 1)
+              verify "low" { (1) == 1 }
+            }
+            """);
+        var module = EngineModules.Bind(run.Modules.Single());
+        var fn = module.DeclarationsOf<Trulic.Compiler.Hir.BoundFunctionDecl>().Single();
+        var model = new WitnessModel(WitnessKind.Shape, Fields: new Dictionary<string, WitnessModel>
+        {
+            ["n"] = new(WitnessKind.Primitive, "9223372036854775807"),
+        });
+        var input = Assert.IsType<SearchInput>(SearchInput.FromWitness(fn, module, model));
+        using var batch = new EngineBatch(module, run.ModulePaths);
+        var seen = new List<string?>();
+        Trial? Execute(SearchInput next)
+        {
+            var trial = batch.Replay(fn, next)!;
+            seen.Add(ProjectExploration.Failure(trial));
+            return trial;
+        }
+        var original = ReplayObservation.Of(batch.Replay(fn, input))!;
+        var reduced = ProjectExploration.Reduce(input, original, Execute, limit: 1);
+        Assert.Equal(["ArithmeticOverflow", "AliasValidationException"], seen);
+        Assert.Same(input, reduced.Best);
+        Assert.Equal((3, 3, 0), (batch.Evaluations, batch.EmittedCalls, batch.Hits));
+    }
+
+    [Fact]
+    public void ReplayTheSameMutationFromTheCurrentCatalog()
+    {
+        var run = Parse("""
+            pure Fee(n: Integer): Boolean {
+              return n >= 10
+              verify "low" { (1) == false }
+            }
+            """);
+        var source = run.Modules.Single();
+        var module = EngineModules.Bind(source);
+        var fn = module.DeclarationsOf<Trulic.Compiler.Hir.BoundFunctionDecl>().Single();
+        var variant = MutationVariantGenerator.Generate(source, run.Modules, run.Sources[source.Name])
+            .First(v => v.Replacement == ">");
+        var search = Explore(fn, module, new(1, 42)
+        {
+            Variant = EngineModules.Bind(variant.Module),
+            Replay = new(InputSource.Mutation, new Dictionary<string, object> { ["n"] = new BigInteger(10) }),
+        });
+        var trial = Assert.Single(search.Trials);
+        Assert.True(trial.Differs);
+        var check = new ExplorationCheck(variant.TargetFqn, fn.Location, null, false, search, null, trial, 1, Focus.Survivor);
+        var saved = Assert.IsType<ReplayRecord>(ReplayRecord.Capture(run, check, "evaluator", variant));
+        var replay = ProjectExploration.Replay(run, saved, default);
+        Assert.Equal(Reproduction.Confirmed, replay.Status);
+        Assert.Equal("n = 10", ReplayValue.Display(replay.Best!.Values));
+        Assert.Equal(Reproduction.Stale, ProjectExploration.Replay(run, saved with { Mutation = "unknown" }, default).Status);
+    }
+
+    [Fact]
+    public void PreserveTheTypedPayloadAndDecimalBits()
+    {
+        var value = new RecordValue("Fee", new Dictionary<string, object>
+        {
+            ["Parts"] = new object[] { new VariantValue("Charge", "Fixed", [new decimal(0, 0, 0, true, 3)]),
+                new Rational(7, 11), "a\nb", false },
+        });
+        var bytes = JsonSerializer.SerializeToUtf8Bytes(ReplayValue.Pack(value));
+        var read = JsonSerializer.Deserialize<ReplayValue>(bytes)!;
+        var copy = ReplayValue.Unpack(new() { ["fee"] = read })["fee"];
+        Assert.Equal(Identity(value), Identity(copy));
+        Assert.Equal(bytes, JsonSerializer.SerializeToUtf8Bytes(ReplayValue.Pack(copy)));
+    }
+}

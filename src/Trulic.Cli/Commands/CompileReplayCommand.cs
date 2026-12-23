@@ -1,0 +1,116 @@
+using Trulic.Cli.Build;
+using System.ComponentModel;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Spectre.Console;
+using Spectre.Console.Cli;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Config;
+using Trulic.Verification;
+using Trulic.Verification.ExplorationPolicy;
+using Trulic.Verification.Smt;
+
+namespace Trulic.Cli.Commands;
+
+public sealed class CompileReplayCommand : Command<CompileReplayCommand.Settings>
+{
+    public sealed class Settings : CommandSettings
+    {
+        [CommandArgument(0, "<FILE>")]
+        [Description("The local case file from an exploration failure")]
+        public required string FileName { get; init; }
+    }
+
+    private const int MaximumBytes = 1024 * 1024;
+    private static readonly JsonSerializerOptions Options = new()
+    {
+        RespectNullableAnnotations = true,
+        RespectRequiredConstructorParameters = true,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+    };
+
+    internal static void Save(TrulicRoot project, ReplayRecord record)
+    {
+        try
+        {
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(record, Options);
+            if (bytes.Length > MaximumBytes)
+            {
+                AnsiConsole.WriteLine("Replay unavailable. The case exceeds 1 MiB.");
+                return;
+            }
+            var directory = Directory.CreateDirectory(Path.Combine(project.Directory, ".trulic", "replays"));
+            var path = Path.Combine(directory.FullName, ReplayRecord.Digest(record) + ".json");
+            var temporary = path + "." + Guid.NewGuid().ToString("N");
+            try
+            {
+                File.WriteAllBytes(temporary, bytes);
+                File.Move(temporary, path, overwrite: true);
+            }
+            finally
+            {
+                File.Delete(temporary);
+            }
+            AnsiConsole.WriteLine($"Replay with trulic compile replay \"{Path.GetRelativePath(CommandInput.StartDirectory, path)}\"");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            AnsiConsole.WriteLine("Replay unavailable. The build could not save the case.");
+        }
+    }
+
+    protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    {
+        if (CommandInput.FindSystem(out var noRoot) is not { } system) return noRoot;
+        try
+        {
+            var path = Path.GetFullPath(settings.FileName, CommandInput.StartDirectory);
+            using var stream = File.OpenRead(path);
+            if (stream.Length > MaximumBytes || JsonSerializer.Deserialize<ReplayRecord>(stream, Options) is not { } saved)
+                return Report(new(Reproduction.Incomplete));
+
+            var project = system.IsWorkspace ? ExplorationOutput.Owner(system.Members, saved.Target, cancellationToken) : system;
+            if (project is null) return Report(new(Reproduction.Stale));
+            if (project.HasErrors || system.HasErrors) return Report(new(Reproduction.Incomplete));
+            var projects = ProjectBoundaries.For(project);
+            var sources = project.Sources.Concat(projects?.ReferenceFiles ?? []).Select(file =>
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                return ParsedSource.Parse(file, File.ReadAllText(file));
+            }).ToArray();
+            var run = VerifyRunner.RunParsed(sources, null, project.Config, project.Directory, null, cancellationToken,
+                execute: false, projects, project.ClaimedSubdirectories);
+            var result = ProjectExploration.Replay(run, saved, cancellationToken);
+            return Report(result, saved);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            AnsiConsole.WriteLine("Replay cancelled.");
+            return CompileCommand.CancelledExitCode;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or FormatException
+            or ArgumentException or ArithmeticException)
+        {
+            return Report(new(Reproduction.Incomplete));
+        }
+    }
+
+    private static int Report(ReplayedCase result, ReplayRecord? saved = null)
+    {
+        if (saved is not null && result.Best is { } best)
+        {
+            AnsiConsole.WriteLine($"Replay confirmed {saved.Target}, {saved.Observation.Failure}, case {saved.Case}.");
+            AnsiConsole.WriteLine("Original input: " + ReplayValue.Display(ReplayValue.Unpack(saved.Input)));
+            AnsiConsole.WriteLine($"Best input after {result.Attempts} attempts: " + ReplayValue.Display(best.Values));
+            return 0;
+        }
+        AnsiConsole.WriteLine(result.Status switch
+        {
+            Reproduction.Stale => "Replay stale. The project or toolchain has changed.",
+            Reproduction.Irreproducible => "Replay irreproducible. The original failure did not recur.",
+            _ => "Replay incomplete. The case could not be checked.",
+        });
+        return 1;
+    }
+}

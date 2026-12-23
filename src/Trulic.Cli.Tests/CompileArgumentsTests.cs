@@ -39,6 +39,7 @@ public sealed class CompileArgumentsTests : IDisposable
         { ["compile", "--report", "junit=a.xml", "--report", "trx=b.trx"],
             ["compile", "__default_command", "--report", "junit=a.xml", "--report", "trx=b.trx"] },
         { ["compile", "__default_command", "-v"], ["compile", "__default_command", "-v"] },
+        { ["compile", "replay", "case.json"], ["compile", "replay", "case.json"] },
         { ["compile", "fix"], ["compile", "fix"] },
         { ["compile", "fix", "--check"], ["compile", "fix", "--check"] },
         { ["compile", "--help"], ["compile", "--help"] },
@@ -54,6 +55,44 @@ public sealed class CompileArgumentsTests : IDisposable
     [MemberData(nameof(Rewrites))]
     public void Arguments_NameTheDefaultCommandForABuildOnly(string[] args, string[] expected) =>
         Assert.Equal(expected, CliApp.Arguments(args));
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ReplayChecksTheOriginalInputBeforeItTriesToReduceIt(bool workspace)
+    {
+        if (workspace) File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"projects":["member"]}""");
+        var root = workspace ? CliCommandHarness.MakeRoot(Directory.CreateDirectory(Path.Combine(_root, "member")).FullName) : _root;
+        var source = Path.Combine(root, "Rate.trulic");
+        File.WriteAllText(source, """
+            module Test.Rate
+            pure Double(n: Integer): Integer {
+              return n * 2
+              verify "one" { (1) == 2 }
+            }
+            """);
+        var build = Run("compile", "--explore-budget", "30");
+        Assert.Equal(1, build.Exit);
+        var file = Assert.Single(Directory.GetFiles(Path.Combine(root, ".trulic", "replays"), "*.json"));
+        var path = Path.GetRelativePath(_root, file);
+        Assert.Equal($"Replay with trulic compile replay \"{path}\"",
+            Assert.Single(build.Output.Split('\n'), line => line.StartsWith("Replay with", StringComparison.Ordinal)));
+        Assert.Equal((0, """
+            Replay confirmed Test.Rate.Double, ArithmeticOverflow, case 3.
+            Original input: n = 8262561698313054916
+            Best input after 128 attempts: n = 4611686425495148281
+
+            """), Run("compile", "replay", path));
+
+        var json = File.ReadAllText(file);
+        File.WriteAllText(file, json.Replace("8262561698313054916", "1", StringComparison.Ordinal));
+        Assert.Equal((1, "Replay irreproducible. The original failure did not recur.\n"), Run("compile", "replay", path));
+        File.WriteAllText(file, "{");
+        Assert.Equal((1, "Replay incomplete. The case could not be checked.\n"), Run("compile", "replay", path));
+        File.WriteAllText(file, json);
+        File.AppendAllText(source, "\n");
+        Assert.Equal((1, "Replay stale. The project or toolchain has changed.\n"), Run("compile", "replay", path));
+    }
 
     [Fact]
     public void RepeatedReports_EachReachTheBuild()
