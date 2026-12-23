@@ -358,6 +358,7 @@ internal static class InternalSmtSolver
             // Step 4: Collect constants & UF applications across remaining conjuncts (+ HeldExactly terms).
             CollectSymbolsAndUfs();
             if (_bailout) return Fallback();
+            var primaryBoolVarCount = _boolVarCount;
 
             // Step 5: Emit Ackermann congruence constraints for any UF called with >1 distinct argument tuple.
             if (_ufCallsByFunc is not null)
@@ -432,6 +433,7 @@ internal static class InternalSmtSolver
             // Step 8: Run DPLL(T) search!
             var dpll = new DpllEngine(
                 _boolVarCount,
+                primaryBoolVarCount,
                 _unitClauses,
                 _binaryClauses,
                 _longClauses,
@@ -2040,6 +2042,7 @@ internal static class InternalSmtSolver
         private sealed class DpllEngine
         {
             private readonly int _varCount;
+            private readonly int _primaryBoolVarCount;
             private readonly List<int>? _unitClauses;
             private readonly List<(int A, int B)>? _binaryClauses;
             private readonly List<int[]>? _longClauses;
@@ -2060,6 +2063,7 @@ internal static class InternalSmtSolver
 
             public DpllEngine(
                 int varCount,
+                int primaryBoolVarCount,
                 List<int>? unitClauses,
                 List<(int A, int B)>? binaryClauses,
                 List<int[]>? longClauses,
@@ -2069,6 +2073,7 @@ internal static class InternalSmtSolver
                 CancellationToken ct)
             {
                 _varCount = varCount;
+                _primaryBoolVarCount = primaryBoolVarCount;
                 _unitClauses = unitClauses;
                 _binaryClauses = binaryClauses;
                 _longClauses = longClauses;
@@ -2232,7 +2237,9 @@ internal static class InternalSmtSolver
 
             private int PickBranchLiteral()
             {
-                // Binary clauses are always shortest possible (length 2), so check them first.
+                // Prefer primary Boolean variables (original bool consts and UF recognizers) over
+                // Tseitin auxiliaries so union/enum case splits collapse nested ITEs immediately.
+                var fallbackLit = 0;
                 if (_binaryClauses is not null)
                 {
                     var binSpan = CollectionsMarshal.AsSpan(_binaryClauses);
@@ -2240,20 +2247,33 @@ internal static class InternalSmtSolver
                     {
                         var (a, b) = binSpan[i];
                         if (EvalLit(a) == 0 && EvalLit(b) == 0)
-                            return a;
+                        {
+                            if (_primaryBoolVarCount > 0)
+                            {
+                                if (Math.Abs(a) <= _primaryBoolVarCount) return a;
+                                if (Math.Abs(b) <= _primaryBoolVarCount) return b;
+                            }
+                            if (fallbackLit == 0)
+                                fallbackLit = a;
+                            if (_primaryBoolVarCount == 0)
+                                return fallbackLit;
+                        }
                     }
                 }
 
-                if (_longClauses is null) return 0;
+                if (_longClauses is null) return fallbackLit;
 
                 var bestLen = int.MaxValue;
                 var bestLit = 0;
+                var bestPrimaryLen = int.MaxValue;
+                var bestPrimaryLit = 0;
                 for (var i = 0; i < _longClauses.Count; i++)
                 {
                     var clause = _longClauses[i];
                     var sat = false;
                     var unassigned = 0;
                     var first = 0;
+                    var firstPrimary = 0;
                     for (var j = 0; j < clause.Length; j++)
                     {
                         var lit = clause[j];
@@ -2262,17 +2282,27 @@ internal static class InternalSmtSolver
                         if (v == 0)
                         {
                             if (first == 0) first = lit;
+                            if (firstPrimary == 0 && Math.Abs(lit) <= _primaryBoolVarCount) firstPrimary = lit;
                             unassigned++;
                         }
                     }
-                    if (!sat && unassigned > 0 && unassigned < bestLen)
+                    if (!sat && unassigned > 0)
                     {
-                        bestLen = unassigned;
-                        bestLit = first;
-                        if (bestLen == 2) break;
+                        if (firstPrimary != 0 && unassigned < bestPrimaryLen)
+                        {
+                            bestPrimaryLen = unassigned;
+                            bestPrimaryLit = firstPrimary;
+                            if (bestPrimaryLen == 2) return bestPrimaryLit;
+                        }
+                        if (unassigned < bestLen)
+                        {
+                            bestLen = unassigned;
+                            bestLit = first;
+                        }
                     }
                 }
-                return bestLit;
+                if (bestPrimaryLit != 0) return bestPrimaryLit;
+                return fallbackLit != 0 ? fallbackLit : bestLit;
             }
 
             private bool Assign(int lit)

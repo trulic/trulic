@@ -28,7 +28,7 @@ internal static class TemporalRejectionSites
         var decisions = new Dictionary<CallExpressionSyntax, SiteDecision>();
         if (module is null) return new Sites(byNode, byLocation, decisions);
 
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
+        foreach (var root in ExpressionRootEnumerator.EnumerateFor(module, analysis))
         {
             foreach (var (call, decision) in InRoot(root, analysis))
             {

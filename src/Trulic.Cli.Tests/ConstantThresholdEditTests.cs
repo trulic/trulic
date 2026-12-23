@@ -101,7 +101,7 @@ public sealed class ConstantThresholdEditTests : IDisposable
             $"Mutation: {variants} variant(s) from 1 changed declaration(s) with variants (against mutation-baseline.json), 0 survivor(s).",
             MutationSummary(redefined.Output));
         Assert.Contains($"  Demo.Policy.NeedsApproval, {variants} variant(s)", redefined.Output, StringComparison.Ordinal);
-        Assert.DoesNotContain("Demo.Policy.Unrelated", redefined.Output, StringComparison.Ordinal);
+        Assert.DoesNotContain("  Demo.Policy.Unrelated, ", redefined.Output, StringComparison.Ordinal);
         Assert.Contains(
             $"  FAIL Policy.trulic({rowLine},5) NeedsApproval \"the limit\" row 3 (total = 21)\n       expected true\n       actual   false\n",
             edited.Output.ReplaceLineEndings("\n"), StringComparison.Ordinal);

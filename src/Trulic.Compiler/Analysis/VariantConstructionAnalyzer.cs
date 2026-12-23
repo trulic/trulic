@@ -1081,7 +1081,7 @@ public static class VariantConstructionAnalyzer
     private static IEnumerable<BoundNode> WalkNodes(BoundModule hir)
     {
         var visited = new HashSet<BoundNode>(ByBoundReference.Instance);
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             if (decl is BoundProjectionDecl or BoundUnknownDecl)
                 continue;
@@ -1162,7 +1162,7 @@ public static class VariantConstructionAnalyzer
     {
         var expectations = new HashSet<BoundNode>(ByBoundReference.Instance);
         var rejections = new HashSet<BoundNode>(ByBoundReference.Instance);
-        foreach (var row in hir.Declarations.SelectMany(d => d.VerificationRows()))
+        foreach (var row in hir.TargetDeclarations.SelectMany(d => d.VerificationRows()))
         {
             var expected = row.Expectation;
             if (expected.Rejects is { } rejects)

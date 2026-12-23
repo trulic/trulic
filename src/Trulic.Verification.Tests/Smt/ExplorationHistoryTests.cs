@@ -18,7 +18,7 @@ public sealed class ExplorationHistoryTests
     }
 
     private static ExplorationCheck Explore(VerifyRun run, string owner, int budget = 50, bool claims = true) =>
-        Assert.Single(ProjectExploration.RunProject(run, new("Test.Shop." + owner, budget, Claims: claims), default));
+        Assert.Single(ProjectExploration.RunProject(run, new("Test.Shop." + owner, budget, Engines: "both", Claims: claims), default));
 
     private const string Orders = """
         error E { Underpaid }

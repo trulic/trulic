@@ -46,6 +46,22 @@ _Project: `patterns`_
 - **Mutations:** [54 variants](Patterns.Money.md#/evidence) · 52 detected · 2 equivalent
 - **Trust:** none
 
+## Verification work
+
+- `Patterns.Money.Add` arguments · search unavailable. Reason · no generator for MoneyValue. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Patterns.Money.Subtract` arguments · search unavailable. Reason · no generator for MoneyValue. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Patterns.Money.Multiply` arguments · search unavailable. Reason · no generator for MoneyValue. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Patterns.Money.LessThan` arguments · search unavailable. Reason · no generator for MoneyValue. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Patterns.Money.GreaterThan` arguments · search unavailable. Reason · no generator for MoneyValue. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Patterns.Money.Allocate` arguments · search unavailable. Reason · no generator for MoneyValue. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Patterns.Money.AllocateEvenly` arguments · search unavailable. Reason · no generator for MoneyValue. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Patterns.Money.AllocationDrift` arguments · search unavailable. Reason · no generator for MoneyValue. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- Exploration · questions 8, failures 0, unresolved 8.
+- Inputs from the budget 0. Evaluator calls 0, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 ## Functions
 
 <a id="/declarations/function/416464"></a>

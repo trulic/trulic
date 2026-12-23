@@ -29,7 +29,7 @@ internal static class BindingUseAnalyzer
         var scope = hir.Analysis.VariantInjectionScope();
         var unreachable = new HashSet<SourceLocation>(errorsAt.Where(location => !errors.Contains(location)));
         var hasEffect = LetEffects(hir, analyses.TryFor, unreachable, unreachableIn);
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             if (decl is BoundProjectionDecl) continue;
             foreach (var diagnostic in Analyze(decl, hir, scope, errorsAt, errors, hasEffect))

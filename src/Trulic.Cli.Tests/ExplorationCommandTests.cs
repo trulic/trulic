@@ -40,6 +40,103 @@ public sealed class ExplorationCommandTests : IDisposable
     private static string[] ExplorationLines(string output) =>
         output.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("Explor", StringComparison.Ordinal)).ToArray();
 
+    [Theory]
+    [InlineData(1024, "Budget, 4 checked, 0 excluded, 0 lost.", "")]
+    [InlineData(1025, "Incomplete, 3 checked, 0 excluded, 1 lost, decimal grid exceeds the sampling budget.", " 1 gap(s).")]
+    public void SampledRoundingRespectsTheDecimalGridLimit(int places, string detail, string gaps)
+    {
+        Write($$"""
+            module GridBudget
+            pure Fine(x: Rational): Rational {
+                return x rounded HalfUp to {{places}}
+
+                verify "row" { (1.0) == 1.0 }
+            }
+            """);
+        Assert.Equal([
+            $"Explore GridBudget.Fine: {detail}",
+            $"Exploration: 4/4 inputs, seed 42, engines evaluator, 0 failures.{gaps}"
+        ], Compile(1, "--explore", "--explore-budget", "4"));
+    }
+
+    [Fact]
+    public void ACallerCheckDoesNotNarrowAPrivateRulesDomain()
+    {
+        Write("""
+            module Test
+
+            private pure Twice(n: Integer): Integer {
+              return n * 2
+            }
+
+            error E { Invalid }
+            pure Boxes(n: Integer): Integer
+              rejects E
+              check n >= 0 && n <= 100 rejects E.Invalid
+            {
+              return Twice(n)
+              verify "limits" {
+                (-1) rejects E.Invalid
+                (101) rejects E.Invalid
+                (0) == 0
+                (100) == 200
+              }
+            }
+            """);
+        Assert.Equal([
+            "Explore Test.Twice: Budget, 500 checked, 0 excluded, 0 lost, Defect, ArithmeticOverflow, case 3.",
+            "Exploration: 1000/1000 inputs, seed 42, engines evaluator, 1 failures."
+        ], Compile(1));
+    }
+
+    [Fact]
+    public void AnExactGridDoesNotHideAnOverflow()
+    {
+        Write("""
+            module Test
+
+            pure Fine(i: Integer): Rational {
+              let x = i rounded HalfUp to 1025
+              return x + (i + 1)
+
+              verify "row" {
+                (1) == 3
+              }
+            }
+            """);
+        Assert.Equal([
+            "Explore Test.Fine: Budget, 30 checked, 0 excluded, 0 lost, Defect, ArithmeticOverflow, case 7.",
+            "Exploration: 30/30 inputs, seed 42, engines evaluator, 1 failures."
+        ], Compile(1, "--explore", "--explore-budget", "30"));
+    }
+
+    [Fact]
+    public void AnAdmissionDefectIsLostInsteadOfExcluded()
+    {
+        Write("""
+            module Test
+
+            type Positive: Integer
+              check value + 1 > 0 rejects Negative
+              verify "limits" {
+                (-1) rejects Negative
+                (0) == 0
+              }
+
+            pure Id(n: Positive): Integer {
+              return n
+
+              verify "identity" {
+                (2) == 2
+              }
+            }
+            """);
+        Assert.Equal([
+            "Explore Test.Id: Incomplete, 13 checked, 16 excluded, 1 lost, input evaluation failed.",
+            "Exploration: 30/30 inputs, seed 42, engines evaluator, 0 failures. 1 gap(s)."
+        ], Compile(0, "--explore", "--explore-budget", "30"));
+    }
+
     [Fact]
     public void ExploreOrderHistoriesFromEntry()
     {
@@ -65,11 +162,11 @@ public sealed class ExplorationCommandTests : IDisposable
               example Large { Total: 40, Status: Status.Draft }
             }
             """, Guide);
-        var lines = Compile(0, "--explore-rule", "Test.Orders.Order", "--explore-budget", "50");
+        var lines = Compile(0, "--explore", "--explore-rule", "Test.Orders.Order", "--explore-budget", "50");
         const string bounds = "depth 4 of 4, 140 steps, 78 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked";
         Assert.Equal([
             $"Explore Test.Orders.Order: Budget, 50 checked, 0 excluded, 0 lost, {bounds}.",
-            "Exploration: 50/50 inputs, seed 42, engines both, 0 failures.",
+            "Exploration: 50/50 inputs, seed 42, engines evaluator, 0 failures.",
         ], lines);
         Assert.Contains(bounds, Artifact("Test.Orders.md"));
         Assert.Contains(bounds, Artifact("index.html"));
@@ -135,7 +232,7 @@ public sealed class ExplorationCommandTests : IDisposable
     public void TheGuideCountsEachBooleanPairOnce(int budget, string stop, string limit, int unresolved)
     {
         Write(Either, Guide);
-        Compile(0, "--explore-budget", budget.ToString());
+        Compile(0, "--explore-engines", "both", "--explore-budget", budget.ToString());
         var root = JsonSerializer.Deserialize<JsonElement>(Artifact("docs.json"));
         var work = root.GetProperty("modules")[0].GetProperty("work");
         var sources = budget == 4 ? """{"Example":3,"Enumeration":4,"Draw":1}""" : """{"Example":3,"Draw":1}""";
@@ -159,7 +256,7 @@ public sealed class ExplorationCommandTests : IDisposable
             """, Artifact("Test.Fees.md").Split("## Verification work\n\n")[1].Split("\n## ")[0].TrimEnd());
         Assert.Contains("- Results from 1 of 1 modules.\n" + summary + "\n", Artifact("README.md"));
         Assert.Contains("<li><code>Test.Fees.Either</code>" + line.Split('`')[2] + "</li>", Artifact("index.html"));
-        Compile(0);
+        Compile(0, "--no-explore");
         Assert.False(JsonSerializer.Deserialize<JsonElement>(Artifact("docs.json")).TryGetProperty("work", out _));
         Assert.DoesNotContain("Verification work", Artifact("Test.Fees.md"));
         Assert.DoesNotContain("Verification work", Artifact("index.html"));
@@ -197,7 +294,7 @@ public sealed class ExplorationCommandTests : IDisposable
             Compile(0);
             var root = JsonSerializer.Deserialize<JsonElement>(Artifact("docs.json"));
             var work = root.GetProperty("work");
-            Assert.Equal([1, 200, 200, 0], new[] { "samples", "sampleExecutions", "sampleReuses", "searches" }
+            Assert.Equal([1, 200, 200, 4], new[] { "samples", "sampleExecutions", "sampleReuses", "searches" }
                 .Select(k => work.GetProperty(k).GetInt32()));
             var module = Assert.Single(root.GetProperty("modules").EnumerateArray(), m => m.GetProperty("name").GetString() == "Audit.Desk");
             var claim = Assert.Single(module.GetProperty("work").GetProperty("claims").EnumerateArray());
@@ -277,7 +374,7 @@ public sealed class ExplorationCommandTests : IDisposable
               verify "identity" forall (n) { (n) == n }
             }
             """, Guide);
-        Compile(0);
+        Compile(0, "--no-explore");
         var root = JsonSerializer.Deserialize<JsonElement>(Artifact("docs.json"));
         Assert.False(root.GetProperty("modules")[0].TryGetProperty("work", out _));
         Assert.False(root.TryGetProperty("work", out _));
@@ -423,7 +520,7 @@ public sealed class ExplorationCommandTests : IDisposable
     {
         Write(Either.Replace("Test.Fees", "Fees", StringComparison.Ordinal),
             """{"module_names":{"mode":"folders","prefix":"Acme"}}""");
-        Compile(0, "--explore-rule", "Acme.Fees.Either");
+        Compile(0, "--explore-engines", "both", "--explore-rule", "Acme.Fees.Either");
         Assert.Equal(["Build exploration · rule · checked · Exhausted, 4 checked, 0 excluded, 0 lost · 4 agreements, 0 shared defects, 0 disagreements"],
             EditorLines(3));
     }
@@ -695,12 +792,12 @@ public sealed class ExplorationCommandTests : IDisposable
             }
             """));
         Assert.Equal([
-            "Build exploration · rule · checked · Exhausted, 8 checked, 0 excluded, 0 lost · 8 agreements, 0 shared defects, 0 disagreements",
+            "Build exploration · rule · checked · Exhausted, 8 checked, 0 excluded, 0 lost · evaluator only",
             "Draft `(true, false, true) == ___` · new gaps · Test.Fees.Allowed BooleanConnectiveSwap at 3:11–3:64 `||` -> `&&`, Test.Fees.Allowed BooleanConnectiveSwap at 3:11–3:46 `||` -> `&&`",
             "Draft `(false, false, true) == ___` · new gaps · Test.Fees.Allowed BooleanConnectiveSwap at 3:31–3:45 `&&` -> `||`, Test.Fees.Allowed BooleanConnectiveSwap at 3:51–3:63 `&&` -> `||`",
             "Draft `(false, true, false) == ___` · new gaps · Test.Fees.Allowed BooleanConnectiveSwap at 3:11–3:25 `&&` -> `||` · already suggested · Test.Fees.Allowed BooleanConnectiveSwap at 3:51–3:63 `&&` -> `||`"
         ], EditorLines(2));
-        Compile(1);
+        Compile(1, "--no-explore");
         Assert.Empty(EditorLines(2));
     }
 
@@ -770,7 +867,7 @@ public sealed class ExplorationCommandTests : IDisposable
             return output.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("Draft", StringComparison.Ordinal)).ToArray();
         }
 
-        Assert.Empty(Drafts(1));
+        Assert.Empty(Drafts(1, "--no-explore"));
         string[] drafts = protect
             ? ["Drafts leave 1 variant(s) and 0 outcome(s) without a suggestion. Only completed examples count."]
             : [
@@ -786,22 +883,37 @@ public sealed class ExplorationCommandTests : IDisposable
     public void ACompleteComparisonNeedsAllFourInputs()
     {
         Write(Either);
-        Assert.Empty(Compile(0));
+        Assert.Equal(["Exploration: 4/1000 inputs, seed 42, engines evaluator, 0 failures."], Compile(0));
+        Assert.Empty(Compile(0, "--no-explore"));
         Assert.Equal([
             "Explore Test.Fees.Either: Budget, 3 checked, 0 excluded, 0 lost, population 4.",
-            "Exploration: 3/3 inputs, seed 42, engines both, 0 failures."
-        ], Compile(0, "--explore-budget", "3"));
+            "Exploration: 3/3 inputs, seed 42, engines evaluator, 0 failures."
+        ], Compile(0, "--explore", "--explore-budget", "3"));
         Write(Either, """{"verify":{"explore":{"rule":"Test.Fees.Either","budget":4,"seed":9,"engines":"evaluator"}}}""");
         Assert.Equal([
             "Explore Test.Fees.Either: Exhausted, 4 checked, 0 excluded, 0 lost, population 4.",
             "Exploration: 4/4 inputs, seed 9, engines evaluator, 0 failures."
-        ], Compile(0));
+        ], Compile(0, "--explore"));
         Assert.Equal([
             "Explore Test.Fees.Either: Exhausted, 4 checked, 0 excluded, 0 lost, population 4.",
             "Exploration: 4/6 inputs, seed 1, engines both, 0 failures."
-        ], Compile(0, "--explore-budget", "6", "--explore-seed", "1", "--explore-engines", "both"));
+        ], Compile(0, "--explore", "--explore-budget", "6", "--explore-seed", "1", "--explore-engines", "both"));
         Assert.Equal(["Exploration failed: no pure rule or transition owner matches the selected name in this project."],
             Compile(1, "--explore-rule", "Test.Fees.Unknown"));
+    }
+
+    [Fact]
+    public void SkipOverridesAWorkspaceSelectorAndRejectsConflictingOptions()
+    {
+        File.WriteAllText(Path.Combine(_root, "trulic.json"),
+            """{"projects":["a"],"verify":{"explore":{"rule":"Missing.Rule"}}}""");
+        var member = Directory.CreateDirectory(Path.Combine(_root, "a")).FullName;
+        File.WriteAllText(Path.Combine(member, "trulic.json"), "{}");
+        File.WriteAllText(Path.Combine(member, "Rule.trulic"), Either + "\n");
+        Assert.Empty(Compile(0, "--no-explore"));
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile", "--no-explore", "--explore-seed", "1");
+        Assert.Equal(1, exit);
+        Assert.Equal("Error: --no-explore cannot be combined with exploration options.", output.Trim());
     }
 
     [Theory]
@@ -833,8 +945,12 @@ public sealed class ExplorationCommandTests : IDisposable
                 }
             }
             """, """{"verify":{"failOn":[]},"docs":{"formats":["json","markdown"]}}""");
-        Assert.Empty(Compile(0));
-        var lines = Compile(1, "--explore", "--explore-budget", "25", "--update-baseline",
+        Assert.Empty(Compile(0, "--no-explore"));
+        Assert.Equal([
+            "Explore Test.Fees.Double: Budget, 1000 checked, 0 excluded, 0 lost, Defect, ArithmeticOverflow, case 3.",
+            "Exploration: 1000/1000 inputs, seed 42, engines evaluator, 1 failures."
+        ], Compile(1));
+        var lines = Compile(1, "--explore", "--explore-engines", "both", "--explore-budget", "25", "--update-baseline",
             "--report", "junit=x.xml", "--report", "trx=y.trx");
         Assert.Equal([
             "Explore Test.Fees.Double: Budget, 25 checked, 0 excluded, 0 lost, Defect, ArithmeticOverflow, case 7.",
@@ -893,10 +1009,10 @@ public sealed class ExplorationCommandTests : IDisposable
                 }
             """;
         Write(rule + "\n}");
-        var calls = Compile(0, "--explore-budget", "40");
+        var calls = Compile(0, "--explore", "--explore-budget", "40");
         Assert.Equal([
             "Explore Test.Discount.Due: Budget, 40 checked, 0 excluded, 0 lost.",
-            "Exploration: 40/40 inputs, seed 42, engines both, 0 failures."
+            "Exploration: 40/40 inputs, seed 42, engines evaluator, 0 failures."
         ], calls);
         Write(rule + "\n" + """
                 verify "never more" forall (amount: Integer, discounted) where amount == 10 {
@@ -904,12 +1020,12 @@ public sealed class ExplorationCommandTests : IDisposable
                 }
             }
             """, """{"verify":{"failOn":[],"explore":{"budget":40}}}""");
-        Assert.Equal(calls, Compile(0, "--explore-claims", "off"));
+        Assert.Equal(calls, Compile(0, "--explore", "--explore-claims", "off"));
         Assert.Equal([
             "Explore Test.Discount.Due: Budget, 20 checked, 0 excluded, 0 lost.",
             "Explore Test.Discount.Due claim at 11:5 assertion 1: Budget, 2 checked, 18 excluded, 0 lost, Violation, assertion failed, case 3.",
-            "Exploration: 40/40 inputs, seed 42, engines both, 1 failures."
-        ], Compile(1));
+            "Exploration: 40/40 inputs, seed 42, engines evaluator, 1 failures."
+        ], Compile(1, "--explore"));
     }
 
     [Fact]
@@ -927,8 +1043,8 @@ public sealed class ExplorationCommandTests : IDisposable
         Assert.Equal([
             "Explore Test.Fees.Count: Unavailable, 0 checked, 0 excluded, 0 lost, no generator for String.",
             "Explore Test.Fees.Either: Exhausted, 4 checked, 0 excluded, 0 lost, population 4.",
-            "Exploration: 4/4 inputs, seed 42, engines both, 0 failures."
-        ], Compile(0, "--explore-budget", "4"));
+            "Exploration: 4/4 inputs, seed 42, engines evaluator, 0 failures. 1 gap(s)."
+        ], Compile(0, "--explore", "--explore-budget", "4"));
     }
 
     [Fact]
@@ -946,8 +1062,8 @@ public sealed class ExplorationCommandTests : IDisposable
             "Explore Test.Fees.Either: Budget, 2 checked, 0 excluded, 0 lost, population 4.",
             "Explore Test.Fees.Either claim at 6:5 assertion 1: proof control, 2 checked, 0 excluded, 0 lost, population 2.",
             "Explore Test.Fees.Either claim at 6:5 assertion 2: proof control, 1 checked, 0 excluded, 0 lost, population 2.",
-            "Exploration: 2/2 inputs, seed 42, engines both, 0 failures."
-        ], Compile(0, "--explore-budget", "2"));
+            "Exploration: 2/2 inputs, seed 42, engines evaluator, 0 failures."
+        ], Compile(0, "--explore", "--explore-budget", "2"));
     }
 
     [Fact]
@@ -963,8 +1079,8 @@ public sealed class ExplorationCommandTests : IDisposable
         }
         Assert.Equal([
             "Explore Test.Second.Either: Exhausted, 4 checked, 0 excluded, 0 lost, population 4.",
-            "Exploration: 4/1000 inputs, seed 42, engines both, 0 failures."
-        ], Compile(0, "--explore-rule", "Test.Second.Either"));
+            "Exploration: 4/1000 inputs, seed 42, engines evaluator, 0 failures."
+        ], Compile(0, "--explore", "--explore-rule", "Test.Second.Either"));
         var root = JsonSerializer.Deserialize<JsonElement>(Artifact("docs.json"));
         Assert.Equal(1, root.GetProperty("work").GetProperty("modules").GetInt32());
         Assert.Equal(["Test.Second"], root.GetProperty("modules").EnumerateArray()
@@ -989,7 +1105,7 @@ public sealed class ExplorationCommandTests : IDisposable
             }
             """);
         var lines = Compile(1, "--explore-budget", "20", "--explore-seed", "9901");
-        Assert.Equal("Exploration: 20/20 inputs, seed withheld, engines both, 2 failures.", lines.Last());
+        Assert.Equal("Exploration: 20/20 inputs, seed withheld, engines evaluator, 2 failures.", lines.Last());
         var file = Assert.Single(Directory.GetFiles(Path.Combine(_root, ".trulic", "replays"), "*.json"));
         using var saved = JsonDocument.Parse(File.ReadAllText(file));
         Assert.Equal("Test.Fees.Public", saved.RootElement.GetProperty("target").GetString());
@@ -1011,8 +1127,8 @@ public sealed class ExplorationCommandTests : IDisposable
             """, Guide);
         Assert.Equal([
             "Explore Test.Fees.Double: Budget, 10 checked, 0 excluded, 0 lost, Defect, evidence withheld.",
-            "Exploration: 10/10 inputs, seed withheld, engines both, 1 failures."
-        ], Compile(1, "--explore-budget", "10", "--explore-seed", "9901"));
+            "Exploration: 10/10 inputs, seed withheld, engines evaluator, 1 failures."
+        ], Compile(1, "--explore", "--explore-budget", "10", "--explore-seed", "9901"));
         Assert.False(Directory.Exists(Path.Combine(_root, ".trulic", "replays")));
         Assert.Equal(["Build exploration · protected check · **Defect** · evidence withheld"], EditorLines(4));
         var work = Work();
@@ -1037,8 +1153,8 @@ public sealed class ExplorationCommandTests : IDisposable
             """, Guide);
         Assert.Equal([
             "Explore Test.Rate.Rate: Incomplete, 15 checked, 0 excluded, 0 lost, draw limit reached.",
-            "Exploration: 15/100 inputs, seed 42, engines evaluator, 0 failures."
-        ], Compile(0, "--explore-budget", "100", "--explore-engines", "evaluator"));
+            "Exploration: 15/100 inputs, seed 42, engines evaluator, 0 failures. 1 gap(s)."
+        ], Compile(0, "--explore", "--explore-budget", "100", "--explore-engines", "evaluator"));
         var search = Work().GetProperty("searches")[0];
         Assert.Equal("Incomplete", search.GetProperty("stop").GetString());
         Assert.Equal("draw limit reached", search.GetProperty("reason").GetString());
@@ -1056,8 +1172,8 @@ public sealed class ExplorationCommandTests : IDisposable
             Either.Replace("Test.Fees", "Orders", StringComparison.Ordinal) + "\n");
         Assert.Equal([
             "Explore Acme.billing.Orders.Either: Exhausted, 4 checked, 0 excluded, 0 lost, population 4.",
-            "Exploration: 4/1000 inputs, seed 42, engines both, 0 failures."
-        ], Compile(0, "--explore-rule", "Acme.billing.Orders.Either"));
+            "Exploration: 4/1000 inputs, seed 42, engines evaluator, 0 failures."
+        ], Compile(0, "--explore", "--explore-rule", "Acme.billing.Orders.Either"));
     }
 
     [Fact]
@@ -1077,28 +1193,31 @@ public sealed class ExplorationCommandTests : IDisposable
         Assert.DoesNotContain("Explor", output);
         Assert.Equal([
             "Explore Test.First.Either: Exhausted, 4 checked, 0 excluded, 0 lost, population 4.",
-            "Exploration: 4/1000 inputs, seed 42, engines both, 0 failures."
-        ], Compile(0));
+            "Exploration: 4/1000 inputs, seed 42, engines evaluator, 0 failures."
+        ], Compile(0, "--explore"));
 
         (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "b"), "compile", "--explore-budget", "5");
         Assert.True(exit == 0, output);
         Assert.Equal(["Exploration skipped. The selected module belongs to another member."], ExplorationLines(output));
 
         File.WriteAllText(Path.Combine(_root, "a/trulic.json"), """{"verify":{"failOn":["failed"]}}""");
-        Assert.Equal(["Exploration uses the member's verify settings. They replace the workspace rule selection."], Compile(0));
+        Assert.Equal([
+            "Exploration uses the member's verify settings. They replace the workspace rule selection.",
+            "Exploration: 4/1000 inputs, seed 42, engines evaluator, 0 failures."
+        ], Compile(0));
         Assert.Equal([
             "Explore Test.First.Either: Exhausted, 4 checked, 0 excluded, 0 lost, population 4.",
-            "Exploration: 4/1000 inputs, seed 42, engines both, 0 failures."
-        ], Compile(0, "--explore-rule", "Test.First.Either"));
+            "Exploration: 4/1000 inputs, seed 42, engines evaluator, 0 failures."
+        ], Compile(0, "--explore", "--explore-rule", "Test.First.Either"));
 
         File.WriteAllText(Path.Combine(_root, "a/trulic.json"), "{}");
         File.WriteAllText(Path.Combine(_root, "b/trulic.json"), """{"verify":{"explore":{"rule":"Test.Second.Either","budget":2}}}""");
         Assert.Equal([
             "Explore Test.First.Either: Exhausted, 4 checked, 0 excluded, 0 lost, population 4.",
-            "Exploration: 4/1000 inputs, seed 42, engines both, 0 failures.",
+            "Exploration: 4/1000 inputs, seed 42, engines evaluator, 0 failures.",
             "Explore Test.Second.Either: Budget, 2 checked, 0 excluded, 0 lost, population 4.",
-            "Exploration: 2/2 inputs, seed 42, engines both, 0 failures."
-        ], Compile(0));
+            "Exploration: 2/2 inputs, seed 42, engines evaluator, 0 failures."
+        ], Compile(0, "--explore"));
     }
 
     [Fact]
@@ -1114,8 +1233,8 @@ public sealed class ExplorationCommandTests : IDisposable
         Assert.Equal([
             "Explore Test.Fees.Either: Budget, 1 checked, 0 excluded, 0 lost, population 4.",
             "Explore Test.Fees.Amount: Unavailable, 0 checked, 0 excluded, 0 lost, no budget.",
-            "Exploration: 1/1 inputs, seed 42, engines both, 0 failures."
-        ], Compile(0, "--explore-budget", "1"));
+            "Exploration: 1/1 inputs, seed 42, engines evaluator, 0 failures. 1 gap(s)."
+        ], Compile(0, "--explore", "--explore-budget", "1"));
     }
 
     [Theory]
@@ -1139,8 +1258,8 @@ public sealed class ExplorationCommandTests : IDisposable
         Assert.Equal([
             $"Explore Test.Rate.Double: Budget, 20 checked, 0 excluded, 0 lost, Defect, ArithmeticOverflow, case {callCase}.",
             $"Explore Test.Rate.Double claim at 7:5 assertion 1: Budget, {expected}.",
-            "Exploration: 40/40 inputs, seed 42, engines both, 2 failures."
-        ], Compile(1, "--explore-budget", "40"));
+            "Exploration: 40/40 inputs, seed 42, engines evaluator, 2 failures."
+        ], Compile(1, "--explore", "--explore-budget", "40"));
     }
 
     [Fact]
@@ -1161,8 +1280,8 @@ public sealed class ExplorationCommandTests : IDisposable
         Assert.Equal([
             "Explore Test.Rate.Rate: Exhausted, 2 checked, 0 excluded, 0 lost, population 2.",
             "Explore Test.Rate.Rate claim at 7:5 assertion 1: Empty, 0 checked, 2 excluded, 0 lost, population 2, no admitted assertion.",
-            "Exploration: 4/40 inputs, seed 42, engines both, 0 failures."
-        ], Compile(1, "--explore-budget", "40"));
+            "Exploration: 4/40 inputs, seed 42, engines evaluator, 0 failures. 1 gap(s)."
+        ], Compile(1, "--explore", "--explore-budget", "40"));
         var work = Work();
         var search = work.GetProperty("searches")[1];
         Assert.Equal("Empty", search.GetProperty("stop").GetString());
@@ -1221,7 +1340,7 @@ public sealed class ExplorationCommandTests : IDisposable
             "Explore Test.Fees.Rate: Budget, 16 checked, 0 excluded, 0 lost.",
             "Explore plan Test.Fees.Either: Routine, 4 allocated, 1 independent.",
             "Explore Test.Fees.Either: Exhausted, 4 checked, 0 excluded, 0 lost, population 4.",
-            "Exploration: 20/20 inputs, seed 42, engines both, 0 failures."
+            "Exploration: 20/20 inputs, seed 42, engines evaluator, 0 failures."
         ], Compile(0, "--explore-budget", "20", "-v"));
     }
 }

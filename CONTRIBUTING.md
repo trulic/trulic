@@ -236,10 +236,12 @@ fix it by adding the missing assertion.
 
 ## Regenerating Generated Docs
 
-`docs/generated/` is committed to the repo and must stay in sync with its sources. The root `trulic.json` is a workspace ([ADR-0050](docs/adr/0050-projects-references-and-workspaces.md)): its `projects` are the public `examples/`, `stdlib/` and `patterns/`, and the dogfooded projects under `src/`, each with a `trulic.json` of its own. A `src/` project's `references` match its `.csproj`'s `<ProjectReference>` items to other Trulic projects (`TRULIC4020`). Test fixtures and the samples are left out by the `exclude` globs in the root file. The `trulic` job in `dotnet-tests.yml` builds the workspace cold with `--update-baseline` and fails the PR when the committed docs or a member's `mutation-baseline.json` differ from what that build wrote. To resolve, regenerate the whole workspace in one command:
+`docs/generated/` is committed to the repo and must stay in sync with its sources. The root `trulic.json` is a workspace ([ADR-0050](docs/adr/0050-projects-references-and-workspaces.md)): its `projects` are the public `examples/`, `stdlib/` and `patterns/`, and the dogfooded projects under `src/`, each with a `trulic.json` of its own. A `src/` project's `references` match its `.csproj`'s `<ProjectReference>` items to other Trulic projects (`TRULIC4020`). Test fixtures and the samples are left out by the `exclude` globs in the root file. The `trulic` job in `dotnet-tests.yml` builds the workspace cold with `--update-baseline` and fails the PR when the committed docs or a member's `mutation-baseline.json` differ from what that build wrote. To regenerate the guide, update the baselines first. Then run the ordinary build.
+[Exploration](docs/language-reference.md#6101-explore-extra-inputs) gives changed rules extra inputs. The second build uses the same baselines as CI.
 
 ```bash
 dotnet run --project src/Trulic.Cli -c Release -- compile --update-baseline
+dotnet run --project src/Trulic.Cli -c Release --no-build -- compile
 ```
 
 Then commit the resulting changes. The build writes no timestamp, so regenerating unchanged sources produces identical bytes. A new `.trulic` file in a member's folder is part of that member, so CI and `docs/generated/README.md` pick it up without a config change. A `.trulic` file under the root and in no member is an error (`TRULIC4019`): add its folder to `projects` as a project of its own, or add an `exclude` glob.

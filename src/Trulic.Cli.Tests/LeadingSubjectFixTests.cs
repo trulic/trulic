@@ -76,7 +76,7 @@ public sealed class LeadingSubjectFixTests : IDisposable
             """;
         Assert.Equal(expected, File.ReadAllText(path).ReplaceLineEndings("\n"));
         Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), CliCommandHarness.RunIn<CompileFixCommand>(_dir, "fix"));
-        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile", "--no-explore");
         Assert.True(exit == 0, output);
     }
 }

@@ -38,6 +38,26 @@ _Project: `src/Trulic.Compiler`_
 - **Mutations:** [78 variants](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/evidence) · 74 detected · 4 equivalent
 - **Trust:** none
 
+## Verification work
+
+- `Trulic.Compiler.Analysis.ConversionLatticePolicy.RankOf` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.ConversionLatticePolicy.StepOf` arguments · search unavailable. Reason · no generator for Relation. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOf` arguments · routine check · reached the input budget. Distinct inputs 144 of 144, checked 144, excluded 0, lost 0. Evaluator calls 144. Evaluator only. Sources Example 4, Boundary 9, Draw 143. Independent draws 14. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf` arguments · routine check · reached the input budget. Distinct inputs 143 of 143, checked 143, excluded 0, lost 0. Evaluator calls 143. Evaluator only. Sources Example 5, Boundary 17, Draw 125. Independent draws 14. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.ConversionLatticePolicy.Fills` arguments · routine check · checked the full admitted domain. Population 7 before admission. Distinct inputs 7 of 7, checked 7, excluded 0, lost 0. Evaluator calls 7. Evaluator only. Sources Example 7, Draw 1. Independent draws 1. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.ConversionLatticePolicy.EntersACaseAsAnElement` arguments · routine check · checked the full admitted domain. Population 7 before admission. Distinct inputs 7 of 7, checked 7, excluded 0, lost 0. Evaluator calls 7. Evaluator only. Sources Example 7, Draw 1. Independent draws 1. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument` arguments · routine check · checked the full admitted domain. Population 7 before admission. Distinct inputs 7 of 7, checked 7, excluded 0, lost 0. Evaluator calls 7. Evaluator only. Sources Example 7, Draw 1. Independent draws 1. Generator 3, seed 42.
+- Exploration · questions 12, failures 0, unresolved 9.
+- Inputs from the budget 308. Evaluator calls 308, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 ## Functions
 
 <a id="/declarations/function/52616e6b4f66"></a>

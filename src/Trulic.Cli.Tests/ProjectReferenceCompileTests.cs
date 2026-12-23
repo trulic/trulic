@@ -100,7 +100,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
     private const string Money = """
         module Lib.Money
 
-        type Amount: Integer
+        type Amount: Rational
 
         pure Add(a: Amount, b: Amount): Amount
         {
@@ -294,7 +294,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
             }
             """);
 
-        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile", "--update-baseline");
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "App"), "compile", "--no-explore", "--update-baseline");
 
         Assert.Equal(1, exit);
         Assert.Contains("2 survivor(s)", output, StringComparison.Ordinal);

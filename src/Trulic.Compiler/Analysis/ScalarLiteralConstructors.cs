@@ -32,7 +32,7 @@ public static class ScalarLiteralConstructors
 
     internal static IReadOnlyList<Spelling> Collect(ParsedModule module, ModuleAnalysis analysis)
     {
-        var roots = ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver).ToList();
+        var roots = ExpressionRootEnumerator.EnumerateFor(module, analysis).ToList();
         if (roots.Count == 0) return [];
 
         var found = new List<Spelling>();

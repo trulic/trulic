@@ -22,7 +22,7 @@ Include outcomes, calls, traces and failures.
 Keep branch identities local to one execution and compare the source decisions they represent.
 A mismatch sends the scope back to compiled execution.
 
-For [exploration](0096-exploration-inputs.md), compile the pure rule and its imports once per batch.
+When [exploration compares both engines](0102-default-exploration.md), compile the pure rule and its imports once per batch.
 Give each engine the same typed input through its public entry.
 Compare every field, the decimal representation, rejection payloads, defect kinds, calls and source decisions in order.
 A shared defect still fails. Agreement alone cannot detect an error that both engines inherit from the same source.

@@ -29,7 +29,7 @@ internal sealed partial class HirTyping
     private readonly ModuleAnalysis _analysis;
     private BoundFacts _typed;
     private readonly Dictionary<SyntaxView, FunctionDeclarationSyntax> _bodies = new();
-    private readonly Dictionary<SyntaxNode, string> _declaringModules = new(SyntaxByReference.Instance);
+    private readonly Dictionary<SyntaxNode, string> _declaringModules;
     private readonly Dictionary<SyntaxView, BoundType?> _rootSlots = new();
 
     private readonly HashSet<SyntaxView> _pathValues = [];
@@ -101,19 +101,26 @@ internal sealed partial class HirTyping
     private static IReadOnlyList<ImportSyntax> ImportsOf(ParsedModule module) =>
         SyntaxOf(module)?.Imports ?? [];
 
-    private HirTyping(ParsedModule module, ModuleAnalysis analysis)
+    private HirTyping(ParsedModule module, ModuleAnalysis analysis, FunctionDeclarationSyntax? onlyFn = null)
     {
         _module = module;
         _syntax = SyntaxOf(module);
         _analysis = analysis;
         _typed = new BoundFacts(module);
         _reader = HirReader.Typing(analysis);
+        if (onlyFn is not null)
+        {
+            if (onlyFn.Body is not null)
+                _bodies[onlyFn.Body] = onlyFn;
+            _declaringModules = analysis.SharedDeclaringModules();
+            CollectFunctionRootSlots(onlyFn);
+            CollectFunctionOpenForallBindings(onlyFn);
+            return;
+        }
         foreach (var function in DeclarationsOf(module).OfType<FunctionDeclarationSyntax>())
             if (function.Body is not null)
                 _bodies[function.Body] = function;
-        foreach (var visible in analysis.VisibleModules)
-            foreach (var declaration in DeclarationsOf(visible))
-                _declaringModules[declaration.Node] = visible.Name;
+        _declaringModules = analysis.SharedDeclaringModules();
         CollectRootSlots();
         CollectOpenForallBindings();
     }
@@ -121,25 +128,30 @@ internal sealed partial class HirTyping
     private void CollectOpenForallBindings()
     {
         foreach (var function in DeclarationsOf(_module).OfType<FunctionDeclarationSyntax>())
-            foreach (var block in function.ForallBlocks)
+            CollectFunctionOpenForallBindings(function);
+    }
+
+    private void CollectFunctionOpenForallBindings(FunctionDeclarationSyntax function)
+    {
+        foreach (var block in function.ForallBlocks)
+        {
+            if (!block.Bindings.Any(binding => OpenBinding(function, binding))) continue;
+            if (block.Where is not null) _forallRoots[block.Where] = (function, block);
+            foreach (var assertion in block.Assertions)
             {
-                if (!block.Bindings.Any(binding => OpenBinding(function, binding))) continue;
-                if (block.Where is not null) _forallRoots[block.Where] = (function, block);
-                foreach (var assertion in block.Assertions)
+                foreach (var input in assertion.Inputs) _forallRoots[input] = (function, block);
+                if (assertion.Expected is not { } expected) continue;
+                if (expected.EqualityValue is not null) _forallRoots[expected.EqualityValue] = (function, block);
+                if (expected.Law is not null) _forallRoots[expected.Law] = (function, block);
+                if (expected.RejectsValue is not null) _forallRoots[expected.RejectsValue] = (function, block);
+                foreach (var emitted in expected.EmitsValues ?? []) _forallRoots[emitted] = (function, block);
+                foreach (var item in (expected.PatternItems ?? []).Concat(expected.PayloadExpectations.SelectMany(p => p.ExpectationItems)))
                 {
-                    foreach (var input in assertion.Inputs) _forallRoots[input] = (function, block);
-                    if (assertion.Expected is not { } expected) continue;
-                    if (expected.EqualityValue is not null) _forallRoots[expected.EqualityValue] = (function, block);
-                    if (expected.Law is not null) _forallRoots[expected.Law] = (function, block);
-                    if (expected.RejectsValue is not null) _forallRoots[expected.RejectsValue] = (function, block);
-                    foreach (var emitted in expected.EmitsValues ?? []) _forallRoots[emitted] = (function, block);
-                    foreach (var item in (expected.PatternItems ?? []).Concat(expected.PayloadExpectations.SelectMany(p => p.ExpectationItems)))
-                    {
-                        if (item.Value is not null) _forallRoots[item] = (function, block);
-                        else if (item.Predicate is not null) _forallRoots[item.Predicate] = (function, block);
-                    }
+                    if (item.Value is not null) _forallRoots[item] = (function, block);
+                    else if (item.Predicate is not null) _forallRoots[item.Predicate] = (function, block);
                 }
             }
+        }
     }
 
     private bool UntypedBindingUse(SyntaxView node) =>
@@ -193,6 +205,22 @@ internal sealed partial class HirTyping
         return true;
     }
 
+    private void CollectFunctionRootSlots(FunctionDeclarationSyntax function)
+    {
+        // A row checks the value a call answers: the success value of an extern that answers `Result<T, E>`.
+        var result = _analysis.BindType(ExternContracts.GetSuccessType(function));
+        var rejects = function.Rejects is null ? null : _analysis.BindType(function.Rejects);
+        foreach (var block in function.VerifyBlocks)
+            FunctionRows(block.Assertions, function, result, rejects);
+        foreach (var block in function.ForallBlocks)
+        {
+            FunctionRows(block.Assertions, function, result, rejects);
+            if (block.Where is not null) Slot(block.Where, Boolean(block.Where));
+        }
+        var checkChannel = ExternContracts.GetEffectiveRejects(function);
+        Checks(function.Checks, rejects ?? (checkChannel is null ? null : _analysis.BindType(checkChannel)), function);
+    }
+
     private void CollectRootSlots()
     {
         foreach (var declaration in DeclarationsOf(_module))
@@ -200,21 +228,8 @@ internal sealed partial class HirTyping
             switch (declaration)
             {
                 case FunctionDeclarationSyntax function:
-                {
-                    // A row checks the value a call answers: the success value of an extern that answers `Result<T, E>`.
-                    var result = _analysis.BindType(ExternContracts.GetSuccessType(function));
-                    var rejects = function.Rejects is null ? null : _analysis.BindType(function.Rejects);
-                    foreach (var block in function.VerifyBlocks)
-                        FunctionRows(block.Assertions, function, result, rejects);
-                    foreach (var block in function.ForallBlocks)
-                    {
-                        FunctionRows(block.Assertions, function, result, rejects);
-                        if (block.Where is not null) Slot(block.Where, Boolean(block.Where));
-                    }
-                    var checkChannel = ExternContracts.GetEffectiveRejects(function);
-                    Checks(function.Checks, rejects ?? (checkChannel is null ? null : _analysis.BindType(checkChannel)), function);
+                    CollectFunctionRootSlots(function);
                     break;
-                }
                 case TypeAliasDeclarationSyntax alias:
                 {
                     var baseType = alias.BaseType is null ? null : _analysis.BindType(alias.BaseType);
@@ -1093,15 +1108,21 @@ internal sealed partial class HirTyping
 
     public static BoundFacts Type(ParsedModule module, ModuleAnalysis analysis, LetStatementSyntax? unannotated = null)
     {
-        var typer = new HirTyping(module, analysis)
+        var onlyFn = analysis.SingleFunction is { } fn && ReferenceEquals(fn.Node.Tree, module.SyntaxTree) ? fn : null;
+        var optionRoots = onlyFn is not null
+            ? OptionPresence.RootsForFunction(module, onlyFn).ToList()
+            : OptionPresence.Roots(module, analysis.BuiltOver.Count > 0 ? analysis.BuiltOver : [module], analysis.TransitionFold).ToList();
+        var typer = new HirTyping(module, analysis, onlyFn)
         {
             _unannotated = unannotated,
-            _present = OptionPresence.PresentReads(module, analysis.BuiltOver, analysis.TransitionFold),
-            _guardedPaths = GuardedPaths.FindCandidates(
-                module, analysis.BuiltOver.Count > 0 ? analysis.BuiltOver : [module], analysis.TransitionFold),
+            _present = OptionPresence.PresentReads(optionRoots),
+            _guardedPaths = GuardedPaths.FindCandidates(optionRoots),
         };
-        typer.TypeTransitionPatterns();
-        var roots = ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver, analysis.TransitionFold).ToList();
+        if (onlyFn is null)
+            typer.TypeTransitionPatterns();
+        var roots = onlyFn is not null
+            ? ExpressionRootEnumerator.EnumerateFunction(module, onlyFn).ToList()
+            : ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver, analysis.TransitionFold).ToList();
         foreach (var root in roots)
             typer.TypeRoot(root);
         if (typer.PinForallBindings())
@@ -1110,7 +1131,7 @@ internal sealed partial class HirTyping
                 typer._typed.RetractHoles(root.Node);
                 typer.TypeRoot(root);
             }
-        typer.TypeForallBindings();
+        typer.TypeForallBindings(onlyFn);
         typer._typed.IncludeOverloadDiagnostics();
         return typer._typed;
     }
@@ -1347,8 +1368,15 @@ internal sealed partial class HirTyping
     private static Diagnostic TypeNotInferred(SyntaxView node, string message) =>
         new Diagnostic(DiagnosticCodes.TypeNotInferred, message, DiagnosticSeverity.Error, node.Location);
 
-    private void TypeForallBindings()
+    private void TypeForallBindings(FunctionDeclarationSyntax? onlyFn = null)
     {
+        if (onlyFn is not null)
+        {
+            foreach (var block in onlyFn.ForallBlocks)
+                foreach (var binding in block.Bindings)
+                    TypeForallBinding(binding, ForallBindingTypes.BeforeTyping(binding, onlyFn));
+            return;
+        }
         foreach (var function in DeclarationsOf(_module).OfType<FunctionDeclarationSyntax>())
             foreach (var block in function.ForallBlocks)
                 foreach (var binding in block.Bindings)

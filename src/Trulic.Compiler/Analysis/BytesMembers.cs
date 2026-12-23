@@ -75,7 +75,7 @@ public static class BytesMembers
         ParsedModule module, ModuleAnalysis analysis)
     {
         var sites = new Dictionary<Site, Found>();
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
+        foreach (var root in ExpressionRootEnumerator.EnumerateFor(module, analysis))
             Record(root, analysis, sites);
         return sites;
     }

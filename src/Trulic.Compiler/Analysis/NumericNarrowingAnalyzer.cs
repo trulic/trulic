@@ -63,7 +63,7 @@ public static class NumericNarrowingAnalyzer
             VisibleAliases = precomputedVisibleAliases ?? VisibleAliases.For(analysis.Module, modules),
         };
 
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             var (declName, typeParams, fields, transitions) = decl switch
             {
@@ -127,7 +127,7 @@ public static class NumericNarrowingAnalyzer
             }
         }
 
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             switch (decl)
             {
@@ -215,7 +215,7 @@ public static class NumericNarrowingAnalyzer
 
     private static IEnumerable<WalkRoot> ClaimRoots(BoundModule hir)
     {
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             switch (decl)
             {
@@ -379,7 +379,7 @@ public static class NumericNarrowingAnalyzer
         foreach (var (tag, attribute) in hir.DeclarationTags)
             foreach (var argument in tag.Arguments)
                 yield return new WalkRoot(argument.Value, EmptyScope, Lowered: attribute);
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             switch (decl)
             {
@@ -864,7 +864,7 @@ public static class NumericNarrowingAnalyzer
     {
         var values = new HashSet<BoundNode>(SameSyntax.Instance);
         var leaves = new Dictionary<BoundNode, BoundExpr>(SameSyntax.Instance);
-        foreach (var node in hir.AllNodes())
+        foreach (var node in hir.TargetNodes())
         {
             if (node is BoundLet { Annotation: null } let)
             {

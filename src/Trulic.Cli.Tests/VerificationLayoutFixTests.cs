@@ -52,7 +52,7 @@ public sealed class VerificationLayoutFixTests : IDisposable
         Assert.Equal(expected, File.ReadAllText(path));
         Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix());
         Assert.Equal(expected, File.ReadAllText(path));
-        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile", "--no-explore");
         Assert.True(exit == 0, output);
     }
 

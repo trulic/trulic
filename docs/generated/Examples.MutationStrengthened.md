@@ -26,6 +26,15 @@ _Project: `examples`_
 - **Mutations:** [1 variant](Examples.MutationStrengthened.md#/evidence) · 1 detected
 - **Trust:** none
 
+## Verification work
+
+- `Examples.MutationStrengthened.ParcelFee` arguments · routine check · reached the input budget. Distinct inputs 48 of 48, checked 48, excluded 0, lost 0. Evaluator calls 48. Evaluator only. Sources Example 3, Boundary 25, Draw 27. Independent draws 4. Generator 3, seed 42.
+- Exploration · questions 1, failures 0, unresolved 1.
+- Inputs from the budget 48. Evaluator calls 48, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 ## Functions
 
 <a id="/declarations/function/50617263656c466565"></a>

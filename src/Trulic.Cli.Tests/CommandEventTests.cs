@@ -131,7 +131,7 @@ public sealed class CommandEventTests : IDisposable
     [InlineData(Record, "shapes", 0, "proven")]
     public void AClaimChecksThePayload(string source, string section, int index, string tier)
     {
-        var (exit, output) = Compile(source);
+        var (exit, output) = Compile(source, "--no-explore");
         Assert.True(exit == 0, output);
         using var docs = JsonDocument.Parse(Page("docs.json"));
         var graph = docs.RootElement.GetProperty("modules")[0].GetProperty(section)[index].GetProperty("transitionGraph");
@@ -189,7 +189,7 @@ public sealed class CommandEventTests : IDisposable
                 }
               }
             }
-            """);
+            """, "--no-explore");
         Assert.True(exit == 0, output);
     }
 

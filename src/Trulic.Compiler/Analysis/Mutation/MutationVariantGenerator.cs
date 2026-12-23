@@ -25,12 +25,13 @@ internal static class MutationVariantGenerator
     /// read. Without it, each variant names its mutation and has no module (<see cref="MutationVariant.Unwritten"/>),
     /// for a reader that needs only the identities, such as the editor placing a survivor.</summary>
     public static IReadOnlyList<MutationVariant> Generate(
-        ParsedModule module, IReadOnlyList<ParsedModule> allModules, SourceModule? source = null)
+        ParsedModule module, IReadOnlyList<ParsedModule> allModules, SourceModule? source = null, BoundModule? prebound = null,
+        Func<string, bool>? targetFilter = null)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (allModules is null) throw new ArgumentNullException(nameof(allModules));
 
-        var boundModule = HirBinder.Bind(module, allModules);
+        var boundModule = prebound ?? HirBinder.Bind(module, allModules);
         var analysis = boundModule.Analysis;
         var builtOver = analysis.BuiltOver;
         var moduleLookup = ModuleVisibility.BuildModuleLookup(builtOver);
@@ -45,6 +46,11 @@ internal static class MutationVariantGenerator
 
         foreach (var declaration in boundModule.Declarations)
         {
+            if (targetFilter is not null
+                && declaration is BoundFunctionDecl or BoundTypeAliasDecl
+                && declaration.Name is { Length: > 0 } declName
+                && !targetFilter(boundModule.Name + "." + declName))
+                continue;
             ctx.Declaration = declaration;
             ctx.SubjectKind = SubjectKindOf(declaration);
             ctx.LocalNames = LocalNamesOf(declaration);

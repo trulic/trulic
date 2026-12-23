@@ -34,6 +34,15 @@ _Project: `examples`_
 - **Mutations:** [22 variants](Examples.Shared.md#/evidence) · 20 detected · 2 equivalent
 - **Trust:** none
 
+## Verification work
+
+- `Examples.Shared.Clamp` arguments · routine check · reached the input budget. Distinct inputs 48 of 48, checked 48, excluded 0, lost 0. Evaluator calls 48. Evaluator only. Sources Example 5, Trace 4, Boundary 19, Draw 25. Independent draws 4. Generator 3, seed 42.
+- Exploration · questions 1, failures 0, unresolved 1.
+- Inputs from the budget 48. Evaluator calls 48, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 ## Functions
 
 <a id="/declarations/function/436c616d70"></a>

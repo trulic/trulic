@@ -263,7 +263,7 @@ public sealed class DocsVerificationStatusTests
     private const string FailedRowModule = """
         module Test.Docs.Skipped
 
-        pure Double(n: Integer): Integer
+        pure Double(n: Rational): Rational
         {
           return n * 2
 

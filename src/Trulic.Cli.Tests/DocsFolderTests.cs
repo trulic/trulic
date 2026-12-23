@@ -40,7 +40,7 @@ public sealed class DocsFolderTests : IDisposable
     private const string Module = """
         module Test.Docs.Page
 
-        pure Twice(n: Integer): Integer
+        pure Twice(n: Rational): Rational
         {
           return n * 2
 

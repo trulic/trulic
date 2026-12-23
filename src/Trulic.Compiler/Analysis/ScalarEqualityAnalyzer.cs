@@ -48,7 +48,7 @@ public static class ScalarEqualityAnalyzer
             }
         }
 
-        foreach (var fn in hir.DeclarationsOf<BoundFunctionDecl>())
+        foreach (var fn in hir.TargetDeclarationsOf<BoundFunctionDecl>())
         {
             var successType = hir.SuccessTypeOf(fn);
             foreach (var block in fn.Verify)
@@ -60,7 +60,7 @@ public static class ScalarEqualityAnalyzer
         foreach (var (row, query) in hir.Observations())
             CheckAssertions([row], hir.SuccessTypeOf(query), forall: false, hir, diagnostics, functionResult: true);
 
-        foreach (var alias in hir.DeclarationsOf<BoundTypeAliasDecl>())
+        foreach (var alias in hir.TargetDeclarationsOf<BoundTypeAliasDecl>())
         {
             var baseType = alias.Base.Type;
             foreach (var block in alias.Verify)
@@ -1368,7 +1368,7 @@ public static class ScalarEqualityAnalyzer
     {
         foreach (var root in hir.DeclarationTagArguments())
             yield return root;
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             switch (decl)
             {

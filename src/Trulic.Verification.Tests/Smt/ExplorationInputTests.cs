@@ -51,9 +51,9 @@ public sealed class ExplorationInputTests
         var prior = Assert.Single(run.Inputs!.For("Test.Fees.Fee", 6));
         Assert.Equal(InputSource.Outcome, prior.Source);
         using var work = new ObservationTests.Work();
-        var check = Assert.Single(ProjectExploration.Run(run, new(Budget: 6), default));
+        var check = Assert.Single(ProjectExploration.Run(run, new(Budget: 6, Engines: "both"), default));
         Assert.Equal(0, work.Queries);
-        var control = Assert.Single(ProjectExploration.Run(run with { Inputs = null }, new(Budget: 6), default));
+        var control = Assert.Single(ProjectExploration.Run(run with { Inputs = null }, new(Budget: 6, Engines: "both"), default));
         Assert.True(work.Queries > 0);
         Assert.Equal(check.Search.Checked, control.Search.Checked);
         var input = Assert.Single(check.Search.Trials, t => t.Input.Source == InputSource.Outcome);
@@ -81,7 +81,7 @@ public sealed class ExplorationInputTests
             }
             """;
         var run = Build(source);
-        var check = Assert.Single(ProjectExploration.Run(run, new(Rule: "Test.Fees.Fee", Budget: 4), default));
+        var check = Assert.Single(ProjectExploration.Run(run, new(Rule: "Test.Fees.Fee", Budget: 4, Engines: "both"), default));
         var traces = check.Search.Trials.Where(t => t.Input.Source.HasFlag(InputSource.Trace));
         if (hidden) Assert.Empty(traces);
         else

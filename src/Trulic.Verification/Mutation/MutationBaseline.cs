@@ -44,9 +44,35 @@ internal sealed class MutationBaseline
         OracleRows = oracleRows;
         RefusedVerifyRowCount = refusedVerifyRowCount;
         BranchTables = branchTables;
+        _boundModules = new Lazy<IReadOnlyList<BoundModule>>(BindBaselineModules);
         _targetHashes = new Lazy<IReadOnlyDictionary<string, ulong>>(
-            () => LogicHasher.ComputeTargetHashes(Modules));
+            () => LogicHasher.ComputeBoundTargetHashes(BoundModules));
     }
+
+    private IReadOnlyList<BoundModule> BindBaselineModules()
+    {
+        if (Analysis?.Bound is { Count: > 0 } bound && bound.Count == Modules.Count)
+        {
+            var same = true;
+            for (var i = 0; i < Modules.Count; i++)
+            {
+                if (!ReferenceEquals(bound[i].Syntax, Modules[i]))
+                {
+                    same = false;
+                    break;
+                }
+            }
+            if (same)
+                return bound;
+        }
+        return HirBinder.Bind(Modules);
+    }
+
+    public AnalysisResult? Analysis { get; private init; }
+
+    private readonly Lazy<IReadOnlyList<BoundModule>> _boundModules;
+
+    public IReadOnlyList<BoundModule> BoundModules => _boundModules.Value;
 
     public IReadOnlySet<string> SkippedTargets { get; }
 
@@ -160,6 +186,7 @@ internal sealed class MutationBaseline
             run.Modules, run.ModulePaths, absolute, config, configDirectory,
             run.Results, oracle, refused, run.BranchTables, skippedRows)
         {
+            Analysis = run.Analysis,
             UntakenOutcomes = run.UntakenOutcomes,
             ReferenceModules = run.ReferenceModules,
             Sources = run.Sources,

@@ -17,6 +17,9 @@ public sealed partial class ConjectureSampler
         private readonly BoundFunctionDecl _function;
         private readonly SampleRun.Observations? _observations;
         private readonly Func<int, object?[], object?>? _subject;
+        private readonly object?[] _binderBuffer;
+        private bool _sessionActive;
+        private Trulic.Runtime.Internal.Verification.IVerificationRunContext? _savedContext;
 
         public int Executions => _run.Executions;
         public int Reused => _run.Reused;
@@ -33,6 +36,25 @@ public sealed partial class ConjectureSampler
                 _subject = (row, args) => observations.Invoke(_run, row, args);
             }
             Accepted = new int[scope.Block.Rows.Length];
+            _binderBuffer = new object?[scope.Block.Binders.Length];
+        }
+
+        internal void BeginSession()
+        {
+            if (_sessionActive) return;
+            _savedContext = Trulic.Runtime.Internal.Verification.VerificationContext.Current;
+            Trulic.Runtime.Internal.Verification.VerificationContext.SetCurrent(_run);
+            _run.Evaluator.Observer = _run;
+            _sessionActive = true;
+        }
+
+        internal void EndSession()
+        {
+            if (!_sessionActive) return;
+            _sessionActive = false;
+            _run.Evaluator.Observer = null;
+            Trulic.Runtime.Internal.Verification.VerificationContext.SetCurrent(_savedContext);
+            _savedContext = null;
         }
 
         public static EvaluatedForall Of(BoundForall conjecture, BoundFunctionDecl function, BoundModule hir, bool reuse = false, CancellationToken cancellationToken = default)
@@ -75,24 +97,71 @@ public sealed partial class ConjectureSampler
             }
         }
 
-        public CaseVerdict Judge(Dictionary<string, object> assignment, int? assertion = null, ReachedCall? reached = null) =>
-            _run.Run(() => JudgeCase(assignment, assertion, reached: reached));
+        public CaseVerdict Judge(Dictionary<string, object> assignment, int? assertion = null, ReachedCall? reached = null)
+        {
+            if (_sessionActive)
+            {
+                _run.Evaluator.BeginRun(_run.CancellationToken);
+                try { return JudgeCase(assignment, tuple: null, assertion, reached: reached); }
+                finally { _run.ClearCalls(); }
+            }
+            var previous = _run.BeginDirectRun();
+            try { return JudgeCase(assignment, tuple: null, assertion, reached: reached); }
+            finally { _run.EndDirectRun(previous); }
+        }
+
+        public CaseVerdict JudgeTuple(object[] tuple, int? assertion = null)
+        {
+            if (_sessionActive)
+            {
+                _run.Evaluator.BeginRun(_run.CancellationToken);
+                try { return JudgeCase(assignment: null, tuple, assertion); }
+                finally { _run.ClearCalls(); }
+            }
+            var previous = _run.BeginDirectRun();
+            try { return JudgeCase(assignment: null, tuple, assertion); }
+            finally { _run.EndDirectRun(previous); }
+        }
 
         public IReadOnlyList<Coverage.OutcomeKey>? Taken() => _run.Taken(_function);
 
-        private object?[] Binders(Dictionary<string, object> assignment, ReachedCall? reached) =>
-            [.. _scope.Block.Binders.Select(binder => binder.SourceName == reached?.Binder ? reached.State : SampleValues.ToEvaluator(
-                _run.Evaluator,
-                assignment.TryGetValue(binder.SourceName, out var value)
-                    ? value
-                    : throw new InvalidOperationException($"binding `{binder.SourceName}` has no value"),
-                binder.Type ?? throw new InvalidOperationException($"binding `{binder.SourceName}` has no type"),
-                Module, _scope.Block))];
+        private bool TryBinders(Dictionary<string, object>? assignment, object[]? tuple, ReachedCall? reached, out object?[] values)
+        {
+            var binders = _scope.Block.Binders;
+            values = _binderBuffer;
+            for (var i = 0; i < binders.Length; i++)
+            {
+                var binder = binders[i];
+                if (reached is not null && binder.SourceName == reached.Binder)
+                {
+                    values[i] = reached.State;
+                    continue;
+                }
+                object raw;
+                if (tuple is not null)
+                {
+                    raw = tuple[i];
+                }
+                else if (assignment is not null && assignment.TryGetValue(binder.SourceName, out var found))
+                {
+                    raw = found;
+                }
+                else
+                {
+                    throw new InvalidOperationException($"binding `{binder.SourceName}` has no value");
+                }
+                var type = binder.Type ?? throw new InvalidOperationException($"binding `{binder.SourceName}` has no type");
+                if (!SampleValues.TryToEvaluator(_run.Evaluator, raw, type, Module, _scope.Block, out var converted))
+                    return false;
+                values[i] = converted;
+            }
+            return true;
+        }
 
         // An opaque model can omit a field or a payload. A completion counts only if the evaluator
         // admits every binding and the specific assertion actually runs.
         public ReplayResult CompleteDomainInput(WitnessModel? witness, int assertion) =>
-            _run.Run(() => ReplayOf(JudgeCase(null, assertion, witness), "the completed input"));
+            _run.Run(() => ReplayOf(JudgeCase(null, null, assertion, witness), "the completed input"));
 
         private object Complete(BoundType type, CoreProgramModule module, WitnessModel? witness, int depth)
         {
@@ -136,7 +205,7 @@ public sealed partial class ConjectureSampler
                 Complete(fieldType!, owner, witness?.Fields?.GetValueOrDefault(name), depth + 1), at);
         }
 
-        private CaseVerdict JudgeCase(Dictionary<string, object>? assignment, int? assertion, WitnessModel? witness = null, ReachedCall? reached = null)
+        private CaseVerdict JudgeCase(Dictionary<string, object>? assignment, object[]? tuple, int? assertion, WitnessModel? witness = null, ReachedCall? reached = null)
         {
             var counted = false;
             try
@@ -145,8 +214,17 @@ public sealed partial class ConjectureSampler
                 try
                 {
                     _run.BeginRow();
-                    var values = assignment is not null ? Binders(assignment, reached) : _scope.Block.Binders.Select(binder =>
-                        Complete(binder.Type!, Module, witness?.Fields?.GetValueOrDefault(binder.SourceName), 0)).ToArray();
+                    object?[] values;
+                    if (assignment is not null || tuple is not null)
+                    {
+                        if (!TryBinders(assignment, tuple, reached, out values))
+                            return new(CaseKind.Excluded, Counted: false);
+                    }
+                    else
+                    {
+                        values = _scope.Block.Binders.Select(binder =>
+                            Complete(binder.Type!, Module, witness?.Fields?.GetValueOrDefault(binder.SourceName), 0)).ToArray();
+                    }
                     bound = _run.Evaluator.Bind(_scope, values);
                 }
                 catch (Exception bindingEscape) when (DefectOf(bindingEscape) is not null)
@@ -234,8 +312,7 @@ public sealed partial class ConjectureSampler
     {
         try
         {
-            _ = SampleValues.ToEvaluator(run.Evaluator, value, type, module, at);
-            return true;
+            return SampleValues.TryToEvaluator(run.Evaluator, value, type, module, at, out _);
         }
         catch (Exception refused) when (OutsideDomain(run, refused))
         {

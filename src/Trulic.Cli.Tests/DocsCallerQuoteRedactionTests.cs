@@ -233,7 +233,7 @@ public sealed class DocsCallerQuoteRedactionTests : IDisposable
     [Fact]
     public void ACallerQuote_RedactsATaggedReturnsExpectedResult_InEveryFormat()
     {
-        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile", "--update-baseline");
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile", "--no-explore", "--update-baseline");
         Assert.True(exit == 0, output);
         var generated = Path.Combine(_root, "docs", "generated");
         var markdown = File.ReadAllText(Path.Combine(generated, "Probe.Quotes.md")).ReplaceLineEndings("\n");

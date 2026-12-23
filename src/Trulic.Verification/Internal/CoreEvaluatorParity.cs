@@ -122,7 +122,14 @@ internal static class CoreEvaluatorParity
         VerificationResult emitted,
         IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> emittedTables,
         VerificationResult evaluated,
-        IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> evaluatedTables)
+        IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> evaluatedTables) =>
+        Differences(emitted, SitesOf(emittedTables), evaluated, SitesOf(evaluatedTables));
+
+    internal static IReadOnlyList<string> Differences(
+        VerificationResult emitted,
+        Dictionary<int, (string Target, EmittedBranchSite Site)> emittedSites,
+        VerificationResult evaluated,
+        Dictionary<int, (string Target, EmittedBranchSite Site)> evaluatedSites)
     {
         var differences = new List<string>();
         void Field<T>(string name, T left, T right)
@@ -131,8 +138,6 @@ internal static class CoreEvaluatorParity
                 differences.Add($"{name}: emitted {Show(left)}, evaluated {Show(right)}");
         }
 
-        var emittedSites = SitesOf(emittedTables);
-        var evaluatedSites = SitesOf(evaluatedTables);
         Field("State", emitted.State, evaluated.State);
         Field("Message", emitted.Message, evaluated.Message);
         Field("Actual", emitted.Actual, evaluated.Actual);
@@ -149,6 +154,57 @@ internal static class CoreEvaluatorParity
         return differences;
     }
 
+    /// <summary>Flat array + fallback map for O(1) branch-site lookup during high-volume dual-engine parity checks.</summary>
+    internal sealed class IndexedSites
+    {
+        private readonly (string Target, EmittedBranchSite Site)?[] _fast;
+        private readonly Dictionary<int, (string Target, EmittedBranchSite Site)>? _overflow;
+
+        private IndexedSites((string Target, EmittedBranchSite Site)?[] fast, Dictionary<int, (string Target, EmittedBranchSite Site)>? overflow)
+        {
+            _fast = fast;
+            _overflow = overflow;
+        }
+
+        public static IndexedSites Build(IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> tables)
+        {
+            var maxId = -1;
+            foreach (var (_, table) in tables)
+                foreach (var site in table)
+                    if (site.BranchId >= 0 && site.BranchId < 4096 && site.BranchId > maxId)
+                        maxId = site.BranchId;
+            var fast = maxId >= 0 ? new (string Target, EmittedBranchSite Site)?[maxId + 1] : [];
+            Dictionary<int, (string Target, EmittedBranchSite Site)>? overflow = null;
+            foreach (var (target, table) in tables)
+            {
+                foreach (var site in table)
+                {
+                    if ((uint)site.BranchId < (uint)fast.Length)
+                        fast[site.BranchId] = (target, site);
+                    else
+                        (overflow ??= new Dictionary<int, (string, EmittedBranchSite)>())[site.BranchId] = (target, site);
+                }
+            }
+            return new IndexedSites(fast, overflow);
+        }
+
+        public bool TryGet(int branchId, out (string Target, EmittedBranchSite Site) found)
+        {
+            if ((uint)branchId < (uint)_fast.Length && _fast[branchId] is { } entry)
+            {
+                found = entry;
+                return true;
+            }
+            if (_overflow is not null && _overflow.TryGetValue(branchId, out found))
+                return true;
+            found = default;
+            return false;
+        }
+    }
+
+    internal static Dictionary<int, (string Target, EmittedBranchSite Site)> IndexSites(
+        IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> tables) => SitesOf(tables);
+
     internal static string? Decisions(IReadOnlyList<BranchStep> steps,
         IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> tables)
     {
@@ -156,6 +212,58 @@ internal static class CoreEvaluatorParity
         if (steps.Any(step => !sites.ContainsKey(step.BranchId)))
             throw new CoreEvaluationRefusal("missing source decision");
         return Path(steps, sites);
+    }
+
+    /// <summary>Zero-allocation structural comparison of two branch paths against pre-indexed site tables,
+    /// matching <see cref="Decisions"/> semantics including missing-site refusal.</summary>
+    internal static bool SameDecisions(
+        IReadOnlyList<BranchStep> leftSteps,
+        IndexedSites leftSites,
+        IReadOnlyList<BranchStep> rightSteps,
+        IndexedSites rightSites)
+    {
+        if (leftSteps.Count != rightSteps.Count)
+        {
+            for (var i = 0; i < leftSteps.Count; i++)
+                if (!leftSites.TryGet(leftSteps[i].BranchId, out _))
+                    throw new CoreEvaluationRefusal("missing source decision");
+            for (var i = 0; i < rightSteps.Count; i++)
+                if (!rightSites.TryGet(rightSteps[i].BranchId, out _))
+                    throw new CoreEvaluationRefusal("missing source decision");
+            return false;
+        }
+        var same = true;
+        for (var i = 0; i < leftSteps.Count; i++)
+        {
+            var ls = leftSteps[i];
+            var rs = rightSteps[i];
+            if (!leftSites.TryGet(ls.BranchId, out var lf) || !rightSites.TryGet(rs.BranchId, out var rf))
+                throw new CoreEvaluationRefusal("missing source decision");
+            if (!same) continue;
+            if (ls.OutcomeId != rs.OutcomeId
+                || !string.Equals(lf.Target, rf.Target, StringComparison.Ordinal)
+                || lf.Site.Kind != rf.Site.Kind
+                || lf.Site.Location.Line != rf.Site.Location.Line
+                || lf.Site.Location.Column != rf.Site.Location.Column)
+            {
+                same = false;
+                continue;
+            }
+            Trulic.Compiler.Syntax.SourceLocation? lo = null;
+            var leftOutcomes = lf.Site.Outcomes;
+            for (var j = 0; j < leftOutcomes.Count; j++)
+                if (leftOutcomes[j].OutcomeId == ls.OutcomeId) { lo = leftOutcomes[j].Location; break; }
+            Trulic.Compiler.Syntax.SourceLocation? ro = null;
+            var rightOutcomes = rf.Site.Outcomes;
+            for (var j = 0; j < rightOutcomes.Count; j++)
+                if (rightOutcomes[j].OutcomeId == rs.OutcomeId) { ro = rightOutcomes[j].Location; break; }
+            if ((lo is null) != (ro is null)
+                || (lo is not null && (lo.Line != ro!.Line || lo.Column != ro.Column)))
+            {
+                same = false;
+            }
+        }
+        return same;
     }
 
     private static string Show<T>(T value) => value is null ? "null" : value.ToString() ?? "null";

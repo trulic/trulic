@@ -35,6 +35,17 @@ internal sealed class CoreProgramModule
 
     /// <summary>The functions of this module that emit events, by name.</summary>
     public IReadOnlyDictionary<string, string> Emits { get; internal set; } = new Dictionary<string, string>();
+
+    internal Dictionary<(SourceLocation Location, SourceLocation? End), CoreVerifyRow>? _verifyRows;
+
+    internal Dictionary<(SourceLocation Location, SourceLocation? End), CoreVerifyRow> GetOrBuildVerifyRows(
+        Func<CoreModule, Dictionary<(SourceLocation Location, SourceLocation? End), CoreVerifyRow>> build)
+    {
+        if (System.Threading.Volatile.Read(ref _verifyRows) is { } cached)
+            return cached;
+        var built = build(Core);
+        return System.Threading.Interlocked.CompareExchange(ref _verifyRows, built, null) ?? built;
+    }
 }
 
 /// <summary>A function of the program, with the facts a call of it needs.</summary>
@@ -80,6 +91,29 @@ internal sealed class CoreProgramFunction
 
     /// <summary>The number of locals a frame of it holds.</summary>
     public int FrameSize { get; internal set; }
+
+    private sealed class CompiledSlot(CoreBranchSites sites, CoreCompiledFunction.Entry? entry)
+    {
+        public CoreBranchSites Sites { get; } = sites;
+        public CoreCompiledFunction.Entry? Entry { get; } = entry;
+    }
+
+    private CompiledSlot? _compiled;
+    private int _invokeCount;
+
+    /// <summary>Compiles this function's pure primitive body after a small warmup threshold so one-off runs do not pay
+    /// expression-tree compilation while high-volume fuzzing/exploration runs natively.</summary>
+    internal CoreCompiledFunction.Entry? GetOrTryCompile(CoreBranchSites sites)
+    {
+        var slot = System.Threading.Volatile.Read(ref _compiled);
+        if (slot is not null && ReferenceEquals(slot.Sites, sites))
+            return slot.Entry;
+        if (System.Threading.Interlocked.Increment(ref _invokeCount) < 256)
+            return null;
+        var entry = CoreCompiledFunction.TryCompile(this, sites);
+        System.Threading.Volatile.Write(ref _compiled, new CompiledSlot(sites, entry));
+        return entry;
+    }
 }
 
 /// <summary>
@@ -92,9 +126,31 @@ internal sealed class CoreProgram
     private readonly Dictionary<string, CoreProgramFunction> _functions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (CoreProgramModule Module, CoreDecl Decl)> _declarations = new(StringComparer.Ordinal);
 
+    private readonly CoreProgram? _parent;
+    private readonly CoreProgramFunction? _overrideFunction;
+    private readonly CoreProgramModule? _overrideModule;
+
     private readonly Dictionary<string, ParsedModule>? _unlowered;
     private readonly Func<ParsedModule, CoreProgramModule>? _lower;
     private List<CoreProgramModule>? _modulesInOrder;
+
+    private CoreProgram(CoreProgram parent, CoreProgramModule overrideModule, CoreProgramFunction overrideFunction)
+    {
+        _parent = parent;
+        _overrideModule = overrideModule;
+        _overrideFunction = overrideFunction;
+        Syntax = parent.Syntax;
+        EventUnions = parent.EventUnions;
+    }
+
+    private CoreProgram(CoreProgram parent, CoreProgramModule overrideModule, IReadOnlyList<ParsedModule> syntax)
+    {
+        _parent = parent;
+        _overrideModule = overrideModule;
+        Syntax = syntax;
+        EventUnions = parent.EventUnions;
+        Add(overrideModule);
+    }
 
     private CoreProgram(
         IReadOnlyList<CoreProgramModule> modules,
@@ -144,6 +200,21 @@ internal sealed class CoreProgram
     {
         get
         {
+            if (_parent is not null)
+            {
+                if (_modulesInOrder is not null)
+                    return _modulesInOrder;
+                var parentModules = _parent.Modules;
+                var list = new List<CoreProgramModule>(parentModules.Count);
+                for (var i = 0; i < parentModules.Count; i++)
+                {
+                    var m = parentModules[i];
+                    list.Add(_overrideModule is not null && string.Equals(m.Name, _overrideModule.Name, StringComparison.Ordinal)
+                        ? _overrideModule
+                        : m);
+                }
+                return _modulesInOrder = list;
+            }
             if (_unlowered is not null)
                 foreach (var name in _unlowered.Keys.ToList())
                     Lowered(name);
@@ -239,8 +310,70 @@ internal sealed class CoreProgram
             return new CoreProgramModule(CoreLowerer.LowerTypes(bound), bound.Analysis, string.Empty, module.Name + ".trulic");
         });
 
+    /// <summary>A lightweight overlay of this program where one function of <paramref name="moduleName"/> is replaced
+    /// by <paramref name="newFunction"/> without re-lowering any other declaration or module.</summary>
+    public CoreProgram WithReplacedFunction(
+        string moduleName,
+        Hir.BoundModule changedBoundModule,
+        Hir.BoundFunctionDecl newDeclared,
+        CoreFunction newFunction)
+    {
+        var baselineModule = Module(moduleName)
+            ?? throw new ArgumentException($"Unknown module '{moduleName}'.", nameof(moduleName));
+        var baselineFunction = Function(moduleName, newFunction.Name);
+        if (baselineFunction is not null && newFunction.Verify.IsEmpty && !baselineFunction.Core.Verify.IsEmpty)
+            newFunction = newFunction with { Verify = baselineFunction.Core.Verify };
+        if (baselineFunction is not null && newFunction.Forall.IsEmpty && !baselineFunction.Core.Forall.IsEmpty)
+            newFunction = newFunction with { Forall = baselineFunction.Core.Forall };
+        var overlayModule = new CoreProgramModule(baselineModule.Core, changedBoundModule.Analysis, baselineModule.Namespace, baselineModule.SourceFile)
+        {
+            Emits = baselineModule.Emits,
+            _verifyRows = baselineModule._verifyRows,
+        };
+        CoreProgramFunction described;
+        if (baselineFunction is not null)
+        {
+            described = new CoreProgramFunction(overlayModule, newFunction, newDeclared)
+            {
+                Emits = baselineFunction.Emits,
+                FrameSize = FrameSizeOf(newFunction.Locals),
+                Rejects = baselineFunction.Rejects,
+                Channels = baselineFunction.Channels,
+                RejectsUnion = baselineFunction.RejectsUnion,
+                UnionGroups = baselineFunction.UnionGroups,
+                UnionFullName = baselineFunction.UnionFullName,
+                EntryChecked = baselineFunction.EntryChecked,
+            };
+        }
+        else
+        {
+            described = Describe(overlayModule, newFunction, newDeclared);
+        }
+        return new CoreProgram(this, overlayModule, described);
+    }
+
+    /// <summary>A lightweight overlay of this program where one module is re-lowered and all other modules stay shared.</summary>
+    public CoreProgram WithReplacedModule(
+        string moduleName,
+        Hir.BoundModule changedBoundModule,
+        IReadOnlyList<ParsedModule> updatedSyntax)
+    {
+        var baselineModule = Module(moduleName)
+            ?? throw new ArgumentException($"Unknown module '{moduleName}'.", nameof(moduleName));
+        var core = CoreLowerer.Lower(changedBoundModule);
+        var overlayModule = new CoreProgramModule(core, changedBoundModule.Analysis, baselineModule.Namespace, baselineModule.SourceFile)
+        {
+            Emits = baselineModule.Emits,
+        };
+        return new CoreProgram(this, overlayModule, updatedSyntax);
+    }
+
     private CoreProgramModule? Lowered(string name)
     {
+        if (_overrideModule is not null && string.Equals(_overrideModule.Name, name, StringComparison.Ordinal))
+            return _overrideModule;
+        if (_parent is not null)
+            return _parent.Lowered(name);
         if (_modules.TryGetValue(name, out var module))
             return module;
         if (_unlowered is null || !_unlowered.TryGetValue(name, out var syntax))
@@ -254,22 +387,62 @@ internal sealed class CoreProgram
 
     public CoreProgramModule? Module(string name) => Lowered(name);
 
-    public CoreProgramFunction? Function(string module, string name) =>
-        Lowered(module) is not null && _functions.TryGetValue($"{module}.{name}", out var function) ? function : null;
+    public CoreProgramFunction? Function(string module, string name)
+    {
+        if (_overrideFunction is not null
+            && string.Equals(_overrideFunction.Module.Name, module, StringComparison.Ordinal)
+            && string.Equals(_overrideFunction.Core.Name, name, StringComparison.Ordinal))
+            return _overrideFunction;
+        if (_parent is not null)
+        {
+            if (_overrideFunction is null && _overrideModule is not null
+                && string.Equals(_overrideModule.Name, module, StringComparison.Ordinal))
+                return _functions.TryGetValue($"{module}.{name}", out var replaced) ? replaced : null;
+            return _parent.Function(module, name);
+        }
+        return Lowered(module) is not null && _functions.TryGetValue($"{module}.{name}", out var function) ? function : null;
+    }
 
     public IEnumerable<CoreProgramFunction> Functions
     {
         get
         {
+            if (_parent is not null)
+            {
+                if (_overrideFunction is not null)
+                {
+                    foreach (var fn in _parent.Functions)
+                        yield return string.Equals(fn.Target, _overrideFunction.Target, StringComparison.Ordinal)
+                            ? _overrideFunction
+                            : fn;
+                    yield break;
+                }
+                foreach (var fn in _parent.Functions)
+                    if (!string.Equals(fn.Module.Name, _overrideModule!.Name, StringComparison.Ordinal))
+                        yield return fn;
+                foreach (var fn in _functions.Values)
+                    yield return fn;
+                yield break;
+            }
             _ = Modules;
-            return _functions.Values;
+            foreach (var fn in _functions.Values)
+                yield return fn;
         }
     }
 
     /// <summary>The type declaration <paramref name="module"/> names <paramref name="name"/>; functions are under
     /// <see cref="Function"/>.</summary>
-    public (CoreProgramModule Module, CoreDecl Decl)? Declaration(string module, string name) =>
-        Lowered(module) is not null && _declarations.TryGetValue($"{module}.{name}", out var found) ? found : null;
+    public (CoreProgramModule Module, CoreDecl Decl)? Declaration(string module, string name)
+    {
+        if (_parent is not null)
+        {
+            if (_overrideFunction is null && _overrideModule is not null
+                && string.Equals(_overrideModule.Name, module, StringComparison.Ordinal))
+                return _declarations.TryGetValue($"{module}.{name}", out var replaced) ? replaced : null;
+            return _parent.Declaration(module, name);
+        }
+        return Lowered(module) is not null && _declarations.TryGetValue($"{module}.{name}", out var found) ? found : null;
+    }
 
     public T? Declaration<T>(string module, string name) where T : CoreDecl =>
         Declaration(module, name)?.Decl as T;

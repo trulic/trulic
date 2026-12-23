@@ -594,7 +594,7 @@ public class EndToEndTests
         var run = VerifyRunner.RunFiles([Path.Combine(ExamplesDir, module + ".trulic")]);
         Assert.False(run.HasFailures);
         var check = Assert.Single(ProjectExploration.Run(run,
-            new(Rule: $"Examples.{module}.{rule}", Budget: 50, Claims: false), default));
+            new(Rule: $"Examples.{module}.{rule}", Budget: 50, Engines: "both", Claims: false), default));
         Assert.Equal(50, check.Search.Checked);
         Assert.All(check.Search.Trials, trial => Assert.Equal(ComparisonState.Agreement, trial.Engines?.State));
         Assert.Equal([ConjectureSampler.SubjectOutcomeKind.Returned, ConjectureSampler.SubjectOutcomeKind.Rejected],

@@ -26,6 +26,16 @@ _Project: `src/Trulic.Compiler`_
 - **Mutations:** no variants
 - **Trust:** none
 
+## Verification work
+
+- `Trulic.Compiler.Docs.ClaimScopePolicy.Describe` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- Exploration · questions 2, failures 0, unresolved 2.
+- Inputs from the budget 0. Evaluator calls 0, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 ## Functions
 
 <a id="/declarations/function/4465736372696265"></a>

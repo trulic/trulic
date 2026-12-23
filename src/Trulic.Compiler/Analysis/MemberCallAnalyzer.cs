@@ -101,7 +101,7 @@ internal static class MemberCallAnalyzer
 
     private static void CheckListReads(BoundModule hir, List<Diagnostic> diagnostics)
     {
-        foreach (var index in hir.AllNodes().OfType<BoundIndex>())
+        foreach (var index in hir.TargetNodes().OfType<BoundIndex>())
         {
             if (!index.Synthesized && index.Syntax.ChildToken(TokenKind.LBracket) is { } bracket
                 && index.Collection.Type is { } type
@@ -553,7 +553,7 @@ internal static class MemberCallAnalyzer
 
     private static IEnumerable<BoundNode> CodeRoots(BoundModule hir)
     {
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             switch (decl)
             {
@@ -637,7 +637,7 @@ internal static class MemberCallAnalyzer
             yield return root;
         foreach (var root in CodeRoots(hir))
             yield return root;
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             switch (decl)
             {

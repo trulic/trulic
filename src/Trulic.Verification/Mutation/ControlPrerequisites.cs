@@ -18,15 +18,32 @@ internal static class ControlPrerequisites
     {
         var all = new Dictionary<string, List<Prerequisite>>(StringComparer.Ordinal);
         foreach (var module in modules)
-            foreach (var owner in BoundCheckOwner.Of(Smt.EngineModules.Bind(module, modules)))
-            {
-                if (!owner.Evaluates) continue;
-                var found = new List<Prerequisite>();
-                foreach (var check in owner.Checks) Guard(check.Condition, found, BranchSiteKind.Check);
-                if (owner.Body is { } body) Visit(body, found, branchTables.GetValueOrDefault(owner.Target));
-                if (found.Count > 0) all[owner.Target] = found;
-            }
+            Collect(Smt.EngineModules.Bind(module, modules), branchTables, all);
         return all;
+    }
+
+    public static Dictionary<string, List<Prerequisite>> Of(
+        IReadOnlyList<BoundModule> boundModules, IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables)
+    {
+        var all = new Dictionary<string, List<Prerequisite>>(StringComparer.Ordinal);
+        foreach (var bound in boundModules)
+            Collect(bound, branchTables, all);
+        return all;
+    }
+
+    private static void Collect(
+        BoundModule bound,
+        IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> branchTables,
+        Dictionary<string, List<Prerequisite>> all)
+    {
+        foreach (var owner in BoundCheckOwner.Of(bound))
+        {
+            if (!owner.Evaluates) continue;
+            var found = new List<Prerequisite>();
+            foreach (var check in owner.Checks) Guard(check.Condition, found, BranchSiteKind.Check);
+            if (owner.Body is { } body) Visit(body, found, branchTables.GetValueOrDefault(owner.Target));
+            if (found.Count > 0) all[owner.Target] = found;
+        }
     }
 
     private static void Visit(BoundNode node, List<Prerequisite> found, IReadOnlyList<EmittedBranchSite>? sites)

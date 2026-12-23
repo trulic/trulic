@@ -45,7 +45,7 @@ public sealed class AuditTrxAbortPinTests : IDisposable
     private const string Analysable = """
         module Audit.TrxClean
 
-        pure Double(n: Integer): Integer
+        pure Double(n: Rational): Rational
         {
           return n * 2
 

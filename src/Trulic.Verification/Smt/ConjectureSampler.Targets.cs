@@ -1,9 +1,11 @@
 using System.Globalization;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal.Verification;
 using Trulic.Verification.Mutation;
 
 namespace Trulic.Verification.Smt;
@@ -16,13 +18,13 @@ public sealed partial class ConjectureSampler
         {
             foreach (var row in _core.Core.Verify.SelectMany(block => block.Rows).Take(limit))
             {
-                var run = NewRun();
+                _run.ResetForNextObservation();
                 Dictionary<string, object> values = new(StringComparer.Ordinal);
                 try
                 {
-                    foreach (var (slot, raw) in run.Run(() => run.Evaluator.RowInputs(_hir.Name, row)))
+                    foreach (var (slot, raw) in _run.Run(() => _run.Evaluator.RowInputs(_hir.Name, row)))
                         if (slot.Kind == BoundRowSlotKind.Parameter &&
-                            SampleValues.FromEvaluator(raw, run.Program.Program) is { } value)
+                            SampleValues.FromEvaluator(raw, _run.Program.Program) is { } value)
                             values.Add(slot.Name, value);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException && OperationalReason(ex) is null)
@@ -33,13 +35,75 @@ public sealed partial class ConjectureSampler
             }
         }
 
-        public bool Admits(IReadOnlyDictionary<string, object> arguments)
+        public bool Admits(object[] tuple)
         {
-            var run = NewRun();
-            try { run.Run(() => Arguments(run, arguments)); }
+            if (tuple.Length != _paramTypes.Length)
+                return false;
+            if (_allParamsScalar)
+            {
+                for (var i = 0; i < tuple.Length; i++)
+                {
+                    var val = tuple[i];
+                    if (val is null) return false;
+                    if (_paramKinds[i] == ScalarKind.Integer)
+                    {
+                        if (val is not System.Numerics.BigInteger bi || bi < long.MinValue || bi > long.MaxValue)
+                            return false;
+                    }
+                }
+                return true;
+            }
+            _run.ResetForNextObservation();
+            IVerificationRunContext? previous = null;
+            if (_sessionActive)
+                _run.Evaluator.BeginRun(_cancellationToken);
+            else
+                previous = _run.BeginDirectRun();
+            try
+            {
+                for (var i = 0; i < tuple.Length; i++)
+                {
+                    if (!SampleValues.TryToEvaluator(_run.Evaluator, tuple[i], _paramTypes[i], _core.Module, _core.Core, out _))
+                        return false;
+                }
+                return true;
+            }
             catch (Exception ex) when (ex is SampleLandingRejectedException or SampleCheckRejectedException
-                || run.LandingOf(ex) is not null) { return false; }
-            return true;
+                or CoreForallRejectionException or AliasValidationException or RecordValidationException
+                || _run.LandingOf(ex) is not null)
+            {
+                return false;
+            }
+            finally
+            {
+                if (_sessionActive)
+                    _run.ClearCalls();
+                else
+                    _run.EndDirectRun(previous);
+            }
+        }
+
+        public bool Admits(Dictionary<string, object> arguments)
+        {
+            _run.ResetForNextObservation();
+            try
+            {
+                return _run.Run(() =>
+                {
+                    var parameters = _core.Core.Parameters;
+                    for (var i = 0; i < parameters.Length; i++)
+                    {
+                        var parameter = parameters[i];
+                        if (!arguments.TryGetValue(parameter.SourceName, out var value))
+                            return false;
+                        if (!SampleValues.TryToEvaluator(_run.Evaluator, value, _paramTypes[i], _core.Module, _core.Core, out _))
+                            return false;
+                    }
+                    return true;
+                });
+            }
+            catch (Exception ex) when (ex is SampleLandingRejectedException or SampleCheckRejectedException
+                || _run.LandingOf(ex) is not null) { return false; }
         }
     }
 

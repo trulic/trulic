@@ -68,14 +68,14 @@ public sealed class DeclaredCallFixTests : IDisposable
     {
         var path = Path.Combine(_root, "App.trulic");
         File.WriteAllText(path, source);
-        var before = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        var before = CliCommandHarness.RunIn<CompileCommand>(_root, "compile", "--no-explore");
         Assert.Equal(1, before.ExitCode);
         Assert.Contains("TRULIC2230", before.Output);
         var first = CliCommandHarness.RunIn<CompileFixCommand>(_root, "fix");
         Assert.True(first.ExitCode == 0, first.Output);
         Assert.Equal(Formatter.Format(expected).Output, File.ReadAllText(path));
         Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), CliCommandHarness.RunIn<CompileFixCommand>(_root, "fix"));
-        var result = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        var result = CliCommandHarness.RunIn<CompileCommand>(_root, "compile", "--no-explore");
         Assert.True(result.ExitCode == (manual ? 1 : 0), result.Output);
         if (manual) Assert.Contains("TRULIC2230", result.Output);
     }

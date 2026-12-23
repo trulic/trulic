@@ -883,9 +883,8 @@ public sealed partial class ConjectureSampler
             if (!seen.Add(resolved.Identity + ":" + resolved.Name.Format())) return false;
             if (resolved.TypeArguments.Any(Walk)) return true;
             if (analysis.DeclarationOf(resolved) is not { } found) return false;
-            var boundDecl = HirBinder.BindOver(found.Module, analysis.InModule(found.Module)).Node(found.Declaration);
-            return boundDecl is BoundRecordDecl record
-                && record.Fields.Any(field => analysis.MemberTypeOf(resolved, field.Name) is { } child && Walk(child));
+            return found.Declaration is Compiler.Syntax.Views.RecordDeclarationSyntax record
+                && record.Fields.Any(field => field.Name is { } fieldName && analysis.MemberTypeOf(resolved, fieldName) is { } child && Walk(child));
         }
         return type.Bind(analysis) is { } bound && Walk(bound);
     }

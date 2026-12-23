@@ -104,14 +104,16 @@ public sealed partial class ConjectureSampler
     internal static EquivalenceAssessment SampleEquivalence(
         BoundFunctionDecl original, BoundFunctionDecl candidate, BoundModule originalHir, BoundModule candidateHir,
         EquivalenceSeeds seeds, ulong seed, int count, CancellationToken cancellationToken,
-        Action? sampleStarted = null, string? aliasOwner = null, bool reuse = true)
+        Action? sampleStarted = null, string? aliasOwner = null, bool reuse = true,
+        Compiler.CoreIr.Evaluation.CoreProgram? originalProgram = null,
+        Compiler.CoreIr.Evaluation.CoreProgram? candidateProgram = null)
     {
         var attempted = 0;
         var compared = 0;
         var excluded = 0;
         var lost = 0;
         var required = 0;
-        var sampleInputs = new List<string>();
+        var sampleInputs = new List<string>(count);
         EquivalenceSamplingEvidence Evidence(string? detail = null) =>
             new(seed, count, attempted, compared, excluded, lost, required, required > 0 && attempted >= required, detail,
                 BoundaryInputs: sampleInputs.Take(required).ToArray(),
@@ -129,7 +131,9 @@ public sealed partial class ConjectureSampler
         try
         {
             sampleStarted?.Invoke();
-            var sides = new EvaluatedSides(original, candidate, originalHir, candidateHir, aliasOwner, cancellationToken, reuse);
+            var sides = new EvaluatedSides(
+                original, candidate, originalHir, candidateHir, aliasOwner, cancellationToken, reuse,
+                originalProgram, candidateProgram, needBranchSites: false);
             var generators = new List<ValueGen>();
             foreach (var parameter in original.Parameters)
             {
@@ -170,26 +174,71 @@ public sealed partial class ConjectureSampler
             }
             var random = new Random(unchecked((int)(seed ^ (seed >> 32))));
             var observe = VerificationWork.Current.Value?.StartComparison();
+            var paramCount = original.Parameters.Length;
+            var paramNames = new string[paramCount];
+            for (var i = 0; i < paramCount; i++) paramNames[i] = original.Parameters[i].Name;
+            var cachedText = new Dictionary<object, string>(ReferenceEqualityComparer.Instance);
+            for (var i = 0; i < paramCount; i++)
+            {
+                if (generators[i] is FiniteGen fg)
+                {
+                    foreach (var val in fg.Values)
+                        cachedText.TryAdd(val, EquivalenceInputText(val));
+                }
+            }
+            var inputLine = new System.Text.StringBuilder(64);
+            var drawnTuple = new object?[paramCount];
             for (; attempted < count;)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var budget = RecordDrawBudget;
-                var tuple = attempted < schedule.Count ? schedule[attempted]
-                    : generators.Select(gen => DrawValue(gen, random, sides.Admits, ref budget)).ToArray();
+                object?[] tuple;
+                if (attempted < schedule.Count)
+                {
+                    tuple = schedule[attempted];
+                }
+                else
+                {
+                    for (var i = 0; i < paramCount; i++)
+                        drawnTuple[i] = DrawValue(generators[i], random, sides.Admits, ref budget);
+                    tuple = drawnTuple;
+                }
                 attempted++;
-                sampleInputs.Add(string.Join(", ", original.Parameters.Select((parameter, index) => parameter.Name + " = " + EquivalenceInputText(tuple[index]))));
-                if (tuple.Any(value => value is null)) { lost++; continue; }
-                var arguments = original.Parameters.Select((parameter, index) => (parameter.Name, Value: tuple[index]!))
-                    .ToDictionary(pair => pair.Name, pair => pair.Value, StringComparer.Ordinal);
-                if (!generators.Select((gen, index) => sides.Admits(gen, tuple[index]!)).All(valid => valid))
+                inputLine.Clear();
+                for (var i = 0; i < paramCount; i++)
+                {
+                    if (i > 0) inputLine.Append(", ");
+                    var item = tuple[i];
+                    var rendered = item is not null && cachedText.TryGetValue(item, out var hit)
+                        ? hit
+                        : EquivalenceInputText(item);
+                    inputLine.Append(paramNames[i]).Append(" = ").Append(rendered);
+                }
+                sampleInputs.Add(inputLine.ToString());
+                var hasNull = false;
+                for (var i = 0; i < paramCount; i++)
+                {
+                    if (tuple[i] is null) { hasNull = true; break; }
+                }
+                if (hasNull) { lost++; continue; }
+                var admitted = true;
+                for (var i = 0; i < paramCount; i++)
+                {
+                    if (!sides.Admits(generators[i], tuple[i]!)) { admitted = false; break; }
+                }
+                if (!admitted)
                 { excluded++; continue; }
-                observe?.Invoke(tuple);
-                var left = sides.Original(arguments, attempted);
-                var right = sides.Candidate(arguments, attempted);
+                var nonNullTuple = (object[])tuple;
+                observe?.Invoke(nonNullTuple);
+                var left = sides.Original(nonNullTuple, attempted);
+                var right = sides.Candidate(nonNullTuple, attempted);
                 if (left.Kind == SubjectOutcomeKind.Unknown || right.Kind == SubjectOutcomeKind.Unknown)
                 { lost++; return Refused(UnknownComparison(left, right)); }
                 compared++;
                 if (SameOutcome(left, right)) continue;
+                var arguments = new Dictionary<string, object>(paramCount, StringComparer.Ordinal);
+                for (var i = 0; i < paramCount; i++)
+                    arguments[paramNames[i]] = nonNullTuple[i];
                 var inputs = original.Parameters.Select(parameter =>
                     EquivalenceWitness.Literal(arguments[parameter.Name], parameter.Type, originalHir.Analysis)).ToArray();
                 var witness = inputs.Any(input => input is null) ? FormatAssignment(arguments)
@@ -238,12 +287,16 @@ public sealed partial class ConjectureSampler
 
     internal static ReplayResult ReplayEquivalence(
         BoundFunctionDecl original, BoundFunctionDecl candidate, BoundModule originalHir, BoundModule candidateHir,
-        IReadOnlyDictionary<string, object> arguments, int? editedCheck, string? aliasOwner = null)
+        IReadOnlyDictionary<string, object> arguments, int? editedCheck, string? aliasOwner = null,
+        Compiler.CoreIr.Evaluation.CoreProgram? originalProgram = null,
+        Compiler.CoreIr.Evaluation.CoreProgram? candidateProgram = null)
     {
         var shown = FormatAssignment(new Dictionary<string, object>(arguments, StringComparer.Ordinal));
         try
         {
-            var sides = new EvaluatedSides(original, candidate, originalHir, candidateHir, aliasOwner, CancellationToken.None);
+            var sides = new EvaluatedSides(
+                original, candidate, originalHir, candidateHir, aliasOwner, CancellationToken.None,
+                reuse: false, originalProgram, candidateProgram, needBranchSites: false);
             foreach (var parameter in original.Parameters)
             {
                 var paramType = parameter.Type.Type ?? parameter.Type.Bind(originalHir.Analysis);

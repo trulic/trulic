@@ -3,6 +3,7 @@ using Trulic.Verification.Mutation;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.ExplorationPolicy;
+using Trulic.Verification.Internal;
 using static Trulic.Verification.Smt.ConjectureSampler;
 
 namespace Trulic.Verification.Smt;
@@ -30,9 +31,18 @@ internal static partial class ProjectExploration
 
     private static IEnumerable<Question> Questions(VerifyRun run, ExplorationConfig config)
     {
+        Dictionary<string, BoundModule>? prebound = null;
+        if (run.Analysis?.Bound is { Count: > 0 } boundList)
+        {
+            prebound = new Dictionary<string, BoundModule>(boundList.Count, StringComparer.Ordinal);
+            foreach (var b in boundList)
+                prebound.TryAdd(b.Name, b);
+        }
         foreach (var source in run.OwnModules.OrderBy(m => m.Name, StringComparer.Ordinal))
         {
-            var module = EngineModules.Bind(source, run.Modules);
+            var module = prebound is not null && prebound.TryGetValue(source.Name, out var existing) && ReferenceEquals(existing.Syntax, source)
+                ? existing
+                : EngineModules.Bind(source, run.Modules);
             foreach (var fn in module.DeclarationsOf<BoundFunctionDecl>())
             {
                 if (fn.Synthesized || fn.Kind != FunctionKind.Pure || fn.Body is null) continue;
@@ -63,9 +73,19 @@ internal static partial class ProjectExploration
             .ToLookup(r => r.TargetFunction, StringComparer.Ordinal);
         var released = 0;
         var results = new List<ExplorationCheck>();
-        foreach (var group in questions.GroupBy(q => q.Module.Name))
+        var groups = questions.GroupBy(q => q.Module.Name).ToArray();
+        ExecutionStage.LoadResult? sharedStage = null;
+        var canShareStage = config.Engines == "both" && groups.Length > 1 && !run.Modules.Any(m => m.IsExtern);
+        Func<ExecutionStage.LoadResult>? sharedCompile = canShareStage
+            ? () => sharedStage ??= ExecutionStage.Load(
+                run.Modules, run.ModulePaths, run.Config, VerificationPipeline.BuildReferences(), token)
+            : null;
+        try
         {
-            using var batch = new EngineBatch(group.First().Module, run.ModulePaths, run.Config, token: token);
+        foreach (var group in groups)
+        {
+            using var batch = new EngineBatch(group.First().Module, run.ModulePaths, run.Config,
+                compile: sharedCompile, ownsStage: !canShareStage, token: token);
             Search? calls = null;
             foreach (var q in group)
             {
@@ -114,6 +134,11 @@ internal static partial class ProjectExploration
                     Execute(options with { Budget = 1, Replay = input }).Trials.SingleOrDefault());
                 results.Add(new(q.Target, q.Location, q.Assertion, q.Proved, search, finding, witness, spent, q.Focus));
             }
+        }
+        }
+        finally
+        {
+            sharedStage?.Stage?.Dispose();
         }
         return results;
     }

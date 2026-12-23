@@ -35,16 +35,17 @@ internal sealed class MutationOracleIndex
     public MutationOracleIndex(MutationBaseline baseline, bool includeHostCallEdges = false)
     {
         ArgumentNullException.ThrowIfNull(baseline);
+        var boundModules = baseline.BoundModules;
         _branchTables = baseline.BranchTables;
-        _prerequisites = ControlPrerequisites.Of(baseline.Modules, baseline.BranchTables);
-        (_, _refs) = LogicHasher.BuildReferenceGraph(baseline.Modules);
+        _prerequisites = ControlPrerequisites.Of(boundModules, baseline.BranchTables);
+        (_, _refs) = LogicHasher.BuildReferenceGraph(boundModules);
         if (includeHostCallEdges)
             AddHostCallEdges(baseline);
 
         foreach (var qualified in _refs.Keys)
             _subjectClosure[qualified] = ComputeDeclarationClosure(_refs, qualified);
 
-        var assertions = IndexAssertions(baseline.Modules);
+        var assertions = IndexAssertions(boundModules);
         foreach (var row in baseline.SkippedRows)
         {
             var key = new RowKey(row.TargetFunction, row.Line, row.Column);
@@ -219,7 +220,7 @@ internal sealed class MutationOracleIndex
         if (!baseline.Modules.Any(m => m.ImplPaths.Count > 0))
             return;
 
-        var boundModules = HirBinder.Bind(baseline.Modules);
+        var boundModules = baseline.BoundModules;
         var hostNames = MutationScope.HostNamesOf(baseline.Modules, baseline.ModulePaths);
         for (var i = 0; i < baseline.Modules.Count; i++)
         {
@@ -410,14 +411,12 @@ internal sealed class MutationOracleIndex
         }
     }
 
-    private static Dictionary<RowKey, IndexedAssertion> IndexAssertions(IReadOnlyList<ParsedModule> modules)
+    private static Dictionary<RowKey, IndexedAssertion> IndexAssertions(IReadOnlyList<BoundModule> boundModules)
     {
         var index = new Dictionary<RowKey, IndexedAssertion>();
-        var analyses = LogicHasher.ReferenceAnalyses(modules);
-        foreach (var module in analyses.Modules)
+        foreach (var hir in boundModules)
         {
-            var analysis = analyses.For(module);
-            var hir = HirBinder.BindOver(module, analysis);
+            var analysis = hir.Analysis;
             foreach (var decl in hir.Declarations)
             {
                 switch (decl)

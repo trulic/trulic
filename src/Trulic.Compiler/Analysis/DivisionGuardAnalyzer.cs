@@ -102,7 +102,7 @@ public static class DivisionGuardAnalyzer
     {
         foreach (var root in hir.DeclarationTagArguments())
             yield return (root, EmptyScope);
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             switch (decl)
             {
@@ -424,6 +424,9 @@ public static class DivisionGuardAnalyzer
             Report(divisor, byName: false, hir, diagnostics);
         }
     }
+
+    internal static bool HasDivisor(BoundNode node) =>
+        TryGetDivisorBound(node, out _, out _, selfFieldsByName: false);
 
     private static bool TryGetDivisorBound(
         BoundNode node, out BoundExpr divisor, out bool isRemainder, bool selfFieldsByName)

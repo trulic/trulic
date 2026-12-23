@@ -23,6 +23,139 @@ internal sealed class IncrementalAnalysis
     private readonly Lazy<Naming.EmitContext> _emitContext;
     private readonly Lazy<NumericNarrowingAnalyzer.VisibleAliases>[] _visibleAliases;
     private readonly Lazy<string?>[] _entryRaising;
+    private readonly Lazy<StrippedModuleCache?>[] _strippedModules;
+    private readonly Lazy<System.Collections.Immutable.ImmutableArray<Hir.BoundDecl>>[] _strippedBaselineDecls;
+    private readonly Lazy<ScopeFeatureFlags> _scopeFeatures;
+    private readonly Lazy<HashSet<string>> _governedSymbolNames;
+
+    [Flags]
+    internal enum ScopeFeatureFlags
+    {
+        None = 0,
+        HasCheckedType = 1 << 0,
+        HasAlias = 1 << 1,
+        HasPrivateDecl = 1 << 2,
+        HasTag = 1 << 3,
+        HasTransitions = 1 << 4,
+    }
+
+    internal ScopeFeatureFlags ScopeFeatures => _scopeFeatures.Value;
+
+    private static ScopeFeatureFlags ComputeScopeFeatures(IReadOnlyList<ParsedModule> modules)
+    {
+        var flags = ScopeFeatureFlags.None;
+        foreach (var module in modules)
+        {
+            if (VariantDomains.TryModuleSyntax(module) is not { } syntax)
+                continue;
+            foreach (var decl in syntax.Declarations)
+            {
+                if (decl.Visibility == Visibility.Private)
+                    flags |= ScopeFeatureFlags.HasPrivateDecl;
+                if (TransitionOwnership.BlockOf(decl) is not null)
+                    flags |= ScopeFeatureFlags.HasTransitions;
+                switch (decl)
+                {
+                    case TypeAliasDeclarationSyntax alias:
+                        flags |= ScopeFeatureFlags.HasAlias;
+                        if (alias.Checks.Count > 0) flags |= ScopeFeatureFlags.HasCheckedType;
+                        break;
+                    case RecordDeclarationSyntax record when record.Checks.Count > 0:
+                        flags |= ScopeFeatureFlags.HasCheckedType;
+                        break;
+                    case TagDeclarationSyntax:
+                        flags |= ScopeFeatureFlags.HasTag;
+                        break;
+                }
+            }
+        }
+        return flags;
+    }
+
+    private static HashSet<string> ComputeGovernedSymbolNames(IReadOnlyList<ParsedModule> modules)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        var unionByName = new Dictionary<string, UnionDeclarationSyntax>(StringComparer.Ordinal);
+        foreach (var module in modules)
+        {
+            if (VariantDomains.TryModuleSyntax(module) is not { } syntax) continue;
+            foreach (var decl in syntax.Declarations)
+                if (decl is UnionDeclarationSyntax { Name: { } uName } u)
+                    unionByName[uName] = u;
+        }
+        void AddUnion(string unionName)
+        {
+            names.Add(unionName);
+            if (unionByName.TryGetValue(unionName, out var u))
+                foreach (var v in u.Variants)
+                    if (v.Name is { } vName)
+                        names.Add(vName);
+        }
+        foreach (var module in modules)
+        {
+            if (VariantDomains.TryModuleSyntax(module) is not { } syntax) continue;
+            foreach (var decl in syntax.Declarations)
+            {
+                if (TransitionOwnership.BlockOf(decl) is not { } block) continue;
+                if (decl.Name is { } declName)
+                    names.Add(declName);
+                if (decl is UnionDeclarationSyntax { Name: { } uName })
+                {
+                    AddUnion(uName);
+                }
+                else if (decl is RecordDeclarationSyntax r && block.TargetField is { } tf)
+                {
+                    names.Add(tf);
+                    foreach (var f in r.Fields)
+                    {
+                        if (string.Equals(f.Name, tf, StringComparison.Ordinal) && f.Type?.Name is { } typeName)
+                        {
+                            var dot = typeName.LastIndexOf('.');
+                            AddUnion(dot >= 0 ? typeName.Substring(dot + 1) : typeName);
+                        }
+                    }
+                }
+            }
+        }
+        return names;
+    }
+
+    private static bool GreenTouchesGoverned(GreenElement element, HashSet<string> governedNames)
+    {
+        if (element is GreenToken token)
+        {
+            return token.Text.Length > 0 && governedNames.Contains(token.Text);
+        }
+        if (element is GreenNode node)
+        {
+            if (node.Kind == SyntaxKind.WithExpression)
+                return true;
+            foreach (var child in node.Children)
+                if (GreenTouchesGoverned(child, governedNames))
+                    return true;
+        }
+        return false;
+    }
+
+    /// <summary>Whether the baseline function at <paramref name="moduleIndex"/>/<paramref name="fnName"/> can be
+    /// patched directly in CoreIR/HIR without risking transition-graph or governed-field diagnostics.</summary>
+    internal bool CanPatchFunction(int moduleIndex, string fnName)
+    {
+        if (Unavailable is not null) return false;
+        if ((ScopeFeatures & ScopeFeatureFlags.HasTransitions) == 0) return true;
+        if ((uint)moduleIndex >= (uint)_written.Count) return false;
+        var syntax = VariantDomains.TryModuleSyntax(_written[moduleIndex]);
+        if (syntax is null) return false;
+        var governed = _governedSymbolNames.Value;
+        foreach (var decl in syntax.Declarations)
+        {
+            if (decl is FunctionDeclarationSyntax fn && string.Equals(fn.Name, fnName, StringComparison.Ordinal))
+                return !GreenTouchesGoverned(fn.Node.Green, governed);
+        }
+        return false;
+    }
+
+    private sealed record StrippedModuleCache(GreenElement[] StrippedChildren, int[] DeclarationChildSlots);
 
     private IncrementalAnalysis(
         IReadOnlyList<ParsedModule> written, Config.TrulicProjectConfig? config, AnalysisResult baseline, string? unavailable)
@@ -37,6 +170,61 @@ internal sealed class IncrementalAnalysis
         _visibleAliases = [.. baseline.Modules.Select(module => new Lazy<NumericNarrowingAnalyzer.VisibleAliases>(
             () => NumericNarrowingAnalyzer.VisibleAliases.For(module, baseline.Modules)))];
         _entryRaising = [.. baseline.Modules.Select((_, i) => new Lazy<string?>(() => EntryRaising(i, baseline)))];
+        _strippedModules = [.. baseline.Modules.Select(module => new Lazy<StrippedModuleCache?>(() => BuildStrippedCache(module)))];
+        _strippedBaselineDecls = [.. baseline.Modules.Select((_, i) => new Lazy<System.Collections.Immutable.ImmutableArray<Hir.BoundDecl>>(
+            () => BuildStrippedBaselineDecls(i, baseline)))];
+        _scopeFeatures = new Lazy<ScopeFeatureFlags>(() => ComputeScopeFeatures(baseline.Modules));
+        _governedSymbolNames = new Lazy<HashSet<string>>(() => ComputeGovernedSymbolNames(baseline.Modules));
+    }
+
+    internal System.Collections.Immutable.ImmutableArray<Hir.BoundDecl> StrippedBaselineDeclarationsOf(int moduleIndex) =>
+        _strippedBaselineDecls[moduleIndex].Value;
+
+    private static System.Collections.Immutable.ImmutableArray<Hir.BoundDecl> BuildStrippedBaselineDecls(int moduleIndex, AnalysisResult baseline)
+    {
+        if (baseline.Bound is not { Count: > 0 } bound || moduleIndex >= bound.Count)
+            return System.Collections.Immutable.ImmutableArray<Hir.BoundDecl>.Empty;
+        var decls = bound[moduleIndex].Declarations;
+        var builder = System.Collections.Immutable.ImmutableArray.CreateBuilder<Hir.BoundDecl>(decls.Length);
+        foreach (var d in decls)
+        {
+            builder.Add(d switch
+            {
+                Hir.BoundFunctionDecl fn => fn with { Body = null, Checks = [], Verify = [], Forall = [] },
+                Hir.BoundTypeAliasDecl alias => alias with { Verify = [] },
+                _ => d,
+            });
+        }
+        return builder.MoveToImmutable();
+    }
+
+    private static StrippedModuleCache? BuildStrippedCache(ParsedModule module)
+    {
+        if (module.SyntaxTree is not { } tree)
+            return null;
+        foreach (var rootChild in tree.Green.Children)
+        {
+            if (rootChild is GreenNode { Kind: SyntaxKind.Module } moduleNode)
+            {
+                var children = moduleNode.Children;
+                var stripped = new GreenElement[children.Length];
+                var slots = new List<int>();
+                for (var i = 0; i < children.Length; i++)
+                {
+                    if (children[i] is GreenNode child && IsDeclarationKind(child.Kind))
+                    {
+                        stripped[i] = StripDeclarationGreen(child);
+                        slots.Add(i);
+                    }
+                    else
+                    {
+                        stripped[i] = children[i];
+                    }
+                }
+                return new StrippedModuleCache(stripped, [.. slots]);
+            }
+        }
+        return null;
     }
 
     /// <summary>The first function of the module at <paramref name="moduleIndex"/> whose parameters' alias checks raise
@@ -116,8 +304,6 @@ internal sealed class IncrementalAnalysis
             {
                 if (declaration is ProjectionDeclarationSyntax or TagDeclarationSyntax)
                     return $"{module.Name} declares a projection or a tag";
-                if (TransitionOwnership.BlockOf(declaration) is not null)
-                    return $"{module.Name} declares transitions";
                 if (ContainsKind(declaration.Node.Green, SyntaxKind.EmitStatement))
                     return $"{module.Name} emits events";
             }
@@ -128,7 +314,7 @@ internal sealed class IncrementalAnalysis
     /// <summary>The change <see cref="SemanticAnalyzer"/> analyzes in place of the whole program: the module at
     /// <see cref="ModuleIndex"/> of the program it is given, whose declaration at <see cref="DeclarationIndex"/>
     /// is the changed function.</summary>
-    internal sealed record Change(IncrementalAnalysis Scope, int ModuleIndex, int DeclarationIndex);
+    internal sealed record Change(IncrementalAnalysis Scope, int ModuleIndex, int DeclarationIndex, bool StripKeptVerify = false);
 
     /// <summary>What the analysis of a changed program reports.</summary>
     /// <param name="ModuleDiagnostics">The diagnostics a full analysis of the changed program reports, each with
@@ -143,6 +329,8 @@ internal sealed class IncrementalAnalysis
         public IReadOnlyList<Diagnostic> Diagnostics { get; } = [.. ModuleDiagnostics.Select(report => report.Diagnostic)];
         internal int ChangedDeclarationIndex { get; init; } = -1;
         internal IReadOnlyList<IReadOnlyList<PreconditionRewrite>>? PreconditionRewrites { get; init; }
+        internal Hir.BoundModule? SkeletonHir { get; init; }
+        internal Hir.BoundFunctionDecl? ChangedBoundFunction { get; init; }
     }
 
     /// <summary>Analyzes the program with the module at <paramref name="moduleIndex"/> replaced by
@@ -172,6 +360,16 @@ internal sealed class IncrementalAnalysis
         if (declarationIndex < 0)
             return null;
         var changedFn = (FunctionDeclarationSyntax)changedSyntax.Declarations[declarationIndex];
+        var writtenFn = writtenSyntax.Declarations[declarationIndex];
+        if ((ScopeFeatures & ScopeFeatureFlags.HasTransitions) != 0)
+        {
+            var governed = _governedSymbolNames.Value;
+            if (GreenTouchesGoverned(writtenFn.Node.Green, governed) || GreenTouchesGoverned(changedFn.Node.Green, governed))
+            {
+                fullBecause = $"{changed.Name}.{changedFn.Name} may touch a governed type";
+                return null;
+            }
+        }
         if (_entryRaising[moduleIndex].Value is { } raising)
         {
             fullBecause = $"{changed.Name}.{raising} raises a kind at its entry";
@@ -190,23 +388,25 @@ internal sealed class IncrementalAnalysis
         }
         var changedStart = changedFn.Location;
         var changedEnd = changedFn.End;
-
-        var skeletonTree = BuildSkeletonTree(changed.SyntaxTree, declarationIndex);
-        var skeleton = changed with { SyntaxTree = skeletonTree };
-        var program = _baseline.Modules.ToArray();
-        program[moduleIndex] = skeleton;
-        var analysis = SemanticAnalyzer.AnalyzeChange(program, _config, new Change(this, moduleIndex, declarationIndex), preconditionAdvice);
-
-        var writtenFn = writtenSyntax.Declarations[declarationIndex];
         IReadOnlyList<(SourceLocation Start, SourceLocation End)> span = [(changedStart, changedEnd)];
         IReadOnlyList<(SourceLocation Start, SourceLocation End)> writtenSpan = [(writtenFn.Location, writtenFn.End)];
-        bool InChange(ModuleDiagnostic report) =>
-            string.Equals(report.ModuleName, changed.Name, StringComparison.Ordinal)
-            && TransitionDecoration.Within(report.Diagnostic.Location, span);
-        // The baseline reports of the changed function sit inside its written span, which a shorter body leaves behind.
         bool InWritten(ModuleDiagnostic report) =>
             string.Equals(report.ModuleName, changed.Name, StringComparison.Ordinal)
             && TransitionDecoration.Within(report.Diagnostic.Location, writtenSpan);
+        // Strip the kept function's unchanged verify/forall blocks when the baseline had no diagnostics in that
+        // function and the unstripped function keeps its verification blocks after the body.
+        var stripKeptVerify = !_baseline.ModuleDiagnostics.Any(InWritten)
+            && changedFn.VerificationBeforeBody.Count == 0;
+
+        var skeletonTree = BuildSkeletonTreeCached(moduleIndex, changed.SyntaxTree, declarationIndex, stripKeptVerify);
+        var skeleton = changed with { SyntaxTree = skeletonTree };
+        var program = _baseline.Modules.ToArray();
+        program[moduleIndex] = skeleton;
+        var analysis = SemanticAnalyzer.AnalyzeChange(program, _config, new Change(this, moduleIndex, declarationIndex, stripKeptVerify), preconditionAdvice);
+
+        bool InChange(ModuleDiagnostic report) =>
+            string.Equals(report.ModuleName, changed.Name, StringComparison.Ordinal)
+            && TransitionDecoration.Within(report.Diagnostic.Location, span);
         // A module with an error below TRULIC3000 reports no complexity ceiling (SemanticAnalyzer.AnalyzeCore).
         var ceilingDropped = _config?.Complexity?.Max is not null
             && analysis.ModuleDiagnostics.Any(report => InChange(report) && report.Diagnostic.Severity == DiagnosticSeverity.Error
@@ -241,21 +441,39 @@ internal sealed class IncrementalAnalysis
             }
             mergedRewrites = rewrites;
         }
+        var skeletonHir = analysis.Bound is { Count: > 0 } boundList && moduleIndex < boundList.Count
+            ? boundList[moduleIndex]
+            : null;
+        var changedBoundFn = skeletonHir is not null && declarationIndex < skeletonHir.Declarations.Length
+            ? skeletonHir.Declarations[declarationIndex] as Hir.BoundFunctionDecl
+            : null;
         return new Result(diagnostics, modules, typed)
         {
             ChangedDeclarationIndex = declarationIndex,
             PreconditionRewrites = mergedRewrites,
+            SkeletonHir = skeletonHir,
+            ChangedBoundFunction = changedBoundFn,
         };
     }
 
     /// <summary>The baseline symbol tables, with the table of <paramref name="skeleton"/>'s module reading its
     /// functions from <paramref name="skeleton"/>.</summary>
-    internal Dictionary<string, SymbolTable> TablesWith(ParsedModule skeleton)
+    internal Dictionary<string, SymbolTable> TablesWith(ParsedModule skeleton, int declarationIndex = -1)
     {
         var tables = new Dictionary<string, SymbolTable>(_program.Tables.Count, StringComparer.Ordinal);
         foreach (var pair in _program.Tables)
             tables[pair.Key] = pair.Value;
-        tables[skeleton.Name] = _program.Tables[skeleton.Name].CloneWithReplacedModuleFunctions(skeleton);
+        if (declarationIndex >= 0
+            && VariantDomains.TryModuleSyntax(skeleton) is { } skelSyntax
+            && (uint)declarationIndex < (uint)skelSyntax.Declarations.Count
+            && skelSyntax.Declarations[declarationIndex] is FunctionDeclarationSyntax singleFn)
+        {
+            tables[skeleton.Name] = _program.Tables[skeleton.Name].CloneWithReplacedSingleFunction(skeleton, singleFn);
+        }
+        else
+        {
+            tables[skeleton.Name] = _program.Tables[skeleton.Name].CloneWithReplacedModuleFunctions(skeleton);
+        }
         return tables;
     }
 
@@ -352,7 +570,8 @@ internal sealed class IncrementalAnalysis
         || (left is not null && right is not null
             && Equals(left.Location, right.Location)
             && Equals(left.End, right.End)
-            && string.Equals(left.Node.ToString(), right.Node.ToString(), StringComparison.Ordinal));
+            && (ReferenceEquals(left.Node.Green, right.Node.Green)
+                || string.Equals(left.Node.ToString(), right.Node.ToString(), StringComparison.Ordinal)));
 
     /// <summary>Whether the views read alike wherever they sit. A function's verification follows its statements, so a
     /// body change that adds a line moves it; the new run reports everything inside the changed function.</summary>
@@ -373,21 +592,54 @@ internal sealed class IncrementalAnalysis
     /// <summary>Builds a skeleton syntax tree that keeps only the declaration at <paramref name="keptDeclarationIndex"/>
     /// intact and strips sibling function bodies/checks/verify blocks and sibling alias verify blocks while preserving
     /// every token offset and full text.</summary>
-    internal static SyntaxTree BuildSkeletonTree(SyntaxTree source, int keptDeclarationIndex)
+    private SyntaxTree BuildSkeletonTreeCached(int moduleIndex, SyntaxTree source, int keptDeclarationIndex, bool stripKeptVerify)
+    {
+        if (_strippedModules[moduleIndex].Value is not { } cache
+            || (uint)keptDeclarationIndex >= (uint)cache.DeclarationChildSlots.Length)
+            return BuildSkeletonTree(source, keptDeclarationIndex, stripKeptVerify);
+        var rootChildren = source.Green.Children;
+        var newRootChildren = new GreenElement[rootChildren.Length];
+        var used = false;
+        for (var i = 0; i < rootChildren.Length; i++)
+        {
+            if (!used && rootChildren[i] is GreenNode { Kind: SyntaxKind.Module } moduleNode
+                && moduleNode.Children.Length == cache.StrippedChildren.Length)
+            {
+                var slot = cache.DeclarationChildSlots[keptDeclarationIndex];
+                if (moduleNode.Children[slot] is GreenNode keptChild)
+                {
+                    var updated = (GreenElement[])cache.StrippedChildren.Clone();
+                    updated[slot] = stripKeptVerify ? StripKeptVerificationBlocks(keptChild) : keptChild;
+                    newRootChildren[i] = new GreenNode(moduleNode.Kind, updated);
+                    used = true;
+                    continue;
+                }
+            }
+            newRootChildren[i] = rootChildren[i];
+        }
+        if (!used)
+            return BuildSkeletonTree(source, keptDeclarationIndex, stripKeptVerify);
+        var newRoot = new GreenNode(source.Green.Kind, newRootChildren);
+        return newRoot.FullWidth == source.Text.Length
+            ? new SyntaxTree(source.Text, newRoot, source.Diagnostics)
+            : BuildSkeletonTree(source, keptDeclarationIndex, stripKeptVerify);
+    }
+
+    internal static SyntaxTree BuildSkeletonTree(SyntaxTree source, int keptDeclarationIndex, bool stripKeptVerify = false)
     {
         var rootChildren = source.Green.Children;
         var newRootChildren = new GreenElement[rootChildren.Length];
         for (var i = 0; i < rootChildren.Length; i++)
         {
             if (rootChildren[i] is GreenNode { Kind: SyntaxKind.Module } moduleNode)
-                newRootChildren[i] = StripModuleGreen(moduleNode, keptDeclarationIndex);
+                newRootChildren[i] = StripModuleGreen(moduleNode, keptDeclarationIndex, stripKeptVerify);
             else
                 newRootChildren[i] = rootChildren[i];
         }
         return new SyntaxTree(source.Text, new GreenNode(source.Green.Kind, newRootChildren), source.Diagnostics);
     }
 
-    private static GreenNode StripModuleGreen(GreenNode moduleNode, int keptDeclarationIndex)
+    private static GreenNode StripModuleGreen(GreenNode moduleNode, int keptDeclarationIndex, bool stripKeptVerify)
     {
         var children = moduleNode.Children;
         var updated = new GreenElement[children.Length];
@@ -396,7 +648,9 @@ internal sealed class IncrementalAnalysis
         {
             if (children[i] is GreenNode child && IsDeclarationKind(child.Kind))
             {
-                updated[i] = declIndex == keptDeclarationIndex ? child : StripDeclarationGreen(child);
+                updated[i] = declIndex == keptDeclarationIndex
+                    ? (stripKeptVerify ? StripKeptVerificationBlocks(child) : child)
+                    : StripDeclarationGreen(child);
                 declIndex++;
             }
             else
@@ -405,6 +659,60 @@ internal sealed class IncrementalAnalysis
             }
         }
         return new GreenNode(moduleNode.Kind, updated);
+    }
+
+    private static GreenNode StripKeptVerificationBlocks(GreenNode declaration)
+    {
+        if (declaration.Kind != SyntaxKind.FunctionDeclaration)
+            return declaration;
+        return StripVerificationChildren(declaration, recurseIntoBlock: true);
+    }
+
+    private static GreenNode StripVerificationChildren(GreenNode node, bool recurseIntoBlock)
+    {
+        var anyChange = false;
+        foreach (var child in node.Children)
+        {
+            if (child is GreenNode g && (g.Kind is SyntaxKind.VerifyBlock or SyntaxKind.VerifyForallBlock
+                || (recurseIntoBlock && g.Kind == SyntaxKind.Block)))
+            {
+                anyChange = true;
+                break;
+            }
+        }
+        if (!anyChange)
+            return node;
+
+        var kept = new List<GreenElement>(node.Children.Length);
+        StringBuilder? pending = null;
+        foreach (var child in node.Children)
+        {
+            if (child is GreenNode { Kind: SyntaxKind.VerifyBlock or SyntaxKind.VerifyForallBlock })
+            {
+                pending ??= new StringBuilder();
+                child.WriteTo(pending, leading: true, trailing: true);
+                continue;
+            }
+            var next = recurseIntoBlock && child is GreenNode { Kind: SyntaxKind.Block } block
+                ? StripVerificationChildren(block, recurseIntoBlock: false)
+                : child;
+            if (pending is { Length: > 0 })
+            {
+                var trivia = new GreenTrivia(SyntaxTriviaKind.Whitespace, pending.ToString());
+                pending.Clear();
+                if (!TryAttachTrailing(kept, trivia))
+                    kept.Add(AttachLeading(next, trivia));
+                else
+                    kept.Add(next);
+            }
+            else
+            {
+                kept.Add(next);
+            }
+        }
+        if (pending is { Length: > 0 })
+            TryAttachTrailing(kept, new GreenTrivia(SyntaxTriviaKind.Whitespace, pending.ToString()));
+        return new GreenNode(node.Kind, [.. kept]);
     }
 
     private static bool IsDeclarationKind(SyntaxKind kind) => kind is

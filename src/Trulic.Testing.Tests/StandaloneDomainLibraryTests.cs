@@ -669,9 +669,10 @@ public sealed class StandaloneDomainLibraryTests : IClassFixture<StandaloneDomai
             File.WriteAllText(Path.Combine(inHostDir, "HostService.cs"), """
                 using InHost.App.Domain;
                 using InHostApp.Tickets;
+                using Trulic.Runtime;
                 public static class HostService
                 {
-                    public static long Run(long n) => DomainFunctions.Double((Quantity)n);
+                    public static Rational Run(Rational n) => DomainFunctions.Double((Quantity)n);
                     public static Ticket Start(string id) => Ticket.Create(id);
                 }
                 """);

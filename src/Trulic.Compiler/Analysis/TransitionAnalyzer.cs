@@ -1356,7 +1356,7 @@ public static class TransitionAnalyzer
     }
 
     internal static IEnumerable<BoundNode> CodeHirRoots(BoundModule hir) =>
-        hir.Declarations.SelectMany(decl => DeclCodeRoots(decl, hir));
+        hir.TargetDeclarations.SelectMany(decl => DeclCodeRoots(decl, hir));
 
     private static IEnumerable<BoundNode> DeclCodeRoots(BoundDecl decl, BoundModule hir)
     {
@@ -1422,7 +1422,7 @@ public static class TransitionAnalyzer
         foreach (var root in CodeHirRoots(hir))
             yield return (root, true);
 
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             switch (decl)
             {
@@ -1705,7 +1705,7 @@ public static class TransitionAnalyzer
         // non-initial cases of that union.
         var allowedUnionTargets = new Dictionary<BoundNode, UnionDeclarationSyntax>(
             RejectionSites.ReferenceComparer<BoundNode>.Instance);
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             if (decl is BoundUnionDecl { Transitions: { } ut } unionDecl
                 && unionDecl.Syntax is { } uNode

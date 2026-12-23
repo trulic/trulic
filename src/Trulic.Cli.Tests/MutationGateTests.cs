@@ -77,7 +77,7 @@ public sealed class MutationGateTests : IDisposable
     private string BaselinePath => Path.Combine(_dir, "mutation-baseline.json");
 
     private (int ExitCode, string Output) Compile(params string[] args) =>
-        CliCommandHarness.RunIn<CompileCommand>(_dir, "compile", args);
+        CliCommandHarness.RunIn<CompileCommand>(_dir, "compile", ["--no-explore", .. args]);
 
     /// <summary>The plan line the mutation step prints before it measures,
     /// or nothing when it measures no variant.</summary>

@@ -3,7 +3,17 @@ namespace Trulic.Verification;
 /// <summary>Optional benchmark observation. Scopes follow work into parallel discharges and variant runs.</summary>
 internal abstract class VerificationWork
 {
-    internal static readonly AsyncLocal<VerificationWork?> Current = new();
+    [ThreadStatic]
+    private static VerificationWork? _threadCurrent;
+
+    internal static readonly AsyncLocal<VerificationWork?> Current = new(OnCurrentChanged);
+
+    private static void OnCurrentChanged(AsyncLocalValueChangedArgs<VerificationWork?> change)
+    {
+        _threadCurrent = change.CurrentValue;
+    }
+
+    internal static VerificationWork? Active => _threadCurrent;
 
     internal abstract IDisposable Scope(string phase);
     internal abstract void Count(string operation, int count = 1);

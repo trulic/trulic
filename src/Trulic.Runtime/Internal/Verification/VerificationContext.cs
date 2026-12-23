@@ -36,6 +36,9 @@ public static class VerificationContext
     private static readonly AsyncLocal<IVerificationRunContext?> _current = new(OnCurrentChanged);
     private static readonly AsyncLocal<VerificationToken?> _verifiedToken = new();
 
+    [ThreadStatic]
+    private static IVerificationRunContext? _threadCurrent;
+
     // How many threads are running with a context (#1281, review N8). The
     // runtime reports each change of the slot's value on a thread, a set or
     // a switch to another flow's execution context, so the count follows
@@ -47,6 +50,7 @@ public static class VerificationContext
 
     private static void OnCurrentChanged(AsyncLocalValueChangedArgs<IVerificationRunContext?> change)
     {
+        _threadCurrent = change.CurrentValue;
         if (change.PreviousValue is null && change.CurrentValue is not null)
             Interlocked.Increment(ref _activeThreads);
         else if (change.PreviousValue is not null && change.CurrentValue is null)
@@ -57,7 +61,7 @@ public static class VerificationContext
     /// The active <see cref="IVerificationRunContext"/>, or <c>null</c>
     /// when no verification is in flight on this async flow.
     /// </summary>
-    public static IVerificationRunContext? Current => _current.Value;
+    public static IVerificationRunContext? Current => _threadCurrent;
 
     /// <summary>Whether execution stopped for an operational limit rather than a domain outcome.</summary>
     public static bool IsOperationalFailure(Exception exception) =>
@@ -106,8 +110,8 @@ public static class VerificationContext
     /// </summary>
     public static bool IsActive => Volatile.Read(ref _activeThreads) != 0;
 
-    /// <summary>This flow's context, read only while some flow has one.</summary>
-    private static IVerificationRunContext? Active => IsActive ? _current.Value : null;
+    /// <summary>This flow's context, read via the ThreadStatic mirror kept in sync by <see cref="OnCurrentChanged"/>.</summary>
+    private static IVerificationRunContext? Active => _threadCurrent;
 
     /// <summary>
     /// Records a branch visit when a verification is in flight; no-op

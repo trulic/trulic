@@ -11,14 +11,15 @@ public sealed partial class ConjectureSampler
 {
     internal static EquivalenceAssessment? ExhaustiveComparison(
         BoundFunctionDecl original, BoundFunctionDecl candidate, BoundModule originalHir, BoundModule candidateHir,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        CoreProgram? originalProgram = null, CoreProgram? candidateProgram = null)
     {
         const int limit = 16_384;
         if (original.Parameters.Any(p => p.Type.Type?.Identity is not (BoundTypeIdentity.BuiltIn { Name: "String" }
             or BoundTypeIdentity.Declared))) return null;
 
-        var left = new EquivalenceSide(original, originalHir, null, cancellationToken);
-        var right = new EquivalenceSide(candidate, candidateHir, null, cancellationToken);
+        var left = new EquivalenceSide(original, originalHir, null, cancellationToken, reuse: false, originalProgram, needBranchSites: false);
+        var right = new EquivalenceSide(candidate, candidateHir, null, cancellationToken, reuse: false, candidateProgram, needBranchSites: false);
         var names = new HashSet<string>(StringComparer.Ordinal);
         if (!left.CollectNames(names) || !right.CollectNames(names)) return null;
 
@@ -39,19 +40,21 @@ public sealed partial class ConjectureSampler
         }
 
         if (Population(axes) is not { } count || count is 0 or > limit) return null;
-        var arguments = new Dictionary<string, object>(StringComparer.Ordinal);
         var tuple = new object[axes.Count];
         for (var index = 0; index < count; index++)
         {
             cancellationToken.ThrowIfCancellationRequested();
             FillTuple(axes, index, tuple);
-            for (var i = 0; i < axes.Count; i++)
-                arguments[original.Parameters[i].Name] = tuple[i];
-            var a = left.Observe(arguments);
-            var b = right.Observe(arguments);
+            var a = left.Observe(tuple);
+            var b = right.Observe(tuple);
             if (a.Kind != SubjectOutcomeKind.Returned || b.Kind != SubjectOutcomeKind.Returned) return null;
             if (!SameOutcome(a, b))
+            {
+                var arguments = new Dictionary<string, object>(axes.Count, StringComparer.Ordinal);
+                for (var i = 0; i < axes.Count; i++)
+                    arguments[original.Parameters[i].Name] = tuple[i];
                 return EquivalenceAssessment.Disproved() with { Arguments = arguments, ArgumentsComplete = true };
+            }
         }
         return new EquivalenceAssessment(EquivalenceVerdict.EquivalentByExhaustion,
             Cause: $"all {count} combinations of literal names, fresh names and union cases agree");

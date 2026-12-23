@@ -70,7 +70,7 @@ internal static class IntrinsicOperations
         ParsedModule module, ModuleAnalysis analysis)
     {
         var found = new Dictionary<Site, Found>();
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
+        foreach (var root in ExpressionRootEnumerator.EnumerateFor(module, analysis))
             Record(root, analysis, found);
         return found;
     }

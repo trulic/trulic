@@ -44,6 +44,21 @@ _Project: `examples`_
 - **Mutations:** [4 variants](Examples.GroupAndRank.md#/evidence) · 4 detected
 - **Trust:** none
 
+## Verification work
+
+- `Examples.GroupAndRank.Row` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Examples.GroupAndRank.GroupingKey` arguments · search unavailable. Reason · no generator for MediaImpression. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Examples.GroupAndRank.Counts` arguments · search unavailable. Reason · no generator for MediaImpression. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Examples.GroupAndRank.TotalFor` arguments · search unavailable. Reason · no generator for Map. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Examples.GroupAndRank.Accumulate` arguments · search unavailable. Reason · no generator for Map. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Examples.GroupAndRank.Totals` arguments · search unavailable. Reason · no generator for List. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Examples.GroupAndRank.TopMedia` arguments · search unavailable. Reason · no generator for List. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- Exploration · questions 7, failures 0, unresolved 7.
+- Inputs from the budget 0. Evaluator calls 0, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 ## Functions
 
 <a id="/declarations/function/526f77"></a>

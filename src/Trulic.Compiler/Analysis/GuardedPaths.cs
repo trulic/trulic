@@ -14,10 +14,14 @@ internal static class GuardedPaths
         new Dictionary<SourceLocation, Expansion>();
 
     internal static Dictionary<SourceLocation, (int PartCount, List<int> Segments)> FindCandidates(
-        ParsedModule module, IReadOnlyList<ParsedModule> modules, TransitionFold? fold = null)
+        ParsedModule module, IReadOnlyList<ParsedModule> modules, TransitionFold? fold = null) =>
+        FindCandidates(OptionPresence.Roots(module, modules, fold));
+
+    internal static Dictionary<SourceLocation, (int PartCount, List<int> Segments)> FindCandidates(
+        IEnumerable<(BoundNode Root, IReadOnlyList<BoundExpr> Facts, ISet<BoundExpr>? ByName)> roots)
     {
         var found = new Dictionary<SourceLocation, (int, List<int>)>();
-        foreach (var (root, facts, byName) in OptionPresence.Roots(module, modules, fold))
+        foreach (var (root, facts, byName) in roots)
         {
             if (facts.Count == 0 && !ComparesWithAnOption(root)) continue;
             GuardFlow.Walk(root, facts, new Collector(found, byName));

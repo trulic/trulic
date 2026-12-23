@@ -115,7 +115,7 @@ public sealed class DocsDecisionTableTests : IDisposable
                 .Replace("return match (order.Zip, order.Total)", "let due = order.Total\n  let amount = due\n  return match (order.Zip, amount)", StringComparison.Ordinal)
                 .Replace("return match (order.PostCode, order.Total)", "let code = order.PostCode\n  let zip = code\n  return match (zip, order.Total)", StringComparison.Ordinal);
         File.WriteAllText(Path.Combine(_root, "Probe.trulic"), source);
-        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile", "--no-explore");
         Assert.True(exit == 0, output);
         var generated = Path.Combine(_root, "docs", "generated");
         var json = File.ReadAllText(Path.Combine(generated, "docs.json"));

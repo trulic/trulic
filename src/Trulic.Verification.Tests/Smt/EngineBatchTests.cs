@@ -38,6 +38,58 @@ public sealed class EngineBatchTests
         return (hir, hir.DeclarationsOf<BoundFunctionDecl>().Single(f => f.Name == "Due"));
     }
 
+    [Fact]
+    public void ADecimalSampleWidensAtARationalParameter()
+    {
+        var (hir, _) = Bind("""
+            module Check.Values
+            pure Due(n: Rational): Rational {
+              return n
+              verify "amount" { (0.25) == 1 / 4 }
+            }
+            """);
+        var evaluator = Trulic.Compiler.CoreIr.Evaluation.CoreEvaluator.Build([hir.Syntax], ["Check.trulic"], config: null);
+        var fn = evaluator.Program.Function("Check.Values", "Due")!;
+        var slot = fn.Core.Parameters[0].Type!;
+        var expected = new Trulic.Runtime.Rational(1, 4);
+        Assert.Equal(expected, SampleValues.ToEvaluator(evaluator, 0.25m, slot, fn.Module, fn.Core));
+        Assert.True(SampleValues.TryToEvaluator(evaluator, 0.25m, slot, fn.Module, fn.Core, out var value));
+        Assert.Equal(expected, value);
+    }
+
+    [Fact]
+    public void AComparisonReleasesTheGeneratedRecordType()
+    {
+        var weak = CompareRecords();
+        for (var i = 0; i < 10 && weak.IsAlive; i++)
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+        }
+        Assert.False(weak.IsAlive);
+    }
+
+    [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+    private static WeakReference CompareRecords()
+    {
+        var (hir, fn) = Bind("""
+            module Check.Values
+            shape Receipt { Total: Integer }
+            pure Due(n: Integer): Receipt {
+              return Receipt { Total: n }
+              verify "total" { (1) == Receipt { Total: 1 } }
+            }
+            """);
+        var loaded = ExecutionStage.Load([hir.Syntax], ["Check.trulic"], null, VerificationPipeline.BuildReferences(), default);
+        using var stage = loaded.Stage!;
+        var weak = new WeakReference(stage.LoadContext);
+        using var batch = new EngineBatch(hir, ["Check.trulic"], compile: () => loaded, ownsStage: false);
+        var trial = Assert.Single(batch.Run(fn, new(1, 42)).Trials);
+        Assert.Equal(ComparisonState.Agreement, trial.Engines!.State);
+        return weak;
+    }
+
     private static SearchInput Input(long n) =>
         new(InputSource.Mutation, new Dictionary<string, object> { ["n"] = new BigInteger(n) });
 

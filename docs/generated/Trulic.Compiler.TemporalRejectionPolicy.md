@@ -18,6 +18,15 @@ _Project: `src/Trulic.Compiler`_
 - **Mutations:** [6 variants](Trulic.Compiler.TemporalRejectionPolicy.md#/evidence) · 6 detected
 - **Trust:** none
 
+## Verification work
+
+- `Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- Exploration · questions 1, failures 0, unresolved 1.
+- Inputs from the budget 0. Evaluator calls 0, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 ## Functions
 
 <a id="/declarations/function/52756c65734f757452656a656374696f6e"></a>

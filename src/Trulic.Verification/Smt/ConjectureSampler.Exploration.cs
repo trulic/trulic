@@ -1,5 +1,6 @@
 using System.Collections;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.CoreIr.Evaluation;
@@ -110,13 +111,52 @@ public sealed partial class ConjectureSampler
     internal static Search NewSearch(BoundFunctionDecl function, BoundModule hir, SearchOptions options) =>
         new(options.Budget, options.Seed) { Withheld = Disclosure(hir).ProtectsGeneratedInputs(hir, function) };
 
+    private static readonly ConditionalWeakTable<BoundModule, DocRedaction> DisclosureCache = new();
+    private static readonly ConditionalWeakTable<BoundModule, object> HasExternCache = new();
+    private static readonly ConditionalWeakTable<BoundFunctionDecl, EquivalenceSeeds> DirectSeedsCache = new();
+    private static readonly ConditionalWeakTable<BoundFunctionDecl, TargetSet> DirectTargetsCache = new();
+    private static readonly ConditionalWeakTable<BoundFunctionDecl, Domains> GuidedDomains = new();
+    private static readonly ConditionalWeakTable<BoundFunctionDecl, Domains> IndependentDomains = new();
+
+    private sealed record Domains(Axis[] Axes, object[][] Values, long? Population);
+
+    private static readonly object BoxedTrueFlag = true;
+    private static readonly object BoxedFalseFlag = false;
+
+    private static bool ScopeHasExtern(BoundModule hir)
+    {
+        if (HasExternCache.TryGetValue(hir, out var cached))
+            return ReferenceEquals(cached, BoxedTrueFlag);
+        var hasExtern = false;
+        foreach (var m in SampleProgram.ModulesFor(hir))
+        {
+            if (m.IsExtern) { hasExtern = true; break; }
+            if (m.SyntaxTree is { } tree && Compiler.Syntax.Views.ModuleSyntax.Of(tree) is { } syntax)
+            {
+                foreach (var decl in syntax.Declarations)
+                {
+                    if (decl is Compiler.Syntax.Views.FunctionDeclarationSyntax { FunctionKind: FunctionKind.Extern })
+                    {
+                        hasExtern = true;
+                        break;
+                    }
+                }
+                if (hasExtern) break;
+            }
+        }
+        HasExternCache.TryAdd(hir, hasExtern ? BoxedTrueFlag : BoxedFalseFlag);
+        return hasExtern;
+    }
+
     private static bool Supported(BoundFunctionDecl function, BoundModule hir) =>
         function is { Body: not null, Kind: FunctionKind.Pure, Capabilities.Length: 0, Synthesized: false }
-        && !ExternTaintAnalyzer.Analyze(SampleProgram.ModulesFor(hir)).ReachesExtern(hir.Name + "." + function.Name);
+        && (!ScopeHasExtern(hir)
+            || !ExternTaintAnalyzer.Analyze(SampleProgram.ModulesFor(hir)).ReachesExtern(hir.Name + "." + function.Name));
 
     private static string? HostInAssertion(BoundModule module, BoundForall? claim, int assertion)
     {
         if (claim is null) return null;
+        if (!ScopeHasExtern(module)) return null;
         var modules = SampleProgram.ModulesFor(module);
         if (!modules.Any(m => m.IsExtern)) return null;
         var taint = ExternTaintAnalyzer.Analyze(modules);
@@ -131,7 +171,173 @@ public sealed partial class ConjectureSampler
     }
 
     private static DocRedaction Disclosure(BoundModule hir) =>
-        new([.. SampleProgram.ModulesFor(hir).Select(m => hir.Declaring(m))]);
+        DisclosureCache.GetValue(hir, static m => new DocRedaction([.. SampleProgram.ModulesFor(m).Select(mod => m.Declaring(mod))]));
+
+    /// <summary>Zero-bucket read-only dictionary view over a parameter name array and drawn tuple.</summary>
+    internal sealed class ParameterTupleDictionary(string[] names, object[] tuple) : IReadOnlyDictionary<string, object>
+    {
+        internal object[] Tuple => tuple;
+        internal string[] Names => names;
+
+        public int Count => names.Length;
+
+        public IEnumerable<string> Keys => names;
+
+        public IEnumerable<object> Values => tuple;
+
+        public object this[string key] =>
+            TryGetValue(key, out var value) ? value : throw new KeyNotFoundException($"The given key '{key}' was not present.");
+
+        public bool ContainsKey(string key) => IndexOf(key) >= 0;
+
+        public bool TryGetValue(string key, [MaybeNullWhen(false)] out object value)
+        {
+            var idx = IndexOf(key);
+            if (idx >= 0)
+            {
+                value = tuple[idx];
+                return true;
+            }
+            value = null!;
+            return false;
+        }
+
+        private int IndexOf(string key)
+        {
+            for (var i = 0; i < names.Length; i++)
+                if (string.Equals(names[i], key, StringComparison.Ordinal))
+                    return i;
+            return -1;
+        }
+
+        public IEnumerator<KeyValuePair<string, object>> GetEnumerator()
+        {
+            for (var i = 0; i < names.Length; i++)
+                yield return new KeyValuePair<string, object>(names[i], tuple[i]);
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    /// <summary>Allocation-free structural equality and hashing over sampled input tuples matching
+    /// <see cref="Identity"/> (including exact decimal scale bits).</summary>
+    internal sealed class TupleIdentityComparer : IEqualityComparer<object[]>
+    {
+        internal static readonly TupleIdentityComparer Instance = new();
+
+        public bool Equals(object[]? x, object[]? y)
+        {
+            if (ReferenceEquals(x, y)) return true;
+            if (x is null || y is null || x.Length != y.Length) return false;
+            for (var i = 0; i < x.Length; i++)
+                if (!ValueEquals(x[i], y[i]))
+                    return false;
+            return true;
+        }
+
+        public int GetHashCode(object[] obj)
+        {
+            var hash = new HashCode();
+            for (var i = 0; i < obj.Length; i++)
+                AddValueHash(ref hash, obj[i]);
+            return hash.ToHashCode();
+        }
+
+        internal static bool ValueEquals(object? a, object? b)
+        {
+            if (ReferenceEquals(a, b)) return true;
+            if (a is null || b is null) return false;
+            if (a is decimal da)
+            {
+                if (b is not decimal db) return false;
+                Span<int> ba = stackalloc int[4];
+                Span<int> bb = stackalloc int[4];
+                decimal.GetBits(da, ba);
+                decimal.GetBits(db, bb);
+                return ba[0] == bb[0] && ba[1] == bb[1] && ba[2] == bb[2] && ba[3] == bb[3];
+            }
+            if (a is VariantValue va)
+            {
+                if (b is not VariantValue vb || !string.Equals(va.Union, vb.Union, StringComparison.Ordinal)
+                    || !string.Equals(va.Variant, vb.Variant, StringComparison.Ordinal))
+                    return false;
+                var pa = va.Payload;
+                var pb = vb.Payload;
+                var ca = pa?.Count ?? 0;
+                var cb = pb?.Count ?? 0;
+                if (ca != cb) return false;
+                for (var i = 0; i < ca; i++)
+                    if (!ValueEquals(pa![i], pb![i])) return false;
+                return true;
+            }
+            if (a is RecordValue ra)
+            {
+                if (b is not RecordValue rb || !string.Equals(ra.TypeName, rb.TypeName, StringComparison.Ordinal)
+                    || ra.Fields.Count != rb.Fields.Count)
+                    return false;
+                foreach (var kv in ra.Fields)
+                    if (!rb.Fields.TryGetValue(kv.Key, out var rv) || !ValueEquals(kv.Value, rv))
+                        return false;
+                return true;
+            }
+            if (a is IReadOnlyList<object> la)
+            {
+                if (b is not IReadOnlyList<object> lb || la.Count != lb.Count) return false;
+                for (var i = 0; i < la.Count; i++)
+                    if (!ValueEquals(la[i], lb[i])) return false;
+                return true;
+            }
+            return Equals(a, b);
+        }
+
+        internal static void AddValueHash(ref HashCode hash, object? value)
+        {
+            switch (value)
+            {
+                case null:
+                    hash.Add(0);
+                    return;
+                case decimal d:
+                {
+                    Span<int> bits = stackalloc int[4];
+                    decimal.GetBits(d, bits);
+                    hash.Add(bits[0]);
+                    hash.Add(bits[1]);
+                    hash.Add(bits[2]);
+                    hash.Add(bits[3]);
+                    return;
+                }
+                case VariantValue v:
+                    hash.Add(v.Union, StringComparer.Ordinal);
+                    hash.Add(v.Variant, StringComparer.Ordinal);
+                    if (v.Payload is { Count: > 0 } payload)
+                        for (var i = 0; i < payload.Count; i++)
+                            AddValueHash(ref hash, payload[i]);
+                    return;
+                case RecordValue r:
+                    hash.Add(r.TypeName, StringComparer.Ordinal);
+                    // Order-independent combine for field hash.
+                    var acc = 0;
+                    foreach (var kv in r.Fields)
+                    {
+                        var fh = new HashCode();
+                        fh.Add(kv.Key, StringComparer.Ordinal);
+                        AddValueHash(ref fh, kv.Value);
+                        acc ^= fh.ToHashCode();
+                    }
+                    hash.Add(acc);
+                    return;
+                case IReadOnlyList<object> list:
+                    hash.Add(list.Count);
+                    for (var i = 0; i < list.Count; i++)
+                        AddValueHash(ref hash, list[i]);
+                    return;
+                default:
+                    hash.Add(value);
+                    return;
+            }
+        }
+    }
 
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness",
         Justification = "A seed reproduces the order of verification inputs.")]
@@ -178,47 +384,90 @@ public sealed partial class ConjectureSampler
             search.Reason = options.Comparison?.DiagnosticCode ?? (search.Withheld ? null : options.Comparison?.Cause);
         }
 
-        var assertion = AssertionRoots(claim, options.Assertion).ToArray();
-        var seeds = EquivalenceChecker.SeedsFor(hir, function, assertion);
-        var roots = assertion.Concat(function.Checks.Select(c => c.Condition)).Append(function.Body!);
-        var targets = options.Guided ? new TargetSet([.. roots.SelectMany(HirWalk.DescendantsAndSelf)], disclosure.Results, claim?.Where) : null;
-        var axes = new Axis[parameters.Length];
-        for (var i = 0; i < parameters.Length; i++)
+        Axis[] axes;
+        object[][] values;
+        TargetSet? targets = null;
+        var canCacheDomains = claim is null && options.Variant is null && !search.Withheld;
+        var domainCache = options.Guided ? GuidedDomains : IndependentDomains;
+        if (options.Guided)
         {
-            token.ThrowIfCancellationRequested();
-            if (parameters[i].Type is not { } type
-                || Domain(type, hir, 0, seeds, parameters[i].Name, targets) is not { Values.Length: > 0 } axis)
+            if (canCacheDomains)
             {
-                search.Reason = "no generator for " + parameters[i].Type?.Name.Head;
-                return;
+                targets = DirectTargetsCache.GetValue(function, _ =>
+                {
+                    var roots = function.Checks.Select(c => c.Condition).Append(function.Body!);
+                    return new TargetSet([.. roots.SelectMany(HirWalk.DescendantsAndSelf)], disclosure.Results, null);
+                });
             }
-            axes[i] = axis;
+            else
+            {
+                var assertion = AssertionRoots(claim, options.Assertion).ToArray();
+                var roots = assertion.Concat(function.Checks.Select(c => c.Condition)).Append(function.Body!);
+                targets = new TargetSet([.. roots.SelectMany(HirWalk.DescendantsAndSelf)], disclosure.Results, claim?.Where);
+            }
         }
-        var values = axes.Select(axis => axis.Values).ToArray();
-        if (axes.All(axis => axis.Finite)) search.Population = Population(values);
+        if (canCacheDomains && domainCache.TryGetValue(function, out var cached))
+        {
+            axes = cached.Axes;
+            values = cached.Values;
+            search.Population = cached.Population;
+        }
+        else
+        {
+            var assertion = AssertionRoots(claim, options.Assertion).ToArray();
+            var seeds = assertion.Length == 0
+                ? DirectSeedsCache.GetValue(function, _ => EquivalenceChecker.SeedsFor(hir, function, assertion))
+                : EquivalenceChecker.SeedsFor(hir, function, assertion);
+            axes = new Axis[parameters.Length];
+            for (var i = 0; i < parameters.Length; i++)
+            {
+                token.ThrowIfCancellationRequested();
+                if (parameters[i].Type is not { } type
+                    || Domain(type, hir, 0, seeds, parameters[i].Name, targets) is not { Values.Length: > 0 } axis)
+                {
+                    search.Reason = "no generator for " + parameters[i].Type?.Name.Head;
+                    return;
+                }
+                axes[i] = axis;
+            }
+            values = new object[axes.Length][];
+            var allFinite = true;
+            for (var i = 0; i < axes.Length; i++)
+            {
+                values[i] = axes[i].Values;
+                if (!axes[i].Finite) allFinite = false;
+            }
+            search.Population = allFinite ? Population(values) : null;
+            if (canCacheDomains)
+                domainCache.TryAdd(function, new Domains(axes, values, search.Population));
+        }
 
+        var paramNames = new string[parameters.Length];
+        for (var i = 0; i < parameters.Length; i++) paramNames[i] = parameters[i].Name;
         var subject = new EquivalenceSide(function, hir, null, token);
+        var takenIndex = options.Observe is null && claim is null ? subject.BuildTakenIndex() : SampleRun.TakenSiteIndex.Empty;
         var judge = claim is null ? null : EvaluatedForall.Of(claim, function, hir, cancellationToken: token);
-        var seen = new Hashtable(Math.Min(search.Budget, 256), StructuralComparisons.StructuralEqualityComparer);
-        var remaining = options.Missing.Except(options.Dead).ToHashSet();
+        var initialCap = Math.Min(search.Budget, 4096);
+        if (initialCap > 0) search.Trials.EnsureCapacity(initialCap);
+        var seen = new Dictionary<object[], Trial>(initialCap, TupleIdentityComparer.Instance);
+        var remaining = options.Missing.Count == 0 ? null : options.Missing.Except(options.Dead).ToHashSet();
+        if (remaining is { Count: 0 }) remaining = null;
         bool Full() => search.Trials.Count >= search.Budget || search.Trials.Count == search.Population
             || search.Stop == SearchStop.Distinguished;
 
         void Visit(object[] tuple, InputSource source)
         {
             token.ThrowIfCancellationRequested();
-            var key = Array.ConvertAll(tuple, Identity);
-            if (seen[key] is Trial prior) { prior.Input.Source |= source; return; }
+            if (seen.TryGetValue(tuple, out var prior)) { prior.Input.Source |= source; return; }
             if (Full()) return;
-            var arguments = new Dictionary<string, object>(parameters.Length, StringComparer.Ordinal);
-            for (var i = 0; i < parameters.Length; i++) arguments.Add(parameters[i].Name, tuple[i]);
+            var arguments = new ParameterTupleDictionary(paramNames, tuple);
             var trial = new Trial(new SearchInput(source, arguments));
-            seen.Add(key, trial);
+            seen.Add(tuple, trial);
             search.Trials.Add(trial);
             trial.Lost = true;
             try
             {
-                Evaluate(trial, arguments);
+                Evaluate(trial, tuple, arguments);
             }
             catch (Exception ex) when (CoreEvaluationRefusal.Within(ex) is not null || DefectOf(ex) is not null)
             {
@@ -226,12 +475,12 @@ public sealed partial class ConjectureSampler
             }
         }
 
-        void Evaluate(Trial trial, Dictionary<string, object> arguments)
+        void Evaluate(Trial trial, object[] tuple, ParameterTupleDictionary arguments)
         {
             if (judge is not null)
             {
                 CaseVerdict verdict;
-                try { verdict = judge.Judge(arguments, options.Assertion); }
+                try { verdict = judge.JudgeTuple(tuple, options.Assertion); }
                 finally { search.Executions = judge.Executions; }
                 trial.Assertion = verdict;
                 trial.Excluded = verdict.Kind is CaseKind.Excluded or CaseKind.Unreached;
@@ -239,7 +488,7 @@ public sealed partial class ConjectureSampler
                     && (verdict.Escape is null || DefectOf(verdict.Escape) is null);
                 return;
             }
-            if (!subject.Admits(arguments) || variant is not null && !variant.Admits(arguments))
+            if (!subject.Admits(tuple) || variant is not null && !variant.Admits(tuple))
             {
                 trial.Lost = false;
                 trial.Excluded = true;
@@ -248,17 +497,14 @@ public sealed partial class ConjectureSampler
             if (options.Observe is { } observe)
             {
                 observe(trial);
-                if (!trial.Lost && remaining.Count != 0) remaining.ExceptWith(trial.Taken);
+                if (!trial.Lost && remaining is { Count: > 0 }) remaining.ExceptWith(trial.Taken);
                 return;
             }
-            trial.Result = subject.Observe(arguments, completed: run =>
-            {
-                run.CommitRow();
-                trial.Taken = run.Taken(function) ?? [];
-            });
-            trial.Variant = variant?.Observe(arguments);
+            trial.Result = subject.ObserveWithTaken(tuple, takenIndex, out var taken);
+            trial.Taken = taken;
+            trial.Variant = variant?.Observe(tuple);
             trial.Lost = trial.Result.Value.Kind == SubjectOutcomeKind.Unknown || trial.Variant?.Kind == SubjectOutcomeKind.Unknown;
-            if (!trial.Lost && remaining.Count != 0) remaining.ExceptWith(trial.Taken);
+            if (!trial.Lost && remaining is { Count: > 0 }) remaining.ExceptWith(trial.Taken);
             if (trial.Differs)
             {
                 search.Stop = SearchStop.Distinguished;
@@ -278,6 +524,12 @@ public sealed partial class ConjectureSampler
             Visit(tuple, source);
         }
 
+        var useSubjectSession = judge is null && options.Observe is null && variant is null;
+        var useJudgeSession = judge is not null && options.Observe is null;
+        if (useSubjectSession) subject.BeginSession();
+        if (useJudgeSession) judge!.BeginSession();
+        try
+        {
         if (options.Replay is { } replay)
         {
             Propose(replay.Values, replay.Source);
@@ -318,7 +570,7 @@ public sealed partial class ConjectureSampler
         {
             var boundaries = parameters.Select((p, i) => Targets(p.Name, p.Type!, hir, targets, axes[i])).ToArray();
             using var neighbours = Neighbours(boundaries).GetEnumerator();
-            if (judge is null && remaining.Count != 0)
+            if (judge is null && remaining is { Count: > 0 })
             {
                 while (!Full() && search.Trials.Count < Math.Max(1, search.Budget / 2) && neighbours.MoveNext())
                     Visit(neighbours.Current, InputSource.Boundary);
@@ -328,13 +580,21 @@ public sealed partial class ConjectureSampler
 
             void AskSolver()
             {
-                using var scope = SolverBounds.UseExecutionCancellation(token);
-                var keys = options.Missing.Where(remaining.Contains).Distinct().Take(search.Budget - search.Trials.Count).ToArray();
-                var models = OutcomeReachability.InputsReaching(function, hir,
-                    ExternTaintAnalyzer.Analyze(SampleProgram.ModulesFor(hir)), keys);
-                foreach (var key in keys)
-                    if (remaining.Contains(key) && models.TryGetValue(key, out var model)
-                        && ModelArguments(function, hir, model) is { } input) Propose(input, InputSource.Outcome);
+                if (useSubjectSession) subject.EndSession();
+                try
+                {
+                    using var scope = SolverBounds.UseExecutionCancellation(token);
+                    var keys = options.Missing.Where(remaining!.Contains).Distinct().Take(search.Budget - search.Trials.Count).ToArray();
+                    var models = OutcomeReachability.InputsReaching(function, hir,
+                        ExternTaintAnalyzer.Analyze(SampleProgram.ModulesFor(hir)), keys);
+                    foreach (var key in keys)
+                        if (remaining.Contains(key) && models.TryGetValue(key, out var model)
+                            && ModelArguments(function, hir, model) is { } input) Propose(input, InputSource.Outcome);
+                }
+                finally
+                {
+                    if (useSubjectSession) subject.BeginSession();
+                }
             }
         }
         if (!options.PriorOnly && !Full())
@@ -342,6 +602,12 @@ public sealed partial class ConjectureSampler
             var random = new Random(unchecked((int)(search.Seed ^ (search.Seed >> 32))));
             Draw(random, search.Budget, (rng, retry) => DrawTuple(axes, rng, retry));
             if (!Full()) search.Reason ??= "draw limit reached";
+        }
+        }
+        finally
+        {
+            if (useSubjectSession) subject.EndSession();
+            if (useJudgeSession) judge!.EndSession();
         }
         if (search.Stop == SearchStop.Distinguished) return;
         search.Stop = ExplorationPolicyFunctions.AfterTraversal(search.Trials.Any(t => t.Lost),

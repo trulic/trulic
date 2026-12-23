@@ -27,6 +27,16 @@ _Project: `src/Trulic.Lsp`_
 - **Mutations:** [20 variants](Trulic.Lsp.LspPolicy.md#/evidence) · 20 detected
 - **Trust:** none
 
+## Verification work
+
+- `Trulic.Lsp.LspPolicy.CompletionRendering` arguments · routine check · checked the full admitted domain. Population 7 before admission. Distinct inputs 7 of 7, checked 7, excluded 0, lost 0. Evaluator calls 7. Evaluator only. Sources Example 7, Draw 1. Independent draws 1. Generator 3, seed 42.
+- `Trulic.Lsp.LspPolicy.SymbolRendering` arguments · routine check · checked the full admitted domain. Population 13 before admission. Distinct inputs 13 of 13, checked 13, excluded 0, lost 0. Evaluator calls 13. Evaluator only. Sources Example 13, Draw 1. Independent draws 1. Generator 3, seed 42.
+- Exploration · questions 2, failures 0, unresolved 0.
+- Inputs from the budget 20. Evaluator calls 20, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 ## Functions
 
 <a id="/declarations/function/436f6d706c6574696f6e52656e646572696e67"></a>

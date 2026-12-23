@@ -1,9 +1,11 @@
 ---
-status: accepted
+status: superseded
 date: 2026-12-23
 ---
 
 # ADR-0097. Explore extra inputs on request
+
+[ADR-0102](0102-default-exploration.md) supersedes this decision.
 
 A claim about a discount can hold at zero even if both engines add the discount.
 A second assertion can expose that error. An input outside every assertion can also expose an overflow.

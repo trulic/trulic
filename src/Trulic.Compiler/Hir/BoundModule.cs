@@ -73,6 +73,15 @@ internal sealed partial class BoundModule
     private IEnumerable<(BoundTag Tag, bool Attribute)> WrittenTags()
     {
         if (SyntaxTree is not { } tree || ModuleSyntax.Of(tree) is not { } module) yield break;
+        if (SingleDeclarationIndex is { } index && (uint)index < (uint)module.Declarations.Count)
+        {
+            var single = module.Declarations[index];
+            foreach (var (syntax, attribute) in SyntaxWalk.DeclarationTags(
+                single, Analysis.TransitionFold.Of(single) is { Refused: true }))
+                if (Node(syntax) is BoundTag tag)
+                    yield return (tag, attribute);
+            yield break;
+        }
         foreach (var declaration in module.Declarations)
             foreach (var (syntax, attribute) in SyntaxWalk.DeclarationTags(
                 declaration, Analysis.TransitionFold.Of(declaration) is { Refused: true }))
@@ -131,7 +140,7 @@ internal sealed partial class BoundModule
 
     internal IEnumerable<(BoundVerifyRow Row, BoundFunctionDecl Query)> Observations()
     {
-        foreach (var declaration in Declarations)
+        foreach (var declaration in TargetDeclarations)
         {
             if (declaration is not (BoundRecordDecl or BoundUnionDecl)) continue;
             foreach (var row in declaration.VerificationRows())
@@ -149,6 +158,26 @@ internal sealed partial class BoundModule
     public ImmutableArray<BoundImport> Imports { get; }
 
     public ImmutableArray<BoundDecl> Declarations { get; }
+
+    /// <summary>When set by an incremental single-function bind, only this declaration changed and needs checking.</summary>
+    internal int? SingleDeclarationIndex { get; init; }
+
+    internal IEnumerable<BoundDecl> TargetDeclarations =>
+        SingleDeclarationIndex is { } index && (uint)index < (uint)Declarations.Length
+            ? [Declarations[index]]
+            : Declarations;
+
+    internal IEnumerable<T> TargetDeclarationsOf<T>() where T : BoundDecl =>
+        SingleDeclarationIndex is { } index && (uint)index < (uint)Declarations.Length
+            ? (Declarations[index] is T single ? [single] : [])
+            : Declarations.OfType<T>();
+
+    /// <summary>Returns a module keeping all sibling declarations from this module while replacing the declaration
+    /// at <paramref name="declarationIndex"/> with <paramref name="function"/> and using <paramref name="analysis"/>.</summary>
+    internal BoundModule WithReplacedFunction(
+        int declarationIndex, BoundFunctionDecl function, ModuleAnalysis analysis, ParsedModule syntax) =>
+        new(syntax, Imports, Declarations.SetItem(declarationIndex, function), () => Diagnostics,
+            ReferencedTypes, analysis, _bySyntax, _slotted, _rootValues);
 
     /// <summary>The diagnostics the analysis reported for this module.</summary>
     public ImmutableArray<Diagnostic> Diagnostics => _diagnostics.Value;
@@ -549,6 +578,10 @@ internal sealed partial class BoundModule
 
     /// <summary>Every node of the module's declarations, outermost first.</summary>
     public IEnumerable<BoundNode> AllNodes() => Declarations.SelectMany(HirWalk.DescendantsAndSelf);
+
+    /// <summary>Every node of the declarations that need checking (just the single changed declaration during
+    /// incremental analysis, or all declarations otherwise).</summary>
+    internal IEnumerable<BoundNode> TargetNodes() => TargetDeclarations.SelectMany(HirWalk.DescendantsAndSelf);
 
     private sealed class ModuleIdentity : IEqualityComparer<ParsedModule>
     {

@@ -43,7 +43,9 @@ Limit that encoding to 1024 places.
 An operand already on the grid can avoid the numeral when its declared domain or exact value establishes that fact.
 A conversion on one branch alone gives no such guarantee.
 
-This budget limits proof work. It places no mathematical limit on a fraction.
+A sampled call can repeat the allocation for every input.
+Limit the allocation in a sampled call too. An exact operand needs no grid allocation.
+The limit leaves the mathematical domain and runtime precision unchanged.
 An exhausted budget grants no evidence and cannot become a domain rejection.
 See [numeric evidence](../language-reference.md#488-smt-evidence-and-operational-limits).
 

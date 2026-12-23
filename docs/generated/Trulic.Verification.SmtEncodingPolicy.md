@@ -48,6 +48,22 @@ _Project: `src/Trulic.Verification`_
 - **Mutations:** [62 variants](Trulic.Verification.SmtEncodingPolicy.md#/evidence) · 62 detected
 - **Trust:** none
 
+## Verification work
+
+- `Trulic.Verification.SmtEncodingPolicy.SortFamily` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Verification.SmtEncodingPolicy.EqualityEncodingFor` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Verification.SmtEncodingPolicy.HasDecimalDomain` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Verification.SmtEncodingPolicy.SizeHasHostWidth` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Verification.SmtEncodingPolicy.PrimitiveEquality` arguments · routine check · checked the full admitted domain. Population 5 before admission. Distinct inputs 5 of 5, checked 5, excluded 0, lost 0. Evaluator calls 5. Evaluator only. Sources Example 5, Trace 1, Draw 1. Independent draws 1. Generator 3, seed 42.
+- `Trulic.Verification.SmtEncodingPolicy.CanCarrySlotObligation` arguments · routine check · checked the full admitted domain. Population 10 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 10, Draw 1. Independent draws 1. Generator 3, seed 42.
+- `Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf` arguments · routine check · checked the full admitted domain. Population 15 before admission. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0. Evaluator calls 15. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 3, seed 42.
+- Exploration · questions 8, failures 0, unresolved 5.
+- Inputs from the budget 30. Evaluator calls 30, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 ## Functions
 
 <a id="/declarations/function/536f727446616d696c79"></a>

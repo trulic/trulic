@@ -33,7 +33,14 @@ _Project: `examples`_
 ## Verification work
 
 - `Commerce.Orders.AmountDue` at 82:3 · proven. Independent check could not confirm an input. Z3's domain input holds a value the interpreter cannot build.
-- No exploration results.
+- `Commerce.Orders.Order` arguments · multi-step history · reached the input budget. Reason · depth 4 of 4, 104 steps, 48 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 40 of 40, checked 40, excluded 0, lost 0. Evaluator calls 104. Evaluator only. Sources Boundary 40. Independent draws 0. Generator 3, seed 42.
+- `Commerce.Orders.AmountDue` arguments · search unavailable. Reason · no generator for Order. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Commerce.Orders.AmountDue` claim at 82:3, assertion 1 bindings · proof control on prior inputs only · search unavailable. Reason · no inputs from the rule. No assertion check completed. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- Exploration · questions 3, failures 0, unresolved 3.
+- Inputs from the budget 40. Evaluator calls 104, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
 
 ## Functions
 

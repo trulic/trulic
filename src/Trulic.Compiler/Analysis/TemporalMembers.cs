@@ -128,7 +128,7 @@ public static class TemporalMembers
         ParsedModule module, ModuleAnalysis analysis)
     {
         var shapes = new Dictionary<Site, Member>();
-        foreach (var root in ExpressionRootEnumerator.Enumerate(module, analysis.BuiltOver))
+        foreach (var root in ExpressionRootEnumerator.EnumerateFor(module, analysis))
             Record(root, analysis, shapes);
         return shapes;
     }

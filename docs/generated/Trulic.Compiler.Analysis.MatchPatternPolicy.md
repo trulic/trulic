@@ -37,6 +37,22 @@ _Project: `src/Trulic.Compiler`_
 - **Mutations:** [49 variants](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/evidence) · 49 detected
 - **Trust:** none
 
+## Verification work
+
+- `Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfLiteral` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase` arguments · routine check · reached the input budget. Distinct inputs 143 of 143, checked 143, excluded 0, lost 0. Evaluator calls 143. Evaluator only. Sources Example 8, Boundary 25, Draw 112. Independent draws 14. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern` arguments · routine check · checked the full admitted domain. Population 36 before admission. Distinct inputs 36 of 36, checked 36, excluded 0, lost 0. Evaluator calls 36. Evaluator only. Sources Example 36, Draw 3. Independent draws 3. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard` arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor` arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 3, seed 42.
+- Exploration · questions 8, failures 0, unresolved 4.
+- Inputs from the budget 195. Evaluator calls 195, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 ## Functions
 
 <a id="/declarations/function/436c6173734f6654797065"></a>

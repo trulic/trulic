@@ -28,6 +28,17 @@ _Project: `examples`_
 - **Mutations:** [4 variants](Examples.AdvancedPatterns.md#/evidence) · 4 detected
 - **Trust:** none
 
+## Verification work
+
+- `Examples.AdvancedPatterns.AttachmentSize` arguments · search unavailable. Reason · no generator for Attachment. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Examples.AdvancedPatterns.DiscountTier` arguments · routine check · reached the input budget. Distinct inputs 49 of 49, checked 26, excluded 23, lost 0. Evaluator calls 26. Evaluator only. Sources Example 3, Boundary 18, Draw 41. Independent draws 4. Generator 3, seed 42.
+- `Examples.AdvancedPatterns.FirstPage` arguments · search unavailable. Reason · no generator for List. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- Exploration · questions 3, failures 0, unresolved 3.
+- Inputs from the budget 49. Evaluator calls 26, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 ## Functions
 
 <a id="/declarations/function/4174746163686d656e7453697a65"></a>

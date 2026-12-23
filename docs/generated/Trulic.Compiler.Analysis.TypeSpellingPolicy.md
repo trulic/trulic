@@ -34,6 +34,18 @@ _Project: `src/Trulic.Compiler`_
 - **Mutations:** no variants
 - **Trust:** none
 
+## Verification work
+
+- `Trulic.Compiler.Analysis.TypeSpellingPolicy.ForeignSpellingAdvice` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.TypeSpellingPolicy.ExactRepresentationMember` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- Exploration · questions 4, failures 0, unresolved 4.
+- Inputs from the budget 0. Evaluator calls 0, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 ## Functions
 
 <a id="/declarations/function/466f726569676e5370656c6c696e67416476696365"></a>

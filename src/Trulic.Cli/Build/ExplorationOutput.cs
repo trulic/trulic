@@ -19,6 +19,8 @@ internal static class ExplorationOutput
 
     internal static string? Invalid(CompileCommand.Settings settings)
     {
+        if (settings.NoExplore && Requested(settings))
+            return "Error: --no-explore cannot be combined with exploration options.";
         if (settings.Rule is not null && string.IsNullOrWhiteSpace(settings.Rule))
             return "Error: --explore-rule requires a fully qualified rule.";
         if (settings.Budget is not null && Number(settings.Budget) is not (>= 1 and <= ExplorationConfig.MaximumBudget))
@@ -48,7 +50,7 @@ internal static class ExplorationOutput
         return null;
     }
 
-    internal static bool Requested(CompileCommand.Settings settings) =>
+    private static bool Requested(CompileCommand.Settings settings) =>
         settings.Explore || settings.Rule is not null || settings.Budget is not null || settings.Seed is not null
         || settings.Engines is not null || settings.Claims is not null;
 
@@ -61,7 +63,6 @@ internal static class ExplorationOutput
         suggest = null;
         var config = project.Config.Verify?.Explore;
         var requested = Requested(settings);
-        if (config is null && !requested) return 0;
         config ??= new();
         config = config with
         {
@@ -89,7 +90,7 @@ internal static class ExplorationOutput
             return 1;
         }
 
-        var errors = Report(run, config, checks, reports, settings.Verbose);
+        var errors = Report(run, config, checks, reports, settings.Verbose, settings.Explore);
         var seed = PublicSeed(checks, config);
         searches = DocWorkEntries.Searches(checks, config, seed);
         if (checks.Count > 0)
@@ -131,7 +132,7 @@ internal static class ExplorationOutput
     private static ulong? PublicSeed(IReadOnlyList<ExplorationCheck> checks, ExplorationConfig config) =>
         checks.Any(check => check.Search.Withheld) ? null : (ulong)config.Seed;
 
-    internal static int Report(VerifyRun run, ExplorationConfig config, IReadOnlyList<ExplorationCheck> checks, BuildReports? reports, bool verbose = false)
+    internal static int Report(VerifyRun run, ExplorationConfig config, IReadOnlyList<ExplorationCheck> checks, BuildReports? reports, bool verbose = false, bool showResults = false)
     {
         var errors = 0;
         foreach (var check in checks)
@@ -158,15 +159,19 @@ internal static class ExplorationOutput
                         detail += " (" + string.Join(", ", differences) + ")";
                 }
             }
-            AnsiConsole.WriteLine($"Explore {name}: {detail}.");
-            if (search.HistoryDraft is { } draft) AnsiConsole.WriteLine($"History draft {name}:{Environment.NewLine}{draft}");
+            if (verbose || showResults || check.Witness is not null)
+                AnsiConsole.WriteLine($"Explore {name}: {detail}.");
+            if ((verbose || showResults || check.Failed) && search.HistoryDraft is { } draft) AnsiConsole.WriteLine($"History draft {name}:{Environment.NewLine}{draft}");
             if (!check.Failed) continue;
             errors++;
             reports?.Exploration("Explore " + name, run.ModuleFiles[check.Target[..check.Target.LastIndexOf('.')]],
                 check.Location.Line, check.Location.Column, detail, check.Finding == Finding.ToolchainError);
         }
         var seed = PublicSeed(checks, config)?.ToString(CultureInfo.InvariantCulture) ?? "withheld";
-        AnsiConsole.WriteLine($"Exploration: {checks.Sum(c => c.Spent)}/{config.Budget} inputs, seed {seed}, engines {config.Engines}, {errors} failures.");
+        var gaps = checks.Count(c => !c.Failed && (c.Search.Stop is SearchStop.Unavailable or SearchStop.Incomplete
+            || c.Finding == Finding.Incomplete || c.Search.Checked == 0));
+        var summary = gaps == 0 ? "" : $" {gaps} gap(s).";
+        AnsiConsole.WriteLine($"Exploration: {checks.Sum(c => c.Spent)}/{config.Budget} inputs, seed {seed}, engines {config.Engines}, {errors} failures.{summary}");
         return errors;
     }
 }

@@ -77,7 +77,7 @@ public sealed record ExplorationConfig(
     string? Rule = null,
     int Budget = 1000,
     int Seed = 42,
-    string Engines = "both",
+    string Engines = "evaluator",
     bool Claims = true)
 {
     public const int MaximumBudget = 100000;

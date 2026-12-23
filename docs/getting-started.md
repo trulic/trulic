@@ -274,6 +274,10 @@ trulic compile fix --check
 
 **`verify.failOn` in `trulic.json` selects the failing states.** The default set holds `failed` and `unverified`. An optional refusal gives a warning. A refusal to prove required decision coverage stops the build. `"verify": { "failOn": ["failed", "unverified", "refused"] }` adds `refused`. With `["failed"]`, an unverified claim leaves the set, but an [unverified `verify` row still fails the build](language-reference.md#612-mutation-analysis). Use `"sampled"` to fail a `forall` claim that Z3 refused and sampling held. Use `[]` for the empty set. A value outside those states is an error (`TRULIC4001`).
 
+**The build also checks extra inputs.** [Exploration](language-reference.md#6101-explore-extra-inputs) uses the evaluator and a fixed seed.
+Run `trulic compile -v` to see which rules the search could check. Use `--explore-engines both` in CI to compare the evaluator with generated C#.
+Use `--no-explore` to skip this search for one build. The claims and mutation checks still run.
+
 **The verdict names the states it left out.** For example, `Build passed (1 refused excluded by the default failing set — see the rows above).` The [minimum evidence rules](language-reference.md#661-contract-verification-obligations) still apply with `[]`. A surviving mutation fails the build, even on a private helper.
 
 **A system with no source is an error.** A `trulic.json` whose root holds no `.trulic` file, or whose `exclude` globs drop every one, is reported as `TRULIC4014` and the build exits 1: a system that a rename emptied is a defect in the pipeline, not a pass.
@@ -290,9 +294,13 @@ trulic compile fix --check
 | Failed or unverified example or required claim | `failure` | `Failed` |
 | Optional refusal, or failed or unverified claim that the build excludes | `skipped` | `NotExecuted` |
 | Unmet obligation, error diagnostic or failed mutation check | `failure` | `Failed` |
+| Confirmed defect or assertion violation during exploration | `failure` | `Failed` |
+| Confirmed engine disagreement or contradiction of a proof during exploration | `error` | `Error` |
 | Verification infrastructure error, cancellation or output failure | `error` | `Error` |
 
-For example, two fee examples can pass while a change from `>` to `>=` survives at 20 kg.
+Exploration adds a separate result for each confirmed failure. A proof can pass while the rule overflows outside its filter.
+
+Two fee examples can pass while a change from `>` to `>=` survives at 20 kg.
 Each report then has three results, with one failure for `TRULIC3017`.
 A failed example keeps its result. Its declaration gets a separate failure for the skipped mutation check.
 A stricter `verify.failOn` adds a failure for an optional refusal or a sample and keeps the original claim result.

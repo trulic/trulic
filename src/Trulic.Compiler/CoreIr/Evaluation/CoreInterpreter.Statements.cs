@@ -18,7 +18,7 @@ namespace Trulic.Compiler.CoreIr.Evaluation;
 internal sealed partial class CoreInterpreter
 {
     /// <summary>A body leaving with a value: its return, already the result the body's frame returns.</summary>
-    internal sealed class Completion(object? value)
+    internal readonly struct Completion(object? value)
     {
         public object? Value { get; } = value;
     }
@@ -107,10 +107,10 @@ internal sealed partial class CoreInterpreter
         StoreLine(result, frame);
         var stripped = Stripped(result);
         var direct = ReferenceEquals(stripped, result) && Propagates(result, frame);
-        var hoisted = new List<CoreExpr>();
+        List<CoreExpr>? hoisted = null;
         try
         {
-            if (HoistPrelude(result, frame, direct ? result : null, hoisted) is { } left)
+            if (HoistPrelude(result, frame, direct ? result : null, ref hoisted) is { } left)
                 return left;
             if (stripped is CoreDecision { Kind: CoreDecisionKind.Match } statementMatch && IsStatementShaped(statementMatch))
                 return MatchStatement(statementMatch, frame)
@@ -123,7 +123,8 @@ internal sealed partial class CoreInterpreter
         }
         finally
         {
-            Release(hoisted, frame);
+            if (hoisted is not null)
+                Release(hoisted, frame);
         }
     }
 
@@ -149,10 +150,10 @@ internal sealed partial class CoreInterpreter
             CoreExprStatement { Expression: var expression } => (expression, null),
             _ => throw Refuse(statement, $"a {statement.GetType().Name} statement"),
         };
-        var hoisted = new List<CoreExpr>();
+        List<CoreExpr>? hoisted = null;
         try
         {
-            if (HoistPrelude(root, frame, exempt, hoisted) is { } left)
+            if (HoistPrelude(root, frame, exempt, ref hoisted) is { } left)
                 return left;
             switch (statement)
             {
@@ -183,7 +184,8 @@ internal sealed partial class CoreInterpreter
         }
         finally
         {
-            Release(hoisted, frame);
+            if (hoisted is not null)
+                Release(hoisted, frame);
         }
     }
 
@@ -303,7 +305,7 @@ internal sealed partial class CoreInterpreter
     /// <summary>Runs the prelude of the statement whose value is <paramref name="root"/> in the order
     /// <see cref="CoreEvaluationOrder.Prelude"/> gives, and holds each value it reads. Returns the completion of the
     /// first call that rejects.</summary>
-    private Completion? HoistPrelude(CoreExpr root, Frame frame, CoreExpr? exempt, List<CoreExpr> registered)
+    private Completion? HoistPrelude(CoreExpr root, Frame frame, CoreExpr? exempt, ref List<CoreExpr>? registered)
     {
         var key = new PreludeKey(root, exempt, frame.HasErrorType, frame.Intents is not null);
         if (!_preludes.TryGetValue(key, out var steps))
@@ -311,9 +313,12 @@ internal sealed partial class CoreInterpreter
             steps = CoreEvaluationOrder.Prelude(root, (node, subjectPosition) => Holds(root, node, frame, exempt, subjectPosition));
             _preludes[key] = steps;
         }
-        foreach (var step in steps)
+        if (steps.Count == 0)
+            return null;
+        registered ??= new List<CoreExpr>(steps.Count);
+        for (var i = 0; i < steps.Count; i++)
         {
-            if (Hoist(step, frame, registered) is { } left)
+            if (Hoist(steps[i], frame, registered) is { } left)
                 return left;
         }
         return null;
@@ -439,62 +444,137 @@ internal sealed partial class CoreInterpreter
 
     // ── Decisions ───────────────────────────────────────────────────────────────────────────────────────────────
 
-    private static IReadOnlyList<CoreBranch> LiveBranches(CoreDecision decision) =>
-        [.. decision.Branches.Where(branch => !branch.Shadowed)];
-
-    internal static bool DirectBoolean(CoreDecision decision)
+    private sealed class DecisionMeta
     {
-        var live = LiveBranches(decision);
-        if (decision.Handled is not null || decision.Scrutinees.Length != 1 || decision.Branches.Length != 2 || live.Count != 2
+        public required int Site { get; init; }
+        public required CoreBranch[] Live { get; init; }
+        public required bool IsDirectBoolean { get; init; }
+        public required bool[] ReadsOnlyBelow { get; init; }
+    }
+
+    private readonly Dictionary<CoreDecision, DecisionMeta> _decisionMeta = new(ReferenceComparer<CoreDecision>.Instance);
+
+    private DecisionMeta MetaOf(CoreDecision decision)
+    {
+        if (_decisionMeta.TryGetValue(decision, out var known))
+            return known;
+        var live = decision.Branches.Where(branch => !branch.Shadowed).ToArray();
+        var readsOnlyBelow = new bool[decision.Scrutinees.Length];
+        for (var i = 0; i < decision.Scrutinees.Length; i++)
+            readsOnlyBelow[i] = ReadsOnlyBelowAliases(decision, decision.Scrutinees[i].Local);
+        known = new DecisionMeta
+        {
+            Site = _sites.Of(decision),
+            Live = live,
+            IsDirectBoolean = ComputeDirectBoolean(decision, live),
+            ReadsOnlyBelow = readsOnlyBelow,
+        };
+        _decisionMeta[decision] = known;
+        return known;
+    }
+
+    internal static bool DirectBoolean(CoreDecision decision) =>
+        ComputeDirectBoolean(decision, [.. decision.Branches.Where(branch => !branch.Shadowed)]);
+
+    private static bool ComputeDirectBoolean(CoreDecision decision, CoreBranch[] live)
+    {
+        if (decision.Handled is not null || decision.Scrutinees.Length != 1 || decision.Branches.Length != 2 || live.Length != 2
             || decision.Scrutinees[0].Local.Type?.Identity is not BoundTypeIdentity.BuiltIn { Name: "Boolean" })
             return false;
-        var values = new HashSet<string>(StringComparer.Ordinal);
+        var hasTrue = false;
+        var hasFalse = false;
         foreach (var branch in live)
         {
             if (branch is not { Test: CoreEqualsTest { Expected: CoreLiteral { Kind: LiteralKind.Boolean, Value: var value } }, Bindings.IsEmpty: true, Guard: null }
                 || branch.Rejection() is not null)
                 return false;
-            values.Add(value.ToLowerInvariant());
+            if (string.Equals(value, "true", StringComparison.OrdinalIgnoreCase)) hasTrue = true;
+            else if (string.Equals(value, "false", StringComparison.OrdinalIgnoreCase)) hasFalse = true;
         }
-        return values.SetEquals(["true", "false"]);
+        return hasTrue && hasFalse;
     }
 
     /// <summary>A scrutinee as a decision holds it: its value and the type its tests read it at.</summary>
     internal readonly record struct Held(object? Value, BoundType? Type);
 
-    private sealed class Staged(int site, IReadOnlyList<CoreBranch> live, Dictionary<CoreLocal, Held> scrutinees, bool subjectEmits)
+    private readonly struct Staged
     {
-        public int Site { get; } = site;
+        public int Site { get; }
+        public CoreBranch[] Live { get; }
+        public bool SubjectEmits { get; }
+        private readonly CoreLocal? _singleLocal;
+        private readonly Held _singleHeld;
+        private readonly Dictionary<CoreLocal, Held>? _many;
 
-        public IReadOnlyList<CoreBranch> Live { get; } = live;
+        public Staged(int site, CoreBranch[] live, CoreLocal singleLocal, Held singleHeld, bool subjectEmits)
+        {
+            Site = site;
+            Live = live;
+            _singleLocal = singleLocal;
+            _singleHeld = singleHeld;
+            _many = null;
+            SubjectEmits = subjectEmits;
+        }
 
-        public Dictionary<CoreLocal, Held> Scrutinees { get; } = scrutinees;
+        public Staged(int site, CoreBranch[] live, Dictionary<CoreLocal, Held> many, bool subjectEmits)
+        {
+            Site = site;
+            Live = live;
+            _singleLocal = null;
+            _singleHeld = default;
+            _many = many;
+            SubjectEmits = subjectEmits;
+        }
 
-        public bool SubjectEmits { get; } = subjectEmits;
+        public bool TryGetScrutinee(CoreLocal local, out Held held)
+        {
+            if (_many is not null)
+                return _many.TryGetValue(local, out held);
+            if (ReferenceEquals(_singleLocal, local))
+            {
+                held = _singleHeld;
+                return true;
+            }
+            held = default;
+            return false;
+        }
     }
 
     private Staged Stage(CoreDecision decision, Frame frame)
     {
-        var site = _sites.Of(decision);
-        var scrutinees = new Dictionary<CoreLocal, Held>(ReferenceComparer<CoreLocal>.Instance);
-        foreach (var scrutinee in decision.Scrutinees)
+        var meta = MetaOf(decision);
+        var subjectEmits = decision.Handled is { SubjectEmits: true };
+        if (decision.Scrutinees.Length == 1)
         {
-            var heldType = decision.Handled is null ? scrutinee.Local.Type : null;
-            var value = Eval(scrutinee.Value, frame);
-            if (heldType is not null && Resolve(heldType, frame.Analysis) is { AliasHops: > 0, Base: { Identity: BoundTypeIdentity.BuiltIn, TypeArguments.Count: 0 } scalar } resolved
-                && ReadsOnlyBelowAliases(decision, scrutinee.Local))
-            {
-                value = UnwrapAlias(value, resolved.AliasHops);
-                heldType = scalar;
-            }
-            if (decision.Handled is null && scrutinee.Local.Type?.Identity is BoundTypeIdentity.BuiltIn { Name: "Integer" })
-                value = AsLong(value, scrutinee);
-            scrutinees[scrutinee.Local] = new Held(value, heldType);
-            frame.Bind(scrutinee.Local, value);
-            if (decision.Handled is { SubjectEmits: true } && frame.Intents is not null && value is Result<object?, object?> { IsError: false } subject)
-                frame.Intents.AddRange((subject.Value as DomainOutcome<object?> ?? throw Refuse(scrutinee, "an emitting subject that gives no outcome")).Intents);
+            var scrutinee = decision.Scrutinees[0];
+            var held = EvalScrutinee(decision, scrutinee, meta.ReadsOnlyBelow[0], frame);
+            return new Staged(meta.Site, meta.Live, scrutinee.Local, held, subjectEmits);
         }
-        return new Staged(site, LiveBranches(decision), scrutinees, decision.Handled is { SubjectEmits: true });
+        var scrutinees = new Dictionary<CoreLocal, Held>(decision.Scrutinees.Length, ReferenceComparer<CoreLocal>.Instance);
+        for (var i = 0; i < decision.Scrutinees.Length; i++)
+        {
+            var scrutinee = decision.Scrutinees[i];
+            scrutinees[scrutinee.Local] = EvalScrutinee(decision, scrutinee, meta.ReadsOnlyBelow[i], frame);
+        }
+        return new Staged(meta.Site, meta.Live, scrutinees, subjectEmits);
+    }
+
+    private Held EvalScrutinee(CoreDecision decision, CoreScrutinee scrutinee, bool readsOnlyBelow, Frame frame)
+    {
+        var heldType = decision.Handled is null ? scrutinee.Local.Type : null;
+        var value = Eval(scrutinee.Value, frame);
+        if (heldType is not null && readsOnlyBelow
+            && Resolve(heldType, frame.Analysis) is { AliasHops: > 0, Base: { Identity: BoundTypeIdentity.BuiltIn, TypeArguments.Count: 0 } scalar } resolved)
+        {
+            value = UnwrapAlias(value, resolved.AliasHops);
+            heldType = scalar;
+        }
+        if (decision.Handled is null && scrutinee.Local.Type?.Identity is BoundTypeIdentity.BuiltIn { Name: "Integer" })
+            value = AsLong(value, scrutinee);
+        frame.Bind(scrutinee.Local, value);
+        if (decision.Handled is { SubjectEmits: true } && frame.Intents is not null && value is Result<object?, object?> { IsError: false } subject)
+            frame.Intents.AddRange((subject.Value as DomainOutcome<object?> ?? throw Refuse(scrutinee, "an emitting subject that gives no outcome")).Intents);
+        return new Held(value, heldType);
     }
 
     private static bool ReadsOnlyBelowAliases(CoreDecision decision, CoreLocal scrutinee)
@@ -598,21 +678,24 @@ internal sealed partial class CoreInterpreter
 
     private object? DecisionValue(CoreDecision decision, Frame frame)
     {
-        if (DirectBoolean(decision))
+        var meta = MetaOf(decision);
+        if (meta.IsDirectBoolean)
         {
-            var site = _sites.Of(decision);
             var subject = AsBool(Eval(decision.Scrutinees[0].Value, frame), decision);
-            foreach (var branch in LiveBranches(decision))
+            foreach (var branch in meta.Live)
             {
                 var tested = string.Equals(((CoreLiteral)((CoreEqualsTest)branch.Test).Expected).Value, "true", StringComparison.OrdinalIgnoreCase);
                 if (tested != subject)
                     continue;
-                RecordBranch(site, branch.SourceIndex);
+                RecordBranch(meta.Site, branch.SourceIndex);
                 return BranchAt(branch.Body, decision.Type, frame);
             }
             throw Refuse(decision, "a Boolean decision no arm of which matches");
         }
-        return AtLocalResult(StagedDecision(decision, frame, (body, f) => BranchAt(body, decision.Type, f)), decision.Type, frame);
+        var staged = Stage(decision, frame);
+        var taken = Taken(staged, frame);
+        RecordBranch(staged.Site, taken.SourceIndex);
+        return AtLocalResult(BranchAt(taken.Body, decision.Type, frame), decision.Type, frame);
     }
 
     /// <summary>A value-position decision runs as a local function typed at its join: an arm that lands a
@@ -632,7 +715,7 @@ internal sealed partial class CoreInterpreter
     // ── Tests ───────────────────────────────────────────────────────────────────────────────────────────────────
 
     /// <summary>The tests of one branch over the values a decision holds.</summary>
-    private sealed class BranchTests(CoreInterpreter interpreter, Staged staged, Frame frame)
+    private readonly struct BranchTests(CoreInterpreter interpreter, Staged staged, Frame frame)
     {
         private ModuleAnalysis Analysis => frame.Analysis;
 
@@ -686,7 +769,7 @@ internal sealed partial class CoreInterpreter
             switch (value)
             {
                 case CoreLocalRef local:
-                    return staged.Scrutinees.TryGetValue(local.Local, out var held)
+                    return staged.TryGetScrutinee(local.Local, out var held)
                         ? held
                         : throw Refuse(value, $"{local.Local} is no scrutinee of the decision");
                 case CorePayload payload:

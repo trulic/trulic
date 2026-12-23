@@ -34,6 +34,17 @@ _Project: `examples`_
 - **Mutations:** [8 variants](Examples.EventsAndProjections.md#/evidence) · 8 detected
 - **Trust:** none
 
+## Verification work
+
+- `Examples.EventsAndProjections.CustomerDashboard` arguments · search unavailable. Reason · depth 0 of 4, 0 steps, 0 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked, unsupported: Examples.EventsAndProjections.CustomerDashboard.handles:OrderEvent. Distinct inputs 0 of 41, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Examples.EventsAndProjections.PaymentLedger` arguments · search unavailable. Reason · depth 0 of 4, 0 steps, 0 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked, unsupported: Examples.EventsAndProjections.PaymentLedger.handles:OrderEvent. Distinct inputs 0 of 43, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Examples.EventsAndProjections.DiscountedTotal` arguments · search unavailable. Reason · no generator for Order. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- Exploration · questions 3, failures 0, unresolved 3.
+- Inputs from the budget 0. Evaluator calls 0, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 ## Functions
 
 <a id="/declarations/function/446973636f756e746564546f74616c"></a>

@@ -20,10 +20,11 @@ public sealed partial class ConjectureSampler
 
         public EvaluatedSides(
             BoundFunctionDecl original, BoundFunctionDecl candidate, BoundModule originalHir, BoundModule candidateHir,
-            string? aliasOwner, CancellationToken cancellationToken, bool reuse = false)
+            string? aliasOwner, CancellationToken cancellationToken, bool reuse = false,
+            CoreProgram? originalProgram = null, CoreProgram? candidateProgram = null, bool needBranchSites = false)
         {
-            _original = new EquivalenceSide(original, originalHir, aliasOwner, cancellationToken, reuse);
-            _candidate = new Lazy<EquivalenceSide>(() => new EquivalenceSide(candidate, candidateHir, aliasOwner, cancellationToken, reuse));
+            _original = new EquivalenceSide(original, originalHir, aliasOwner, cancellationToken, reuse, originalProgram, needBranchSites);
+            _candidate = new Lazy<EquivalenceSide>(() => new EquivalenceSide(candidate, candidateHir, aliasOwner, cancellationToken, reuse, candidateProgram, needBranchSites));
         }
 
         /// <summary>Whether <paramref name="value"/>, drawn by <paramref name="gen"/>, passes every check of the type
@@ -32,7 +33,11 @@ public sealed partial class ConjectureSampler
 
         public SubjectOutcome Original(IReadOnlyDictionary<string, object> arguments, int draw = 0) => _original.Observe(arguments, draw);
 
+        public SubjectOutcome Original(object[] tuple, int draw = 0) => _original.Observe(tuple, draw);
+
         public SubjectOutcome Candidate(IReadOnlyDictionary<string, object> arguments, int draw = 0) => _candidate.Value.Observe(arguments, draw);
+
+        public SubjectOutcome Candidate(object[] tuple, int draw = 0) => _candidate.Value.Observe(tuple, draw);
 
         public SubjectOutcome OriginalCondition(int clause, IReadOnlyDictionary<string, object> arguments) =>
             _original.Condition(clause, arguments);
@@ -45,6 +50,8 @@ public sealed partial class ConjectureSampler
     /// and the value one of its checks gives.</summary>
     private sealed partial class EquivalenceSide
     {
+        private enum ScalarKind : byte { General, Integer, Boolean, Decimal, String, Rational }
+
         private readonly BoundFunctionDecl _function;
         private readonly BoundModule _hir;
         private readonly string? _aliasOwner;
@@ -52,119 +59,281 @@ public sealed partial class ConjectureSampler
         private readonly SampleProgram _program;
         private readonly CoreProgramFunction _core;
         private readonly SampleRun.Observations? _observations;
+        private readonly SampleRun _run;
+        private readonly Dictionary<string, object?>? _capabilities;
+        private readonly BoundType? _expectedReturnType;
+        private readonly BoundType[] _paramTypes;
+        private readonly ScalarKind[] _paramKinds;
+        private readonly bool _allParamsScalar;
+        private readonly ScalarKind _returnKind;
+        private readonly object?[] _argBuffer;
 
-        public EquivalenceSide(BoundFunctionDecl function, BoundModule hir, string? aliasOwner, CancellationToken cancellationToken, bool reuse = false)
+        private static ScalarKind ClassifyScalar(BoundType? type, ModuleAnalysis analysis)
+        {
+            if (type is null) return ScalarKind.General;
+            if (analysis.ResolveBaseType(type) is not { AliasHops: 0, Base: { Identity: BoundTypeIdentity.BuiltIn { Name: var name }, TypeArguments.Count: 0 } })
+                return ScalarKind.General;
+            return name switch
+            {
+                "Integer" => ScalarKind.Integer,
+                "Boolean" => ScalarKind.Boolean,
+                "Decimal" => ScalarKind.Decimal,
+                "String" => ScalarKind.String,
+                "Rational" => ScalarKind.Rational,
+                _ => ScalarKind.General,
+            };
+        }
+
+        public EquivalenceSide(
+            BoundFunctionDecl function, BoundModule hir, string? aliasOwner, CancellationToken cancellationToken,
+            bool reuse = false, CoreProgram? prebuiltProgram = null, bool needBranchSites = true)
         {
             _function = function;
             _hir = hir;
             _aliasOwner = aliasOwner;
             _cancellationToken = cancellationToken;
-            _program = SampleProgram.For(hir, function);
+            _program = prebuiltProgram is not null
+                ? SampleProgram.FromCoreProgram(prebuiltProgram, needBranchSites ? null : CoreBranchSites.None())
+                : SampleProgram.For(hir, function);
             _core = _program.Program.Function(hir.Name, function.Name)
                 ?? throw new InvalidOperationException($"`{function.Name}` has no core IR to run");
             if (reuse) _observations = SampleRun.Observations.For(_core);
+            _run = new SampleRun(_program, _core.Target, _cancellationToken);
+            _capabilities = _core.Core.Capabilities.Any(name => CoreInterpreter.CapabilityName(name) == "Collation")
+                ? new Dictionary<string, object?>(StringComparer.Ordinal) { ["Collation"] = CanonicalCapabilityDefaults.Collation }
+                : null;
+            _expectedReturnType = _function.Synthesized ? _function.ReturnType.Type : _hir.SuccessTypeOf(_function);
+            var analysis = _core.Module.Analysis;
+            var parameters = _core.Core.Parameters;
+            _paramTypes = new BoundType[parameters.Length];
+            _paramKinds = new ScalarKind[parameters.Length];
+            var allScalar = true;
+            for (var i = 0; i < parameters.Length; i++)
+            {
+                var pt = parameters[i].Type
+                    ?? throw new InvalidOperationException($"`{parameters[i].SourceName}` has no type");
+                _paramTypes[i] = pt;
+                var kind = ClassifyScalar(pt, analysis);
+                _paramKinds[i] = kind;
+                if (kind == ScalarKind.General) allScalar = false;
+            }
+            _allParamsScalar = allScalar;
+            _returnKind = !_core.Rejects && !_core.Emits ? ClassifyScalar(_expectedReturnType, analysis) : ScalarKind.General;
+            _argBuffer = new object?[parameters.Length];
         }
 
-        private SampleRun NewRun() => new(_program, _core.Target, _cancellationToken);
+        internal SampleRun.TakenSiteIndex BuildTakenIndex() =>
+            SampleRun.TakenSiteIndex.For(_function, _program.Sites.Tables, _core.Target);
 
         public bool Admits(ValueGen gen, object value)
         {
             if (gen.Type is not { } type)
                 return false;
-            var run = NewRun();
-            return run.Run(() => Converts(run, value, type, _core.Module, _core.Core));
+            if (gen is FiniteGen { Checks.Count: 0 } && value is VariantValue { Payload: null or { Count: 0 } })
+                return true;
+            if (gen is ScalarGen
+                && type.Identity is BoundTypeIdentity.BuiltIn { Name: var builtIn })
+            {
+                if (builtIn == "Integer")
+                    return value is System.Numerics.BigInteger bi && bi >= long.MinValue && bi <= long.MaxValue;
+                if (builtIn is "Boolean" or "String" or "Decimal" or "Rational")
+                    return true;
+            }
+            _run.ResetForNextObservation();
+            var previous = _run.BeginDirectRun();
+            try { return Converts(_run, value, type, _core.Module, _core.Core); }
+            finally { _run.EndDirectRun(previous); }
         }
 
         private object?[] Arguments(SampleRun run, IReadOnlyDictionary<string, object> arguments)
         {
-            var values = new object?[_core.Core.Parameters.Length];
+            var parameters = _core.Core.Parameters;
+            var values = _argBuffer;
             for (var i = 0; i < values.Length; i++)
             {
-                var parameter = _core.Core.Parameters[i];
+                var parameter = parameters[i];
                 values[i] = SampleValues.ToEvaluator(run.Evaluator,
                     arguments.TryGetValue(parameter.SourceName, out var value)
                         ? value
                         : throw new InvalidOperationException($"no input for {parameter.SourceName}"),
-                    parameter.Type ?? throw new InvalidOperationException($"`{parameter.SourceName}` has no type"),
+                    _paramTypes[i],
                     _core.Module, _core.Core);
             }
             return values;
         }
 
-        private Dictionary<string, object?>? Capabilities() =>
-            _core.Core.Capabilities.Any(name => CoreInterpreter.CapabilityName(name) == "Collation")
-                ? new Dictionary<string, object?>(StringComparer.Ordinal) { ["Collation"] = CanonicalCapabilityDefaults.Collation }
-                : null;
+        private object?[] Arguments(SampleRun run, object[] tuple)
+        {
+            var values = _argBuffer;
+            for (var i = 0; i < values.Length; i++)
+            {
+                var raw = tuple[i];
+                values[i] = _paramKinds[i] switch
+                {
+                    ScalarKind.Integer when raw is System.Numerics.BigInteger bi => (long)bi,
+                    ScalarKind.Boolean or ScalarKind.String => raw,
+                    ScalarKind.Decimal when raw is decimal => raw,
+                    ScalarKind.Rational when raw is Rational => raw,
+                    _ => SampleValues.ToEvaluator(run.Evaluator, raw, _paramTypes[i], _core.Module, _core.Core),
+                };
+            }
+            return values;
+        }
 
         public SubjectOutcome Observe(IReadOnlyDictionary<string, object> arguments, int draw = 0, Action<SampleRun>? completed = null)
         {
-            var run = NewRun();
-            var observation = run.Run<SubjectOutcome>(() =>
+            _run.ResetForNextObservation();
+            return ObserveCore(_run, arguments, tuple: null, draw, completed);
+        }
+
+        public SubjectOutcome Observe(object[] tuple, int draw = 0, Action<SampleRun>? completed = null)
+        {
+            _run.ResetForNextObservation();
+            return ObserveCore(_run, arguments: null, tuple, draw, completed);
+        }
+
+        private static readonly object[] SmallBoxedBigIntegers = CreateSmallBigIntegers();
+        private const int SmallMin = -16;
+        private const int SmallMax = 64;
+
+        private static object[] CreateSmallBigIntegers()
+        {
+            var arr = new object[SmallMax - SmallMin + 1];
+            for (var i = SmallMin; i <= SmallMax; i++)
+                arr[i - SmallMin] = new System.Numerics.BigInteger(i);
+            return arr;
+        }
+
+        private static object BoxBigInteger(long value) =>
+            value >= SmallMin && value <= SmallMax
+                ? SmallBoxedBigIntegers[(int)(value - SmallMin)]
+                : new System.Numerics.BigInteger(value);
+
+        private bool _sessionActive;
+        private IVerificationRunContext? _savedContext;
+
+        /// <summary>Pins <see cref="VerificationContext"/> once for a synchronous batch of trials so each trial avoids
+        /// AsyncLocal copy-on-write and atomic thread-count churn.</summary>
+        internal void BeginSession()
+        {
+            if (_sessionActive) return;
+            _savedContext = VerificationContext.Current;
+            VerificationContext.SetCurrent(_run);
+            _run.Evaluator.Observer = _run;
+            _sessionActive = true;
+        }
+
+        internal void EndSession()
+        {
+            if (!_sessionActive) return;
+            _sessionActive = false;
+            _run.Evaluator.Observer = null;
+            VerificationContext.SetCurrent(_savedContext);
+            _savedContext = null;
+        }
+
+        public SubjectOutcome ObserveWithTaken(object[] tuple, SampleRun.TakenSiteIndex takenIndex, out IReadOnlyList<Coverage.OutcomeKey> taken)
+        {
+            _run.ResetForNextObservation();
+            var outcome = ObserveCore(_run, arguments: null, tuple, draw: 0, completed: null);
+            taken = _run.TakeRunning(takenIndex) ?? [];
+            return outcome;
+        }
+
+        private SubjectOutcome ObserveCore(
+            SampleRun run, IReadOnlyDictionary<string, object>? arguments, object[]? tuple, int draw, Action<SampleRun>? completed)
+        {
+            SubjectOutcome observation;
+            IVerificationRunContext? previous = null;
+            if (_sessionActive)
+                run.Evaluator.BeginRun(_cancellationToken);
+            else
+                previous = run.BeginDirectRun();
+            try
             {
-                try
+                var values = tuple is not null ? Arguments(run, tuple) : Arguments(run, arguments!);
+                var result = _observations is null
+                    ? run.Evaluator.CallBody(_core, values, _capabilities)
+                    : _observations.Invoke(run, draw, values);
+                if (_core.Rejects)
                 {
-                    var values = Arguments(run, arguments);
-                    var result = _observations is null
-                        ? run.Evaluator.CallBody(_core, values, Capabilities())
-                        : _observations.Invoke(run, draw, values);
-                    if (_core.Rejects)
+                    var outcome = result is Result<object?, object?> returned
+                        ? returned
+                        : throw new InvalidOperationException("a rejecting function returned no result");
+                    if (outcome.IsError)
                     {
-                        var outcome = result is Result<object?, object?> returned
-                            ? returned
-                            : throw new InvalidOperationException("a rejecting function returned no result");
-                        if (outcome.IsError)
-                            return Rejected(outcome.Error);
-                        result = outcome.Value;
+                        observation = Rejected(outcome.Error);
+                        goto done;
                     }
-                    if (_core.Emits && result is DomainOutcome<object?> emitted)
+                    result = outcome.Value;
+                }
+                if (_core.Emits && result is DomainOutcome<object?> emitted)
+                {
+                    // The compared outcome holds no events, so a run that emits cannot be compared.
+                    if (emitted.Intents.Count > 0)
                     {
-                        // The compared outcome holds no events, so a run that emits cannot be compared.
-                        if (emitted.Intents.Count > 0)
-                            return new(SubjectOutcomeKind.Unknown, "an emitted event");
-                        result = emitted.Result;
+                        observation = new(SubjectOutcomeKind.Unknown, "an emitted event");
+                        goto done;
                     }
-                    var expectedType = _function.Synthesized ? _function.ReturnType.Type : _hir.SuccessTypeOf(_function);
-                    result = run.Evaluator.Settle(result, expectedType, _core.Module);
-                    return new(SubjectOutcomeKind.Returned, SampleValues.FromEvaluator(result, _program.Program)!);
+                    result = emitted.Result;
                 }
-                catch (SampleCheckRejectedException rejected)
+                if (_returnKind != ScalarKind.General)
                 {
-                    var owner = string.Equals(rejected.Function.Target, _core.Target, StringComparison.Ordinal)
-                        ? _function
-                        : rejected.Function.Declared;
-                    return Rejection(owner, rejected.Function.Module.Core.Source, rejected.Check, rejected.Rejection);
+                    observation = new(SubjectOutcomeKind.Returned, _returnKind == ScalarKind.Integer
+                        ? BoxBigInteger((long)result!)
+                        : result!);
                 }
-                catch (SampleLandingRejectedException landing)
+                else
                 {
-                    var (owner, declaring) = landing.Failure.Function is { } carrier
-                        ? (string.Equals(carrier.Target, _core.Target, StringComparison.Ordinal) ? _function : carrier.Declared, carrier.Module.Core.Source)
-                        : (_function, _hir);
-                    return Rejection(owner, declaring, landing.Failure.Check, () => RejectionOf(landing.Failure.Thrown));
+                    result = run.Evaluator.Settle(result, _expectedReturnType, _core.Module);
+                    observation = new(SubjectOutcomeKind.Returned, SampleValues.FromEvaluator(result, _program.Program)!);
                 }
-                catch (Exception threw) when (run.LandingOf(threw) is { } landing)
-                {
-                    return landing.OutsideBodies
-                        ? Rejection(_function, _hir, landing.Failure.Check, () => RejectionOf(landing.Failure.Thrown))
-                        : FailedObservation(LandingThrewException.Of(landing));
-                }
-                catch (Exception exception)
-                {
-                    return FailedObservation(exception);
-                }
-            });
+            }
+            catch (SampleCheckRejectedException rejected)
+            {
+                var owner = string.Equals(rejected.Function.Target, _core.Target, StringComparison.Ordinal)
+                    ? _function
+                    : rejected.Function.Declared;
+                observation = Rejection(owner, rejected.Function.Module.Core.Source, rejected.Check, rejected.Rejection);
+            }
+            catch (SampleLandingRejectedException landing)
+            {
+                var (owner, declaring) = landing.Failure.Function is { } carrier
+                    ? (string.Equals(carrier.Target, _core.Target, StringComparison.Ordinal) ? _function : carrier.Declared, carrier.Module.Core.Source)
+                    : (_function, _hir);
+                observation = Rejection(owner, declaring, landing.Failure.Check, () => RejectionOf(landing.Failure.Thrown));
+            }
+            catch (Exception threw) when (run.LandingOf(threw) is { } landing)
+            {
+                observation = landing.OutsideBodies
+                    ? Rejection(_function, _hir, landing.Failure.Check, () => RejectionOf(landing.Failure.Thrown))
+                    : FailedObservation(LandingThrewException.Of(landing));
+            }
+            catch (Exception exception)
+            {
+                observation = FailedObservation(exception);
+            }
+            finally
+            {
+                if (_sessionActive)
+                    run.ClearCalls();
+                else
+                    run.EndDirectRun(previous);
+            }
+        done:
             completed?.Invoke(run);
             return observation;
         }
 
         public SubjectOutcome Condition(int clause, IReadOnlyDictionary<string, object> arguments)
         {
-            var run = NewRun();
-            return run.Run(() =>
+            _run.ResetForNextObservation();
+            return _run.Run(() =>
             {
                 try
                 {
                     return new SubjectOutcome(SubjectOutcomeKind.Returned,
-                        SampleValues.FromEvaluator(run.Evaluator.CheckCondition(_core, clause, Arguments(run, arguments)), _program.Program)!);
+                        SampleValues.FromEvaluator(_run.Evaluator.CheckCondition(_core, clause, Arguments(_run, arguments)), _program.Program)!);
                 }
                 catch (Exception exception)
                 {

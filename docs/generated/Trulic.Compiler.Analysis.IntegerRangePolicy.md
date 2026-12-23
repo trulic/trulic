@@ -23,6 +23,15 @@ _Project: `src/Trulic.Compiler`_
 - **Mutations:** [4 variants](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/evidence) · 4 detected
 - **Trust:** none
 
+## Verification work
+
+- `Trulic.Compiler.Analysis.IntegerRangePolicy.Judge` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 3, seed 42.
+- Exploration · questions 1, failures 0, unresolved 0.
+- Inputs from the budget 4. Evaluator calls 4, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 ## Functions
 
 <a id="/declarations/function/4a75646765"></a>

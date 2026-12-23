@@ -36,7 +36,7 @@ internal static class SureLandingAnalyzer
             Walk(root, inComparison: false, aliases);
         }
         subject = null;
-        foreach (var declaration in hir.Declarations)
+        foreach (var declaration in hir.TargetDeclarations)
             if (declaration is BoundRecordDecl recordDecl)
                 JudgeDeclaration(recordDecl);
         return diagnostics;
@@ -193,7 +193,7 @@ internal static class SureLandingAnalyzer
     {
         foreach (var root in hir.DeclarationTagArguments(emittedOnly: true))
             yield return (root, true);
-        foreach (var declaration in hir.Declarations)
+        foreach (var declaration in hir.TargetDeclarations)
         {
             switch (declaration)
             {
@@ -481,7 +481,7 @@ internal static class SureLandingAnalyzer
     private static Dictionary<BoundNode, string> RowInputs(BoundModule hir)
     {
         var inputs = new Dictionary<BoundNode, string>(SameSyntax.Instance);
-        foreach (var declaration in hir.Declarations)
+        foreach (var declaration in hir.TargetDeclarations)
         {
             var (blocks, name, transitions) = declaration switch
             {
@@ -504,7 +504,7 @@ internal static class SureLandingAnalyzer
         var redacting = hir.Analysis.RedactingTags;
         bool Hides(BoundParameter? parameter) => parameter is not null && parameter.Tags.Any(tag => redacting.Contains(tag.Name));
         var inputs = new HashSet<BoundNode>(SameSyntax.Instance);
-        foreach (var declaration in hir.Declarations)
+        foreach (var declaration in hir.TargetDeclarations)
         {
             switch (declaration)
             {

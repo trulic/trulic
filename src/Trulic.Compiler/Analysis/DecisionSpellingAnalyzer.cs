@@ -15,7 +15,7 @@ internal static class DecisionSpellingAnalyzer
 {
     public static IEnumerable<Diagnostic> Analyze(BoundModule hir)
     {
-        foreach (var table in hir.Declarations.SelectMany(HirWalk.DescendantsAndSelf).OfType<BoundTable>())
+        foreach (var table in hir.TargetNodes().OfType<BoundTable>())
         {
             if (table.Synthesized || table.View is not TableExpressionSyntax written)
                 continue;

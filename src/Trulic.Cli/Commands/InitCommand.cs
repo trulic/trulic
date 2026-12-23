@@ -286,7 +286,7 @@ public sealed class InitCommand : Command<InitCommand.Settings>
             dotnet trulic compile
         }
 
-        type Quantity: Integer
+        type Quantity: Rational
 
         pure Double(n: Quantity): Quantity {
             return n * 2

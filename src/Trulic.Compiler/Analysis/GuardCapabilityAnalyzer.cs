@@ -19,7 +19,7 @@ public static class GuardCapabilityAnalyzer
         if (hir is null) throw new System.ArgumentNullException(nameof(hir));
 
         var diagnostics = new List<Diagnostic>();
-        foreach (var decl in hir.Declarations)
+        foreach (var decl in hir.TargetDeclarations)
         {
             switch (decl)
             {

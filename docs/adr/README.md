@@ -87,11 +87,12 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0092. Deliver keyed facts in one transaction](0092-one-transaction-for-keyed-facts.md)
 - [0095. Share a pure call within one sample](0095-reuse-in-samples.md)
 - [0096. Count distinct inputs for each check](0096-exploration-inputs.md)
-- [0097. Explore extra inputs on request](0097-opt-in-exploration.md)
+- [0097. Explore extra inputs on request](0097-opt-in-exploration.md) (superseded by [0102](0102-default-exploration.md))
 - [0098. Share the exploration budget across open questions](0098-exploration-budget.md)
 - [0099. Repeat the original failure before a reduction](0099-replay-original-input.md)
 - [0100. Choose examples by the gaps still open](0100-example-suggestions.md)
 - [0101. Start each history at a legal entry](0101-transition-histories.md)
+- [0102. Check extra inputs on every build](0102-default-exploration.md)
 
 ## The .NET boundary and test tools
 

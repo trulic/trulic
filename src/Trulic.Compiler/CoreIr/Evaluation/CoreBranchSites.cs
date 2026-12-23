@@ -26,8 +26,10 @@ internal sealed class CoreBranchSites
     {
     }
 
+    private static readonly CoreBranchSites Empty = new();
+
     /// <summary>No site: a run records no branch, as a judgement before any row runs does not.</summary>
-    public static CoreBranchSites None() => new();
+    public static CoreBranchSites None() => Empty;
 
     /// <summary>The branch tables, by target.</summary>
     public IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> Tables => _tables;

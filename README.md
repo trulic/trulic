@@ -121,7 +121,8 @@ contextual IsOverdue(order: Order): Boolean
 }
 ```
 
-`trulic compile` runs the examples and checks the claims. The build fails when a public function lacks the evidence its contract requires.
+`trulic compile` runs the examples, checks the claims and [explores extra inputs](docs/language-reference.md#6101-explore-extra-inputs).
+A confirmed overflow fails the build even outside a claim’s filter. The build fails when a public function lacks the evidence its contract requires.
 Only the `transitions` block can change `Status`. The `never ever` claim checks every route through the graph.
 The host supplies `Moment` to `IsOverdue`. Each example supplies its own time.
 
@@ -324,7 +325,8 @@ Trulic is also built with Trulic. The toolchain's own decision logic, such as ve
 
 Not guaranteed, on purpose:
 
-- Defects such as overflow, division by zero and out-of-bounds list updates throw. A list lookup outside the bounds returns `None`.
+- Defects such as overflow, division by zero and out-of-bounds list updates throw at runtime. A list lookup outside the bounds returns `None`.
+- [Exploration](docs/language-reference.md#6101-explore-extra-inputs) can find an overflow during the build. Its finite inputs cannot rule out every overflow. Use a check to bound the inputs or use `Rational` for exact arithmetic.
 - I/O, persistence, retries, and raw input validation belong to the host.
 
 0.x does not meet all of this yet. A gap between this list and the shipped behaviour is a bug, not a scope decision.
