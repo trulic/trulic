@@ -21,6 +21,7 @@ internal static partial class ProjectExploration
         if (status != Reproduction.Confirmed) return new(status);
         var best = original;
         var attempts = 0;
+        var pending = new Queue<Action>();
         while (attempts < limit)
         {
             var prior = best;
@@ -32,13 +33,20 @@ internal static partial class ProjectExploration
                 best = candidate;
                 return true;
             });
+            while (attempts < limit && pending.TryDequeue(out var next)) next();
             if (ReferenceEquals(prior, best)) break;
         }
         return new(status, best, attempts);
 
-        // Visit siblings before a second reduction at the same position, even inside a record or payload.
+        // Try siblings before smaller cuts and individual items can spend the rest of the budget.
         void Visit(object value, Func<object, bool> accept)
         {
+            if (value is IReadOnlyList<object> list)
+            {
+                if (list.Count > 0 && !accept(Array.Empty<object>()))
+                    pending.Enqueue(() => Shorten(list, accept));
+                return;
+            }
             foreach (var simpler in Smaller(value, module))
             {
                 if (attempts == limit || accept(simpler)) return;
@@ -46,15 +54,21 @@ internal static partial class ProjectExploration
             switch (value)
             {
                 case RecordValue record:
-                    Fields(record.Fields, fields => accept(record with { Fields = fields }));
+                    pending.Enqueue(() => Fields(record.Fields, fields => accept(record with { Fields = fields })));
                     break;
                 case VariantValue { Payload: { } items } variant:
-                    Elements(items, payload => accept(variant with { Payload = payload }));
-                    break;
-                case IReadOnlyList<object> list:
-                    Elements(list, accept);
+                    pending.Enqueue(() => Elements(items, payload => accept(variant with { Payload = payload })));
                     break;
             }
+        }
+
+        void Shorten(IReadOnlyList<object> list, Func<object, bool> accept)
+        {
+            foreach (var (start, length) in Cuts(list.Count).Skip(1))
+            {
+                if (attempts == limit || accept(list.Take(start).Concat(list.Skip(start + length)).ToArray())) return;
+            }
+            pending.Enqueue(() => Elements(list, accept));
         }
 
         void Fields(IReadOnlyDictionary<string, object> values, Func<Dictionary<string, object>, bool> accept)
@@ -123,10 +137,6 @@ internal static partial class ProjectExploration
                     foreach (var member in union.Variants.Where(m => m.Fields.Length == 0))
                         if (variant.Payload is { Count: > 0 } || string.CompareOrdinal(member.Name, variant.Variant) < 0)
                             yield return new VariantValue(variant.Union, member.Name);
-                break;
-            case IReadOnlyList<object> list:
-                foreach (var (start, length) in Cuts(list.Count))
-                    yield return list.Take(start).Concat(list.Skip(start + length)).ToArray();
                 break;
         }
     }

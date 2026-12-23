@@ -59,6 +59,31 @@ public sealed class ExplorationReplayTests
     }
 
     [Fact]
+    public void TryTheSecondListBeforeSimplifyingEveryItemOfTheFirst()
+    {
+        var run = Parse("""
+            pure Fee(prices: List<Integer>, lines: List<Integer>): Integer {
+              return prices.Length
+              verify "low" { ([1], [1]) == 1 }
+              verify "empty" forall (prices, lines) where prices.Length == 50 { (prices, lines) == 0 }
+            }
+            """);
+        var module = EngineModules.Bind(run.Modules.Single());
+        var fn = module.DeclarationsOf<Trulic.Compiler.Hir.BoundFunctionDecl>().Single();
+        Trial? Execute(SearchInput next) =>
+            Explore(fn, module, new(1, 42) { Replay = next, Claim = fn.Forall.Single() }).Trials.SingleOrDefault();
+        var input = new SearchInput(InputSource.Trace, new Dictionary<string, object>
+        {
+            ["prices"] = Enumerable.Repeat<object>(BigInteger.One, 50).ToArray(),
+            ["lines"] = Enumerable.Repeat<object>(BigInteger.One, 137).ToArray(),
+        });
+        var original = Assert.IsType<ReplayObservation>(ReplayObservation.Of(Execute(input)));
+        var result = ProjectExploration.Reduce(input, original, Execute);
+        Assert.Equal(50, Assert.IsType<object[]>(result.Best!.Values["prices"]).Length);
+        Assert.Empty(Assert.IsType<object[]>(result.Best.Values["lines"]));
+    }
+
+    [Fact]
     public void AReplayCanReproduceAFailedClaimFromTheCompletedBuild()
     {
         var run = VerifyRunner.RunParsed([ParsedSource.Parse("Fee.trulic", """
