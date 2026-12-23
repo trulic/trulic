@@ -441,9 +441,6 @@ internal sealed class DocRedaction
         Protects(declaration) || HiddenValues(module, declaration) is not null
         || !Results.IsEmpty && Decides(module, declaration);
 
-    internal bool ProtectsSearch(BoundModule module, BoundFunctionDecl function) =>
-        ProtectsEvidence(module, function) || ProtectsGeneratedInputs(module, function);
-
     private readonly Dictionary<SyntaxNode, bool> _protectedInputs = new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
 
     // A generated input can reveal a threshold from a callee or a type check, even for an unused comparison.
@@ -458,18 +455,19 @@ internal sealed class DocRedaction
         {
             if (!seen.Add(rule.Syntax)) return false;
             if (rule is BoundFunctionDecl && (Implementations.Contains(owner.Name + "." + rule.Name)
-                || !Results.IsEmpty && Decides(owner, rule))) return true;
+                || ProtectsEvidence(owner, rule))) return true;
             return Reads(owner, rule);
         }
 
         bool Reads(BoundModule owner, BoundNode root)
         {
-            if (root is BoundCheck check && HidesCondition(owner, null, check)) return true;
             foreach (var node in HirWalk.DescendantsAndSelf(root))
             {
                 if (BoundModule.TypeOf(node) is { } type && Input(owner, type)) return true;
-                if (node is BoundConstReference { Symbol: BoundDeclarationSymbol constant } && Results.Contains(constant))
-                    return true;
+                if (node is BoundCheck check && HidesCondition(owner, null, check)) return true;
+                // A constant used only as a rejection payload does not select the input.
+                if (node is BoundBinary { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" } comparison
+                    && ReadsHidden(owner, comparison, [])) return true;
                 if (node is BoundCall call && Callee(owner, call) is var (other, callee) && Visit(other, callee))
                     return true;
             }

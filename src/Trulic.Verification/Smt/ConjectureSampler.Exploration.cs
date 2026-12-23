@@ -118,7 +118,7 @@ public sealed partial class ConjectureSampler
 
         EquivalenceSide? variant = null;
         var disclosure = Disclosure(hir);
-        search.Withheld = disclosure.ProtectsSearch(hir, function);
+        search.Withheld = disclosure.ProtectsGeneratedInputs(hir, function);
         if (options.Variant is { } other)
         {
             if (other.Name != hir.Name || other.Declaration<BoundFunctionDecl>(function.Name) is not { } changed
@@ -129,7 +129,7 @@ public sealed partial class ConjectureSampler
                 search.Reason = "incompatible variant";
                 return;
             }
-            search.Withheld |= Disclosure(other).ProtectsSearch(other, changed);
+            search.Withheld |= Disclosure(other).ProtectsGeneratedInputs(other, changed);
             if (options.Comparison?.Verdict is EquivalenceVerdict.Proved or EquivalenceVerdict.EquivalentByExhaustion)
             {
                 search.Stop = SearchStop.Equivalent;

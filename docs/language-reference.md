@@ -11001,8 +11001,9 @@ non-configurable policy:
   A generated input can reveal a threshold from a type check.
   The build checks the types of parameters, expressions and claim bindings,
   including nested fields and list elements. It withholds generated inputs
-  when a type check depends on a protected value or a function in the
-  call chain reads a protected constant.
+  when a type check or a comparison depends on a protected value.
+  A protected value in a rejection payload alone hides that value
+  and leaves the input visible.
   In these cases the `TRULIC3005` hint names no input.
   Neither `compile fix` nor the editor adds the row. A
   `forall` claim or a module claim of such a function keeps its verdict, its

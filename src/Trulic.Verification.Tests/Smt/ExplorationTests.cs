@@ -586,6 +586,25 @@ public sealed class ExplorationTests
     }
 
     [Theory]
+    [InlineData("private pure Pin(): @Secret Integer { return 53951 }", "Pin()")]
+    [InlineData("private pure IsPin(n: @Secret Integer): Boolean { return n == 53951 }", "IsPin(n)")]
+    public void ProtectSeedsFromAHelperEvenWhenItsResultDoesNotDecideABranch(string helper, string call)
+    {
+        var (hir, fn) = Bind($$"""
+            tag Secret
+            {{helper}}
+            pure Rate(n: Integer): Integer {
+              let _unused = {{call}}
+              return n
+              verify "low" { (1) == 1 }
+            }
+            """);
+        var search = Explore(fn, hir, new(50, 42));
+        Assert.Contains(search.Trials, trial => (BigInteger)trial.Input.Values["n"] == 53951);
+        Assert.True(search.Withheld);
+    }
+
+    [Theory]
     [InlineData("const Threshold: Integer = 53951", "Threshold", false)]
     [InlineData("@Secret\nconst Threshold: Integer = 53951", "Threshold", true)]
     [InlineData("pure Minimum(): @Secret Integer { return 53951\nverify \"limit\" { () == 53951 } }", "Minimum()", true)]

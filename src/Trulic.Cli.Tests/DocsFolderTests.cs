@@ -360,16 +360,27 @@ public sealed class DocsFolderTests : IDisposable
               verify "identity" { (1) == 1 }
               verify "bound" forall (n: Big) { (n) == n + 1 }
             }
+            union Stage {
+              Draft
+              Paid
+              transitions {
+                init Draft
+                Pay(amount: Big) { Draft => Paid }
+                verify "pay" { Pay(Draft, 200000) == Paid }
+                verify "bound" forall (amount) { Pay(Draft, amount) == Draft }
+              }
+            }
             """);
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", "--verbose",
             "--report", "junit=cases.xml", "--report", "trx=cases.trx");
         Assert.Equal(1, exit);
         var lines = output.ReplaceLineEndings("\n").Split('\n');
-        Assert.Equal(["  FAIL M.trulic(7,3) Policy.Fraud.IsPin", "  FAIL M.trulic(23,3) forall_Rate_bound"],
-            lines.Where(line => line.StartsWith("  FAIL ", StringComparison.Ordinal)));
-        Assert.Equal(["       assertion row 1 (line 23) is falsifiable — counter-example: [redacted]",
-            "       cross-checked: Z3's counterexample fails when run: [redacted]"],
-            lines.SkipWhile(line => !line.EndsWith(" forall_Rate_bound", StringComparison.Ordinal)).Skip(1).Take(2));
+        Assert.Equal(["  FAIL M.trulic(7,3) Policy.Fraud.IsPin", "  FAIL M.trulic(23,3) forall_Rate_bound",
+            "  FAIL M.trulic(32,5) forall_Stage_bound"], lines.Where(line => line.StartsWith("  FAIL ", StringComparison.Ordinal)));
+        foreach (var (claim, at) in new[] { ("Rate", 23), ("Stage", 32) })
+            Assert.Equal([$"       assertion row 1 (line {at}) is falsifiable — counter-example: [redacted]",
+                "       cross-checked: Z3's counterexample fails when run: [redacted]"],
+                lines.SkipWhile(line => !line.EndsWith($" forall_{claim}_bound", StringComparison.Ordinal)).Skip(1).Take(2));
         var folder = Path.Combine(root, "docs", "generated");
         foreach (var text in Directory.GetFiles(folder).Select(File.ReadAllText).Concat(
             [output, File.ReadAllText(Path.Combine(root, "cases.xml")), File.ReadAllText(Path.Combine(root, "cases.trx"))]))
