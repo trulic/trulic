@@ -17,6 +17,28 @@ public sealed class ExplorationInputTests
     }
 
     [Fact]
+    public void ALongTraceLeavesRoomForAnOutcomeAndBoundaries()
+    {
+        var run = Build($$"""
+            pure Fee(n: Integer): Integer {
+              if (n + n == 8000) { return 7 }
+              return 0
+              verify "low" { (0) == 0 }
+            }
+            pure Total(ns: List<Integer>): Integer {
+              return ns.sum(n => Fee(n))
+              verify "total" { ([{{string.Join(", ", Enumerable.Range(1, 40))}}]) == 0 }
+            }
+            """);
+        var check = Assert.Single(ProjectExploration.Run(run, new(Rule: "Test.Fees.Fee", Budget: 12), default));
+        Assert.Equal(12, check.Search.Checked);
+        Assert.Equal(Finding.Defect, check.Finding);
+        var trial = Assert.Single(check.Search.Trials, t => t.Input.Source.HasFlag(InputSource.Outcome));
+        Assert.Equal(new BigInteger(4000), trial.Input.Values["n"]);
+        Assert.Single(check.Search.Trials, t => t.Input.Source.HasFlag(InputSource.Trace));
+    }
+
+    [Fact]
     public void TryTheOutcomeModelBeforeTheBoundarySearch()
     {
         var run = Build("""
@@ -26,7 +48,7 @@ public sealed class ExplorationInputTests
               verify "low" { (0) == 0 }
             }
             """);
-        var prior = Assert.Single(run.Inputs!.For("Test.Fees.Fee"));
+        var prior = Assert.Single(run.Inputs!.For("Test.Fees.Fee", 6));
         Assert.Equal(InputSource.Outcome, prior.Source);
         using var work = new ObservationTests.Work();
         var check = Assert.Single(ProjectExploration.Run(run, new(Budget: 6), default));
@@ -70,6 +92,87 @@ public sealed class ExplorationInputTests
             Assert.Equal(ComparisonState.Agreement, trial.Engines!.State);
         }
         Assert.Null(Build(source, collect: false).Inputs);
+    }
+
+    [Theory]
+    [InlineData("Pin", "n")]
+    [InlineData("1", "Pin")]
+    public void AProtectedArgumentDoesNotReachAPublicHelper(string example, string argument)
+    {
+        var run = Build($$"""
+            tag Secret redacts
+            @Secret
+            const Pin: Integer = 9139
+            pure Fee(n: Integer): Integer {
+              return n
+              verify "low" { (1) == 1 }
+            }
+            pure Quote(n: Integer): Integer {
+              return Fee({{argument}}) - Fee({{argument}})
+              verify "price" { ({{example}}) == 0 }
+            }
+            """);
+        var quote = Assert.Single(run.Results, r => r.TargetFunction == "Test.Fees.Quote");
+        Assert.Equal(VerificationState.Verified, quote.State);
+        Assert.Equal(2, quote.Calls!.Count(c => c.Function == "Test.Fees.Fee"));
+        Assert.Empty(run.Inputs!.For("Test.Fees.Fee", 6));
+    }
+
+    [Theory]
+    [InlineData("Pin")]
+    [InlineData("a.Pin")]
+    public void AProtectedValueInAnIntermediateCallStaysPrivate(string argument)
+    {
+        var run = Build($$"""
+            tag Secret redacts
+            @Secret
+            const Pin: Integer = 9139
+            shape Account { @Secret Pin: Integer }
+            pure Fee(n: Integer): Integer {
+              return n
+              verify "low" { (1) == 1 }
+            }
+            private pure Mid(n: Integer): Integer {
+              let a = Account { Pin: 9139 }
+              let _unused = Fee({{argument}})
+              return n
+            }
+            pure Quote(n: Integer): Integer {
+              return Mid(n)
+              verify "price" { (1) == 1 }
+            }
+            """);
+        var quote = Assert.Single(run.Results, r => r.TargetFunction == "Test.Fees.Quote");
+        Assert.Equal(VerificationState.Verified, quote.State);
+        Assert.Single(quote.Calls!, c => c.Function == "Test.Fees.Fee");
+        Assert.Empty(run.Inputs!.For("Test.Fees.Fee", 6));
+    }
+
+    [Fact]
+    public void ACompleteCaseWitnessKeepsPayloadOrder()
+    {
+        var run = Build("""
+            union Plan { Standard
+              Premium(Amount: Integer, Paid: Boolean) }
+            pure Fee(plan: Plan): Plan {
+              return plan
+              verify "low" { (Plan.Standard) == Plan.Standard }
+            }
+            """);
+        var hir = EngineModules.Bind(run.Modules.Single());
+        var fn = hir.Declaration<Trulic.Compiler.Hir.BoundFunctionDecl>("Fee")!;
+        var fields = new Dictionary<string, WitnessModel> { ["Paid"] = new(WitnessKind.Primitive, "true") };
+        var model = new WitnessModel(WitnessKind.Shape, Fields: new Dictionary<string, WitnessModel>
+        {
+            ["plan"] = new(WitnessKind.Variant, VariantName: "Premium", Fields: fields),
+        });
+        Assert.Null(SearchInput.FromWitness(fn, hir, model));
+        fields.Add("Amount", new(WitnessKind.Primitive, "8743"));
+        var prior = Assert.IsType<SearchInput>(SearchInput.FromWitness(fn, hir, model));
+        var trial = Assert.Single(Explore(fn, hir, new(1, 42) { Replay = prior }).Trials);
+        var plan = Assert.IsType<VariantValue>(trial.Result!.Value.Value);
+        Assert.Equal("Premium", plan.Variant);
+        Assert.Equal(new object[] { new BigInteger(8743), true }, plan.Payload);
     }
 
     [Fact]

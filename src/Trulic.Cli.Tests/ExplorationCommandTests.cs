@@ -64,11 +64,13 @@ public sealed class ExplorationCommandTests : IDisposable
     private const string AllSuggested = "Drafts leave 0 variant(s) and 0 outcome(s) without a suggestion. Only completed examples count.";
 
     [Fact]
-    public void ReplayTheMutationInputWhenTheSearchCannotReachTheBoundary() =>
-        Assert.Equal([
+    public void ReplayTheMutationInputWhenTheSearchCannotReachTheBoundary()
+    {
+        string[] expected = [
             "Draft Test.Fees.Fee: (8743) == ___ could address 1 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
             AllSuggested
-        ], Suggestions("""
+        ];
+        const string rule = """
             pure Fee(n: Integer): Integer {
               return n > 8743 ? 5 : 6
               verify "both" {
@@ -76,7 +78,53 @@ public sealed class ExplorationCommandTests : IDisposable
                 (9000) == 5
               }
             }
-            """, "--explore-budget", "2"));
+            """;
+        Assert.Equal(expected, Suggestions(rule, "--explore-budget", "2", "--update-baseline"));
+        Assert.Equal(expected, Suggestions(rule, "--explore-budget", "2"));
+    }
+
+    [Fact]
+    public void AProtectedDifferenceStaysOutOfTheEditorsSavedInputs()
+    {
+        const string rule = """
+            @Secret
+            pure Fee(n: Integer): Integer {
+              return n > 8743 ? 5 : 6
+              verify "both" {
+                (0) == 6
+                (9000) == 5
+              }
+            }
+            """;
+        foreach (var args in new[] { new[] { "--update-baseline" }, Array.Empty<string>() })
+        {
+            Assert.Equal(["Drafts leave 1 variant(s) and 0 outcome(s) without a suggestion. Only completed examples count."],
+                Suggestions(rule, args));
+            var evidence = File.ReadAllText(Path.Combine(_root, ".trulic", "mutation-results.json"));
+            Assert.DoesNotContain("8743", evidence, StringComparison.Ordinal);
+            using var json = JsonDocument.Parse(evidence);
+            var entry = json.RootElement.GetProperty("Declarations").GetProperty("Test.Fees.Fee");
+            var survivor = Assert.Single(entry.GetProperty("Survivors").EnumerateArray());
+            Assert.False(survivor.TryGetProperty("Input", out _));
+            Assert.Equal("Indistinguishable", Assert.Single(entry.GetProperty("Details").EnumerateArray()).GetProperty("Verdict").GetString());
+        }
+    }
+
+    [Fact]
+    public void TwoEditsAtOneBoundaryLeaveRoomForASecondBoundary() =>
+        Assert.Equal([
+            "Draft Test.Fees.Fee: (8743) == ___ could address 2 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
+            "Draft Test.Fees.Fee: (9897) == ___ could address 1 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
+            AllSuggested
+        ], Suggestions("""
+            pure Fee(n: Integer): Integer {
+              return (n > 8743 ? 5 : 6) + (n > 8743 ? 1 : 2) + (n > 9897 ? 3 : 4)
+              verify "both" {
+                (0) == 12
+                (10000) == 9
+              }
+            }
+            """, "--explore-budget", "6"));
 
     [Fact]
     public void OneCallerDraftCanReachTwoOwnersOutcomes() =>

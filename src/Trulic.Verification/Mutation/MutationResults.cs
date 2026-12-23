@@ -7,6 +7,7 @@ using System.Text.Json.Serialization;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
+using Trulic.Verification.Smt;
 
 namespace Trulic.Verification.Mutation;
 
@@ -15,7 +16,8 @@ internal static class MutationResults
     public const string SchemaVersion = "4";
     public static readonly string RelativePath = Path.Combine(".trulic", "mutation-results.json");
     internal sealed record Survivor(string Op, string Edit, int Occurrence, string Verdict,
-        string? Witness, string? Row, string? Severity = null, string? Message = null);
+        string? Witness, string? Row, string? Severity = null, string? Message = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, ReplayValue>? Input = null);
     internal sealed record Declaration(string Logic, string Rows, int Variants, int Killed, int Equivalent,
         IReadOnlyList<Survivor> Survivors, DocMutationCounts? Verdicts = null, IReadOnlyList<DocMutationVariant>? Details = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SourceRows = null)
@@ -58,33 +60,48 @@ internal static class MutationResults
     /// <param name="shown">A survivor as its hint shows it: the editor offers no row the hint leaves out.</param>
     private static SortedDictionary<string, Declaration> Project(IReadOnlyDictionary<string, MutationRatchet.Entry> evidence,
         IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), Diagnostic> reported,
-        Func<DocMutationVariant, DocMutationVariant> shown)
+        Func<DocMutationVariant, DocMutationVariant> shown,
+        Func<DocMutationVariant, Dictionary<string, ReplayValue>?> input)
     {
         var results = new SortedDictionary<string, Declaration>(StringComparer.Ordinal);
         foreach (var (target, entry) in evidence)
         {
             if (entry.Verdicts is not { } counts || entry.Variants is not { } variants) continue;
-            var survivors = variants.Where(variant => variant.Verdict == DocMutationVerdict.Indistinguishable).Select(variant =>
+            var survivors = new List<Survivor>();
+            var details = new List<DocMutationVariant>(variants.Count);
+            foreach (var variant in variants)
             {
-                reported.TryGetValue((target, variant.Op, variant.Edit, variant.Occurrence), out var diagnostic);
+                var survived = variant.Verdict == DocMutationVerdict.Indistinguishable;
+                if (!survived && variant.Comparison is null && variant.Witness is null && variant.Sampling is null)
+                {
+                    details.Add(variant);
+                    continue;
+                }
                 var hint = shown(variant);
+                // The editor needs the catalog identity and row references even when a witness is hidden.
+                details.Add(hint with { Edit = variant.Edit, CaughtBy = variant.CaughtBy });
+                if (!survived) continue;
+                reported.TryGetValue((target, variant.Op, variant.Edit, variant.Occurrence), out var diagnostic);
                 var hidden = hint.Witness == DocRedaction.Placeholder || hint.Row == DocRedaction.Placeholder;
-                return new Survivor(variant.Op, variant.Edit, variant.Occurrence, variant.Equivalence?.ToString() ?? "NotRun",
-                    hidden ? null : variant.Witness, hidden ? null : variant.Row, diagnostic?.Severity.ToString(), diagnostic?.Message);
-            }).ToArray();
+                survivors.Add(new Survivor(variant.Op, variant.Edit, variant.Occurrence, variant.Equivalence?.ToString() ?? "NotRun",
+                    hidden ? null : hint.Witness, hidden ? null : hint.Row, diagnostic?.Severity.ToString(), diagnostic?.Message,
+                    hidden || hint.Row != variant.Row || hint.Row is null || hint.Witness is null || hint.Equivalence != DocEquivalenceVerdict.Disproved
+                        ? null : input(variant)));
+            }
             results[target] = new Declaration(entry.Logic, entry.Rows, counts.Variants,
                 counts.ByRow + counts.ByDefect + counts.ByAnalysis + counts.ByProof, counts.EquivalentZ3 + counts.EquivalentExhaustive,
-                survivors, counts, variants, entry.SourceRows);
+                survivors, counts, details, entry.SourceRows);
         }
         return results;
     }
 
     public static void Record(string root, IReadOnlyDictionary<string, MutationRatchet.Entry> evidence,
         IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), Diagnostic> reported, IReadOnlySet<MutationSubject> skipped,
-        Func<DocMutationVariant, DocMutationVariant> shown)
+        Func<DocMutationVariant, DocMutationVariant> shown,
+        Func<DocMutationVariant, Dictionary<string, ReplayValue>?> input)
     {
         ArgumentNullException.ThrowIfNull(root);
-        Write(root, Project(evidence, reported, shown), skippedTargets: skipped.OrderBy(s => s.Target, StringComparer.Ordinal).ThenBy(s => s.Kind).ToArray());
+        Write(root, Project(evidence, reported, shown, input), skippedTargets: skipped.OrderBy(s => s.Target, StringComparer.Ordinal).ThenBy(s => s.Kind).ToArray());
     }
 
     public static void RecordSkipped(string root) =>

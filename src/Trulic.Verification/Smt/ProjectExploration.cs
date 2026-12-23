@@ -82,7 +82,7 @@ internal static partial class ProjectExploration
                 else
                 {
                     var prior = ExplorationInputs.Witnesses(witnesses[q.Target], q.Module, q.Function, q.Claim);
-                    if (q.Claim is null && run.Inputs is { } inputs) prior = prior.Concat(inputs.For(q.Target));
+                    if (q.Claim is null && run.Inputs is { } inputs) prior = prior.Concat(inputs.For(q.Target, budget));
                     options = options with { Prior = prior.ToArray() };
                 }
                 if (q.Claim is null)

@@ -1,9 +1,9 @@
+using System.Collections;
 using System.Numerics;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
-using Trulic.Compiler.Docs;
+using Trulic.Verification.Coverage;
 using Trulic.Compiler.Hir;
-using Trulic.Compiler.Syntax;
 using Trulic.Runtime;
 using Trulic.Verification.Internal;
 using Trulic.Verification.Mutation;
@@ -16,12 +16,14 @@ internal sealed class ExplorationInputs
 {
     private readonly Dictionary<string, List<SearchInput>> _inputs = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (BoundModule Module, BoundFunctionDecl Function)> _rules;
-    private readonly DocRedaction _disclosure;
+    private readonly CallSiteSecrets _secrets;
+    private readonly IReadOnlyList<BoundModule> _modules;
+    private readonly Hashtable _traces = new(StructuralComparisons.StructuralEqualityComparer);
 
-    internal ExplorationInputs(IReadOnlyList<ParsedModule> modules)
+    internal ExplorationInputs(IReadOnlyList<BoundModule> bound)
     {
-        var bound = modules.Select(m => EngineModules.Bind(m, modules)).ToArray();
-        _disclosure = new(bound);
+        _modules = bound;
+        _secrets = new(bound);
         _rules = bound.SelectMany(m => m.DeclarationsOf<BoundFunctionDecl>().Select(f => (Module: m, Function: f)))
             .ToDictionary(pair => pair.Module.Name + "." + pair.Function.Name, StringComparer.Ordinal);
     }
@@ -43,11 +45,13 @@ internal sealed class ExplorationInputs
     {
         if (row is not { State: VerificationState.Verified, Calls: { } calls, Subject: { } subject }
             || subject.To <= subject.From + 1 || !_rules.TryGetValue(row.TargetFunction, out var owner)
-            || _disclosure.ProtectsGeneratedInputs(owner.Module, owner.Function)) return;
+            || _secrets.ProtectedTrace(row) || _secrets.ProtectsInputs(owner.Module, owner.Function)
+            || CallerRows.Locate(_modules, row) is not { } location) return;
+        var hidden = _secrets.Of(row, location.Row);
         for (var i = subject.From + 1; i < subject.To; i++)
         {
             var call = calls[i];
-            if (call.CheckClause is not null || !_rules.TryGetValue(call.Function, out var rule)) continue;
+            if (hidden[i] is not { Count: 0 } || call.CheckClause is not null || !_rules.TryGetValue(call.Function, out var rule)) continue;
             var parameters = rule.Function.Parameters;
             var arguments = context.ArgumentsAt(i);
             if (parameters.Length != arguments.Count) continue;
@@ -58,7 +62,11 @@ internal sealed class ExplorationInputs
                     || Detached(arguments[j], type, rule.Module) is not { } value) break;
                 values.Add(parameters[j].Name, value);
             }
-            if (values.Count == parameters.Length) Add(call.Function, new(InputSource.Trace, values));
+            if (values.Count != parameters.Length) continue;
+            var key = Key(call.Function, values);
+            if (_traces.ContainsKey(key)) continue;
+            _traces.Add(key, true);
+            Add(call.Function, new(InputSource.Trace, values));
         }
     }
 
@@ -112,7 +120,27 @@ internal sealed class ExplorationInputs
         }
     }
 
-    internal IEnumerable<SearchInput> For(string target) => _inputs.GetValueOrDefault(target) ?? [];
+    internal IEnumerable<SearchInput> For(string target, int budget)
+    {
+        if (!_inputs.TryGetValue(target, out var inputs)) return [];
+        return inputs.Where(i => i.Source == InputSource.Outcome)
+            .Concat(inputs.Where(i => i.Source == InputSource.Trace).Take(Math.Max(1, budget / 10)));
+    }
+
+    private static object[] Key(string target, IReadOnlyDictionary<string, object> values) =>
+        [target, .. values.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => new[] { p.Key, Identity(p.Value) })];
+
+    internal static IEnumerable<SearchInput> Differences(string target, IEnumerable<IReadOnlyDictionary<string, object>> inputs)
+    {
+        var seen = new Hashtable(StructuralComparisons.StructuralEqualityComparer);
+        foreach (var values in inputs)
+        {
+            var key = Key(target, values);
+            if (seen.ContainsKey(key)) continue;
+            seen.Add(key, true);
+            yield return new(InputSource.Mutation, values);
+        }
+    }
 
     internal static IEnumerable<SearchInput> Witnesses(IEnumerable<VerificationResult> results, BoundModule module,
         BoundFunctionDecl function, BoundForall? selected)

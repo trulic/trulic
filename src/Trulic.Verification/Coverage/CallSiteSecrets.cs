@@ -29,6 +29,9 @@ internal sealed class CallSiteSecrets
         _redaction.Implementations.Count > 0 && (_redaction.Implementations.Contains(row.TargetFunction)
             || row.Calls?.Any(call => _redaction.Implementations.Contains(call.Function)) == true);
 
+    internal bool ProtectsInputs(BoundModule module, BoundFunctionDecl rule) =>
+        _redaction.ProtectsGeneratedInputs(module, rule);
+
     public TaintAnalyzer.ProtectedResults Results => _redaction.Results;
 
     public DocTaggedFields TaggedFields => _redaction.Fields;

@@ -239,7 +239,7 @@ public static class VerifyRunner
             : parsedModules.Select(m => m.Name).Where(name => !referenceModules.Contains(name)).ToHashSet(StringComparer.Ordinal);
 
         var references = VerificationPipeline.BuildReferences();
-        if (collectInputs) inputs = new ExplorationInputs(parsedModules);
+        if (collectInputs) inputs = new ExplorationInputs(Coverage.CallerRows.BindModules(parsedModules, analysisResult));
         var fragment = ExecutionStage.Run(
             parsedModules, modulePaths, config, references,
             entryFilter: referencePaths.Count == 0 ? null : entry => !referencePaths.Contains(entry.SourceFile),

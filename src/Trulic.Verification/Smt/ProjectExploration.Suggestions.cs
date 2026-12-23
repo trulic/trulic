@@ -27,7 +27,7 @@ internal static partial class ProjectExploration
 
     internal static DraftPlan Suggest(VerifyRun run, IReadOnlyList<ExplorationCheck> checks,
         IReadOnlyList<MutationVariant> survivors, int budget, CancellationToken token, int limit = 3,
-        IReadOnlyList<MutationVariantResult>? comparisons = null)
+        IReadOnlyDictionary<MutationVariant, IReadOnlyDictionary<string, object>>? comparisons = null)
     {
         var variants = new HashSet<MutationVariant>();
         var outcomes = new HashSet<MissedOutcome>();
@@ -35,9 +35,6 @@ internal static partial class ProjectExploration
         var work = new List<DraftScope>();
         if (survivors.Count == 0 && run.UntakenOutcomes.Count == 0) return new([], variants, outcomes);
         var references = ExecutableCalls(run, token);
-        var differences = (comparisons ?? []).Where(v => v.EquivalenceAssessment is
-            { Verdict: EquivalenceVerdict.Disproved, ArgumentsComplete: true, Arguments: not null })
-            .ToDictionary(v => v.Variant, v => v.EquivalenceAssessment!.Arguments!);
         foreach (var check in checks.Where(c => c.Assertion is null))
         {
             token.ThrowIfCancellationRequested();
@@ -65,8 +62,9 @@ internal static partial class ProjectExploration
             {
                 token.ThrowIfCancellationRequested();
                 var count = scope.Edits.Length == 0 ? 0 : budget / pending-- / scope.Edits.Length;
-                var prior = scope.Edits.Where(edit => edit.TargetFqn == scope.Check.Target && differences.ContainsKey(edit))
-                    .Take(count).Select(edit => new SearchInput(InputSource.Mutation, differences[edit]));
+                var found = scope.Edits.Where(edit => edit.TargetFqn == scope.Check.Target)
+                    .Select(edit => comparisons?.GetValueOrDefault(edit)).OfType<IReadOnlyDictionary<string, object>>();
+                var prior = ExplorationInputs.Differences(scope.Check.Target, found).Take(count);
                 budget -= ReplayCandidates(run, scope, module, batch, count, candidates, prior, token);
             }
         }

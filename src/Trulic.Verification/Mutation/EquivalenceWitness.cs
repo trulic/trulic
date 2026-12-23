@@ -59,15 +59,27 @@ internal static class EquivalenceWitness
             }
             return new ConjectureSampler.RecordValue(record.Name, values, ConjectureSampler.EqualityFieldsOf(record));
         }
-        if (readCases && witness is { Fields: null or { Count: 0 }, Elements: null }
+        if (readCases && witness.Elements is null
             && witness.Kind is WitnessKind.Primitive or WitnessKind.Variant
             && (witness.VariantName ?? witness.PrimitiveValue) is { } member
             && analysis.ResolvedDeclarationOf(resolved.Base) is { } owner)
         {
-            var declaration = HirBinder.BindOver(owner.Module, analysis.InModule(owner.Module)).Node(owner.Declaration);
-            if (declaration is BoundEnumDecl enumeration && enumeration.Members.Any(m => m.Name == member)
-                || declaration is BoundUnionDecl union && union.Variants.Any(v => v.Name == member && v.Fields.IsEmpty))
-                return new ConjectureSampler.VariantValue(resolved.Base.Name.Head, member);
+            var scope = analysis.InModule(owner.Module);
+            var declaration = HirBinder.BindOver(owner.Module, scope).Node(owner.Declaration);
+            var count = witness.Fields?.Count ?? 0;
+            if (declaration is BoundEnumDecl enumeration && count == 0 && enumeration.Members.Any(m => m.Name == member))
+                return new ConjectureSampler.VariantValue(enumeration.Name, member);
+            if (declaration is not BoundUnionDecl union || union.Variants.FirstOrDefault(v => v.Name == member) is not { } variant
+                || variant.Fields.Length != count) return null;
+            var payload = new object[count];
+            for (var i = 0; i < count; i++)
+            {
+                var field = variant.Fields[i];
+                if (!witness.Fields!.TryGetValue(field.Name, out var item)
+                    || Value(item, field.Type.Type, scope, readCases) is not { } value) return null;
+                payload[i] = value;
+            }
+            return new ConjectureSampler.VariantValue(union.Name, member, count == 0 ? null : payload);
         }
         return witness.Kind == WitnessKind.Primitive && resolved.Base.Identity is BoundTypeIdentity.BuiltIn builtIn
             ? Read(witness.PrimitiveValue, builtIn.Name)

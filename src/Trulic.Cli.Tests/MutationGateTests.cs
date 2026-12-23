@@ -810,7 +810,7 @@ public sealed class MutationGateTests : IDisposable
             Assert.Equal([tag.Length > 0 ? "(0) rejects E.Leak([redacted])" : "(0) rejects E.Leak(\"KEY5550001\")"], rows);
             // The editor drafts `(0) == ___` from the row the run recorded, so the constant stays out of the edit.
             using var results = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Path.Combine(_dir, ".trulic", "mutation-results.json")));
-            Assert.Equal(["(0) rejects E.Leak(\"KEY5550001\")"], results.RootElement.GetProperty("Declarations")
+            Assert.Equal([tag.Length > 0 ? "(0) rejects E.Leak([redacted])" : "(0) rejects E.Leak(\"KEY5550001\")"], results.RootElement.GetProperty("Declarations")
                 .GetProperty("Probe.Mutant.Direct").GetProperty("Survivors").EnumerateArray()
                 .Select(survivor => survivor.GetProperty("Row").GetString()));
         }
