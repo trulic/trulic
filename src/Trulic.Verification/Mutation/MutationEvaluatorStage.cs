@@ -56,12 +56,13 @@ internal static class MutationEvaluatorStage
 
         var emitted = baseline.OracleRows
             .Where(r => scope.Holds(r.TargetFunction))
-            .ToLookup(r => (r.TargetFunction, r.EntryName));
+            .GroupBy(r => (r.TargetFunction, r.EntryName));
         var evaluated = evaluator.Rows.ToLookup(e => (e.Entry.TargetFunction, e.Entry.Name));
         var trusted = new HashSet<(string, string)>();
         var refusals = new List<string>();
         var differences = new List<string>();
-        foreach (var group in emitted.OrderBy(g => g.Key.TargetFunction, StringComparer.Ordinal).ThenBy(g => g.Key.EntryName, StringComparer.Ordinal))
+        // Keep the baseline's first reader of each cached example, as in CoreEvaluatorParity.
+        foreach (var group in emitted)
         {
             var key = group.Key;
             var left = group.ToList();

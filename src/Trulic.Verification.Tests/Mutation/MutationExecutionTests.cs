@@ -220,6 +220,56 @@ public sealed class MutationExecutionTests : IDisposable
         Assert.All(perVariant.Rows, row => Assert.Null(row.Calls));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnImportedExampleRunsItsChecksOnTheSameRowInBothEngines(bool callerFirst)
+    {
+        const string item = """
+            module Test.Item
+
+            error E { Invalid }
+            type Money: Integer
+              check value >= 0 rejects E.Invalid
+              verify "nonnegative" {
+                (-1) rejects E.Invalid
+                (0) == 0
+              }
+            type Rate: Integer
+              check value > 0 rejects E.Invalid
+              verify "positive" {
+                (0) rejects E.Invalid
+                (1) == 1
+              }
+            shape Order {
+              Total: Money
+              example Draft { Total: 20 }
+            }
+            pure AmountDue(order: Order, discount: Rate): Integer {
+              return order.Total - discount
+              verify "local" { (Order.Draft, 2) == 18 }
+            }
+            """;
+        const string consumer = """
+            module Test.Consumer
+            import Test.Item { Order, Rate, AmountDue }
+            pure Due(order: Order, discount: Rate): Integer {
+              return AmountDue(order, discount)
+              verify "due" { (Order.Draft, 2) == 18 }
+            }
+            """;
+        var baseline = callerFirst ? Baseline(consumer, item) : Baseline(item, consumer);
+        var comparison = CoreEvaluatorParity.Compare(baseline.Modules, baseline.ModulePaths, config: null);
+        var scope = MutationScope.Of(baseline, callerFirst ? 1 : 0);
+        var trust = MutationEvaluatorStage.CheckScope(baseline, scope, config: null, default);
+        Assert.True(comparison.Ran && comparison.Mismatches.Count == 0 && trust.Trusted,
+            comparison.Report + string.Join(Environment.NewLine, trust.Differences));
+        Assert.Empty(comparison.Refusals);
+        Assert.Empty(trust.Refusals);
+        Assert.Equal(6, comparison.Compared);
+        Assert.Equal(6, trust.Rows.Count);
+    }
+
     [Fact]
     public void TheEvaluator_GivesTheCompiledResults_AndAControlThatRunsTheBaselineDoesNot()
     {

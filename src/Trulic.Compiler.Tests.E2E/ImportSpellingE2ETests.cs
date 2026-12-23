@@ -272,8 +272,7 @@ public class ImportSpellingE2ETests
         Assert.Equal(4, emitted.Results.Count);
         Assert.All(emitted.Results, row => Assert.Equal(VerificationState.Verified, row.State));
         var evaluator = CoreEvaluator.Build(modules, paths, config: null);
-        var comparison = CoreEvaluatorParity.Compare(emitted.Results, emitted.BranchTables, evaluator,
-            CoreEvaluatorParity.Run(evaluator, filter: null, default));
+        var comparison = CoreEvaluatorParity.Compare(emitted.Results, emitted.BranchTables, evaluator);
         Assert.True(comparison.Compared == 4 && comparison.Mismatches.Count == 0, comparison.Report);
     }
 
@@ -328,8 +327,7 @@ public class ImportSpellingE2ETests
             [(1, expected), (2, VerificationState.Verified)],
             emitted.Results.OrderBy(row => row.Line).Select((row, i) => (i + 1, row.State)));
         var evaluator = CoreEvaluator.Build(modules, paths, config: null);
-        var comparison = CoreEvaluatorParity.Compare(emitted.Results, emitted.BranchTables, evaluator,
-            CoreEvaluatorParity.Run(evaluator, filter: null, default));
+        var comparison = CoreEvaluatorParity.Compare(emitted.Results, emitted.BranchTables, evaluator);
         Assert.True(comparison.Compared == 2 && comparison.Mismatches.Count == 0, comparison.Report);
     }
 

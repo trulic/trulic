@@ -595,8 +595,7 @@ public sealed class OutcomeObligationTests : IDisposable
         FallbackEvidence(excluded, "Hf.App.Score", CoverageEvidence.Dead);
         var evaluator = CoreEvaluator.Build(excluded.Modules, excluded.ModulePaths, config: null);
         var rows = excluded.Results.Where(r => r.Subject is not null).ToArray();
-        var comparison = CoreEvaluatorParity.Compare(rows, excluded.BranchTables, evaluator,
-            CoreEvaluatorParity.Run(evaluator, filter: null, default));
+        var comparison = CoreEvaluatorParity.Compare(rows, excluded.BranchTables, evaluator);
         Assert.True(comparison.Compared == 3 && comparison.Mismatches.Count == 0, comparison.Report);
 
         var missing = Score("", "");

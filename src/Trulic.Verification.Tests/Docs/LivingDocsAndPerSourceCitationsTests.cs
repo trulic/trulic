@@ -98,8 +98,7 @@ public sealed class LivingDocsAndPerSourceCitationsTests
         Assert.Equal(["5", "9", null, null, "5"], rows.Select(r => (r.Observed as DocValue.Shown)?.Text));
 
         var evaluator = CoreEvaluator.Build(run.Modules, run.ModuleFiles.Values.ToArray(), config: null);
-        var comparison = CoreEvaluatorParity.Compare(run.Results, run.BranchTables, evaluator,
-            CoreEvaluatorParity.Run(evaluator, filter: null, default));
+        var comparison = CoreEvaluatorParity.Compare(run.Results, run.BranchTables, evaluator);
         Assert.True(comparison.Compared == 5 && comparison.Mismatches.Count == 0, comparison.Report);
     }
 
