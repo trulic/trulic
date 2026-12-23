@@ -88,6 +88,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0095. Share a pure call within one sample](0095-reuse-in-samples.md)
 - [0096. Count distinct inputs for each check](0096-exploration-inputs.md)
 - [0097. Explore extra inputs on request](0097-opt-in-exploration.md)
+- [0098. Share the exploration budget across open questions](0098-exploration-budget.md)
 
 ## The .NET boundary and test tools
 

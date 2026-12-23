@@ -10,14 +10,16 @@ _Project: `src/Trulic.Verification`_
 - two complete observations · `CompareCalls` · verified
 - a partial observation cannot establish a difference · `CompareCalls` · verified
 - fresh evidence · `Confirm` · verified
+- the first signal decides · `Prioritize` · verified
+- relative shares · `Turns` · verified
 
-**Evidence in this build** · source `3bfd4a9bd8fd`
+**Evidence in this build** · source `cdd672867cd3`
 
 - **Build:** passed
-- **Examples:** 15 passed ([AfterTraversal](Trulic.Verification.ExplorationPolicy.md#/declarations/function/416674657254726176657273616c) 5, [CompareCalls](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6d7061726543616c6c73) 5, [Confirm](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6e6669726d) 5)
+- **Examples:** 29 passed ([AfterTraversal](Trulic.Verification.ExplorationPolicy.md#/declarations/function/416674657254726176657273616c) 5, [CompareCalls](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6d7061726543616c6c73) 5, [Confirm](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6e6669726d) 5, [Prioritize](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5072696f726974697a65) 7, [Turns](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5475726e73) 7)
 - **Forall claims:** none
-- **Outcomes:** 26 of 26 with passing evidence (26 by examples: [AfterTraversal](Trulic.Verification.ExplorationPolicy.md#/declarations/function/416674657254726176657273616c) 8, [CompareCalls](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6d7061726543616c6c73) 8, [Confirm](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6e6669726d) 10)
-- **Mutations:** [36 variants](Trulic.Verification.ExplorationPolicy.md#/evidence) · 35 detected · 1 equivalent
+- **Outcomes:** 52 of 52 with passing evidence (52 by examples: [AfterTraversal](Trulic.Verification.ExplorationPolicy.md#/declarations/function/416674657254726176657273616c) 8, [CompareCalls](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6d7061726543616c6c73) 8, [Confirm](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6e6669726d) 10, [Prioritize](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5072696f726974697a65) 12, [Turns](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5475726e73) 14)
+- **Mutations:** [68 variants](Trulic.Verification.ExplorationPolicy.md#/evidence) · 67 detected · 1 equivalent
 - **Trust:** none
 
 ## Functions
@@ -175,6 +177,127 @@ A fresh call must reproduce the same failure before it can fail the build.
 - `Finding.Violation -> Finding.Incomplete` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Confirm` ["fresh evidence", row 4](Trulic.Verification.ExplorationPolicy.md#/functions/Confirm/verify/1/row/4)
 - `Finding.Defect -> Finding.Violation` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Confirm` ["fresh evidence", row 5](Trulic.Verification.ExplorationPolicy.md#/functions/Confirm/verify/1/row/5)
 
+<a id="/declarations/function/5072696f726974697a65"></a>
+
+### `pure Prioritize`(disputed: `Boolean`, survivor: `Boolean`, gap: `Boolean`, missed: `Boolean`, history: `Boolean`, changed: `Boolean`): [Focus](Trulic.Verification.ExplorationPolicy.md#/declarations/enum/466f637573)
+
+Use the strongest signal once. Several symptoms can have the same cause.
+
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    if (disputed) {
+        return Focus.Disagreement
+    }
+    if (survivor) {
+        return Focus.Survivor
+    }
+    if (gap) {
+        return Focus.SolverGap
+    }
+    if (missed) {
+        return Focus.MissedOutcome
+    }
+    if (history) {
+        return Focus.History
+    }
+    return changed ? Focus.Changed : Focus.Routine
+}
+```
+
+</details>
+
+**Verified behaviors:**
+
+- **the first signal decides** _[verified]_ — listed examples checked
+  - <a id="/functions/Prioritize/verify/1/row/1"></a>`(disputed: true, survivor: true, gap: true, missed: true, history: true, changed: true)` == Focus.Disagreement _[verified]_ — returned a value
+  - <a id="/functions/Prioritize/verify/1/row/2"></a>`(disputed: false, survivor: true, gap: true, missed: true, history: true, changed: true)` == Focus.Survivor _[verified]_ — returned a value
+  - <a id="/functions/Prioritize/verify/1/row/3"></a>`(disputed: false, survivor: false, gap: true, missed: true, history: true, changed: true)` == Focus.SolverGap _[verified]_ — returned a value
+  - <a id="/functions/Prioritize/verify/1/row/4"></a>`(disputed: false, survivor: false, gap: false, missed: true, history: true, changed: true)` == Focus.MissedOutcome _[verified]_ — returned a value
+  - <a id="/functions/Prioritize/verify/1/row/5"></a>`(disputed: false, survivor: false, gap: false, missed: false, history: true, changed: true)` == Focus.History _[verified]_ — returned a value
+  - <a id="/functions/Prioritize/verify/1/row/6"></a>`(disputed: false, survivor: false, gap: false, missed: false, history: false, changed: true)` == Focus.Changed _[verified]_ — returned a value
+  - <a id="/functions/Prioritize/verify/1/row/7"></a>`(disputed: false, survivor: false, gap: false, missed: false, history: false, changed: false)` == Focus.Routine _[verified]_ — returned a value
+
+**Evidence:** 12 outcomes · 12 by rows · CC 7
+
+**Mutation:** 18 variants · 18 by rows
+
+- `(disputed: Boolean, survivor: Boolean) -> (survivor: Boolean, disputed: Boolean)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Prioritize` ["the first signal decides", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/Prioritize/verify/1/row/2)
+- `(survivor: Boolean, gap: Boolean) -> (gap: Boolean, survivor: Boolean)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Prioritize` ["the first signal decides", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/Prioritize/verify/1/row/3)
+- `(gap: Boolean, missed: Boolean) -> (missed: Boolean, gap: Boolean)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Prioritize` ["the first signal decides", row 4](Trulic.Verification.ExplorationPolicy.md#/functions/Prioritize/verify/1/row/4)
+- `(missed: Boolean, history: Boolean) -> (history: Boolean, missed: Boolean)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Prioritize` ["the first signal decides", row 5](Trulic.Verification.ExplorationPolicy.md#/functions/Prioritize/verify/1/row/5)
+- `(history: Boolean, changed: Boolean) -> (changed: Boolean, history: Boolean)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Prioritize` ["the first signal decides", row 6](Trulic.Verification.ExplorationPolicy.md#/functions/Prioritize/verify/1/row/6)
+- `if (disputed) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Prioritize` ["the first signal decides", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/Prioritize/verify/1/row/1)
+- `Focus.Disagreement -> Focus.Routine` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Prioritize` ["the first signal decides", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/Prioritize/verify/1/row/1)
+- `if (survivor) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Prioritize` ["the first signal decides", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/Prioritize/verify/1/row/2)
+- `Focus.Survivor -> Focus.Disagreement` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Prioritize` ["the first signal decides", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/Prioritize/verify/1/row/2)
+- `if (gap) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Prioritize` ["the first signal decides", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/Prioritize/verify/1/row/3)
+- `Focus.SolverGap -> Focus.Survivor` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Prioritize` ["the first signal decides", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/Prioritize/verify/1/row/3)
+- `if (missed) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Prioritize` ["the first signal decides", row 4](Trulic.Verification.ExplorationPolicy.md#/functions/Prioritize/verify/1/row/4)
+- `Focus.MissedOutcome -> Focus.SolverGap` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Prioritize` ["the first signal decides", row 4](Trulic.Verification.ExplorationPolicy.md#/functions/Prioritize/verify/1/row/4)
+- `if (history) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Prioritize` ["the first signal decides", row 5](Trulic.Verification.ExplorationPolicy.md#/functions/Prioritize/verify/1/row/5)
+- `Focus.History -> Focus.MissedOutcome` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Prioritize` ["the first signal decides", row 5](Trulic.Verification.ExplorationPolicy.md#/functions/Prioritize/verify/1/row/5)
+- `changed ? … -> !changed ? …` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Prioritize` ["the first signal decides", row 6](Trulic.Verification.ExplorationPolicy.md#/functions/Prioritize/verify/1/row/6), `Trulic.Verification.ExplorationPolicy.Prioritize` ["the first signal decides", row 7](Trulic.Verification.ExplorationPolicy.md#/functions/Prioritize/verify/1/row/7)
+- `Focus.Changed -> Focus.History` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Prioritize` ["the first signal decides", row 6](Trulic.Verification.ExplorationPolicy.md#/functions/Prioritize/verify/1/row/6)
+- `Focus.Routine -> Focus.Changed` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Prioritize` ["the first signal decides", row 7](Trulic.Verification.ExplorationPolicy.md#/functions/Prioritize/verify/1/row/7)
+
+<a id="/declarations/function/5475726e73"></a>
+
+### `pure Turns`(focus: [Focus](Trulic.Verification.ExplorationPolicy.md#/declarations/enum/466f637573)): `Integer`
+
+Extra turns start after each open question has had one turn.
+
+**Rule:**
+
+<details><summary>Source</summary>
+
+```trulic
+{
+    if (focus == Focus.Disagreement || focus == Focus.Survivor) {
+        return 4
+    }
+    if (focus == Focus.SolverGap || focus == Focus.MissedOutcome) {
+        return 3
+    }
+    return focus == Focus.Routine ? 1 : 2
+}
+```
+
+</details>
+
+**Verified behaviors:**
+
+- **relative shares** _[verified]_ — listed examples checked
+  - <a id="/functions/Turns/verify/1/row/1"></a>`Focus.Routine` == 1 _[verified]_ — returned a value
+  - <a id="/functions/Turns/verify/1/row/2"></a>`Focus.Changed` == 2 _[verified]_ — returned a value
+  - <a id="/functions/Turns/verify/1/row/3"></a>`Focus.History` == 2 _[verified]_ — returned a value
+  - <a id="/functions/Turns/verify/1/row/4"></a>`Focus.MissedOutcome` == 3 _[verified]_ — returned a value
+  - <a id="/functions/Turns/verify/1/row/5"></a>`Focus.SolverGap` == 3 _[verified]_ — returned a value
+  - <a id="/functions/Turns/verify/1/row/6"></a>`Focus.Survivor` == 4 _[verified]_ — returned a value
+  - <a id="/functions/Turns/verify/1/row/7"></a>`Focus.Disagreement` == 4 _[verified]_ — returned a value
+
+**Evidence:** 14 outcomes · 14 by rows · CC 6
+
+**Mutation:** 14 variants · 14 by rows
+
+- `if (focus == Focus.Disagreement || focus == Focus.Survivor) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 6](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/6), `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 7](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/7)
+- `|| -> &&` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 6](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/6), `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 7](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/7)
+- `== -> !=` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/1), `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/2), `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/3), `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 4](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/4), `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 5](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/5), `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 7](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/7)
+- `Focus.Disagreement -> Focus.Routine` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/1), `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 7](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/7)
+- `== -> !=` (occurrence 2) caught by `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/1), `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/2), `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/3), `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 4](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/4), `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 5](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/5), `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 6](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/6)
+- `Focus.Survivor -> Focus.Disagreement` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 6](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/6)
+- `if (focus == Focus.SolverGap || focus == Focus.MissedOutcome) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 4](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/4), `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 5](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/5)
+- `|| -> &&` (occurrence 2) caught by `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 4](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/4), `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 5](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/5)
+- `== -> !=` (occurrence 3) caught by `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/1), `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/2), `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/3), `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 5](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/5)
+- `Focus.SolverGap -> Focus.Survivor` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 5](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/5)
+- `== -> !=` (occurrence 4) caught by `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/1), `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/2), `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/3), `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 4](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/4)
+- `Focus.MissedOutcome -> Focus.SolverGap` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 4](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/4)
+- `== -> !=` (occurrence 5) caught by `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/1), `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/2), `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/3)
+- `Focus.Routine -> Focus.Changed` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/1), `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/2)
+
 ## Enums
 
 <a id="/declarations/enum/53656172636853746f70"></a>
@@ -216,13 +339,27 @@ Why a search stopped. An exhausted search can include a failed assertion.
 | `Defect` | 2 | `Defect` |
 | `Violation` | 3 | `Violation` |
 
+<a id="/declarations/enum/466f637573"></a>
+
+### `Focus`
+
+| Member | Value | Wire string |
+|---|---|---|
+| `Routine` | 0 | `Routine` |
+| `Changed` | 1 | `Changed` |
+| `History` | 2 | `History` |
+| `MissedOutcome` | 3 | `MissedOutcome` |
+| `SolverGap` | 4 | `SolverGap` |
+| `Survivor` | 5 | `Survivor` |
+| `Disagreement` | 6 | `Disagreement` |
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
-**Evidence:** 26 outcomes · 26 by rows · CC 15
+**Evidence:** 52 outcomes · 52 by rows · CC 28
 
-**Mutation:** 36 variants · 35 by rows · 1 equivalent (Z3)
+**Mutation:** 68 variants · 67 by rows · 1 equivalent (Z3)
 
 ## Trust
 

@@ -19,6 +19,39 @@ public sealed partial class ConjectureSampler
             ? Values[random.Next(Values.Length)] : Draw(random);
     }
 
+    // Build the control without the rule's literals, examples, comparison targets or solver hints.
+    internal sealed class IndependentInputs
+    {
+        private readonly Axis[] _axes;
+
+        private IndependentInputs(Axis[] axes, int capacity)
+        {
+            _axes = axes;
+            Capacity = capacity;
+        }
+
+        internal static readonly IndependentInputs Unavailable = new([], 0);
+        internal int Capacity { get; }
+        internal object[] Draw(Random random) => _axes.Select(a => a.Pick(random)).ToArray();
+
+        internal static IndependentInputs For(BoundFunctionDecl function, BoundModule module, BoundForall? claim)
+        {
+            if (claim?.Bindings.Any(b => b.UsedAtTwoTypes) == true) return Unavailable;
+            var parameters = claim is null
+                ? function.Parameters.Select(p => (p.Name, Type: p.Type.Type))
+                : claim.Bindings.Select(b => (b.Name, b.Type));
+            var axes = new List<Axis>();
+            foreach (var (name, type) in parameters)
+            {
+                if (type is null || Domain(type, module, 0, EquivalenceSeeds.None, name, null) is not { Values.Length: > 0 } axis)
+                    return Unavailable;
+                axes.Add(axis);
+            }
+            var size = axes.All(axis => axis.Finite) ? Population(axes.Select(a => a.Values).ToArray()) : null;
+            return new([.. axes], (int)Math.Min(int.MaxValue, size ?? int.MaxValue));
+        }
+    }
+
     private static long? Population(IReadOnlyList<object[]> axes)
     {
         long count = 1;
@@ -89,7 +122,10 @@ public sealed partial class ConjectureSampler
                     "Decimal" => value is decimal,
                     "Rational" => value is Rational,
                     _ => false,
-                }, Generators[scalar.BaseType].Random);
+                }, builtin.Name == "Integer"
+                    ? random => random.Next(2) == 0 ? Generators["Integer"].Random(random)
+                        : new BigInteger(random.NextInt64(long.MinValue, long.MaxValue))
+                    : Generators[scalar.BaseType].Random);
             }
             if (builtin.Name == "String" && analysis.AliasChecksOf(type).Count != 0)
                 return TextDomain(hir.Checks(analysis.AliasChecksOf(type)), seeds);

@@ -50,7 +50,8 @@ public sealed partial class ConjectureSampler
     // Each search makes its own admission decisions and counts distinct inputs.
     internal sealed class Search(int budget, ulong seed)
     {
-        internal const int GeneratorVersion = 1;
+        internal const int GeneratorVersion = 2;
+        internal int Independent { get; set; }
         internal int Budget { get; } = budget;
         internal ulong Seed { get; } = seed;
         internal bool Withheld { get; set; } = true;
@@ -74,6 +75,7 @@ public sealed partial class ConjectureSampler
         internal Action<Trial>? Observe { get; init; }
         internal SearchInput? Replay { get; init; }
         internal bool PriorOnly { get; init; }
+        internal IndependentInputs? Control { get; init; }
     }
 
     internal static Search Explore(BoundFunctionDecl function, BoundModule hir, SearchOptions options,
@@ -248,6 +250,14 @@ public sealed partial class ConjectureSampler
             Propose(replay.Values, replay.Source);
             search.Stop = SearchStop.Incomplete;
             return;
+        }
+        if (options.Control is { Capacity: > 0 } control && search.Budget > 0)
+        {
+            var reserve = Math.Max(1, search.Budget / 10);
+            var independent = new Random(unchecked((int)search.Seed ^ 0x51ed270b));
+            for (var draw = 0; !Full() && search.Trials.Count < reserve && draw < 4 * reserve; draw++)
+                Visit(control.Draw(independent), InputSource.Draw);
+            search.Independent = search.Trials.Count;
         }
         if (options.Guided && search.Budget > 0)
         {

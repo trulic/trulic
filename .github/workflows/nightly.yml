@@ -12,6 +12,22 @@ permissions:
 concurrency: nightly
 
 jobs:
+  explore:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+      - run: dotnet build src/Trulic.Cli -c Release
+      - name: Compare both engines on 100,000 inputs
+        env:
+          TRULIC_CLI: ${{ github.workspace }}/src/Trulic.Cli/bin/Release/net11.0/trulic
+        run: bash .github/ci/explore.sh 100000 "$GITHUB_RUN_NUMBER"
+
   build:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
