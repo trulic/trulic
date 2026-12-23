@@ -304,6 +304,15 @@ public sealed class ExplorationCommandTests : IDisposable
             "Explore Test.First.Either: Exhausted, 4 checked, 0 excluded, 0 lost, population 4.",
             "Exploration: 4/1000 inputs, seed 42, engines both, 0 failures."
         ], Compile(0, "--explore-rule", "Test.First.Either"));
+
+        File.WriteAllText(Path.Combine(_root, "a/trulic.json"), "{}");
+        File.WriteAllText(Path.Combine(_root, "b/trulic.json"), """{"verify":{"explore":{"rule":"Test.Second.Either","budget":2}}}""");
+        Assert.Equal([
+            "Explore Test.First.Either: Exhausted, 4 checked, 0 excluded, 0 lost, population 4.",
+            "Exploration: 4/1000 inputs, seed 42, engines both, 0 failures.",
+            "Explore Test.Second.Either: Budget, 2 checked, 0 excluded, 0 lost, population 4.",
+            "Exploration: 2/2 inputs, seed 42, engines both, 0 failures."
+        ], Compile(0));
     }
 
     [Fact]
