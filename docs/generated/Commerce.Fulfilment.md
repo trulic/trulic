@@ -22,6 +22,17 @@ _Project: `examples`_
 - **Mutations:** [5 variants](Commerce.Fulfilment.md#/evidence) · 5 detected
 - **Trust:** none
 
+## Verification work
+
+- `Commerce.Fulfilment.Payment` arguments · search unavailable. Reason · no initial entry. Distinct inputs 0 of 35, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Commerce.Fulfilment.Order` arguments · search unavailable. Reason · no initial entry. Distinct inputs 0 of 37, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Commerce.Fulfilment.Shipment` arguments · search unavailable. Reason · no initial entry. Distinct inputs 0 of 38, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- Exploration · questions 3, failures 0, unresolved 3.
+- Inputs from the budget 0. Evaluator calls 0, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 ## Unions
 
 <a id="/declarations/union/5061796d656e744576656e74"></a>

@@ -26,6 +26,17 @@ _Project: `src/Trulic.Cli`_
 - **Mutations:** [13 variants](Trulic.Cli.OutputPolicy.md#/evidence) · 13 detected
 - **Trust:** none
 
+## Verification work
+
+- `Trulic.Cli.OutputPolicy.HeartbeatDue` arguments · routine check · reached the input budget. Distinct inputs 987 of 987, checked 987, excluded 0, lost 0. Evaluator calls 987. Evaluator only. Sources Example 6, Boundary 73, Draw 909. Independent draws 98. Generator 3, seed 42.
+- `Trulic.Cli.OutputPolicy.ProgressStyleOf` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 3, seed 42.
+- `Trulic.Cli.OutputPolicy.AnnotationCommandOf` arguments · routine check · checked the full admitted domain. Population 3 before admission. Distinct inputs 3 of 3, checked 3, excluded 0, lost 0. Evaluator calls 3. Evaluator only. Sources Example 3, Draw 1. Independent draws 1. Generator 3, seed 42.
+- Exploration · questions 3, failures 0, unresolved 1.
+- Inputs from the budget 994. Evaluator calls 994, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 ## Functions
 
 <a id="/declarations/function/50726f67726573735374796c654f66"></a>

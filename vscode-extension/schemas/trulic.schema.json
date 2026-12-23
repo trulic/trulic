@@ -156,13 +156,13 @@
       "properties": {
         "explore": {
           "type": "object",
-          "description": "Check additional inputs during compile. Omit this object to skip exploration.",
+          "description": "Customize the extra inputs that compile checks by default. This object also enables idle exploration in the editor.",
           "additionalProperties": false,
           "properties": {
             "rule": { "type": "string", "minLength": 1, "description": "One pure rule or transition owner by full name. Omit for all in the project." },
             "budget": { "type": "integer", "minimum": 1, "maximum": 100000, "default": 1000 },
             "seed": { "type": "integer", "minimum": 0, "maximum": 2147483647, "default": 42 },
-            "engines": { "enum": ["both", "evaluator"], "default": "both" },
+            "engines": { "enum": ["both", "evaluator"], "default": "evaluator" },
             "claims": { "type": "boolean", "default": true }
           }
         },

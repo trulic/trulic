@@ -41,6 +41,28 @@ _Project: `src/Trulic.Compiler`_
 - **Mutations:** [48 variants](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/evidence) · 41 detected · 7 equivalent
 - **Trust:** none
 
+## Verification work
+
+- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.WidthOf` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsNumeric` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrdersOnTimeline` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScaledDuration` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IntegerMethod` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.GuardExcludesZero` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.MirrorComparison` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 3, Trace 1, Enumeration 4, Draw 1. Independent draws 1. Generator 3, seed 42.
+- Exploration · questions 14, failures 0, unresolved 13.
+- Inputs from the budget 4. Evaluator calls 4, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 ## Functions
 
 <a id="/declarations/function/57696474684f66"></a>

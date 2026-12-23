@@ -852,6 +852,8 @@ internal sealed partial class CoreInterpreter
         var value = ToRational(ScalarValue(rounding.Operand, frame), rounding);
         if (rounding.Increment is { } increment)
             return value.Round(ToRational(Eval(increment, frame), rounding), mode);
+        if (_budget.AllowsDecimalGrid?.Invoke(rounding.DecimalPlaces) == false)
+            throw new CoreEvaluationRefusal("decimal grid exceeds the sampling budget") { ResourceLimit = true };
         return TrulicMath.Round(value, rounding.DecimalPlaces, mode);
     }
 

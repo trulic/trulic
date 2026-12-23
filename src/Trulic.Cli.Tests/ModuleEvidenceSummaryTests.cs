@@ -409,7 +409,7 @@ public sealed class ModuleEvidenceSummaryTests : IDisposable
         Write("Bad.trulic", """
             module Test.Verify.Fail
 
-            pure Double(n: Integer): Integer {
+            pure Double(n: Rational): Rational {
               return n * 2
 
               verify "wrong expectation" {

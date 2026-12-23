@@ -104,6 +104,7 @@ public sealed class GitHubActionsOutputTests : IDisposable
             + "`ParcelFee`, and state the result the rule requires.";
         Assert.Equal(
         [
+            "Exploration: 1000/1000 inputs, seed 42, engines evaluator, 0 failures.",
             "::group::Mutation analysis",
             "Mutation: measuring 1 variant(s) in 1 declaration(s).",
             "::endgroup::",
@@ -113,6 +114,8 @@ public sealed class GitHubActionsOutputTests : IDisposable
             "= 20): add the row `(20) == ___` to a verify block of `ParcelFee`, and state the result the rule requires.",
             "::error file=Weak.trulic,line=5,col=10,title=TRULIC3017::" + message,
             "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (use --update-baseline to record a baseline), 1 survivor(s).",
+            "Draft Examples.MutationUnderConstrained.ParcelFee: (20) == ___ could address 1 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
+            "Drafts leave 0 variant(s) and 0 outcome(s) without a suggestion. Only completed examples count.",
             "Build failed.",
         ], after);
         // The workers' time is the one figure a run does not repeat.

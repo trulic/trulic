@@ -27,7 +27,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
     public sealed class Settings : CommandSettings
     {
         [CommandOption("-v|--verbose")]
-        [Description("Show every claim's outcome, not just the ones that need attention")]
+        [Description("Show every claim, exploration plan and result")]
         public bool Verbose { get; init; }
 
         [CommandOption("--report <KIND=PATH>")]
@@ -39,8 +39,12 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         public string? DocsSource { get; init; }
 
         [CommandOption("--explore")]
-        [Description("Check pure rules and transition histories")]
+        [Description("Show each exploration result")]
         public bool Explore { get; init; }
+
+        [CommandOption("--no-explore")]
+        [Description("Skip exploration for this build")]
+        public bool NoExplore { get; init; }
 
         [CommandOption("--explore-rule <NAME>")]
         [Description("Explore one pure rule or transition owner by full name")]
@@ -55,7 +59,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         public string? Seed { get; init; }
 
         [CommandOption("--explore-engines <MODE>")]
-        [Description("Use both engines or only the evaluator (both or evaluator)")]
+        [Description("Use evaluator (default) or both to compare with generated C#")]
         public string? Engines { get; init; }
 
         [CommandOption("--explore-claims <MODE>")]
@@ -198,7 +202,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
 
         var members = InReferenceOrder(workspace.Members);
-        var selector = settings.Rule ?? workspace.Config.Verify?.Explore?.Rule;
+        var selector = settings.NoExplore ? null : settings.Rule ?? workspace.Config.Verify?.Explore?.Rule;
         TrulicRoot? owner = null;
         if (selector is not null)
         {
@@ -423,6 +427,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
 
         var config = system.Config;
         var verifies = !SkipClaimsOverride.Value;
+        var explore = verifies && !settings.NoExplore && member?.SkipExploration != true;
         var sw = Stopwatch.StartNew();
 
         var formatting = config.Formatting ?? FormattingOptions.Default;
@@ -471,7 +476,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             execute: verifies,
             projects,
             system.ClaimedSubdirectories,
-            collectInputs: member?.SkipExploration != true && (config.Verify?.Explore is not null || ExplorationOutput.Requested(settings)));
+            collectInputs: explore);
         sw.Stop();
         proofs?.AddProject(run);
 
@@ -651,7 +656,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         Action<MutationGateOutcome>? suggest = null;
         Action? publish = null;
         IReadOnlyList<DocSearch> searches = [];
-        var explorationErrors = verifies && member?.SkipExploration != true
+        var explorationErrors = explore
             ? ExplorationOutput.Run(run, system, settings, reports.Results, cancellationToken, out suggest, out searches, out publish)
             : 0;
         if (searches.Count > 0) run = run with { Searches = searches };

@@ -46,6 +46,21 @@ _Project: `examples`_
 - **Mutations:** [15 variants](Examples.CourierDispatch.md#/evidence) · 15 detected
 - **Trust:** none
 
+## Verification work
+
+- `Examples.CourierDispatch.CourierAt` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Examples.CourierDispatch.Nearest` arguments · search unavailable. Reason · no generator for List. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Examples.CourierDispatch.FirstInQueue` arguments · search unavailable. Reason · no generator for List. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Examples.CourierDispatch.ByDistance` arguments · search unavailable. Reason · no generator for List. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Examples.CourierDispatch.RoomLeftKg` arguments · routine check · reached the input budget. Distinct inputs 48 of 48, checked 48, excluded 0, lost 0. Evaluator calls 48. Evaluator only. Sources Example 8, Boundary 28, Draw 18. Independent draws 4. Generator 3, seed 42.
+- `Examples.CourierDispatch.Staffed` arguments · search unavailable. Reason · no generator for List. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Examples.CourierDispatch.MostlyFree` arguments · search unavailable. Reason · no generator for List. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- Exploration · questions 7, failures 0, unresolved 7.
+- Inputs from the budget 48. Evaluator calls 48, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 ## Functions
 
 <a id="/declarations/function/4e656172657374"></a>

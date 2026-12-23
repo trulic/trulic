@@ -56,8 +56,22 @@ _Project: `examples`_
 - `Examples.PropertyVerification.Abs` at 98:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 105, lost 0. Completed checks per assertion #1 = 95. Evaluator calls 95, reused observations 0.
 - `Examples.PropertyVerification.ApplyDiscount` at 112:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 0, lost 0. Completed checks per assertion #1 = 200. Evaluator calls 200, reused observations 0.
 - `Examples.PropertyVerification.ApplyDiscount` at 115:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 164, lost 0. Completed checks per assertion #1 = 36. Evaluator calls 36, reused observations 0.
-- No exploration results.
+- `Examples.PropertyVerification.Double` arguments · routine check · reached the input budget. Distinct inputs 48 of 48, checked 48, excluded 0, lost 0. Evaluator calls 48. Evaluator only. Sources Example 5, Boundary 19, Draw 39. Independent draws 4. Generator 3, seed 42.
+- `Examples.PropertyVerification.Sum` arguments · routine check · reached the input budget. Distinct inputs 48 of 48, checked 30, excluded 18, lost 0. Evaluator calls 30. Evaluator only. Sources Example 1, Boundary 41, Draw 6. Independent draws 4. Generator 3, seed 42.
+- `Examples.PropertyVerification.Abs` arguments · routine check · reached the input budget. Distinct inputs 48 of 48, checked 48, excluded 0, lost 0. Evaluator calls 48. Evaluator only. Sources Example 3, Boundary 8, Draw 46. Independent draws 4. Generator 3, seed 42.
+- `Examples.PropertyVerification.ApplyDiscount` arguments · routine check · reached the input budget. Distinct inputs 48 of 48, checked 48, excluded 0, lost 0. Evaluator calls 48. Evaluator only. Sources Example 1, Boundary 25, Draw 23. Independent draws 4. Generator 3, seed 42.
+- `Examples.PropertyVerification.Double` claim at 44:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 48 of 48, checked 32, excluded 16, lost 0. Evaluator calls 32. Evaluator only. Sources Example 5, Boundary 19, Draw 39. Independent draws 0. Generator 3, seed 42.
+- `Examples.PropertyVerification.Sum` claim at 71:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 48 of 48, checked 30, excluded 18, lost 0. Evaluator calls 60. Evaluator only. Sources Example 1, Boundary 41, Draw 6. Independent draws 0. Generator 3, seed 42.
+- `Examples.PropertyVerification.Sum` claim at 74:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 27 of 48, checked 19, excluded 8, lost 0. Evaluator calls 19. Evaluator only. Sources Example 1, Boundary 21, Draw 6. Independent draws 0. Generator 3, seed 42.
+- `Examples.PropertyVerification.Abs` claim at 98:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 48 of 48, checked 20, excluded 28, lost 0. Evaluator calls 20. Evaluator only. Sources Example 3, Boundary 8, Draw 46. Independent draws 0. Generator 3, seed 42.
+- `Examples.PropertyVerification.ApplyDiscount` claim at 112:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 30 of 48, checked 30, excluded 0, lost 0. Evaluator calls 30. Evaluator only. Sources Example 1, Boundary 13, Draw 20. Independent draws 0. Generator 3, seed 42.
+- `Examples.PropertyVerification.ApplyDiscount` claim at 115:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 48 of 48, checked 18, excluded 30, lost 0. Evaluator calls 18. Evaluator only. Sources Example 1, Boundary 25, Draw 23. Independent draws 0. Generator 3, seed 42.
+- Exploration · questions 10, failures 0, unresolved 4.
+- Inputs from the budget 192. Evaluator calls 353, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 - Claim samples 6 · evaluator calls 869, reused observations 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
 
 ## Functions
 

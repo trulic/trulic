@@ -368,7 +368,7 @@ public sealed class DocsReviewRegressionTests : IDisposable
               verify "vault" { (7) == 3 }
             }
             """);
-        var (exit, _) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        var (exit, _) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile", "--no-explore");
         Assert.Equal(0, exit);
         var html = File.ReadAllText(Path.Combine(_root, "docs", "generated", "index.html"));
 

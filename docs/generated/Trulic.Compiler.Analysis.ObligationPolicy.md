@@ -36,6 +36,20 @@ _Project: `src/Trulic.Compiler`_
 - **Mutations:** [16 variants](Trulic.Compiler.Analysis.ObligationPolicy.md#/evidence) · 12 detected · 4 equivalent
 - **Trust:** none
 
+## Verification work
+
+- `Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows` arguments · routine check · reached the input budget. Distinct inputs 143 of 143, checked 143, excluded 0, lost 0. Evaluator calls 143. Evaluator only. Sources Example 5, Boundary 10, Draw 141. Independent draws 14. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun` arguments · routine check · reached the input budget. Distinct inputs 143 of 143, checked 143, excluded 0, lost 0. Evaluator calls 143. Evaluator only. Sources Example 3, Boundary 7, Draw 142. Independent draws 14. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed` arguments · routine check · checked the full admitted domain. Population 2 before admission. Distinct inputs 2 of 2, checked 2, excluded 0, lost 0. Evaluator calls 2. Evaluator only. Sources Example 2, Trace 1, Draw 1. Independent draws 1. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 3, seed 42.
+- Exploration · questions 6, failures 0, unresolved 2.
+- Inputs from the budget 304. Evaluator calls 304, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 ## Functions
 
 <a id="/declarations/function/4f776e526f77734f776564"></a>

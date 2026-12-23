@@ -38,8 +38,11 @@ internal sealed class SampleProgram
 
     public CoreBranchSites Sites { get; }
 
+    internal static CoreEvaluationBudget Budget(long steps = CoreEvaluationBudget.DefaultSteps) =>
+        new(steps) { AllowsDecimalGrid = static places => NumericEvidencePolicy.NumericEvidencePolicyFunctions.EncodesDecimalGrid(places) };
+
     /// <summary>A new evaluator of the program, for one run on one thread.</summary>
-    public CoreEvaluator Evaluator() => CoreEvaluator.Over(Program, Sites);
+    public CoreEvaluator Evaluator() => CoreEvaluator.Over(Program, Sites, Budget());
 
     /// <summary>The program of <paramref name="modules"/>.</summary>
     public static SampleProgram Of(IReadOnlyList<ParsedModule> modules)

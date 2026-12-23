@@ -8,7 +8,7 @@ date: 2026-12-23
 The same number of inputs buys different evidence for a finite comparison and a rule with a solver gap.
 A finite rule can finish early. A rule with no generator cannot use its share.
 Count each distinct candidate once for each question. Keep proof controls and fresh confirmation outside this budget
-([ADR-0097](0097-opt-in-exploration.md)).
+([ADR-0102](0102-default-exploration.md)).
 
 Reserve an independent sample, then try boundaries before a weighted allocation.
 A survivor can justify more work, but it does not make the other rules safe.

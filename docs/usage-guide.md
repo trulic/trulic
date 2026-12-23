@@ -425,10 +425,11 @@ assumptions, the separate defect-freedom check and the limits of this evidence.
 
 ### Check extra inputs for one rule
 
-Run this command from the repository root to check the parcel fee.
+By default, `trulic compile` tries up to 1,000 extra inputs per project with the evaluator.
+Run this command from the repository root to focus the search on the parcel fee and compare both engines.
 
 ```sh
-trulic compile --explore-rule Examples.MutationStrengthened.ParcelFee --explore-budget 50
+trulic compile --explore-rule Examples.MutationStrengthened.ParcelFee --explore-budget 50 --explore-engines both
 ```
 
 The two engines can agree on a wrong fee. Keep an example for the exact threshold or a claim that states the expected price.
@@ -437,7 +438,7 @@ To run the same search on every build, set `verify.explore` in the project’s `
 ```json
 {
   "verify": {
-    "explore": { "rule": "Examples.MutationStrengthened.ParcelFee", "budget": 50 }
+    "explore": { "rule": "Examples.MutationStrengthened.ParcelFee", "budget": 50, "engines": "both" }
   }
 }
 ```
@@ -457,16 +458,16 @@ The example for `-5` also passes. What happens at the smallest integer?
 Copy that version of `PropertyVerification.trulic` into an empty project. Run these commands there. Expect the second build to fail.
 
 ```sh
+trulic compile --no-explore
 trulic compile
-trulic compile --explore-rule Examples.PropertyVerification.Abs --explore-budget 50
 ```
 
-Run the replay command that the build prints. It confirms an overflow at `-9223372036854775808`.
+The build reports overflows in `Double` and `Abs`. Run both replay commands. The replay for `Abs` confirms an overflow at `-9223372036854775808`.
 The positive result exceeds the largest `Integer`. The proof still holds because its `where n >= 0` filter excludes this input.
 The [current example](../examples/PropertyVerification.trulic) rejects that input with `IntegerError.ResultOutOfRange` before it changes the sign.
 Run the same two commands on the current example. Both builds pass.
 
-Exploration found [overflows in five rules](https://github.com/trulic/trulic/issues/2067) that passed the ordinary build.
+Exploration found [overflows in five rules](https://github.com/trulic/trulic/issues/2067) that passed their examples and claims.
 
 ## 8. State Machines
 

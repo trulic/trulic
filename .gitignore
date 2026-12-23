@@ -78,6 +78,8 @@ BenchmarkDotNet.Artifacts/
 # The build's last mutation result per declaration, read by the language
 # server (#922) — never committed.
 **/.trulic/mutation-results.json
+**/.trulic/exploration.json
+**/.trulic/replays/
 # A running build's mutation progress and its write temps, read by the
 # language server — never committed.
 **/.trulic/mutation-progress.json*

@@ -41,6 +41,29 @@ _Project: `src/Trulic.Verification`_
 - **Mutations:** [74 variants](Trulic.Verification.MutationPolicy.md#/evidence) · 70 detected · 4 equivalent
 - **Trust:** none
 
+## Verification work
+
+- `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` arguments · routine check · reached the input budget. Distinct inputs 156 of 156, checked 156, excluded 0, lost 0. Evaluator calls 156. Evaluator only. Sources Example 7, Boundary 25, Draw 124. Independent draws 15. Generator 3, seed 42.
+- `Trulic.Verification.MutationPolicy.SignalOf` arguments · routine check · checked the full admitted domain. Population 12 before admission. Distinct inputs 12 of 12, checked 12, excluded 0, lost 0. Evaluator calls 12. Evaluator only. Sources Example 12, Draw 1. Independent draws 1. Generator 3, seed 42.
+- `Trulic.Verification.MutationPolicy.CombineSignals` arguments · routine check · checked the full admitted domain. Population 36 before admission. Distinct inputs 36 of 36, checked 36, excluded 0, lost 0. Evaluator calls 36. Evaluator only. Sources Example 9, Enumeration 34, Draw 3. Independent draws 3. Generator 3, seed 42.
+- `Trulic.Verification.MutationPolicy.Classify` arguments · routine check · checked the full admitted domain. Population 24 before admission. Distinct inputs 24 of 24, checked 24, excluded 0, lost 0. Evaluator calls 24. Evaluator only. Sources Example 7, Enumeration 20, Draw 2. Independent draws 2. Generator 3, seed 42.
+- `Trulic.Verification.MutationPolicy.ProofFlipDistinguishes` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 3, seed 42.
+- `Trulic.Verification.MutationPolicy.ApplyProofTier` arguments · routine check · checked the full admitted domain. Population 18 before admission. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 5, Enumeration 17, Draw 1. Independent draws 1. Generator 3, seed 42.
+- `Trulic.Verification.MutationPolicy.GuidanceForComparison` arguments · routine check · checked the full admitted domain. Population 32 before admission. Distinct inputs 32 of 32, checked 32, excluded 0, lost 0. Evaluator calls 32. Evaluator only. Sources Example 7, Enumeration 32, Draw 3. Independent draws 3. Generator 3, seed 42.
+- `Trulic.Verification.MutationPolicy.ApplyEquivalence` arguments · routine check · checked the full admitted domain. Population 36 before admission. Distinct inputs 36 of 36, checked 36, excluded 0, lost 0. Evaluator calls 36. Evaluator only. Sources Example 6, Enumeration 36, Draw 3. Independent draws 3. Generator 3, seed 42.
+- `Trulic.Verification.MutationPolicy.ChannelCountsInDenominator` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Trace 1, Draw 1. Independent draws 1. Generator 3, seed 42.
+- `Trulic.Verification.MutationPolicy.SurfacesContractDiagnostic` arguments · routine check · checked the full admitted domain. Population 18 before admission. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 7, Enumeration 17, Draw 1. Independent draws 1. Generator 3, seed 42.
+- `Trulic.Verification.MutationPolicy.CountsInDenominator` arguments · routine check · checked the full admitted domain. Population 9 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0. Evaluator calls 9. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 3, seed 42.
+- `Trulic.Verification.MutationPolicy.ExecutedRowReason` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 3, seed 42.
+- `Trulic.Verification.MutationPolicy.ReuseEvidence` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 16, Draw 1. Independent draws 1. Generator 3, seed 42.
+- `Trulic.Verification.MutationPolicy.ProgressTallyOf` arguments · routine check · checked the full admitted domain. Population 9 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0. Evaluator calls 9. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 3, seed 42.
+- `Trulic.Verification.MutationPolicy.Plan` arguments · routine check · checked the full admitted domain. Population 36 before admission. Distinct inputs 36 of 36, checked 36, excluded 0, lost 0. Evaluator calls 36. Evaluator only. Sources Example 10, Enumeration 36, Draw 3. Independent draws 3. Generator 3, seed 42.
+- Exploration · questions 15, failures 0, unresolved 1.
+- Inputs from the budget 414. Evaluator calls 414, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 ## Functions
 
 <a id="/declarations/function/5369676e616c4f66"></a>

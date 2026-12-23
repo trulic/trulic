@@ -22,6 +22,15 @@ _Project: `src/Trulic.Compiler`_
 - **Mutations:** [2 variants](Trulic.Compiler.Analysis.ComplexityPolicy.md#/evidence) · 2 detected
 - **Trust:** none
 
+## Verification work
+
+- `Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds` arguments · routine check · reached the input budget. Distinct inputs 144 of 144, checked 144, excluded 0, lost 0. Evaluator calls 144. Evaluator only. Sources Example 6, Boundary 13, Draw 126. Independent draws 14. Generator 3, seed 42.
+- Exploration · questions 1, failures 0, unresolved 1.
+- Inputs from the budget 144. Evaluator calls 144, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 ## Functions
 
 <a id="/declarations/function/45786365656473"></a>

@@ -95,7 +95,7 @@ public sealed class ExplorationReplayTests
             }
             """)], null, null, null, null, default);
         Assert.Contains(run.Results, r => r.State == VerificationState.Failed);
-        var check = Assert.Single(ProjectExploration.Run(run, new(Budget: 30), default), c => c.Assertion == 1);
+        var check = Assert.Single(ProjectExploration.Run(run, new(Budget: 30, Engines: "both"), default), c => c.Assertion == 1);
         var saved = Assert.IsType<ReplayRecord>(ReplayRecord.Capture(run, check, "both"));
         Assert.Equal(Reproduction.Confirmed, ProjectExploration.Replay(run, saved, default).Status);
     }
@@ -176,7 +176,7 @@ public sealed class ExplorationReplayTests
               verify "accepted" forall (n) { (n) never rejects }
             }
             """);
-        var check = Assert.Single(ProjectExploration.Run(run, new(Budget: 50), default), c => c.Assertion == 1);
+        var check = Assert.Single(ProjectExploration.Run(run, new(Budget: 50, Engines: "both"), default), c => c.Assertion == 1);
         var original = Assert.Single(check.Search.Trials, t => t.Input.Values["n"].Equals(new BigInteger(11)));
         var saved = Assert.IsType<ReplayRecord>(ReplayRecord.Capture(run, check with { Witness = original }, "both"));
         var result = ProjectExploration.Replay(run, saved, default);
@@ -194,7 +194,7 @@ public sealed class ExplorationReplayTests
               verify "empty" forall (lines) where lines.Length > 0 { (lines) == 0 }
             }
             """);
-        var check = Assert.Single(ProjectExploration.Run(run, new(Budget: 50), default), c => c.Assertion == 1);
+        var check = Assert.Single(ProjectExploration.Run(run, new(Budget: 50, Engines: "both"), default), c => c.Assertion == 1);
         var original = Assert.Single(check.Search.Trials, t => t.Input.Source.HasFlag(InputSource.Example));
         var saved = Assert.IsType<ReplayRecord>(ReplayRecord.Capture(run, check with { Witness = original }, "both"));
         var result = ProjectExploration.Replay(run, saved, default);
@@ -213,7 +213,7 @@ public sealed class ExplorationReplayTests
               verify "low" { (1) == 2 }
             }
             """);
-        var check = Assert.Single(ProjectExploration.Run(run, new(Budget: 30), default));
+        var check = Assert.Single(ProjectExploration.Run(run, new(Budget: 30, Engines: "both"), default));
         var saved = Assert.IsType<ReplayRecord>(ReplayRecord.Capture(run, check, "both"));
         Assert.Equal(Reproduction.Confirmed, ProjectExploration.Replay(run, saved, default).Status);
         var held = saved with { Input = new() { ["n"] = ReplayValue.Pack(BigInteger.One) } };

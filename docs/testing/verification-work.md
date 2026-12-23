@@ -126,6 +126,7 @@ The editor does not start this search on each edit.
 
 ## Workspace exploration
 
+The ordinary build uses the evaluator. CI also compares it with generated C#.
 The [workspace check](../../.github/ci/explore-workspace.sh) runs both engines on a temporary copy of the committed tree.
 This keeps the ordinary build's guide and baselines intact.
 The final gate uses seed 42 and up to 1,000 inputs per workspace member.

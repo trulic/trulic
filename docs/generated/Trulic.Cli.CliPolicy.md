@@ -28,6 +28,18 @@ _Project: `src/Trulic.Cli`_
 - **Mutations:** [13 variants](Trulic.Cli.CliPolicy.md#/evidence) · 12 detected · 1 equivalent
 - **Trust:** none
 
+## Verification work
+
+- `Trulic.Cli.CliPolicy.NeedsCompileDefault` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Cli.CliPolicy.ReportKindOf` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Cli.CliPolicy.MemberSource` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Trulic.Cli.CliPolicy.ProofArtifactIsChecked` arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 3, seed 42.
+- Exploration · questions 4, failures 0, unresolved 3.
+- Inputs from the budget 6. Evaluator calls 6, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 ## Functions
 
 <a id="/declarations/function/4e65656473436f6d70696c6544656661756c74"></a>

@@ -50,7 +50,20 @@ _Project: `examples`_
 
 - `Examples.Core.DeletionStatus` at 270:5 · proven. Independent check could not confirm an input. Z3's domain input holds a value the interpreter cannot build.
 - `Examples.Core.DeletionStatus` at 273:5 · proven. Independent check could not confirm an input. Z3's domain input holds a value the interpreter cannot build.
-- No exploration results.
+- `Examples.Core.Order` arguments · search unavailable. Reason · unsupported capabilities. Distinct inputs 0 of 40, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Examples.Core.DeletionStatus` arguments · multi-step history · reached the input budget. Reason · depth 4 of 4, 105 steps, 42 rejections, 14 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 41 of 41, checked 41, excluded 0, lost 0. Evaluator calls 105. Evaluator only. Sources Boundary 41. Independent draws 0. Generator 3, seed 42.
+- `Examples.Core.ApplyDiscount` arguments · search unavailable. Reason · no generator for Billable. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Examples.Core.SplitEvenly` arguments · routine check · reached the input budget. Distinct inputs 49 of 49, checked 11, excluded 38, lost 0. Evaluator calls 11. Evaluator only. Sources Example 2, Boundary 14, Draw 34. Independent draws 4. Generator 3, seed 42.
+- `Examples.Core.CompletionRatio` arguments · routine check · reached the input budget. Distinct inputs 49 of 49, checked 17, excluded 32, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Boundary 13, Draw 35. Independent draws 4. Generator 3, seed 42.
+- `Examples.Core.PageCount` arguments · routine check · reached the input budget. Distinct inputs 49 of 49, checked 18, excluded 31, lost 0. Evaluator calls 18. Evaluator only. Sources Example 3, Boundary 13, Draw 33. Independent draws 4. Generator 3, seed 42.
+- `Examples.Core.SplitBill` arguments · routine check · reached the input budget. Distinct inputs 48 of 48, checked 11, excluded 37, lost 0. Evaluator calls 11. Evaluator only. Sources Example 2, Boundary 14, Draw 33. Independent draws 4. Generator 3, seed 42.
+- `Examples.Core.ShippingFee` arguments · routine check · reached the input budget. Distinct inputs 48 of 48, checked 9, excluded 39, lost 0. Evaluator calls 9. Evaluator only. Sources Example 5, Boundary 38, Draw 5. Independent draws 4. Generator 3, seed 42.
+- `Examples.Core.ChannelLabel` arguments · routine check · checked the full admitted domain. Population 3 before admission. Distinct inputs 3 of 3, checked 3, excluded 0, lost 0. Evaluator calls 3. Evaluator only. Sources Example 3, Draw 1. Independent draws 1. Generator 3, seed 42.
+- Exploration · questions 9, failures 0, unresolved 8.
+- Inputs from the budget 287. Evaluator calls 174, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
 
 ## Functions
 

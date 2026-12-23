@@ -9,7 +9,7 @@ A rule with two Boolean parameters has four possible pairs.
 Four random draws can miss the only pair that fails.
 A filter can also exclude a pair that another assertion needs.
 
-Keep optional exploration separate from the [sample for a claim](0065-evidence-for-each-sampled-assertion.md).
+Keep exploration separate from the [sample for a claim](0065-evidence-for-each-sampled-assertion.md).
 Reordering that sample would change the first failure and the meaning of its case number.
 A search can propose an example, a witness, a trace input or a mutation input to several checks.
 Each check applies its own entry conditions, filters and expectations.

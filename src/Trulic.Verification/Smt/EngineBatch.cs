@@ -127,7 +127,7 @@ internal sealed partial class EngineBatch : IDisposable
         _token = token;
         _reuse = reuse && SampleRun.ReuseEnabled;
         _ownsStage = ownsStage;
-        _budget = new(maxSteps);
+        _budget = SampleProgram.Budget(maxSteps);
         _compile = compile;
     }
 

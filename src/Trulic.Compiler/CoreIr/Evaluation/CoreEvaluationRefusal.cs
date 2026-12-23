@@ -51,6 +51,8 @@ internal sealed class CoreEvaluationBudget
 
     public long MaxSteps { get; }
 
+    internal Func<int, bool>? AllowsDecimalGrid { get; init; }
+
     public int MaxCallDepth { get; }
 
     public System.Threading.CancellationToken CancellationToken { get; set; }

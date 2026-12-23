@@ -175,7 +175,7 @@ public sealed class DocsMutationRedactionTests : IDisposable
             Dictionary<string, string> Pages() =>
                 Directory.GetFiles(generated).ToDictionary(path => Path.GetFileName(path), File.ReadAllText);
 
-            var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", "--update-baseline");
+            var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", "--no-explore", "--update-baseline");
             Assert.Equal(1, exit);
             Assert.Contains("TRULIC3017", output, StringComparison.Ordinal);
             var baseline = File.ReadAllText(Path.Combine(root, "mutation-baseline.json"));
@@ -208,7 +208,7 @@ public sealed class DocsMutationRedactionTests : IDisposable
             Assert.Contains("CapError.TooBig(200)", baseline, StringComparison.Ordinal);
             Assert.DoesNotContain("[redacted]", baseline, StringComparison.Ordinal);
 
-            (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", "--update-baseline");
+            (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", "--no-explore", "--update-baseline");
             Assert.Equal(1, exit);
             Assert.Contains("TRULIC3017", output, StringComparison.Ordinal);
             Assert.DoesNotContain(witnessValue, output, StringComparison.Ordinal);
@@ -404,7 +404,7 @@ public sealed class DocsMutationRedactionTests : IDisposable
             Dictionary<string, string> Pages() =>
                 Directory.GetFiles(generated).ToDictionary(path => Path.GetFileName(path), File.ReadAllText);
 
-            var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", "--update-baseline");
+            var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", "--no-explore", "--update-baseline");
             Assert.True(exit == 1, output);
             Assert.Contains("Mutation: 26 variant(s) from 10 changed declaration(s)", output, StringComparison.Ordinal);
             var fresh = Pages();
@@ -443,7 +443,7 @@ public sealed class DocsMutationRedactionTests : IDisposable
             Assert.DoesNotContain("[redacted]", baseline, StringComparison.Ordinal);
 
             // A second build reuses every variant from the baseline and writes the same docs.
-            (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", "--update-baseline");
+            (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", "--no-explore", "--update-baseline");
             Assert.True(exit == 1, output);
             Assert.Contains("Mutation: 0 variant(s) from 0 changed declaration(s)", output, StringComparison.Ordinal);
             Assert.Equal(fresh, Pages());

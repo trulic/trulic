@@ -169,7 +169,7 @@ public sealed class DocsIndexTests : IDisposable
 
     private static int Build(string input)
     {
-        var (exit, _) = CliCommandHarness.RunIn<CompileCommand>(input, "compile");
+        var (exit, _) = CliCommandHarness.RunIn<CompileCommand>(input, "compile", "--no-explore");
         return exit;
     }
 

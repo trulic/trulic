@@ -30,6 +30,16 @@ _Project: `examples`_
 - **Mutations:** [8 variants](Examples.FunctionImports.md#/evidence) · 8 detected
 - **Trust:** none
 
+## Verification work
+
+- `Examples.FunctionImports.BoundedValue` arguments · routine check · reached the input budget. Distinct inputs 48 of 48, checked 48, excluded 0, lost 0. Evaluator calls 48. Evaluator only. Sources Example 5, Boundary 19, Draw 25. Independent draws 4. Generator 3, seed 42.
+- `Examples.FunctionImports.BoundedValueQualified` arguments · routine check · reached the input budget. Distinct inputs 48 of 48, checked 48, excluded 0, lost 0. Evaluator calls 48. Evaluator only. Sources Example 4, Boundary 19, Draw 26. Independent draws 4. Generator 3, seed 42.
+- Exploration · questions 2, failures 0, unresolved 2.
+- Inputs from the budget 96. Evaluator calls 96, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 ## Functions
 
 <a id="/declarations/function/426f756e64656456616c7565"></a>

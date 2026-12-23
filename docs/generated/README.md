@@ -10,9 +10,11 @@ _Revision: source `354a68acfc24` · logic `095ef57bd82d` · toolchain `1.0.0.0`.
 
 ## Verification work
 
-- Results from 4 of 49 modules.
+- Results from 43 of 49 modules.
 - Recorded claims 12, unanswered 0, missing independent checks 3.
-- No exploration results.
+- Exploration · questions 226, failures 0, unresolved 134.
+- Inputs from the budget 6000. Evaluator calls 5672, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 - Claim samples 9 · evaluator calls 937, reused observations 0.
 
 - [`Patterns.Money`](Patterns.Money.md) _[verified]_ — Currency-safe monetary arithmetic: every operation either matches currencies or rejects, and allocation never creates or destroys a minor unit.

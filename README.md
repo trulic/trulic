@@ -121,7 +121,8 @@ contextual IsOverdue(order: Order): Boolean
 }
 ```
 
-`trulic compile` runs the examples and checks the claims. The build fails when a public function lacks the evidence its contract requires.
+`trulic compile` runs the examples, checks the claims and [explores extra inputs](docs/language-reference.md#6101-explore-extra-inputs).
+A confirmed overflow fails the build even outside a claim’s filter. The build fails when a public function lacks the evidence its contract requires.
 Only the `transitions` block can change `Status`. The `never ever` claim checks every route through the graph.
 The host supplies `Moment` to `IsOverdue`. Each example supplies its own time.
 

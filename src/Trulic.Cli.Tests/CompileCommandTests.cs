@@ -256,6 +256,8 @@ public sealed class CompileCommandTests
             var report = Path.Combine(dir, "cases.trx");
             var (exit, output) = RunVerify(dir, "--report", "trx=" + report, "--report", "junit=cases.xml");
             Assert.True(exit == 1, $"Exit {exit}: {output}");
+            Assert.Equal(["Exploration: 1000/1000 inputs, seed 42, engines evaluator, 0 failures. 2 gap(s)."],
+                output.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("Exploration:", StringComparison.Ordinal)));
             BuildReportTests.Check(dir, ("Fine_row", "Passed"), ("TRULIC3007 GridBudget.Fine (7,3)", "Error"));
             Assert.Contains("backend numeral encoding budget", File.ReadAllText(report), StringComparison.Ordinal);
             Assert.DoesNotContain("sampled(", File.ReadAllText(report), StringComparison.Ordinal);
@@ -294,7 +296,7 @@ public sealed class CompileCommandTests
     private const string PassingModule = """
         module Test.Verify.Pass
 
-        pure Double(n: Integer): Integer
+        pure Double(n: Rational): Rational
         {
           return n * 2
 
@@ -733,7 +735,8 @@ public sealed class CompileCommandTests
             for (var attempt = 0; attempt < 2; attempt++)
             {
                 var (exit, output) = RunVerify(dir, "--report", "trx=cases.trx", "--report", "junit=cases.xml");
-                BuildReportTests.Check(dir, ("Credit_below", "Passed"), ($"TRULIC3026 Audit.Amount.Credit ({7 + attempt},33)", "Failed"));
+                BuildReportTests.Check(dir, ("Credit_below", "Passed"), ($"TRULIC3026 Audit.Amount.Credit ({7 + attempt},33)", "Failed"),
+                    ($"Explore Audit.Amount.Credit claim at {7 + attempt}:3 assertion 1", "Failed"));
                 Assert.Equal(1, exit);
                 Assert.Contains("Diagnostic 'TRULIC3026' cannot be overridden", Unwrapped(output), StringComparison.Ordinal);
                 Assert.Contains($"ERR TRULIC3026 Module.trulic({7 + attempt},33): Forall claim 'all' on `Audit.Amount.Credit`: arithmetic overflow is reachable in the `where` clause",
@@ -918,7 +921,7 @@ public sealed class CompileCommandTests
             // The else line is reached by the proof alone (#1276): it counts
             // in hits, so a tool reading hits sees no red, and it says why.
             var coveragePath = Path.Combine(dir, "trulic-coverage.xml");
-            var (exit, _) = RunVerify(dir, "--report", $"cobertura={coveragePath}");
+            var (exit, _) = RunVerify(dir, "--no-explore", "--report", $"cobertura={coveragePath}");
 
             Assert.Equal(0, exit);
             var expected = """
@@ -1036,7 +1039,7 @@ public sealed class CompileCommandTests
           }
         }
 
-        pure Twice(n: Integer): Integer
+        pure Twice(n: Rational): Rational
         {
           return n * 2
 
@@ -1094,7 +1097,7 @@ public sealed class CompileCommandTests
     private const string WrongRowModule = """
         module Test.App
 
-        pure Twice(n: Integer): Integer
+        pure Twice(n: Rational): Rational
         {
           return n * 2
 
@@ -1109,7 +1112,7 @@ public sealed class CompileCommandTests
     private const string UnknownTrackerModule = """
         module Test.App
 
-        pure Twice(n: Integer): Integer
+        pure Twice(n: Rational): Rational
         {
           return n * 2
 
@@ -1132,6 +1135,7 @@ public sealed class CompileCommandTests
         + "Verified|1\n"
         + "Total|1\n"
         + "Time|*\n"
+        + "Exploration: 1000/1000 inputs, seed 42, engines evaluator, 0 failures.\n"
         + "Mutation: measuring 1 variant(s) in 1 declaration(s).\n"
         + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (use --update-baseline to record a baseline), 0 survivor(s).\n"
         + docsLines
@@ -1197,6 +1201,7 @@ public sealed class CompileCommandTests
                 + "Failed|1\n"
                 + "Total|1\n"
                 + "Time|*\n"
+                + "Exploration: 1000/1000 inputs, seed 42, engines evaluator, 0 failures.\n"
                 + SkippedDeclarationSummary
                 + $"Docs: 2 file(s) written to {Path.Combine("DIR", "docs", "generated")}.\n"
                 + "Build failed.\n",

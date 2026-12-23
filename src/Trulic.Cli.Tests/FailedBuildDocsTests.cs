@@ -108,10 +108,10 @@ public sealed class FailedBuildDocsTests : IDisposable
         return root;
     }
 
-    private static JsonNode CompileExamples(string root, bool passes)
+    private static JsonNode CompileExamples(string root, bool passes, params string[] options)
     {
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile",
-            "--report", "junit=cases.xml", "--report", "trx=cases.trx");
+            [.. options, "--report", "junit=cases.xml", "--report", "trx=cases.trx"]);
         Assert.True(exit == (passes ? 0 : 1), output);
         var json = ReadGenerated(root, "docs.json");
         AssertConformsToSchema(json);
@@ -206,7 +206,7 @@ public sealed class FailedBuildDocsTests : IDisposable
                 }
             }
             """);
-        AssertTransitionResults(CompileExamples(root, passes), passes ? 0 : 1,
+        AssertTransitionResults(CompileExamples(root, passes, "--no-explore"), passes ? 0 : 1,
             "N=redacted, Last=redacted, Count=1",
             "N=redacted, Last=redacted, Count=1",
             "N=24, Last=24, Count=1");
@@ -719,7 +719,7 @@ public sealed class FailedBuildDocsTests : IDisposable
         File.WriteAllText(Path.Combine(root, "Neighbor.trulic"), neighbor);
 
         // Initial passing build writes all 4 module pages.
-        var (passExit, passOut) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        var (passExit, passOut) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", "--no-explore");
         Assert.True(passExit == 0, passOut);
         Assert.Equal(
             ["Demo.Core.md", "Demo.Leaf.md", "Demo.Middle.md", "Demo.Neighbor.md", "GOVERNANCE.md", "README.md", "docs.json", "index.html"],
@@ -731,7 +731,7 @@ public sealed class FailedBuildDocsTests : IDisposable
             : validCore.Replace("return n + 1", "return n + unknown_symbol", StringComparison.Ordinal);
         File.WriteAllText(Path.Combine(root, "Core.trulic"), brokenCore);
 
-        var (failExit, _) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
+        var (failExit, _) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", "--no-explore");
         Assert.Equal(1, failExit);
 
         // Unit replacement: Core, Middle, Leaf pages are removed; only valid Neighbor + Governance + Index/JSON/HTML remain.
@@ -847,7 +847,7 @@ public sealed class FailedBuildDocsTests : IDisposable
         Assert.Equal(1, exit);
         BuildReportTests.Check(root, ("Gate_both_Case1", "Passed"), ("Gate_both_Case2", "Passed"),
             ("vc.table.reach.Gate.6_22", "Passed"), ("vc.table.reach.Gate.6_42", "Passed"),
-            ("TRULIC3027 Demo.SecretDecision.Gate (6,10)", "Failed"));
+            ("TRULIC3027 Demo.SecretDecision.Gate (6,10)", "Failed"), ("Explore Demo.SecretDecision.Gate", "Failed"));
         foreach (var file in new[] { "cases.xml", "cases.trx" })
         {
             var xml = File.ReadAllText(Path.Combine(root, file));

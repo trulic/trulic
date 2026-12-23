@@ -46,7 +46,7 @@ public sealed class EvidencePersistenceTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
-    private (int ExitCode, string Output) Compile(params string[] arguments) => CliCommandHarness.RunIn<CompileCommand>(_root, "compile", arguments);
+    private (int ExitCode, string Output) Compile(params string[] arguments) => CliCommandHarness.RunIn<CompileCommand>(_root, "compile", ["--no-explore", .. arguments]);
 
     [Theory]
     [InlineData("direct")]
