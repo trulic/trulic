@@ -50,9 +50,13 @@ public sealed class GeneratedProgramTests(ITestOutputHelper output)
         }
     }
 
-    private sealed record Observation(string Evaluator, string Emitted, string Proof)
+    private sealed record Prediction(VerificationState State, VerificationFailureReason? Reason, CrossCheckKind? Check,
+        int? Sampled = null, string? Refusal = null, int Lost = 0, bool InternalAnswer = true, bool Inconclusive = false);
+
+    private sealed record Observation(string Evaluator, string Emitted, Prediction Proof)
     {
-        public static Observation Correct(int fee) => new($"Verified Returned {fee}", $"Verified Returned {fee}", "Verified Confirmed");
+        public static Observation Correct(int fee) => new($"Verified Returned {fee}", $"Verified Returned {fee}",
+            new(VerificationState.Verified, null, CrossCheckKind.Confirmed));
     }
 
     private static readonly int? NightlySeed = int.TryParse(Environment.GetEnvironmentVariable("TRULIC_CONTROL_SEED"), out var seed)
@@ -64,13 +68,18 @@ public sealed class GeneratedProgramTests(ITestOutputHelper output)
     public async Task DecisionsAgreeWithTheTariffBeforeAndAfterFormat()
     {
         var random = new Random(Seed);
-        for (var i = 0; i < (NightlySeed.HasValue ? 32 : 4); i++)
+        for (var i = 0; i < (NightlySeed.HasValue ? 8 : 4); i++)
         {
             var limit = random.Next(2, 100);
-            var input = (i % 4) switch { 0 => 0, 1 => limit, 2 => limit + 1, _ => limit + random.Next(2, 100) };
-            var tariff = new Tariff(limit, random.Next(2, 100), input, i % 2 == 0, i % 3 != 1);
-            output.WriteLine($"seed {Seed}, trial {i}, {tariff}\n{tariff.Source(false)}");
-            await Task.Run(() => Check(tariff)).WaitAsync(HangGuard.Bound);
+            var fee = random.Next(2, 100);
+            var reverse = i < 4 ? i % 2 == 0 : random.Next(2) == 0;
+            var match = i < 4 ? i < 2 : random.Next(2) == 0;
+            foreach (var input in new[] { 0, limit, limit + 1, limit + random.Next(2, 100) })
+            {
+                var tariff = new Tariff(limit, fee, input, reverse, match);
+                output.WriteLine($"seed {Seed}, trial {i}, {tariff}\n{tariff.Source(false)}");
+                await Task.Run(() => Check(tariff)).WaitAsync(HangGuard.Bound);
+            }
         }
     }
 
@@ -97,7 +106,8 @@ public sealed class GeneratedProgramTests(ITestOutputHelper output)
         var original = new Tariff(20, 7, 97, false, true);
         Observation Run(Tariff t) => Observe(t, shared, true);
         var observed = Run(original);
-        Assert.Equal(new(evaluated, "Failed Returned 8", "Failed Confirmed"), observed);
+        Assert.Equal(new(evaluated, "Failed Returned 8",
+            new(VerificationState.Failed, VerificationFailureReason.ProofDisproven, CrossCheckKind.Confirmed)), observed);
         var best = Reduce(original, t => Run(t) == observed);
         Assert.Equal(original with { Match = false, Input = 21 }, best);
         Assert.Equal(observed, Run(best));
@@ -131,10 +141,9 @@ public sealed class GeneratedProgramTests(ITestOutputHelper output)
         var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("Tariff.trulic", Program(evaluatorFault))]);
         var rows = CoreEvaluatorParity.Run(CoreEvaluator.Build(modules, paths, null), null, default);
         var proof = Assert.Single(ProofConjectureDispatcher.Run(compiled, files).Results);
-        var prediction = proof.SampledCases is not null ? $"Sampled {proof.SolverRefusal}"
-            : $"{proof.State} {proof.CrossCheck?.Kind.ToString() ?? proof.Reason?.ToString()}";
-        if (InternalSolverStats.CrossCheckInconclusive != inconclusive) prediction += " inconclusive";
-        if (InternalSolverStats.CrossCheckAgreed == agreed) prediction += " no internal answer";
+        var prediction = new Prediction(proof.State, proof.Reason, proof.CrossCheck?.Kind, proof.SampledCases,
+            proof.SolverRefusal, proof.Sample?.Lost ?? 0, InternalSolverStats.CrossCheckAgreed > agreed,
+            InternalSolverStats.CrossCheckInconclusive != inconclusive);
         Assert.Equal(2, rows.Count);
         Assert.Equal(2, run.Results.Count);
         Assert.Equal("Verified Rejected Negative", Read(run.Results[0]));
@@ -150,20 +159,31 @@ public sealed class GeneratedProgramTests(ITestOutputHelper output)
     }
 
     [Fact]
-    public async Task MalformedParametersStopWithADiagnostic()
+    public async Task MalformedTokensStopAtTheExpectedLocation()
     {
         var random = new Random(Seed);
         for (var i = 0; i < (NightlySeed.HasValue ? 64 : 4); i++)
         {
-            var source = new Tariff(random.Next(2, 100), 7, 21, i % 3 == 0, i % 5 == 0).Source(false);
-            var token = new[] { " ", "::", ",", "=" }[i % 4];
-            var broken = i % 8 < 4
-                ? source.Replace("n:Integer", $"n{token}Integer", StringComparison.Ordinal)
-                : source.Replace("): Integer", $"){token} Integer", StringComparison.Ordinal);
+            var limit = random.Next(2, 100);
+            var source = new Tariff(limit, 7, limit + 1, false, true).Source(false);
+            var (original, replacement, line, column, expected, found) = (i < 4 ? i : random.Next(8)) switch
+            {
+                0 => ("n:Integer", "n Integer", 3, 13, "`:` after the parameter name `n`", "Integer"),
+                1 => ("): Integer", ")= Integer", 3, 21, "`:` after the parameters of `Cost` for its return type", "="),
+                2 => ("=> 0", ", 0", 8, 4, "`=>` between the match pattern and its result", ","),
+                3 => ("n >= 0", "n >= , 0", 5, 14, "an expression", ","),
+                4 => ("(-1)", "(-1", 12, 9, "`)` to close the verify inputs", "rejects"),
+                5 => ("where n ==", "where n == ,", 15, 40, "an expression", ","),
+                6 => ("Negative }", "Negative ) }", 2, 19, "`}` to close error `E`", ")"),
+                _ => ("n > ", "n > ) ", 9, 11, "an expression", ")"),
+            };
+            var broken = source.Replace(original, replacement, StringComparison.Ordinal);
             output.WriteLine($"seed {Seed}, trial {i}\n{broken}");
             var (module, diagnostics) = await Task.Run(() => TrulicParser.TryParse(broken)).WaitAsync(HangGuard.Bound);
             Assert.Null(module);
-            Assert.Equal([DiagnosticCodes.UnexpectedToken], diagnostics.Select(d => d.Code));
+            var error = Assert.Single(diagnostics);
+            Assert.Equal((DiagnosticCodes.UnexpectedToken, DiagnosticSeverity.Error, new SourceLocation(line, column),
+                $"expected {expected}, found `{found}`"), (error.Code, error.Severity, error.Location, error.Message));
         }
     }
 }

@@ -16,10 +16,9 @@ public sealed class RefundHistoryTests
         var run = Compile(faulty, histories);
         var evaluator = CoreEvaluator.Build(run.Modules, run.ModulePaths, run.Config);
         var rows = CoreEvaluatorParity.Run(evaluator, null, default);
-        var comparison = CoreEvaluatorParity.Compare(run.Results.Where(r => !VerificationStatePolicy.IsForall(r)).ToArray(),
-            run.BranchTables, evaluator, rows);
+        var comparison = CoreEvaluatorParity.Compare(Refunds(run.Results), run.BranchTables, evaluator, rows);
         Assert.True(comparison.Ran && comparison.Mismatches.Count == 0 && comparison.Refusals.Count == 0, comparison.Report);
-        Assert.Equal(12, comparison.Compared);
+        Assert.Equal(10, comparison.Compared);
 
         var refunds = Refunds(rows.Select(r => r.Result!));
         Assert.Equal(10, refunds.Length);
@@ -32,34 +31,33 @@ public sealed class RefundHistoryTests
             {
                 var step = refunds[offset++];
                 var call = Assert.Single(step.Calls!, c => c.Function.EndsWith(".Refund", StringComparison.Ordinal));
+                Assert.Equal(amount.ToString(System.Globalization.CultureInfo.InvariantCulture), call.Arguments[1]);
                 Assert.True(call.Exit is CallExit.Returned or CallExit.Rejected);
                 if (call.Exit == CallExit.Returned) paid += amount;
                 Assert.Equal(paid > 100 ? VerificationState.Failed : VerificationState.Verified, step.State);
                 if (paid > 100) failures.Add(history);
             }
         }
-        var proof = Assert.Single(run.Results, VerificationStatePolicy.IsForall);
-        Assert.Null(proof.SampledCases);
-        Assert.Equal(CrossCheckKind.Confirmed, proof.CrossCheck?.Kind);
+        var invariants = run.Results.Where(r => r.Claim == ModuleVcClaim.InvariantPreservation).ToArray();
         if (faulty)
         {
-            Assert.Equal(VerificationState.Failed, proof.State);
-            Assert.Equal(VerificationFailureReason.ProofDisproven, proof.Reason);
+            Assert.Empty(invariants);
             var shortest = Assert.Single(failures);
             Assert.Equal([60, 60], shortest);
             var replay = Compile(true, [shortest]);
+            Assert.All(Refunds(replay.Results), row => Assert.Equal(CallExit.Returned, Assert.Single(row.Calls!).Exit));
             Assert.Equal([VerificationState.Verified, VerificationState.Failed],
                 Refunds(replay.Results).Select(r => r.State));
         }
         else
         {
-            Assert.Equal(VerificationState.Verified, proof.State);
             Assert.Empty(failures);
+            Assert.Equal(VerificationState.Verified, Assert.Single(invariants).State);
         }
     }
 
     private static VerificationResult[] Refunds(IEnumerable<VerificationResult> rows) =>
-        rows.Where(r => r.TargetFunction == "Pilot.Payments.Payment").OrderBy(r => r.Line).ToArray();
+        rows.Where(r => r.TargetFunction == "Pilot.Payments.Payment" && r.Claim == ModuleVcClaim.None).OrderBy(r => r.Line).ToArray();
 
     private static IEnumerable<int[]> Sequences()
     {
@@ -77,28 +75,22 @@ public sealed class RefundHistoryTests
             module Pilot.Payments
             error E { OverCapture }
             union Status { Captured }
-            pure Allows(paid: Integer, amount: Integer): Boolean {
-              return {{(faulty ? "amount" : "paid + amount")}} <= 100
-              verify "single" {
-                (0, 60) == true
-                (0, 101) == false
-              }
-              verify "preserves the limit" forall (paid, amount)
-                where paid >= 0 && paid <= 100 && amount > 0 && amount <= 100 {
-                (paid, amount) == (paid + amount <= 100)
-              }
-            }
             shape Payment {
               State: Status
-              Paid: Integer
+              Captured: Integer
+              {{(faulty ? "" : "Paid: Integer\n  check Paid >= 0 && Paid <= Captured rejects E.OverCapture")}}
               transitions on State {
                 init Captured
                 Refund(amount: Integer): Captured => unchanged
-                  check Allows(Paid, amount) rejects E.OverCapture
-                  with { Paid: Paid + amount }
-                {{string.Join("\n", histories.Select(History))}}
+                  check amount > 0 && {{(faulty ? "amount <= Captured" : "amount <= Captured - Paid")}} rejects E.OverCapture
+                  {{(faulty ? "" : "with { Paid: Paid + amount }")}}
+                {{string.Join("\n", histories.Select(h => History(h, faulty)))}}
               }
-              example Start { State: Status.Captured, Paid: 0 }
+              example Start {
+                State: Status.Captured
+                Captured: 100
+                {{(faulty ? "" : "Paid: 0")}}
+              }
             }
             """;
         var run = VerifyRunner.RunParsed([ParsedSource.Parse("Payments.trulic", source)], null, null, null, null, default);
@@ -106,7 +98,7 @@ public sealed class RefundHistoryTests
         return run;
     }
 
-    private static string History(int[] amounts)
+    private static string History(int[] amounts, bool faulty)
     {
         var paid = 0;
         var rows = new List<string>();
@@ -114,7 +106,8 @@ public sealed class RefundHistoryTests
         {
             var command = rows.Count == 0 ? $"Refund(Payment.Start, {amount})" : $"then Refund({amount})";
             paid += amount;
-            rows.Add(command + (paid > 100 ? " rejects E.OverCapture" : $" is {{ Paid: {paid} }}"));
+            var fields = faulty ? "Captured: 100" : $"Captured: 100, Paid: {paid}";
+            rows.Add(command + (paid > 100 ? " rejects E.OverCapture" : $" is {{ {fields} }}"));
         }
         return $"verify \"refund {string.Join(" ", amounts)}\" {{\n{string.Join("\n", rows)}\n}}";
     }

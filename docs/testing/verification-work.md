@@ -128,8 +128,8 @@ It uses 10,000 inputs for pull requests and 100,000 with a different seed each n
 
 ## Independent compiler controls
 
-The verification suite checks four small tariffs and four malformed modules with seed 2032.
-The nightly job uses the run number as the seed, 32 tariffs and 64 malformed modules.
+The verification suite checks four inputs for each of four tariffs and four malformed modules with seed 2032.
+The nightly job uses the run number as the seed, eight tariffs with four inputs each and 64 malformed modules.
 Its limit is ten minutes and 1 GiB of managed heap per process.
 To repeat a nightly run after a Release build, replace 44 with its seed.
 
@@ -154,6 +154,6 @@ Count only successful refunds. Their sum must stay at or below 100.
 A rule that checks each refund against 100 accepts 60 twice. This is the shortest failure.
 The generated implementation repeats it from the initial payment.
 A rule that adds the prior refunds passes all six histories. Both engines complete all ten steps.
-The one-step claim also fails for the first rule and holds for the second.
-It checks each prior sum from 0 to 100 and each amount from 1 to 100.
+The first rule stores only the captured amount and status. A check on that state cannot see earlier refunds.
+The corrected rule records the sum. The one-step proof confirms that the updated sum stays between zero and the capture.
 The search makes no claim about longer histories.
