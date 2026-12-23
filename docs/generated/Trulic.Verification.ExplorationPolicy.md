@@ -13,7 +13,7 @@ _Project: `src/Trulic.Verification`_
 - the first signal decides · `Prioritize` · verified
 - relative shares · `Turns` · verified
 
-**Evidence in this build** · source `cdd672867cd3`
+**Evidence in this build** · source `d922804c4be4`
 
 - **Build:** passed
 - **Examples:** 29 passed ([AfterTraversal](Trulic.Verification.ExplorationPolicy.md#/declarations/function/416674657254726176657273616c) 5, [CompareCalls](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6d7061726543616c6c73) 5, [Confirm](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6e6669726d) 5, [Prioritize](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5072696f726974697a65) 7, [Turns](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5475726e73) 7)
@@ -248,7 +248,7 @@ Use the strongest signal once. Several symptoms can have the same cause.
 
 ### `pure Turns`(focus: [Focus](Trulic.Verification.ExplorationPolicy.md#/declarations/enum/466f637573)): `Integer`
 
-Extra turns start after each open question has had one turn.
+Each open question gets up to seven turns before the extra turns start.
 
 **Rule:**
 

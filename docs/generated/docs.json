@@ -236686,7 +236686,7 @@
         },
         {
           "name": "Turns",
-          "docs": "Extra turns start after each open question has had one turn.",
+          "docs": "Each open question gets up to seven turns before the extra turns start.",
           "kind": "pure",
           "visibility": "public",
           "returns": "Integer",
@@ -370473,9 +370473,9 @@
     "outcome": "passed"
   },
   "revision": {
-    "sourceDigest": "cdd672867cd398c8a57c96a3b104b79ce65573cea74953e9d58363a0405ff7d7",
+    "sourceDigest": "d922804c4be4c39254ea9921c1f9ea080fb9ff53da5dd26b5e31e390eba8099c",
     "logicDigest": "1c7c225efd6c25c7ca15f600ffbfbae1442375f3589624f0841be0d27e6c6d2c",
     "toolchain": "1.0.0.0",
-    "evidenceRevision": "cdd672867cd398c8a57c96a3b104b79ce65573cea74953e9d58363a0405ff7d7"
+    "evidenceRevision": "d922804c4be4c39254ea9921c1f9ea080fb9ff53da5dd26b5e31e390eba8099c"
   }
 }

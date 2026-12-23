@@ -105,6 +105,22 @@ public sealed partial class ConjectureSampler
         function is { Body: not null, Kind: FunctionKind.Pure, Capabilities.Length: 0, Synthesized: false }
         && !ExternTaintAnalyzer.Analyze(SampleProgram.ModulesFor(hir)).ReachesExtern(hir.Name + "." + function.Name);
 
+    private static string? HostInAssertion(BoundModule module, BoundForall? claim, int assertion)
+    {
+        if (claim is null) return null;
+        var modules = SampleProgram.ModulesFor(module);
+        if (!modules.Any(m => m.IsExtern)) return null;
+        var taint = ExternTaintAnalyzer.Analyze(modules);
+        foreach (var call in AssertionRoots(claim, assertion).SelectMany(HirWalk.DescendantsAndSelf).OfType<BoundCall>())
+        {
+            if (call.Target is not BoundDeclarationSymbol target) continue;
+            var name = target.Module + "." + target.Name;
+            if (module.Analysis.FunctionIn(target.Module, target.Name)?.Kind == FunctionKind.Extern) return name;
+            if (taint.ReachedExtern(name) is { } host) return host;
+        }
+        return null;
+    }
+
     private static DocRedaction Disclosure(BoundModule hir) =>
         new([.. SampleProgram.ModulesFor(hir).Select(m => hir.Declaring(m))]);
 
@@ -121,6 +137,11 @@ public sealed partial class ConjectureSampler
             || (uint)options.Assertion >= claim.Rows.Length || claim.Bindings.Any(b => b.UsedAtTwoTypes)))
         {
             search.Reason = "the claim needs different bindings";
+            return;
+        }
+        if (HostInAssertion(hir, claim, options.Assertion) is { } host)
+        {
+            search.Reason = "host call " + host;
             return;
         }
         var parameters = claim is null
@@ -148,7 +169,7 @@ public sealed partial class ConjectureSampler
             search.Reason = options.Comparison?.DiagnosticCode ?? (search.Withheld ? null : options.Comparison?.Cause);
         }
 
-        var assertion = AssertionRoots(options).ToArray();
+        var assertion = AssertionRoots(claim, options.Assertion).ToArray();
         var seeds = EquivalenceChecker.SeedsFor(hir, function, assertion);
         var roots = assertion.Concat(function.Checks.Select(c => c.Condition)).Append(function.Body!);
         var targets = options.Guided ? new TargetSet([.. roots.SelectMany(HirWalk.DescendantsAndSelf)], disclosure.Results) : null;

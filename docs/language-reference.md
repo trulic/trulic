@@ -10174,6 +10174,7 @@ The [project budget](adr/0098-exploration-budget.md) covers pure rules and unpro
 Each supported question gets up to seven turns before the search gives extra turns to open questions.
 If the budget cannot cover one turn each, the seed selects where the first turn starts.
 A complete comparison releases its unused share. An unsupported input type costs no turns.
+The search also reserves no turns for public calls that emit events or assertions that need host code.
 
 Use `-v` to see the allocation, the number of independent inputs and the strongest signal for each question.
 A disagreement in a prior check or a surviving variant gets four turns per round.
@@ -10186,6 +10187,7 @@ The search first reserves one tenth of each allocation, rounded down, with at le
 It draws each parameter independently without examples, solver hints or targets from the rule.
 The number of distinct draws can be lower if a draw repeats an input.
 Integer draws cover small numbers and values across the 64-bit range.
+For an Integer with alias or record checks, the search keeps the small draws and the boundaries from the checks.
 The guided search uses the rest of the allocation.
 Each question counts a distinct input once, even when a check or filter excludes it.
 A proof control can use inputs from the rule without a separate search.

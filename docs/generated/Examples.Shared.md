@@ -25,7 +25,7 @@ _Project: `examples`_
 - a zip code has five characters · `ZipCode` · verified
 - both bounds belong to the range · `Rate` · verified
 
-**Evidence in this build** · source `cdd672867cd3`
+**Evidence in this build** · source `d922804c4be4`
 
 - **Build:** passed
 - **Examples:** 19 passed ([Clamp](Examples.Shared.md#/declarations/function/436c616d70) 5, [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579) 2, [Quantity](Examples.Shared.md#/declarations/alias/5175616e74697479) 2, [Sku](Examples.Shared.md#/declarations/alias/536b75) 2, [Email](Examples.Shared.md#/declarations/alias/456d61696c) 2, [ZipCode](Examples.Shared.md#/declarations/alias/5a6970436f6465) 2, [Rate](Examples.Shared.md#/declarations/alias/52617465) 4)

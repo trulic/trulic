@@ -10,7 +10,7 @@ _Project: `src/Trulic.Verification`_
 - all absence evidence states · `RequiresUniversalDefinedness` · verified
 - encoding allocation boundary · `EncodesDecimalGrid` · verified
 
-**Evidence in this build** · source `cdd672867cd3`
+**Evidence in this build** · source `d922804c4be4`
 
 - **Build:** passed
 - **Examples:** 18 passed ([AdmitsModel](Trulic.Verification.NumericEvidencePolicy.md#/declarations/function/41646d6974734d6f64656c) 8, [RequiresUniversalDefinedness](Trulic.Verification.NumericEvidencePolicy.md#/declarations/function/5265717569726573556e6976657273616c446566696e65646e657373) 4, [EncodesDecimalGrid](Trulic.Verification.NumericEvidencePolicy.md#/declarations/function/456e636f646573446563696d616c47726964) 6)

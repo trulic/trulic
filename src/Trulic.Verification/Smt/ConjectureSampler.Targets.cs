@@ -60,12 +60,12 @@ public sealed partial class ConjectureSampler
         return result;
     }
 
-    private static IEnumerable<BoundNode> AssertionRoots(SearchOptions options)
+    private static IEnumerable<BoundNode> AssertionRoots(BoundForall? claim, int assertion)
     {
-        if (options.Claim is { } claim)
+        if (claim is not null)
         {
             if (claim.Where is { } filter) yield return filter;
-            yield return claim.Rows[options.Assertion];
+            yield return claim.Rows[assertion];
         }
     }
 

@@ -150,7 +150,7 @@ pure Prioritize(
   }
 }
 
-/// Extra turns start after each open question has had one turn.
+/// Each open question gets up to seven turns before the extra turns start.
 pure Turns(focus: Focus): Integer {
   if (focus == Focus.Disagreement || focus == Focus.Survivor) {
     return 4

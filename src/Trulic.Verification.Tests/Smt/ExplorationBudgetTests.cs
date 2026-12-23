@@ -138,4 +138,127 @@ public sealed class ExplorationBudgetTests
         static object[] Control(ExplorationCheck c) =>
             c.Search.Trials.Take(c.Search.Independent).Select(t => t.Input.Values["n"]).ToArray();
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void UnsupportedEntriesCannotTakeTheOnlyTurn(bool emitting)
+    {
+        const string events = """
+            module Check.Events
+            union Event { Done }
+            pure Notify(n: Integer): Integer {
+              emit Event.Done
+              return n
+              verify "one" { (1) == 1 emits [Event.Done] }
+            }
+            """;
+        const string host = """
+            extern module Check.Host impl "Host.impl.cs"
+            public extern Cap(n: Integer): Integer because "the host caps"
+            """;
+        const string imported = """
+            module Check.Use
+            import Check.Host
+            pure ViaHost(n: Integer): Integer rejects ExternFault {
+              return Cap(n)
+              verify "one" { (1) == 1 }
+              verify "identity" forall (n) { (n) == n }
+            }
+            """;
+        var run = new VerifyRun([], [])
+        {
+            Modules = emitting ? [TrulicParser.Parse(Amounts), TrulicParser.Parse(events)]
+                : [TrulicParser.Parse(Amounts), TrulicParser.Parse(host), TrulicParser.Parse(imported)],
+            ModulePaths = emitting ? ["Amounts.trulic", "Events.trulic"] : ["Amounts.trulic", "Host.trulic", "Use.trulic"],
+        };
+        var checks = ProjectExploration.Run(run, new(Budget: 1, Seed: 1), default);
+        Assert.Equal(("Check.Amounts.Amount", 1, 1), (checks[0].Target, checks[0].Spent, checks[0].Search.Checked));
+        Assert.Equal(emitting ? ["unsupported entry"] : new[] { "host call Check.Host.Cap", "unsupported function" },
+            checks.Skip(1).Select(c => c.Search.Reason));
+        Assert.All(checks.Skip(1), c => Assert.Equal((SearchStop.Unavailable, 0), (c.Search.Stop, c.Spent)));
+    }
+
+    [Theory]
+    [InlineData("(n) == Cap(n)", "")]
+    [InlineData("(n) == n", "where Cap(n) > 0")]
+    public void AHostCallInTheAssertionOrFilterCannotUseTheBudget(string row, string filter)
+    {
+        var host = TrulicParser.Parse("""
+            extern module Check.Host impl "Host.impl.cs"
+            public extern Cap(n: Integer): Integer because "the host caps"
+            """);
+        var app = TrulicParser.Parse($$"""
+            module Check.Use
+            import Check.Host
+            pure Fee(n: Integer): Integer {
+              return n
+              verify "one" { (1) == 1 }
+              verify "identity" forall (n) {{filter}} { {{row}} }
+            }
+            """);
+        var run = new VerifyRun([], [])
+        {
+            Modules = [TrulicParser.Parse(Amounts), host, app],
+            ModulePaths = ["Amounts.trulic", "Host.trulic", "Use.trulic"],
+        };
+        var checks = ProjectExploration.Run(run, new(Budget: 1, Seed: 1), default);
+        Assert.Equal([1, 0, 0], checks.Select(c => c.Spent));
+        Assert.Equal([null, "scope contains host code", "host call Check.Host.Cap"], checks.Select(c => c.Search.Reason));
+    }
+
+    [Theory]
+    [InlineData(true, 21, 13)]
+    [InlineData(false, 17, 17)]
+    public void AHistoryInTheInputTypeGetsExtraTurns(bool history, int expected, int other)
+    {
+        var off = history ? "then Stop()" : "Stop(Lamp { State: Light.On })";
+        var module = TrulicParser.Parse($$"""
+            module Check.Signals
+            union Light { Off, On }
+            shape Lamp {
+              State: Light
+              transitions on State {
+                Go: Off => On
+                Stop: On => Off
+                verify "cycle" {
+                  Go(Lamp { State: Light.Off }) is { State: Light.On }
+                  {{off}} is { State: Light.Off }
+                }
+              }
+            }
+            pure Due(lamp: Lamp, n: Integer): Integer {
+              return lamp.State == Light.On ? n : 0
+              verify "off" { (Lamp { State: Light.Off }, 2) == 0 }
+            }
+            pure Other(n: Integer): Integer {
+              return n
+              verify "two" { (2) == 2 }
+            }
+            """);
+        var run = new VerifyRun([], []) { Modules = [module], ModulePaths = ["Signals.trulic"] };
+        var checks = ProjectExploration.Run(run, Options, default);
+        Assert.Equal([(history ? Focus.History : Focus.Routine, expected), (Focus.Routine, other)],
+            checks.Select(c => (c.Focus, c.Search.Checked)));
+    }
+
+    [Fact]
+    public void BoundedPercentagesKeepSmallDraws()
+    {
+        var module = TrulicParser.Parse("""
+            module Check.Rates
+            error E { Invalid }
+            type Percent: Integer
+              check value >= 0 && value <= 100 rejects E.Invalid
+              verify "zero" { (0) == 0 }
+            pure Total(a: Percent, b: Percent): Integer {
+              return a + b
+              verify "one" { (0, 1) == 1 }
+            }
+            """);
+        var run = new VerifyRun([], []) { Modules = [module], ModulePaths = ["Rates.trulic"] };
+        var search = Assert.Single(ProjectExploration.Run(run, Options with { Budget = 10000 }, default)).Search;
+        Assert.True(search.Checked >= 100, $"Only {search.Checked} percentage pairs reached the rule.");
+        Assert.Equal((10000, 0), (search.Checked + search.Excluded, search.Trials.Count(t => t.Lost)));
+    }
 }

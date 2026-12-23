@@ -28,8 +28,13 @@ internal static partial class ProjectExploration
             token.ThrowIfCancellationRequested();
             if (q.Proved) continue;
             q.Control = q.Claim is null && hosts.Contains(q.Module.Name)
-                ? IndependentInputs.Unavailable : IndependentInputs.For(q.Function, q.Module, q.Claim);
+                ? IndependentInputs.Unavailable : IndependentInputs.For(q.Function, q.Module, q.Claim, q.Row);
             if (q.Control.Capacity == 0) continue;
+            if (q.Claim is null && !EngineBatch.CanInvoke(SampleProgram.For(q.Module).Program.Function(q.Module.Name, q.Function.Name)))
+            {
+                q.Control = IndependentInputs.Unavailable;
+                continue;
+            }
 
             var target = q.Target;
             var changed = baseline is not null && MutationRatchet.IsChanged(target, current!, baseline.Entries);

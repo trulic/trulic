@@ -18,7 +18,7 @@ _Project: `src/Trulic.Lsp`_
 - Completion kind rendering · `CompletionRendering` · verified
 - Outline symbol rendering · `SymbolRendering` · verified
 
-**Evidence in this build** · source `cdd672867cd3`
+**Evidence in this build** · source `d922804c4be4`
 
 - **Build:** passed
 - **Examples:** 20 passed ([CompletionRendering](Trulic.Lsp.LspPolicy.md#/declarations/function/436f6d706c6574696f6e52656e646572696e67) 7, [SymbolRendering](Trulic.Lsp.LspPolicy.md#/declarations/function/53796d626f6c52656e646572696e67) 13)

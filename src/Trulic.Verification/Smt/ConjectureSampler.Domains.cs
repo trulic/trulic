@@ -34,9 +34,10 @@ public sealed partial class ConjectureSampler
         internal int Capacity { get; }
         internal object[] Draw(Random random) => _axes.Select(a => a.Pick(random)).ToArray();
 
-        internal static IndependentInputs For(BoundFunctionDecl function, BoundModule module, BoundForall? claim)
+        internal static IndependentInputs For(BoundFunctionDecl function, BoundModule module, BoundForall? claim, int assertion)
         {
-            if (claim?.Bindings.Any(b => b.UsedAtTwoTypes) == true) return Unavailable;
+            if (!Supported(function, module) || claim?.Bindings.Any(b => b.UsedAtTwoTypes) == true
+                || HostInAssertion(module, claim, assertion) is not null) return Unavailable;
             var parameters = claim is null
                 ? function.Parameters.Select(p => (p.Name, Type: p.Type.Type))
                 : claim.Bindings.Select(b => (b.Name, b.Type));
@@ -122,7 +123,7 @@ public sealed partial class ConjectureSampler
                     "Decimal" => value is decimal,
                     "Rational" => value is Rational,
                     _ => false,
-                }, builtin.Name == "Integer"
+                }, builtin.Name == "Integer" && scalar.AliasChecks.Count == 0 && checks is not { Count: > 0 }
                     ? random => random.Next(2) == 0 ? Generators["Integer"].Random(random)
                         : new BigInteger(random.NextInt64(long.MinValue, long.MaxValue))
                     : Generators[scalar.BaseType].Random);
