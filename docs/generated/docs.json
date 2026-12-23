@@ -2,9 +2,9 @@
   "version": "0.71",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 959,
+    "cc": 963,
     "coverage": {
-      "byExample": 997,
+      "byExample": 1003,
       "byProofOnly": 1,
       "sampledOnly": 0,
       "unverifiedOnly": 0,
@@ -12,8 +12,8 @@
       "none": 6
     },
     "mutation": {
-      "variants": 1127,
-      "byRow": 1037,
+      "variants": 1138,
+      "byRow": 1048,
       "byDefect": 7,
       "byAnalysis": 48,
       "byProof": 0,
@@ -15217,6 +15217,135 @@
           {
             "target": "Trulic.Verification.ExplorationPolicy.Turns",
             "entry": "Turns_relative_shares_Case3",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.ExplorationPolicy.Replay",
+          "line": 183,
+          "column": 3,
+          "kind": "If",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.Replay",
+            "entry": "Replay_the_first_missing_condition_decides_Case1",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.ExplorationPolicy.Replay",
+          "line": 183,
+          "column": 3,
+          "kind": "If",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.Replay",
+            "entry": "Replay_the_first_missing_condition_decides_Case2",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.Replay",
+            "entry": "Replay_the_first_missing_condition_decides_Case3",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.Replay",
+            "entry": "Replay_the_first_missing_condition_decides_Case4",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.ExplorationPolicy.Replay",
+          "line": 186,
+          "column": 3,
+          "kind": "If",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.Replay",
+            "entry": "Replay_the_first_missing_condition_decides_Case2",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.ExplorationPolicy.Replay",
+          "line": 186,
+          "column": 3,
+          "kind": "If",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.Replay",
+            "entry": "Replay_the_first_missing_condition_decides_Case3",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.Replay",
+            "entry": "Replay_the_first_missing_condition_decides_Case4",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.ExplorationPolicy.Replay",
+          "line": 189,
+          "column": 15,
+          "kind": "If",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.Replay",
+            "entry": "Replay_the_first_missing_condition_decides_Case4",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.ExplorationPolicy.Replay",
+          "line": 189,
+          "column": 15,
+          "kind": "If",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.Replay",
+            "entry": "Replay_the_first_missing_condition_decides_Case3",
             "kind": "row"
           }
         ],
@@ -45206,6 +45335,344 @@
           {
             "target": "Trulic.Verification.ExplorationPolicy.Prioritize",
             "entry": "Prioritize_the_first_signal_decides_Case7",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.Replay"
+        ],
+        "op": "ParameterTransposition",
+        "edit": "(current: Boolean, complete: Boolean) -> (complete: Boolean, current: Boolean)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.Replay",
+            "entry": "Replay_the_first_missing_condition_decides_Case2",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.Replay"
+        ],
+        "op": "ParameterTransposition",
+        "edit": "(complete: Boolean, same: Boolean) -> (same: Boolean, complete: Boolean)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.Replay",
+            "entry": "Replay_the_first_missing_condition_decides_Case3",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.Replay"
+        ],
+        "op": "GuardDeletion",
+        "edit": "if (!current) { … } -> (removed)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.Replay",
+            "entry": "Replay_the_first_missing_condition_decides_Case1",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.Replay"
+        ],
+        "op": "NegationRemoval",
+        "edit": "!current -> current",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.Replay",
+            "entry": "Replay_the_first_missing_condition_decides_Case1",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.Replay",
+            "entry": "Replay_the_first_missing_condition_decides_Case2",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.Replay",
+            "entry": "Replay_the_first_missing_condition_decides_Case3",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.Replay",
+            "entry": "Replay_the_first_missing_condition_decides_Case4",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.Replay"
+        ],
+        "op": "VariantValueStep",
+        "edit": "Reproduction.Stale -> Reproduction.Incomplete",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.Replay",
+            "entry": "Replay_the_first_missing_condition_decides_Case1",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.Replay"
+        ],
+        "op": "GuardDeletion",
+        "edit": "if (!complete) { … } -> (removed)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 3,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.Replay",
+            "entry": "Replay_the_first_missing_condition_decides_Case2",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.Replay"
+        ],
+        "op": "NegationRemoval",
+        "edit": "!complete -> complete",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 3,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.Replay",
+            "entry": "Replay_the_first_missing_condition_decides_Case2",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.Replay",
+            "entry": "Replay_the_first_missing_condition_decides_Case3",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.Replay",
+            "entry": "Replay_the_first_missing_condition_decides_Case4",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.Replay"
+        ],
+        "op": "VariantValueStep",
+        "edit": "Reproduction.Incomplete -> Reproduction.Irreproducible",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.Replay",
+            "entry": "Replay_the_first_missing_condition_decides_Case2",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.Replay"
+        ],
+        "op": "ConditionNegation",
+        "edit": "same ? … -> !same ? …",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 2,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.Replay",
+            "entry": "Replay_the_first_missing_condition_decides_Case3",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.Replay",
+            "entry": "Replay_the_first_missing_condition_decides_Case4",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.Replay"
+        ],
+        "op": "VariantValueStep",
+        "edit": "Reproduction.Confirmed -> Reproduction.Stale",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.Replay",
+            "entry": "Replay_the_first_missing_condition_decides_Case4",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.Replay"
+        ],
+        "op": "VariantValueStep",
+        "edit": "Reproduction.Irreproducible -> Reproduction.Confirmed",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.Replay",
+            "entry": "Replay_the_first_missing_condition_decides_Case3",
             "kind": "row"
           }
         ]
@@ -227079,9 +227546,9 @@
       "name": "Trulic.Verification.ExplorationPolicy",
       "isExtern": false,
       "evidence": {
-        "cc": 28,
+        "cc": 32,
         "coverage": {
-          "byExample": 52,
+          "byExample": 58,
           "byProofOnly": 0,
           "sampledOnly": 0,
           "unverifiedOnly": 0,
@@ -227089,8 +227556,8 @@
           "none": 0
         },
         "mutation": {
-          "variants": 68,
-          "byRow": 67,
+          "variants": 79,
+          "byRow": 78,
           "byDefect": 0,
           "byAnalysis": 0,
           "byProof": 0,
@@ -228369,6 +228836,135 @@
               {
                 "target": "Trulic.Verification.ExplorationPolicy.Turns",
                 "entry": "Turns_relative_shares_Case3",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.ExplorationPolicy.Replay",
+              "line": 183,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                "entry": "Replay_the_first_missing_condition_decides_Case1",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.ExplorationPolicy.Replay",
+              "line": 183,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                "entry": "Replay_the_first_missing_condition_decides_Case2",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                "entry": "Replay_the_first_missing_condition_decides_Case3",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                "entry": "Replay_the_first_missing_condition_decides_Case4",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.ExplorationPolicy.Replay",
+              "line": 186,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                "entry": "Replay_the_first_missing_condition_decides_Case2",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.ExplorationPolicy.Replay",
+              "line": 186,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                "entry": "Replay_the_first_missing_condition_decides_Case3",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                "entry": "Replay_the_first_missing_condition_decides_Case4",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.ExplorationPolicy.Replay",
+              "line": 189,
+              "column": 15,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                "entry": "Replay_the_first_missing_condition_decides_Case4",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.ExplorationPolicy.Replay",
+              "line": 189,
+              "column": 15,
+              "kind": "If",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                "entry": "Replay_the_first_missing_condition_decides_Case3",
                 "kind": "row"
               }
             ],
@@ -230011,6 +230607,344 @@
               {
                 "target": "Trulic.Verification.ExplorationPolicy.Prioritize",
                 "entry": "Prioritize_the_first_signal_decides_Case7",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.Replay"
+            ],
+            "op": "ParameterTransposition",
+            "edit": "(current: Boolean, complete: Boolean) -> (complete: Boolean, current: Boolean)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                "entry": "Replay_the_first_missing_condition_decides_Case2",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.Replay"
+            ],
+            "op": "ParameterTransposition",
+            "edit": "(complete: Boolean, same: Boolean) -> (same: Boolean, complete: Boolean)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                "entry": "Replay_the_first_missing_condition_decides_Case3",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.Replay"
+            ],
+            "op": "GuardDeletion",
+            "edit": "if (!current) { … } -> (removed)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                "entry": "Replay_the_first_missing_condition_decides_Case1",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.Replay"
+            ],
+            "op": "NegationRemoval",
+            "edit": "!current -> current",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                "entry": "Replay_the_first_missing_condition_decides_Case1",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                "entry": "Replay_the_first_missing_condition_decides_Case2",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                "entry": "Replay_the_first_missing_condition_decides_Case3",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                "entry": "Replay_the_first_missing_condition_decides_Case4",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.Replay"
+            ],
+            "op": "VariantValueStep",
+            "edit": "Reproduction.Stale -> Reproduction.Incomplete",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                "entry": "Replay_the_first_missing_condition_decides_Case1",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.Replay"
+            ],
+            "op": "GuardDeletion",
+            "edit": "if (!complete) { … } -> (removed)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 3,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                "entry": "Replay_the_first_missing_condition_decides_Case2",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.Replay"
+            ],
+            "op": "NegationRemoval",
+            "edit": "!complete -> complete",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 3,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                "entry": "Replay_the_first_missing_condition_decides_Case2",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                "entry": "Replay_the_first_missing_condition_decides_Case3",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                "entry": "Replay_the_first_missing_condition_decides_Case4",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.Replay"
+            ],
+            "op": "VariantValueStep",
+            "edit": "Reproduction.Incomplete -> Reproduction.Irreproducible",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                "entry": "Replay_the_first_missing_condition_decides_Case2",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.Replay"
+            ],
+            "op": "ConditionNegation",
+            "edit": "same ? … -> !same ? …",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 2,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                "entry": "Replay_the_first_missing_condition_decides_Case3",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                "entry": "Replay_the_first_missing_condition_decides_Case4",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.Replay"
+            ],
+            "op": "VariantValueStep",
+            "edit": "Reproduction.Confirmed -> Reproduction.Stale",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                "entry": "Replay_the_first_missing_condition_decides_Case4",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.Replay"
+            ],
+            "op": "VariantValueStep",
+            "edit": "Reproduction.Irreproducible -> Reproduction.Confirmed",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                "entry": "Replay_the_first_missing_condition_decides_Case3",
                 "kind": "row"
               }
             ]
@@ -234128,6 +235062,508 @@
           },
           "lines": 5,
           "outcomes": 14
+        },
+        {
+          "target": "Trulic.Verification.ExplorationPolicy.Replay",
+          "kind": "function",
+          "declaration": "Trulic.Verification.ExplorationPolicy.Replay",
+          "cc": 4,
+          "evidence": {
+            "cc": 4,
+            "coverage": {
+              "byExample": 6,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 11,
+              "byRow": 11,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentExhaustive": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [
+              {
+                "id": {
+                  "owner": "Trulic.Verification.ExplorationPolicy.Replay",
+                  "line": 183,
+                  "column": 3,
+                  "kind": "If",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                    "entry": "Replay_the_first_missing_condition_decides_Case1",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.ExplorationPolicy.Replay",
+                  "line": 183,
+                  "column": 3,
+                  "kind": "If",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                    "entry": "Replay_the_first_missing_condition_decides_Case2",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                    "entry": "Replay_the_first_missing_condition_decides_Case3",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                    "entry": "Replay_the_first_missing_condition_decides_Case4",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.ExplorationPolicy.Replay",
+                  "line": 186,
+                  "column": 3,
+                  "kind": "If",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                    "entry": "Replay_the_first_missing_condition_decides_Case2",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.ExplorationPolicy.Replay",
+                  "line": 186,
+                  "column": 3,
+                  "kind": "If",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                    "entry": "Replay_the_first_missing_condition_decides_Case3",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                    "entry": "Replay_the_first_missing_condition_decides_Case4",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.ExplorationPolicy.Replay",
+                  "line": 189,
+                  "column": 15,
+                  "kind": "If",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                    "entry": "Replay_the_first_missing_condition_decides_Case4",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.ExplorationPolicy.Replay",
+                  "line": 189,
+                  "column": 15,
+                  "kind": "If",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                    "entry": "Replay_the_first_missing_condition_decides_Case3",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              }
+            ],
+            "variants": [
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.Replay"
+                ],
+                "op": "ParameterTransposition",
+                "edit": "(current: Boolean, complete: Boolean) -> (complete: Boolean, current: Boolean)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                    "entry": "Replay_the_first_missing_condition_decides_Case2",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.Replay"
+                ],
+                "op": "ParameterTransposition",
+                "edit": "(complete: Boolean, same: Boolean) -> (same: Boolean, complete: Boolean)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                    "entry": "Replay_the_first_missing_condition_decides_Case3",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.Replay"
+                ],
+                "op": "GuardDeletion",
+                "edit": "if (!current) { … } -> (removed)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                    "entry": "Replay_the_first_missing_condition_decides_Case1",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.Replay"
+                ],
+                "op": "NegationRemoval",
+                "edit": "!current -> current",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                    "entry": "Replay_the_first_missing_condition_decides_Case1",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                    "entry": "Replay_the_first_missing_condition_decides_Case2",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                    "entry": "Replay_the_first_missing_condition_decides_Case3",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                    "entry": "Replay_the_first_missing_condition_decides_Case4",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.Replay"
+                ],
+                "op": "VariantValueStep",
+                "edit": "Reproduction.Stale -> Reproduction.Incomplete",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                    "entry": "Replay_the_first_missing_condition_decides_Case1",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.Replay"
+                ],
+                "op": "GuardDeletion",
+                "edit": "if (!complete) { … } -> (removed)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 3,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                    "entry": "Replay_the_first_missing_condition_decides_Case2",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.Replay"
+                ],
+                "op": "NegationRemoval",
+                "edit": "!complete -> complete",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 3,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                    "entry": "Replay_the_first_missing_condition_decides_Case2",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                    "entry": "Replay_the_first_missing_condition_decides_Case3",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                    "entry": "Replay_the_first_missing_condition_decides_Case4",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.Replay"
+                ],
+                "op": "VariantValueStep",
+                "edit": "Reproduction.Incomplete -> Reproduction.Irreproducible",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                    "entry": "Replay_the_first_missing_condition_decides_Case2",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.Replay"
+                ],
+                "op": "ConditionNegation",
+                "edit": "same ? … -> !same ? …",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 2,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                    "entry": "Replay_the_first_missing_condition_decides_Case3",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                    "entry": "Replay_the_first_missing_condition_decides_Case4",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.Replay"
+                ],
+                "op": "VariantValueStep",
+                "edit": "Reproduction.Confirmed -> Reproduction.Stale",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                    "entry": "Replay_the_first_missing_condition_decides_Case4",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.Replay",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.Replay"
+                ],
+                "op": "VariantValueStep",
+                "edit": "Reproduction.Irreproducible -> Reproduction.Confirmed",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                    "entry": "Replay_the_first_missing_condition_decides_Case3",
+                    "kind": "row"
+                  }
+                ]
+              }
+            ]
+          },
+          "lines": 5,
+          "outcomes": 6
         }
       ],
       "imports": [],
@@ -234250,6 +235686,28 @@
             {
               "name": "Disagreement",
               "value": 6
+            }
+          ]
+        },
+        {
+          "name": "Reproduction",
+          "visibility": "public",
+          "members": [
+            {
+              "name": "Stale",
+              "value": 0
+            },
+            {
+              "name": "Incomplete",
+              "value": 1
+            },
+            {
+              "name": "Irreproducible",
+              "value": 2
+            },
+            {
+              "name": "Confirmed",
+              "value": 3
             }
           ]
         }
@@ -237287,6 +238745,366 @@
               ]
             }
           ]
+        },
+        {
+          "name": "Replay",
+          "docs": "Only a fresh observation of the original failure permits a reduction.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "Reproduction",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "current",
+              "type": "Boolean"
+            },
+            {
+              "name": "complete",
+              "type": "Boolean"
+            },
+            {
+              "name": "same",
+              "type": "Boolean"
+            }
+          ],
+          "rule": {
+            "kind": "source",
+            "body": {
+              "kind": "shown",
+              "text": "{\n    if (!current) {\n        return Reproduction.Stale\n    }\n    if (!complete) {\n        return Reproduction.Incomplete\n    }\n    return same ? Reproduction.Confirmed : Reproduction.Irreproducible\n}"
+            }
+          },
+          "verifications": [
+            {
+              "name": "the first missing condition decides",
+              "result": {
+                "kind": "verified"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "path": "current",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "complete",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "same",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "Reproduction.Stale",
+                      "type": "Reproduction"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.Replay",
+                      "line": 183,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                      "entry": "Replay_the_first_missing_condition_decides_Case1",
+                      "kind": "row"
+                    },
+                    "line": 192,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "current",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "complete",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "same",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "Reproduction.Incomplete",
+                      "type": "Reproduction"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.Replay",
+                      "line": 183,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.Replay",
+                      "line": 186,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                      "entry": "Replay_the_first_missing_condition_decides_Case2",
+                      "kind": "row"
+                    },
+                    "line": 193,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "current",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "complete",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "same",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "Reproduction.Irreproducible",
+                      "type": "Reproduction"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.Replay",
+                      "line": 183,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.Replay",
+                      "line": 186,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.Replay",
+                      "line": 189,
+                      "column": 15,
+                      "kind": "If",
+                      "ordinal": 0
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                      "entry": "Replay_the_first_missing_condition_decides_Case3",
+                      "kind": "row"
+                    },
+                    "line": 194,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "current",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "complete",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "same",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "Reproduction.Confirmed",
+                      "type": "Reproduction"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.Replay",
+                      "line": 183,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.Replay",
+                      "line": 186,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.Replay",
+                      "line": 189,
+                      "column": 15,
+                      "kind": "If",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.ExplorationPolicy.Replay",
+                      "entry": "Replay_the_first_missing_condition_decides_Case4",
+                      "kind": "row"
+                    },
+                    "line": 195,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         }
       ],
       "constants": [],
@@ -237816,6 +239634,78 @@
             "result": {
               "kind": "verified"
             }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.ExplorationPolicy",
+              "kind": "function",
+              "name": "Replay",
+              "anchor": "/declarations/function/5265706c6179"
+            },
+            "label": "the first missing condition decides",
+            "row": 1,
+            "reference": {
+              "target": "Trulic.Verification.ExplorationPolicy.Replay",
+              "entry": "Replay_the_first_missing_condition_decides_Case1",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.ExplorationPolicy",
+              "kind": "function",
+              "name": "Replay",
+              "anchor": "/declarations/function/5265706c6179"
+            },
+            "label": "the first missing condition decides",
+            "row": 2,
+            "reference": {
+              "target": "Trulic.Verification.ExplorationPolicy.Replay",
+              "entry": "Replay_the_first_missing_condition_decides_Case2",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.ExplorationPolicy",
+              "kind": "function",
+              "name": "Replay",
+              "anchor": "/declarations/function/5265706c6179"
+            },
+            "label": "the first missing condition decides",
+            "row": 3,
+            "reference": {
+              "target": "Trulic.Verification.ExplorationPolicy.Replay",
+              "entry": "Replay_the_first_missing_condition_decides_Case3",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.ExplorationPolicy",
+              "kind": "function",
+              "name": "Replay",
+              "anchor": "/declarations/function/5265706c6179"
+            },
+            "label": "the first missing condition decides",
+            "row": 4,
+            "reference": {
+              "target": "Trulic.Verification.ExplorationPolicy.Replay",
+              "entry": "Replay_the_first_missing_condition_decides_Case4",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
           }
         ],
         "forallClaims": []
@@ -237855,6 +239745,19 @@
             "kind": "enum",
             "name": "Focus",
             "anchor": "/declarations/enum/466f637573"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [],
+          "reads": []
+        },
+        {
+          "target": {
+            "module": "Trulic.Verification.ExplorationPolicy",
+            "kind": "enum",
+            "name": "Reproduction",
+            "anchor": "/declarations/enum/526570726f64756374696f6e"
           },
           "usedBy": [],
           "calls": [],
@@ -238012,6 +239915,42 @@
                     "kind": "enum",
                     "name": "Focus",
                     "anchor": "/declarations/enum/466f637573"
+                  }
+                }
+              ]
+            }
+          ],
+          "reads": []
+        },
+        {
+          "target": {
+            "module": "Trulic.Verification.ExplorationPolicy",
+            "kind": "function",
+            "name": "Replay",
+            "anchor": "/declarations/function/5265706c6179"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Boolean",
+              "parts": [
+                {
+                  "text": "Boolean"
+                }
+              ]
+            },
+            {
+              "text": "Reproduction",
+              "parts": [
+                {
+                  "text": "Reproduction",
+                  "target": {
+                    "module": "Trulic.Verification.ExplorationPolicy",
+                    "kind": "enum",
+                    "name": "Reproduction",
+                    "anchor": "/declarations/enum/526570726f64756374696f6e"
                   }
                 }
               ]
@@ -370473,9 +372412,9 @@
     "outcome": "passed"
   },
   "revision": {
-    "sourceDigest": "d922804c4be4c39254ea9921c1f9ea080fb9ff53da5dd26b5e31e390eba8099c",
-    "logicDigest": "1c7c225efd6c25c7ca15f600ffbfbae1442375f3589624f0841be0d27e6c6d2c",
+    "sourceDigest": "a9a683929c7986e3dfbf3217e67a6b6104dcda13cc9b2c6b9c3e954c69989306",
+    "logicDigest": "f7cf21e452e24ad4a5904f1ab0a30237fbab32aa9103d62954ef9c1603d93aaf",
     "toolchain": "1.0.0.0",
-    "evidenceRevision": "d922804c4be4c39254ea9921c1f9ea080fb9ff53da5dd26b5e31e390eba8099c"
+    "evidenceRevision": "a9a683929c7986e3dfbf3217e67a6b6104dcda13cc9b2c6b9c3e954c69989306"
   }
 }

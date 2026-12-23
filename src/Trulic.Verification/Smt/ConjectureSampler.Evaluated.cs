@@ -197,7 +197,7 @@ public sealed partial class ConjectureSampler
                     Accepted[row]++;
                     anyRowEvaluated = true;
                     if (outcome == CoreForallRowOutcome.Failed)
-                        return new(CaseKind.Fails, Counted: true);
+                        return new(CaseKind.Fails, Counted: true, Rejection: SampleValues.IdentityOf(bound.Rejection));
                 }
                 return anyRowEvaluated ? new(CaseKind.Held, Counted: true) : new(CaseKind.Unreached, Counted: false);
             }

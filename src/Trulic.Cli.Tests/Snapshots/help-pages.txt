@@ -7,7 +7,7 @@ EXAMPLES:
     trulic init my-domain --name Acme.Billing
     trulic compile
     trulic compile --report junit=results.xml --report cobertura=coverage.xml
-    trulic compile fix
+    trulic compile replay case.json
 
 OPTIONS:
     -h, --help       Prints help information
@@ -45,7 +45,8 @@ OPTIONS:
                                     evidence
 
 COMMANDS:
-    fix    Apply the automatic fixes and reprint every source in the canonical format
+    replay <FILE>    Repeat an exploration failure and try smaller inputs
+    fix              Apply the automatic fixes and reprint every source in the canonical format
 
 === trulic compile fix --help (exit 0) ===
 DESCRIPTION:
@@ -61,6 +62,22 @@ EXAMPLES:
 OPTIONS:
     -h, --help     Prints help information
         --check    Write nothing; list the files a fix or the formatter would change, or must skip, and exit 1 when there is one (untaken-outcome row suggestions are checked by `trulic compile`)
+
+=== trulic compile replay --help (exit 0) ===
+DESCRIPTION:
+Repeat an exploration failure and try smaller inputs
+
+USAGE:
+    trulic compile replay <FILE> [OPTIONS]
+
+EXAMPLES:
+    trulic compile replay case.json
+
+ARGUMENTS:
+    <FILE>    The local case file from an exploration failure
+
+OPTIONS:
+    -h, --help    Prints help information
 
 === trulic init --help (exit 0) ===
 DESCRIPTION:

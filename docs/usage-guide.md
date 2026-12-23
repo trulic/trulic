@@ -442,6 +442,11 @@ To run the same search on every build, set `verify.explore` in the project’s `
 }
 ```
 
+If the build prints a `trulic compile replay` command, run it before you edit the rule.
+Compare the original input with the smallest case the search found.
+Write the expected answer from the business rule. The observed answer can contain the defect.
+See [Replay a failure](language-reference.md#6102-replay-a-failure) for the possible results.
+
 See [Explore extra inputs](language-reference.md#6101-explore-extra-inputs) for the controls and verdicts.
 
 ## 8. State Machines

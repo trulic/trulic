@@ -234,7 +234,8 @@ internal sealed class EngineBatch : IDisposable
 
     private static SubjectOutcome Outcome(Observation observation)
     {
-        if (observation.Failure is { } defect) return new(SubjectOutcomeKind.Faulted, defect);
+        if (observation.Value is Exception error)
+            return new(SubjectOutcomeKind.Faulted, observation.Failure!, ReplayObservation.FaultOf(error));
         if (observation.Value is Result<object?, object?> result)
             return result.IsOk ? new(SubjectOutcomeKind.Returned, SampleValues.FromEvaluator(result.Value)!)
                 : new(SubjectOutcomeKind.Rejected, SampleValues.FromEvaluator(result.Error)!);

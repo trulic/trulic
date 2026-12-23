@@ -170,3 +170,28 @@ pure Turns(focus: Focus): Integer {
     (Focus.Disagreement) == 4
   }
 }
+
+enum Reproduction {
+  Stale = 0
+  Incomplete = 1
+  Irreproducible = 2
+  Confirmed = 3
+}
+
+/// Only a fresh observation of the original failure permits a reduction.
+pure Replay(current: Boolean, complete: Boolean, same: Boolean): Reproduction {
+  if (!current) {
+    return Reproduction.Stale
+  }
+  if (!complete) {
+    return Reproduction.Incomplete
+  }
+  return same ? Reproduction.Confirmed : Reproduction.Irreproducible
+
+  verify "the first missing condition decides" {
+    (current: false, complete: false, same: false) == Reproduction.Stale
+    (current: true, complete: false, same: false) == Reproduction.Incomplete
+    (current: true, complete: true, same: false) == Reproduction.Irreproducible
+    (current: true, complete: true, same: true) == Reproduction.Confirmed
+  }
+}

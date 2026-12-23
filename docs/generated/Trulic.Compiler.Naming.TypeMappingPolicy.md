@@ -29,7 +29,7 @@ _Project: `src/Trulic.Compiler`_
 - host fields · `NeedsBoundaryFieldConverter` · verified
 - time scalars · `IsTimeScalar` · verified
 
-**Evidence in this build** · source `d922804c4be4`
+**Evidence in this build** · source `a9a683929c79`
 
 - **Build:** passed
 - **Examples:** 77 passed ([CsType](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/437354797065) 18, [IsOrderable](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/49734f7264657261626c65) 18, [NeedsFieldConverter](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/4e656564734669656c64436f6e766572746572) 17, [NeedsBoundaryFieldConverter](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/4e65656473426f756e646172794669656c64436f6e766572746572) 16, [IsTimeScalar](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/497354696d655363616c6172) 8)

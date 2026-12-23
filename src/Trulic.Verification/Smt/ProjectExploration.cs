@@ -22,6 +22,8 @@ internal static partial class ProjectExploration
         internal IndependentInputs? Control { get; set; }
         internal int Budget { get; set; }
         internal Focus Focus { get; set; }
+        internal SourceLocation Location => Claim?.Location ?? Function.Location;
+        internal int? Assertion => Claim is null ? null : Row + 1;
         internal string Target => Module.Name + "." + Function.Name;
     }
 
@@ -94,8 +96,7 @@ internal static partial class ProjectExploration
                 released += q.Budget - spent;
                 var (finding, witness) = Confirm(search, q.Proved, input =>
                     Execute(options with { Budget = 1, Replay = input }).Trials.SingleOrDefault());
-                results.Add(new(q.Target, q.Claim?.Location ?? q.Function.Location,
-                    q.Claim is null ? null : q.Row + 1, q.Proved, search, finding, witness, spent, q.Focus));
+                results.Add(new(q.Target, q.Location, q.Assertion, q.Proved, search, finding, witness, spent, q.Focus));
             }
         }
         return results;
@@ -111,10 +112,7 @@ internal static partial class ProjectExploration
             if (best.Finding == Finding.Defect && trial.Engines?.State != ComparisonState.Disagreement
                 && trial.Assertion?.Kind != CaseKind.Fails) continue;
             var fresh = replay(trial.Input);
-            var reproduced = fresh is not null && Failure(fresh) == failure
-                && fresh.Engines?.EvaluatedFailure == trial.Engines?.EvaluatedFailure
-                && fresh.Engines?.EmittedFailure == trial.Engines?.EmittedFailure
-                && (fresh.Engines?.Differences ?? []).SequenceEqual(trial.Engines?.Differences ?? []);
+            var reproduced = ReplayObservation.Of(trial) is { } original && ReplayObservation.Of(fresh) == original;
             var finding = ExplorationPolicyFunctions.Confirm(reproduced,
                 trial.Engines?.State == ComparisonState.Disagreement, proved, trial.Assertion?.Kind == CaseKind.Fails);
             if (finding is Finding.ToolchainError or Finding.Violation) return (finding, trial);

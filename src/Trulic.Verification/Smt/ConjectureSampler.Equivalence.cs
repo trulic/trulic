@@ -566,7 +566,7 @@ public sealed partial class ConjectureSampler
     }
 
     internal enum SubjectOutcomeKind { Returned, Rejected, Faulted, Unknown }
-    internal readonly record struct SubjectOutcome(SubjectOutcomeKind Kind, object Value);
+    internal readonly record struct SubjectOutcome(SubjectOutcomeKind Kind, object Value, string? Cause = null);
 
     private static bool SameOutcome(SubjectOutcome left, SubjectOutcome right) =>
         left.Kind == right.Kind && ValueEquals(left.Value, right.Value);
@@ -576,7 +576,7 @@ public sealed partial class ConjectureSampler
         if (exception is OperationCanceledException) throw exception;
         if (OperationalReason(exception) is not null) throw new EncoderResourceException(exception.Message);
         return DefectOf(exception) is { } defect
-            ? new(SubjectOutcomeKind.Faulted, defect.ToString())
+            ? new(SubjectOutcomeKind.Faulted, defect.ToString(), ReplayObservation.FaultOf(exception))
             : new(SubjectOutcomeKind.Unknown, exception.Message);
     }
 }
