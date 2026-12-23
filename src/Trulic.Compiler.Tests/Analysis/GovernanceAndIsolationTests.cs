@@ -19,6 +19,25 @@ public sealed class GovernanceAndIsolationTests
 
     // ── #1762 Example isolation ───────────────────────────────────────────────
 
+    [Theory]
+    [InlineData("Item")]
+    [InlineData("Amount")]
+    [InlineData("GetType")]
+    [InlineData("Clone")]
+    public void ReservedExampleNamesIdentifyTheRecord(string name)
+    {
+        var errors = Errors($$"""
+            module Probe.Examples
+            shape Item {
+              Amount: Integer
+              example {{name}} { Amount: 2 }
+            }
+            """);
+        var error = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.HostMemberName, error.Code);
+        Assert.Equal($"Trulic reserves the name `{name}` on shape `Item`. Rename the example.", error.Message);
+    }
+
     [Fact]
     public void ExampleReference_InProductionContexts_IsRejectedWithTRULIC2199()
     {

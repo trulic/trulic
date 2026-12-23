@@ -96,7 +96,7 @@ public static class CallCapabilityAnalyzer
                     foreach (var call in Calls(field.Value))
                         Check(declaration, name, ImmutableArray<string>.Empty, call, analysis, diagnostics, new FoldPosition(
                             $"An example of {kind} '{name}' calls",
-                            "An example holds no capability: it is built once, where none is passed.",
+                            "An example holds no capability.",
                             "Write the value the call returns, or call a function that requires no capability."));
         }
 

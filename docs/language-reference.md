@@ -925,23 +925,19 @@ one of these names.
 An example is a named fixture owned by its record for verification, the editor,
 and living documentation. Production functions, transitions, and record checks
 cannot reference an example (`TRULIC2199`), and emitted production assemblies
-omit example values and accessors in both Debug and Release builds (#1762). A
-shape's or an entity's example may not take the record's own name, a field's
-name, a name the record's row of the table above lists (`Create` too, with or
-without a check), a nested type's name, or the `Command` its `transitions`
-block generates: each is `TRULIC2169` at the example, and a second example of
-one name is `TRULIC2003`. An example named like a transition (`example Go`)
-compiles. On a generic record, only the record's name and the nested types are
-refused: `example K` beside a field `K` compiles. A non-generic record's
-example may not be named `Clone` (CS8859).
+omit example values and accessors in both Debug and Release builds (#1762).
 
-No example may take the name of a member `object` gives that the example's
-static member would hide (CS0108): `GetType`, `MemberwiseClone` and
-`ReferenceEquals`, and on a generic record's companion also `Equals`,
-`GetHashCode` and `ToString` (a non-generic record declares those itself). The
-hiding member changes what `x.GetType()` or `x.ToString()` binds to in host code
-that uses the generated type, so the name is `TRULIC2169` at the example. An
-example could take `GetType` before; the C# compiler warned and built.
+An [attached example](#8-attached-examples) on a shape or an entity cannot
+use the names below. A reserved name gives `TRULIC2169` at the example.
+
+- The record's name, its nested types and `Command` if its `transitions`
+  block generates commands.
+- `Equals`, `GetHashCode`, `ToString`, `GetType`, `MemberwiseClone` and `ReferenceEquals`.
+- On a non-generic record, its fields, `Clone` and the members in its row of
+  the table above. These include `Create` even without a check.
+
+On a generic record, `example K` beside a field `K` compiles. An example can
+also share a transition's name. Two examples with the same name give `TRULIC2003`.
 
 A shape's or an entity's field, a case's payload field, and a transition
 parameter (a field of its `Command` record, named in PascalCase: `toString`
