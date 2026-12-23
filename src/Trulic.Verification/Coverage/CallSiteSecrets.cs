@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Hir;
 
@@ -29,6 +30,9 @@ internal sealed class CallSiteSecrets
         _redaction.Implementations.Count > 0 && (_redaction.Implementations.Contains(row.TargetFunction)
             || row.Calls?.Any(call => _redaction.Implementations.Contains(call.Function)) == true);
 
+    internal bool ProtectsInputs(BoundModule module, BoundFunctionDecl rule) =>
+        _redaction.ProtectsGeneratedInputs(module, rule);
+
     public TaintAnalyzer.ProtectedResults Results => _redaction.Results;
 
     public DocTaggedFields TaggedFields => _redaction.Fields;
@@ -41,7 +45,7 @@ internal sealed class CallSiteSecrets
         var secret = new List<HashSet<int>?>(calls.Count);
         for (var j = 0; j < calls.Count; j++)
         {
-            var function = FunctionOf(calls[j].Function);
+            var function = FunctionOf(calls[j].Function, out _);
             if (row.FlowTrace is not null && _redaction.ProtectsFlows)
             {
                 secret.Add(null);
@@ -60,7 +64,7 @@ internal sealed class CallSiteSecrets
                 secret.Add(declared);
                 continue;
             }
-            var atSite = AtCallSites(FunctionOf(calls[parent].Function), secret[parent], calls[j].Function);
+            var atSite = AtCallSites(calls[parent].Function, secret[parent], calls[j].Function);
             if (atSite is null)
             {
                 secret.Add(null);
@@ -82,11 +86,12 @@ internal sealed class CallSiteSecrets
         return positions;
     }
 
-    private HashSet<int>? AtCallSites(BoundFunctionDecl? caller, HashSet<int>? held, string callee)
+    private HashSet<int>? AtCallSites(string callerName, HashSet<int>? held, string callee)
     {
         var anyHeld = held is null || held.Count > 0;
-        if (caller?.Body is null) return anyHeld ? null : [];
-        var flow = new Flow(this, Results.HandledReads(caller));
+        var caller = FunctionOf(callerName, out var module);
+        if (caller?.Body is null || module is null) return anyHeld ? null : [];
+        var flow = new Flow(this, module, Results.HandledReads(caller));
         for (var i = 0; i < caller.Parameters.Length; i++)
             if (held is null || held.Contains(i))
                 flow.Secret.Add(caller.Parameters[i].Name);
@@ -132,15 +137,14 @@ internal sealed class CallSiteSecrets
         };
     }
 
-    private BoundFunctionDecl? FunctionOf(string fqn)
+    private BoundFunctionDecl? FunctionOf(string fqn, out BoundModule? module)
     {
         var dot = fqn.LastIndexOf('.');
-        if (dot < 0) return null;
-        var module = _modules.FirstOrDefault(m => m.Name == fqn[..dot]);
+        module = dot < 0 ? null : _modules.FirstOrDefault(m => m.Name == fqn[..dot]);
         return module?.Declaration<BoundFunctionDecl>(fqn[(dot + 1)..]);
     }
 
-    private sealed class Flow(CallSiteSecrets owner, Func<BoundExpr, BoundMemberAccess?, bool> handledRead)
+    private sealed class Flow(CallSiteSecrets owner, BoundModule module, Func<BoundExpr, BoundMemberAccess?, bool> handledRead)
     {
         private readonly Dictionary<string, HashSet<string>> _boundFrom = new(StringComparer.Ordinal);
 
@@ -229,6 +233,13 @@ internal sealed class CallSiteSecrets
                         names.Add(field.Name);
                         if (field.WrittenWithSelf && owner._redaction.Fields.Contains(field.Name))
                             names.Add(Tagged);
+                        break;
+                    case BoundConstReference { Symbol: BoundDeclarationSymbol constant } when owner.Results.Contains(constant):
+                        names.Add(Tagged);
+                        break;
+                    case BoundPath { Parts.Length: > 0 } path:
+                        names.Add(path.Parts[0]);
+                        if (owner.TaggedFields.Protects(module, path)) names.Add(Tagged);
                         break;
                     case BoundReference reference:
                         names.Add(reference.Name);

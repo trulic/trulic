@@ -51,7 +51,7 @@ public sealed partial class ConjectureSampler
     // Each search makes its own admission decisions and counts distinct inputs.
     internal sealed class Search(int budget, ulong seed)
     {
-        internal const int GeneratorVersion = 2;
+        internal const int GeneratorVersion = 3;
         internal int Independent { get; set; }
         internal int Budget { get; } = budget;
         internal ulong Seed { get; } = seed;

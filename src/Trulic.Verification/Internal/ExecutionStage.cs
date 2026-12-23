@@ -221,7 +221,7 @@ internal sealed class ExecutionStage : IDisposable
         Func<VerifyEntry, bool>? entryFilter,
         CancellationToken cancellationToken,
         Action<AssemblyLoadContext>? loadContextObserver = null,
-        bool recordCalls = true)
+        bool recordCalls = true, Action<VerificationResult, CapturingRunContext>? observe = null)
     {
         var load = Load(modules, modulePaths, config, references, cancellationToken);
         if (load.Stage is null)
@@ -234,7 +234,7 @@ internal sealed class ExecutionStage : IDisposable
         try
         {
             loadContextObserver?.Invoke(load.Stage.LoadContext);
-            results = load.Stage.ExecuteSelected(entryFilter, cancellationToken, recordCalls);
+            results = load.Stage.ExecuteSelected(entryFilter, cancellationToken, recordCalls, observe: observe);
         }
         finally
         {
@@ -261,12 +261,13 @@ internal sealed class ExecutionStage : IDisposable
     [MethodImpl(MethodImplOptions.NoInlining)]
     public IReadOnlyList<VerificationResult> ExecuteSelected(
         Func<VerifyEntry, bool>? entryFilter, CancellationToken cancellationToken,
-        bool recordCalls = true, bool captureTraceOnFailure = true)
+        bool recordCalls = true, bool captureTraceOnFailure = true,
+        Action<VerificationResult, CapturingRunContext>? observe = null)
     {
         IReadOnlyList<VerifyEntry> entries = ManifestLoader.DiscoverEntries(LoadedAssembly);
         if (entryFilter is not null)
             entries = entries.Where(entryFilter).ToList();
-        return VerificationExecutor.Run(entries, recordCalls, captureTraceOnFailure, cancellationToken);
+        return VerificationExecutor.Run(entries, recordCalls, captureTraceOnFailure, cancellationToken, observe);
     }
 
     internal MethodInfo? Function(string typeName, string name) =>

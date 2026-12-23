@@ -10192,6 +10192,13 @@ Guided draws also use integer limits from comparisons in the claim filter.
 The limits can be literals or unprotected constants.
 After a duplicate draw, the search tries the full Integer range again.
 The guided search uses the rest of the allocation.
+It tries examples, complete proof witnesses and inputs from calls inside verified rows.
+A witness can supply a call when the assertion maps each parameter to a binder.
+The search tries the inputs that the build found for missed outcomes before it uses traces.
+It skips protected callers and calls with protected arguments.
+At most one tenth of the allocation, rounded down with a minimum of one, can come from distinct trace inputs.
+It checks each input in the current domain before it asks the solver for paths that remain open.
+This order can change the case number of a failure. Replay refuses cases from an earlier generator version.
 Each question counts a distinct input once, even when a check or filter excludes it.
 A proof control can use inputs from the rule without a separate search.
 Ordinary examples, proof checks and fresh confirmation retain their own limits.
@@ -10255,7 +10262,12 @@ An incomplete comparison leaves the outcomes and other confirmed differences int
 
 The project can also compare up to one surviving function edit per unit of the project budget.
 Rules with such edits share the comparisons equally. Unused comparisons pass to later rules.
-The build tries new guided inputs before random draws and existing rows.
+The build first tries distinct inputs from mutation comparisons on the selected rule.
+When exploration runs, the build can keep a complete, public input with the survivor in the editor’s local results.
+The draft can use a public input even when Trulic has no literal for the result.
+A repeat build can use that input only when the mutation evidence is current and the hint still permits disclosure.
+It checks both calls again. The build never reads a value from the text of a hint.
+It tries other new guided inputs before random draws and existing rows.
 It reserves enough comparisons for all applicable edits or counts only the outcomes the input reaches.
 A finite population limits distinct inputs. It does not limit how many edits the build can compare.
 These replays generate no new inputs.
@@ -10354,6 +10366,8 @@ trulic compile --update-baseline  # write the current typed evidence
 **Progress.** Before the step measures, the build prints its plan: `Mutation: measuring 280 variant(s) in 12 declaration(s), reusing 900 from 30 unchanged declaration(s).` On a terminal a live display follows, with a row for each phase (checking the evaluator against each scope, preparing, looking up the outcome cache, running, assessing) and the killed, survived and equivalent counts. A row's detail lists the time first, then the counts with survivors first, and a narrow terminal cuts it at the edge. In a log, such as a redirected or CI run, the build prints a line when a phase passes into a new tenth and after 30 seconds without one; the first 5 seconds print none, so a fast build prints only the plan. `OutputPolicy.HeartbeatDue` holds that rule. `--verbose` prints each survivor when it is found, then the time of each phase, how many variants ran on the evaluator and why the others did not, how many were analyzed over their changed function only and why the others were analyzed in full, and the five declarations the step spent the most time on. The first Ctrl+C stops the step: the build prints what it assessed and exits 130. The outcome cache (ADR-0037) keeps each finished variant run it can key, so the next build does not run it again; `mutation-results.json` and the baseline do not change. A second Ctrl+C ends the process at once. In a GitHub Actions workflow (`GITHUB_ACTIONS=true`), the step's output folds into a log group, the job summary gets the verdict table, the survivors and the slowest declarations, and every diagnostic the build prints, TRULIC3017 included, is also an annotation at its source line.
 
 The build writes `.trulic/mutation-results.json` for the editor.
+The baseline and local measurements can contain raw inputs. Protect both files like the source ([ADR-0077](adr/0077-a-protected-decision-protects-the-inputs-of-its-function.md)).
+The build checks disclosure before it saves an input for exploration or offers an edit.
 The editor matches the declaration and its source evidence, including caller rows and logic.
 It can show the measured variants even when `TRULIC3005` reports a separate gap.
 If the build skips a project or declaration, hover says `mutation skipped by build` and drops the previous result.

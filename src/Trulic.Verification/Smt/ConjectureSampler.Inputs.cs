@@ -11,7 +11,7 @@ public sealed partial class ConjectureSampler
         HirBinder.Unwrap(expression) is BoundReference { Symbol: BoundForallBinderSymbol or BoundParameterSymbol } binder
             ? binder.Name : null;
 
-    private static Dictionary<string, string> ParameterSlots(BoundForall claim, BoundVerifyRow assertion, bool includeNamed)
+    internal static Dictionary<string, string> ParameterSlots(BoundForall claim, BoundVerifyRow assertion, bool includeNamed)
     {
         var slots = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var input in assertion.Inputs)

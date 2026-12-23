@@ -12,7 +12,7 @@ namespace Trulic.Verification.Tests.Smt;
 
 public sealed class ObservationTests
 {
-    private sealed class Work : VerificationWork, IDisposable
+    internal sealed class Work : VerificationWork, IDisposable
     {
         private readonly VerificationWork? _previous = Current.Value;
 
@@ -23,7 +23,11 @@ public sealed class ObservationTests
 
         internal override IDisposable Scope(string phase) => new EmptyScope();
         private sealed class EmptyScope : IDisposable { public void Dispose() { } }
-        internal override void Count(string operation, int count = 1) { }
+        internal int Queries { get; private set; }
+        internal override void Count(string operation, int count = 1)
+        {
+            if (operation == "query") Queries += count;
+        }
         internal override Action<object?[]> StartComparison() => _ => { };
         internal override void Call(string function, object?[] arguments, int capabilityCount, bool evaluator) =>
             Calls.Add(function);

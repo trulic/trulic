@@ -146,7 +146,7 @@ public static class CallerRows
         return Locate(modules, row) is { } at ? $"{owner} \"{at.Block.Name}\"" : owner;
     }
 
-    private static IReadOnlyList<BoundModule> BindModules(IReadOnlyList<ParsedModule> modules, AnalysisResult? semantic) =>
+    internal static IReadOnlyList<BoundModule> BindModules(IReadOnlyList<ParsedModule> modules, AnalysisResult? semantic) =>
         semantic is not null
         && (semantic.Inputs ?? semantic.Modules) is { } semanticInputs
         && semanticInputs.Count == modules.Count

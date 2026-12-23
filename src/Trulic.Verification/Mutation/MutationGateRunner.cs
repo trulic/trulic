@@ -9,6 +9,7 @@ using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.MutationPolicy;
+using Trulic.Verification.Smt;
 
 namespace Trulic.Verification.Mutation;
 
@@ -43,7 +44,10 @@ internal sealed record MutationGateOutcome(
     IReadOnlySet<string>? SkippedTargets = null,
     int StoredBaselineCount = 0,
     bool BaselineExisted = false,
-    Func<DocMutationVariant, (MutationVariant Site, string? SourceFile, string Edit)>? LocateSite = null);
+    Func<DocMutationVariant, (MutationVariant Site, string? SourceFile, string Edit)>? LocateSite = null)
+{
+    internal Dictionary<MutationVariant, IReadOnlyDictionary<string, object>> Comparisons { get; init; } = [];
+}
 
 /// <param name="Edit">A variant's edit as a build hint prints it.</param>
 internal sealed record MutationGateExecutionContext(
@@ -182,7 +186,7 @@ internal static class MutationGateRunner
         string Edit(MutationVariant site) => redaction.Value.ShowsEdit(site) ? RenderedEdit(site) : DocRedaction.Placeholder;
         var execContext = new MutationGateExecutionContext(baseline, reusedVariantCount, reused.Count, Edit);
 
-        using var runner = new MutationRunner();
+        using var runner = new MutationRunner(equivalenceProver: new EquivalenceChecker(keepInputs: run.Inputs is not null));
         MutationRunReport Execute(IMutationProgress? progress) => runner.Run(baseline, new MutationRunOptions
         {
             IncludeProofTier = true,
@@ -306,7 +310,36 @@ internal static class MutationGateRunner
             writtenBaselinePath = baselinePath;
         }
 
-        MutationResults.Record(rootDirectory, evidence, diagnosticsByKey, report.SkippedSubjects, variant => redaction.Value.Shown(variant));
+        var fresh = report.Variants.Where(v => v.EquivalenceAssessment is
+                { Verdict: EquivalenceVerdict.Disproved, ArgumentsComplete: true, Arguments: not null })
+            .ToDictionary(v => v.Variant, v => v.EquivalenceAssessment!.Arguments!);
+        var comparisons = new Dictionary<MutationVariant, IReadOnlyDictionary<string, object>>();
+        Dictionary<string, ReplayValue>? Input(DocMutationVariant variant)
+        {
+            var site = Locate(variant);
+            if (site.SubjectKind != MutationSubjectKind.Function) return null;
+            try
+            {
+                if (fresh.TryGetValue(site, out var values))
+                {
+                    comparisons.Add(site, values);
+                    return ReplayValue.Pack(values);
+                }
+                if (changedTargets.Contains(variant.Subject)) return null;
+                var storedInput = currentMeasurements[variant.Subject].Survivors?.FirstOrDefault(s =>
+                    s.Op == variant.Op && s.Edit == variant.Edit && s.Occurrence == variant.Occurrence)?.Input;
+                if (storedInput is not null && run.Inputs is not null)
+                    comparisons.Add(site, ReplayValue.Unpack(storedInput));
+                return storedInput;
+            }
+            catch (Exception error) when (error is System.Text.Json.JsonException or FormatException or ArithmeticException or ArgumentException)
+            {
+                return null;
+            }
+        }
+
+        MutationResults.Record(rootDirectory, evidence, diagnosticsByKey, report.SkippedSubjects,
+            variant => redaction.Value.Shown(variant), Input);
         var measuredDeclarations = report.Variants.Select(result => (result.Variant.TargetFqn, result.Variant.SubjectKind)).Distinct().Count();
 
         // Pre-resolve survivor sites before disposing runner so callers can render step summaries without a live runner.
@@ -333,7 +366,10 @@ internal static class MutationGateRunner
             SkippedTargets: baseline.SkippedTargets,
             StoredBaselineCount: stored.Count,
             BaselineExisted: baselineExists,
-            LocateSite: variant => survivorSites[(variant.Subject, variant.Op, variant.Edit, variant.Occurrence)]);
+            LocateSite: variant => survivorSites[(variant.Subject, variant.Op, variant.Edit, variant.Occurrence)])
+        {
+            Comparisons = comparisons,
+        };
     }
 
     public static string RenderedEdit(MutationVariant variant) =>

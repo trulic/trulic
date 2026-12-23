@@ -7,6 +7,7 @@ using System.Text.Json.Serialization;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
+using Trulic.Verification.Smt;
 
 namespace Trulic.Verification.Mutation;
 
@@ -15,7 +16,8 @@ internal static class MutationResults
     public const string SchemaVersion = "4";
     public static readonly string RelativePath = Path.Combine(".trulic", "mutation-results.json");
     internal sealed record Survivor(string Op, string Edit, int Occurrence, string Verdict,
-        string? Witness, string? Row, string? Severity = null, string? Message = null);
+        string? Witness, string? Row, string? Severity = null, string? Message = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, ReplayValue>? Input = null);
     internal sealed record Declaration(string Logic, string Rows, int Variants, int Killed, int Equivalent,
         IReadOnlyList<Survivor> Survivors, DocMutationCounts? Verdicts = null, IReadOnlyList<DocMutationVariant>? Details = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? SourceRows = null)
@@ -58,7 +60,8 @@ internal static class MutationResults
     /// <param name="shown">A survivor as its hint shows it: the editor offers no row the hint leaves out.</param>
     private static SortedDictionary<string, Declaration> Project(IReadOnlyDictionary<string, MutationRatchet.Entry> evidence,
         IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), Diagnostic> reported,
-        Func<DocMutationVariant, DocMutationVariant> shown)
+        Func<DocMutationVariant, DocMutationVariant> shown,
+        Func<DocMutationVariant, Dictionary<string, ReplayValue>?> input)
     {
         var results = new SortedDictionary<string, Declaration>(StringComparer.Ordinal);
         foreach (var (target, entry) in evidence)
@@ -69,8 +72,13 @@ internal static class MutationResults
                 reported.TryGetValue((target, variant.Op, variant.Edit, variant.Occurrence), out var diagnostic);
                 var hint = shown(variant);
                 var hidden = hint.Witness == DocRedaction.Placeholder || hint.Row == DocRedaction.Placeholder;
+                var reusable = !hidden && hint.Witness is not null && hint.Equivalence == DocEquivalenceVerdict.Disproved
+                    && hint.ComparedInput is { } values && values.All(value => value.Display != DocRedaction.Placeholder)
+                    && (hint.Row == variant.Row || hint.Row is not null && variant.Row is not null
+                        && RowSuggestion.Draft(hint.Row) is { } draft && draft == RowSuggestion.Draft(variant.Row));
                 return new Survivor(variant.Op, variant.Edit, variant.Occurrence, variant.Equivalence?.ToString() ?? "NotRun",
-                    hidden ? null : variant.Witness, hidden ? null : variant.Row, diagnostic?.Severity.ToString(), diagnostic?.Message);
+                    hidden ? null : hint.Witness, hidden ? null : hint.Row, diagnostic?.Severity.ToString(), diagnostic?.Message,
+                    reusable ? input(variant) : null);
             }).ToArray();
             results[target] = new Declaration(entry.Logic, entry.Rows, counts.Variants,
                 counts.ByRow + counts.ByDefect + counts.ByAnalysis + counts.ByProof, counts.EquivalentZ3 + counts.EquivalentExhaustive,
@@ -81,10 +89,11 @@ internal static class MutationResults
 
     public static void Record(string root, IReadOnlyDictionary<string, MutationRatchet.Entry> evidence,
         IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), Diagnostic> reported, IReadOnlySet<MutationSubject> skipped,
-        Func<DocMutationVariant, DocMutationVariant> shown)
+        Func<DocMutationVariant, DocMutationVariant> shown,
+        Func<DocMutationVariant, Dictionary<string, ReplayValue>?> input)
     {
         ArgumentNullException.ThrowIfNull(root);
-        Write(root, Project(evidence, reported, shown), skippedTargets: skipped.OrderBy(s => s.Target, StringComparer.Ordinal).ThenBy(s => s.Kind).ToArray());
+        Write(root, Project(evidence, reported, shown, input), skippedTargets: skipped.OrderBy(s => s.Target, StringComparer.Ordinal).ThenBy(s => s.Kind).ToArray());
     }
 
     public static void RecordSkipped(string root) =>

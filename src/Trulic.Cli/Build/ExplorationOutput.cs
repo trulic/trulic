@@ -48,13 +48,16 @@ internal static class ExplorationOutput
         return null;
     }
 
+    internal static bool Requested(CompileCommand.Settings settings) =>
+        settings.Explore || settings.Rule is not null || settings.Budget is not null || settings.Seed is not null
+        || settings.Engines is not null || settings.Claims is not null;
+
     internal static int Run(VerifyRun run, TrulicRoot project, CompileCommand.Settings settings, BuildReports? reports,
         CancellationToken token, out Action<MutationGateOutcome>? suggest)
     {
         suggest = null;
         var config = project.Config.Verify?.Explore;
-        var requested = settings.Explore || settings.Rule is not null || settings.Budget is not null || settings.Seed is not null
-            || settings.Engines is not null || settings.Claims is not null;
+        var requested = Requested(settings);
         if (config is null && !requested) return 0;
         config ??= new();
         config = config with
@@ -100,7 +103,7 @@ internal static class ExplorationOutput
     {
         var survivors = mutation.AllVariants!.Where(v => v.Verdict == DocMutationVerdict.Indistinguishable)
             .Select(v => mutation.LocateSite!(v).Site).ToArray();
-        var plan = ProjectExploration.Suggest(run, checks, survivors, budget, token);
+        var plan = ProjectExploration.Suggest(run, checks, survivors, budget, token, comparisons: mutation.Comparisons);
         if (plan.Choices.Count == 0 && plan.RemainingVariants.Count == 0 && plan.RemainingOutcomes.Count == 0) return;
         foreach (var choice in plan.Choices)
         {

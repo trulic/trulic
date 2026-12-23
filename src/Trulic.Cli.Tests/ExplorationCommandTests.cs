@@ -64,6 +64,94 @@ public sealed class ExplorationCommandTests : IDisposable
     private const string AllSuggested = "Drafts leave 0 variant(s) and 0 outcome(s) without a suggestion. Only completed examples count.";
 
     [Fact]
+    public void ReplayTheMutationInputWhenTheSearchCannotReachTheBoundary()
+    {
+        string[] expected = [
+            "Draft Test.Fees.Fee: (8743) == ___ could address 1 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
+            AllSuggested
+        ];
+        const string rule = """
+            pure Fee(n: Integer): Integer {
+              return n > 8743 ? 5 : 6
+              verify "both" {
+                (0) == 6
+                (9000) == 5
+              }
+            }
+            """;
+        Assert.Equal(expected, Suggestions(rule, "--explore-budget", "2", "--update-baseline"));
+        Assert.Equal(expected, Suggestions(rule, "--explore-budget", "2"));
+    }
+
+    [Fact]
+    public void ABlankDraftNeedsOnlyThePublicInput()
+    {
+        const string rule = """
+            union Charge { Fixed(Value: Integer) }
+            pure Fee(n: Integer): Charge {
+              return Charge.Fixed(n > 8743 ? 5 : 6)
+              verify "both" {
+                (0) == Charge.Fixed(6)
+                (9000) == Charge.Fixed(5)
+              }
+            }
+            """;
+        string[] expected = [
+            "Draft Test.Fees.Fee: (8743) == ___ could address 1 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
+            AllSuggested
+        ];
+        Assert.Equal(expected, Suggestions(rule, "--explore-budget", "2", "--update-baseline"));
+        Assert.Equal(expected, Suggestions(rule, "--explore-budget", "2"));
+    }
+
+    [Fact]
+    public void AProtectedDifferenceCannotSupplyAReusableInput()
+    {
+        const string rule = """
+            @Secret
+            pure Fee(n: Integer): Integer {
+              return n > 8743 ? 5 : 6
+              verify "both" {
+                (0) == 6
+                (9000) == 5
+              }
+            }
+            """;
+        string? baseline = null;
+        foreach (var args in new[] { new[] { "--update-baseline" }, new[] { "--update-baseline" }, Array.Empty<string>() })
+        {
+            Assert.Equal(["Drafts leave 1 variant(s) and 0 outcome(s) without a suggestion. Only completed examples count."],
+                Suggestions(rule, args));
+            var saved = File.ReadAllText(Path.Combine(_root, "mutation-baseline.json"));
+            baseline ??= saved;
+            Assert.Equal(baseline, saved);
+            var evidence = File.ReadAllText(Path.Combine(_root, ".trulic", "mutation-results.json"));
+            using var json = JsonDocument.Parse(evidence);
+            var entry = json.RootElement.GetProperty("Declarations").GetProperty("Test.Fees.Fee");
+            var survivor = Assert.Single(entry.GetProperty("Survivors").EnumerateArray());
+            Assert.DoesNotContain("8743", survivor.GetRawText(), StringComparison.Ordinal);
+            Assert.False(survivor.TryGetProperty("Input", out _));
+            Assert.Equal("Indistinguishable", Assert.Single(entry.GetProperty("Details").EnumerateArray()).GetProperty("Verdict").GetString());
+        }
+    }
+
+    [Fact]
+    public void TwoEditsAtOneBoundaryLeaveRoomForASecondBoundary() =>
+        Assert.Equal([
+            "Draft Test.Fees.Fee: (8743) == ___ could address 2 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
+            "Draft Test.Fees.Fee: (9897) == ___ could address 1 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
+            AllSuggested
+        ], Suggestions("""
+            pure Fee(n: Integer): Integer {
+              return (n > 8743 ? 5 : 6) + (n > 8743 ? 1 : 2) + (n > 9897 ? 3 : 4)
+              verify "both" {
+                (0) == 12
+                (10000) == 9
+              }
+            }
+            """, "--explore-budget", "6"));
+
+    [Fact]
     public void OneCallerDraftCanReachTwoOwnersOutcomes() =>
         Assert.Equal([
             "Draft Test.Fees.Price: (true) == ___ could address 0 additional variant(s) and 2 additional outcome(s), 0 already suggested.",
@@ -604,10 +692,10 @@ public sealed class ExplorationCommandTests : IDisposable
     }
 
     [Theory]
-    [InlineData("where n == 9223372036854775807 ", "== 0", "1 checked, 19 excluded, 0 lost, Defect, ArithmeticOverflow, case 4")]
-    [InlineData("where n == 9223372036854775807 && n * 2 > 0 ", "== 0", "0 checked, 19 excluded, 0 lost, no admitted assertion, Defect, filter ArithmeticOverflow, case 4")]
-    [InlineData("", "<= 100", "20 checked, 0 excluded, 0 lost, Violation, assertion failed, case 2")]
-    public void DistinguishAssertionViolationsAndDefectsInTheAssertionOrFilter(string filter, string expectation, string expected)
+    [InlineData("where n == 9223372036854775807 ", "== 0", "1 checked, 19 excluded, 0 lost, Defect, ArithmeticOverflow, case 4", 4)]
+    [InlineData("where n == 9223372036854775807 && n * 2 > 0 ", "== 0", "0 checked, 19 excluded, 0 lost, no admitted assertion, Defect, filter ArithmeticOverflow, case 4", 4)]
+    [InlineData("", "<= 100", "20 checked, 0 excluded, 0 lost, Violation, assertion failed, case 2", 7)]
+    public void DistinguishAssertionViolationsAndDefectsInTheAssertionOrFilter(string filter, string expectation, string expected, int callCase)
     {
         Write($$"""
             module Test.Rate
@@ -622,7 +710,7 @@ public sealed class ExplorationCommandTests : IDisposable
             }
             """, """{"verify":{"failOn":[]}}""");
         Assert.Equal([
-            "Explore Test.Rate.Double: Budget, 20 checked, 0 excluded, 0 lost, Defect, ArithmeticOverflow, case 6.",
+            $"Explore Test.Rate.Double: Budget, 20 checked, 0 excluded, 0 lost, Defect, ArithmeticOverflow, case {callCase}.",
             $"Explore Test.Rate.Double claim at 7:5 assertion 1: Budget, {expected}.",
             "Exploration: 40/40 inputs, seed 42, engines both, 2 failures."
         ], Compile(1, "--explore-budget", "40"));
