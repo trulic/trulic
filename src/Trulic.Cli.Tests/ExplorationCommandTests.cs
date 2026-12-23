@@ -42,7 +42,7 @@ public sealed class ExplorationCommandTests : IDisposable
 
     [Theory]
     [InlineData(1024, "Budget, 4 checked, 0 excluded, 0 lost.", "")]
-    [InlineData(1025, "Incomplete, 0 checked, 0 excluded, 4 lost, decimal grid exceeds the sampling budget.", " 1 gap(s).")]
+    [InlineData(1025, "Incomplete, 3 checked, 0 excluded, 1 lost, decimal grid exceeds the sampling budget.", " 1 gap(s).")]
     public void SampledRoundingRespectsTheDecimalGridLimit(int places, string detail, string gaps)
     {
         Write($$"""
@@ -57,6 +57,84 @@ public sealed class ExplorationCommandTests : IDisposable
             $"Explore GridBudget.Fine: {detail}",
             $"Exploration: 4/4 inputs, seed 42, engines evaluator, 0 failures.{gaps}"
         ], Compile(1, "--explore", "--explore-budget", "4"));
+    }
+
+    [Fact]
+    public void ACallerCheckDoesNotNarrowAPrivateRulesDomain()
+    {
+        Write("""
+            module Test
+
+            private pure Twice(n: Integer): Integer {
+              return n * 2
+            }
+
+            error E { Invalid }
+            pure Boxes(n: Integer): Integer
+              rejects E
+              check n >= 0 && n <= 100 rejects E.Invalid
+            {
+              return Twice(n)
+              verify "limits" {
+                (-1) rejects E.Invalid
+                (101) rejects E.Invalid
+                (0) == 0
+                (100) == 200
+              }
+            }
+            """);
+        Assert.Equal([
+            "Explore Test.Twice: Budget, 500 checked, 0 excluded, 0 lost, Defect, ArithmeticOverflow, case 3.",
+            "Exploration: 1000/1000 inputs, seed 42, engines evaluator, 1 failures."
+        ], Compile(1));
+    }
+
+    [Fact]
+    public void AnExactGridDoesNotHideAnOverflow()
+    {
+        Write("""
+            module Test
+
+            pure Fine(i: Integer): Rational {
+              let x = i rounded HalfUp to 1025
+              return x + (i + 1)
+
+              verify "row" {
+                (1) == 3
+              }
+            }
+            """);
+        Assert.Equal([
+            "Explore Test.Fine: Budget, 30 checked, 0 excluded, 0 lost, Defect, ArithmeticOverflow, case 7.",
+            "Exploration: 30/30 inputs, seed 42, engines evaluator, 1 failures."
+        ], Compile(1, "--explore", "--explore-budget", "30"));
+    }
+
+    [Fact]
+    public void AnAdmissionDefectIsLostInsteadOfExcluded()
+    {
+        Write("""
+            module Test
+
+            type Positive: Integer
+              check value + 1 > 0 rejects Negative
+              verify "limits" {
+                (-1) rejects Negative
+                (0) == 0
+              }
+
+            pure Id(n: Positive): Integer {
+              return n
+
+              verify "identity" {
+                (2) == 2
+              }
+            }
+            """);
+        Assert.Equal([
+            "Explore Test.Id: Incomplete, 13 checked, 16 excluded, 1 lost, input evaluation failed.",
+            "Exploration: 30/30 inputs, seed 42, engines evaluator, 0 failures. 1 gap(s)."
+        ], Compile(0, "--explore", "--explore-budget", "30"));
     }
 
     [Fact]

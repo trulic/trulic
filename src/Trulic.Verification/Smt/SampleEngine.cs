@@ -708,7 +708,8 @@ internal static class SampleValues
                 if (type.Identity is BoundTypeIdentity.BuiltIn { Name: "Integer" })
                     return (long)integer;
                 return evaluator.Land(type, (long)integer, module, at);
-            case decimal or Rational when type.Identity is BoundTypeIdentity.BuiltIn { Name: "Decimal" or "Rational" }:
+            case decimal when type.Identity is BoundTypeIdentity.BuiltIn { Name: "Decimal" }:
+            case Rational when type.Identity is BoundTypeIdentity.BuiltIn { Name: "Rational" }:
                 return value;
             default:
                 return evaluator.Land(type, value, module, at);
@@ -802,7 +803,8 @@ internal static class SampleValues
                     return true;
                 }
                 return evaluator.TryLand(type, (long)integer, module, at, out result);
-            case decimal or Rational when type.Identity is BoundTypeIdentity.BuiltIn { Name: "Decimal" or "Rational" }:
+            case decimal when type.Identity is BoundTypeIdentity.BuiltIn { Name: "Decimal" }:
+            case Rational when type.Identity is BoundTypeIdentity.BuiltIn { Name: "Rational" }:
                 result = value;
                 return true;
             default:

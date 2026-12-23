@@ -855,6 +855,72 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
         }
     }
 
+    [Theory]
+    [InlineData("Before")]
+    [InlineData("Accept")]
+    public void RepeatedStringOrderPreservesScalarOrder(string rule)
+    {
+        const string source = """
+            module Probe.Order
+            type Early: String
+              check value < "😀" rejects Late
+
+            pure Before(s: String): Boolean {
+              return s < "😀"
+              verify "earlier" { ("a") == true }
+            }
+
+            pure Accept(s: String): Early {
+              return s
+              verify "early" { ("a") == "a" }
+            }
+            """;
+        var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("Order.trulic", source)]);
+        var evaluator = CoreEvaluator.Build(modules, paths, config: null);
+        for (var i = 0; i < 300; i++)
+        {
+            var result = evaluator.Call("Probe.Order", rule, ["Ｚ"]);
+            if (rule == "Before")
+                Assert.Equal(true, result);
+            else
+                Assert.Equal("Ｚ", Assert.IsAssignableFrom<EvaluatedAlias>(result).Value);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void RepeatedCallsChargeOnlyTheExpressionsThatRun(bool first)
+    {
+        const string source = """
+            module Probe.Budget
+            type Allowed: Integer
+              check value == 0 || value > 1 rejects Invalid
+
+            pure Keep(x: Boolean): Boolean {
+              return x || !x
+              verify "keep" { (true) == true }
+            }
+
+            pure Check(n: Integer): Allowed {
+              return n == 0 ? 0 : 2
+              verify "check" { (0) == 0 }
+            }
+            """;
+        var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("Budget.trulic", source)]);
+        var evaluator = CoreEvaluator.Build(modules, paths, config: null);
+        (long Keep, long Check) Run()
+        {
+            Assert.Equal(true, evaluator.Call("Probe.Budget", "Keep", [first]));
+            var keep = evaluator.Budget.Steps;
+            evaluator.Call("Probe.Budget", "Check", [first ? 0L : 2L]);
+            return (keep, evaluator.Budget.Steps);
+        }
+        var initial = Run();
+        for (var i = 0; i < 300; i++)
+            Assert.Equal(initial, Run());
+    }
+
     [Fact]
     public void ARunPastItsStepBudget_IsRefused_NotJudged()
     {

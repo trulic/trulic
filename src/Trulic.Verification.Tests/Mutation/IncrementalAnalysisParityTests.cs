@@ -6,6 +6,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
+using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -19,6 +20,35 @@ namespace Trulic.Verification.Tests.Mutation;
 /// variant the generator makes of a corpus: both report the same diagnostics.</summary>
 public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
 {
+    [Theory]
+    [InlineData("mod")]
+    [InlineData("rem")]
+    public void AWeakerDivisorGuardBlocksIncrementalEmission(string operation)
+    {
+        var leaf = TrulicParser.Parse("""
+            module Probe.Leaf
+            import Probe.Root { Remainder }
+            pure Use(n: Integer): Integer {
+              return Remainder(n)
+              verify "positive" { (5) == 2 }
+            }
+            """);
+        var safe = $$"""
+            module Probe.Root
+            pure Remainder(n: Integer): Integer {
+              return n > 0 ? 12.{{operation}}(n) : 0
+              verify "positive" { (5) == 2 }
+            }
+            """;
+        string[] Errors(string source) => IncrementalProjectPipeline.Analyze(
+                [TrulicParser.Parse(source), leaf], ["Root.trulic", "Leaf.trulic"], null, null, EmitMode.Production)
+            .ModuleDiagnostics.Where(d => d.Diagnostic.Severity == DiagnosticSeverity.Error)
+            .Select(d => d.Diagnostic.Code).ToArray();
+
+        Assert.Empty(Errors(safe));
+        Assert.Equal([DiagnosticCodes.DivisionByZeroNotGuarded], Errors(safe.Replace("n > 0", "n >= 0", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public void EveryVariantOfTheRepositoryProject_GetsTheDiagnosticsOfAFullAnalysis()
     {

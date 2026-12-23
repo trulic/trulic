@@ -41,11 +41,11 @@ internal static class CoreCompiledFunction
     private static readonly MethodInfo RecordGuardMethod = typeof(CoreCompiledFunction).GetMethod(nameof(RecordGuardHelper), BindingFlags.NonPublic | BindingFlags.Static)!;
     private static readonly MethodInfo ThrewHelperMethod = typeof(CoreCompiledFunction).GetMethod(nameof(ThrewHelper), BindingFlags.NonPublic | BindingFlags.Static)!;
     private static readonly MethodInfo TagFaultMethod = typeof(CoreCompiledFunction).GetMethod(nameof(TagFaultSite), BindingFlags.NonPublic | BindingFlags.Static)!;
-    private static readonly MethodInfo AddStepsMethod = typeof(CoreEvaluationBudget).GetMethod(nameof(CoreEvaluationBudget.AddSteps))!;
+    private static readonly MethodInfo StepMethod = typeof(CoreEvaluationBudget).GetMethod(nameof(CoreEvaluationBudget.Step))!;
     private static readonly MethodInfo EnterBudgetMethod = typeof(CoreEvaluationBudget).GetMethod(nameof(CoreEvaluationBudget.Enter))!;
     private static readonly MethodInfo ExitBudgetMethod = typeof(CoreEvaluationBudget).GetMethod(nameof(CoreEvaluationBudget.Exit))!;
     private static readonly MethodInfo StringEqualsOrdinalMethod = typeof(string).GetMethod(nameof(string.Equals), [typeof(string), typeof(string), typeof(StringComparison)])!;
-    private static readonly MethodInfo StringCompareMethod = typeof(TrulicOrdering).GetMethod(nameof(TrulicOrdering.Compare), [typeof(string), typeof(string)])!;
+    private static readonly MethodInfo StringCompareMethod = ((Func<string, string, int>)TrulicOrdering.Compare<string>).Method;
     private static readonly MethodInfo AddIntegerMethod = typeof(TrulicMath).GetMethod(nameof(TrulicMath.AddInteger), [typeof(long), typeof(long)])!;
     private static readonly MethodInfo SubtractIntegerMethod = typeof(TrulicMath).GetMethod(nameof(TrulicMath.SubtractInteger), [typeof(long), typeof(long)])!;
     private static readonly MethodInfo MultiplyIntegerMethod = typeof(TrulicMath).GetMethod(nameof(TrulicMath.MultiplyInteger), [typeof(long), typeof(long)])!;
@@ -137,7 +137,7 @@ internal static class CoreCompiledFunction
         }
 
         var compiler = new BodyCompiler(
-            function.Module.Name, analysis, sites, ctxParam, lineVar, resultVar, exitLabel, locals, localMap);
+            function.Module.Name, analysis, sites, budgetParam, ctxParam, lineVar, resultVar, exitLabel, locals, localMap);
 
         var bodyExpr = compiler.CompileBlock(body.Block, isRoot: true);
         if (bodyExpr is null || compiler.Failed)
@@ -196,7 +196,6 @@ internal static class CoreCompiledFunction
             Expression.TryFinally(
                 Expression.Block(
                     typeof(object),
-                    Expression.Call(budgetParam, AddStepsMethod, Expression.Constant((long)maxSteps)),
                     Expression.Assign(lineVar, Expression.Constant(0)),
                     enterCallExpr,
                     tryCatchBody),
@@ -231,7 +230,7 @@ internal static class CoreCompiledFunction
         var localMap = new Dictionary<int, ParameterExpression> { [alias.Value.Id] = valVar };
 
         var compiler = new BodyCompiler(
-            module.Name, module.Analysis, sites, ctxParam, lineVar, dummyResult, dummyExit, locals, localMap);
+            module.Name, module.Analysis, sites, budgetParam, ctxParam, lineVar, dummyResult, dummyExit, locals, localMap);
         var condExpr = compiler.CompileGuard(check.Condition);
         if (condExpr is null || compiler.Failed)
             return null;
@@ -264,7 +263,6 @@ internal static class CoreCompiledFunction
         var fullBody = Expression.Block(
             typeof(bool),
             locals,
-            Expression.Call(budgetParam, AddStepsMethod, Expression.Constant((long)maxSteps)),
             Expression.Assign(valVar, Expression.Convert(valueParam, clrType)),
             enterCallExpr,
             tryBody);
@@ -291,6 +289,7 @@ internal static class CoreCompiledFunction
         string moduleName,
         ModuleAnalysis analysis,
         CoreBranchSites sites,
+        ParameterExpression budgetParam,
         ParameterExpression ctxParam,
         ParameterExpression lineVar,
         ParameterExpression resultVar,
@@ -324,7 +323,6 @@ internal static class CoreCompiledFunction
 
         public Expression? CompileBlock(CoreBlock block, bool isRoot)
         {
-            Steps++;
             var list = new List<Expression>(block.Statements.Length + 2);
             for (var i = 0; i < block.Statements.Length; i++)
             {
@@ -357,7 +355,6 @@ internal static class CoreCompiledFunction
 
         private Expression? CompileStmt(CoreStmt stmt)
         {
-            Steps++;
             var lineSet = StoreLine(stmt);
             switch (stmt)
             {
@@ -439,7 +436,6 @@ internal static class CoreCompiledFunction
         {
             if (node is CoreBinary { Operator: CoreBinaryOperator.And or CoreBinaryOperator.Or } chain)
             {
-                Steps++;
                 var left = CompileSpine(chain.Left, guardSite);
                 var right = CompileSpine(chain.Right, guardSite);
                 if (left is null || right is null) return Fail();
@@ -459,9 +455,16 @@ internal static class CoreCompiledFunction
                 val);
         }
 
-        private Expression? CompileExpr(CoreExpr expr)
+        private BlockExpression? CompileExpr(CoreExpr expr)
         {
             Steps++;
+            return CompileValue(expr) is { } value
+                ? Expression.Block(Expression.Call(budgetParam, StepMethod), value)
+                : null;
+        }
+
+        private Expression? CompileValue(CoreExpr expr)
+        {
             switch (expr)
             {
                 case CoreLocalRef localRef:

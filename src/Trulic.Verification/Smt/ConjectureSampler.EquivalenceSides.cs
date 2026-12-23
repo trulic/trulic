@@ -171,7 +171,9 @@ public sealed partial class ConjectureSampler
                 values[i] = _paramKinds[i] switch
                 {
                     ScalarKind.Integer when raw is System.Numerics.BigInteger bi => (long)bi,
-                    ScalarKind.Boolean or ScalarKind.Decimal or ScalarKind.String or ScalarKind.Rational => raw,
+                    ScalarKind.Boolean or ScalarKind.String => raw,
+                    ScalarKind.Decimal when raw is decimal => raw,
+                    ScalarKind.Rational when raw is Rational => raw,
                     _ => SampleValues.ToEvaluator(run.Evaluator, raw, _paramTypes[i], _core.Module, _core.Core),
                 };
             }

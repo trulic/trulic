@@ -2464,6 +2464,25 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         Assert.Equal(1, report.DistinguishedCount);
     }
 
+    [Theory]
+    [InlineData("value != None && value > 3 ? value : 0", "value: Option<Integer>", "Some(4)", 4, "&&")]
+    [InlineData("(-5000000000000000000) - (-5000000000000000000)", "", "", 0, "-")]
+    public void InvalidBodyEditsNeverReachTheRows(string expression, string parameters, string input, int expected, string original)
+    {
+        var baseline = Baseline($$"""
+            module Test.Probe
+            pure Read({{parameters}}): Integer {
+              return {{expression}}
+              verify "result" { ({{input}}) == {{expected}} }
+            }
+            """);
+        using var runner = new MutationRunner();
+        var edit = Assert.Single(runner.Run(baseline).Variants, v => v.Variant.Original == original && v.Variant.Op is MutationOp.BooleanConnectiveSwap or MutationOp.ArithmeticSwap);
+        Assert.Equal(MutationVariantOutcome.DistinguishedByAnalysis, edit.Outcome);
+        Assert.False(edit.CountsInDenominator);
+        Assert.Equal(0, edit.ExecutedRowCount);
+    }
+
     [Fact]
     public void ChangedGuardAndArithmeticMustStillProveTheReturnLanding()
     {
@@ -2500,6 +2519,26 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             Assert.Equal(MutationVariantOutcome.DistinguishedByAnalysis, edit.Outcome);
             Assert.Equal(0, edit.ExecutedRowCount);
         });
+    }
+
+    [Theory]
+    [InlineData("12 / (a + b)", "Rational")]
+    [InlineData("12.mod(a + b)", "Integer")]
+    [InlineData("12.rem(a + b)", "Integer")]
+    public void ArithmeticEditsMustPreserveTheDivisorGuard(string expression, string result)
+    {
+        var baseline = Baseline($$"""
+            module Test.Probe
+            pure Divide(a: Integer, b: Integer): {{result}} {
+              if (a + b != 0) { return {{expression}} }
+              return 0
+              verify "zero" { (0, 0) == 0 }
+            }
+            """);
+        using var runner = new MutationRunner();
+        var report = runner.Run(baseline);
+        var edit = Assert.Single(report.Variants, v => v.Variant.Op == MutationOp.ArithmeticSwap && v.Variant.Original == "+");
+        Assert.Equal(MutationVariantOutcome.DistinguishedByAnalysis, edit.Outcome);
     }
 
     [Fact]

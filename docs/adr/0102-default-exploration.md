@@ -10,9 +10,11 @@ A filter limits an assertion. It does not prevent a caller from supplying a valu
 
 Run [exploration](../language-reference.md#6101-explore-extra-inputs) by default in the CLI build.
 This supersedes [ADR-0097](0097-opt-in-exploration.md).
-The [fixed seed and project budget](0098-exploration-budget.md) make a failure reproducible.
+Check a private rule over its declared domain too. A change to a caller can remove a guard without a change to the rule.
+The [fixed seed and project budget](0098-exploration-budget.md) repeat the search for the same project, baseline and toolchain.
+An edit elsewhere can reduce a rule’s share and hide a failure. Keep the failing input for [replay](../language-reference.md#6102-replay-a-failure).
 We assume authors accept a modest cost on unchanged builds to find defects in the full input domain.
-Allow a one-build opt-out for quick edits. Keep [editor exploration](0046-live-editor-mutation-evidence.md#optional-exploration) optional.
+Allow a one-build opt-out to isolate the cost or a failure of this step. Keep [editor exploration](0046-live-editor-mutation-evidence.md#optional-exploration) optional.
 
 The evaluator found the same three overflows as both engines in the earlier courier and arithmetic examples.
 On repeat workspace builds it added about two seconds. A comparison with generated C# added about eight.

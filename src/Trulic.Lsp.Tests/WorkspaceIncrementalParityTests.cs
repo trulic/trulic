@@ -28,6 +28,37 @@ public sealed class WorkspaceIncrementalParityTests
         }
         """;
 
+    [Theory]
+    [InlineData("mod")]
+    [InlineData("rem")]
+    public void AWeakerDivisorGuardReportsZeroAfterAnEdit(string operation)
+    {
+        var safe = $$"""
+            module Bench.Root
+            pure Shared(n: Integer): Integer {
+              return n > 0 ? 12.{{operation}}(n) : 0
+              verify "positive" { (5) == 2 }
+            }
+            """;
+        var broken = safe.Replace("n > 0", "n >= 0", StringComparison.Ordinal);
+        var leaf = """
+            module Bench.Leaf
+            import Bench.Root { Shared }
+            pure Use(n: Integer): Integer {
+              return Shared(n)
+              verify "positive" { (5) == 2 }
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(RootUri, safe);
+        workspace.OpenDocument(LeafUri, leaf);
+        Assert.Empty(workspace.GetDiagnostics(RootUri).Where(d => d.Severity == DiagnosticSeverity.Error));
+        workspace.UpdateDocument(RootUri, broken);
+        AssertParity(workspace, (RootUri, broken), (LeafUri, leaf));
+        Assert.Equal([DiagnosticCodes.DivisionByZeroNotGuarded],
+            workspace.GetDiagnostics(RootUri).Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code));
+    }
+
     [Fact]
     public void BodyEditsToRootAndLeaf_MatchFreshWorkspaceDiagnosticsAndRecovery()
     {

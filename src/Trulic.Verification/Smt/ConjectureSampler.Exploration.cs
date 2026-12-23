@@ -115,19 +115,11 @@ public sealed partial class ConjectureSampler
     private static readonly ConditionalWeakTable<BoundModule, object> HasExternCache = new();
     private static readonly ConditionalWeakTable<BoundFunctionDecl, EquivalenceSeeds> DirectSeedsCache = new();
     private static readonly ConditionalWeakTable<BoundFunctionDecl, TargetSet> DirectTargetsCache = new();
-    private static readonly ConditionalWeakTable<BoundFunctionDecl, CachedDomains> DirectDomainsCache = new();
+    private static readonly ConditionalWeakTable<BoundFunctionDecl, Domains> GuidedDomains = new();
+    private static readonly ConditionalWeakTable<BoundFunctionDecl, Domains> IndependentDomains = new();
 
-    private sealed class CachedDomains
-    {
-        public Axis[]? IndependentAxes;
-        public object[][]? IndependentValues;
-        public long? IndependentPopulation;
-        public bool HasIndependent;
-        public Axis[]? GuidedAxes;
-        public object[][]? GuidedValues;
-        public long? GuidedPopulation;
-        public bool HasGuided;
-    }
+    private sealed record Domains(Axis[] Axes, object[][] Values, long? Population);
+
     private static readonly object BoxedTrueFlag = true;
     private static readonly object BoxedFalseFlag = false;
 
@@ -396,7 +388,7 @@ public sealed partial class ConjectureSampler
         object[][] values;
         TargetSet? targets = null;
         var canCacheDomains = claim is null && options.Variant is null && !search.Withheld;
-        CachedDomains? domainCache = canCacheDomains ? DirectDomainsCache.GetOrCreateValue(function) : null;
+        var domainCache = options.Guided ? GuidedDomains : IndependentDomains;
         if (options.Guided)
         {
             if (canCacheDomains)
@@ -414,17 +406,11 @@ public sealed partial class ConjectureSampler
                 targets = new TargetSet([.. roots.SelectMany(HirWalk.DescendantsAndSelf)], disclosure.Results, claim?.Where);
             }
         }
-        if (domainCache is not null && !options.Guided && domainCache.HasIndependent)
+        if (canCacheDomains && domainCache.TryGetValue(function, out var cached))
         {
-            axes = domainCache.IndependentAxes!;
-            values = domainCache.IndependentValues!;
-            search.Population = domainCache.IndependentPopulation;
-        }
-        else if (domainCache is not null && options.Guided && domainCache.HasGuided)
-        {
-            axes = domainCache.GuidedAxes!;
-            values = domainCache.GuidedValues!;
-            search.Population = domainCache.GuidedPopulation;
+            axes = cached.Axes;
+            values = cached.Values;
+            search.Population = cached.Population;
         }
         else
         {
@@ -451,25 +437,9 @@ public sealed partial class ConjectureSampler
                 values[i] = axes[i].Values;
                 if (!axes[i].Finite) allFinite = false;
             }
-            var pop = allFinite ? Population(values) : null;
-            search.Population = pop;
-            if (domainCache is not null)
-            {
-                if (options.Guided)
-                {
-                    domainCache.GuidedAxes = axes;
-                    domainCache.GuidedValues = values;
-                    domainCache.GuidedPopulation = pop;
-                    domainCache.HasGuided = true;
-                }
-                else
-                {
-                    domainCache.IndependentAxes = axes;
-                    domainCache.IndependentValues = values;
-                    domainCache.IndependentPopulation = pop;
-                    domainCache.HasIndependent = true;
-                }
-            }
+            search.Population = allFinite ? Population(values) : null;
+            if (canCacheDomains)
+                domainCache.TryAdd(function, new Domains(axes, values, search.Population));
         }
 
         var paramNames = new string[parameters.Length];

@@ -294,9 +294,13 @@ Use `--no-explore` to skip this search for one build. The claims and mutation ch
 | Failed or unverified example or required claim | `failure` | `Failed` |
 | Optional refusal, or failed or unverified claim that the build excludes | `skipped` | `NotExecuted` |
 | Unmet obligation, error diagnostic or failed mutation check | `failure` | `Failed` |
+| Confirmed defect or assertion violation during exploration | `failure` | `Failed` |
+| Confirmed engine disagreement or contradiction of a proof during exploration | `error` | `Error` |
 | Verification infrastructure error, cancellation or output failure | `error` | `Error` |
 
-For example, two fee examples can pass while a change from `>` to `>=` survives at 20 kg.
+Exploration adds a separate result for each confirmed failure. A proof can pass while the rule overflows outside its filter.
+
+Two fee examples can pass while a change from `>` to `>=` survives at 20 kg.
 Each report then has three results, with one failure for `TRULIC3017`.
 A failed example keeps its result. Its declaration gets a separate failure for the skipped mutation check.
 A stricter `verify.failOn` adds a failure for an optional refusal or a sample and keeps the original claim result.

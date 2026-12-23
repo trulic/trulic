@@ -42,9 +42,10 @@ internal static class CoreMutationPatcher
         if (scopeHasCheckedTypes && FunctionUsesCheckedTypes(baselineFunction.Declared, baselineHir.Analysis))
             return false;
 
-        var patchKind = Classify(baselineFunction.Declared, target, intended, variant.Op,
+        var patchKind = Classify(target, intended, variant.Op,
             out var typedHirReplacement, out var newNameOrOp, out var newCoreOp, out var oldCoreOp);
-        if (patchKind == PatchKind.None || typedHirReplacement is null)
+        if (patchKind == PatchKind.None || typedHirReplacement is null
+            || SemanticAnalyzer.RequiresGuardAnalysis(baselineFunction.Declared))
             return false;
 
         var coreMatches = 0;
@@ -66,7 +67,6 @@ internal static class CoreMutationPatcher
     }
 
     private static PatchKind Classify(
-        BoundFunctionDecl enclosing,
         BoundExpr target,
         BoundExpr intended,
         MutationOp op,
@@ -89,8 +89,6 @@ internal static class CoreMutationPatcher
                     && intended is BoundLiteral { Kind: LiteralKind.Boolean } ib
                     && !string.Equals(tb.Value, ib.Value, StringComparison.Ordinal))
                 {
-                    if (FunctionHasDivOrValueMember(enclosing))
-                        return PatchKind.None;
                     hirReplacement = tb with { Value = ib.Value };
                     newText = ib.Value;
                     return PatchKind.BooleanFlip;
@@ -110,8 +108,7 @@ internal static class CoreMutationPatcher
                     && TryMapRelational(tb.Operator, out oldCoreOp)
                     && TryMapRelational(ib.Operator, out newCoreOp)
                     && oldCoreOp != newCoreOp
-                    && !IsOptionType(tb.Left.Type) && !IsOptionType(tb.Right.Type)
-                    && !FunctionHasDivOrValueMember(enclosing))
+                    && !IsOptionType(tb.Left.Type) && !IsOptionType(tb.Right.Type))
                 {
                     hirReplacement = tb with { Operator = ib.Operator };
                     newText = ib.Operator;
@@ -124,25 +121,8 @@ internal static class CoreMutationPatcher
                 if (target is BoundBinary tb && intended is BoundBinary ib
                     && TryMapLogical(tb.Operator, out oldCoreOp)
                     && TryMapLogical(ib.Operator, out newCoreOp)
-                    && oldCoreOp != newCoreOp
-                    && !FunctionHasDivOrValueMember(enclosing))
+                    && oldCoreOp != newCoreOp)
                 {
-                    hirReplacement = tb with { Operator = ib.Operator };
-                    newText = ib.Operator;
-                    return PatchKind.BinaryOperator;
-                }
-                return PatchKind.None;
-            }
-            case MutationOp.ArithmeticSwap:
-            {
-                if (target is BoundBinary { Operator: "+" or "-" } tb
-                    && intended is BoundBinary { Operator: "+" or "-" } ib
-                    && tb.Operator != ib.Operator
-                    && HirBinder.Unwrap(tb.Left) is not BoundLiteral
-                    && HirBinder.Unwrap(tb.Right) is not BoundLiteral)
-                {
-                    oldCoreOp = tb.Operator == "+" ? CoreBinaryOperator.Add : CoreBinaryOperator.Subtract;
-                    newCoreOp = ib.Operator == "+" ? CoreBinaryOperator.Add : CoreBinaryOperator.Subtract;
                     hirReplacement = tb with { Operator = ib.Operator };
                     newText = ib.Operator;
                     return PatchKind.BinaryOperator;
@@ -151,8 +131,7 @@ internal static class CoreMutationPatcher
             }
             case MutationOp.NegationRemoval:
             {
-                if (target is BoundUnary { Operator: "!" } tu
-                    && !FunctionHasDivOrValueMember(enclosing))
+                if (target is BoundUnary { Operator: "!" } tu)
                 {
                     hirReplacement = tu.Operand;
                     return PatchKind.NegationRemoval;
@@ -237,26 +216,6 @@ internal static class CoreMutationPatcher
 
     private static bool IsOptionType(BoundType? type) =>
         type?.Identity is BoundTypeIdentity.BuiltIn { Name: "Option" };
-
-    private static bool FunctionHasDivOrValueMember(BoundFunctionDecl function)
-    {
-        foreach (var node in HirWalk.DescendantsAndSelf(function))
-        {
-            switch (node)
-            {
-                case BoundBinary { Operator: "/" or "%" }:
-                case BoundMemberAccess { Member: "Value" }:
-                case BoundFieldReference { Name: "Value" }:
-                    return true;
-                case BoundPath path:
-                    for (var i = 0; i < path.Parts.Length; i++)
-                        if (string.Equals(path.Parts[i], "Value", StringComparison.Ordinal))
-                            return true;
-                    break;
-            }
-        }
-        return false;
-    }
 
     internal static bool FunctionUsesCheckedTypes(BoundFunctionDecl function, ModuleAnalysis analysis)
     {

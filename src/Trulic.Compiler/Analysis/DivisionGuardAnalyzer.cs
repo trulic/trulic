@@ -425,6 +425,9 @@ public static class DivisionGuardAnalyzer
         }
     }
 
+    internal static bool HasDivisor(BoundNode node) =>
+        TryGetDivisorBound(node, out _, out _, selfFieldsByName: false);
+
     private static bool TryGetDivisorBound(
         BoundNode node, out BoundExpr divisor, out bool isRemainder, bool selfFieldsByName)
     {

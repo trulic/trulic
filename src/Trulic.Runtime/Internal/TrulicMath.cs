@@ -31,13 +31,18 @@ public static class TrulicMath
     {
         if (decimals < 0) throw new ArgumentOutOfRangeException(nameof(decimals));
         Rational.ValidateRoundingMode(mode);
+        if (IsOnDecimalGrid(value, decimals)) return value;
+        return value.Round(new Rational(BigInteger.One, BigIntegerAllocation.Power(10, decimals)), mode);
+    }
+
+    internal static bool IsOnDecimalGrid(Rational value, int decimals)
+    {
         var denominator = value.Denominator;
         var twos = 0;
         var fives = 0;
         while (denominator.IsEven) { denominator /= 2; twos++; }
         while (denominator % 5 == 0) { denominator /= 5; fives++; }
-        if (denominator.IsOne && Math.Max(twos, fives) <= decimals) return value;
-        return value.Round(new Rational(BigInteger.One, BigIntegerAllocation.Power(10, decimals)), mode);
+        return denominator.IsOne && Math.Max(twos, fives) <= decimals;
     }
 
     /// <summary>Selects a point on a positive zero-origin grid, retaining Rational.</summary>

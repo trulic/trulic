@@ -6,7 +6,7 @@ The [verification surfaces](../../CONTEXT.md#compiler-and-runtime) ask different
 
 | Surface | What runs | What the result establishes |
 | --- | --- | --- |
-| `trulic compile` | Generated C# runs the project's rows. The build also checks claims, outcomes, module obligations and mutations. | The [build verdict](../getting-started.md#ci-reports) applies to the whole system. |
+| `trulic compile` | Generated C# runs the project's rows. The build checks claims, outcomes, module obligations and mutations. It also explores extra inputs. | The [build verdict](../getting-started.md#ci-reports) applies to the whole system. |
 | Editor | Live verification uses the evaluator for supported pure rows. Idle [mutation checks](../adr/0046-live-editor-mutation-evidence.md) run affected rows in memory. | Local evidence can change after an edit. Only current build evidence can report a survivor. |
 | [.NET tests](../adr/0025-test-surface-on-microsoft-testing-platform.md) | The shared executor runs selected compiled rows and marks universal claims as skipped. | Each row answers its own expectation. |
 | Compiler CI | Differential tests compare generated C# with the evaluator. Solver controls compare internal answers with Z3. | Disagreement can expose a toolchain error. Agreement cannot establish the business rule. |
@@ -65,6 +65,10 @@ Managed allocation includes the counters and excludes worker processes.
   `repeatPairs` counts repeats within one original and variant pair.
   Preserve the ordered inputs, checks of admission and independent [mutation evidence](../adr/0019-mutation-analysis-native-model.md) when testing reuse.
 
+The proof cache stores claims by module. [Mutation analysis](../language-reference.md#612-mutation-analysis) can reuse a declaration or the rows of a variant.
+An edit can invalidate evidence in a caller. The build repeats [exploration](../adr/0098-exploration-budget.md) even for unchanged modules.
+A rule in another module can change how many inputs each rule gets from the project budget.
+
 ## Compare with reuse off
 
 Repeat the same command in another fresh copy with `TRULIC_VERIFICATION_REUSE=off`.
@@ -99,8 +103,8 @@ The guided search first tries examples and changes one condition at a time.
 The benchmark includes input selection, validation and evaluation.
 It measures elapsed time. The [search rules](../adr/0096-exploration-inputs.md) explain what a comparison can establish.
 
-The third benchmark compiles the fee once and compares both engines on the 50 guided inputs.
-It includes compilation in the elapsed time.
+The comparison of both engines on 50 guided inputs includes compilation in the elapsed time.
+The 10,000-input runs measure guided search alone and both engines after compilation.
 Each engine must give a complete observation of every call and agree on the result, nested calls and source decisions.
 See [ADR-0049](../adr/0049-core-ir-evaluator.md) for what agreement means.
 

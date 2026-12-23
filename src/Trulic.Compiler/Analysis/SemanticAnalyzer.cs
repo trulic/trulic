@@ -692,7 +692,7 @@ public sealed class SemanticAnalyzer
             foreach (var i in TargetIndices())
                 AddModuleDiagnostics(inputs[i].Name, DivisionGuardAnalyzer.Analyze(hir[i]));
 
-        if (change is null || (fnFeatures & FunctionFeatureFlags.HasValueMember) != 0)
+        if (change is null || (fnFeatures & FunctionFeatureFlags.HasOptionRead) != 0)
             foreach (var i in TargetIndices())
                 AddModuleDiagnostics(inputs[i].Name, OptionPresence.Analyze(hir[i]));
 
@@ -973,12 +973,15 @@ public sealed class SemanticAnalyzer
         HasEquality = 1 << 3,
         HasDivideOrModulo = 1 << 4,
         HasMemberOrCallOrIndex = 1 << 5,
-        HasValueMember = 1 << 6,
+        HasOptionRead = 1 << 6,
         HasNumeric = 1 << 7,
         HasEmit = 1 << 8,
         HasCallsOrCaps = 1 << 9,
         HasRecordOrCall = 1 << 10,
     }
+
+    internal static bool RequiresGuardAnalysis(BoundFunctionDecl function) =>
+        (ScanFunctionFeatures(function) & (FunctionFeatureFlags.HasDivideOrModulo | FunctionFeatureFlags.HasOptionRead)) != 0;
 
     private static FunctionFeatureFlags ScanFunctionFeatures(Hir.BoundFunctionDecl function)
     {
@@ -989,6 +992,8 @@ public sealed class SemanticAnalyzer
             flags |= FunctionFeatureFlags.HasCallsOrCaps;
         foreach (var node in HirWalk.DescendantsAndSelf(function))
         {
+            if (DivisionGuardAnalyzer.HasDivisor(node))
+                flags |= FunctionFeatureFlags.HasDivideOrModulo;
             switch (node)
             {
                 case Hir.BoundTable:
@@ -1001,8 +1006,6 @@ public sealed class SemanticAnalyzer
                     flags |= FunctionFeatureFlags.HasOpOrCheck | FunctionFeatureFlags.HasNumeric;
                     if (bin.Operator is "==" or "!=")
                         flags |= FunctionFeatureFlags.HasEquality;
-                    else if (bin.Operator is "/" or "%")
-                        flags |= FunctionFeatureFlags.HasDivideOrModulo;
                     break;
                 case Hir.BoundUnary or Hir.BoundRounded:
                     flags |= FunctionFeatureFlags.HasOpOrCheck | FunctionFeatureFlags.HasNumeric;
@@ -1013,21 +1016,24 @@ public sealed class SemanticAnalyzer
                 case Hir.BoundCall:
                     flags |= FunctionFeatureFlags.HasMemberOrCallOrIndex | FunctionFeatureFlags.HasCallsOrCaps | FunctionFeatureFlags.HasRecordOrCall;
                     break;
+                case Hir.BoundPresentRead:
+                    flags |= FunctionFeatureFlags.HasOptionRead;
+                    break;
                 case Hir.BoundMemberAccess member:
                     flags |= FunctionFeatureFlags.HasMemberOrCallOrIndex;
                     if (string.Equals(member.Member, "Value", System.StringComparison.Ordinal))
-                        flags |= FunctionFeatureFlags.HasValueMember;
+                        flags |= FunctionFeatureFlags.HasOptionRead;
                     break;
                 case Hir.BoundPath path:
                     flags |= FunctionFeatureFlags.HasMemberOrCallOrIndex;
                     for (var i = 0; i < path.Parts.Length; i++)
                         if (string.Equals(path.Parts[i], "Value", System.StringComparison.Ordinal))
-                            flags |= FunctionFeatureFlags.HasValueMember;
+                            flags |= FunctionFeatureFlags.HasOptionRead;
                     break;
                 case Hir.BoundFieldReference fieldRef:
                     flags |= FunctionFeatureFlags.HasMemberOrCallOrIndex;
                     if (string.Equals(fieldRef.Name, "Value", System.StringComparison.Ordinal))
-                        flags |= FunctionFeatureFlags.HasValueMember;
+                        flags |= FunctionFeatureFlags.HasOptionRead;
                     break;
                 case Hir.BoundIndex:
                     flags |= FunctionFeatureFlags.HasMemberOrCallOrIndex;

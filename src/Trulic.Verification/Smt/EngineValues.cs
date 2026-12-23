@@ -3,6 +3,7 @@ using System.Collections.Concurrent;
 using System.Linq.Expressions;
 using System.Numerics;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.CoreIr.Evaluation;
@@ -63,13 +64,13 @@ internal static class EngineValues
         return factory is ConstructorInfo ctor ? ctor.Invoke(args) : factory.Invoke(null, args)!;
     }
 
-    private static readonly ConcurrentDictionary<Type, string> DeclarationNameCache = new();
-    private static readonly ConcurrentDictionary<(Type Type, string Name), Func<object, object?>?> PropertyGetterCache = new();
+    private static readonly ConditionalWeakTable<Type, string> DeclarationNameCache = new();
+    private static readonly ConditionalWeakTable<Type, ConcurrentDictionary<string, Func<object, object?>?>> PropertyGetterCache = new();
 
     private static string Name(Type type) => type.IsGenericType ? type.Name.Split('`')[0] : type.Name;
 
     private static string Declaration(Type type) =>
-        DeclarationNameCache.GetOrAdd(type, static t =>
+        DeclarationNameCache.GetValue(type, static t =>
             t.DeclaringType is { } outer ? Declaration(outer) + "+" + Name(t)
                 : t.Namespace is { } ns ? ns + "." + Name(t) : Name(t));
 
@@ -109,15 +110,16 @@ internal static class EngineValues
     internal static object? Read(object value, string name)
     {
         var type = value.GetType();
-        var getter = PropertyGetterCache.GetOrAdd((type, name), static key =>
+        var getters = PropertyGetterCache.GetValue(type, static _ => new(StringComparer.Ordinal));
+        var getter = getters.GetOrAdd(name, static (propertyName, owner) =>
         {
-            var prop = key.Type.GetProperty(key.Name);
+            var prop = owner.GetProperty(propertyName);
             if (prop is null) return null;
             var param = Expression.Parameter(typeof(object), "v");
-            var access = Expression.Property(Expression.Convert(param, key.Type), prop);
+            var access = Expression.Property(Expression.Convert(param, owner), prop);
             var body = access.Type == typeof(object) ? (Expression)access : Expression.Convert(access, typeof(object));
             return Expression.Lambda<Func<object, object?>>(body, param).Compile();
-        });
+        }, type);
         if (getter is null)
             throw new CoreEvaluationRefusal("unsupported emitted value");
         return getter(value);

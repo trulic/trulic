@@ -8216,8 +8216,8 @@ The runtime has no mathematical Rational bit cap. Allocation, cancellation, solv
 An aborted outcome query reports the module claim `OutcomeReachability`, state `Unverified`, and reason `OperationalResourceFailure`. The outcome query that credits a proven claim reports on that claim instead (§6.9.7). Checked owners retain their `check:Module.Type` identity. The loss does not turn passing concrete rows into failed rows or exclude a changed declaration from mutation analysis. A suggestion query that exhausts its encoding budget supplies no row and leaves the missing-outcome obligation intact. The editor does not cache that loss as a negative suggestion answer.
 
 The solver can encode a decimal grid of up to 1024 places.
-A sampled call that reaches `rounded … to N` above that limit counts as lost.
-The evaluator checks the limit before it constructs the grid, even if the operand already fits.
+Above that limit, a sampled call can still return an operand that already lies on the grid.
+The call counts as lost if the evaluator needs to construct the grid.
 See [ADR-0044](adr/0044-exact-rational-arithmetic.md#backend-encoding-resources).
 
 Sampling is finite evidence. Rational fixed samples include signed thirds and denominator 1000003. Random samples currently use numerators [-1024,1024] and denominators [1,1000003]. These bounds describe a distribution, not the domain. Reports retain the seed, count, skips and loss. Suggested fraction rows preserve exact numerator/denominator text and compile through the emitted host.
@@ -10160,12 +10160,15 @@ Generators cover `Integer`, `Decimal`, `Rational` and `Boolean`, plus constraine
 ### 6.10.1 Explore extra inputs
 
 `trulic compile` checks extra inputs for pure rules and [transition histories](#6105-explore-transition-histories) in each project.
+The search uses each pure rule’s declared domain, including private rules. A check in a caller does not restrict a helper’s inputs.
+Contextual rules have no separate search and do not count as gaps.
 The summary gives the input count, seed, engines, failures and any gaps.
 A gap counts a question without a confirmed failure where the search was incomplete, unavailable or checked no input.
 This includes calls that exceed the [numeric budget](#488-smt-evidence-and-operational-limits).
 Use `--explore` to see each result or `-v` to see the plan as well. The build always shows confirmed failures.
 Use `--no-explore` to skip this search for one build, even if the project specifies a rule.
 You cannot combine it with `--explore` or any `--explore-*` option. Verification and mutation analysis still run.
+Run an ordinary build before you commit the generated guide so it includes exploration results.
 Command options override individual fields of `verify.explore` in `trulic.json` for this build.
 A member's `verify` object replaces the workspace object.
 The workspace reports when this removes its rule selection.
@@ -10194,6 +10197,12 @@ A solver gap or a missed outcome gets three.
 A rule over a type with a multi-step history or a change since the mutation baseline gets two.
 Other questions get one. A mutation result can guide the plan only when the edit catalog,
 transitive logic hash and verification rows match. A build checks the inputs again even if earlier builds checked them.
+
+The same seed repeats the search for the same project, baseline and toolchain.
+An edit in another module can reduce a rule’s share. [Replay a failure](#6102-replay-a-failure) to check that input again.
+The search uses the baseline at the start of the build.
+If `--update-baseline` changes it, run `trulic compile` again before you commit the guide.
+The second build records the allocation for the new baseline.
 
 The search first reserves one tenth of each allocation, rounded down, with at least one draw for a positive allocation.
 It draws each parameter independently without examples, solver hints or targets from the rule.
@@ -10321,7 +10330,7 @@ The build stores this report in `.trulic/exploration.json` in the project direct
 The next build clears it. A change to the project sources, imported sources, verification settings, toolchain or runtime invalidates the report.
 The editor waits for analysis to catch up with unsaved edits.
 
-If the project sets `verify.explore`, the editor can also sample pure rules after an idle edit.
+If the project sets `verify.explore`, the editor can sample pure rules in the edited file after 500 ms of idle time.
 It uses the selected rule and seed, with at most eight inputs per rule and 24 per batch, within the configured budget.
 A newer edit cancels the work. **Local evaluator** marks these observations.
 Confirm a possible defect with a build. Only the build can use the solver or emitted code for exploration.

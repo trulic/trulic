@@ -70,7 +70,7 @@ public sealed partial class ConjectureSampler
             }
             catch (Exception ex) when (ex is SampleLandingRejectedException or SampleCheckRejectedException
                 or CoreForallRejectionException or AliasValidationException or RecordValidationException
-                || _run.LandingOf(ex) is not null || DefectOf(ex) is not null)
+                || _run.LandingOf(ex) is not null)
             {
                 return false;
             }

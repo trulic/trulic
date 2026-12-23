@@ -25,6 +25,6 @@ runs:
       run: |
         git add --intent-to-add -- docs/generated ':(glob)**/mutation-baseline.json'
         if ! git diff --exit-code -- docs/generated ':(glob)**/mutation-baseline.json'; then
-          echo '::error::Run trulic compile --update-baseline and commit the generated docs and mutation baselines.'
+          echo '::error::Run trulic compile --update-baseline, then trulic compile. Commit the generated docs and mutation baselines.'
           exit 1
         fi
