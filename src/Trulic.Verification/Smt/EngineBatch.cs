@@ -69,7 +69,8 @@ internal sealed class EngineBatch : IDisposable
     internal static bool CanInvoke([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] CoreProgramFunction? core) =>
         core is { Emits: false };
 
-    internal Search Run(BoundFunctionDecl function, SearchOptions options, bool compare = true)
+    internal Search Run(BoundFunctionDecl function, SearchOptions options, bool compare = true,
+        IReadOnlySet<MissedOutcome>? missed = null)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
         _token.ThrowIfCancellationRequested();
@@ -90,16 +91,32 @@ internal sealed class EngineBatch : IDisposable
             return unavailable;
         }
         var reuse = _reuse && options.Guided && options.Replay is null;
+        var gaps = missed is { Count: > 0 } ? IndexGaps(missed) : null;
         return Explore(function, _hir, options with
         {
-            Observe = trial => Observe(function, target, trial, compare, reuse),
+            Observe = trial => Observe(function, target, trial, compare, reuse, gaps),
         }, _token);
     }
 
     internal Trial? Replay(BoundFunctionDecl function, SearchInput input) =>
         Run(function, new(1, 0) { Replay = input }).Trials.SingleOrDefault();
 
-    private void Observe(BoundFunctionDecl function, string target, Trial trial, bool compare, bool reuse)
+    private Dictionary<(int, int), MissedOutcome> IndexGaps(IReadOnlySet<MissedOutcome> missed)
+    {
+        var evaluator = _evaluator ??= CoreEvaluator.Build(_modules, _paths, _config, _budget);
+        var gaps = new Dictionary<(int, int), MissedOutcome>();
+        foreach (var (owner, sites) in evaluator.BranchTables)
+            foreach (var site in sites)
+                foreach (var outcome in site.Outcomes)
+                {
+                    var key = OutcomeKey.At(site.Location, site.Kind, outcome.OutcomeId);
+                    if (missed.Contains(new(owner, key))) gaps[(site.BranchId, outcome.OutcomeId)] = new(owner, key);
+                }
+        return gaps;
+    }
+
+    private void Observe(BoundFunctionDecl function, string target, Trial trial, bool compare, bool reuse,
+        Dictionary<(int, int), MissedOutcome>? gaps)
     {
         var tuple = function.Parameters.Select(p => trial.Input.Values[p.Name]).ToArray();
         var key = reuse && !trial.Input.Source.HasFlag(InputSource.Draw)
@@ -125,6 +142,9 @@ internal sealed class EngineBatch : IDisposable
                     (step, site) => OutcomeKey.At(site.Location, site.Kind, step.OutcomeId))
                     .Where(key => sites.IndexOf(key) is not null).Distinct()];
             }
+            if (gaps is not null)
+                trial.Hits = [.. left.Evidence.SubjectBranches().Select(step => gaps.GetValueOrDefault((step.BranchId, step.OutcomeId)))
+                    .OfType<MissedOutcome>().Distinct()];
             if (compare) trial.Engines = Compare(core, evaluator, left, key, tuple);
             trial.Lost = false;
         }

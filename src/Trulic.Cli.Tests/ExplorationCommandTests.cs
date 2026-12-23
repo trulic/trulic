@@ -53,6 +53,253 @@ public sealed class ExplorationCommandTests : IDisposable
         }
         """;
 
+    private string[] Suggestions(string source, params string[] args)
+    {
+        Write("module Test.Fees\n" + source);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile", ["--explore", .. args]);
+        Assert.True(exit == 1, output);
+        return output.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("Draft", StringComparison.Ordinal)).ToArray();
+    }
+
+    private const string AllSuggested = "Drafts leave 0 variant(s) and 0 outcome(s) without a suggestion. Only completed examples count.";
+
+    [Fact]
+    public void OneCallerDraftCanReachTwoOwnersOutcomes() =>
+        Assert.Equal([
+            "Draft Test.Fees.Price: (true) == ___ could address 0 additional variant(s) and 2 additional outcome(s), 0 already suggested.",
+            AllSuggested
+        ], Suggestions("""
+            pure Clamp(flag: Boolean): Integer {
+              return flag ? 1 : 0
+              verify "zero" { (false) == 0 }
+            }
+            pure Price(flag: Boolean): Integer {
+              return flag ? Clamp(flag) : 9
+              verify "default" { (false) == 9 }
+            }
+            """));
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AHelperInATypeCheckCanChangeTheCallersRejection(bool alias)
+    {
+        const string shape = """
+            shape Positive {
+              First: Integer
+              check Boundary(First) rejects E.Invalid
+            }
+            pure Wrap(n: Integer): Integer rejects E {
+              let p = Positive { First: n }
+              return p.First
+            """;
+        const string landing = """
+            type Positive: Integer
+              check Boundary(value) rejects E.Invalid
+            pure Wrap(n: Integer): Positive rejects E {
+              return n
+            """;
+
+        Assert.Equal([
+            "Draft Test.Fees.Wrap: (0) == ___ could address 1 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
+            AllSuggested
+        ], Suggestions($$"""
+            error E { Invalid }
+            pure Boundary(n: Integer): Boolean {
+              return n > 0
+              verify "valid" {
+                (1) == true
+                (-1) == false
+              }
+            }
+            {{(alias ? landing : shape)}}
+              verify "inputs" {
+                (1) == 1
+                (-1) rejects E.Invalid
+              }
+            }
+            """, "--explore-rule", "Test.Fees.Wrap", "--explore-budget", "30"));
+    }
+
+    [Fact]
+    public void AnUnusedPayloadTypeDoesNotAddItsChecksToTheSelectedRule()
+    {
+        const string source = """
+            error E { Invalid }
+            union Reply {
+              Empty
+              Other(Info: Positive)
+            }
+            pure Boundary(n: Integer): Boolean {
+              return n > 0
+              verify "valid" {
+                (1) == true
+                (-1) == false
+              }
+            }
+            type Positive: Integer
+              check Boundary(value) rejects E.Invalid
+              verify "bounds" {
+                (1) == 1
+                (-1) rejects E.Invalid
+              }
+            pure Wrap(n: Integer): Reply {
+              return Reply.Empty
+              verify "inputs" { (0) == Reply.Empty }
+            }
+            """;
+        Assert.Empty(Suggestions(source, "--explore-rule", "Test.Fees.Wrap"));
+        Assert.Equal([
+            "Draft Test.Fees.Boundary: (0) == ___ could address 1 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
+            AllSuggested
+        ], Suggestions(source, "--explore-rule", "Test.Fees.Boundary"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnExcludedVariantKeepsTheOriginalOutcomeAndOtherDifferences(bool survivor) =>
+        Assert.Equal([
+            $"Draft Test.Fees.Wrap: (Positive {{ First: 1 }}) == ___ could address {(survivor ? 1 : 0)} additional variant(s) and 1 additional outcome(s), 0 already suggested.",
+            "Drafts leave 1 variant(s) and 1 outcome(s) without a suggestion. Only completed examples count."
+        ], Suggestions($$"""
+            error E { Invalid }
+            pure Boundary(n: Integer): Boolean {
+              return n >= 1
+              verify "valid" {
+                (5) == true
+                (-1) == false
+              }
+            }
+            shape Positive {
+              First: Integer
+              check Boundary(First) rejects E.Invalid
+            }
+            pure Wrap(p: Positive): Integer {
+              let q = Positive { First: p.First }
+              return {{(survivor ? "q.First > 1 ? 5 : 77" : "q.First == 1 ? 77 : 5")}}
+              verify "normal" { (Positive { First: 5 }) == 5 }
+            }
+            """, "--explore-rule", "Test.Fees.Wrap", "--explore-budget", "30"));
+
+    [Fact]
+    public void AParameterCheckDoesNotEarnAnOutcomeForTheRule() =>
+        Assert.Empty(Suggestions("""
+            error E { Invalid }
+            pure InRange(n: Integer): Boolean {
+              return n >= 1 && n <= 1000
+              verify "range" {
+                (5) == true
+                (-1) == false
+                (5000) == false
+              }
+            }
+            type Weight: Integer
+              check InRange(value) rejects E.Invalid
+            pure Fee(w: Weight): Integer {
+              return w >= 1000 ? 12 : 5
+              verify "rates" {
+                (10) == 5
+                (1) == 5
+                (1000) == 12
+              }
+            }
+            """, "--explore-rule", "Test.Fees.Fee", "--explore-budget", "30"));
+
+    [Fact]
+    public void AFinitePopulationDoesNotCapComparisonsAcrossVariants() =>
+        Assert.Equal([
+            "Draft Test.Fees.Allowed: (true, false, true) == ___ could address 2 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
+            "Draft Test.Fees.Allowed: (false, false, true) == ___ could address 2 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
+            "Draft Test.Fees.Allowed: (false, true, false) == ___ could address 1 additional variant(s) and 0 additional outcome(s), 1 already suggested.",
+            AllSuggested
+        ], Suggestions("""
+            pure Allowed(member: Boolean, paid: Boolean, open: Boolean): Boolean {
+              return (member && paid) || (member && open) || (paid && open)
+              verify "one" {
+                (member: true, paid: true, open: true) == true
+              }
+            }
+            """));
+
+    [Fact]
+    public void TryNewBoundariesBeforeExistingRowsAndDraws() =>
+        Assert.Equal([
+            "Draft Test.Fees.Fee: (1001) == ___ could address 1 additional variant(s) and 1 additional outcome(s), 0 already suggested.",
+            "Draft Test.Fees.Fee: (20) == ___ could address 1 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
+            "Draft Test.Fees.Fee: (1000) == ___ could address 1 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
+            AllSuggested
+        ], Suggestions("""
+            pure Fee(n: Integer): Integer {
+              if (n > 1000) { return 12 }
+              return n > 20 ? 7 : 5
+              verify "normal" {
+                (10) == 5
+                (30) == 7
+                (31) == 7
+                (32) == 7
+                (33) == 7
+                (34) == 7
+                (35) == 7
+                (36) == 7
+              }
+            }
+            """, "--explore-budget", "30"));
+
+    [Fact]
+    public void DraftsCanAddressDifferentGapsWithoutClosingThem()
+    {
+        Write("""
+            module Test.Fees
+            pure Fee(n: Integer): Integer {
+              return n > 20 ? 12 : 5
+              verify "low" { (10) == 5 }
+            }
+            """);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile", "--explore-budget", "30");
+        Assert.Equal(1, exit);
+        Assert.Equal([
+            "Draft Test.Fees.Fee: (20) == ___ could address 1 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
+            "Draft Test.Fees.Fee: (21) == ___ could address 0 additional variant(s) and 1 additional outcome(s), 0 already suggested.",
+            "Drafts leave 0 variant(s) and 0 outcome(s) without a suggestion. Only completed examples count."
+        ], output.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("Draft", StringComparison.Ordinal)));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ADraftCannotChangeTheMutationVerdict(bool protect)
+    {
+        const string rule = """
+            module Test.Fees
+            pure Fee(n: Integer): Integer {
+              return n > 20 ? 12 : 5
+              verify "rates" {
+                (10) == 5
+                (30) == 12
+              }
+            }
+            """;
+        Write(protect ? rule.Replace("pure Fee", "@Secret\npure Fee", StringComparison.Ordinal) : rule);
+        string[] Drafts(int expected, params string[] args)
+        {
+            var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile", args);
+            Assert.True(exit == expected, output);
+            return output.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("Draft", StringComparison.Ordinal)).ToArray();
+        }
+
+        Assert.Empty(Drafts(1));
+        string[] drafts = protect
+            ? ["Drafts leave 1 variant(s) and 0 outcome(s) without a suggestion. Only completed examples count."]
+            : [
+                "Draft Test.Fees.Fee: (20) == ___ could address 1 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
+                "Drafts leave 0 variant(s) and 0 outcome(s) without a suggestion. Only completed examples count."
+            ];
+        Assert.Equal(drafts, Drafts(1, "--explore-budget", "30"));
+        Write(rule.Replace("(10) == 5", "(10) == 5\n    (20) == 5", StringComparison.Ordinal));
+        Assert.Empty(Drafts(0, "--explore-budget", "30"));
+    }
+
     [Fact]
     public void ACompleteComparisonNeedsAllFourInputs()
     {

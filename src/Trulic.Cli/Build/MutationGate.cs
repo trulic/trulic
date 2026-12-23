@@ -56,7 +56,8 @@ internal static class MutationGate
         bool hasFailingStates,
         CancellationToken cancellationToken,
         bool verbose = false,
-        string? displayRoot = null)
+        string? displayRoot = null,
+        Action<MutationGateOutcome>? suggest = null)
     {
         // A workspace compile names a member's files from the workspace folder.
         string? Shown(string? file) => displayRoot is null || file is null || Path.IsPathRooted(file)
@@ -158,6 +159,7 @@ internal static class MutationGate
             },
             display?.Slowest() ?? []));
 
+        suggest?.Invoke(outcome);
         return new MutationGateResult(outcome.Errors, outcome.Evidence, errorDiagnostics, targets, outcome.LossMessage);
     }
 

@@ -568,7 +568,7 @@ public sealed partial class ConjectureSampler
     internal enum SubjectOutcomeKind { Returned, Rejected, Faulted, Unknown }
     internal readonly record struct SubjectOutcome(SubjectOutcomeKind Kind, object Value, string? Cause = null);
 
-    private static bool SameOutcome(SubjectOutcome left, SubjectOutcome right) =>
+    internal static bool SameOutcome(SubjectOutcome left, SubjectOutcome right) =>
         left.Kind == right.Kind && ValueEquals(left.Value, right.Value);
 
     private static SubjectOutcome FailedObservation(Exception exception)

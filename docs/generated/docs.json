@@ -2,9 +2,9 @@
   "version": "0.71",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 963,
+    "cc": 965,
     "coverage": {
-      "byExample": 1003,
+      "byExample": 1005,
       "byProofOnly": 1,
       "sampledOnly": 0,
       "unverifiedOnly": 0,
@@ -12,12 +12,12 @@
       "none": 6
     },
     "mutation": {
-      "variants": 1138,
-      "byRow": 1048,
+      "variants": 1145,
+      "byRow": 1054,
       "byDefect": 7,
       "byAnalysis": 48,
       "byProof": 0,
-      "equivalentZ3": 23,
+      "equivalentZ3": 24,
       "equivalentExhaustive": 12,
       "survivors": 0,
       "noIndependentOracle": 0,
@@ -15346,6 +15346,59 @@
           {
             "target": "Trulic.Verification.ExplorationPolicy.Replay",
             "entry": "Replay_the_first_missing_condition_decides_Case3",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+          "line": 201,
+          "column": 3,
+          "kind": "If",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+            "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case1",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+            "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case2",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+          "line": 201,
+          "column": 3,
+          "kind": "If",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+            "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case3",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+            "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case4",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+            "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case5",
             "kind": "row"
           }
         ],
@@ -44826,6 +44879,280 @@
           {
             "target": "Trulic.Verification.ExplorationPolicy.Confirm",
             "entry": "Confirm_fresh_evidence_Case5",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.PreferDraft"
+        ],
+        "op": "ParameterTransposition",
+        "edit": "(gain: Integer, length: Integer) -> (length: Integer, gain: Integer)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 5,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+            "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case2",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+            "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case4",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+            "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case5",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.PreferDraft"
+        ],
+        "op": "ParameterTransposition",
+        "edit": "(length: Integer, bestGain: Integer) -> (bestGain: Integer, length: Integer)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 5,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+            "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case1",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+            "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case3",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.PreferDraft"
+        ],
+        "op": "ParameterTransposition",
+        "edit": "(bestGain: Integer, bestLength: Integer) -> (bestLength: Integer, bestGain: Integer)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 5,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+            "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case1",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+            "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case3",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.PreferDraft"
+        ],
+        "op": "GuardDeletion",
+        "edit": "if (gain != bestGain) { … } -> (removed)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 5,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+            "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case1",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+            "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case2",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.PreferDraft"
+        ],
+        "op": "RelationalSwap",
+        "edit": "!= -> ==",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 5,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+            "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case1",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+            "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case2",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+            "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case3",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.PreferDraft"
+        ],
+        "op": "RelationalSwap",
+        "edit": "> -> >=",
+        "occurrence": 1,
+        "verdict": "EquivalentProved",
+        "equivalence": "Proved",
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": {
+          "seed": 1285,
+          "requested": 1000,
+          "attempted": 1000,
+          "compared": 1000,
+          "excluded": 0,
+          "lost": 0,
+          "requiredBoundaryCases": 29,
+          "boundariesComplete": true,
+          "boundaryInputs": [
+            "gain = 0, length = 0, bestGain = 0, bestLength = 0",
+            "gain = 0, length = 0, bestGain = 0, bestLength = 0",
+            "gain = 1, length = 0, bestGain = 0, bestLength = 0",
+            "gain = -1, length = 0, bestGain = 0, bestLength = 0",
+            "gain = 9223372036854775807, length = 0, bestGain = 0, bestLength = 0",
+            "gain = -9223372036854775808, length = 0, bestGain = 0, bestLength = 0",
+            "gain = 10000000000, length = 0, bestGain = 0, bestLength = 0",
+            "gain = -10000000000, length = 0, bestGain = 0, bestLength = 0",
+            "gain = 0, length = 0, bestGain = 0, bestLength = 0",
+            "gain = 0, length = 1, bestGain = 0, bestLength = 0",
+            "gain = 0, length = -1, bestGain = 0, bestLength = 0",
+            "gain = 0, length = 9223372036854775807, bestGain = 0, bestLength = 0",
+            "gain = 0, length = -9223372036854775808, bestGain = 0, bestLength = 0",
+            "gain = 0, length = 10000000000, bestGain = 0, bestLength = 0",
+            "gain = 0, length = -10000000000, bestGain = 0, bestLength = 0",
+            "gain = 0, length = 0, bestGain = 0, bestLength = 0",
+            "gain = 0, length = 0, bestGain = 1, bestLength = 0",
+            "gain = 0, length = 0, bestGain = -1, bestLength = 0",
+            "gain = 0, length = 0, bestGain = 9223372036854775807, bestLength = 0",
+            "gain = 0, length = 0, bestGain = -9223372036854775808, bestLength = 0",
+            "gain = 0, length = 0, bestGain = 10000000000, bestLength = 0",
+            "gain = 0, length = 0, bestGain = -10000000000, bestLength = 0",
+            "gain = 0, length = 0, bestGain = 0, bestLength = 0",
+            "gain = 0, length = 0, bestGain = 0, bestLength = 1",
+            "gain = 0, length = 0, bestGain = 0, bestLength = -1",
+            "gain = 0, length = 0, bestGain = 0, bestLength = 9223372036854775807",
+            "gain = 0, length = 0, bestGain = 0, bestLength = -9223372036854775808",
+            "gain = 0, length = 0, bestGain = 0, bestLength = 10000000000",
+            "gain = 0, length = 0, bestGain = 0, bestLength = -10000000000"
+          ],
+          "inputDigest": "ea3811fa2c1ca2388161cd70d4f7b9201593b94b0c4aeae3dc19e796d1a0bb3d",
+          "parameterDomains": [
+            "gain: Integer",
+            "length: Integer",
+            "bestGain: Integer",
+            "bestLength: Integer"
+          ],
+          "limitation": null,
+          "proverDiagnosticCode": null,
+          "proverCause": null
+        },
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 2,
+        "siteReached": true,
+        "inDenominator": false
+      },
+      {
+        "subject": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+        "owners": [
+          "Trulic.Verification.ExplorationPolicy.PreferDraft"
+        ],
+        "op": "RelationalSwap",
+        "edit": "< -> <=",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 5,
+        "disqualifiedRows": 0,
+        "executedRows": 3,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+            "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case4",
             "kind": "row"
           }
         ]
@@ -227546,9 +227873,9 @@
       "name": "Trulic.Verification.ExplorationPolicy",
       "isExtern": false,
       "evidence": {
-        "cc": 32,
+        "cc": 34,
         "coverage": {
-          "byExample": 58,
+          "byExample": 60,
           "byProofOnly": 0,
           "sampledOnly": 0,
           "unverifiedOnly": 0,
@@ -227556,12 +227883,12 @@
           "none": 0
         },
         "mutation": {
-          "variants": 79,
-          "byRow": 78,
+          "variants": 86,
+          "byRow": 84,
           "byDefect": 0,
           "byAnalysis": 0,
           "byProof": 0,
-          "equivalentZ3": 1,
+          "equivalentZ3": 2,
           "equivalentExhaustive": 0,
           "survivors": 0,
           "noIndependentOracle": 0,
@@ -228969,6 +229296,59 @@
               }
             ],
             "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+              "line": 201,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case1",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case2",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+              "line": 201,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case3",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case4",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case5",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
           }
         ],
         "variants": [
@@ -230098,6 +230478,280 @@
               {
                 "target": "Trulic.Verification.ExplorationPolicy.Confirm",
                 "entry": "Confirm_fresh_evidence_Case5",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.PreferDraft"
+            ],
+            "op": "ParameterTransposition",
+            "edit": "(gain: Integer, length: Integer) -> (length: Integer, gain: Integer)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 5,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case2",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case4",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case5",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.PreferDraft"
+            ],
+            "op": "ParameterTransposition",
+            "edit": "(length: Integer, bestGain: Integer) -> (bestGain: Integer, length: Integer)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 5,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case1",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case3",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.PreferDraft"
+            ],
+            "op": "ParameterTransposition",
+            "edit": "(bestGain: Integer, bestLength: Integer) -> (bestLength: Integer, bestGain: Integer)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 5,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case1",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case3",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.PreferDraft"
+            ],
+            "op": "GuardDeletion",
+            "edit": "if (gain != bestGain) { … } -> (removed)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 5,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case1",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case2",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.PreferDraft"
+            ],
+            "op": "RelationalSwap",
+            "edit": "!= -> ==",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 5,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case1",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case2",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case3",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.PreferDraft"
+            ],
+            "op": "RelationalSwap",
+            "edit": "> -> >=",
+            "occurrence": 1,
+            "verdict": "EquivalentProved",
+            "equivalence": "Proved",
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": {
+              "seed": 1285,
+              "requested": 1000,
+              "attempted": 1000,
+              "compared": 1000,
+              "excluded": 0,
+              "lost": 0,
+              "requiredBoundaryCases": 29,
+              "boundariesComplete": true,
+              "boundaryInputs": [
+                "gain = 0, length = 0, bestGain = 0, bestLength = 0",
+                "gain = 0, length = 0, bestGain = 0, bestLength = 0",
+                "gain = 1, length = 0, bestGain = 0, bestLength = 0",
+                "gain = -1, length = 0, bestGain = 0, bestLength = 0",
+                "gain = 9223372036854775807, length = 0, bestGain = 0, bestLength = 0",
+                "gain = -9223372036854775808, length = 0, bestGain = 0, bestLength = 0",
+                "gain = 10000000000, length = 0, bestGain = 0, bestLength = 0",
+                "gain = -10000000000, length = 0, bestGain = 0, bestLength = 0",
+                "gain = 0, length = 0, bestGain = 0, bestLength = 0",
+                "gain = 0, length = 1, bestGain = 0, bestLength = 0",
+                "gain = 0, length = -1, bestGain = 0, bestLength = 0",
+                "gain = 0, length = 9223372036854775807, bestGain = 0, bestLength = 0",
+                "gain = 0, length = -9223372036854775808, bestGain = 0, bestLength = 0",
+                "gain = 0, length = 10000000000, bestGain = 0, bestLength = 0",
+                "gain = 0, length = -10000000000, bestGain = 0, bestLength = 0",
+                "gain = 0, length = 0, bestGain = 0, bestLength = 0",
+                "gain = 0, length = 0, bestGain = 1, bestLength = 0",
+                "gain = 0, length = 0, bestGain = -1, bestLength = 0",
+                "gain = 0, length = 0, bestGain = 9223372036854775807, bestLength = 0",
+                "gain = 0, length = 0, bestGain = -9223372036854775808, bestLength = 0",
+                "gain = 0, length = 0, bestGain = 10000000000, bestLength = 0",
+                "gain = 0, length = 0, bestGain = -10000000000, bestLength = 0",
+                "gain = 0, length = 0, bestGain = 0, bestLength = 0",
+                "gain = 0, length = 0, bestGain = 0, bestLength = 1",
+                "gain = 0, length = 0, bestGain = 0, bestLength = -1",
+                "gain = 0, length = 0, bestGain = 0, bestLength = 9223372036854775807",
+                "gain = 0, length = 0, bestGain = 0, bestLength = -9223372036854775808",
+                "gain = 0, length = 0, bestGain = 0, bestLength = 10000000000",
+                "gain = 0, length = 0, bestGain = 0, bestLength = -10000000000"
+              ],
+              "inputDigest": "ea3811fa2c1ca2388161cd70d4f7b9201593b94b0c4aeae3dc19e796d1a0bb3d",
+              "parameterDomains": [
+                "gain: Integer",
+                "length: Integer",
+                "bestGain: Integer",
+                "bestLength: Integer"
+              ],
+              "limitation": null,
+              "proverDiagnosticCode": null,
+              "proverCause": null
+            },
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 2,
+            "siteReached": true,
+            "inDenominator": false
+          },
+          {
+            "subject": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+            "owners": [
+              "Trulic.Verification.ExplorationPolicy.PreferDraft"
+            ],
+            "op": "RelationalSwap",
+            "edit": "< -> <=",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 5,
+            "disqualifiedRows": 0,
+            "executedRows": 3,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case4",
                 "kind": "row"
               }
             ]
@@ -235564,6 +236218,368 @@
           },
           "lines": 5,
           "outcomes": 6
+        },
+        {
+          "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+          "kind": "function",
+          "declaration": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+          "cc": 2,
+          "evidence": {
+            "cc": 2,
+            "coverage": {
+              "byExample": 2,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 7,
+              "byRow": 6,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 1,
+              "equivalentExhaustive": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [
+              {
+                "id": {
+                  "owner": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                  "line": 201,
+                  "column": 3,
+                  "kind": "If",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                    "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case1",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                    "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case2",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                  "line": 201,
+                  "column": 3,
+                  "kind": "If",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                    "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case3",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                    "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case4",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                    "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case5",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              }
+            ],
+            "variants": [
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.PreferDraft"
+                ],
+                "op": "ParameterTransposition",
+                "edit": "(gain: Integer, length: Integer) -> (length: Integer, gain: Integer)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 5,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                    "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case2",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                    "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case4",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                    "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case5",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.PreferDraft"
+                ],
+                "op": "ParameterTransposition",
+                "edit": "(length: Integer, bestGain: Integer) -> (bestGain: Integer, length: Integer)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 5,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                    "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case1",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                    "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case3",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.PreferDraft"
+                ],
+                "op": "ParameterTransposition",
+                "edit": "(bestGain: Integer, bestLength: Integer) -> (bestLength: Integer, bestGain: Integer)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 5,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                    "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case1",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                    "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case3",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.PreferDraft"
+                ],
+                "op": "GuardDeletion",
+                "edit": "if (gain != bestGain) { … } -> (removed)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 5,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                    "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case1",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                    "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case2",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.PreferDraft"
+                ],
+                "op": "RelationalSwap",
+                "edit": "!= -> ==",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 5,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                    "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case1",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                    "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case2",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                    "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case3",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.PreferDraft"
+                ],
+                "op": "RelationalSwap",
+                "edit": "> -> >=",
+                "occurrence": 1,
+                "verdict": "EquivalentProved",
+                "equivalence": "Proved",
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": {
+                  "seed": 1285,
+                  "requested": 1000,
+                  "attempted": 1000,
+                  "compared": 1000,
+                  "excluded": 0,
+                  "lost": 0,
+                  "requiredBoundaryCases": 29,
+                  "boundariesComplete": true,
+                  "boundaryInputs": [
+                    "gain = 0, length = 0, bestGain = 0, bestLength = 0",
+                    "gain = 0, length = 0, bestGain = 0, bestLength = 0",
+                    "gain = 1, length = 0, bestGain = 0, bestLength = 0",
+                    "gain = -1, length = 0, bestGain = 0, bestLength = 0",
+                    "gain = 9223372036854775807, length = 0, bestGain = 0, bestLength = 0",
+                    "gain = -9223372036854775808, length = 0, bestGain = 0, bestLength = 0",
+                    "gain = 10000000000, length = 0, bestGain = 0, bestLength = 0",
+                    "gain = -10000000000, length = 0, bestGain = 0, bestLength = 0",
+                    "gain = 0, length = 0, bestGain = 0, bestLength = 0",
+                    "gain = 0, length = 1, bestGain = 0, bestLength = 0",
+                    "gain = 0, length = -1, bestGain = 0, bestLength = 0",
+                    "gain = 0, length = 9223372036854775807, bestGain = 0, bestLength = 0",
+                    "gain = 0, length = -9223372036854775808, bestGain = 0, bestLength = 0",
+                    "gain = 0, length = 10000000000, bestGain = 0, bestLength = 0",
+                    "gain = 0, length = -10000000000, bestGain = 0, bestLength = 0",
+                    "gain = 0, length = 0, bestGain = 0, bestLength = 0",
+                    "gain = 0, length = 0, bestGain = 1, bestLength = 0",
+                    "gain = 0, length = 0, bestGain = -1, bestLength = 0",
+                    "gain = 0, length = 0, bestGain = 9223372036854775807, bestLength = 0",
+                    "gain = 0, length = 0, bestGain = -9223372036854775808, bestLength = 0",
+                    "gain = 0, length = 0, bestGain = 10000000000, bestLength = 0",
+                    "gain = 0, length = 0, bestGain = -10000000000, bestLength = 0",
+                    "gain = 0, length = 0, bestGain = 0, bestLength = 0",
+                    "gain = 0, length = 0, bestGain = 0, bestLength = 1",
+                    "gain = 0, length = 0, bestGain = 0, bestLength = -1",
+                    "gain = 0, length = 0, bestGain = 0, bestLength = 9223372036854775807",
+                    "gain = 0, length = 0, bestGain = 0, bestLength = -9223372036854775808",
+                    "gain = 0, length = 0, bestGain = 0, bestLength = 10000000000",
+                    "gain = 0, length = 0, bestGain = 0, bestLength = -10000000000"
+                  ],
+                  "inputDigest": "ea3811fa2c1ca2388161cd70d4f7b9201593b94b0c4aeae3dc19e796d1a0bb3d",
+                  "parameterDomains": [
+                    "gain: Integer",
+                    "length: Integer",
+                    "bestGain: Integer",
+                    "bestLength: Integer"
+                  ],
+                  "limitation": null,
+                  "proverDiagnosticCode": null,
+                  "proverCause": null
+                },
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 2,
+                "siteReached": true,
+                "inDenominator": false
+              },
+              {
+                "subject": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                "owners": [
+                  "Trulic.Verification.ExplorationPolicy.PreferDraft"
+                ],
+                "op": "RelationalSwap",
+                "edit": "< -> <=",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 5,
+                "disqualifiedRows": 0,
+                "executedRows": 3,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                    "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case4",
+                    "kind": "row"
+                  }
+                ]
+              }
+            ]
+          },
+          "lines": 3,
+          "outcomes": 2
         }
       ],
       "imports": [],
@@ -239105,6 +240121,472 @@
               ]
             }
           ]
+        },
+        {
+          "name": "PreferDraft",
+          "docs": "Count each open gap once. For equal gains, keep the shorter draft and then the first in source text order.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "Boolean",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "gain",
+              "type": "Integer"
+            },
+            {
+              "name": "length",
+              "type": "Integer"
+            },
+            {
+              "name": "bestGain",
+              "type": "Integer"
+            },
+            {
+              "name": "bestLength",
+              "type": "Integer"
+            }
+          ],
+          "rule": {
+            "kind": "conditional",
+            "condition": {
+              "kind": "shown",
+              "text": "gain != bestGain"
+            },
+            "then": {
+              "kind": "shown",
+              "text": "gain > bestGain"
+            },
+            "else": {
+              "kind": "shown",
+              "text": "length < bestLength"
+            },
+            "thenOutcome": {
+              "owner": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+              "line": 201,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "elseOutcome": {
+              "owner": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+              "line": 201,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 0
+            }
+          },
+          "verifications": [
+            {
+              "name": "prefer more gaps, then less text",
+              "result": {
+                "kind": "verified"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "path": "gain",
+                      "value": {
+                        "kind": "shown",
+                        "text": "2",
+                        "type": "Integer"
+                      }
+                    },
+                    {
+                      "path": "length",
+                      "value": {
+                        "kind": "shown",
+                        "text": "10",
+                        "type": "Integer"
+                      }
+                    },
+                    {
+                      "path": "bestGain",
+                      "value": {
+                        "kind": "shown",
+                        "text": "1",
+                        "type": "Integer"
+                      }
+                    },
+                    {
+                      "path": "bestLength",
+                      "value": {
+                        "kind": "shown",
+                        "text": "5",
+                        "type": "Integer"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                      "line": 201,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                      "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case1",
+                      "kind": "row"
+                    },
+                    "line": 207,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "gain",
+                      "value": {
+                        "kind": "shown",
+                        "text": "1",
+                        "type": "Integer"
+                      }
+                    },
+                    {
+                      "path": "length",
+                      "value": {
+                        "kind": "shown",
+                        "text": "5",
+                        "type": "Integer"
+                      }
+                    },
+                    {
+                      "path": "bestGain",
+                      "value": {
+                        "kind": "shown",
+                        "text": "2",
+                        "type": "Integer"
+                      }
+                    },
+                    {
+                      "path": "bestLength",
+                      "value": {
+                        "kind": "shown",
+                        "text": "10",
+                        "type": "Integer"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                      "line": 201,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                      "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case2",
+                      "kind": "row"
+                    },
+                    "line": 208,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "gain",
+                      "value": {
+                        "kind": "shown",
+                        "text": "1",
+                        "type": "Integer"
+                      }
+                    },
+                    {
+                      "path": "length",
+                      "value": {
+                        "kind": "shown",
+                        "text": "5",
+                        "type": "Integer"
+                      }
+                    },
+                    {
+                      "path": "bestGain",
+                      "value": {
+                        "kind": "shown",
+                        "text": "1",
+                        "type": "Integer"
+                      }
+                    },
+                    {
+                      "path": "bestLength",
+                      "value": {
+                        "kind": "shown",
+                        "text": "6",
+                        "type": "Integer"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "true",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                      "line": 201,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                      "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case3",
+                      "kind": "row"
+                    },
+                    "line": 209,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "gain",
+                      "value": {
+                        "kind": "shown",
+                        "text": "1",
+                        "type": "Integer"
+                      }
+                    },
+                    {
+                      "path": "length",
+                      "value": {
+                        "kind": "shown",
+                        "text": "6",
+                        "type": "Integer"
+                      }
+                    },
+                    {
+                      "path": "bestGain",
+                      "value": {
+                        "kind": "shown",
+                        "text": "1",
+                        "type": "Integer"
+                      }
+                    },
+                    {
+                      "path": "bestLength",
+                      "value": {
+                        "kind": "shown",
+                        "text": "6",
+                        "type": "Integer"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                      "line": 201,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                      "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case4",
+                      "kind": "row"
+                    },
+                    "line": 210,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "gain",
+                      "value": {
+                        "kind": "shown",
+                        "text": "1",
+                        "type": "Integer"
+                      }
+                    },
+                    {
+                      "path": "length",
+                      "value": {
+                        "kind": "shown",
+                        "text": "7",
+                        "type": "Integer"
+                      }
+                    },
+                    {
+                      "path": "bestGain",
+                      "value": {
+                        "kind": "shown",
+                        "text": "1",
+                        "type": "Integer"
+                      }
+                    },
+                    {
+                      "path": "bestLength",
+                      "value": {
+                        "kind": "shown",
+                        "text": "6",
+                        "type": "Integer"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Integer",
+                    "Integer",
+                    "Integer",
+                    "Integer"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "false",
+                      "type": "Boolean"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                      "line": 201,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+                      "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case5",
+                      "kind": "row"
+                    },
+                    "line": 211,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ]
+                }
+              ]
+            }
+          ]
         }
       ],
       "constants": [],
@@ -239706,6 +241188,96 @@
             "result": {
               "kind": "verified"
             }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.ExplorationPolicy",
+              "kind": "function",
+              "name": "PreferDraft",
+              "anchor": "/declarations/function/5072656665724472616674"
+            },
+            "label": "prefer more gaps, then less text",
+            "row": 1,
+            "reference": {
+              "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+              "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case1",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.ExplorationPolicy",
+              "kind": "function",
+              "name": "PreferDraft",
+              "anchor": "/declarations/function/5072656665724472616674"
+            },
+            "label": "prefer more gaps, then less text",
+            "row": 2,
+            "reference": {
+              "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+              "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case2",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.ExplorationPolicy",
+              "kind": "function",
+              "name": "PreferDraft",
+              "anchor": "/declarations/function/5072656665724472616674"
+            },
+            "label": "prefer more gaps, then less text",
+            "row": 3,
+            "reference": {
+              "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+              "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case3",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.ExplorationPolicy",
+              "kind": "function",
+              "name": "PreferDraft",
+              "anchor": "/declarations/function/5072656665724472616674"
+            },
+            "label": "prefer more gaps, then less text",
+            "row": 4,
+            "reference": {
+              "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+              "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case4",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.ExplorationPolicy",
+              "kind": "function",
+              "name": "PreferDraft",
+              "anchor": "/declarations/function/5072656665724472616674"
+            },
+            "label": "prefer more gaps, then less text",
+            "row": 5,
+            "reference": {
+              "target": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+              "entry": "PreferDraft_prefer_more_gaps_then_less_text_Case5",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
           }
         ],
         "forallClaims": []
@@ -239880,6 +241452,36 @@
                     "name": "Finding",
                     "anchor": "/declarations/enum/46696e64696e67"
                   }
+                }
+              ]
+            }
+          ],
+          "reads": []
+        },
+        {
+          "target": {
+            "module": "Trulic.Verification.ExplorationPolicy",
+            "kind": "function",
+            "name": "PreferDraft",
+            "anchor": "/declarations/function/5072656665724472616674"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Boolean",
+              "parts": [
+                {
+                  "text": "Boolean"
+                }
+              ]
+            },
+            {
+              "text": "Integer",
+              "parts": [
+                {
+                  "text": "Integer"
                 }
               ]
             }
@@ -372412,9 +374014,9 @@
     "outcome": "passed"
   },
   "revision": {
-    "sourceDigest": "a9a683929c7986e3dfbf3217e67a6b6104dcda13cc9b2c6b9c3e954c69989306",
-    "logicDigest": "f7cf21e452e24ad4a5904f1ab0a30237fbab32aa9103d62954ef9c1603d93aaf",
+    "sourceDigest": "641e91b10b8e44c8dea406ae308ca639c5574bbf4f32912e6e3180e86f5c2596",
+    "logicDigest": "0cdda8c9a12003a741f73d3bc3a638d9a06f2a76d04f07f06d0d46dc78de7b35",
     "toolchain": "1.0.0.0",
-    "evidenceRevision": "a9a683929c7986e3dfbf3217e67a6b6104dcda13cc9b2c6b9c3e954c69989306"
+    "evidenceRevision": "641e91b10b8e44c8dea406ae308ca639c5574bbf4f32912e6e3180e86f5c2596"
   }
 }

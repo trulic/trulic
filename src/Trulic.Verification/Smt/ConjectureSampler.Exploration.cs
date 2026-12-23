@@ -42,6 +42,7 @@ public sealed partial class ConjectureSampler
         internal SubjectOutcome? Variant { get; set; }
         internal CaseVerdict? Assertion { get; set; }
         internal IReadOnlyList<OutcomeKey> Taken { get; set; } = [];
+        internal IReadOnlyList<MissedOutcome> Hits { get; set; } = [];
         internal bool Excluded { get; set; }
         internal bool Lost { get; set; }
         internal bool Differs => Result is { } left && Variant is { } right && !Lost && !SameOutcome(left, right);

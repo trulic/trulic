@@ -3,6 +3,7 @@ using Spectre.Console;
 using Trulic.Cli.Commands;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Config;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification;
 using Trulic.Verification.ExplorationPolicy;
@@ -48,8 +49,9 @@ internal static class ExplorationOutput
     }
 
     internal static int Run(VerifyRun run, TrulicRoot project, CompileCommand.Settings settings, BuildReports? reports,
-        CancellationToken token)
+        CancellationToken token, out Action<MutationGateOutcome>? suggest)
     {
+        suggest = null;
         var config = project.Config.Verify?.Explore;
         var requested = settings.Explore || settings.Rule is not null || settings.Budget is not null || settings.Seed is not null
             || settings.Engines is not null || settings.Claims is not null;
@@ -81,6 +83,7 @@ internal static class ExplorationOutput
             return 1;
         }
 
+        if (checks.Count > 0) suggest = mutation => Suggest(run, checks, mutation, config.Budget, token);
         var errors = Report(run, config, checks, reports, settings.Verbose);
         var seed = PublicSeed(checks, config);
         foreach (var check in checks.Where(c => c.Failed))
@@ -90,6 +93,24 @@ internal static class ExplorationOutput
                 CompileReplayCommand.Save(project, record with { Seed = seed });
         }
         return errors;
+    }
+
+    private static void Suggest(VerifyRun run, IReadOnlyList<ExplorationCheck> checks, MutationGateOutcome mutation,
+        int budget, CancellationToken token)
+    {
+        var survivors = mutation.AllVariants!.Where(v => v.Verdict == DocMutationVerdict.Indistinguishable)
+            .Select(v => mutation.LocateSite!(v).Site).ToArray();
+        var plan = ProjectExploration.Suggest(run, checks, survivors, budget, token);
+        if (plan.Choices.Count == 0 && plan.RemainingVariants.Count == 0 && plan.RemainingOutcomes.Count == 0) return;
+        foreach (var choice in plan.Choices)
+        {
+            var draft = choice.Candidate;
+            var overlap = draft.Variants.Count + draft.Outcomes.Count - choice.NewVariants.Count - choice.NewOutcomes.Count;
+            AnsiConsole.WriteLine($"Draft {draft.Target}: {draft.Row} could address {choice.NewVariants.Count} additional variant(s)"
+                + $" and {choice.NewOutcomes.Count} additional outcome(s), {overlap} already suggested.");
+        }
+        AnsiConsole.WriteLine($"Drafts leave {plan.RemainingVariants.Count} variant(s) and {plan.RemainingOutcomes.Count} outcome(s)"
+            + " without a suggestion. Only completed examples count.");
     }
 
     private static ulong? PublicSeed(IReadOnlyList<ExplorationCheck> checks, ExplorationConfig config) =>
