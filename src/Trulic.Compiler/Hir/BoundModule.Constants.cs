@@ -23,7 +23,7 @@ internal sealed partial class BoundModule
                         .Where(module => !ReferenceEquals(module, Syntax))
                         .Select(Declaring)]),
                     new CoreEvaluationBudget(), CoreBranchSites.None());
-                _constantEvaluator.Budget.Reset();
+                _constantEvaluator.BeginRun();
                 value = _constantEvaluator.ConstantValue(constant.Module, constant.Name);
                 return true;
             }

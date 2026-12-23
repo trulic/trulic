@@ -1025,9 +1025,7 @@ internal sealed partial class CoreInterpreter
         if (_examples.TryGetValue(key, out var known))
             return known;
         var example = info.Core.Examples.FirstOrDefault(each => each.Name == name) ?? throw Refuse(at, $"{info.Key} has no example {name}");
-        // The emitted example is a cached property, `X => __example_X ??= new(...)`: its fields run, and the record's
-        // checks with them, inside whichever row first reads it, and a failure leaves it to run again. Branches,
-        // lambdas and a check that rejects to a caller would need a function's context the property does not have.
+        // A branch, lambda or rejection to the caller needs a function's context, which the example lacks.
         if (example.Fields.SelectMany(field => CoreWalk.DescendantsAndSelf(field.Value))
             .Any(node => node is CoreIf or CoreConditional or CoreDecision or CoreLambda
                 or CoreLanding { Failure: not (CoreCheckFailure.None or CoreCheckFailure.Throws) }

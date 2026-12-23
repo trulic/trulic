@@ -81,21 +81,14 @@ internal static class HostMemberNameAnalyzer
                 : [.. declared, .. byBlock, .. (fields ?? ImmutableArray<BoundField>.Empty).Select(f => f.Name)];
             foreach (var example in examples)
             {
-                if (string.Equals(example.Name, name, StringComparison.Ordinal))
+                if (example.Name == name || beside.Contains(example.Name)
+                    || (!generic && example.Name == ReservedMemberNames.RecordForbiddenMember)
+                    || ReservedMemberNames.HiddenObjectMembers.Contains(example.Name))
                     yield return new Diagnostic(
                         DiagnosticCodes.HostMemberName,
-                        $"the example `{example.Name}` of {kind} `{name}` has its owner's name, and on the host a member "
-                        + "may not share its type's name. Rename the example.",
+                        $"Trulic reserves the name `{example.Name}` on {kind} `{name}`. Rename the example.",
                         DiagnosticSeverity.Error,
                         example.Location);
-                else if (RecordFieldRefusal(
-                             example.Name, $"the example `{example.Name}` of {kind} `{name}`", "example",
-                             generic ? "class that holds its examples" : $"C# {form} it emits as",
-                             beside, example.Location, reserveObjectMembers: false, inRecord: !generic) is { } refusal)
-                    yield return refusal;
-                else if (ReservedMemberNames.HiddenObjectMembers.Contains(example.Name))
-                    yield return HidesObjectMember(
-                        $"the example `{example.Name}` of {kind} `{name}`", example.Name, "example", example.Location);
             }
             var cases = declaration switch
             {
@@ -218,7 +211,7 @@ internal static class HostMemberNameAnalyzer
 
     private static Diagnostic? RecordFieldRefusal(
         string field, string subject, string noun, string record, IReadOnlyCollection<string> declared,
-        SourceLocation at, bool reserveObjectMembers = true, bool inRecord = true)
+        SourceLocation at)
     {
         if (declared.Contains(field))
             return new Diagnostic(
@@ -227,14 +220,14 @@ internal static class HostMemberNameAnalyzer
                 + $"both. Rename the {noun}.",
                 DiagnosticSeverity.Error,
                 at);
-        if (inRecord && string.Equals(field, ReservedMemberNames.RecordForbiddenMember, StringComparison.Ordinal))
+        if (string.Equals(field, ReservedMemberNames.RecordForbiddenMember, StringComparison.Ordinal))
             return new Diagnostic(
                 DiagnosticCodes.HostMemberName,
                 $"{subject} has the name `{field}`, and C# does not allow a member of that name in the {record}. "
                 + $"Rename the {noun}.",
                 DiagnosticSeverity.Error,
                 at);
-        if (reserveObjectMembers && ReservedMemberNames.ReservedObjectMembers.Contains(field))
+        if (ReservedMemberNames.ReservedObjectMembers.Contains(field))
             return new Diagnostic(
                 DiagnosticCodes.HostMemberName,
                 $"{subject} has the name `{field}`, a member the {record} inherits from `object`, and the field's "

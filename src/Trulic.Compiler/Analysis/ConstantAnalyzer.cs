@@ -67,7 +67,7 @@ internal static class ConstantAnalyzer
     {
         try
         {
-            interpreter.Budget.Reset();
+            interpreter.BeginRun();
             _ = interpreter.ConstantValue(module, constant.Name);
             return null;
         }

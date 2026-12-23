@@ -220,6 +220,61 @@ public sealed class MutationExecutionTests : IDisposable
         Assert.All(perVariant.Rows, row => Assert.Null(row.Calls));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnImportedExampleRunsItsChecksOnTheSameRowInBothEngines(bool callerFirst)
+    {
+        const string item = """
+            module Test.Item
+
+            error E { Invalid }
+            type Money: Integer
+              check value >= 0 rejects E.Invalid
+              verify "nonnegative" {
+                (-1) rejects E.Invalid
+                (0) == 0
+              }
+            type Rate: Integer
+              check value > 0 rejects E.Invalid
+              verify "positive" {
+                (0) rejects E.Invalid
+                (1) == 1
+              }
+            shape Order {
+              Total: Money
+              example Draft { Total: 20 }
+            }
+            pure AmountDue(order: Order, discount: Rate): Integer {
+              return order.Total - discount
+              verify "local" { (Order.Draft, 2) == 18 }
+            }
+            """;
+        static string Importer(string name) => $$"""
+            module Test.{{name}}
+            import Test.Item { Order, Rate, AmountDue }
+            pure Due(order: Order, discount: Rate): Integer {
+              return AmountDue(order, discount)
+              verify "due" { (Order.Draft, 2) == 18 }
+            }
+            """;
+        var consumer = Importer("Consumer");
+        var sibling = Importer("Sibling");
+        var baseline = callerFirst ? Baseline(consumer, sibling, item) : Baseline(item, sibling, consumer);
+        var comparison = CoreEvaluatorParity.Compare(baseline.Modules, baseline.ModulePaths, config: null);
+        Assert.True(comparison.Ran && comparison.Mismatches.Count == 0, comparison.Report);
+        Assert.Empty(comparison.Refusals);
+        Assert.Equal(7, comparison.Compared);
+        for (var index = 0; index < baseline.Modules.Count; index++)
+        {
+            var scope = MutationScope.Of(baseline, index);
+            var trust = MutationEvaluatorStage.CheckScope(baseline, scope, config: null, default);
+            Assert.True(trust.Trusted, string.Join(Environment.NewLine, trust.Differences));
+            Assert.Empty(trust.Refusals);
+            Assert.Equal(baseline.Modules[index].Name == "Test.Item" ? 7 : 6, trust.Rows.Count);
+        }
+    }
+
     [Fact]
     public void TheEvaluator_GivesTheCompiledResults_AndAControlThatRunsTheBaselineDoesNot()
     {

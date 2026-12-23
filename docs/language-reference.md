@@ -925,23 +925,20 @@ one of these names.
 An example is a named fixture owned by its record for verification, the editor,
 and living documentation. Production functions, transitions, and record checks
 cannot reference an example (`TRULIC2199`), and emitted production assemblies
-omit example values and accessors in both Debug and Release builds (#1762). A
-shape's or an entity's example may not take the record's own name, a field's
-name, a name the record's row of the table above lists (`Create` too, with or
-without a check), a nested type's name, or the `Command` its `transitions`
-block generates: each is `TRULIC2169` at the example, and a second example of
-one name is `TRULIC2003`. An example named like a transition (`example Go`)
-compiles. On a generic record, only the record's name and the nested types are
-refused: `example K` beside a field `K` compiles. A non-generic record's
-example may not be named `Clone` (CS8859).
+omit example values and accessors in both Debug and Release builds (#1762).
 
-No example may take the name of a member `object` gives that the example's
-static member would hide (CS0108): `GetType`, `MemberwiseClone` and
-`ReferenceEquals`, and on a generic record's companion also `Equals`,
-`GetHashCode` and `ToString` (a non-generic record declares those itself). The
-hiding member changes what `x.GetType()` or `x.ToString()` binds to in host code
-that uses the generated type, so the name is `TRULIC2169` at the example. An
-example could take `GetType` before; the C# compiler warned and built.
+An [attached example](#8-attached-examples) on a shape or an entity cannot
+use the names below. A reserved name gives `TRULIC2169` at the example.
+
+- The record's name, its nested types and `Command` if its `transitions`
+  block generates commands.
+- `Equals`, `GetHashCode`, `ToString`, `GetType`, `MemberwiseClone` and `ReferenceEquals`.
+- On a non-generic record, its fields, `Clone` and the members in its row of
+  the table above. These include `Create` even without a check. Trulic also
+  reserves `With` if the record has checks and no `transitions` block.
+
+On a generic record, `example K` beside a field `K` compiles. An example can
+also share a transition's name. Two examples with the same name give `TRULIC2003`.
 
 A shape's or an entity's field, a case's payload field, and a transition
 parameter (a field of its `Command` record, named in PascalCase: `toString`
@@ -1367,9 +1364,8 @@ a list literal in a `List<Option<T>>` slot, so
 passes unchanged. A `Decimal` payload at an `Integer` payload slot is
 `TRULIC2115`, because the conversion would drop its fraction. A `Some` of a
 constant is judged as the bare constant is, so `Some(1.5)` at an
-`Option<Integer>` slot is `TRULIC2115`. An `example` value builds when the
-shape is first read, so a failure there fails every row that reads the shape. A
-nested `Option` is judged layer by layer. Incompatible scalar payloads
+`Option<Integer>` slot is `TRULIC2115`. Trulic checks each layer of a nested
+`Option` separately. Incompatible scalar payloads
 receive `TRULIC2115`, including a stored scalar alias at a built-in payload slot.
 A `List`, `Map` or `Option` cannot fill a slot of one of the other two
 kinds. `TRULIC2115` points at the value, including at a slot of
@@ -2345,8 +2341,8 @@ record implements `CompareTo` explicitly, so `rejects CompareTo` is free;
 `rejects Clone` is refused too, since the rejection is a member of the record
 (§2.3), and so is a member `object` gives that the rejection would hide
 (`GetType`, `MemberwiseClone`, `ReferenceEquals`), on a generic record's
-companion as well. A generic record's rejections sit on its companion, with its examples and nested
-types, so there a rejection may take the name of a field or of a member only
+companion as well. A generic record's rejections sit on its companion with
+its nested types. A rejection may take the name of a field or of a member only
 the generic type holds, such as `Parse`, `Create` or `Deconstruct`, or
 `Clone` (`rejects Parse` in `shape Box<T>`). The `Command` a
 `transitions` block generates is taken only where the block generates it, so
@@ -10648,19 +10644,17 @@ name or arity, is `TRULIC2145`. Its fields take the types the arguments give
 them, so `Payload: "x"` in `example One: Box<Integer>` is `TRULIC2115`.
 `Box.One` is a `Box<Integer>`, so a `Box<String>` slot refuses it as
 `TRULIC2146`. A non-generic declaration's example may write its own name
-(`example Standard: Order { ... }`) or leave the type out. A generic
-declaration's examples emit into a non-generic class of its bare name, so that
-name must be free in the module: examples of `shape BoxFunctions<T>` in module
-`R.Box` meet the module's `BoxFunctions` functions class, `TRULIC2003`.
+(`example Standard: Order { ... }`) or leave the type out.
 
-**An example is built on its first read.** In C#, an example is a static
-property of its type (`Order.Standard`, or `Box.One` on the class of a generic
-declaration's bare name), built the first time it is read and kept. An
-example that fails its checks throws at its own read, and the type's other
-examples still build; no read raises a `TypeInitializationException`. The
-build judges every example (§3.3): one built from constants when it analyses
-the module, and any other when it runs, so an example that fails its checks
-is `TRULIC2173` whether or not a row reads it.
+**Each row builds an example on its first read.** A second read in the same row
+uses the same value. Another row runs the checks again, even if it reads the
+example through an import. A failed check affects that example alone.
+A replay starts fresh. The generated C# keeps examples in the verification
+manifest. They add no members to the domain type.
+
+The build judges every example (§3.3). It checks constant examples during
+analysis and the others at run time. A failed check gives `TRULIC2173`
+even if no row reads the example.
 
 ```trulic emit
 module Docs.GenericExample

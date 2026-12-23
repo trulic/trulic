@@ -274,7 +274,7 @@ internal sealed class ManifestEmitSession
                     continue;
                 var typeSpelling = Common.ResolveType(targetType);
                 var methodName = EmittedTypeNames.ExampleMethod(record.Name, coreExample.Name);
-                var cacheField = EmittedTypeNames.ExampleCacheField(record.Name, coreExample.Name);
+                var key = Escape($"{_hir.Name}.{record.Name}.{coreExample.Name}");
                 string builtExpr;
                 using (Expressions.WritingRow())
                 {
@@ -287,9 +287,8 @@ internal sealed class ManifestEmitSession
                 using (Open($"internal static {typeSpelling} {methodName}({EmittedTypeNames.VerificationToken} __token)"))
                 {
                     Line($"if (__token is null) throw new global::System.ArgumentNullException(nameof(__token));");
-                    Line($"return {cacheField} ??= {builtExpr};");
+                    Line($"return __token.Example<{typeSpelling}>(\"{key}\", static () => {builtExpr});");
                 }
-                Line($"private static {typeSpelling}? {cacheField};");
             }
         }
     }

@@ -42,6 +42,42 @@ public sealed class ObservationTests
         return (hir, hir.DeclarationsOf<BoundFunctionDecl>().Single(fn => fn.Name == "Rate"));
     }
 
+    [Fact]
+    public void EachAssertionBuildsItsExampleEvenWhenTheSubjectCallIsShared()
+    {
+        var (hir, fn) = Bind("""
+            module Test.Fees
+            pure Double(n: Integer): Integer {
+              return n * 2
+              verify "small" { (2) == 4 }
+            }
+            shape Fee {
+              Amount: Integer
+              example Small { Amount: Double(2) }
+            }
+            pure Rate(n: Integer): Integer {
+              return 4
+              verify "small" { (10) == 4 }
+              verify "rate" forall (n) {
+                (n) == Fee.Small.Amount
+                (n) <= Fee.Small.Amount
+              }
+            }
+            """);
+        using var work = new Work();
+        var sample = ConjectureSampler.Sample(fn.Forall.Single(), fn, hir, 1, 1);
+        Assert.Equal(ConjectureSampler.Outcome.Verified, sample.Outcome);
+        Assert.Equal([1, 1], sample.AcceptedPerAssertion);
+        Assert.Equal(["Test.Fees.Rate", "Test.Fees.Double", "Test.Fees.Double"], work.Calls);
+        Assert.Equal([(1, 0)], work.Reused);
+
+        work.Calls.Clear();
+        var control = ConjectureSampler.Sample(fn.Forall.Single(), fn, hir, 1, 1, reuse: false);
+        Assert.Equal(control.Outcome, sample.Outcome);
+        Assert.Equal(control.AcceptedPerAssertion, sample.AcceptedPerAssertion);
+        Assert.Equal(["Test.Fees.Rate", "Test.Fees.Double", "Test.Fees.Rate", "Test.Fees.Double"], work.Calls);
+    }
+
     [Theory]
     [InlineData("== 5", ConjectureSampler.Outcome.Verified)]
     [InlineData("!= 5", ConjectureSampler.Outcome.Failed)]

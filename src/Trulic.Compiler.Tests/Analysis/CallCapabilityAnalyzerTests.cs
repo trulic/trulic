@@ -1476,7 +1476,7 @@ public class CallCapabilityAnalyzerTests
               }
             }
             """, "An example of shape 'Item' calls",
-            "An example holds no capability: it is built once, where none is passed.",
+            "An example holds no capability.",
             "Write the value the call returns, or call a function that requires no capability.", 13, 8);
 
         // Retired with projections (#744, D5): "a projection handler" sat

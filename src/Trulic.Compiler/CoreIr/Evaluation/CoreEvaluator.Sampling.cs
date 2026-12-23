@@ -24,11 +24,7 @@ internal sealed partial class CoreEvaluator
     }
 
     /// <summary>Starts a run bound by the budget and by <paramref name="cancellationToken"/>.</summary>
-    public void BeginRun(CancellationToken cancellationToken = default)
-    {
-        Budget.Reset();
-        Budget.CancellationToken = cancellationToken;
-    }
+    public void BeginRun(CancellationToken cancellationToken = default) => _interpreter.BeginRun(cancellationToken);
 
     /// <summary>The <c>forall</c> block written at <paramref name="at"/> on <c>module.function</c>.</summary>
     public CoreForallScope? Forall(string module, string function, SourceLocation at) =>

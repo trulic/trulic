@@ -175,8 +175,7 @@ internal sealed partial class CoreInterpreter
             throw Refuse("a flow history uses the generated project route");
         if (row is null)
             throw Refuse($"the verify row at {written.Location} has no core IR");
-        _budget.Reset();
-        _budget.CancellationToken = ctx.CancellationToken;
+        BeginRun(ctx.CancellationToken);
         var module = _program.Module(ModuleOf(row)) ?? throw Refuse(row, "the row's module has no core IR");
         var frame = new Frame(module, CoreProgram.FrameSizeOf(row.Locals)) { InRow = true };
         VerificationContext.SetCurrent(ctx);
@@ -217,8 +216,7 @@ internal sealed partial class CoreInterpreter
 
     private void JudgeValue(IVerificationRunContext ctx, CoreProgramModule module, ManifestSurface.ValueJudgement judged)
     {
-        _budget.Reset();
-        _budget.CancellationToken = ctx.CancellationToken;
+        BeginRun(ctx.CancellationToken);
         if (judged.ExampleName is not { } example)
             throw Refuse("the initial state of transitions");
         var owner = module.Analysis.BindTypeNamed(judged.OwnerName)
@@ -233,8 +231,7 @@ internal sealed partial class CoreInterpreter
             }
             catch (Exception thrown) when (thrown is not CoreEvaluationRefusal && !VerificationContext.IsOperationalFailure(thrown))
             {
-                // The emitted example is a static field: what it throws reaches the run as its type initializer's failure.
-                throw Refuse($"the example {judged.OwnerName}.{example} throws when its type is first used");
+                throw Refuse($"the example {judged.OwnerName}.{example} throws when first read");
             }
             ctx.Pass();
         }

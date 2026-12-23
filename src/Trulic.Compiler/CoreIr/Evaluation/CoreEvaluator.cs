@@ -80,8 +80,7 @@ internal sealed partial class CoreEvaluator
         cancellationToken.ThrowIfCancellationRequested();
         var target = Program.Function(module, function)
             ?? throw new CoreEvaluationRefusal($"the function {module}.{function} has no core IR");
-        Budget.Reset();
-        Budget.CancellationToken = cancellationToken;
+        BeginRun(cancellationToken);
         return _interpreter.InvokeEntry(target, arguments, caller: null);
     }
 }

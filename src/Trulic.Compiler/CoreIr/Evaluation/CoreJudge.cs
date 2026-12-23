@@ -182,7 +182,7 @@ internal sealed class CoreJudge
         if (!landed && lowered.Type is { } type && programModule.Analysis.ResolveBaseType(type) is { AliasHops: > 0, Base: var root }
             && lowered is CoreListLiteral or CoreMapLiteral or CoreSome or CoreNone or CoreLiteral or CoreLanding { ContainerElements: true })
             lowered = lowered with { Type = root };
-        _interpreter.Budget.Reset();
+        _interpreter.BeginRun();
         return (true, _interpreter.Closed(lowered, programModule), lowered);
     }
 
@@ -211,7 +211,7 @@ internal sealed class CoreJudge
     {
         try
         {
-            _interpreter.Budget.Reset();
+            _interpreter.BeginRun();
             result = judge();
             return true;
         }

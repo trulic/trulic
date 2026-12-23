@@ -573,6 +573,7 @@ Trulic.Runtime.Internal.Verification.IVerificationExceptionRecorder.RecordExcept
 static Trulic.Runtime.Internal.Verification.VerificationContext.RecordException(System.Exception! exception) -> void
 static Trulic.Runtime.Internal.Verification.VerificationContext.RequireToken() -> Trulic.Runtime.Internal.Verification.VerificationToken!
 Trulic.Runtime.Internal.Verification.VerificationToken
+Trulic.Runtime.Internal.Verification.VerificationToken.Example<T>(string! name, System.Func<T>! build) -> T
 Trulic.Runtime.Internal.RestorationToken
 static Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(System.Text.Json.JsonSerializerOptions? options) -> Trulic.Runtime.Internal.RestorationToken?
 static Trulic.Runtime.Internal.TrulicJson.IsRestoration(System.Text.Json.JsonSerializerOptions? options) -> bool
