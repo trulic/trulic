@@ -172,7 +172,7 @@ public sealed partial class ConjectureSampler
         var assertion = AssertionRoots(claim, options.Assertion).ToArray();
         var seeds = EquivalenceChecker.SeedsFor(hir, function, assertion);
         var roots = assertion.Concat(function.Checks.Select(c => c.Condition)).Append(function.Body!);
-        var targets = options.Guided ? new TargetSet([.. roots.SelectMany(HirWalk.DescendantsAndSelf)], disclosure.Results) : null;
+        var targets = options.Guided ? new TargetSet([.. roots.SelectMany(HirWalk.DescendantsAndSelf)], disclosure.Results, claim?.Where) : null;
         var axes = new Axis[parameters.Length];
         for (var i = 0; i < parameters.Length; i++)
         {

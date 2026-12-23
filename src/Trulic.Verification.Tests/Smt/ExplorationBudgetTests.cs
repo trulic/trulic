@@ -242,10 +242,24 @@ public sealed class ExplorationBudgetTests
             checks.Select(c => (c.Focus, c.Search.Checked)));
     }
 
-    [Fact]
-    public void BoundedPercentagesKeepSmallDraws()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DrawBetweenTheLimitsOfAPercentage(bool nested)
     {
-        var module = TrulicParser.Parse("""
+        var module = TrulicParser.Parse(nested ? """
+            module Check.Rates
+            error E { Invalid }
+            shape Rate { A: Integer, B: Integer }
+            shape Order {
+              Percent: Rate
+              check Percent.A >= 0 && Percent.A <= 100 && Percent.B >= 0 && Percent.B <= 100 rejects E.Invalid
+            }
+            pure Total(order: Order): Integer {
+              return order.Percent.A + order.Percent.B
+              verify "one" { (Order { Percent: Rate { A: 0, B: 1 } }) == 1 }
+            }
+            """ : """
             module Check.Rates
             error E { Invalid }
             type Percent: Integer
@@ -258,7 +272,48 @@ public sealed class ExplorationBudgetTests
             """);
         var run = new VerifyRun([], []) { Modules = [module], ModulePaths = ["Rates.trulic"] };
         var search = Assert.Single(ProjectExploration.Run(run, Options with { Budget = 10000 }, default)).Search;
-        Assert.True(search.Checked >= 100, $"Only {search.Checked} percentage pairs reached the rule.");
+        Assert.True(search.Checked >= 1000, $"Only {search.Checked} percentage pairs reached the rule.");
         Assert.Equal((10000, 0), (search.Checked + search.Excluded, search.Trials.Count(t => t.Lost)));
+    }
+
+    [Fact]
+    public void ALowerBoundAboveTheSmallDrawsStillLeavesWideInputs()
+    {
+        var module = TrulicParser.Parse("""
+            module Check.Rates
+            error E { Invalid }
+            type Large: Integer
+              check value >= 2000 rejects E.Invalid
+              verify "least" { (2000) == 2000 }
+            pure Total(a: Large): Integer {
+              return a
+              verify "least" { (2000) == 2000 }
+            }
+            """);
+        var run = new VerifyRun([], []) { Modules = [module], ModulePaths = ["Rates.trulic"] };
+        var search = Assert.Single(ProjectExploration.Run(run, Options with { Budget = 1000 }, default)).Search;
+        Assert.True(search.Checked >= 100, $"Only {search.Checked} large inputs reached the rule.");
+        Assert.Equal((1000, 0), (search.Checked + search.Excluded, search.Trials.Count(t => t.Lost)));
+    }
+
+    [Fact]
+    public void AFilterCanAdmitSeveralBindingsTogether()
+    {
+        var module = TrulicParser.Parse("""
+            module Check.Rates
+            union Event { Done }
+            pure Sum(a: Integer, b: Integer, c: Integer): Integer {
+              emit Event.Done
+              return a * 7 + b * 3 + c > 9000 ? 0 : a
+              verify "one" { (1, 1, 1) == 1 emits [Event.Done] }
+              verify "filtered" forall (a, b, c) where a >= 0 && b >= 0 && c >= 0 && a < 1000 && b < 1000 && c < 1000 {
+                (a, b, c) == a
+              }
+            }
+            """);
+        var run = new VerifyRun([], []) { Modules = [module], ModulePaths = ["Rates.trulic"] };
+        var claim = Assert.Single(ProjectExploration.Run(run, new(Budget: 1000, Seed: 5), default), c => c.Assertion == 1);
+        Assert.Equal(Finding.Violation, claim.Finding);
+        Assert.True(claim.Search.Checked >= 100, $"Only {claim.Search.Checked} triples passed the filter.");
     }
 }

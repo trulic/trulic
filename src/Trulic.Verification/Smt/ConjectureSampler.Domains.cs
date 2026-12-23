@@ -92,6 +92,30 @@ public sealed partial class ConjectureSampler
     }
 
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Verification inputs must reproduce from a seed.")]
+    private static Func<Random, object> IntegerDraws(IReadOnlyList<BoundCheck> checks, BoundExpr? filter, string slot)
+    {
+        static object AnyInteger(Random random) => random.Next(2) == 0 ? Generators["Integer"].Random(random)
+            : new BigInteger(random.NextInt64(long.MinValue, long.MaxValue));
+
+        if (checks.Count == 0 && filter is null) return AnyInteger;
+        // The literals suggest useful intervals. Only the checks and filter can admit an input.
+        var literals = AliasBoundLiterals(checks, Generators["Integer"].Domain!.Value);
+        if (filter is not null)
+            literals = literals.Concat(HirWalk.DescendantsAndSelf(filter).OfType<BoundBinary>()
+                .Select(test => ComparedWith(test, slot) is { } pair ? SignedNumeral(pair.Bound) : null)
+                .OfType<decimal>());
+        var points = literals.Where(n => n is >= long.MinValue and <= long.MaxValue && n == decimal.Truncate(n))
+            .Select(n => (long)n).Distinct().Order().ToArray();
+        if (points.Length < 2) return AnyInteger;
+        return random =>
+        {
+            if (random.Next(4) == 0) return AnyInteger(random);
+            var i = random.Next(points.Length - 1);
+            return new BigInteger(random.NextInt64(points[i], points[i + 1]));
+        };
+    }
+
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Verification inputs must reproduce from a seed.")]
     private static Axis? Domain(BoundType type, BoundModule hir, int depth, EquivalenceSeeds seeds,
         string slot, TargetSet? targets, IReadOnlyList<BoundCheck>? checks = null)
     {
@@ -115,18 +139,17 @@ public sealed partial class ConjectureSampler
         {
             if (GenFor(type, hir, depth, seeds).Gen is ScalarGen scalar)
             {
+                IReadOnlyList<BoundCheck> constraints = checks is { Count: > 0 }
+                    ? [.. scalar.AliasChecks, .. checks] : scalar.AliasChecks;
                 var boundaries = checks is { Count: > 0 }
-                    ? EquivalenceBoundaries(scalar.BaseType, [.. scalar.AliasChecks, .. checks], seeds) : scalar.Boundaries;
+                    ? EquivalenceBoundaries(scalar.BaseType, constraints, seeds) : scalar.Boundaries;
                 return new Axis([.. boundaries], false, value => builtin.Name switch
                 {
                     "Integer" => value is BigInteger n && n >= long.MinValue && n <= long.MaxValue,
                     "Decimal" => value is decimal,
                     "Rational" => value is Rational,
                     _ => false,
-                }, builtin.Name == "Integer" && scalar.AliasChecks.Count == 0 && checks is not { Count: > 0 }
-                    ? random => random.Next(2) == 0 ? Generators["Integer"].Random(random)
-                        : new BigInteger(random.NextInt64(long.MinValue, long.MaxValue))
-                    : Generators[scalar.BaseType].Random);
+                }, builtin.Name == "Integer" ? IntegerDraws(constraints, targets?.Filter, slot) : Generators[scalar.BaseType].Random);
             }
             if (builtin.Name == "String" && analysis.AliasChecksOf(type).Count != 0)
                 return TextDomain(hir.Checks(analysis.AliasChecksOf(type)), seeds);
@@ -139,11 +162,13 @@ public sealed partial class ConjectureSampler
             case BoundRecordDecl record:
             {
                 var fields = new List<Axis>();
+                IReadOnlyList<BoundCheck> fieldChecks = checks is { Count: > 0 }
+                    ? [.. checks, .. record.Checks] : record.Checks;
                 foreach (var field in record.Fields)
                 {
                     var path = slot + "." + field.Name;
                     if (analysis.MemberTypeOf(basis, field.Name) is not { } fieldType
-                        || Domain(fieldType, hir, depth + 1, seeds, path, targets, record.Checks) is not { } axis) return null;
+                        || Domain(fieldType, hir, depth + 1, seeds, path, targets, fieldChecks) is not { } axis) return null;
                     var ordered = Targets(path, fieldType, hir, targets, axis);
                     fields.Add(axis with { Values = axis.Finite ? ordered.Distinct().ToArray() : ordered });
                 }

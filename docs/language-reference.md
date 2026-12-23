@@ -10187,7 +10187,8 @@ The search first reserves one tenth of each allocation, rounded down, with at le
 It draws each parameter independently without examples, solver hints or targets from the rule.
 The number of distinct draws can be lower if a draw repeats an input.
 Integer draws cover small numbers and values across the 64-bit range.
-For an Integer with alias or record checks, the search keeps the small draws and the boundaries from the checks.
+When alias or record checks contain distinct integers, the search also draws values between them.
+Guided draws also use integer limits from comparisons in the claim filter.
 The guided search uses the rest of the allocation.
 Each question counts a distinct input once, even when a check or filter excludes it.
 A proof control can use inputs from the rule without a separate search.

@@ -76,7 +76,7 @@ public sealed partial class ConjectureSampler
         _ => Binder(expression),
     };
 
-    private sealed record TargetSet(BoundNode[] Nodes, TaintAnalyzer.ProtectedResults Protected);
+    private sealed record TargetSet(BoundNode[] Nodes, TaintAnalyzer.ProtectedResults Protected, BoundExpr? Filter);
 
     private static object? Threshold(BoundExpr bound, BoundModule hir, TargetSet targets)
     {
@@ -95,6 +95,14 @@ public sealed partial class ConjectureSampler
         return number;
     }
 
+    private static (BoundExpr Bound, bool Reverse)? ComparedWith(BoundBinary test, string slot)
+    {
+        if (test.Operator is not ("<" or "<=" or ">" or ">=" or "==" or "!=")) return null;
+        var reverse = Slot(test.Right) == slot;
+        if (!reverse && Slot(test.Left) != slot) return null;
+        return (HirBinder.Unwrap(reverse ? test.Left : test.Right), reverse);
+    }
+
     private static object[] Targets(string slot, BoundType type, BoundModule hir, TargetSet? targets, Axis axis)
     {
         if (targets is null) return axis.Values;
@@ -106,11 +114,8 @@ public sealed partial class ConjectureSampler
                 values.Add(false);
             if (name == "Boolean" && node is BoundExpr read && Slot(read) == slot && values.Count == 0)
                 values.Add(true);
-            if (node is not BoundBinary { Operator: "<" or "<=" or ">" or ">=" or "==" or "!=" } test)
-                continue;
-            var reverse = Slot(test.Right) == slot;
-            if (!reverse && Slot(test.Left) != slot) continue;
-            var bound = HirBinder.Unwrap(reverse ? test.Left : test.Right);
+            if (node is not BoundBinary test || ComparedWith(test, slot) is not { } comparison) continue;
+            var (bound, reverse) = comparison;
             if (BoundModule.SymbolOf(bound) is BoundVariantSymbol member
                 && axis.Values.OfType<VariantValue>().FirstOrDefault(v => v.Variant == member.Name && v.Payload is null) is { } choice)
             {
