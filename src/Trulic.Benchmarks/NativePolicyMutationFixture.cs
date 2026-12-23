@@ -1,9 +1,8 @@
-using System.Collections;
-using System.Reflection;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
@@ -57,7 +56,7 @@ internal sealed class NativePolicyMutationFixture
             "lsp" => ("LspPolicy.trulic", "Trulic.Lsp.LspPolicy",
                 "96CCA99C593EAC86C9858E6DFBFECA07881EE19AC7B23CBE74C3A7B7906B8A8A", (string?)null),
             "worstof" => ("VerificationPolicy.trulic", "Trulic.Verification.VerificationPolicy",
-                "D61F3B6231CD108314835FC4687A67FDE60FD4DB20203F9048AAF1AB5E7D1312", "Trulic.Verification.VerificationPolicy.WorstOf"),
+                "DECC71B759DC5124A98B3160AC498FCF59A3B0722CAF28B78ED5D74B5CA56854", "Trulic.Verification.VerificationPolicy.WorstOf"),
             _ => throw new InvalidOperationException("Unknown native mutation fixture."),
         };
         var path = Path.Combine(AppContext.BaseDirectory, "native-policy-corpus", file);
@@ -75,7 +74,9 @@ internal sealed class NativePolicyMutationFixture
         var bound = HirBinder.Bind([module])[0];
         if (bound.Name != moduleName || bound.Imports.Length != 0 ||
             bound.Declarations.Any(declaration => declaration is not (BoundFunctionDecl or BoundUnionDecl)
-                && !(scope == "worstof" && declaration is BoundShapeDecl { Name: "ReportOutcome", Checks.Length: 0, Transitions: null })))
+                && !(scope == "worstof" && declaration is
+                    BoundShapeDecl { Name: "ReportOutcome", Checks.Length: 0, Transitions: null }
+                    or BoundTypeAliasDecl { Name: "ResultCount", Checks.Length: 1 })))
             throw new InvalidOperationException("The native policy fixture has an unfamiliar module or declaration population.");
         var functions = bound.DeclarationsOf<BoundFunctionDecl>().ToArray();
         if (functions.Any(function => function.Forall.Length != 0))
@@ -134,7 +135,7 @@ internal sealed class NativePolicyMutationFixture
         report.DenominatorSize, report.DistinguishedCount, report.IndistinguishableCount,
         Enum.GetValues<MutationVariantOutcome>().Select(outcome => report.Variants.Count(variant => variant.Outcome == outcome)).ToArray(),
         BaselineRowsOf(_baseline), report.Variants.Select(variant => new NativeVariantLedger(
-            IdentityOf(VariantProperty.GetValue(variant)!, _baselineBound), variant.Outcome, variant.OracleRowCount,
+            IdentityOf(variant.Variant, _baselineBound), variant.Outcome, variant.OracleRowCount,
             variant.DisqualifiedRowCount, variant.ExecutedRowCount, variant.SiteReached, variant.CountsInDenominator,
             variant.EquivalenceAssessment?.Verdict.ToString(), variant.EquivalenceAssessment?.DiagnosticCode,
             variant.EquivalenceAssessment?.Cause)).ToArray());
@@ -162,21 +163,14 @@ internal sealed class NativePolicyMutationFixture
     {
         if (baseline.Modules.Count != 1 || baseline.Modules[0].Name != module.Name || baseline.RefusedVerifyRowCount != 0)
             throw new InvalidOperationException("The complete native baseline lost a module or an oracle row.");
-        var expected = module.DeclarationsOf<BoundFunctionDecl>()
-            .SelectMany(function => function.Verify.Select(block =>
-                (Target: module.Name + "." + function.Name, Count: block.Rows.Length)))
-            .GroupBy(row => row.Target).ToDictionary(group => group.Key, group => group.Sum(row => row.Count), StringComparer.Ordinal);
-        var actual = baseline.OracleRows.GroupBy(row => row.TargetFunction)
-            .ToDictionary(group => group.Key, group => group.Count(), StringComparer.Ordinal);
-        if (!expected.OrderBy(pair => pair.Key, StringComparer.Ordinal).SequenceEqual(actual.OrderBy(pair => pair.Key, StringComparer.Ordinal)) ||
-            baseline.OracleRows.Any(row => row.State != VerificationState.Verified) ||
+        if (baseline.OracleRows.Any(row => row.State != VerificationState.Verified) ||
             baseline.Results.Any(row => VerificationStatePolicy.IsForall(row)))
-            throw new InvalidOperationException("The native baseline does not execute every source verify row or invents a forall tier.");
+            throw new InvalidOperationException("The native baseline failed a verify row or invented a forall tier.");
         var sourceFile = CorpusPath(baseline.ModulePaths.Single());
-        var expectedRows = module.DeclarationsOf<BoundFunctionDecl>()
-            .SelectMany(function => function.Verify.SelectMany(block => block.Rows.Select(assertion =>
-                (Target: module.Name + "." + function.Name, File: sourceFile,
-                    assertion.Location.Line, assertion.Location.Column))))
+        var expectedRows = module.Declarations
+            .SelectMany(owner => owner.VerificationRows().Select(assertion =>
+                (Target: CheckOwners.TargetOf(module.Name, owner), File: sourceFile,
+                    assertion.Location.Line, assertion.Location.Column)))
             .OrderBy(row => row.Target, StringComparer.Ordinal).ThenBy(row => row.Line).ThenBy(row => row.Column).ToArray();
         var actualRows = baseline.OracleRows.Select(row =>
                 (Target: row.TargetFunction, File: CorpusPath(row.SourceFile), row.Line, row.Column))
@@ -212,29 +206,22 @@ internal sealed class NativePolicyMutationFixture
 
     private static NativeMutationIdentity[] CatalogOf(MutationBaseline baseline, BoundModule baselineBound, string? target)
     {
-        var source = new GeneratorVariantSource();
-        var method = typeof(IMutationVariantSource).GetMethod("VariantsOf")!;
-        var variants = (IEnumerable)method.Invoke(source, [baseline.Modules.Single(), baseline.Modules, baseline.SourceOf(baseline.Modules.Single())])!;
-        return variants.Cast<object>().Select(variant => IdentityOf(variant, baselineBound))
-            .Where(identity => target is null || identity.Target == target)
+        var module = baseline.Modules.Single();
+        return new GeneratorVariantSource().VariantsOf(module, baseline.Modules, baseline.SourceOf(module))
+            .Where(variant => target is null || variant.TargetFqn == target)
+            .Select(variant => IdentityOf(variant, baselineBound))
             .OrderBy(identity => identity.Line).ThenBy(identity => identity.Column).ToArray();
     }
 
-    private static readonly PropertyInfo VariantProperty = typeof(MutationVariantResult).GetProperty("Variant")!;
-
-    private static NativeMutationIdentity IdentityOf(object variant, BoundModule original)
+    private static NativeMutationIdentity IdentityOf(MutationVariant variant, BoundModule original)
     {
-        var type = variant.GetType();
-        object? Read(string property) => type.GetProperty(property)!.GetValue(variant);
-        var module = (ParsedModule)Read("Module")!;
+        var module = variant.Module;
         var boundModule = HirBinder.Bind([module])[0];
         AssertVariantModule(boundModule, original);
-        var target = (string)Read("TargetFqn")!;
-        var location = (SourceLocation)Read("Location")!;
-        var end = (SourceLocation?)Read("End") ?? throw new InvalidOperationException("A native variant lost its source span.");
-        return new NativeMutationIdentity(target, Read("SubjectKind")!.ToString()!, Read("Op")!.ToString()!,
-            location.Line, location.Column, end.Line, end.Column, (string)Read("Original")!, (string)Read("Replacement")!,
-            LogicHasher.HirModuleHash(boundModule), LogicHasher.ComputeTargetHashes([module])[target]);
+        var end = variant.End ?? throw new InvalidOperationException("A native variant lost its source span.");
+        return new NativeMutationIdentity(variant.TargetFqn, variant.SubjectKind.ToString(), variant.Op.ToString(),
+            variant.Location.Line, variant.Location.Column, end.Line, end.Column, variant.Original, variant.Replacement,
+            LogicHasher.HirModuleHash(boundModule), LogicHasher.ComputeTargetHashes([module])[variant.TargetFqn]);
     }
 
     private static void AssertVariantModule(BoundModule module, BoundModule original)
