@@ -12,7 +12,7 @@ using Trulic.Compiler.Docs;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification;
-using Trulic.Verification.Smt;
+using Trulic.Verification.Mutation;
 using MutationBaseline = Trulic.Verification.Mutation.MutationBaseline;
 using MutationResults = Trulic.Verification.Mutation.MutationResults;
 using ReportKind = Trulic.Cli.CliPolicy.ReportKind;
@@ -643,9 +643,9 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             failOn.Contains(VerificationState.Refused),
             failOnSampled);
 
-        IReadOnlyList<ExplorationCheck> checks = [];
+        Action<MutationGateOutcome>? suggest = null;
         var explorationErrors = verifies && member?.SkipExploration != true
-            ? ExplorationOutput.Run(run, system, settings, reports.Results, cancellationToken, out checks)
+            ? ExplorationOutput.Run(run, system, settings, reports.Results, cancellationToken, out suggest)
             : 0;
         if (explorationErrors > 0 && settings.UpdateBaseline)
             AnsiConsole.WriteLine("Exploration failed. The mutation baseline stays unchanged.");
@@ -654,7 +654,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             ? MutationGate.Run(system, run, settings.UpdateBaseline && explorationErrors == 0,
                 hasErrorDiagnostics: errors > untaken,
                 hasFailingStates: stateExit != 0 || untaken > 0,
-                cancellationToken, settings.Verbose, member?.DisplayRoot, checks)
+                cancellationToken, settings.Verbose, member?.DisplayRoot, suggest)
             : new MutationGateResult(0, null);
         if (verifies && mutation.Evidence is null) MutationResults.RecordSkipped(system.Directory);
         errors += mutation.Errors + explorationErrors;

@@ -49,9 +49,9 @@ internal static class ExplorationOutput
     }
 
     internal static int Run(VerifyRun run, TrulicRoot project, CompileCommand.Settings settings, BuildReports? reports,
-        CancellationToken token, out IReadOnlyList<ExplorationCheck> checks)
+        CancellationToken token, out Action<MutationGateOutcome>? suggest)
     {
-        checks = [];
+        suggest = null;
         var config = project.Config.Verify?.Explore;
         var requested = settings.Explore || settings.Rule is not null || settings.Budget is not null || settings.Seed is not null
             || settings.Engines is not null || settings.Claims is not null;
@@ -67,7 +67,7 @@ internal static class ExplorationOutput
         };
         var pathToBaseline = Path.Combine(project.Directory, MutationRatchet.FileName);
         var baseline = File.Exists(pathToBaseline) ? MutationRatchet.Read(File.ReadAllText(pathToBaseline)).Stored : null;
-        checks = ProjectExploration.Run(run, config, token, baseline);
+        var checks = ProjectExploration.Run(run, config, token, baseline);
         if (config.Rule is not null && checks.Count == 0)
         {
             if (settings.Rule is null && !project.Config.WrittenKeys.Contains("verify") && project.WorkspaceConfigPath is { } path
@@ -83,6 +83,7 @@ internal static class ExplorationOutput
             return 1;
         }
 
+        if (checks.Count > 0) suggest = mutation => Suggest(run, checks, mutation, config.Budget, token);
         var errors = Report(run, config, checks, reports, settings.Verbose);
         var seed = PublicSeed(checks, config);
         foreach (var check in checks.Where(c => c.Failed))
@@ -94,12 +95,12 @@ internal static class ExplorationOutput
         return errors;
     }
 
-    internal static void Suggest(VerifyRun run, IReadOnlyList<ExplorationCheck> checks, MutationGateOutcome mutation,
-        CancellationToken token)
+    private static void Suggest(VerifyRun run, IReadOnlyList<ExplorationCheck> checks, MutationGateOutcome mutation,
+        int budget, CancellationToken token)
     {
         var survivors = mutation.AllVariants!.Where(v => v.Verdict == DocMutationVerdict.Indistinguishable)
             .Select(v => mutation.LocateSite!(v).Site).ToArray();
-        var plan = ProjectExploration.Suggest(run, checks, survivors, token);
+        var plan = ProjectExploration.Suggest(run, checks, survivors, budget, token);
         if (plan.Choices.Count == 0 && plan.RemainingVariants.Count == 0 && plan.RemainingOutcomes.Count == 0) return;
         foreach (var choice in plan.Choices)
         {

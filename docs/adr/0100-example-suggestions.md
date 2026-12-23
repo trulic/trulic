@@ -15,7 +15,9 @@ A stable text order resolves the remaining ties across runs.
 This local choice can miss a smaller set. It avoids a search over all combinations of examples.
 
 Require a fresh comparison at the selected rule. A caller can hide a difference in a helper.
-Bound the comparisons and leave gaps open when the budget cannot cover a complete comparison.
+Bound the comparisons across the project. A small population can have many surviving edits.
+A limit of one comparison per distinct input could exclude most edits even after the author increases the budget.
+Count the outcomes separately so an untested edit cannot hide an observed outcome.
 The author supplies the expected result. The next build judges the completed row independently.
 
 See [Choose an example](../language-reference.md#6103-choose-an-example) for the limits and the order.

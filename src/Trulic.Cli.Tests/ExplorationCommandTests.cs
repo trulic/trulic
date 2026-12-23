@@ -53,6 +53,100 @@ public sealed class ExplorationCommandTests : IDisposable
         }
         """;
 
+    private string[] Suggestions(string source, params string[] args)
+    {
+        Write("module Test.Fees\n" + source);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile", ["--explore", .. args]);
+        Assert.True(exit == 1, output);
+        return output.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("Draft", StringComparison.Ordinal)).ToArray();
+    }
+
+    private const string AllSuggested = "Drafts leave 0 variant(s) and 0 outcome(s) without a suggestion. Only completed examples count.";
+
+    [Fact]
+    public void OneCallerDraftCanReachTwoOwnersOutcomes() =>
+        Assert.Equal([
+            "Draft Test.Fees.Price: (true) == ___ could address 0 additional variant(s) and 2 additional outcome(s), 0 already suggested.",
+            AllSuggested
+        ], Suggestions("""
+            pure Clamp(flag: Boolean): Integer {
+              return flag ? 1 : 0
+              verify "zero" { (false) == 0 }
+            }
+            pure Price(flag: Boolean): Integer {
+              return flag ? Clamp(flag) : 9
+              verify "default" { (false) == 9 }
+            }
+            """));
+
+    [Fact]
+    public void AHelperInARecordCheckCanChangeTheCallersRejection() =>
+        Assert.Equal([
+            "Draft Test.Fees.Wrap: (0) == ___ could address 1 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
+            AllSuggested
+        ], Suggestions("""
+            error E { Invalid }
+            pure Boundary(n: Integer): Boolean {
+              return n > 0
+              verify "valid" {
+                (1) == true
+                (-1) == false
+              }
+            }
+            shape Positive {
+              First: Integer
+              check Boundary(First) rejects E.Invalid
+            }
+            pure Wrap(n: Integer): Integer rejects E {
+              let p = Positive { First: n }
+              return p.First
+              verify "inputs" {
+                (1) == 1
+                (-1) rejects E.Invalid
+              }
+            }
+            """, "--explore-rule", "Test.Fees.Wrap", "--explore-budget", "30"));
+
+    [Fact]
+    public void AFinitePopulationDoesNotCapComparisonsAcrossVariants() =>
+        Assert.Equal([
+            "Draft Test.Fees.Allowed: (true, false, true) == ___ could address 2 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
+            "Draft Test.Fees.Allowed: (false, false, true) == ___ could address 2 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
+            "Draft Test.Fees.Allowed: (false, true, false) == ___ could address 1 additional variant(s) and 0 additional outcome(s), 1 already suggested.",
+            AllSuggested
+        ], Suggestions("""
+            pure Allowed(member: Boolean, paid: Boolean, open: Boolean): Boolean {
+              return (member && paid) || (member && open) || (paid && open)
+              verify "one" {
+                (member: true, paid: true, open: true) == true
+              }
+            }
+            """));
+
+    [Fact]
+    public void TryNewBoundariesBeforeExistingRowsAndDraws() =>
+        Assert.Equal([
+            "Draft Test.Fees.Fee: (1001) == ___ could address 1 additional variant(s) and 1 additional outcome(s), 0 already suggested.",
+            "Draft Test.Fees.Fee: (20) == ___ could address 1 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
+            "Draft Test.Fees.Fee: (1000) == ___ could address 1 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
+            AllSuggested
+        ], Suggestions("""
+            pure Fee(n: Integer): Integer {
+              if (n > 1000) { return 12 }
+              return n > 20 ? 7 : 5
+              verify "normal" {
+                (10) == 5
+                (30) == 7
+                (31) == 7
+                (32) == 7
+                (33) == 7
+                (34) == 7
+                (35) == 7
+                (36) == 7
+              }
+            }
+            """, "--explore-budget", "30"));
+
     [Fact]
     public void DraftsCanAddressDifferentGapsWithoutClosingThem()
     {

@@ -10246,11 +10246,17 @@ Add the completed row to the rule and compile again. The build applies the usual
 A draft gives no credit and cannot make a build pass.
 
 The build replays inputs from the selected rules in the evaluator.
-For each input it compares the rule with each surviving function edit in that rule or its callees.
+Each replay counts the missed outcomes the call reaches, including those in helpers.
 A change inside a helper counts only if it changes the result the caller exposes.
+This includes helpers that a construction check calls.
 The build skips dead outcomes, equivalent variants, incomplete comparisons and inputs it cannot disclose or express.
-Each rule can replay up to its input allocation divided by the number of applicable variants, rounded down.
-With no applicable variant, the full allocation is available for missed outcomes. These replays generate no new inputs.
+
+The project can also compare up to one surviving function edit per unit of the project budget.
+Rules with such edits share the comparisons equally. Unused comparisons pass to later rules.
+The build tries new guided inputs before random draws and existing rows.
+It compares an input with all applicable edits or counts only the outcomes it reaches.
+A finite population limits distinct inputs. It does not limit how many edits the build can compare.
+These replays generate no new inputs.
 
 The next draft covers the most gaps left open. Each gap counts once.
 Ties favour the shorter row, then the rule name and row in ordinal order.

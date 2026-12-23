@@ -22,93 +22,120 @@ internal sealed record DraftPlan(IReadOnlyList<DraftChoice> Choices, IReadOnlySe
 
 internal static partial class ProjectExploration
 {
+    private sealed record DraftScope(ExplorationCheck Check, MutationVariant[] Edits, HashSet<MissedOutcome> Missed);
+
     internal static DraftPlan Suggest(VerifyRun run, IReadOnlyList<ExplorationCheck> checks,
-        IReadOnlyList<MutationVariant> survivors, CancellationToken token, int limit = 3)
+        IReadOnlyList<MutationVariant> survivors, int budget, CancellationToken token, int limit = 3)
     {
         var variants = new HashSet<MutationVariant>();
         var outcomes = new HashSet<MissedOutcome>();
         var candidates = new List<DraftCandidate>();
-        var calls = checks.Where(c => c.Assertion is null).ToLookup(c => c.Target[..c.Target.LastIndexOf('.')], StringComparer.Ordinal);
-        var graph = survivors.Count == 0 ? null : CallGraph.Build(run.Modules);
-        foreach (var source in run.OwnModules)
+        var work = new List<DraftScope>();
+        if (survivors.Count == 0 && run.UntakenOutcomes.Count == 0) return new([], variants, outcomes);
+        var graph = CallGraph.Build(run.Modules);
+        foreach (var check in checks.Where(c => c.Assertion is null))
         {
-            BoundModule? module = null;
-            foreach (var check in calls[source.Name])
+            token.ThrowIfCancellationRequested();
+            var reachable = Reachable(graph, check.Target);
+            var missed = new HashSet<MissedOutcome>();
+            foreach (var owner in reachable)
+                if (run.UntakenOutcomes.TryGetValue(owner, out var keys))
+                    foreach (var key in keys)
+                        if (run.DeadOutcomes.GetValueOrDefault(owner)?.Contains(key) != true) missed.Add(new(owner, key));
+            var edits = survivors.Where(v => v.SubjectKind == MutationSubjectKind.Function && reachable.Contains(v.TargetFqn)).ToArray();
+            if (missed.Count == 0 && edits.Length == 0) continue;
+            outcomes.UnionWith(missed);
+            variants.UnionWith(edits);
+            if (!check.Search.Withheld && check.Search.Checked > 0) work.Add(new(check, edits, missed));
+        }
+
+        var pending = work.Count(item => item.Edits.Length > 0);
+        var modules = run.OwnModules.ToDictionary(m => m.Name, StringComparer.Ordinal);
+        foreach (var group in work.GroupBy(item => item.Check.Target[..item.Check.Target.LastIndexOf('.')]))
+        {
+            var module = EngineModules.Bind(modules[group.Key], run.Modules);
+            using var batch = new EngineBatch(module, run.ModulePaths, run.Config, reuse: false, token: token);
+            foreach (var scope in group)
             {
                 token.ThrowIfCancellationRequested();
-                var name = check.Target[(source.Name.Length + 1)..];
-                var missed = (run.UntakenOutcomes.GetValueOrDefault(check.Target) ?? new HashSet<OutcomeKey>())
-                    .Where(key => run.DeadOutcomes.GetValueOrDefault(check.Target)?.Contains(key) != true)
-                    .Select(key => new MissedOutcome(check.Target, key)).ToArray();
-                var edits = graph is null ? [] : Relevant(graph, check.Target, survivors);
-                if (missed.Length == 0 && edits.Length == 0) continue;
-                outcomes.UnionWith(missed);
-                variants.UnionWith(edits);
-                if (check.Search.Withheld || check.Search.Checked == 0) continue;
-
-                module ??= EngineModules.Bind(source, run.Modules);
-                if (module.Declaration<BoundFunctionDecl>(name) is not { } fn) continue;
-                candidates.AddRange(ReplayCandidates(run, check, module, fn, missed, edits, token));
+                var count = scope.Edits.Length == 0 ? 0 : budget / pending-- / scope.Edits.Length;
+                budget -= ReplayCandidates(run, scope, module, batch, count, candidates, token);
             }
         }
         return Rank(candidates, variants, outcomes, limit, token);
     }
 
-    private static MutationVariant[] Relevant(CallGraph graph, string target, IReadOnlyList<MutationVariant> survivors)
+    private static HashSet<string> Reachable(CallGraph graph, string target)
     {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var pending = new Stack<string>();
         pending.Push(target);
         while (pending.TryPop(out var next))
-            if (seen.Add(next) && graph.BodyEdges.TryGetValue(next, out var callees))
+            if (seen.Add(next) && graph.Edges.TryGetValue(next, out var callees))
                 foreach (var callee in callees) pending.Push(callee);
-        return survivors.Where(v => v.SubjectKind == MutationSubjectKind.Function && seen.Contains(v.TargetFqn)).ToArray();
+        return seen;
     }
 
-    private static IEnumerable<DraftCandidate> ReplayCandidates(VerifyRun run, ExplorationCheck check,
-        BoundModule module, BoundFunctionDecl fn, MissedOutcome[] missed, MutationVariant[] edits, CancellationToken token)
+    private static int ReplayCandidates(VerifyRun run, DraftScope scope, BoundModule module, EngineBatch batch, int count,
+        List<DraftCandidate> candidates, CancellationToken token)
     {
-        // Spend the rule's allocation on complete comparisons of existing inputs. Never sample another input here.
-        var count = check.Search.Budget / Math.Max(1, edits.Length);
+        var (check, edits, missed) = scope;
+        var name = check.Target[(module.Name.Length + 1)..];
+        if (module.Declaration<BoundFunctionDecl>(name) is not { } fn) return 0;
         var inputs = check.Search.Trials.Where(t => t is { Lost: false, Excluded: false }
             && t.Result?.Kind is SubjectOutcomeKind.Returned or SubjectOutcomeKind.Rejected
-            && t.Engines?.State is null or ComparisonState.Agreement)
-            .Where(t => edits.Length > 0 || missed.Any(m => t.Taken.Contains(m.Key)))
-            .Take(count).Select(t => t.Input).ToArray();
-        if (inputs.Length == 0) yield break;
-
+            && t.Engines?.State is null or ComparisonState.Agreement).Select(t => t.Input).ToArray();
+        if (inputs.Length == 0) return 0;
         var options = new SearchOptions(inputs.Length, check.Search.Seed) { PriorOnly = true, Prior = inputs };
-        var original = Explore(fn, module, options, token);
-        if (original.Withheld || original.Trials.Count != inputs.Length) yield break;
-        var differences = inputs.Select(_ => new List<MutationVariant>()).ToArray();
-        var complete = original.Trials.Select(t => !t.Lost && !t.Excluded).ToArray();
-        foreach (var edit in edits)
+        var original = batch.Run(fn, options, compare: false, missed);
+        if (original.Withheld) return 0;
+        var drafts = new List<(Trial Trial, string Row)>();
+        foreach (var trial in original.Trials)
         {
-            token.ThrowIfCancellationRequested();
-            var changed = edit.Module;
-            var subject = module.Name == changed.Name ? changed : module.Syntax;
-            var other = EngineModules.Bind(subject, [.. run.Modules.Select(m => m.Name == changed.Name ? changed : m)]);
-            var comparison = Explore(fn, module, options with { Variant = other }, token);
-            if (comparison.Withheld || comparison.Trials.Count != inputs.Length) yield break;
-            for (var i = 0; i < inputs.Length; i++)
+            if (trial.Lost || trial.Excluded || trial.Result?.Kind is not (SubjectOutcomeKind.Returned or SubjectOutcomeKind.Rejected))
+                continue;
+            if (trial.Hits.Count == 0 && edits.Length == 0) continue;
+            var arguments = fn.Parameters.Select(p => EquivalenceWitness.Literal(trial.Input.Values[p.Name], p.Type, module.Analysis)).ToArray();
+            if (arguments.Any(a => a is null)) continue;
+            drafts.Add((trial, $"({string.Join(", ", arguments)}) == {TrulicIdentifier.RowBlank}"));
+        }
+
+        var ordered = drafts.OrderBy(d => d.Trial.Input.Source.HasFlag(InputSource.Example))
+            .ThenBy(d => d.Trial.Input.Source == InputSource.Draw)
+            .ThenByDescending(d => d.Trial.Hits.Count).ToArray();
+        var prior = ordered.Take(count).Select(d => d.Trial.Input).ToArray();
+        var differences = prior.Select(_ => new List<MutationVariant>()).ToArray();
+        var lost = new bool[prior.Length];
+        if (prior.Length > 0)
+        {
+            foreach (var edit in edits)
             {
-                var trial = comparison.Trials[i];
-                if (trial.Lost || trial.Excluded) complete[i] = false;
-                else if (trial.Differs) differences[i].Add(edit);
+                token.ThrowIfCancellationRequested();
+                var changed = edit.Module;
+                var subject = module.Name == changed.Name ? changed : module.Syntax;
+                var other = EngineModules.Bind(subject, [.. run.Modules.Select(m => m.Name == changed.Name ? changed : m)]);
+                if (other.Declaration<BoundFunctionDecl>(fn.Name) is not { } modified) return prior.Length * edits.Length;
+                using var variant = new EngineBatch(other, run.ModulePaths, run.Config, reuse: false, token: token);
+                var comparison = variant.Run(modified, options with { Budget = prior.Length, Prior = prior }, compare: false);
+                if (comparison.Withheld || comparison.Trials.Count != prior.Length) return prior.Length * edits.Length;
+                for (var i = 0; i < prior.Length; i++)
+                {
+                    var trial = comparison.Trials[i];
+                    if (trial.Lost || trial.Excluded || trial.Result is not { } result) lost[i] = true;
+                    else if (!SameOutcome(ordered[i].Trial.Result!.Value, result)) differences[i].Add(edit);
+                }
             }
         }
 
-        for (var i = 0; i < inputs.Length; i++)
+        for (var i = 0; i < ordered.Length; i++)
         {
-            if (!complete[i]) continue;
-            var hits = missed.Where(m => original.Trials[i].Taken.Contains(m.Key)).ToArray();
-            if (hits.Length == 0 && differences[i].Count == 0) continue;
-            var input = inputs[i];
-            var arguments = fn.Parameters.Select(p => EquivalenceWitness.Literal(input.Values[p.Name], p.Type, module.Analysis)).ToArray();
-            if (arguments.Any(a => a is null)) continue;
-            var row = $"({string.Join(", ", arguments)}) == {TrulicIdentifier.RowBlank}";
-            yield return new(check.Target, row, input, differences[i], hits);
+            var (trial, row) = ordered[i];
+            if (i < prior.Length && lost[i]) continue;
+            MutationVariant[] changed = i < prior.Length ? [.. differences[i]] : [];
+            if (trial.Hits.Count != 0 || changed.Length != 0)
+                candidates.Add(new(check.Target, row, trial.Input, changed, trial.Hits));
         }
+        return prior.Length * edits.Length;
     }
 
     private static DraftPlan Rank(List<DraftCandidate> candidates, HashSet<MutationVariant> variants,

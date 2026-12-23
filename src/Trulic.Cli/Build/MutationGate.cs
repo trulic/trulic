@@ -7,7 +7,6 @@ using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
 using Trulic.Verification;
 using Trulic.Verification.Mutation;
-using Trulic.Verification.Smt;
 
 namespace Trulic.Cli.Build;
 
@@ -58,7 +57,7 @@ internal static class MutationGate
         CancellationToken cancellationToken,
         bool verbose = false,
         string? displayRoot = null,
-        IReadOnlyList<ExplorationCheck>? checks = null)
+        Action<MutationGateOutcome>? suggest = null)
     {
         // A workspace compile names a member's files from the workspace folder.
         string? Shown(string? file) => displayRoot is null || file is null || Path.IsPathRooted(file)
@@ -160,7 +159,7 @@ internal static class MutationGate
             },
             display?.Slowest() ?? []));
 
-        if (checks is { Count: > 0 }) ExplorationOutput.Suggest(run, checks, outcome, cancellationToken);
+        suggest?.Invoke(outcome);
         return new MutationGateResult(outcome.Errors, outcome.Evidence, errorDiagnostics, targets, outcome.LossMessage);
     }
 

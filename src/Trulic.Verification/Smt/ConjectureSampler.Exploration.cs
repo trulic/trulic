@@ -42,6 +42,7 @@ public sealed partial class ConjectureSampler
         internal SubjectOutcome? Variant { get; set; }
         internal CaseVerdict? Assertion { get; set; }
         internal IReadOnlyList<OutcomeKey> Taken { get; set; } = [];
+        internal IReadOnlyList<MissedOutcome> Hits { get; set; } = [];
         internal bool Excluded { get; set; }
         internal bool Lost { get; set; }
         internal bool Differs => Result is { } left && Variant is { } right && !Lost && !SameOutcome(left, right);
@@ -193,7 +194,7 @@ public sealed partial class ConjectureSampler
         var seen = new Hashtable(Math.Min(search.Budget, 256), StructuralComparisons.StructuralEqualityComparer);
         var remaining = options.Missing.Except(options.Dead).ToHashSet();
         bool Full() => search.Trials.Count >= search.Budget || search.Trials.Count == search.Population
-            || !options.PriorOnly && search.Stop == SearchStop.Distinguished;
+            || search.Stop == SearchStop.Distinguished;
 
         void Visit(object[] tuple, InputSource source)
         {

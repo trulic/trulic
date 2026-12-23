@@ -43,7 +43,7 @@ public sealed class ExplorationSuggestionTests
                 new Dictionary<string, object> { ["n"] = new BigInteger(n) })).ToArray(),
         });
         var check = new ExplorationCheck("Test.Fee.Fee", fn.Location, null, false, search, null, null, 5, Focus.Survivor);
-        var plan = ProjectExploration.Suggest(run, [check], edits, default);
+        var plan = ProjectExploration.Suggest(run, [check], edits, 40, default);
         Assert.Equal(["(2) == ___", "(1) == ___", "(4) == ___"], plan.Choices.Select(c => c.Candidate.Row));
         Assert.Equal([3, 2, 2], plan.Choices.Select(c => c.Candidate.Variants.Count));
         Assert.Equal([3, 1, 1], plan.Choices.Select(c => c.NewVariants.Count));
@@ -51,7 +51,7 @@ public sealed class ExplorationSuggestionTests
         Assert.Equal([edits[1]], plan.Choices[1].NewVariants);
         Assert.Equal([edits[4]], plan.Choices[2].NewVariants);
         Assert.Empty(plan.RemainingVariants);
-        var limited = ProjectExploration.Suggest(run, [check], edits.Reverse().ToArray(), default, limit: 2);
+        var limited = ProjectExploration.Suggest(run, [check], edits.Reverse().ToArray(), 40, default, limit: 2);
         Assert.Equal(["(2) == ___", "(1) == ___"], limited.Choices.Select(c => c.Candidate.Row));
         Assert.Equal(edits[4], Assert.Single(limited.RemainingVariants));
     }
@@ -75,7 +75,7 @@ public sealed class ExplorationSuggestionTests
         var variant = MutationVariantGenerator.Generate(source, run.Modules, run.Sources[source.Name])
             .Single(v => v.TargetFqn == "Test.Fee.High" && v.Replacement == ">=");
         var checks = ProjectExploration.Run(run, new(Rule: "Test.Fee.Fee", Budget: 50), default);
-        var plan = ProjectExploration.Suggest(run, checks, [variant], default);
+        var plan = ProjectExploration.Suggest(run, checks, [variant], 50, default);
         if (masked)
         {
             Assert.Empty(plan.Choices);
