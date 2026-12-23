@@ -525,7 +525,10 @@ internal static class CoreCompiledFunction
 
         private Expression? CompileUnary(CoreUnary unary)
         {
-            var operand = CompileExpr(unary.Operand);
+            // The interpreter reads a signed literal in the step it charges for the unary expression.
+            var operand = CoreInterpreter.LiteralDigits(unary) is not null
+                ? CompileValue(unary.Operand)
+                : CompileExpr(unary.Operand);
             if (operand is null) return Fail();
             if (unary.Operator == CoreUnaryOperator.Not && operand.Type == typeof(bool))
                 return Expression.Not(operand);

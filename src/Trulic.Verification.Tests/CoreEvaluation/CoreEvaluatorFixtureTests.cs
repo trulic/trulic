@@ -895,11 +895,16 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
         const string source = """
             module Probe.Budget
             type Allowed: Integer
-              check value == 0 || value > 1 rejects Invalid
+              check value == 0 || value > -1 rejects Invalid
 
             pure Keep(x: Boolean): Boolean {
               return x || !x
               verify "keep" { (true) == true }
+            }
+
+            pure Above(n: Integer): Boolean {
+              return n > -1
+              verify "above" { (0) == true }
             }
 
             pure Check(n: Integer): Allowed {
@@ -909,12 +914,14 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             """;
         var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("Budget.trulic", source)]);
         var evaluator = CoreEvaluator.Build(modules, paths, config: null);
-        (long Keep, long Check) Run()
+        (long Keep, long Above, long Check) Run()
         {
             Assert.Equal(true, evaluator.Call("Probe.Budget", "Keep", [first]));
             var keep = evaluator.Budget.Steps;
+            Assert.Equal(first, evaluator.Call("Probe.Budget", "Above", [first ? 0L : -1L]));
+            var above = evaluator.Budget.Steps;
             evaluator.Call("Probe.Budget", "Check", [first ? 0L : 2L]);
-            return (keep, evaluator.Budget.Steps);
+            return (keep, above, evaluator.Budget.Steps);
         }
         var initial = Run();
         for (var i = 0; i < 300; i++)
