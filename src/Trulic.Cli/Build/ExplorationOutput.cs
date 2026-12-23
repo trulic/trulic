@@ -73,7 +73,7 @@ internal static class ExplorationOutput
         };
         var pathToBaseline = Path.Combine(project.Directory, MutationRatchet.FileName);
         var baseline = File.Exists(pathToBaseline) ? MutationRatchet.Read(File.ReadAllText(pathToBaseline)).Stored : null;
-        var checks = ProjectExploration.Run(run, config, token, baseline);
+        var checks = ProjectExploration.RunProject(run, config, token, baseline);
         if (config.Rule is not null && checks.Count == 0)
         {
             if (settings.Rule is null && !project.Config.WrittenKeys.Contains("verify") && project.WorkspaceConfigPath is { } path
@@ -83,7 +83,7 @@ internal static class ExplorationOutput
                 if (requested) AnsiConsole.WriteLine("Exploration skipped. The selected module belongs to another member.");
                 return 0;
             }
-            const string error = "Exploration failed: no pure rule matches the selected name in this project.";
+            const string error = "Exploration failed: no pure rule or transition owner matches the selected name in this project.";
             AnsiConsole.WriteLine(error);
             reports?.Error("Invalid exploration rule", project.ConfigPath, error);
             return 1;
@@ -159,6 +159,7 @@ internal static class ExplorationOutput
                 }
             }
             AnsiConsole.WriteLine($"Explore {name}: {detail}.");
+            if (search.HistoryDraft is { } draft) AnsiConsole.WriteLine($"History draft {name}:{Environment.NewLine}{draft}");
             if (!check.Failed) continue;
             errors++;
             reports?.Exploration("Explore " + name, run.ModuleFiles[check.Target[..check.Target.LastIndexOf('.')]],

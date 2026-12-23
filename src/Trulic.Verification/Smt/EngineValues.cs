@@ -100,7 +100,7 @@ internal static class EngineValues
         return same && type.TypeArguments.Zip(emitted.GenericTypeArguments).All(pair => Matches(pair.First, pair.Second, analysis, config));
     }
 
-    private static object? Read(object value, string name) =>
+    internal static object? Read(object value, string name) =>
         (value.GetType().GetProperty(name) ?? throw new CoreEvaluationRefusal("unsupported emitted value")).GetValue(value);
 
     // Entity equality can ignore fields. Rendered numbers can lose scale, and a call can return a nested result.
@@ -116,6 +116,14 @@ internal static class EngineValues
             case Result<object?, object?> result:
                 return generic == typeof(Result<,>) && Equals(Read(emitted, "IsOk"), result.IsOk) && (result.IsOk
                     ? Equal(result.Value, Read(emitted, "Value")) : Equal(result.Error, Read(emitted, "Error")));
+            case EvaluatedTransitionRejection transition:
+                return Equals(Read(emitted, "IsNotAllowed"), transition.IsNotAllowed)
+                    && (transition.IsNotAllowed
+                        ? Equal(transition.State, Read(emitted, "State")) && Equals(transition.Command, Read(emitted, "Command"))
+                        : Equal(transition.RejectedError, Read(emitted, "RejectedError")));
+            case DomainOutcome<object?> outcome:
+                return generic == typeof(DomainOutcome<>) && Equal(outcome.Result, Read(emitted, "Result"))
+                    && Read(emitted, "Intents") is IEnumerable events && Sequence(outcome.Intents, events.Cast<object?>());
             case Option<object?> option:
                 return generic == typeof(Option<>) && Equals(Read(emitted, "IsSome"), option.IsSome)
                     && (!option.IsSome || Equal(option.Value, Read(emitted, "Value")));

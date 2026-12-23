@@ -10154,7 +10154,7 @@ Generators cover `Integer`, `Decimal`, `Rational` and `Boolean`, plus constraine
 
 ### 6.10.1 Explore extra inputs
 
-`trulic compile --explore` checks extra inputs for pure rules in each project.
+`trulic compile --explore` checks extra inputs for pure rules and [transition histories](#6105-explore-transition-histories) in each project.
 An ordinary build skips this search unless `verify.explore` is present in `trulic.json`.
 Any exploration option enables the search. Command options override individual fields for this build.
 A member's `verify` object replaces the workspace object.
@@ -10164,18 +10164,19 @@ Use `--explore-rule` to select a rule in that member.
 
 | Command option | Field in `verify.explore` | Default and limits |
 | --- | --- | --- |
-| `--explore-rule` | `rule` | All pure rules in the project. Give one full name such as `Examples.MutationStrengthened.ParcelFee` to select its owner. |
+| `--explore-rule` | `rule` | All pure rules and transition owners in the project. Give one full name such as `Examples.MutationStrengthened.ParcelFee` to select its owner. |
 | `--explore-budget` | `budget` | 1,000 candidate inputs per project, from 1 to 100,000 |
 | `--explore-seed` | `seed` | 42, from 0 to 2,147,483,647 |
 | `--explore-engines` | `engines` | `both` compares generated C# with the evaluator. `evaluator` checks the rule in the evaluator alone. |
 | `--explore-claims` | `claims` | `on` or `off`. Use a Boolean in JSON. The default is `true`. |
 
 An unknown selector or invalid option fails the build.
-The [project budget](adr/0098-exploration-budget.md) covers pure rules and unproved assertions.
+The [project budget](adr/0098-exploration-budget.md) covers histories, pure rules and unproved assertions.
+After the share for histories, the search divides the rest among the pure rules and their assertions.
 Each supported question gets up to seven turns before the search gives extra turns to open questions.
 If the budget cannot cover one turn each, the seed selects where the first turn starts.
 A complete comparison releases its unused share. An unsupported input type costs no turns.
-The search also reserves no turns for public calls that emit events or assertions that need host code.
+The search also reserves no turns for pure rules that emit events or assertions that need host code.
 
 Use `-v` to see the allocation, the number of independent inputs and the strongest signal for each question.
 A disagreement in a prior check or a surviving variant gets four turns per round.
@@ -10207,7 +10208,7 @@ Ordinary examples, proof checks and fresh confirmation retain their own limits.
 Read each line separately. `Exhausted` means the search visited the full finite population.
 `Empty` means the full traversal admitted no input.
 `Budget` gives bounded evidence only. `Incomplete` and `Unavailable` leave gaps.
-For example, the search cannot generate an unrestricted String or a value from a trait alone.
+For example, the search for a pure rule cannot generate an unrestricted String or a value from a trait alone.
 A permitted rejection can satisfy an assertion that expects it. A different assertion can exclude the same input.
 
 The build fails if fresh execution confirms a defect or a violated assertion.
@@ -10314,6 +10315,34 @@ If the project sets `verify.explore`, the editor can also sample pure rules afte
 It uses the selected rule and seed, with at most eight inputs per rule and 24 per batch, within the configured budget.
 A newer edit cancels the work. **Local evaluator** marks these observations.
 Confirm a possible defect with a build. Only the build can use the solver or emitted code for exploration.
+
+### 6.10.5 Explore transition histories
+
+Select the owner of the transitions. For example, run this command on the [Orders example](../examples/Orders.trulic).
+
+```sh
+trulic compile --explore-rule Commerce.Orders.Order --explore-budget 50
+```
+
+Each history costs one input. Each owner gets up to 128 inputs from its share of the project budget.
+Each history starts at a declared initial value, a creation command or a record example with the initial status.
+The search tries up to four commands or facts. It favours commands with surviving variants, missed outcomes or guards.
+It tries values near guard limits, including fields of the current record.
+For example, the search can try one cent below the total, retry at the total, repeat the payment and ship.
+
+Each engine starts again at the entry. A rejection leaves the previous state available for the next step.
+With both engines, the search compares every field, the rejection, the events and the decisions at each step.
+With claims on, the evaluator checks applicable transition assertions with the state and arguments of that call.
+The guide gives the depth, step count, rejections, assertion checks, unsupported operations and gaps.
+The step count includes repeated prefixes. The search cannot prove that a state is unreachable.
+
+An owner can have no supported entry. The search skips commands with capabilities, overloads or unsupported argument types.
+It applies facts to existing instances only. It checks the events they emit but does not deliver those events to other instances.
+It reports a gap when it cannot bind a claim to the call.
+A public history from a named example can supply a draft. Replace each blank with the expected result or rejection.
+The draft earns no credit. If the module or its imports use a redacting tag, the search withholds histories and drafts.
+[Replay](#6102-replay-a-failure) tries shorter histories and simpler arguments from the same entry.
+See [ADR-0101](adr/0101-transition-histories.md) for the limits of this check.
 
 ## 6.11 Understanding Failures: Value Trace & Source Mapping
 

@@ -35,8 +35,8 @@ OPTIONS:
         --report <KIND=PATH>        Write a report: junit=<file>, trx=<file>, cobertura=<file> (.trulic line and decision coverage) or proofs=<dir> (checked Z3 proof artifacts). Repeat for several
                                     kinds
         --docs-source <MODE>        Override docs.source for this build: none (default), links or embedded. Workspace member limits still apply
-        --explore                   Check extra inputs for pure rules in each project
-        --explore-rule <NAME>       Explore one fully qualified pure rule
+        --explore                   Check pure rules and transition histories
+        --explore-rule <NAME>       Explore one pure rule or transition owner by full name
         --explore-budget <COUNT>    Set the project limit from 1 to 100000 inputs (default 1000)
         --explore-seed <SEED>       Set a nonnegative 32-bit seed for exploration (default 42)
         --explore-engines <MODE>    Use both engines or only the evaluator (both or evaluator)

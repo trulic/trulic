@@ -91,6 +91,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0098. Share the exploration budget across open questions](0098-exploration-budget.md)
 - [0099. Repeat the original failure before a reduction](0099-replay-original-input.md)
 - [0100. Choose examples by the gaps still open](0100-example-suggestions.md)
+- [0101. Start each history at a legal entry](0101-transition-histories.md)
 
 ## The .NET boundary and test tools
 

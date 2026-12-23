@@ -75,12 +75,13 @@ public sealed partial class ConjectureSampler
             }
         }
 
-        public CaseVerdict Judge(Dictionary<string, object> assignment, int? assertion = null) => _run.Run(() => JudgeCase(assignment, assertion));
+        public CaseVerdict Judge(Dictionary<string, object> assignment, int? assertion = null, ReachedCall? reached = null) =>
+            _run.Run(() => JudgeCase(assignment, assertion, reached: reached));
 
         public IReadOnlyList<Coverage.OutcomeKey>? Taken() => _run.Taken(_function);
 
-        private object?[] Binders(Dictionary<string, object> assignment) =>
-            [.. _scope.Block.Binders.Select(binder => SampleValues.ToEvaluator(
+        private object?[] Binders(Dictionary<string, object> assignment, ReachedCall? reached) =>
+            [.. _scope.Block.Binders.Select(binder => binder.SourceName == reached?.Binder ? reached.State : SampleValues.ToEvaluator(
                 _run.Evaluator,
                 assignment.TryGetValue(binder.SourceName, out var value)
                     ? value
@@ -135,7 +136,7 @@ public sealed partial class ConjectureSampler
                 Complete(fieldType!, owner, witness?.Fields?.GetValueOrDefault(name), depth + 1), at);
         }
 
-        private CaseVerdict JudgeCase(Dictionary<string, object>? assignment, int? assertion, WitnessModel? witness = null)
+        private CaseVerdict JudgeCase(Dictionary<string, object>? assignment, int? assertion, WitnessModel? witness = null, ReachedCall? reached = null)
         {
             var counted = false;
             try
@@ -144,7 +145,7 @@ public sealed partial class ConjectureSampler
                 try
                 {
                     _run.BeginRow();
-                    var values = assignment is not null ? Binders(assignment) : _scope.Block.Binders.Select(binder =>
+                    var values = assignment is not null ? Binders(assignment, reached) : _scope.Block.Binders.Select(binder =>
                         Complete(binder.Type!, Module, witness?.Fields?.GetValueOrDefault(binder.SourceName), 0)).ToArray();
                     bound = _run.Evaluator.Bind(_scope, values);
                 }
@@ -153,6 +154,7 @@ public sealed partial class ConjectureSampler
                     return new(CaseKind.BindingUnevaluated, Counted: false);
                 }
 
+                CaseVerdict? filterFailure = null;
                 try
                 {
                     if (!bound.Where())
@@ -161,12 +163,17 @@ public sealed partial class ConjectureSampler
                 catch (Exception rejected) when (rejected is SampleCheckRejectedException or SampleLandingRejectedException
                     or CoreForallRejectionException || _run.LandingOf(rejected) is not null)
                 {
-                    return new(CaseKind.FilterRejected, Counted: false);
+                    filterFailure = new(CaseKind.FilterRejected, Counted: false);
                 }
                 catch (Exception escaped) when (DefectOf(escaped) is not null)
                 {
-                    return new(CaseKind.FilterDefect, Counted: false, escaped);
+                    filterFailure = new(CaseKind.FilterDefect, Counted: false, escaped);
                 }
+
+                // A filter fault belongs to this history only if the row describes the reached call.
+                if (reached is not null && assertion is { } index && reached.CheckInputs(bound, index) is { } mismatch)
+                    return mismatch;
+                if (filterFailure is { } failure) return failure;
 
                 counted = true;
                 _observations?.Clear();

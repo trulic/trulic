@@ -1,0 +1,153 @@
+using System.Reflection;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CoreIr.Evaluation;
+using Trulic.Compiler.Naming;
+using Trulic.Runtime;
+using Trulic.Runtime.Internal.Verification;
+using Trulic.Verification.ExplorationPolicy;
+using Trulic.Verification.Internal;
+using static Trulic.Verification.Smt.ConjectureSampler;
+
+namespace Trulic.Verification.Smt;
+
+internal sealed partial class EngineBatch
+{
+    private Dictionary<(int, int), MissedOutcome>? _historyGaps;
+
+    internal void TrackOutcomes(IReadOnlySet<MissedOutcome> missed)
+    {
+        if (missed.Count > 0) _historyGaps = IndexGaps(missed);
+    }
+
+    internal sealed record Move(string Name, string Target, int Index, bool Fact, bool Creation, BoundType[] Types);
+
+    internal sealed class Route(EngineBatch batch, CoreEvaluator evaluator, CoreInterpreter.MachineInfo machine, ExecutionStage? emitted)
+    {
+        private object? _left;
+        private object? _right;
+        private readonly string _owner = machine.Core.Owner;
+        private readonly string _ns = machine.Module.Namespace + ".";
+        private string Surface => _ns + EmittedTypeNames.ForTransitions(_owner);
+
+        internal object? State => SampleValues.FromEvaluator(_left, evaluator.Program);
+        internal object? PriorState => _left;
+        internal bool Rejected { get; private set; }
+
+        internal bool Enter(string example, Trial trial)
+        {
+            var left = batch.Capture(machine.Host, true, () => evaluator.History.Start(machine, example));
+            var right = emitted is null ? null : batch.Capture(machine.Host, false, () =>
+            {
+                if (example.Length > 0)
+                    return Method(_ns + EmittedTypeNames.ManifestSubNamespace + "." + EmittedTypeNames.ManifestClass,
+                        EmittedTypeNames.ExampleMethod(_owner, example)).Invoke(null, [VerificationContext.RequireToken()]);
+                if (machine.Block.InitRecord is not null) return Method(Surface, "get_Initial").Invoke(null, null);
+                return EngineValues.Argument(emitted.EmittedType(_ns + _owner) ?? throw Unsupported(),
+                    new VariantValue(_owner, machine.Block.InitState!));
+            });
+            if (!Agree(trial, machine.Host, left, right, entry: true)) return false;
+            _left = left.Value;
+            _right = right?.Value;
+            if (machine.Block is { TargetField: { } field, InitState: { } initial }
+                && (State is not RecordValue record || record.Fields[field] is not VariantValue status || status.Variant != initial))
+                throw new CoreEvaluationRefusal("example outside the initial state");
+            return true;
+        }
+
+        internal bool Advance(Move move, IReadOnlyList<object> values, Trial trial)
+        {
+            if (values.Count != move.Types.Length || move.Creation != (_left is null)) throw Unsupported();
+            var arguments = move.Types.Select((type, i) =>
+                SampleValues.ToEvaluator(evaluator, values[i], type, machine.Module, machine.Core)).ToArray();
+            batch.Evaluations++;
+            var left = batch.Capture(move.Target, true, () =>
+                evaluator.History.Step(machine, move.Index, _left, arguments, move.Fact));
+            Observation? right = null;
+            if (emitted is not null)
+            {
+                var method = move.Fact ? FactMethod(move.Types[0]) : Method(Surface, move.Name);
+                var parameters = method.GetParameters();
+                var offset = move.Creation ? 0 : 1;
+                if (parameters.Length != offset + values.Count) throw Unsupported();
+                var args = new object?[parameters.Length];
+                if (!move.Creation) args[0] = _right;
+                right = batch.Capture(move.Target, false, () =>
+                {
+                    batch.EmittedCalls++;
+                    return method.Invoke(null, args);
+                }, () =>
+                {
+                    for (var i = 0; i < values.Count; i++)
+                        args[i + offset] = EngineValues.Argument(parameters[i + offset].ParameterType, values[i]);
+                });
+            }
+            if (!Agree(trial, move.Target, left, right, entry: false)) return false;
+            Rejected = left.Value is Result<object?, object?> { IsOk: false };
+            if (!Rejected)
+            {
+                _left = Next(left.Value);
+                _right = Next(right?.Value);
+            }
+            return true;
+        }
+
+        private static object? Next(object? value)
+        {
+            var state = value switch
+            {
+                Result<object?, object?> result => result.Value,
+                not null when value.GetType().IsGenericType && value.GetType().GetGenericTypeDefinition() == typeof(Result<,>)
+                    => EngineValues.Read(value, "Value"),
+                _ => value,
+            };
+            return state is not null && state.GetType().IsGenericType && state.GetType().GetGenericTypeDefinition() == typeof(DomainOutcome<>)
+                ? EngineValues.Read(state, "Result") : state;
+        }
+
+        private bool Agree(Trial trial, string target, Observation left, Observation? right, bool entry)
+        {
+            if (!entry && batch._historyGaps is { } gaps)
+                trial.Hits = [.. trial.Hits.Concat(left.Evidence.Branches.Select(step =>
+                    gaps.GetValueOrDefault((step.BranchId, step.OutcomeId))).OfType<MissedOutcome>()).Distinct()];
+            if (left.Value is Exception) trial.Result = Outcome(left);
+            if (right is not null)
+            {
+                var differences = new List<string>();
+                if (!EngineValues.Equal(left.Value, right.Value)) differences.Add("Result");
+                if (!entry && !left.Evidence.SameCalls(right.Evidence, EngineValues.Equal, _ => true)) differences.Add("Calls");
+                if (CoreEvaluatorParity.Decisions(left.Evidence.Branches, evaluator.BranchTables)
+                    != CoreEvaluatorParity.Decisions(right.Evidence.Branches, batch._loaded!.BranchTables)) differences.Add("BranchPath");
+                trial.Engines = new(ExplorationPolicyFunctions.CompareCalls(false, false, differences.Count > 0, left.Failure is not null),
+                    differences, left.Failure, right.Failure);
+                if (differences.Count == 0 && left.Failure is null) return true;
+            }
+            else if (left.Failure is null) return true;
+            trial.Origin = target + " " + CoreEvaluatorParity.Decisions(left.Evidence.Branches, evaluator.BranchTables);
+            return false;
+        }
+
+        private MethodInfo FactMethod(BoundType fact) =>
+            emitted!.EmittedType(Surface)?.GetMethods().FirstOrDefault(m => m.Name == "Apply" && m.IsStatic
+                && m.GetParameters() is [_, var parameter]
+                && EngineValues.Matches(fact, parameter.ParameterType, machine.Module.Analysis, batch._config)) ?? throw Unsupported();
+
+        private MethodInfo Method(string type, string name) => emitted!.Function(type, name) ?? throw Unsupported();
+        private static CoreEvaluationRefusal Unsupported() => new("unsupported transition signature");
+    }
+
+    internal Route BeginRoute(string owner, bool compare)
+    {
+        if (_modules.Any(m => m.IsExtern)) throw new CoreEvaluationRefusal("scope contains host code");
+        var evaluator = _evaluator ??= CoreEvaluator.Build(_modules, _paths, _config, _budget);
+        evaluator.BeginRun(_token);
+        var machine = evaluator.History.MachineOf(evaluator.Program.Module(_hir.Name)!, owner, null);
+        ExecutionStage? stage = null;
+        if (compare)
+        {
+            var loaded = _loaded ??= _compile?.Invoke()
+                ?? ExecutionStage.Load(_modules, _paths, _config, VerificationPipeline.BuildReferences(), _token);
+            stage = loaded.Stage ?? throw new CoreEvaluationRefusal("emission failed");
+        }
+        return new(this, evaluator, machine, stage);
+    }
+}

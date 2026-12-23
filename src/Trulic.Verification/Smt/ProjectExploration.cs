@@ -130,7 +130,7 @@ internal static partial class ProjectExploration
             var fresh = replay(trial.Input);
             var reproduced = ReplayObservation.Of(trial) is { } original && ReplayObservation.Of(fresh) == original;
             var finding = ExplorationPolicyFunctions.Confirm(reproduced,
-                trial.Engines?.State == ComparisonState.Disagreement, proved, trial.Assertion?.Kind == CaseKind.Fails);
+                trial.Engines?.State == ComparisonState.Disagreement, proved || trial.ProvenClaim, trial.Assertion?.Kind == CaseKind.Fails);
             if (finding is Finding.ToolchainError or Finding.Violation) return (finding, trial);
             if (best.Finding is null or Finding.Incomplete) best = (finding, trial);
         }

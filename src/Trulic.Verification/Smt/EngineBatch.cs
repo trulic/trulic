@@ -20,7 +20,7 @@ internal sealed record EngineComparison(ComparisonState State, IReadOnlyList<str
     string? EvaluatedFailure = null, string? EmittedFailure = null, string? Reason = null);
 
 /// <summary>One pure program, configuration and evaluator budget. Only the public entries share observations.</summary>
-internal sealed class EngineBatch : IDisposable
+internal sealed partial class EngineBatch : IDisposable
 {
     private sealed record Observation(object? Value, CapturingRunContext Evidence)
     {

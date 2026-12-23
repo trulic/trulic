@@ -26,7 +26,7 @@ internal sealed record ReplayObservation(string Failure, string? Assertion, stri
             string.Join(", ", trial.Engines?.Differences ?? []),
             trial.Result?.Kind == SubjectOutcomeKind.Faulted || trial.Engines?.State == ComparisonState.Disagreement
                 ? ReplayRecord.Digest(trial.Taken) : null,
-            trial.Assertion?.Escape is { } error ? FaultOf(error) : trial.Assertion?.Rejection);
+            trial.Origin ?? (trial.Assertion?.Escape is { } error ? FaultOf(error) : trial.Assertion?.Rejection));
     }
 
     internal static string? FaultOf(Exception error)
@@ -54,6 +54,9 @@ internal sealed record ReplayRecord(string Revision, string Configuration, strin
     string Target, int Line, int Column, int? Assertion, string? Mutation, string Engines, ulong? Seed, int Case,
     string Source, Dictionary<string, ReplayValue> Input, ReplayObservation Observation)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public bool? HistoryClaims { get; init; }
+
     internal static string Digest<T>(T value) => Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
 
     // Workspace builds override the docs source for publication. It cannot change a call.
@@ -73,7 +76,7 @@ internal sealed record ReplayRecord(string Revision, string Configuration, strin
             Search.GeneratorVersion, check.Target, check.Location.Line, check.Location.Column, check.Assertion,
             variant is null ? null : MutationKey(variant), check.Assertion is not null || variant is not null ? "evaluator" : engines,
             check.Search.Seed, check.Search.Trials.IndexOf(witness) + 1, witness.Input.Source.ToString(),
-            ReplayValue.Pack(witness.Input.Values), observation);
+            ReplayValue.Pack(witness.Input.Values), observation) { HistoryClaims = check.Search.HistoryClaims };
     }
 }
 
@@ -93,6 +96,14 @@ internal static partial class ProjectExploration
             || (int)source is < 1 or > 255 || saved.Seed > int.MaxValue
             || saved.Engines == "both" && (saved.Assertion is not null || saved.Mutation is not null))
             return new(Reproduction.Incomplete);
+
+        if (saved.HistoryClaims is { } claims && saved.Mutation is null && saved.Assertion is null
+            && Machines(run, saved.Target).FirstOrDefault(m => m.Block.Location.Line == saved.Line && m.Block.Location.Column == saved.Column) is { } machine)
+        {
+            using var engine = new EngineBatch(machine.Module, run.ModulePaths, run.Config, reuse: false, token: token);
+            var history = new History(run, machine, engine, new(Engines: saved.Engines, Claims: claims), token);
+            return Reduce(new(source, ReplayValue.Unpack(saved.Input)), saved.Observation, history.Replay, machine.Module);
+        }
 
         var question = Questions(run, new ExplorationConfig(Rule: saved.Target)).FirstOrDefault(q =>
             q.Target == saved.Target && q.Assertion == saved.Assertion

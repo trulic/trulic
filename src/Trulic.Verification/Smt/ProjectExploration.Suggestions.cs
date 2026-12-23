@@ -35,7 +35,7 @@ internal static partial class ProjectExploration
         var work = new List<DraftScope>();
         if (survivors.Count == 0 && run.UntakenOutcomes.Count == 0) return new([], variants, outcomes);
         var references = ExecutableCalls(run, token);
-        foreach (var check in checks.Where(c => c.Assertion is null))
+        foreach (var check in checks.Where(c => c.Search.HistoryClaims is null && c.Assertion is null))
         {
             token.ThrowIfCancellationRequested();
             var reachable = MutationOracleIndex.ComputeDeclarationClosure(references, check.Target);
