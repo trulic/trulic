@@ -927,6 +927,23 @@ public class TrulicProjectConfigLoaderTests
         Assert.False(config.Verify!.CollectProofEvidence);
     }
 
+    [Theory]
+    [InlineData("budget", "0")]
+    [InlineData("budget", "100001")]
+    [InlineData("seed", "-1")]
+    [InlineData("claims", "1")]
+    [InlineData("engines", "\"compiled\"")]
+    [InlineData("rule", "\" \"")]
+    [InlineData("rules", "[]")]
+    public void ExplorationRejectsAnInvalidField(string name, string value)
+    {
+        using var tmp = TempJson($$"""{ "verify": { "explore": { "{{name}}": {{value}} } } }""");
+        var (_, diagnostics) = TrulicProjectConfigLoader.Load(tmp.Path);
+        var error = Assert.Single(diagnostics);
+        Assert.Equal((DiagnosticCodes.ConfigJsonParseError, DiagnosticSeverity.Error), (error.Code, error.Severity));
+        Assert.Equal($"'verify.explore' in '{tmp.Path}' has an unknown field or invalid value for '{name}'.", error.Message);
+    }
+
     [Fact]
     public void Load_VerifyFailOn_IsNullWhenAbsent()
     {

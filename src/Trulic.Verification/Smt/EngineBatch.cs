@@ -76,7 +76,9 @@ internal sealed class EngineBatch : IDisposable
         if (_modules.Any(m => m.IsExtern))
         {
             var host = function.Kind == FunctionKind.Extern ? target : ExternTaintAnalyzer.Analyze(_modules).ReachedExtern(target);
-            return new(options.Budget, options.Seed) { Reason = host is null ? "scope contains host code" : "host call " + host };
+            var unavailable = NewSearch(function, _hir, options);
+            unavailable.Reason = host is null ? "scope contains host code" : "host call " + host;
+            return unavailable;
         }
         var reuse = _reuse && options.Guided && options.Replay is null;
         return Explore(function, _hir, options with

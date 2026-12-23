@@ -733,4 +733,35 @@ public sealed class ExplorationTests
         Assert.Equal(true, trial.Result!.Value.Value);
         Assert.Equal(false, trial.Variant!.Value.Value);
     }
+
+    [Fact]
+    public void AContradictedProofRequiresFreshEvidence()
+    {
+        var (hir, fn) = Bind(Pairs);
+        var options = new SearchOptions(4, 42) { Claim = fn.Forall[0] };
+        var first = Explore(fn, hir, options);
+        var failing = first.Trials.Last();
+        Trial? Replay(SearchInput input) => Explore(fn, hir, options with { Replay = input }).Trials.SingleOrDefault();
+        Assert.Equal((Finding.ToolchainError, failing), ProjectExploration.Confirm(first, true, Replay));
+        Assert.Equal((Finding.Violation, failing), ProjectExploration.Confirm(first, false, Replay));
+        Assert.Equal((Finding.Incomplete, failing), ProjectExploration.Confirm(first, true, _ => null));
+        Assert.Equal((Finding.Incomplete, failing), ProjectExploration.Confirm(first, false, _ => first.Trials[0]));
+    }
+
+    [Fact]
+    public void AClaimUsesItsOwnDomainAndFilter()
+    {
+        var (hir, fn) = Bind("""
+            pure Rate(n: Integer): Integer {
+              return n
+              verify "zero" { (0) == 0 }
+              verify "only one" forall (positive: Boolean) where positive {
+                (positive ? 1 : 0) == 0
+              }
+            }
+            """);
+        var search = Explore(fn, hir, new(4, 42) { Claim = fn.Forall[0] });
+        Assert.Equal((SearchStop.Exhausted, 2L, 1, 1), (search.Stop, search.Population, search.Checked, search.Excluded));
+        Assert.Equal([CaseKind.Excluded, CaseKind.Fails], search.Trials.Select(t => t.Assertion!.Value.Kind));
+    }
 }

@@ -87,6 +87,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0092. Deliver keyed facts in one transaction](0092-one-transaction-for-keyed-facts.md)
 - [0095. Share a pure call within one sample](0095-reuse-in-samples.md)
 - [0096. Count distinct inputs for each check](0096-exploration-inputs.md)
+- [0097. Explore extra inputs on request](0097-opt-in-exploration.md)
 
 ## The .NET boundary and test tools
 

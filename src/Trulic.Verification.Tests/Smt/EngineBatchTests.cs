@@ -84,7 +84,8 @@ public sealed class EngineBatchTests
         var (other, _) = Bind(Fee.Replace(original, changed, StringComparison.Ordinal));
         using var batch = new EngineBatch(hir, ["Fee.trulic"], compile: () =>
             ExecutionStage.Load([other.Syntax], ["Fee.trulic"], null, VerificationPipeline.BuildReferences(), default));
-        var first = batch.Run(fn, new(3, 42)).Trials.Single(t => (BigInteger)t.Input.Values["n"] == n);
+        var search = batch.Run(fn, new(3, 42));
+        var first = search.Trials.Single(t => (BigInteger)t.Input.Values["n"] == n);
         var replay = batch.Replay(fn, first.Input)!;
         Assert.All(new[] { first, replay }, t =>
         {
@@ -92,6 +93,7 @@ public sealed class EngineBatchTests
             Assert.Equal(fields, t.Engines.Differences);
         });
         Assert.Equal((4, 4, 0), (batch.Evaluations, batch.EmittedCalls, batch.Hits));
+        Assert.Equal(Finding.ToolchainError, ProjectExploration.Confirm(search, false, input => batch.Replay(fn, input)).Finding);
     }
 
     [Fact]
@@ -212,6 +214,7 @@ public sealed class EngineBatchTests
         var hir = EngineModules.Bind(app, [host, app]);
         using var batch = new EngineBatch(hir, ["Host.trulic", "App.trulic"]);
         var search = batch.Run(hir.DeclarationsOf<BoundFunctionDecl>().Single(), new(1, 1));
+        Assert.False(search.Withheld);
         Assert.Equal((SearchStop.Unavailable, "host call Check.Host.Price", 0), (search.Stop, search.Reason, search.Trials.Count));
     }
 

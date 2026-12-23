@@ -817,10 +817,14 @@ public static class TrulicProjectConfigLoader
         int? maxParallelSmt = null;
         var collectProofEvidence = false;
         List<string>? failOn = null;
+        ExplorationConfig? explore = null;
         foreach (var prop in element.EnumerateObject())
         {
             switch (prop.Name)
             {
+                case "explore":
+                    explore = ParseExploration(prop.Value, configPath, diagnostics);
+                    break;
                 case "failOn":
                     failOn = ParseFailOn(prop.Value, configPath, diagnostics);
                     break;
@@ -863,7 +867,47 @@ public static class TrulicProjectConfigLoader
             }
         }
 
-        return new VerifyConfig(maxParallelSmt, collectProofEvidence, failOn);
+        return new VerifyConfig(maxParallelSmt, collectProofEvidence, failOn) { Explore = explore };
+    }
+
+    private static ExplorationConfig? ParseExploration(JsonElement element, string path, List<Diagnostic> diagnostics)
+    {
+        void Invalid(string detail) => diagnostics.Add(new Diagnostic(DiagnosticCodes.ConfigJsonParseError,
+            $"'verify.explore' in '{path}' {detail}.", DiagnosticSeverity.Error, FileLocation));
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            Invalid("must be an object");
+            return null;
+        }
+        var config = new ExplorationConfig();
+        foreach (var field in element.EnumerateObject())
+        {
+            var value = field.Value;
+            switch (field.Name)
+            {
+                case "rule" when value.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(value.GetString()):
+                    config = config with { Rule = value.GetString() };
+                    break;
+                case "budget" when value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var budget)
+                    && budget is >= 1 and <= ExplorationConfig.MaximumBudget:
+                    config = config with { Budget = budget };
+                    break;
+                case "seed" when value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var seed) && seed >= 0:
+                    config = config with { Seed = seed };
+                    break;
+                case "engines" when value.ValueKind == JsonValueKind.String && value.GetString() is "both" or "evaluator":
+                    config = config with { Engines = value.GetString()! };
+                    break;
+                case "claims" when value.ValueKind is JsonValueKind.True or JsonValueKind.False:
+                    config = config with { Claims = value.GetBoolean() };
+                    break;
+                default:
+                    Invalid($"has an unknown field or invalid value for '{field.Name}'");
+                    break;
+            }
+        }
+        return config;
     }
 
     private static List<string>? ParseFailOn(JsonElement value, string configPath, List<Diagnostic> diagnostics)

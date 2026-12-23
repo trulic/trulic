@@ -35,6 +35,30 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         [Description("Override docs.source for this build: none (default), links or embedded. Workspace member limits still apply")]
         public string? DocsSource { get; init; }
 
+        [CommandOption("--explore")]
+        [Description("Check extra inputs for pure rules in each project")]
+        public bool Explore { get; init; }
+
+        [CommandOption("--explore-rule <NAME>")]
+        [Description("Explore one fully qualified pure rule")]
+        public string? Rule { get; init; }
+
+        [CommandOption("--explore-budget <COUNT>")]
+        [Description("Set the project limit from 1 to 100000 inputs (default 1000)")]
+        public string? Budget { get; init; }
+
+        [CommandOption("--explore-seed <SEED>")]
+        [Description("Set a nonnegative 32-bit seed for exploration (default 42)")]
+        public string? Seed { get; init; }
+
+        [CommandOption("--explore-engines <MODE>")]
+        [Description("Use both engines or only the evaluator (both or evaluator)")]
+        public string? Engines { get; init; }
+
+        [CommandOption("--explore-claims <MODE>")]
+        [Description("Check assertions on extra inputs (on or off, default on)")]
+        public string? Claims { get; init; }
+
         [CommandOption("--update-baseline")]
         [Description("Write mutation-baseline.json in the project's folder, or in each member's folder in a workspace, with each declaration's hashes, typed variant verdicts and sample evidence")]
         public bool UpdateBaseline { get; init; }
@@ -54,6 +78,11 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
     protected override async Task<int> ExecuteAsync(
         CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
+        if (ExplorationOutput.Invalid(settings) is { } message)
+        {
+            AnsiConsole.WriteLine(message);
+            return 1;
+        }
         if (settings.DocsSource is { } mode && !DocsConfig.IsSourceMode(mode))
         {
             AnsiConsole.MarkupLine("[red]Error:[/] --docs-source requires none, links or embedded.");
@@ -145,7 +174,8 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
     private sealed record MemberBuild(
         string DisplayRoot,
         string MemberFolder,
-        bool KeepsCoverage);
+        bool KeepsCoverage,
+        bool SkipExploration);
 
     /// <summary>One project's compile: its exit code, its run or partial failed docs, and why it stopped.</summary>
     private sealed record ProjectOutcome(
@@ -165,13 +195,31 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
 
         var members = InReferenceOrder(workspace.Members);
+        var selector = settings.Rule ?? workspace.Config.Verify?.Explore?.Rule;
+        TrulicRoot? owner = null;
+        if (selector is not null)
+        {
+            owner = ExplorationOutput.Owner(members, selector, cancellationToken);
+            if (owner is null)
+            {
+                const string error = "Exploration failed: no workspace member declares the selected module.";
+                AnsiConsole.WriteLine(error);
+                reports.Results?.Error("Invalid exploration rule", workspace.ConfigPath, error);
+                reports.Results?.Write();
+                return 1;
+            }
+            if (settings.Rule is null && owner.Config.Verify?.Explore?.Rule != selector)
+                AnsiConsole.WriteLine("Exploration uses the member's verify settings. They replace the workspace rule selection.");
+        }
         var outcomes = new List<ProjectOutcome>(members.Count);
         foreach (var member in members)
         {
             var folder = MemberFolder(workspace, member);
             AnsiConsole.MarkupLine($"[bold]Member {Markup.Escape(folder)}[/]");
             var build = new MemberBuild(
-                workspace.Directory, folder, reports.PathOf(k => k is ReportKind.Variants.Cobertura) is not null);
+                workspace.Directory, folder, reports.PathOf(k => k is ReportKind.Variants.Cobertura) is not null,
+                owner is not null && owner != member
+                    && (settings.Rule is not null || !member.Config.WrittenKeys.Contains("verify")));
             var source = CliPolicy.CliPolicyFunctions.MemberSource(workspace.Config.Docs.Source ?? DocsConfig.None,
                 member.Config.Docs.MemberSource ?? DocsConfig.Embedded);
             outcomes.Add(await BuildProjectAsync(member.WithDocsSource(source), settings, reports, proofs, build, cancellationToken).ConfigureAwait(false));
@@ -594,14 +642,20 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             failOn.Contains(VerificationState.Refused),
             failOnSampled);
 
+        var explorationErrors = verifies && member?.SkipExploration != true
+            ? ExplorationOutput.Run(run, system, settings, reports.Results, cancellationToken)
+            : 0;
+        if (explorationErrors > 0 && settings.UpdateBaseline)
+            AnsiConsole.WriteLine("Exploration failed. The mutation baseline stays unchanged.");
+
         var mutation = verifies
-            ? MutationGate.Run(system, run, settings.UpdateBaseline,
+            ? MutationGate.Run(system, run, settings.UpdateBaseline && explorationErrors == 0,
                 hasErrorDiagnostics: errors > untaken,
                 hasFailingStates: stateExit != 0 || untaken > 0,
                 cancellationToken, settings.Verbose, member?.DisplayRoot)
             : new MutationGateResult(0, null);
         if (verifies && mutation.Evidence is null) MutationResults.RecordSkipped(system.Directory);
-        errors += mutation.Errors;
+        errors += mutation.Errors + explorationErrors;
         reports.Results?.Mutation(mutation, run, system.Directory);
 
         var postExecErrorDiags = attributed
@@ -611,7 +665,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             .ToList();
         var postExecStatus = FailedBuildDocs.BuildPostExecutionStatus(
             run, postExecErrorDiags, failed, unverified, refused, sampled,
-            failOn, failOnSampled, mutation.Errors, proofErrors, mutation.SkippedTargets);
+            failOn, failOnSampled, mutation.Errors, proofErrors, mutation.SkippedTargets, explorationErrors);
 
         var docsErrors = 0;
         // Docs consume this build's measured or retained mutation evidence. A workspace writes its members' docs.

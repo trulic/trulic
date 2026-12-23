@@ -1,0 +1,119 @@
+using System.Globalization;
+using Spectre.Console;
+using Trulic.Cli.Commands;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Config;
+using Trulic.Compiler.Syntax;
+using Trulic.Verification;
+using Trulic.Verification.ExplorationPolicy;
+using Trulic.Verification.Smt;
+
+namespace Trulic.Cli.Build;
+
+internal static class ExplorationOutput
+{
+    private static int? Number(string? text) =>
+        int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : null;
+
+    internal static string? Invalid(CompileCommand.Settings settings)
+    {
+        if (settings.Rule is not null && string.IsNullOrWhiteSpace(settings.Rule))
+            return "Error: --explore-rule requires a fully qualified rule.";
+        if (settings.Budget is not null && Number(settings.Budget) is not (>= 1 and <= ExplorationConfig.MaximumBudget))
+            return "Error: --explore-budget requires an integer from 1 to 100000.";
+        if (settings.Seed is not null && Number(settings.Seed) is null)
+            return "Error: --explore-seed requires an integer from 0 to 2147483647.";
+        if (settings.Engines is not (null or "both" or "evaluator"))
+            return "Error: --explore-engines requires both or evaluator.";
+        if (settings.Claims is not (null or "on" or "off"))
+            return "Error: --explore-claims requires on or off.";
+        return null;
+    }
+
+    internal static TrulicRoot? Owner(IEnumerable<TrulicRoot> members, string selector, CancellationToken token)
+    {
+        var dot = selector.LastIndexOf('.');
+        if (dot <= 0) return null;
+        var name = selector[..dot];
+        foreach (var member in members)
+            foreach (var path in member.Sources)
+            {
+                token.ThrowIfCancellationRequested();
+                if (TrulicParser.TryParse(File.ReadAllText(path)).Module is not { } parsed) continue;
+                var (modules, _) = ModuleIdentityResolver.Resolve([parsed], [path], member.Config, member.Directory);
+                if (modules[0].Name == name) return member;
+            }
+        return null;
+    }
+
+    internal static int Run(VerifyRun run, TrulicRoot project, CompileCommand.Settings settings, BuildReports? reports,
+        CancellationToken token)
+    {
+        var config = project.Config.Verify?.Explore;
+        var requested = settings.Explore || settings.Rule is not null || settings.Budget is not null || settings.Seed is not null
+            || settings.Engines is not null || settings.Claims is not null;
+        if (config is null && !requested) return 0;
+        config ??= new();
+        config = config with
+        {
+            Rule = settings.Rule ?? config.Rule,
+            Seed = Number(settings.Seed) ?? config.Seed,
+            Budget = Number(settings.Budget) ?? config.Budget,
+            Engines = settings.Engines ?? config.Engines,
+            Claims = settings.Claims is null ? config.Claims : settings.Claims == "on",
+        };
+        var checks = ProjectExploration.Run(run, config, token);
+        if (config.Rule is not null && checks.Count == 0)
+        {
+            if (settings.Rule is null && !project.Config.WrittenKeys.Contains("verify") && project.WorkspaceConfigPath is { } path
+                && Owner(TrulicRoot.Open(path).Members, config.Rule, token) is { } owner
+                && !ProjectFolders.SamePath(owner.ConfigPath, project.ConfigPath))
+            {
+                if (requested) AnsiConsole.WriteLine("Exploration skipped. The selected module belongs to another member.");
+                return 0;
+            }
+            const string error = "Exploration failed: no pure rule matches the selected name in this project.";
+            AnsiConsole.WriteLine(error);
+            reports?.Error("Invalid exploration rule", project.ConfigPath, error);
+            return 1;
+        }
+
+        return Report(run, config, checks, reports);
+    }
+
+    internal static int Report(VerifyRun run, ExplorationConfig config, IReadOnlyList<ExplorationCheck> checks, BuildReports? reports)
+    {
+        var errors = 0;
+        foreach (var check in checks)
+        {
+            var search = check.Search;
+            var name = check.Target + (check.Assertion is { } row ? $" claim at {check.Location.Line}:{check.Location.Column} assertion {row}" : "");
+            var stop = check.Proved ? "proof control" : search.Stop.ToString();
+            var size = search.Population is { } count ? $", population {count}" : "";
+            var lost = search.Trials.Count(t => t.Lost);
+            var reason = search.Reason ?? search.Trials.FirstOrDefault(t => t.Lost)?.Engines?.Reason;
+            var detail = $"{stop}, {search.Checked} checked, {search.Excluded} excluded, {lost} lost{size}";
+            if (reason is not null) detail += search.Withheld ? ", reason withheld" : ", " + reason;
+            if (check.Assertion is not null && search.Checked == 0) detail += ", no admitted assertion";
+            if (check.Witness is { } witness)
+            {
+                detail += $", {check.Finding}";
+                if (search.Withheld) detail += ", evidence withheld";
+                else
+                {
+                    detail += $", {ProjectExploration.Failure(witness)}, case {search.Trials.IndexOf(witness) + 1}";
+                    if (witness.Engines?.Differences is { Count: > 0 } differences)
+                        detail += " (" + string.Join(", ", differences) + ")";
+                }
+            }
+            AnsiConsole.WriteLine($"Explore {name}: {detail}.");
+            if (!check.Failed) continue;
+            errors++;
+            reports?.Exploration("Explore " + name, run.ModuleFiles[check.Target[..check.Target.LastIndexOf('.')]],
+                check.Location.Line, check.Location.Column, detail, check.Finding == Finding.ToolchainError);
+        }
+        var seed = checks.Any(check => check.Search.Withheld) ? "withheld" : config.Seed.ToString(CultureInfo.InvariantCulture);
+        AnsiConsole.WriteLine($"Exploration: {checks.Sum(c => c.Spent)}/{config.Budget} inputs, seed {seed}, engines {config.Engines}, {errors} failures.");
+        return errors;
+    }
+}

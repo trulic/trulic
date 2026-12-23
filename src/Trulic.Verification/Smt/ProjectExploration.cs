@@ -1,0 +1,132 @@
+using Trulic.Compiler.Config;
+using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
+using Trulic.Verification.ExplorationPolicy;
+using static Trulic.Verification.Smt.ConjectureSampler;
+
+namespace Trulic.Verification.Smt;
+
+internal sealed record ExplorationCheck(string Target, SourceLocation Location, int? Assertion, bool Proved,
+    Search Search, Finding? Finding, Trial? Witness, int Spent)
+{
+    internal bool Failed => Finding is ExplorationPolicy.Finding.ToolchainError or ExplorationPolicy.Finding.Defect
+        or ExplorationPolicy.Finding.Violation;
+}
+
+internal static class ProjectExploration
+{
+    private sealed record Question(BoundModule Module, BoundFunctionDecl Function,
+        BoundForall? Claim, int Row, bool Proved)
+    {
+        internal string Target => Module.Name + "." + Function.Name;
+    }
+
+    private static IEnumerable<Question> Questions(VerifyRun run, ExplorationConfig config)
+    {
+        foreach (var source in run.OwnModules.OrderBy(m => m.Name, StringComparer.Ordinal))
+        {
+            var module = EngineModules.Bind(source, run.Modules);
+            foreach (var fn in module.DeclarationsOf<BoundFunctionDecl>())
+            {
+                if (fn.Synthesized || fn.Kind != FunctionKind.Pure || fn.Body is null) continue;
+                var target = module.Name + "." + fn.Name;
+                if (config.Rule is not null && target != config.Rule) continue;
+                yield return new(module, fn, null, 0, false);
+                if (!config.Claims || fn.Forall.IsEmpty) continue;
+                var claims = EngineModules.BindForPropertyClaims(source, run.Modules);
+                var owner = claims.Declaration<BoundFunctionDecl>(fn.Name)!;
+                foreach (var claim in owner.Forall)
+                {
+                    var proved = run.Results.Any(r => r.TargetFunction == target && VerificationStatePolicy.IsForall(r)
+                        && r.Line == claim.Location.Line && r.Column == claim.Location.Column
+                        && r.State == VerificationState.Verified && r.SampledCases is null);
+                    for (var row = 0; row < claim.Rows.Length; row++)
+                        yield return new(claims, owner, claim, row, proved);
+                }
+            }
+        }
+    }
+
+    internal static IReadOnlyList<ExplorationCheck> Run(VerifyRun run, ExplorationConfig config, CancellationToken token)
+    {
+        var questions = Questions(run, config).ToArray();
+        var remaining = config.Budget;
+        var open = questions.Count(q => !q.Proved);
+        var results = new List<ExplorationCheck>();
+        foreach (var group in questions.GroupBy(q => q.Module.Name))
+        {
+            using var batch = new EngineBatch(group.First().Module, run.ModulePaths, run.Config, token: token);
+            Search? calls = null;
+            foreach (var q in group)
+            {
+                token.ThrowIfCancellationRequested();
+                var budget = q.Proved ? calls!.Trials.Count : (remaining + open - 1) / open;
+                if (!q.Proved) open--;
+                var options = new SearchOptions(budget, (ulong)config.Seed) { Claim = q.Claim, Assertion = q.Row };
+                if (q.Proved)
+                {
+                    // A proof gets no new search. Check only assignments already present in the public calls.
+                    options = options with { PriorOnly = true, Prior = calls!.Trials.Select(t => t.Input).ToArray() };
+                }
+                else if (q.Claim is null)
+                {
+                    options = options with
+                    {
+                        Missing = run.UntakenOutcomes.GetValueOrDefault(q.Target)?.ToArray() ?? [],
+                        Dead = run.DeadOutcomes.GetValueOrDefault(q.Target)?.ToArray() ?? [],
+                    };
+                }
+
+                Search Execute(SearchOptions settings) => q.Claim is null
+                    ? batch.Run(q.Function, settings, compare: config.Engines == "both")
+                    : Explore(q.Function, q.Module, settings, token);
+                var search = budget == 0 ? NewSearch(q.Function, q.Module, options) : Execute(options);
+                if (budget == 0) search.Reason = q.Proved ? "no inputs from the rule" : "no budget";
+                if (q.Claim is null) calls = search;
+                var spent = q.Proved ? 0 : search.Trials.Count;
+                remaining -= spent;
+                var (finding, witness) = Confirm(search, q.Proved, input =>
+                    Execute(options with { Budget = 1, Replay = input }).Trials.SingleOrDefault());
+                results.Add(new(q.Target, q.Claim?.Location ?? q.Function.Location,
+                    q.Claim is null ? null : q.Row + 1, q.Proved, search, finding, witness, spent));
+            }
+        }
+        return results;
+    }
+
+    internal static (Finding? Finding, Trial? Witness) Confirm(Search search, bool proved, Func<SearchInput, Trial?> replay)
+    {
+        (Finding? Finding, Trial? Witness) best = default;
+        foreach (var trial in search.Trials)
+        {
+            var failure = Failure(trial);
+            if (failure is null) continue;
+            if (best.Finding == Finding.Defect && trial.Engines?.State != ComparisonState.Disagreement
+                && trial.Assertion?.Kind != CaseKind.Fails) continue;
+            var fresh = replay(trial.Input);
+            var reproduced = fresh is not null && Failure(fresh) == failure
+                && fresh.Engines?.EvaluatedFailure == trial.Engines?.EvaluatedFailure
+                && fresh.Engines?.EmittedFailure == trial.Engines?.EmittedFailure
+                && (fresh.Engines?.Differences ?? []).SequenceEqual(trial.Engines?.Differences ?? []);
+            var finding = ExplorationPolicyFunctions.Confirm(reproduced,
+                trial.Engines?.State == ComparisonState.Disagreement, proved, trial.Assertion?.Kind == CaseKind.Fails);
+            if (finding is Finding.ToolchainError or Finding.Violation) return (finding, trial);
+            if (best.Finding is null or Finding.Incomplete) best = (finding, trial);
+        }
+        return best;
+    }
+
+    internal static string? Failure(Trial trial)
+    {
+        if (trial.Engines?.State == ComparisonState.Disagreement) return "engine disagreement";
+        if (trial.Result is { Kind: SubjectOutcomeKind.Faulted } fault) return fault.Value.ToString();
+        return trial.Assertion switch
+        {
+            { Kind: CaseKind.Fails } => "assertion failed",
+            { Kind: CaseKind.LandingThrew } => "validation failed",
+            { Kind: CaseKind.FilterDefect, Escape: { } error } => "filter " + DefectOf(error),
+            { Escape: { } error } when DefectOf(error) is { } defect => defect.ToString(),
+            _ => null,
+        };
+    }
+}

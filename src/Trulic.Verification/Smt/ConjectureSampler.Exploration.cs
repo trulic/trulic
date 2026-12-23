@@ -58,7 +58,7 @@ public sealed partial class ConjectureSampler
         internal SearchStop Stop { get; set; } = SearchStop.Unavailable;
         internal string? Reason { get; set; }
         internal List<Trial> Trials { get; } = [];
-        internal int Checked => Trials.Count(t => !t.Excluded && !t.Lost);
+        internal int Checked => Trials.Count(t => !t.Excluded && !t.Lost && t.Assertion is not { Counted: false });
         internal int Excluded => Trials.Count(t => t.Excluded);
     }
 
@@ -73,6 +73,7 @@ public sealed partial class ConjectureSampler
         internal int Assertion { get; init; }
         internal Action<Trial>? Observe { get; init; }
         internal SearchInput? Replay { get; init; }
+        internal bool PriorOnly { get; init; }
     }
 
     internal static Search Explore(BoundFunctionDecl function, BoundModule hir, SearchOptions options,
@@ -95,6 +96,9 @@ public sealed partial class ConjectureSampler
         return search;
     }
 
+    internal static Search NewSearch(BoundFunctionDecl function, BoundModule hir, SearchOptions options) =>
+        new(options.Budget, options.Seed) { Withheld = Disclosure(hir).ProtectsGeneratedInputs(hir, function) };
+
     private static bool Supported(BoundFunctionDecl function, BoundModule hir) =>
         function is { Body: not null, Kind: FunctionKind.Pure, Capabilities.Length: 0, Synthesized: false }
         && !ExternTaintAnalyzer.Analyze(SampleProgram.ModulesFor(hir)).ReachesExtern(hir.Name + "." + function.Name);
@@ -107,26 +111,26 @@ public sealed partial class ConjectureSampler
     private static void ExploreCore(BoundFunctionDecl function, BoundModule hir, SearchOptions options,
         Search search, CancellationToken token)
     {
+        var disclosure = Disclosure(hir);
+        search.Withheld = disclosure.ProtectsGeneratedInputs(hir, function);
         if (!hir.DeclarationsOf<BoundFunctionDecl>().Any(f => ReferenceEquals(f, function)) || !Supported(function, hir)) { search.Reason = "unsupported function"; return; }
-        var parameters = function.Parameters;
         var claim = options.Claim;
         if (claim is not null && (options.Variant is not null || !function.Forall.Any(c => ReferenceEquals(c, claim))
-            || (uint)options.Assertion >= claim.Rows.Length || claim.Bindings.Length != parameters.Length
-            || parameters.Any(p => !claim.Bindings.Any(b => b.Name == p.Name && b.Type is { } range
-                && p.Type.Type is { } type && ModuleAnalysis.SameType(type, range)))))
+            || (uint)options.Assertion >= claim.Rows.Length || claim.Bindings.Any(b => b.UsedAtTwoTypes)))
         {
             search.Reason = "the claim needs different bindings";
             return;
         }
+        var parameters = claim is null
+            ? function.Parameters.Select(p => (p.Name, Type: p.Type.Type)).ToArray()
+            : claim.Bindings.Select(b => (b.Name, b.Type)).ToArray();
 
         EquivalenceSide? variant = null;
-        var disclosure = Disclosure(hir);
-        search.Withheld = disclosure.ProtectsGeneratedInputs(hir, function);
         if (options.Variant is { } other)
         {
             if (other.Name != hir.Name || other.Declaration<BoundFunctionDecl>(function.Name) is not { } changed
                 || !Supported(changed, other) || changed.Parameters.Length != parameters.Length
-                || parameters.Zip(changed.Parameters).Any(pair => pair.First.Name != pair.Second.Name
+                || function.Parameters.Zip(changed.Parameters).Any(pair => pair.First.Name != pair.Second.Name
                     || pair.First.Type.Type is not { } a || pair.Second.Type.Type is not { } b || !ModuleAnalysis.SameType(a, b)))
             {
                 search.Reason = "incompatible variant";
@@ -150,10 +154,10 @@ public sealed partial class ConjectureSampler
         for (var i = 0; i < parameters.Length; i++)
         {
             token.ThrowIfCancellationRequested();
-            if (parameters[i].Type.Type is not { } type
+            if (parameters[i].Type is not { } type
                 || Domain(type, hir, 0, seeds, parameters[i].Name, targets) is not { Values.Length: > 0 } axis)
             {
-                search.Reason = "no generator for " + parameters[i].Type.Head;
+                search.Reason = "no generator for " + parameters[i].Type?.Name.Head;
                 return;
             }
             axes[i] = axis;
@@ -196,7 +200,8 @@ public sealed partial class ConjectureSampler
                 var verdict = judge.Judge(arguments, options.Assertion);
                 trial.Assertion = verdict;
                 trial.Excluded = verdict.Kind is CaseKind.Excluded or CaseKind.Unreached;
-                trial.Lost = !trial.Excluded && verdict.Kind is not (CaseKind.Held or CaseKind.Fails);
+                trial.Lost = !trial.Excluded && verdict.Kind is not (CaseKind.Held or CaseKind.Fails or CaseKind.LandingThrew)
+                    && (verdict.Escape is null || DefectOf(verdict.Escape) is null);
                 return;
             }
             if (!subject.Admits(arguments) || variant is not null && !variant.Admits(arguments))
@@ -226,13 +231,13 @@ public sealed partial class ConjectureSampler
             }
         }
 
-        void Propose(IReadOnlyDictionary<string, object> arguments, InputSource source)
+        void Propose(IReadOnlyDictionary<string, object> arguments, InputSource source, string[]? slots = null)
         {
-            if (arguments.Count != axes.Length) return;
+            if (slots is null && arguments.Count != axes.Length) return;
             var tuple = new object[axes.Length];
             for (var i = 0; i < axes.Length; i++)
             {
-                if (!arguments.TryGetValue(parameters[i].Name, out var item) || !axes[i].Fits(item)) return;
+                if (!arguments.TryGetValue(slots?[i] ?? parameters[i].Name, out var item) || !axes[i].Fits(item)) return;
                 tuple[i] = item;
             }
             Visit(tuple, source);
@@ -246,19 +251,30 @@ public sealed partial class ConjectureSampler
         }
         if (options.Guided && search.Budget > 0)
         {
-            foreach (var example in subject.Examples(search.Budget)) Propose(example, InputSource.Example);
-            foreach (var input in options.Prior) Propose(input.Values, input.Source);
+            if (!options.PriorOnly)
+            {
+                foreach (var example in subject.Examples(search.Budget)) Propose(example, InputSource.Example);
+                if (judge is not null)
+                    foreach (var example in Examples(claim!, judge, search.Budget)) Propose(example, InputSource.Example);
+            }
+            string[]? slots = null;
+            if (options.PriorOnly && claim is not null)
+            {
+                var names = ParameterSlots(claim, claim.Rows[options.Assertion], includeNamed: true);
+                slots = parameters.Select(p => names.FirstOrDefault(pair => pair.Value == p.Name).Key ?? p.Name).ToArray();
+            }
+            foreach (var input in options.Prior) Propose(input.Values, input.Source, slots);
             if (variant is not null && options.Comparison is { ArgumentsComplete: true, Arguments: { } args })
                 Propose(args, InputSource.Mutation);
         }
-        if (options.Guided && search.Population is { } size)
+        if (!options.PriorOnly && options.Guided && search.Population is { } size)
         {
             for (long i = 0; i < size && !Full(); i++)
                 Visit(TupleAt(values, i), InputSource.Enumeration);
         }
-        else if (options.Guided && !Full())
+        else if (!options.PriorOnly && options.Guided && !Full())
         {
-            var boundaries = parameters.Select((p, i) => Targets(p.Name, p.Type.Type!, hir, targets, axes[i])).ToArray();
+            var boundaries = parameters.Select((p, i) => Targets(p.Name, p.Type!, hir, targets, axes[i])).ToArray();
             using var neighbours = Neighbours(boundaries).GetEnumerator();
             if (judge is null && remaining.Count != 0)
             {
@@ -279,10 +295,12 @@ public sealed partial class ConjectureSampler
                         && ModelArguments(function, hir, model) is { } input) Propose(input, InputSource.Outcome);
             }
         }
-        if (!Full()) Draw();
+        if (!options.PriorOnly && !Full()) Draw();
         if (search.Stop == SearchStop.Distinguished) return;
         search.Stop = ExplorationPolicyFunctions.AfterTraversal(search.Trials.Any(t => t.Lost),
-            search.Trials.Count == search.Population, search.Checked > 0, search.Trials.Count == search.Budget);
+            search.Trials.Count == search.Population,
+            search.Checked > 0 || search.Trials.Any(t => t.Assertion?.Kind == CaseKind.FilterDefect),
+            options.PriorOnly || search.Trials.Count == search.Budget);
 
         void Draw()
         {
@@ -290,6 +308,7 @@ public sealed partial class ConjectureSampler
             // Bound retries even when every independent draw duplicates an earlier tuple.
             for (long draw = 0; !Full() && draw < 4L * search.Budget; draw++)
                 Visit(axes.Select(axis => axis.Pick(random)).ToArray(), InputSource.Draw);
+            if (!Full()) search.Reason ??= "draw limit reached";
         }
     }
 }
