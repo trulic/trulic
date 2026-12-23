@@ -9,10 +9,15 @@ public sealed partial class ConjectureSampler
     internal static bool ProtectedHistory(BoundModule module)
     {
         var tags = Disclosure(module).Tags;
-        return SampleProgram.ModulesFor(module).Select(m => module.Declaring(m))
+        var modules = SampleProgram.ModulesFor(module).ToArray();
+        var index = Array.FindIndex(modules, m => m.Name == module.Name);
+        return ModuleLinks.Of(modules).WithImports([index]).Select(i => module.Declaring(modules[i]))
             .SelectMany(m => m.Declarations).SelectMany(HirWalk.DescendantsAndSelf).OfType<BoundTag>()
             .Any(tag => tags.Contains(tag.Name));
     }
+
+    // A reached state can contain options and maps that no input generator constructs.
+    private sealed record ReachedState(string Binder, object Value);
 
     internal static CaseVerdict? CheckHistoryClaim(BoundModule module, TransitionClaimFunctions.Claim claim,
         int row, object? state, IReadOnlyList<object> arguments, CancellationToken token)
@@ -21,15 +26,30 @@ public sealed partial class ConjectureSampler
         var slots = ParameterSlots(block, block.Rows[row], includeNamed: true);
         var values = new Dictionary<string, object>(StringComparer.Ordinal);
         var offset = state is null ? 0 : 1;
+        ReachedState? reached = null;
         if (arguments.Count + offset != function.Parameters.Length) return null;
         for (var i = 0; i < function.Parameters.Length; i++)
         {
-            if (!slots.TryGetValue(function.Parameters[i].Name, out var name)) return null;
-            var value = i < offset ? state! : arguments[i - offset];
-            if (!values.TryAdd(name, value)) return null;
+            var value = i < offset ? SampleValues.FromEvaluator(state)! : arguments[i - offset];
+            if (slots.TryGetValue(function.Parameters[i].Name, out var name))
+            {
+                if (i < offset) reached = new(name, state!);
+                if (!values.TryAdd(name, value) && !ValueEquals(values[name], value))
+                    return new(CaseKind.Excluded, false);
+                continue;
+            }
+            var input = HirBinder.Unwrap(block.Rows[row].Inputs[i].Value);
+            if (BoundModule.SymbolOf(input) is BoundVariantSymbol member)
+            {
+                if (value is not VariantValue variant || variant.Variant != member.Name)
+                    return new(CaseKind.Excluded, false);
+                continue;
+            }
+            if (Threshold(input, module, null) is not { } expected) return null;
+            if (!ValueEquals(expected, value)) return new(CaseKind.Excluded, false);
         }
         if (values.Count != block.Bindings.Length) return null;
-        return EvaluatedForall.Of(block, function, module, cancellationToken: token).Judge(values, row);
+        return EvaluatedForall.Of(block, function, module, cancellationToken: token).Judge(values, row, reached);
     }
 
     internal static bool FitsHistory(BoundModule module, BoundType type, object value) =>

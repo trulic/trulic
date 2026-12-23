@@ -76,6 +76,38 @@ public sealed class ExplorationCommandTests : IDisposable
         Assert.Contains(bounds, Artifact("docs.json"));
     }
 
+    [Fact]
+    public void TheGuideCountsTheMissedOutcomesOfUnsupportedOverloads()
+    {
+        Write("""
+            module Test.Lights
+            error E { Invalid }
+            union Light {
+              Off, On, Dim
+              transitions {
+                init Off
+                Go(x: Integer) {
+                  Off => On when x > 0
+                  otherwise rejects E.Invalid
+                }
+                Go(x: Integer, y: Integer) {
+                  Off => Dim when x > y
+                  otherwise rejects E.Invalid
+                }
+                verify "go" {
+                  Go(Off, 1) == On
+                  Go(Off, 2, 1) == Dim
+                }
+              }
+            }
+            """, Guide);
+        Compile(1, "--explore-rule", "Test.Lights.Light");
+        var search = Assert.Single(Work().GetProperty("searches").EnumerateArray());
+        Assert.Equal("Unavailable", search.GetProperty("stop").GetString());
+        Assert.Equal("depth 0 of 4, 0 steps, 0 rejections, 0 assertion checks, 4 missed outcomes not reached, longer histories unchecked, unsupported: overloaded commands",
+            search.GetProperty("reason").GetString());
+    }
+
     private const string Either = """
         module Test.Fees
 

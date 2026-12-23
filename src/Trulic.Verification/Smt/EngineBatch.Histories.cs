@@ -30,6 +30,7 @@ internal sealed partial class EngineBatch
         private string Surface => _ns + EmittedTypeNames.ForTransitions(_owner);
 
         internal object? State => SampleValues.FromEvaluator(_left, evaluator.Program);
+        internal object? PriorState => _left;
         internal bool Rejected { get; private set; }
 
         internal bool Enter(string example, Trial trial)

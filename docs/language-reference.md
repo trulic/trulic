@@ -10339,7 +10339,7 @@ The step count includes repeated prefixes. The search cannot prove that a state 
 An owner can have no supported entry. The search skips commands with capabilities, overloads or unsupported argument types.
 It reports a gap when it cannot bind a claim to the call.
 A public history from a named example can supply a draft. Replace each blank with the expected result or rejection.
-The draft earns no credit. If the project uses a redacting tag, the search withholds histories and drafts.
+The draft earns no credit. If the module or its imports use a redacting tag, the search withholds histories and drafts.
 [Replay](#6102-replay-a-failure) tries shorter histories and simpler arguments from the same entry.
 See [ADR-0101](adr/0101-transition-histories.md) for the limits of this check.
 

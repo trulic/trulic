@@ -104,7 +104,7 @@ internal static partial class ProjectExploration
 
         internal ExplorationCheck Search(int budget, MutationRatchet.Entry? prior)
         {
-            var search = new Search(budget, (ulong)config.Seed) { Withheld = _hidden, History = true };
+            var search = new Search(budget, (ulong)config.Seed) { Withheld = _hidden, HistoryClaims = config.Claims };
             ExplorationCheck Report(Finding? finding = null, Trial? witness = null) =>
                 new(machine.Target, machine.Block.Location, null, false, search, finding, witness, search.Trials.Count, Focus.History);
             if (budget == 0 || _entries.Length == 0 || !machine.Block.CapabilitiesInForce.IsEmpty)
@@ -116,10 +116,12 @@ internal static partial class ProjectExploration
             if (machine.Block.Entries.Length != _moves.Count(m => !m.Fact)) _unsupported.Add("overloaded commands");
             if (machine.Block.Decorating) _unsupported.Add("inherited commands");
             var missed = new HashSet<MissedOutcome>();
-            foreach (var move in _moves)
-                if (run.UntakenOutcomes.TryGetValue(move.Target, out var keys))
+            var owners = machine.Block.Entries.Select(e => machine.Block.CommandTarget(machine.Target, e))
+                .Concat(machine.Block.Handles.Select(g => BoundTransitions.FactTarget(machine.Target, g)));
+            foreach (var owner in owners)
+                if (run.UntakenOutcomes.TryGetValue(owner, out var keys))
                     foreach (var key in keys)
-                        if (run.DeadOutcomes.GetValueOrDefault(move.Target)?.Contains(key) != true) missed.Add(new(move.Target, key));
+                        if (run.DeadOutcomes.GetValueOrDefault(owner)?.Contains(key) != true) missed.Add(new(owner, key));
             batch.TrackOutcomes(missed);
             var survivors = prior?.Variants?.Where(v => v.Verdict == DocMutationVerdict.Indistinguishable)
                 .SelectMany(v => v.Owners).ToHashSet(StringComparer.Ordinal) ?? [];
@@ -266,7 +268,7 @@ internal static partial class ProjectExploration
                         || _moves.FirstOrDefault(m => m.Name == call.Variant && call.Union == (m.Fact ? "fact" : "command")) is not { } move
                         || move.Types.Length != args.Count || !move.Types.Select((type, i) => FitsHistory(machine.Module, type, args[i])).All(valid => valid))
                         throw new CoreEvaluationRefusal("invalid history step");
-                    var state = route.State;
+                    var state = route.PriorState;
                     if (!route.Advance(move, args, trial)) break;
                     trial.Rejections.Add(route.Rejected);
                     if (route.Rejected) _rejected++;
@@ -277,10 +279,12 @@ internal static partial class ProjectExploration
             {
                 trial.Excluded = true;
             }
-            catch (Exception ex) when (ex is CoreEvaluationRefusal or ArgumentException or TargetInvocationException or AmbiguousMatchException)
+            catch (Exception ex) when (ex is CoreEvaluationRefusal or ArgumentException or TargetInvocationException or AmbiguousMatchException
+                || DefectOf(ex) is not null || OperationalReason(ex) is not null)
             {
                 token.ThrowIfCancellationRequested();
-                _unsupported.Add(ex is CoreEvaluationRefusal refusal ? refusal.Reason : "unsupported operation");
+                _unsupported.Add(ex is CoreEvaluationRefusal refusal ? refusal.Reason : DefectOf(ex) is not null
+                    ? "argument construction failed" : "unsupported operation");
                 trial.Lost = true;
             }
             return trial;

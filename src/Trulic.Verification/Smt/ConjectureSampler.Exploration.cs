@@ -55,7 +55,7 @@ public sealed partial class ConjectureSampler
     internal sealed class Search(int budget, ulong seed)
     {
         internal const int GeneratorVersion = 3;
-        internal bool History { get; init; }
+        internal bool? HistoryClaims { get; init; }
         internal string? HistoryDraft { get; set; }
         internal int Executions { get; set; }
         internal int Emitted { get; set; }

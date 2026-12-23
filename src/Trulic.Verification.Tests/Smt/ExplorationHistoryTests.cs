@@ -187,6 +187,123 @@ public sealed class ExplorationHistoryTests
     }
 
     [Fact]
+    public void UnrelatedRedactionDoesNotHideTheOrdersReport()
+    {
+        var run = VerifyRunner.RunParsed([
+            ParsedSource.Parse("Shop.trulic", "module Test.Shop\n" + Orders),
+            ParsedSource.Parse("Secret.trulic", """
+                module Test.Private
+                tag Secret redacts
+                @Secret
+                const Pin: Integer = 3333
+                """)], null, null, null, null, default, execute: false);
+        var search = Explore(run, "Order").Search;
+        Assert.False(search.Withheld);
+        Assert.Equal("""
+            Pay(Order.Small, 20) == ___
+            then Pay(20) == ___
+            then Ship() == ___
+            """, search.HistoryDraft);
+    }
+
+    [Fact]
+    public void AClaimWithAFixedSourceChecksOnlyThatState()
+    {
+        var run = Parse("""
+            union Status {
+              Open, Paid
+              transitions {
+                init Open
+                Pay(n: Integer): Open => Paid
+                verify "one" { Pay(Open, 2) == Paid }
+                verify "wrong" forall (n) where n > 0 {
+                  Pay(Open, n) == Open
+                }
+              }
+            }
+            """);
+        var check = Explore(run, "Status");
+        Assert.Equal(Finding.Violation, check.Finding);
+    }
+
+    [Fact]
+    public void ADefectInArgumentConstructionLeavesAGap()
+    {
+        var run = Parse("""
+            error E { Invalid }
+            type Half: Integer
+              check value * 2 > 0 rejects E.Invalid
+              verify "one" { (1) == 1 }
+            union State {
+              Open, Paid
+              transitions {
+                init Open
+                Pay(n: Half): Open => Paid
+                verify "one" { Pay(Open, 1) == Paid }
+              }
+            }
+            """);
+        var check = Explore(run, "State", 128);
+        Assert.Equal(SearchStop.Incomplete, check.Search.Stop);
+        Assert.Contains(check.Search.Trials, t => t.Lost);
+        Assert.Null(check.Finding);
+    }
+
+    [Fact]
+    public void ReplayKeepsClaimsOffWhenTheRunSkippedThem()
+    {
+        var run = Parse("""
+            union Status {
+              Open, Paid, Sent
+              transitions {
+                init Open
+                Pay(n: Integer): Open => Paid
+                Send(n: Integer) {
+                  Paid => Sent when n + 9223372036854775807 + 1 >= 0
+                  Paid => unchanged
+                }
+                verify "one" { Pay(Open, 1) == Paid }
+                verify "wrong" forall (state, n) { Pay(state, n) == Open }
+              }
+            }
+            """);
+        var check = Explore(run, "Status", 128, claims: false);
+        Assert.Equal(Finding.Defect, check.Finding);
+        var saved = Assert.IsType<ReplayRecord>(ReplayRecord.Capture(run, check, "both"));
+        Assert.Equal(Reproduction.Confirmed, ProjectExploration.Replay(run, saved, default).Status);
+    }
+
+    [Fact]
+    public void TheClaimReceivesTheOptionStoredByAnEarlierStep()
+    {
+        var run = Parse("""
+            union Status { Open, Closed }
+            shape Ticket {
+              Status: Status
+              Last: Option<Integer>
+              N: Integer
+              transitions on Status {
+                init Open
+                Set(n: Integer): Open => unchanged
+                  with { Last: Some(n) }
+                Close: Open => Closed
+                verify "one" {
+                  Set(Ticket.A, 1) is { Last: Some(1) }
+                  then Close() is { Status: Status.Closed }
+                }
+                verify "wrong" forall (state) where state.Last == Some(0) && state.Status == Status.Open {
+                  Close(state) is { N: 2 }
+                }
+              }
+              example A { Status: Status.Open, Last: None, N: 0 }
+            }
+            """);
+        var check = Explore(run, "Ticket", 128);
+        Assert.Equal(Finding.Violation, check.Finding);
+        Assert.Equal("entry = Ticket.A, steps = [command.Set(0), command.Close]", ReplayValue.Display(check.Witness!.Input.Values));
+    }
+
+    [Fact]
     public void AClaimRunsOnTheReachedStateAndItsOwnArguments()
     {
         var run = Parse("""
