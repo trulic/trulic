@@ -18,17 +18,30 @@ rationale {
   input domains without leaving the language.
 }
 
-/// Doubling is the same as adding a number to itself --- a linear
-/// identity SMT discharges in microseconds. The `where` bound is
-/// required for `Verified`: `n * 2` is a checked 64-bit multiply that
-/// overflows (throws) near `Integer`'s extremes, so an unbounded claim
-/// fails: Z3 finds the overflowing input, and the run meets it (ADR-0009).
-/// Bounding the domain proves both the identity and that no defect is reachable.
-pure Double(n: Integer): Integer {
+error IntegerError {
+  ResultOutOfRange
+}
+
+const DoubleMin: Integer = -4611686018427387904
+
+const DoubleMax: Integer = 4611686018427387903
+
+/// Double a number if the result fits in an Integer. The check protects
+/// every call. The claim compares multiplication and addition on that range.
+pure Double(n: Integer): Integer
+  rejects IntegerError
+  check n >= DoubleMin && n <= DoubleMax rejects IntegerError.ResultOutOfRange
+{
   return n * 2
 
-  verify "concrete case" { (3) == 6 }
-  verify "doubling equals self addition" forall (n) where n >= -1000000000 && n <= 1000000000 {
+  verify "limits of a doubled integer" {
+    (-4611686018427387905) rejects IntegerError.ResultOutOfRange
+    (-4611686018427387904) == -9223372036854775808
+    (3) == 6
+    (4611686018427387903) == 9223372036854775806
+    (4611686018427387904) rejects IntegerError.ResultOutOfRange
+  }
+  verify "doubling equals self addition" forall (n) where n >= DoubleMin && n <= DoubleMax {
     (n) == n + n
   }
 }
@@ -67,14 +80,21 @@ pure Sum(a: Amount, b: Amount): Rational {
 /// non-negative input must pass through `Abs` unchanged. The
 /// explicitly typed binding form (`n: Integer`) is how to
 /// quantify over a type that isn't a parameter of the function.
-pure Abs(n: Integer): Integer {
+pure Abs(n: Integer): Integer
+  rejects IntegerError
+  check n != -9223372036854775808 rejects IntegerError.ResultOutOfRange
+{
   if (n < 0) {
     return 0 - n
   } else {
     return n
   }
 
-  verify "negative input flips sign" { (-5) == 5 }
+  verify "only the smallest integer has no positive counterpart" {
+    (-9223372036854775808) rejects IntegerError.ResultOutOfRange
+    (-9223372036854775807) == 9223372036854775807
+    (-5) == 5
+  }
   verify "non-negative input passes through unchanged" forall (n: Integer) where n >= 0 {
     (n) == n
   }

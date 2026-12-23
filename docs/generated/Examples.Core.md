@@ -37,7 +37,7 @@ _Project: `examples`_
 - retries · `DeletionStatus` · verified
 - lifecycle transitions · `Order` · verified
 
-**Evidence in this build** · source `641e91b10b8e`
+**Evidence in this build** · source `354a68acfc24`
 
 - **Build:** passed
 - **Examples:** 37 passed ([ChannelLabel](Examples.Core.md#/declarations/function/4368616e6e656c4c6162656c) 3, [ApplyDiscount](Examples.Core.md#/declarations/function/4170706c79446973636f756e74) 1, [SplitEvenly](Examples.Core.md#/declarations/function/53706c69744576656e6c79) 2, [CompletionRatio](Examples.Core.md#/declarations/function/436f6d706c6574696f6e526174696f) 2, [PageCount](Examples.Core.md#/declarations/function/50616765436f756e74) 3, [SplitBill](Examples.Core.md#/declarations/function/53706c697442696c6c) 2, [ShippingFee](Examples.Core.md#/declarations/function/5368697070696e67466565) 5, [DeletionStatus](Examples.Core.md#/declarations/union/44656c6574696f6e537461747573) 10, [Order](Examples.Core.md#/declarations/entity/4f72646572) 9)

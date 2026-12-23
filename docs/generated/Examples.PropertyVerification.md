@@ -33,29 +33,29 @@ _Project: `examples`_
 
 ## Scenarios
 
-- concrete case · `Double` · verified
+- limits of a doubled integer · `Double` · verified
 - concrete case · `Sum` · verified
-- negative input flips sign · `Abs` · verified
+- only the smallest integer has no positive counterpart · `Abs` · verified
 - 10% off 100 · `ApplyDiscount` · verified
 - both bounds belong to the range · `Amount` · verified
 
-**Evidence in this build** · source `641e91b10b8e`
+**Evidence in this build** · source `354a68acfc24`
 
 - **Build:** passed
-- **Examples:** 8 passed ([Double](Examples.PropertyVerification.md#/declarations/function/446f75626c65) 1, [Sum](Examples.PropertyVerification.md#/declarations/function/53756d) 1, [Abs](Examples.PropertyVerification.md#/declarations/function/416273) 1, [ApplyDiscount](Examples.PropertyVerification.md#/declarations/function/4170706c79446973636f756e74) 1, [Amount](Examples.PropertyVerification.md#/declarations/alias/416d6f756e74) 4)
-- **Forall claims:** 6 proven: [Double “doubling equals self addition”](Examples.PropertyVerification.md#/functions/Double/forall/1) `forall (n) where n >= -1000000000 && n <= 1000000000`, [Sum “addition commutes”](Examples.PropertyVerification.md#/functions/Sum/forall/1) `forall (a, b)`, [Sum “adding zero reaches no defect”](Examples.PropertyVerification.md#/functions/Sum/forall/2) `forall (a)`, [Abs “non-negative input passes through unchanged”](Examples.PropertyVerification.md#/functions/Abs/forall/1) `forall (n: Integer) where n >= 0`, [ApplyDiscount “zero rate is the identity”](Examples.PropertyVerification.md#/functions/ApplyDiscount/forall/1) `forall (amount)`, [ApplyDiscount “non-negative rate never inflates a non-negative amount”](Examples.PropertyVerification.md#/functions/ApplyDiscount/forall/2) `forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0`
-- **Outcomes:** 6 of 6 with passing evidence (5 by examples: [Amount](Examples.PropertyVerification.md#/declarations/alias/416d6f756e74) 4, [Abs](Examples.PropertyVerification.md#/declarations/function/416273) 1 · 1 by proof: [Abs](Examples.PropertyVerification.md#/declarations/function/416273) 1)
-- **Mutations:** [12 variants](Examples.PropertyVerification.md#/evidence) · 11 detected · 1 equivalent
+- **Examples:** 14 passed ([Double](Examples.PropertyVerification.md#/declarations/function/446f75626c65) 5, [Sum](Examples.PropertyVerification.md#/declarations/function/53756d) 1, [Abs](Examples.PropertyVerification.md#/declarations/function/416273) 3, [ApplyDiscount](Examples.PropertyVerification.md#/declarations/function/4170706c79446973636f756e74) 1, [Amount](Examples.PropertyVerification.md#/declarations/alias/416d6f756e74) 4)
+- **Forall claims:** 6 proven: [Double “doubling equals self addition”](Examples.PropertyVerification.md#/functions/Double/forall/1) `forall (n) where n >= DoubleMin && n <= DoubleMax`, [Sum “addition commutes”](Examples.PropertyVerification.md#/functions/Sum/forall/1) `forall (a, b)`, [Sum “adding zero reaches no defect”](Examples.PropertyVerification.md#/functions/Sum/forall/2) `forall (a)`, [Abs “non-negative input passes through unchanged”](Examples.PropertyVerification.md#/functions/Abs/forall/1) `forall (n: Integer) where n >= 0`, [ApplyDiscount “zero rate is the identity”](Examples.PropertyVerification.md#/functions/ApplyDiscount/forall/1) `forall (amount)`, [ApplyDiscount “non-negative rate never inflates a non-negative amount”](Examples.PropertyVerification.md#/functions/ApplyDiscount/forall/2) `forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0`
+- **Outcomes:** 12 of 12 with passing evidence (11 by examples: [Double](Examples.PropertyVerification.md#/declarations/function/446f75626c65) 4, [Amount](Examples.PropertyVerification.md#/declarations/alias/416d6f756e74) 4, [Abs](Examples.PropertyVerification.md#/declarations/function/416273) 3 · 1 by proof: [Abs](Examples.PropertyVerification.md#/declarations/function/416273) 1)
+- **Mutations:** [19 variants](Examples.PropertyVerification.md#/evidence) · 18 detected · 1 equivalent
 - **Trust:** none
 
 ## Verification work
 
-- `Examples.PropertyVerification.Double` at 31:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 6, lost 0. Completed checks per assertion #1 = 194. Evaluator calls 194, reused observations 0.
-- `Examples.PropertyVerification.Sum` at 58:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 125, lost 0. Completed checks per assertion #1 = 75. Evaluator calls 150, reused observations 0.
-- `Examples.PropertyVerification.Sum` at 61:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 8, lost 0. Completed checks per assertion #1 = 192. Evaluator calls 192, reused observations 0.
-- `Examples.PropertyVerification.Abs` at 78:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 103, lost 0. Completed checks per assertion #1 = 97. Evaluator calls 97, reused observations 0.
-- `Examples.PropertyVerification.ApplyDiscount` at 92:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 0, lost 0. Completed checks per assertion #1 = 200. Evaluator calls 200, reused observations 0.
-- `Examples.PropertyVerification.ApplyDiscount` at 95:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 164, lost 0. Completed checks per assertion #1 = 36. Evaluator calls 36, reused observations 0.
+- `Examples.PropertyVerification.Double` at 44:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 4, lost 0. Completed checks per assertion #1 = 196. Evaluator calls 196, reused observations 0.
+- `Examples.PropertyVerification.Sum` at 71:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 125, lost 0. Completed checks per assertion #1 = 75. Evaluator calls 150, reused observations 0.
+- `Examples.PropertyVerification.Sum` at 74:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 8, lost 0. Completed checks per assertion #1 = 192. Evaluator calls 192, reused observations 0.
+- `Examples.PropertyVerification.Abs` at 98:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 105, lost 0. Completed checks per assertion #1 = 95. Evaluator calls 95, reused observations 0.
+- `Examples.PropertyVerification.ApplyDiscount` at 112:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 0, lost 0. Completed checks per assertion #1 = 200. Evaluator calls 200, reused observations 0.
+- `Examples.PropertyVerification.ApplyDiscount` at 115:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 164, lost 0. Completed checks per assertion #1 = 36. Evaluator calls 36, reused observations 0.
 - No exploration results.
 - Claim samples 6 · evaluator calls 869, reused observations 0.
 
@@ -65,30 +65,41 @@ _Project: `examples`_
 
 ### `pure Double`(n: `Integer`): `Integer`
 
-Doubling is the same as adding a number to itself --- a linear
-identity SMT discharges in microseconds. The `where` bound is
-required for `Verified`: `n * 2` is a checked 64-bit multiply that
-overflows (throws) near `Integer`'s extremes, so an unbounded claim
-fails: Z3 finds the overflowing input, and the run meets it (ADR-0009).
-Bounding the domain proves both the identity and that no defect is reachable.
+Double a number if the result fits in an Integer. The check protects
+every call. The claim compares multiplication and addition on that range.
+
+**Rejects:** [IntegerError](Examples.PropertyVerification.md#/declarations/error/496e74656765724572726f72)
+
+**Preconditions:**
+
+- `n >= DoubleMin && n <= DoubleMax` rejects `IntegerError.ResultOutOfRange`
 
 **Rule:** `n * 2`
 
+**Reads constants:** [Examples.PropertyVerification.DoubleMax](Examples.PropertyVerification.md#/declarations/const/446f75626c654d6178) = `4611686018427387903`, [Examples.PropertyVerification.DoubleMin](Examples.PropertyVerification.md#/declarations/const/446f75626c654d696e) = `-4611686018427387904`
+
 **Verified behaviors:**
 
-- **concrete case** _[verified]_ — listed examples checked
-  - <a id="/functions/Double/verify/1/row/1"></a>`3` == 6 _[verified]_ — returned a value
+- **limits of a doubled integer** _[verified]_ — listed examples checked
+  - `-4611686018427387905` rejects IntegerError.ResultOutOfRange _[verified]_ — rejected
+  - <a id="/functions/Double/verify/1/row/2"></a>`-4611686018427387904` == -9223372036854775808 _[verified]_ — returned a value
+  - <a id="/functions/Double/verify/1/row/3"></a>`3` == 6 _[verified]_ — returned a value
+  - <a id="/functions/Double/verify/1/row/4"></a>`4611686018427387903` == 9223372036854775806 _[verified]_ — returned a value
+  - `4611686018427387904` rejects IntegerError.ResultOutOfRange _[verified]_ — rejected
 
 **Forall claims:**
 
-- <a id="/functions/Double/forall/1"></a>**doubling equals self addition** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (n) where n >= -1000000000 && n <= 1000000000`
+- <a id="/functions/Double/forall/1"></a>**doubling equals self addition** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (n) where n >= DoubleMin && n <= DoubleMax`
+  - Row 1 excludes inputs that `Examples.PropertyVerification.Double` rejects (line 45, column 5).
   - `n` == n + n — inferred: `n: Integer`, `n + n: Integer`
 
-**Evidence:** no decision · CC 1
+**Evidence:** 4 outcomes · 4 by rows · CC 3
 
-**Mutation:** 1 variants · 1 by rows
+**Mutation:** 6 variants · 3 by rows · 3 by defect
 
-- `* -> +` (occurrence 1) caught by `Examples.PropertyVerification.Double` ["concrete case", row 1](Examples.PropertyVerification.md#/functions/Double/verify/1/row/1)
+- `>= -> >` (occurrence 1) caught by `Examples.PropertyVerification.Double` ["limits of a doubled integer", row 2](Examples.PropertyVerification.md#/functions/Double/verify/1/row/2)
+- `<= -> <` (occurrence 1) caught by `Examples.PropertyVerification.Double` ["limits of a doubled integer", row 4](Examples.PropertyVerification.md#/functions/Double/verify/1/row/4)
+- `* -> +` (occurrence 1) caught by `Examples.PropertyVerification.Double` ["limits of a doubled integer", row 2](Examples.PropertyVerification.md#/functions/Double/verify/1/row/2), `Examples.PropertyVerification.Double` ["limits of a doubled integer", row 3](Examples.PropertyVerification.md#/functions/Double/verify/1/row/3), `Examples.PropertyVerification.Double` ["limits of a doubled integer", row 4](Examples.PropertyVerification.md#/functions/Double/verify/1/row/4)
 
 <a id="/declarations/function/53756d"></a>
 
@@ -126,28 +137,38 @@ non-negative input must pass through `Abs` unchanged. The
 explicitly typed binding form (`n: Integer`) is how to
 quantify over a type that isn't a parameter of the function.
 
+**Rejects:** [IntegerError](Examples.PropertyVerification.md#/declarations/error/496e74656765724572726f72)
+
+**Preconditions:**
+
+- `n != -9223372036854775808` rejects `IntegerError.ResultOutOfRange`
+
 **Rule:** conditional
 
 | when | result | shown by |
 |---|---|---|
-| n is less than 0 (`n < 0`) | `0 - n` | ["negative input flips sign", row 1](Examples.PropertyVerification.md#/functions/Abs/verify/1/row/1) |
+| n is less than 0 (`n < 0`) | `0 - n` | ["only the smallest integer has no positive counterpart", row 2](Examples.PropertyVerification.md#/functions/Abs/verify/1/row/2), ["only the smallest integer has no positive counterpart", row 3](Examples.PropertyVerification.md#/functions/Abs/verify/1/row/3) |
 | n is at least 0 | `n` | no row; ["non-negative input passes through unchanged", proof](Examples.PropertyVerification.md#/functions/Abs/forall/1) |
 
 **Verified behaviors:**
 
-- **negative input flips sign** _[verified]_ — listed examples checked
-  - <a id="/functions/Abs/verify/1/row/1"></a>`-5` == 5 _[verified]_ — returned a value
+- **only the smallest integer has no positive counterpart** _[verified]_ — listed examples checked
+  - `-9223372036854775808` rejects IntegerError.ResultOutOfRange _[verified]_ — rejected
+  - <a id="/functions/Abs/verify/1/row/2"></a>`-9223372036854775807` == 9223372036854775807 _[verified]_ — returned a value
+  - <a id="/functions/Abs/verify/1/row/3"></a>`-5` == 5 _[verified]_ — returned a value
 
 **Forall claims:**
 
 - <a id="/functions/Abs/forall/1"></a>**non-negative input passes through unchanged** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (n: Integer) where n >= 0`
+  - Row 1 excludes inputs that `Examples.PropertyVerification.Abs` rejects (line 99, column 5).
   - `n` == n — inferred: `n: Integer`
 
-**Evidence:** 2 outcomes · 1 by rows · 1 by proof · CC 2
+**Evidence:** 4 outcomes · 3 by rows · 1 by proof · CC 3
 
-**Mutation:** 2 variants · 1 by rows · 1 equivalent (Z3)
+**Mutation:** 4 variants · 1 by rows · 2 by defect · 1 equivalent (Z3)
 
-- `- -> +` (occurrence 1) caught by `Examples.PropertyVerification.Abs` ["negative input flips sign", row 1](Examples.PropertyVerification.md#/functions/Abs/verify/1/row/1)
+- `!= -> ==` (occurrence 1) caught by `Examples.PropertyVerification.Abs` ["only the smallest integer has no positive counterpart", row 2](Examples.PropertyVerification.md#/functions/Abs/verify/1/row/2), `Examples.PropertyVerification.Abs` ["only the smallest integer has no positive counterpart", row 3](Examples.PropertyVerification.md#/functions/Abs/verify/1/row/3)
+- `- -> +` (occurrence 1) caught by `Examples.PropertyVerification.Abs` ["only the smallest integer has no positive counterpart", row 2](Examples.PropertyVerification.md#/functions/Abs/verify/1/row/2), `Examples.PropertyVerification.Abs` ["only the smallest integer has no positive counterpart", row 3](Examples.PropertyVerification.md#/functions/Abs/verify/1/row/3)
 
 <a id="/declarations/function/4170706c79446973636f756e74"></a>
 
@@ -179,6 +200,24 @@ surfaces on reruns.
 
 - `(amount: Decimal, rate: Decimal) -> (rate: Decimal, amount: Decimal)` (occurrence 1) caught by `Examples.PropertyVerification.ApplyDiscount` ["10% off 100", row 1](Examples.PropertyVerification.md#/functions/ApplyDiscount/verify/1/row/1)
 - `- -> +` (occurrence 1) caught by `Examples.PropertyVerification.ApplyDiscount` ["10% off 100", row 1](Examples.PropertyVerification.md#/functions/ApplyDiscount/verify/1/row/1)
+
+## Constants
+
+<a id="/declarations/const/446f75626c654d696e"></a>
+
+### `DoubleMin`
+
+**Type:** `Integer`
+
+**Value:** `-4611686018427387904`
+
+<a id="/declarations/const/446f75626c654d6178"></a>
+
+### `DoubleMax`
+
+**Type:** `Integer`
+
+**Value:** `4611686018427387903`
 
 ## Types
 
@@ -214,6 +253,12 @@ domain check before it can become another Amount.
 
 ## Errors
 
+<a id="/declarations/error/496e74656765724572726f72"></a>
+
+### `IntegerError`
+
+- **`ResultOutOfRange`**
+
 <a id="/declarations/error/416d6f756e744572726f72"></a>
 
 ### `AmountError`
@@ -224,9 +269,9 @@ domain check before it can become another Amount.
 
 ## Module evidence
 
-**Evidence:** 6 outcomes · 5 by rows · 1 by proof · CC 8
+**Evidence:** 12 outcomes · 11 by rows · 1 by proof · CC 11
 
-**Mutation:** 12 variants · 8 by rows · 2 by defect · 1 by analysis · 1 equivalent (Z3)
+**Mutation:** 19 variants · 10 by rows · 7 by defect · 1 by analysis · 1 equivalent (Z3)
 
 ## Trust
 

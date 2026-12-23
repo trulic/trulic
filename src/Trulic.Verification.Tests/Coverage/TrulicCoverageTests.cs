@@ -1834,7 +1834,7 @@ public class TrulicCoverageTests : IDisposable
     }
 
     [Fact]
-    public void ExamplesAbs_ReadsTwoOutcomes_OneByExample_AndOneByProofOnly()
+    public void ExamplesAbs_OnlyTheNonNegativeReturnNeedsProof()
     {
         // The shipped example #1276 names: its else side is stated only by
         // the proven `forall` claim, so it is green without a filler row.
@@ -1843,13 +1843,14 @@ public class TrulicCoverageTests : IDisposable
 
         var abs = Assert.Single(TrulicCoverage.Compute(run), f => f.Target == "Examples.PropertyVerification.Abs");
 
-        Assert.Equal(new EvidenceMix(ByExample: 1, ByProofOnly: 1, SampledOnly: 0, UnverifiedOnly: 0, Dead: 0, None: 0), abs.Mix);
+        Assert.Equal(new EvidenceMix(ByExample: 3, ByProofOnly: 1, SampledOnly: 0, UnverifiedOnly: 0, Dead: 0, None: 0), abs.Mix);
         Assert.Equal(
             new object[]
             {
-                (71, 1, 1, 0, 1, 2, CoverageEvidence.ByExample, "71:3:If:1=ByExample 71:3:If:0=ByProofOnly"),
-                (72, 1, 0, 0, 0, 0, CoverageEvidence.ByExample, ""),
-                (74, 0, 1, 0, 0, 0, CoverageEvidence.ByProofOnly, ""),
+                (85, 3, 1, 0, 2, 2, CoverageEvidence.ByExample, "85:9:Check:0=ByExample 85:9:Check:1=ByExample"),
+                (87, 2, 1, 0, 1, 2, CoverageEvidence.ByExample, "87:3:If:1=ByExample 87:3:If:0=ByProofOnly"),
+                (88, 2, 0, 0, 0, 0, CoverageEvidence.ByExample, ""),
+                (90, 0, 1, 0, 0, 0, CoverageEvidence.ByProofOnly, ""),
             },
             Pin(abs));
     }

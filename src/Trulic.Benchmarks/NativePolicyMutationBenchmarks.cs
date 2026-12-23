@@ -42,7 +42,7 @@ public class LspPolicyMutationBenchmarks
     public int Degree4() => _fixture.RunValidated(4);
 }
 
-/// <summary>One WorstOf variant over the complete verification policy baseline; this case does not measure parallel scaling.</summary>
+/// <summary>All WorstOf variants over the complete verification policy baseline; this case does not measure parallel scaling.</summary>
 [MemoryDiagnoser]
 [ShortRunJob]
 public class WorstOfPolicyMutationBenchmarks

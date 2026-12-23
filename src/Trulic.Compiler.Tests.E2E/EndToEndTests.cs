@@ -2,6 +2,9 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
+using Trulic.Verification;
+using Trulic.Verification.ExplorationPolicy;
+using Trulic.Verification.Smt;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -581,6 +584,22 @@ public class EndToEndTests
     // today, so the parser, semantic analyzer, and emitters all see real
     // forall / where / typed-binding shapes from disk.
     // =========================================================================
+
+    [Theory]
+    [InlineData("PropertyVerification", "Abs")]
+    [InlineData("PropertyVerification", "Double")]
+    [InlineData("CourierDispatch", "RoomLeftKg")]
+    public void IntegerBoundariesReturnOrRejectInBothEngines(string module, string rule)
+    {
+        var run = VerifyRunner.RunFiles([Path.Combine(ExamplesDir, module + ".trulic")]);
+        Assert.False(run.HasFailures);
+        var check = Assert.Single(ProjectExploration.Run(run,
+            new(Rule: $"Examples.{module}.{rule}", Budget: 50, Claims: false), default));
+        Assert.Equal(50, check.Search.Checked);
+        Assert.All(check.Search.Trials, trial => Assert.Equal(ComparisonState.Agreement, trial.Engines?.State));
+        Assert.Equal([ConjectureSampler.SubjectOutcomeKind.Returned, ConjectureSampler.SubjectOutcomeKind.Rejected],
+            check.Search.Trials.Select(t => t.Result!.Value.Kind).Distinct().Order());
+    }
 
     [Fact]
     public void PropertyVerification_ParsesAndAnalyzesWithoutErrors()

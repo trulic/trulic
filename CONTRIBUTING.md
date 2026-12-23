@@ -244,6 +244,15 @@ dotnet run --project src/Trulic.Cli -c Release -- compile --update-baseline
 
 Then commit the resulting changes. The build writes no timestamp, so regenerating unchanged sources produces identical bytes. A new `.trulic` file in a member's folder is part of that member, so CI and `docs/generated/README.md` pick it up without a config change. A `.trulic` file under the root and in no member is an error (`TRULIC4019`): add its folder to `projects` as a project of its own, or add an `exclude` glob.
 
+Run the [workspace exploration gate](docs/testing/verification-work.md#workspace-exploration) from the root after you commit your changes.
+It checks `HEAD` with the Release CLI. The smaller control project has stricter coverage requirements.
+
+```bash
+export TRULIC_CLI="$PWD/src/Trulic.Cli/bin/Release/net11.0/trulic"
+bash .github/ci/explore-workspace.sh 1000 42
+bash .github/ci/explore.sh 10000 42
+```
+
 ## Running Benchmarks
 
 ```bash

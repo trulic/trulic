@@ -117,14 +117,26 @@ Use a fresh Release process for each run. Keep the proof cache warm.
 trulic compile -v --explore-budget 50 --explore-seed 42
 ```
 
-Repeat at 1,000, 10,000 and 100,000 inputs. Expect the same two overflows in `Double` and `Abs`.
+Repeat at 1,000, 10,000 and 100,000 inputs. Expect `Double` and `Abs` to reject inputs whose results exceed the integer range.
 Count admitted calls separately from proof controls. Check the allocation to the parcel rule with the survivor.
 Compare elapsed time and peak resident memory with the same seed. Repeat with `TRULIC_VERIFICATION_REUSE=off`.
 
 Use 50 inputs for a quick check of a selected rule and 1,000 for a local project.
 The editor does not start this search on each edit.
-CI checks a separate project with the strengthened parcel rule, the shared rules and weighted settlement.
-It uses 10,000 inputs for pull requests and 100,000 with a different seed each night.
+
+## Workspace exploration
+
+The [workspace check](../../.github/ci/explore-workspace.sh) runs both engines on a temporary copy of the committed tree.
+This keeps the ordinary build's guide and baselines intact.
+The final gate uses seed 42 and up to 1,000 inputs per workspace member.
+The nightly run uses its run number as the seed and up to 10,000 inputs per member.
+
+A confirmed defect, claim violation or engine disagreement fails the build.
+The check also fails if the whole workspace tries no inputs.
+Read the gaps in the log. For example, a rule with no generator for a parameter can remain unchecked.
+
+The [separate control](../../.github/ci/explore.sh) checks the strengthened parcel rule, the shared rules and weighted settlement.
+It must spend all 10,000 inputs on pull requests and 100,000 each night. A gap fails this control.
 
 ## Independent compiler controls
 

@@ -301,6 +301,7 @@ Trulic is built with AI coding agents under human direction and review, includin
 - Unit, end-to-end, language server, and CLI test suites. Every step reads the exit code, so an aborted test host cannot read as a pass.
 - Every example, standard library module, and documentation snippet is parsed, analysed, emitted to C#, and compiled by Roslyn.
 - Mutation analysis of the toolchain's own `.trulic` modules, as a step of `trulic compile`.
+- [Workspace exploration](docs/testing/verification-work.md#workspace-exploration) checks extra inputs with the evaluator and generated C#.
 - Differential Z3 cross-checking of the pure-C# internal SMT solver (`TRULIC_SMT_SOLVER=cross-check`), run on focused corpora in every PR and across the full verification suite and dogfood gate on `main` ([ADR-0047](docs/adr/0047-internal-smt-solver-and-z3-cross-check.md)).
 - One `trulic` CI job that checks the format, builds the whole system cold, and fails when the committed documentation differs from what the build rendered.
 

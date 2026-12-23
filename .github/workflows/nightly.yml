@@ -36,6 +36,8 @@ jobs:
   explore:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    env:
+      TRULIC_CLI: ${{ github.workspace }}/src/Trulic.Cli/bin/Release/net11.0/trulic
     steps:
       - uses: actions/checkout@v4
         with:
@@ -44,9 +46,9 @@ jobs:
         with:
           dotnet-version: '11.0.x'
       - run: dotnet build src/Trulic.Cli -c Release
+      - name: Explore the workspace with up to 10,000 inputs per member
+        run: bash .github/ci/explore-workspace.sh 10000 "$GITHUB_RUN_NUMBER"
       - name: Compare both engines on 100,000 inputs
-        env:
-          TRULIC_CLI: ${{ github.workspace }}/src/Trulic.Cli/bin/Release/net11.0/trulic
         run: bash .github/ci/explore.sh 100000 "$GITHUB_RUN_NUMBER"
 
   build:

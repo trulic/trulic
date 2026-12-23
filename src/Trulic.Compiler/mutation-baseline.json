@@ -7288,11 +7288,11 @@
       ]
     },
     "Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase": {
-      "Logic": "20a4bc4a81f0a15b",
-      "Rows": "49083651367fceed",
+      "Logic": "616dd92f23bbc032",
+      "Rows": "973251b1c7229019",
       "Verdicts": {
-        "Variants": 7,
-        "ByRow": 7,
+        "Variants": 6,
+        "ByRow": 6,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -7318,9 +7318,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 6,
+          "OracleRows": 8,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 6,
+          "ExecutedRows": 8,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -7339,9 +7339,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 6,
+          "OracleRows": 8,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 6,
+          "ExecutedRows": 8,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -7360,9 +7360,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 6,
+          "OracleRows": 8,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 6,
+          "ExecutedRows": 8,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -7381,9 +7381,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 6,
+          "OracleRows": 8,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 6,
+          "ExecutedRows": 8,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -7402,9 +7402,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 6,
+          "OracleRows": 8,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 6,
+          "ExecutedRows": 8,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -7423,30 +7423,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 6,
+          "OracleRows": 8,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 6,
-          "SiteReached": true,
-          "InDenominator": true
-        },
-        {
-          "Subject": "Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase",
-          "Owners": [
-            "Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase"
-          ],
-          "Op": "ArithmeticSwap",
-          "Edit": "* -> +",
-          "Occurrence": 1,
-          "Verdict": "DistinguishedByRowFailure",
-          "Equivalence": null,
-          "DiagnosticCode": null,
-          "Cause": null,
-          "Witness": null,
-          "Row": null,
-          "Sampling": null,
-          "OracleRows": 6,
-          "DisqualifiedRows": 0,
-          "ExecutedRows": 6,
+          "ExecutedRows": 8,
           "SiteReached": true,
           "InDenominator": true
         }
