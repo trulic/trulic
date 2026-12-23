@@ -4,6 +4,7 @@ using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
+using Trulic.Verification.Mutation;
 
 namespace Trulic.Verification.Smt;
 
@@ -20,12 +21,13 @@ internal static class ExplorationFeedback
     internal static readonly string RelativePath = Path.Combine(".trulic", "exploration.json");
     private static readonly ConditionalWeakTable<IReadOnlyList<ParsedModule>, string> Revisions = new();
 
-    internal static Draft Describe(DraftChoice choice)
+    internal static Draft Describe(DraftChoice choice, DocMutationRedaction redaction)
     {
         var candidate = choice.Candidate;
-        static string Variant(MutationVariant v) =>
+        string Variant(MutationVariant v) =>
             $"{v.TargetFqn} {v.Op} at {v.Location.Line}:{v.Location.Column}"
-            + (v.End is { } end ? $"–{end.Line}:{end.Column}" : "");
+            + (v.End is { } end ? $"–{end.Line}:{end.Column}" : "")
+            + (redaction.ShowsEdit(v) ? $" {MutationGateRunner.RenderedEdit(v)}" : "");
         static string Outcome(MissedOutcome o) =>
             $"{o.Target} {o.Key.Kind} at {o.Key.Line}:{o.Key.Column} outcome {o.Key.OutcomeId}";
         return new(candidate.Target, candidate.Row,

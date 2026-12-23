@@ -133,7 +133,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         actions.AddRange(SuggestedRowActions(snapshot, parsed, diagnostics));
         actions.AddRange(MissingCaseActions(snapshot, diagnostics));
         actions.AddRange(BlankRowActions(snapshot, diagnostics));
-        actions.AddRange(ExplorationActions(snapshot, parsed.Name, request.Range.Start));
+        actions.AddRange(ExplorationActions(snapshot, request.Range.Start));
         actions.AddRange(BoundaryRowActions(snapshot, parsed.Name, request.Range.Start));
         if (Handlers.ActiveCall.PositionalLabels(snapshot, new Trulic.Compiler.Syntax.SourceLocation(startLine, startColumn)) is var (callee, labels))
             actions.Add(new CommandOrCodeAction(new CodeAction
@@ -299,15 +299,15 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         }
     }
 
-    private IEnumerable<CommandOrCodeAction> ExplorationActions(DocumentSnapshot snapshot, string moduleName, Position at)
+    private IEnumerable<CommandOrCodeAction> ExplorationActions(DocumentSnapshot snapshot, Position at)
     {
         if (snapshot.Module is not { } syntax) yield break;
         var offset = snapshot.Tree.GetOffset(new SourceLocation(at.Line + 1, at.Character + 1));
         var function = syntax.Declarations.OfType<FunctionDeclarationSyntax>()
             .FirstOrDefault(f => f.Node.Span.Start <= offset && offset <= f.Node.Span.End);
-        if (function is null || ExplorationStatus.Build(_workspace, moduleName) is not { } report
+        if (function is null || ExplorationStatus.Build(_workspace, snapshot.Uri) is not { } build
             || _workspace.LatestVersion(snapshot.Uri) != snapshot.Version) yield break;
-        foreach (var draft in report.Drafts.Where(d => d.Target == moduleName + "." + function.Name))
+        foreach (var draft in build.Report.Drafts.Where(d => d.Target == build.Module + "." + function.Name))
         {
             if (VerifyRowInsertion.For(snapshot.Tree, function, draft.Row, "exploration") is not { } edit) continue;
             yield return new CommandOrCodeAction(new CodeAction

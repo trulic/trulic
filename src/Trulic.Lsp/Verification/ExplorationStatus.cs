@@ -7,19 +7,15 @@ namespace Trulic.Lsp.Verification;
 
 internal static class ExplorationStatus
 {
-    internal static Report? Build(TrulicWorkspace workspace, string module)
+    internal static (Report Report, string Module)? Build(TrulicWorkspace workspace, string uri)
     {
-        if (workspace.RootPath is not { } root) return null;
-        var scope = workspace.GetProjectScopes().FirstOrDefault(s => s.Owned.Contains(module));
-        if (scope is not null) root = scope.Key;
-        if (!File.Exists(Path.Combine(root, RelativePath))) return null;
-
-        var snapshot = workspace.CaptureAnalysisSnapshot();
-        var project = snapshot.ScopeOf(module);
-        if (!project.Owned.Contains(module)) return null;
-        var report = Read(root, project.Modules, project.Config);
-        if (report is null || !workspace.IsCurrent(project)) return null;
-        return report;
+        if (workspace.ScopeForDocument(uri) is not { } project || !File.Exists(Path.Combine(project.Key, RelativePath)))
+            return null;
+        var report = Read(project.Key, project.Modules, project.Config);
+        if (report is null || !workspace.IsCurrent(uri, project)) return null;
+        for (var i = 0; i < project.Uris.Count; i++)
+            if (project.Uris[i] == uri) return (report, project.Modules[i].Name);
+        return null;
     }
 
     internal static IEnumerable<string> Describe(Report report, string target)

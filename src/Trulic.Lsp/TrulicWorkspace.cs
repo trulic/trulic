@@ -683,14 +683,35 @@ public sealed class TrulicWorkspace
         }
     }
 
-    internal bool IsCurrent(AnalysisScope scope)
+    // Two members can declare the same module. Identify the owner by the declaring document.
+    private readonly Dictionary<string, AnalysisScope> _scopeByUri = new(StringComparer.Ordinal);
+
+    internal AnalysisScope? ScopeForDocument(string uri)
     {
         lock (_gate)
         {
-            if (scope.Key.Length == 0 ? !ReferenceEquals(_analyzedModules, scope.Modules)
-                : !_projectScopes.Values.Any(s => ReferenceEquals(s, scope))) return false;
-            return scope.Uris.All(uri => _documents.TryGetValue(uri, out var document)
-                && (!_latest.TryGetValue(uri, out var latest) || latest.Content == document.Source?.Text));
+            if (_scopeByUri.TryGetValue(uri, out var current)) return current;
+            if (_projects is not null || RootPath is null || !_analyzedUris.Contains(uri)) return null;
+            var modules = _analyzedModules;
+            if (_projectConfig?.ModuleNames?.Mode == ModuleNamesMode.Folders)
+            {
+                var paths = _analyzedUris.Select(u => UriToPath(u) ?? "").ToArray();
+                modules = ModuleIdentityResolver.Resolve(modules, paths, _projectConfig, RootPath).Modules;
+            }
+            var scope = new AnalysisScope(RootPath, _projectConfig, modules, _analyzedUris,
+                modules.Select(m => m.Name).ToHashSet(StringComparer.Ordinal));
+            foreach (var path in _analyzedUris) _scopeByUri[path] = scope;
+            return scope;
+        }
+    }
+
+    internal bool IsCurrent(string uri, AnalysisScope scope)
+    {
+        lock (_gate)
+        {
+            if (!ReferenceEquals(_scopeByUri.GetValueOrDefault(uri), scope)) return false;
+            return scope.Uris.All(path => _documents.TryGetValue(path, out var document)
+                && (!_latest.TryGetValue(path, out var latest) || latest.Content == document.Source?.Text));
         }
     }
 
@@ -887,6 +908,7 @@ public sealed class TrulicWorkspace
 
     private void ReanalyzeAllCore()
     {
+        _scopeByUri.Clear();
         if (_projects is { } set)
         {
             ReanalyzeProjects(set);
@@ -1198,6 +1220,12 @@ public sealed class TrulicWorkspace
                 ownNames);
             foreach (var name in ownNames)
                 scopes[name] = scope;
+            var buildScope = boundaries is null ? scope : scope with
+            {
+                Config = boundaries.WithReferencePrefixes(project.Config, scope.Modules, paths),
+            };
+            for (var i = 0; i < ownCount; i++)
+                _scopeByUri[run[i].Uri] = buildScope;
 
             // A finding names its module as written or as resolved.
             var findings = new Dictionary<string, List<Diagnostic>>(StringComparer.Ordinal);

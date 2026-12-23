@@ -650,7 +650,7 @@ public sealed class MutationStatusTests : IDisposable
         var checks = ProjectExploration.Run(run, config, default);
         var plan = ProjectExploration.Suggest(run, checks, [], config.Budget, default);
         ExplorationFeedback.Write(_root, run with { Searches = DocWorkEntries.Searches(checks, config, 42) },
-            checks, [ExplorationFeedback.Describe(Assert.Single(plan.Choices))]);
+            checks, [ExplorationFeedback.Describe(Assert.Single(plan.Choices), new DocMutationRedaction(run.Modules))]);
 
         var workspace = new TrulicWorkspace();
         workspace.InitializeRoot(_root, configPath: Path.Combine(_root, "trulic.json"));

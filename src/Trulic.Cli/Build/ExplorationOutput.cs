@@ -115,9 +115,10 @@ internal static class ExplorationOutput
             .Select(v => mutation.LocateSite!(v).Site).ToArray();
         var plan = ProjectExploration.Suggest(run, checks, survivors, budget, token, comparisons: mutation.Comparisons);
         if (plan.Choices.Count == 0 && plan.RemainingVariants.Count == 0 && plan.RemainingOutcomes.Count == 0) return;
+        var redaction = new DocMutationRedaction(run.Modules);
         foreach (var choice in plan.Choices)
         {
-            var feedback = ExplorationFeedback.Describe(choice);
+            var feedback = ExplorationFeedback.Describe(choice, redaction);
             drafts.Add(feedback);
             var draft = choice.Candidate;
             AnsiConsole.WriteLine($"Draft {draft.Target}: {draft.Row} could address {choice.NewVariants.Count} additional variant(s)"
