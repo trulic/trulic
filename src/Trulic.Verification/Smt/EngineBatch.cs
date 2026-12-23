@@ -27,6 +27,8 @@ internal sealed class EngineBatch : IDisposable
         internal string? Failure => Value is Exception ex ? DefectOf(ex)?.ToString() ?? ex.GetType().Name : null;
     }
 
+    private sealed record Entry(MethodInfo Method, bool SameReturnType, bool SameParameters);
+
     private readonly BoundModule _hir;
     private readonly IReadOnlyList<ParsedModule> _modules;
     private readonly IReadOnlyList<string> _paths;
@@ -36,6 +38,7 @@ internal sealed class EngineBatch : IDisposable
     private readonly Func<ExecutionStage.LoadResult>? _compile;
     private readonly Hashtable _evaluated = new(StructuralComparisons.StructuralEqualityComparer);
     private readonly Hashtable _emitted = new(StructuralComparisons.StructuralEqualityComparer);
+    private readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
     private readonly CoreEvaluationBudget _budget;
     private CoreEvaluator? _evaluator;
     private ExecutionStage.LoadResult? _loaded;
@@ -111,37 +114,7 @@ internal sealed class EngineBatch : IDisposable
                     (step, site) => OutcomeKey.At(site.Location, site.Kind, step.OutcomeId))
                     .Where(key => sites.IndexOf(key) is not null).Distinct()];
             }
-            if (compare)
-            {
-                _token.ThrowIfCancellationRequested();
-                var loaded = _loaded ??= _compile?.Invoke()
-                    ?? ExecutionStage.Load(_modules, _paths, _config, VerificationPipeline.BuildReferences(), _token);
-                if (loaded.Stage is null)
-                {
-                    var codes = loaded.Diagnostics.Select(d => d.Code).Distinct().ToArray();
-                    throw new CoreEvaluationRefusal("emission failed" + (codes.Length == 0 ? "" : " (" + string.Join(", ", codes) + ")"));
-                }
-                var right = Get(_emitted, key, () =>
-                {
-                    var type = EmitNamespaceResolver.Resolve(_hir, _config) + "." + EmittedTypeNames.FunctionsClass(_hir.Name);
-                    var method = loaded.Stage.Function(type, function.Name);
-                    if (method is null || method.ContainsGenericParameters) throw new CoreEvaluationRefusal("no emitted entry");
-                    object?[]? args = null;
-                    return Capture(target, false, () =>
-                    {
-                        EmittedCalls++;
-                        return method.Invoke(null, args);
-                    }, () => args = method.GetParameters().Select((p, i) => EngineValues.Argument(p.ParameterType, tuple[i])).ToArray());
-                });
-                var differences = new List<string>();
-                if (!EngineValues.Equal(left.Value, right.Value))
-                    differences.Add(left.Failure is not null || right.Failure is not null ? "Defect" : "Result");
-                if (CoreEvaluatorParity.Decisions(left.Evidence.Branches, evaluator.BranchTables)
-                    != CoreEvaluatorParity.Decisions(right.Evidence.Branches, loaded.BranchTables)) differences.Add("BranchPath");
-                if (!left.Evidence.SameCalls(right.Evidence, EngineValues.Equal)) differences.Add("Calls");
-                trial.Engines = new(ExplorationPolicyFunctions.CompareCalls(false, false, differences.Count > 0, left.Failure is not null),
-                    differences, left.Failure, right.Failure);
-            }
+            if (compare) trial.Engines = Compare(core, evaluator, left, key, tuple);
             trial.Lost = false;
         }
         catch (OperationCanceledException) { throw; }
@@ -155,6 +128,85 @@ internal sealed class EngineBatch : IDisposable
                 Reason: refusal?.Reason ?? (lost ? "resource limit" : "unsupported emitted signature"));
             trial.Lost = true;
         }
+    }
+
+    private EngineComparison Compare(CoreProgramFunction core, CoreEvaluator evaluator, Observation left, object[]? key, object[] tuple)
+    {
+        var target = core.Target;
+        _token.ThrowIfCancellationRequested();
+        var loaded = _loaded ??= _compile?.Invoke()
+            ?? ExecutionStage.Load(_modules, _paths, _config, VerificationPipeline.BuildReferences(), _token);
+        if (loaded.Stage is null)
+        {
+            var codes = loaded.Diagnostics.Select(d => d.Code).Distinct().ToArray();
+            throw new CoreEvaluationRefusal("emission failed" + (codes.Length == 0 ? "" : " (" + string.Join(", ", codes) + ")"));
+        }
+        var entry = EntryOf(core, loaded.Stage);
+        var right = Get(_emitted, key, () => InvokeEmitted(target, entry.Method, tuple));
+        var differences = new List<string>();
+        if (!entry.SameParameters) differences.Add("ParameterTypes");
+        if (!entry.SameReturnType) differences.Add("ResultType");
+        if (!EngineValues.Equal(left.Value, right.Value))
+            differences.Add(left.Failure is not null || right.Failure is not null ? "Defect" : "Result");
+        if (CoreEvaluatorParity.Decisions(left.Evidence.Branches, evaluator.BranchTables)
+            != CoreEvaluatorParity.Decisions(right.Evidence.Branches, loaded.BranchTables)) differences.Add("BranchPath");
+        if (!left.Evidence.SameCalls(right.Evidence, EngineValues.Equal, SameSignature)) differences.Add("Calls");
+
+        bool SameSignature(string called)
+        {
+            if (called == target) return true;
+            if (!_entries.TryGetValue(called, out var nested))
+            {
+                var dot = called.LastIndexOf('.');
+                // Check clauses also record calls. They have no separate function signature.
+                if (dot < 0 || evaluator.Program.Function(called[..dot], called[(dot + 1)..]) is not { } helper)
+                    return true;
+                nested = EntryOf(helper, loaded.Stage);
+            }
+            return nested.SameReturnType && nested.SameParameters;
+        }
+
+        return new(ExplorationPolicyFunctions.CompareCalls(false, false, differences.Count > 0, left.Failure is not null),
+            differences, left.Failure, right.Failure);
+    }
+
+    private Entry EntryOf(CoreProgramFunction core, ExecutionStage stage)
+    {
+        if (_entries.TryGetValue(core.Target, out var entry)) return entry;
+        var type = core.Module.Namespace + "." + EmittedTypeNames.FunctionsClass(core.Module.Name);
+        var method = stage.Function(type, core.Declared.Name);
+        if (method is null || method.ContainsGenericParameters || core.Declared.SuccessType.Type is not { } expected)
+            throw new CoreEvaluationRefusal("no emitted entry");
+        var returned = method.ReturnType;
+        if (core.Rejects && returned.IsGenericType && returned.GetGenericTypeDefinition() == typeof(Result<,>))
+            returned = returned.GenericTypeArguments[0];
+        var parameters = method.GetParameters();
+        if (parameters.Length != core.Core.Parameters.Length) throw new CoreEvaluationRefusal("emitted parameter count differs");
+        var same = parameters.Zip(core.Core.Parameters)
+            .All(pair => pair.Second.Type is { } bound && EngineValues.Matches(bound, pair.First.ParameterType, _config));
+        entry = new(method, EngineValues.Matches(expected, returned, _config), same);
+        _entries.Add(core.Target, entry);
+        return entry;
+    }
+
+    private Observation InvokeEmitted(string target, MethodInfo method, object[] tuple)
+    {
+        object?[]? args = null;
+        return Capture(target, false, () =>
+        {
+            EmittedCalls++;
+            return method.Invoke(null, args);
+        }, () =>
+        {
+            try
+            {
+                args = method.GetParameters().Select((p, i) => EngineValues.Argument(p.ParameterType, tuple[i])).ToArray();
+            }
+            catch (TargetInvocationException ex) when (ex.InnerException is { } inner && OperationalReason(inner) is null)
+            {
+                throw new CoreEvaluationRefusal("emitted input rejected");
+            }
+        });
     }
 
     private Observation Get(Hashtable cache, object[]? key, Func<Observation> run)
@@ -204,6 +256,7 @@ internal sealed class EngineBatch : IDisposable
     {
         _evaluated.Clear();
         _emitted.Clear();
+        _entries.Clear();
         _loaded?.Stage?.Dispose();
         _disposed = true;
     }

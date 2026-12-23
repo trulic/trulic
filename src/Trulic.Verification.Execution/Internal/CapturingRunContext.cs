@@ -226,14 +226,14 @@ internal sealed class CapturingRunContext
     }
 
     /// <summary>Compare pure calls before rendering. An entity's equality can ignore part of an argument.</summary>
-    internal bool SameCalls(CapturingRunContext other, Func<object?, object?, bool> equal)
+    internal bool SameCalls(CapturingRunContext other, Func<object?, object?, bool> equal, Func<string, bool> sameSignature)
     {
         if (Subject() != other.Subject() || _calls.Count != other._calls.Count) return false;
         for (var i = 0; i < _calls.Count; i++)
         {
             var a = _calls[i];
             var b = other._calls[i];
-            if (a.Function != b.Function || a.CheckClause != b.CheckClause || a.Checks != b.Checks ||
+            if (a.Function != b.Function || !sameSignature(a.Function) || a.CheckClause != b.CheckClause || a.Checks != b.Checks ||
                 a.Stage != b.Stage || a.Line != b.Line || a.Exit != b.Exit || a.Parent != b.Parent ||
                 a.PathFrom != b.PathFrom || a.PathTo != b.PathTo || a.Arguments.Length != b.Arguments.Length ||
                 a.Capabilities.Length != 0 || b.Capabilities.Length != 0 || !equal(a.Result, b.Result)) return false;

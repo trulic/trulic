@@ -1,7 +1,10 @@
 using System.Collections;
 using System.Numerics;
 using System.Reflection;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.CoreIr.Evaluation;
+using Trulic.Compiler.Naming;
 using Trulic.Runtime;
 using Trulic.Runtime.Internal;
 using Trulic.Runtime.Internal.Verification;
@@ -64,6 +67,35 @@ internal static class EngineValues
         type.DeclaringType is { } outer ? Declaration(outer) + "+" + Name(type)
             : type.Namespace is { } ns ? ns + "." + Name(type) : Name(type);
 
+    // The evaluator erases generic arguments. Empty containers give no element from which to recover them.
+    internal static bool Matches(BoundType type, Type emitted, TrulicProjectConfig? config)
+    {
+        if (type.TypeArguments.Count != emitted.GenericTypeArguments.Length) return false;
+        var definition = emitted.IsGenericType ? emitted.GetGenericTypeDefinition() : emitted;
+        var same = type.Identity switch
+        {
+            BoundTypeIdentity.Declared declared => Declaration(definition) ==
+                EmitNamespaceResolver.Resolve(declared.ModuleName, false, config) + "." + declared.Name,
+            BoundTypeIdentity.BuiltIn builtin => builtin.Name switch
+            {
+                "List" => definition == typeof(TrulicList<>),
+                "Map" => definition == typeof(TrulicMap<,>),
+                "Option" => definition == typeof(Option<>),
+                "Result" => definition == typeof(Result<,>),
+                _ => HostTypeMapping.MapType(builtin.Name) switch
+                {
+                    "long" => definition == typeof(long),
+                    "bool" => definition == typeof(bool),
+                    "decimal" => definition == typeof(decimal),
+                    "string" => definition == typeof(string),
+                    var name => name == "global::" + definition.FullName,
+                },
+            },
+            _ => throw new CoreEvaluationRefusal("unsupported generic argument"),
+        };
+        return same && type.TypeArguments.Zip(emitted.GenericTypeArguments).All(pair => Matches(pair.First, pair.Second, config));
+    }
+
     private static object? Read(object value, string name) =>
         (value.GetType().GetProperty(name) ?? throw new CoreEvaluationRefusal("unsupported emitted value")).GetValue(value);
 
@@ -121,7 +153,8 @@ internal static class EngineValues
                 or DateOnly or TimeOnly or Trulic.Runtime.DayOfWeek or TrulicBytes or Locale or Zone:
                 return evaluated.Equals(emitted);
             case KeyValuePair<object, object?> entry:
-                return Equal(entry.Key, Read(emitted, "Key")) && Equal(entry.Value, Read(emitted, "Value"));
+                return generic == typeof(KeyValuePair<,>) && Equal(entry.Key, Read(emitted, "Key"))
+                    && Equal(entry.Value, Read(emitted, "Value"));
             case IEnumerable items:
                 return emitted is IEnumerable others && items.GetType().IsGenericType
                     && items.GetType().GetGenericTypeDefinition() == generic

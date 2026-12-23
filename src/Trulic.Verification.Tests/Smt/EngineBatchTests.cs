@@ -448,4 +448,74 @@ public sealed class EngineBatchTests
         Assert.Equal((SearchStop.Exhausted, 4, 4), (result.Stop, result.Checked, batch.EmittedCalls));
         Assert.All(result.Trials, t => Assert.Equal(ComparisonState.Agreement, t.Engines!.State));
     }
+
+    [Fact]
+    public void EmptyFieldsCannotHideADifferentTypeArgument()
+    {
+        const string source = """
+            module Check.Boxes
+            shape Box<T> { Items: List<T> }
+            pure Due(): Box<Integer> {
+              return Box<Integer> { Items: [] }
+              verify "nothing" { () == Box<Integer> { Items: [] } }
+            }
+            """;
+        var (hir, fn) = Bind(source);
+        var (other, _) = Bind(source.Replace("Integer", "Boolean", StringComparison.Ordinal));
+        using var batch = new EngineBatch(hir, ["Boxes.trulic"], compile: () =>
+            ExecutionStage.Load([other.Syntax], ["Boxes.trulic"], null, VerificationPipeline.BuildReferences(), default));
+        var actual = Assert.Single(batch.Run(fn, new(1, 42)).Trials).Engines!;
+        Assert.Equal(ComparisonState.Disagreement, actual.State);
+        Assert.Equal(["ResultType"], actual.Differences);
+    }
+
+    [Fact]
+    public void ARejectedArgumentIsNotACompletedCall()
+    {
+        const string source = """
+            module Check.Price
+            error E { Invalid }
+            type Money: Integer
+              check value >= 0 rejects E.Invalid
+              verify "valid" {
+                (1) == 1
+                (-1) rejects E.Invalid
+              }
+            pure Due(n: Money): Integer {
+              return n
+              verify "one" { (1) == 1 }
+            }
+            """;
+        var (hir, fn) = Bind(source);
+        var (other, _) = Bind(source.Replace(">= 0", ">= 2", StringComparison.Ordinal).Replace("(1) == 1", "(3) == 3", StringComparison.Ordinal));
+        using var batch = new EngineBatch(hir, ["Price.trulic"], compile: () =>
+            ExecutionStage.Load([other.Syntax], ["Price.trulic"], null, VerificationPipeline.BuildReferences(), default));
+        var search = batch.Run(fn, new(1, 42));
+        Assert.Equal((SearchStop.Incomplete, 0, 0), (search.Stop, search.Checked, batch.EmittedCalls));
+        var actual = Assert.Single(search.Trials).Engines!;
+        Assert.Equal((ComparisonState.Refused, "emitted input rejected"), (actual.State, actual.Reason));
+    }
+
+    [Fact]
+    public void EmptyArgumentsAndHelperResultsRetainTheirTypes()
+    {
+        const string source = """
+            module Check.Kinds
+            pure Empty(): List<Integer> {
+              return []
+              verify "none" { () == [] }
+            }
+            pure Due(items: List<Integer>): Boolean {
+              return items.Length == Empty().Length
+              verify "none" { ([]) == true }
+            }
+            """;
+        var (hir, fn) = Bind(source);
+        var (other, _) = Bind(source.Replace("List<Integer>", "List<Boolean>", StringComparison.Ordinal));
+        using var batch = new EngineBatch(hir, ["Kinds.trulic"], compile: () =>
+            ExecutionStage.Load([other.Syntax], ["Kinds.trulic"], null, VerificationPipeline.BuildReferences(), default));
+        var comparison = Assert.Single(batch.Run(fn, new(1, 42)).Trials).Engines!;
+        Assert.Equal(ComparisonState.Disagreement, comparison.State);
+        Assert.Equal(["ParameterTypes", "Calls"], comparison.Differences);
+    }
 }
