@@ -250,24 +250,29 @@ public sealed class MutationExecutionTests : IDisposable
               verify "local" { (Order.Draft, 2) == 18 }
             }
             """;
-        const string consumer = """
-            module Test.Consumer
+        static string Importer(string name) => $$"""
+            module Test.{{name}}
             import Test.Item { Order, Rate, AmountDue }
             pure Due(order: Order, discount: Rate): Integer {
               return AmountDue(order, discount)
               verify "due" { (Order.Draft, 2) == 18 }
             }
             """;
-        var baseline = callerFirst ? Baseline(consumer, item) : Baseline(item, consumer);
+        var consumer = Importer("Consumer");
+        var sibling = Importer("Sibling");
+        var baseline = callerFirst ? Baseline(consumer, sibling, item) : Baseline(item, sibling, consumer);
         var comparison = CoreEvaluatorParity.Compare(baseline.Modules, baseline.ModulePaths, config: null);
-        var scope = MutationScope.Of(baseline, callerFirst ? 1 : 0);
-        var trust = MutationEvaluatorStage.CheckScope(baseline, scope, config: null, default);
-        Assert.True(comparison.Ran && comparison.Mismatches.Count == 0 && trust.Trusted,
-            comparison.Report + string.Join(Environment.NewLine, trust.Differences));
+        Assert.True(comparison.Ran && comparison.Mismatches.Count == 0, comparison.Report);
         Assert.Empty(comparison.Refusals);
-        Assert.Empty(trust.Refusals);
-        Assert.Equal(6, comparison.Compared);
-        Assert.Equal(6, trust.Rows.Count);
+        Assert.Equal(7, comparison.Compared);
+        for (var index = 0; index < baseline.Modules.Count; index++)
+        {
+            var scope = MutationScope.Of(baseline, index);
+            var trust = MutationEvaluatorStage.CheckScope(baseline, scope, config: null, default);
+            Assert.True(trust.Trusted, string.Join(Environment.NewLine, trust.Differences));
+            Assert.Empty(trust.Refusals);
+            Assert.Equal(baseline.Modules[index].Name == "Test.Item" ? 7 : 6, trust.Rows.Count);
+        }
     }
 
     [Fact]

@@ -18,14 +18,10 @@ internal static class CoreEvaluatorParity
 
     /// <summary>Runs each row of <paramref name="evaluator"/> as the verification executor runs an emitted entry.</summary>
     internal static IReadOnlyList<EvaluatedRow> Run(
-        CoreEvaluator evaluator, Func<CoreRowEntry, bool>? filter, CancellationToken cancellationToken) =>
-        Run(evaluator.Rows, filter, cancellationToken);
-
-    private static List<EvaluatedRow> Run(
-        IEnumerable<CoreRowEntry> entries, Func<CoreRowEntry, bool>? filter, CancellationToken cancellationToken)
+        CoreEvaluator evaluator, Func<CoreRowEntry, bool>? filter, CancellationToken cancellationToken)
     {
         var rows = new List<EvaluatedRow>();
-        foreach (var row in entries)
+        foreach (var row in evaluator.Rows)
         {
             if (filter is not null && !filter(row))
                 continue;
@@ -75,23 +71,19 @@ internal static class CoreEvaluatorParity
         if (!emitted.Executed)
             return new Comparison(0, 0, 0, [], new Dictionary<string, int>(), emitted.Diagnostics.Select(d => d.Message).ToList());
         var evaluator = CoreEvaluator.Build(modules, paths, config);
-        return Compare(emitted.Results, emitted.BranchTables, evaluator, cancellationToken);
+        return Compare(emitted.Results, emitted.BranchTables, evaluator, Run(evaluator, filter: null, cancellationToken));
     }
 
-    /// <summary>Runs the evaluator in the order of the emitted rows and compares their evidence.</summary>
+    /// <summary>Compares the rows the evaluator ran with the results of the emitted C#.</summary>
     internal static Comparison Compare(
         IReadOnlyList<VerificationResult> emittedResults,
         IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> emittedTables,
         CoreEvaluator evaluator,
-        CancellationToken cancellationToken = default)
+        IReadOnlyList<EvaluatedRow> evaluated)
     {
-        // The first row to read a shared example runs its checks. Keep unmatched rows for the comparison.
-        var emittedByKey = new Dictionary<string, (int Index, VerificationResult Result)>(StringComparer.Ordinal);
+        var emittedByKey = new Dictionary<string, VerificationResult>(StringComparer.Ordinal);
         foreach (var result in emittedResults)
-            emittedByKey.TryAdd(KeyOf(result), (emittedByKey.Count, result));
-        var entries = evaluator.Rows.OrderBy(row =>
-            emittedByKey.TryGetValue(KeyOf(row.Entry), out var match) ? match.Index : int.MaxValue);
-        var evaluated = Run(entries, filter: null, cancellationToken);
+            emittedByKey.TryAdd(KeyOf(result), result);
         var mismatches = new List<string>();
         var refusals = new SortedDictionary<string, int>(StringComparer.Ordinal);
         var evaluatedKeys = new HashSet<string>(StringComparer.Ordinal);
@@ -111,7 +103,7 @@ internal static class CoreEvaluatorParity
                 continue;
             }
             compared++;
-            var differences = Differences(expected.Result, emittedTables, row.Result!, evaluator.BranchTables);
+            var differences = Differences(expected, emittedTables, row.Result!, evaluator.BranchTables);
             if (differences.Count > 0)
                 mismatches.Add($"{key}:{Environment.NewLine}    {string.Join(Environment.NewLine + "    ", differences)}");
         }

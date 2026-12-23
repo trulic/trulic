@@ -157,7 +157,8 @@ public sealed class MatchOverInputsE2ETests
         Assert.All(emitted.Results, row => Assert.Equal(VerificationState.Verified, row.State));
 
         var evaluator = CoreEvaluator.Build(modules, paths, config: null);
-        var comparison = CoreEvaluatorParity.Compare(emitted.Results, emitted.BranchTables, evaluator);
+        var comparison = CoreEvaluatorParity.Compare(emitted.Results, emitted.BranchTables, evaluator,
+            CoreEvaluatorParity.Run(evaluator, filter: null, default));
         Assert.True(comparison.Compared == 18 && comparison.Mismatches.Count == 0, comparison.Report);
     }
 
@@ -176,7 +177,8 @@ public sealed class MatchOverInputsE2ETests
         var emitted = ExecutionStage.Run(modules, paths, null, VerificationPipeline.BuildReferences(), null, default);
         Assert.Equal(1, emitted.Results.Count(r => r.State == VerificationState.Failed));
         var evaluator = CoreEvaluator.Build(modules, paths, config: null);
-        var comparison = CoreEvaluatorParity.Compare(emitted.Results, emitted.BranchTables, evaluator);
+        var comparison = CoreEvaluatorParity.Compare(emitted.Results, emitted.BranchTables, evaluator,
+            CoreEvaluatorParity.Run(evaluator, filter: null, default));
         Assert.True(comparison.Compared == 18 && comparison.Mismatches.Count == 0, comparison.Report);
     }
 }

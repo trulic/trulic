@@ -6,9 +6,6 @@ using Xunit.Abstractions;
 
 namespace Trulic.Verification.Tests.CoreEvaluation;
 
-/// <summary>The evaluator against the emitted C# over examples that run code when first read: alias values whose checks
-/// run, a record whose own checks run, an example inside another, and a call. The emitted example is a cached property,
-/// so what it records lands in the first row that reads it and in no later row.</summary>
 public sealed class CoreEvaluatorExampleTests(ITestOutputHelper output)
 {
     internal const string Fixture = """
@@ -30,7 +27,7 @@ public sealed class CoreEvaluatorExampleTests(ITestOutputHelper output)
 
           example One {
             Label: "one"
-            Count: 1
+            Count: Double(1)
           }
         }
 
@@ -70,7 +67,7 @@ public sealed class CoreEvaluatorExampleTests(ITestOutputHelper output)
         """;
 
     [Fact]
-    public void ExamplesThatRunCode_GiveTheEmittedEvidence_InTheRowThatFirstReadsThem()
+    public void EachRowRecordsTheFirstReadOfEachExample()
     {
         var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("probe-examples.trulic", Fixture)]);
         var comparison = CoreEvaluatorParity.Compare(modules, paths, config: null);
@@ -80,14 +77,13 @@ public sealed class CoreEvaluatorExampleTests(ITestOutputHelper output)
         Assert.True(comparison.Refusals.Count == 0, comparison.Report);
         Assert.True(comparison.Compared == comparison.Emitted, comparison.Report);
 
-        // The first row that reads the example records its checks and its call; the next row records neither.
         var evaluator = CoreEvaluator.Build(modules, paths, config: null);
         var rows = CoreEvaluatorParity.Run(evaluator, filter: null, default)
             .Select(row => row.Result!)
             .Where(result => result.TargetFunction == "Probe.Examples.Twice")
             .ToList();
         Assert.Equal(3, rows.Count);
-        Assert.True((rows[0].Calls?.Count ?? 0) > (rows[1].Calls?.Count ?? 0), string.Join(" | ", rows.Select(row => row.Calls?.Count)));
+        Assert.Equal(new[] { 2, 2, 1 }, rows.Select(row => row.Calls!.Count(call => call.Function == "Probe.Examples.Double")));
         Assert.Equal(VerificationState.Failed, rows[1].State);
     }
 }

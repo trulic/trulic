@@ -73,9 +73,6 @@ public static class EmittedTypeNames
     public static string ExampleMethod(string ownerName, string exampleName) =>
         $"__Example_{ownerName.Length}_{ownerName}_{exampleName.Length}_{exampleName}";
 
-    public static string ExampleCacheField(string ownerName, string exampleName) =>
-        $"__cache_{ownerName.Length}_{ownerName}_{exampleName.Length}_{exampleName}";
-
     /// <summary>Turns a union case name (including generic type-case spellings such as <c>Box&lt;Integer&gt;</c>)
     /// into a valid C# method-name suffix.</summary>
     public static string SafeCaseMethodSuffix(string caseName)

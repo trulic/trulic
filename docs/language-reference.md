@@ -1367,9 +1367,8 @@ a list literal in a `List<Option<T>>` slot, so
 passes unchanged. A `Decimal` payload at an `Integer` payload slot is
 `TRULIC2115`, because the conversion would drop its fraction. A `Some` of a
 constant is judged as the bare constant is, so `Some(1.5)` at an
-`Option<Integer>` slot is `TRULIC2115`. An `example` value builds when the
-shape is first read, so a failure there fails every row that reads the shape. A
-nested `Option` is judged layer by layer. Incompatible scalar payloads
+`Option<Integer>` slot is `TRULIC2115`. Trulic checks each layer of a nested
+`Option` separately. Incompatible scalar payloads
 receive `TRULIC2115`, including a stored scalar alias at a built-in payload slot.
 A `List`, `Map` or `Option` cannot fill a slot of one of the other two
 kinds. `TRULIC2115` points at the value, including at a slot of
@@ -10648,19 +10647,17 @@ name or arity, is `TRULIC2145`. Its fields take the types the arguments give
 them, so `Payload: "x"` in `example One: Box<Integer>` is `TRULIC2115`.
 `Box.One` is a `Box<Integer>`, so a `Box<String>` slot refuses it as
 `TRULIC2146`. A non-generic declaration's example may write its own name
-(`example Standard: Order { ... }`) or leave the type out. A generic
-declaration's examples emit into a non-generic class of its bare name, so that
-name must be free in the module: examples of `shape BoxFunctions<T>` in module
-`R.Box` meet the module's `BoxFunctions` functions class, `TRULIC2003`.
+(`example Standard: Order { ... }`) or leave the type out.
 
-**An example is built on its first read.** In C#, an example is a static
-property of its type (`Order.Standard`, or `Box.One` on the class of a generic
-declaration's bare name), built the first time it is read and kept. An
-example that fails its checks throws at its own read, and the type's other
-examples still build; no read raises a `TypeInitializationException`. The
-build judges every example (§3.3): one built from constants when it analyses
-the module, and any other when it runs, so an example that fails its checks
-is `TRULIC2173` whether or not a row reads it.
+**Each row builds an example on its first read.** A second read in the same row
+uses the same value. Another row runs the checks again, even if it reads the
+example through an import. A failed check affects that example alone.
+A replay starts fresh. The generated C# keeps examples in the verification
+manifest. They add no members to the domain type.
+
+The build judges every example (§3.3). It checks constant examples during
+analysis and the others at run time. A failed check gives `TRULIC2173`
+even if no row reads the example.
 
 ```trulic emit
 module Docs.GenericExample

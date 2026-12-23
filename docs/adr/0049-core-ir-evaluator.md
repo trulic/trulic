@@ -22,6 +22,12 @@ Include outcomes, calls, traces and failures.
 Keep branch identities local to one execution and compare the source decisions they represent.
 A mismatch sends the scope back to compiled execution.
 
+Keep an [attached example](../language-reference.md#8-attached-examples) for one row execution.
+A mutation scope can omit the first reader of a shared example from another module.
+With a project cache, even identical row order would then give different calls and checks ([#1968](https://github.com/trulic/trulic/issues/1968)).
+Each row pays for its own first read so that its evidence stands alone.
+A second read can reuse the value because the row cannot change it.
+
 A refusal, an unsupported operation or an exhausted evaluation budget says nothing about the truth of a row.
 Fall back to compiled execution where available. Never turn an evaluator fault into evidence against the author's rule.
 In live verification, keep all rows from the same execution so that coverage cannot combine incompatible branch identities.
