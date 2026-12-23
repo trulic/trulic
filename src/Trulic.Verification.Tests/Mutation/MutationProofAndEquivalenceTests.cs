@@ -2465,6 +2465,44 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     }
 
     [Fact]
+    public void ChangedGuardAndArithmeticMustStillProveTheReturnLanding()
+    {
+        var baseline = Baseline("""
+            module Test.Probe
+
+            type NonNegative: Integer
+              check value >= 0 rejects Negative
+              verify "limits" {
+                (-1) rejects Negative
+                (0) == 0
+              }
+
+            pure Adjust(i: Integer): NonNegative {
+              if (i >= 0 && i < 10) {
+                return i + 1
+              }
+              return 0
+
+              verify "rows" {
+                (2) == 3
+                (0) == 1
+                (10) == 0
+                (-1) == 0
+              }
+            }
+            """);
+        using var runner = new MutationRunner();
+        var report = runner.Run(baseline);
+        var edits = report.Variants.Where(v => v.Variant.Op is MutationOp.BooleanConnectiveSwap or MutationOp.ArithmeticSwap);
+        Assert.Equal(2, edits.Count());
+        Assert.All(edits, edit =>
+        {
+            Assert.Equal(MutationVariantOutcome.DistinguishedByAnalysis, edit.Outcome);
+            Assert.Equal(0, edit.ExecutedRowCount);
+        });
+    }
+
+    [Fact]
     public void AVariantWhoseLandingNoLongerProves_IsDistinguishedByAnalysis()
     {
         // The landing gate judges each variant (#751, R2.5). The guard proves

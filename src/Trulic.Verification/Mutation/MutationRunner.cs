@@ -1245,31 +1245,18 @@ internal sealed class MutationRunner : IMutationRunner
         }
 
         var landingRejected = false;
-        if (!analysisRejected && HasAnyCheckedType(scoped))
+        if (!analysisRejected && HasAnyCheckedType(scoped)
+            && (changed is not { ChangedBoundFunction: { } function, SkeletonHir: { } skeleton }
+                || Compiler.CoreIr.Evaluation.CoreMutationPatcher.FunctionUsesCheckedTypes(function, skeleton.Analysis)))
         {
-            BoundModule? preboundVariantHir = null;
-            if (changed is { ChangedDeclarationIndex: >= 0, ChangedBoundFunction: { } changedFn, SkeletonHir: { } skelHir }
-                && moduleIndex < baseline.BoundModules.Count
-                && changed.ChangedDeclarationIndex < baseline.BoundModules[moduleIndex].Declarations.Length)
+            landingZ3Gate?.Wait(cancellationToken);
+            try
             {
-                preboundVariantHir = baseline.BoundModules[moduleIndex].WithReplacedFunction(
-                    changed.ChangedDeclarationIndex, changedFn, skelHir.Analysis, variant.Module);
+                landingRejected = TargetLandingRejected(scoped, scope.ModulePaths, variant, baselineHashState, analyzedBound, cancellationToken);
             }
-            if (landingZ3Gate is not null)
+            finally
             {
-                landingZ3Gate.Wait(cancellationToken);
-                try
-                {
-                    landingRejected = TargetLandingRejected(scoped, scope.ModulePaths, variant, baselineHashState, preboundVariantHir, analyzedBound, cancellationToken);
-                }
-                finally
-                {
-                    landingZ3Gate.Release();
-                }
-            }
-            else
-            {
-                landingRejected = TargetLandingRejected(scoped, scope.ModulePaths, variant, baselineHashState, preboundVariantHir, analyzedBound, cancellationToken);
+                landingZ3Gate?.Release();
             }
         }
 
@@ -1770,7 +1757,6 @@ internal sealed class MutationRunner : IMutationRunner
     private static bool TargetLandingRejected(
         List<ParsedModule> modules, IReadOnlyList<string> modulePaths, MutationVariant variant,
         LogicHasher.BaselineHashState? baselineHashState,
-        BoundModule? preboundVariantHir,
         IReadOnlyList<BoundModule>? analyzedBound,
         CancellationToken cancellationToken)
     {
@@ -1778,15 +1764,6 @@ internal sealed class MutationRunner : IMutationRunner
         var typeTarget = variant.Module.Declarations.Any(declaration =>
             declaration is TypeAliasDeclarationSyntax or RecordDeclarationSyntax { Checks.Count: > 0 }
             && $"{variant.Module.Name}.{declaration.Name}" == target);
-        if (!typeTarget && preboundVariantHir is not null)
-        {
-            var fnName = SimpleName(target);
-            if (preboundVariantHir.Declaration<BoundFunctionDecl>(fnName) is { } fn
-                && !Compiler.CoreIr.Evaluation.CoreMutationPatcher.FunctionUsesCheckedTypes(fn, preboundVariantHir.Analysis))
-            {
-                return false;
-            }
-        }
         var judged = new HashSet<string>(StringComparer.Ordinal) { variant.Module.Name };
         if (typeTarget)
         {
@@ -1809,11 +1786,8 @@ internal sealed class MutationRunner : IMutationRunner
                 : static _ => true)
             : fqn => string.Equals(fqn, target, StringComparison.Ordinal);
         Func<int, BoundModule?>? prebound = null;
-        if (!typeTarget && preboundVariantHir is not null)
-        {
-            prebound = i => string.Equals(modules[i].Name, variant.Module.Name, StringComparison.Ordinal) ? preboundVariantHir : null;
-        }
-        else if (analyzedBound is { Count: > 0 })
+        // Landing sites use syntax identity. A function overlay retains the baseline's syntax index.
+        if (analyzedBound is { Count: > 0 })
         {
             Dictionary<string, BoundModule>? byName = null;
             prebound = i =>
