@@ -19,6 +19,13 @@ public sealed partial class ConjectureSampler
             ? Values[random.Next(Values.Length)] : Draw(random);
     }
 
+    private static object[] DrawTuple(Axis[] axes, Random random)
+    {
+        var tuple = new object[axes.Length];
+        for (var i = 0; i < axes.Length; i++) tuple[i] = axes[i].Pick(random);
+        return tuple;
+    }
+
     // Build the control without the rule's literals, examples, comparison targets or solver hints.
     internal sealed class IndependentInputs
     {
@@ -32,7 +39,7 @@ public sealed partial class ConjectureSampler
 
         internal static readonly IndependentInputs Unavailable = new([], 0);
         internal int Capacity { get; }
-        internal object[] Draw(Random random) => _axes.Select(a => a.Pick(random)).ToArray();
+        internal object[] Draw(Random random) => DrawTuple(_axes, random);
 
         internal static IndependentInputs For(BoundFunctionDecl function, BoundModule module, BoundForall? claim, int assertion)
         {
@@ -88,7 +95,7 @@ public sealed partial class ConjectureSampler
         var finite = size is <= AxisLimit && axes.All(a => a.Finite);
         var tuples = finite ? Enumerable.Range(0, (int)size!.Value).Select(i => TupleAt(values, i))
             : Neighbours(values).Take(AxisLimit);
-        return new Axis([.. tuples.Select(make)], finite, fits, random => make(axes.Select(a => a.Pick(random)).ToArray()));
+        return new Axis([.. tuples.Select(make)], finite, fits, random => make(DrawTuple(axes, random)));
     }
 
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Verification inputs must reproduce from a seed.")]

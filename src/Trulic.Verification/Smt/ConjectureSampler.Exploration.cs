@@ -190,7 +190,7 @@ public sealed partial class ConjectureSampler
 
         var subject = new EquivalenceSide(function, hir, null, token);
         var judge = claim is null ? null : EvaluatedForall.Of(claim, function, hir, cancellationToken: token);
-        var seen = new Hashtable(StructuralComparisons.StructuralEqualityComparer);
+        var seen = new Hashtable(Math.Min(search.Budget, 256), StructuralComparisons.StructuralEqualityComparer);
         var remaining = options.Missing.Except(options.Dead).ToHashSet();
         bool Full() => search.Trials.Count >= search.Budget || search.Trials.Count == search.Population
             || search.Stop == SearchStop.Distinguished;
@@ -198,10 +198,11 @@ public sealed partial class ConjectureSampler
         void Visit(object[] tuple, InputSource source)
         {
             token.ThrowIfCancellationRequested();
-            var key = tuple.Select(Identity).ToArray();
+            var key = Array.ConvertAll(tuple, Identity);
             if (seen[key] is Trial prior) { prior.Input.Source |= source; return; }
             if (Full()) return;
-            var arguments = parameters.Zip(tuple).ToDictionary(p => p.First.Name, p => p.Second, StringComparer.Ordinal);
+            var arguments = new Dictionary<string, object>(parameters.Length, StringComparer.Ordinal);
+            for (var i = 0; i < parameters.Length; i++) arguments.Add(parameters[i].Name, tuple[i]);
             var trial = new Trial(new SearchInput(source, arguments));
             seen.Add(key, trial);
             search.Trials.Add(trial);
@@ -236,7 +237,7 @@ public sealed partial class ConjectureSampler
             if (options.Observe is { } observe)
             {
                 observe(trial);
-                if (!trial.Lost) remaining.ExceptWith(trial.Taken);
+                if (!trial.Lost && remaining.Count != 0) remaining.ExceptWith(trial.Taken);
                 return;
             }
             trial.Result = subject.Observe(arguments, completed: run =>
@@ -246,7 +247,7 @@ public sealed partial class ConjectureSampler
             });
             trial.Variant = variant?.Observe(arguments);
             trial.Lost = trial.Result.Value.Kind == SubjectOutcomeKind.Unknown || trial.Variant?.Kind == SubjectOutcomeKind.Unknown;
-            if (!trial.Lost) remaining.ExceptWith(trial.Taken);
+            if (!trial.Lost && remaining.Count != 0) remaining.ExceptWith(trial.Taken);
             if (trial.Differs)
             {
                 search.Stop = SearchStop.Distinguished;
@@ -338,7 +339,7 @@ public sealed partial class ConjectureSampler
             var random = new Random(unchecked((int)(search.Seed ^ (search.Seed >> 32))));
             // Bound retries even when every independent draw duplicates an earlier tuple.
             for (long draw = 0; !Full() && draw < 4L * search.Budget; draw++)
-                Visit(axes.Select(axis => axis.Pick(random)).ToArray(), InputSource.Draw);
+                Visit(DrawTuple(axes, random), InputSource.Draw);
             if (!Full()) search.Reason ??= "draw limit reached";
         }
     }
