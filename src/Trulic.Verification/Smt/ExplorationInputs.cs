@@ -3,6 +3,7 @@ using System.Numerics;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Verification.Coverage;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Hir;
 using Trulic.Runtime;
 using Trulic.Verification.Internal;
@@ -51,7 +52,8 @@ internal sealed class ExplorationInputs
         for (var i = subject.From + 1; i < subject.To; i++)
         {
             var call = calls[i];
-            if (hidden[i] is not { Count: 0 } || call.CheckClause is not null || !_rules.TryGetValue(call.Function, out var rule)) continue;
+            if (hidden[i] is not { Count: 0 } || call.CheckClause is not null || !_rules.TryGetValue(call.Function, out var rule)
+                || _secrets.ProtectsInputs(rule.Module, rule.Function)) continue;
             var parameters = rule.Function.Parameters;
             var arguments = context.ArgumentsAt(i);
             if (parameters.Length != arguments.Count) continue;
@@ -70,7 +72,7 @@ internal sealed class ExplorationInputs
         }
     }
 
-    private static object? Detached(object? value, BoundType type, BoundModule module, int depth = 0)
+    private object? Detached(object? value, BoundType type, BoundModule module, int depth = 0)
     {
         if (depth > MaxRecordDepth) return null;
         if (value is long integer) return new BigInteger(integer);
@@ -98,7 +100,8 @@ internal sealed class ExplorationInputs
                 var fields = new Dictionary<string, object>(StringComparer.Ordinal);
                 foreach (var field in record.Fields)
                 {
-                    if (module.Analysis.MemberTypeOf(basis, field.Name) is not { } fieldType
+                    if (DocRedaction.ShouldRedact(field.Tags, _secrets.RedactingTagNames)
+                        || module.Analysis.MemberTypeOf(basis, field.Name) is not { } fieldType
                         || Detached(value.GetType().GetProperty(field.Name)?.GetValue(value), fieldType, module, depth + 1) is not { } item)
                         return null;
                     fields.Add(field.Name, item);
@@ -110,7 +113,8 @@ internal sealed class ExplorationInputs
                 var payload = new List<object>();
                 foreach (var field in variant.Fields)
                 {
-                    if (field.Type.Type is not { } fieldType
+                    if (DocRedaction.ShouldRedact(field.Tags, _secrets.RedactingTagNames)
+                        || field.Type.Type is not { } fieldType
                         || Detached(value.GetType().GetProperty(field.Name)?.GetValue(value), fieldType, owner, depth + 1) is not { } item)
                         return null;
                     payload.Add(item);

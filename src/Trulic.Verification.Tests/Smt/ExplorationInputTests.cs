@@ -119,33 +119,41 @@ public sealed class ExplorationInputTests
     }
 
     [Theory]
-    [InlineData("Pin")]
-    [InlineData("a.Pin")]
-    public void AProtectedValueInAnIntermediateCallStaysPrivate(string argument)
+    [InlineData("Pin", "Integer", "n", "1", false)]
+    [InlineData("a.Pin", "Integer", "n", "1", false)]
+    [InlineData("a", "Account", "n.Name", "Account.Sample", false)]
+    [InlineData("a.Name", "Integer", "n", "1", true)]
+    public void OnlyPublicArgumentsInAnIntermediateCallCanSupplyInputs(
+        string argument, string type, string result, string example, bool visible)
     {
         var run = Build($$"""
             tag Secret redacts
             @Secret
             const Pin: Integer = 9139
-            shape Account { @Secret Pin: Integer }
-            pure Fee(n: Integer): Integer {
-              return n
-              verify "low" { (1) == 1 }
+            shape Account {
+              @Secret Pin: Integer
+              Name: Integer
+              example Sample { Pin: 9139, Name: 42 }
             }
-            private pure Mid(n: Integer): Integer {
-              let a = Account { Pin: 9139 }
+            pure Fee(n: {{type}}): Integer {
+              return {{result}}
+              verify "low" { ({{example}}) == {{(type == "Integer" ? 1 : 42)}} }
+            }
+            private pure Mid(a: Account): Integer {
               let _unused = Fee({{argument}})
-              return n
+              return a.Name
             }
-            pure Quote(n: Integer): Integer {
-              return Mid(n)
-              verify "price" { (1) == 1 }
+            pure Quote(a: Account): Integer {
+              return Mid(a)
+              verify "price" { (Account.Sample) == 42 }
             }
             """);
         var quote = Assert.Single(run.Results, r => r.TargetFunction == "Test.Fees.Quote");
         Assert.Equal(VerificationState.Verified, quote.State);
         Assert.Single(quote.Calls!, c => c.Function == "Test.Fees.Fee");
-        Assert.Empty(run.Inputs!.For("Test.Fees.Fee", 6));
+        var inputs = run.Inputs!.For("Test.Fees.Fee", 6);
+        if (visible) Assert.Equal(new BigInteger(42), Assert.Single(inputs).Values["n"]);
+        else Assert.Empty(inputs);
     }
 
     [Fact]
