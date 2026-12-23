@@ -80,3 +80,21 @@ Compare the same cache states. Run both copies with `TRULIC_SMT_SOLVER=cross-che
 - `variantNeedsVerdictOnly` counts proofs that need no outcome credit on a variant.
   Compare `variantClaim.outcome.query` with the earlier build to measure the requests this saves.
   The project still makes its own outcome queries.
+
+## Compare searches at the same cost
+
+A delivery fee applies from 10,000 for a premium customer before day 30.
+Try the threshold on day 29. Change the amount to 9,999, change the status or change the day to 30.
+Each change alone removes the fee.
+
+Run the two searches with the same seed and 50 distinct inputs each.
+
+```bash
+dotnet run --project src/Trulic.Benchmarks -c Release -- --filter '*ExplorationBenchmarks*'
+```
+
+Both searches can draw a boundary value for each parameter.
+The independent search draws each parameter separately.
+The guided search first tries examples and changes one condition at a time.
+The benchmark includes input selection, validation and evaluation.
+It measures elapsed time. The [search rules](../adr/0096-exploration-inputs.md) explain what a comparison can establish.

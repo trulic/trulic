@@ -10997,9 +10997,15 @@ non-configurable policy:
   value, directly or through a `let`, protects the inputs of its function: an
   `if`, a `?:`, a match subject, pattern or guard, an input of a decision table, or a
   `check` condition. A call
-  to such a function protects the inputs of the caller too. An input
-  that reaches one of its outcomes states the value, so the `TRULIC3005` hint
-  names no input, and neither `compile fix` nor the editor adds the row. A
+  to such a function protects the inputs of the caller too.
+  A generated input can reveal a threshold from a type check.
+  The build checks the types of parameters, expressions and claim bindings,
+  including nested fields and list elements. It withholds generated inputs
+  when a type check or a comparison depends on a protected value.
+  A protected value in a rejection payload alone hides that value
+  and leaves the input visible.
+  In these cases the `TRULIC3005` hint names no input.
+  Neither `compile fix` nor the editor adds the row. A
   `forall` claim or a module claim of such a function keeps its verdict, its
   assertion and the outcome of the replay in the build output, the annotations
   and the editor, and shows `[redacted]` in place of each input. The

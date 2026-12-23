@@ -18,7 +18,7 @@ internal static class EquivalenceWitness
     private static readonly HashSet<string> WholeNumbers = new(StringComparer.Ordinal) { "Integer" };
 
     public static (IReadOnlyDictionary<string, object>? Values, bool Complete) Values(
-        IEnumerable<(string Name, ScopeType Type)> slots, ModuleAnalysis analysis, WitnessModel? witness)
+        IEnumerable<(string Name, ScopeType Type)> slots, ModuleAnalysis analysis, WitnessModel? witness, bool readCases = false)
     {
         var fields = witness?.Fields ?? new Dictionary<string, WitnessModel>();
         var truncated = fields.ContainsKey("…");
@@ -35,14 +35,14 @@ internal static class EquivalenceWitness
                 complete = false;
                 continue;
             }
-            var value = Value(field, type.Bind(analysis), analysis);
+            var value = Value(field, type.Bind(analysis), analysis, readCases);
             if (value is null) return (null, false);
             values[name] = value;
         }
         return (values, complete);
     }
 
-    private static object? Value(WitnessModel witness, BoundType? type, ModuleAnalysis analysis)
+    private static object? Value(WitnessModel witness, BoundType? type, ModuleAnalysis analysis, bool readCases)
     {
         if (type is null || analysis.ResolveBaseType(type) is not { } resolved)
             return null;
@@ -54,10 +54,20 @@ internal static class EquivalenceWitness
             foreach (var field in record.Fields)
             {
                 if (!witness.Fields.TryGetValue(field.Name, out var read)) return null;
-                if (Value(read, analysis.MemberTypeOf(resolved.Base, field.Name), analysis) is not { } value) return null;
+                if (Value(read, analysis.MemberTypeOf(resolved.Base, field.Name), analysis, readCases) is not { } value) return null;
                 values[field.Name] = value;
             }
             return new ConjectureSampler.RecordValue(record.Name, values, ConjectureSampler.EqualityFieldsOf(record));
+        }
+        if (readCases && witness is { Fields: null or { Count: 0 }, Elements: null }
+            && witness.Kind is WitnessKind.Primitive or WitnessKind.Variant
+            && (witness.VariantName ?? witness.PrimitiveValue) is { } member
+            && analysis.ResolvedDeclarationOf(resolved.Base) is { } owner)
+        {
+            var declaration = HirBinder.BindOver(owner.Module, analysis.InModule(owner.Module)).Node(owner.Declaration);
+            if (declaration is BoundEnumDecl enumeration && enumeration.Members.Any(m => m.Name == member)
+                || declaration is BoundUnionDecl union && union.Variants.Any(v => v.Name == member && v.Fields.IsEmpty))
+                return new ConjectureSampler.VariantValue(resolved.Base.Name.Head, member);
         }
         return witness.Kind == WitnessKind.Primitive && resolved.Base.Identity is BoundTypeIdentity.BuiltIn builtIn
             ? Read(witness.PrimitiveValue, builtIn.Name)

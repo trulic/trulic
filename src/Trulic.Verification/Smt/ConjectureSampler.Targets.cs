@@ -1,0 +1,165 @@
+using System.Globalization;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
+using Trulic.Runtime;
+using Trulic.Verification.Mutation;
+
+namespace Trulic.Verification.Smt;
+
+public sealed partial class ConjectureSampler
+{
+    private sealed partial class EquivalenceSide
+    {
+        public IEnumerable<Dictionary<string, object>> Examples(int limit)
+        {
+            foreach (var row in _core.Core.Verify.SelectMany(block => block.Rows).Take(limit))
+            {
+                var run = NewRun();
+                Dictionary<string, object> values = new(StringComparer.Ordinal);
+                try
+                {
+                    foreach (var (slot, raw) in run.Run(() => run.Evaluator.RowInputs(_hir.Name, row)))
+                        if (slot.Kind == BoundRowSlotKind.Parameter &&
+                            SampleValues.FromEvaluator(raw, run.Program.Program) is { } value)
+                            values.Add(slot.Name, value);
+                }
+                catch (Exception ex) when (ex is not OperationCanceledException && OperationalReason(ex) is null)
+                {
+                    continue;
+                }
+                if (values.Count == _function.Parameters.Length) yield return values;
+            }
+        }
+
+        public bool Admits(IReadOnlyDictionary<string, object> arguments)
+        {
+            var run = NewRun();
+            try { run.Run(() => Arguments(run, arguments)); }
+            catch (Exception ex) when (ex is SampleLandingRejectedException or SampleCheckRejectedException
+                || run.LandingOf(ex) is not null) { return false; }
+            return true;
+        }
+    }
+
+    private static Dictionary<string, object>? ModelArguments(BoundFunctionDecl function, BoundModule hir,
+        IReadOnlyDictionary<string, OutcomeReachability.ModelInput> model)
+    {
+        var result = new Dictionary<string, object>(StringComparer.Ordinal);
+        foreach (var parameter in function.Parameters)
+        {
+            if (!model.TryGetValue(parameter.Name, out var input) || parameter.Type.Type is not { } type) return null;
+            var name = hir.Analysis.BaseTypeName(type);
+            object? value = input.Variant is { } variant ? new VariantValue(name, variant)
+                : input.Text.StartsWith(SmtTypeMapping.OpaqueSortPrefix, StringComparison.Ordinal)
+                    ? null : EquivalenceWitness.Read(input.Text, name);
+            if (value is null) return null;
+            result.Add(parameter.Name, value);
+        }
+        return result;
+    }
+
+    private static IEnumerable<BoundNode> AssertionRoots(SearchOptions options)
+    {
+        if (options.Claim is { } claim)
+        {
+            if (claim.Where is { } filter) yield return filter;
+            yield return claim.Rows[options.Assertion];
+        }
+    }
+
+    private static string? Slot(BoundExpr expression) => HirBinder.Unwrap(expression) switch
+    {
+        BoundPath { Head: BoundParameterSymbol or BoundForallBinderSymbol } path => string.Join(".", path.Parts),
+        BoundMemberAccess member when Slot(member.Object) is { } owner => owner + "." + member.Member,
+        _ => Binder(expression),
+    };
+
+    private sealed record TargetSet(BoundNode[] Nodes, TaintAnalyzer.ProtectedResults Protected);
+
+    private static object? Threshold(BoundExpr bound, BoundModule hir, TargetSet targets)
+    {
+        if (bound is BoundLiteral { Kind: LiteralKind.Boolean } boolean) return boolean.Value == "true";
+        if (bound is BoundConstReference { Symbol: BoundDeclarationSymbol symbol }
+            && !targets.Protected.Contains(symbol) && hir.TryConstantValue(symbol, out var held))
+            return SampleValues.FromEvaluator(held);
+        if (bound is BoundBinary { Operator: "/" } division && SignedNumeral(division.Left) is { } numerator
+            && SignedNumeral(division.Right) is { } denominator && denominator != 0)
+            return Rational.FromDecimal(numerator) / Rational.FromDecimal(denominator);
+        if (SignedNumeral(bound) is not { } number) return null;
+        var literal = bound is BoundUnary unary ? HirBinder.Unwrap(unary.Operand) : bound;
+        if (literal is BoundLiteral { Kind: LiteralKind.Decimal } digits && decimal.TryParse(
+            digits.Value.Replace("_", "", StringComparison.Ordinal), NumberStyles.Number, CultureInfo.InvariantCulture, out var scaled)
+            && scaled == Math.Abs(number)) return bound is BoundUnary { Operator: "-" } ? -scaled : scaled;
+        return number;
+    }
+
+    private static object[] Targets(string slot, BoundType type, BoundModule hir, TargetSet? targets, Axis axis)
+    {
+        if (targets is null) return axis.Values;
+        var name = hir.Analysis.BaseTypeName(type);
+        var values = new List<object>();
+        foreach (var node in targets.Nodes)
+        {
+            if (name == "Boolean" && node is BoundUnary { Operator: "!" } negated && Slot(negated.Operand) == slot)
+                values.Add(false);
+            if (name == "Boolean" && node is BoundExpr read && Slot(read) == slot && values.Count == 0)
+                values.Add(true);
+            if (node is not BoundBinary { Operator: "<" or "<=" or ">" or ">=" or "==" or "!=" } test)
+                continue;
+            var reverse = Slot(test.Right) == slot;
+            if (!reverse && Slot(test.Left) != slot) continue;
+            var bound = HirBinder.Unwrap(reverse ? test.Left : test.Right);
+            if (BoundModule.SymbolOf(bound) is BoundVariantSymbol member
+                && axis.Values.OfType<VariantValue>().FirstOrDefault(v => v.Variant == member.Name && v.Payload is null) is { } choice)
+            {
+                values.Add(choice);
+                continue;
+            }
+            var lower = reverse ? test.Operator == ">" : test.Operator == "<";
+            var upper = reverse ? test.Operator == "<" : test.Operator == ">";
+            var constant = Threshold(bound, hir, targets);
+            if (constant is null) continue;
+            if (name == "Boolean" && constant is bool flag)
+            {
+                values.Add(test.Operator == "!=" ? !flag : flag);
+                continue;
+            }
+            if (!IsExactNumber(constant)) continue;
+            var number = ToRational(constant);
+            if (name == "Rational") values.Add(number);
+            if (name == "Integer" && number.Denominator.IsOne && number >= long.MinValue && number <= long.MaxValue)
+            {
+                var n = number.Numerator;
+                if (lower && n > long.MinValue) values.Add(n - 1);
+                if (upper && n < long.MaxValue) values.Add(n + 1);
+                values.Add(n);
+                if (n > long.MinValue) values.Add(n - 1);
+                if (n < long.MaxValue) values.Add(n + 1);
+            }
+            if (name == "Decimal" && constant is decimal d)
+            {
+                values.Add(d);
+                if (MatchArmSubsumption.NextDecimal(-d) is { } below) values.Add(-below);
+                if (MatchArmSubsumption.NextDecimal(d) is { } above) values.Add(above);
+            }
+        }
+        return [.. values, .. axis.Values];
+    }
+
+    private static IEnumerable<object[]> Neighbours(object[][] axes)
+    {
+        var start = axes.Select(axis => axis[0]).ToArray();
+        yield return start;
+        if (axes.Length == 0) yield break;
+        for (var index = 1; index < axes.Max(axis => axis.Length); index++)
+        for (var slot = 0; slot < axes.Length; slot++)
+        {
+            if (index >= axes[slot].Length) continue;
+            var tuple = (object[])start.Clone();
+            tuple[slot] = axes[slot][index];
+            yield return tuple;
+        }
+    }
+}

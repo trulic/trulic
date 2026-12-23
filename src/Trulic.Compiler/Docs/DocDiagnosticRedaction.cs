@@ -41,7 +41,7 @@ public sealed class DocDiagnosticRedaction
                     foreach (var flow in declaration.VerificationRows().Where(row => row.GivenCount.HasValue))
                         _protectedRows.Add((module.Name, flow.Location));
                 var values = redaction.ProtectsEvidence(module, declaration);
-                if (values || redaction.ReachesImplementation(module, declaration))
+                if (values || redaction.ProtectsGeneratedInputs(module, declaration))
                     list.Add(new ProtectedDecl(declaration.Name, declaration.Location, declaration.End, GeneratedOnly: !values));
                 if (!values && flows is not null)
                     foreach (var row in declaration.VerificationRows())

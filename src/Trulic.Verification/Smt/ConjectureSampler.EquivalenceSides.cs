@@ -96,10 +96,10 @@ public sealed partial class ConjectureSampler
                 ? new Dictionary<string, object?>(StringComparer.Ordinal) { ["Collation"] = CanonicalCapabilityDefaults.Collation }
                 : null;
 
-        public SubjectOutcome Observe(IReadOnlyDictionary<string, object> arguments, int draw = 0)
+        public SubjectOutcome Observe(IReadOnlyDictionary<string, object> arguments, int draw = 0, Action<SampleRun>? completed = null)
         {
             var run = NewRun();
-            return run.Run(() =>
+            var observation = run.Run<SubjectOutcome>(() =>
             {
                 try
                 {
@@ -152,6 +152,8 @@ public sealed partial class ConjectureSampler
                     return FailedObservation(exception);
                 }
             });
+            completed?.Invoke(run);
+            return observation;
         }
 
         public SubjectOutcome Condition(int clause, IReadOnlyDictionary<string, object> arguments)
