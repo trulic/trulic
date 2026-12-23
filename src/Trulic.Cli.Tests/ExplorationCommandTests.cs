@@ -84,7 +84,28 @@ public sealed class ExplorationCommandTests : IDisposable
     }
 
     [Fact]
-    public void AProtectedDifferenceStaysOutOfTheEditorsSavedInputs()
+    public void ABlankDraftNeedsOnlyThePublicInput()
+    {
+        const string rule = """
+            union Charge { Fixed(Value: Integer) }
+            pure Fee(n: Integer): Charge {
+              return Charge.Fixed(n > 8743 ? 5 : 6)
+              verify "both" {
+                (0) == Charge.Fixed(6)
+                (9000) == Charge.Fixed(5)
+              }
+            }
+            """;
+        string[] expected = [
+            "Draft Test.Fees.Fee: (8743) == ___ could address 1 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
+            AllSuggested
+        ];
+        Assert.Equal(expected, Suggestions(rule, "--explore-budget", "2", "--update-baseline"));
+        Assert.Equal(expected, Suggestions(rule, "--explore-budget", "2"));
+    }
+
+    [Fact]
+    public void AProtectedDifferenceCannotSupplyAReusableInput()
     {
         const string rule = """
             @Secret
@@ -96,15 +117,19 @@ public sealed class ExplorationCommandTests : IDisposable
               }
             }
             """;
-        foreach (var args in new[] { new[] { "--update-baseline" }, Array.Empty<string>() })
+        string? baseline = null;
+        foreach (var args in new[] { new[] { "--update-baseline" }, new[] { "--update-baseline" }, Array.Empty<string>() })
         {
             Assert.Equal(["Drafts leave 1 variant(s) and 0 outcome(s) without a suggestion. Only completed examples count."],
                 Suggestions(rule, args));
+            var saved = File.ReadAllText(Path.Combine(_root, "mutation-baseline.json"));
+            baseline ??= saved;
+            Assert.Equal(baseline, saved);
             var evidence = File.ReadAllText(Path.Combine(_root, ".trulic", "mutation-results.json"));
-            Assert.DoesNotContain("8743", evidence, StringComparison.Ordinal);
             using var json = JsonDocument.Parse(evidence);
             var entry = json.RootElement.GetProperty("Declarations").GetProperty("Test.Fees.Fee");
             var survivor = Assert.Single(entry.GetProperty("Survivors").EnumerateArray());
+            Assert.DoesNotContain("8743", survivor.GetRawText(), StringComparison.Ordinal);
             Assert.False(survivor.TryGetProperty("Input", out _));
             Assert.Equal("Indistinguishable", Assert.Single(entry.GetProperty("Details").EnumerateArray()).GetProperty("Verdict").GetString());
         }

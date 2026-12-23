@@ -10264,6 +10264,7 @@ The project can also compare up to one surviving function edit per unit of the p
 Rules with such edits share the comparisons equally. Unused comparisons pass to later rules.
 The build first tries distinct inputs from mutation comparisons on the selected rule.
 When exploration runs, the build can keep a complete, public input with the survivor in the editor’s local results.
+The draft can use a public input even when Trulic has no literal for the result.
 A repeat build can use that input only when the mutation evidence is current and the hint still permits disclosure.
 It checks both calls again. The build never reads a value from the text of a hint.
 It tries other new guided inputs before random draws and existing rows.
@@ -10365,6 +10366,8 @@ trulic compile --update-baseline  # write the current typed evidence
 **Progress.** Before the step measures, the build prints its plan: `Mutation: measuring 280 variant(s) in 12 declaration(s), reusing 900 from 30 unchanged declaration(s).` On a terminal a live display follows, with a row for each phase (checking the evaluator against each scope, preparing, looking up the outcome cache, running, assessing) and the killed, survived and equivalent counts. A row's detail lists the time first, then the counts with survivors first, and a narrow terminal cuts it at the edge. In a log, such as a redirected or CI run, the build prints a line when a phase passes into a new tenth and after 30 seconds without one; the first 5 seconds print none, so a fast build prints only the plan. `OutputPolicy.HeartbeatDue` holds that rule. `--verbose` prints each survivor when it is found, then the time of each phase, how many variants ran on the evaluator and why the others did not, how many were analyzed over their changed function only and why the others were analyzed in full, and the five declarations the step spent the most time on. The first Ctrl+C stops the step: the build prints what it assessed and exits 130. The outcome cache (ADR-0037) keeps each finished variant run it can key, so the next build does not run it again; `mutation-results.json` and the baseline do not change. A second Ctrl+C ends the process at once. In a GitHub Actions workflow (`GITHUB_ACTIONS=true`), the step's output folds into a log group, the job summary gets the verdict table, the survivors and the slowest declarations, and every diagnostic the build prints, TRULIC3017 included, is also an annotation at its source line.
 
 The build writes `.trulic/mutation-results.json` for the editor.
+The baseline and local measurements can contain raw inputs. Protect both files like the source ([ADR-0077](adr/0077-a-protected-decision-protects-the-inputs-of-its-function.md)).
+The build checks disclosure before it saves an input for exploration or offers an edit.
 The editor matches the declaration and its source evidence, including caller rows and logic.
 It can show the measured variants even when `TRULIC3005` reports a separate gap.
 If the build skips a project or declaration, hover says `mutation skipped by build` and drops the previous result.

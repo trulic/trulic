@@ -17,8 +17,10 @@ Keep proof and trace inputs in memory for one build. The text of a hint can omit
 A trace can expose a protected caller through a public helper, so exclude such traces before the helper receives an input.
 Mutation comparison follows exploration because a confirmed failure must prevent a baseline update.
 Its inputs can still guide the [choice of drafts](0100-example-suggestions.md).
-Keep a public input with a current survivor when the hint can show the full row.
-Otherwise a second build that reuses the mutation verdict can lose the draft at the same budget.
+Keep a complete input with a current survivor when the hint can show all arguments.
+A draft leaves the result blank, so it only needs the input.
+Without this input, a second build that reuses the mutation verdict can lose the draft at the same budget.
+Keep the [original measurements](0077-a-protected-decision-protects-the-inputs-of-its-function.md) separate so a repeat build retains the evidence for the baseline.
 This input can propose a new comparison only. It cannot change a build verdict.
 Count a duplicate once for that check and retain its sources.
 Preserve all fields and decimal scales because a rule can observe differences that equality ignores.

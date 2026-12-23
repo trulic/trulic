@@ -67,30 +67,22 @@ internal static class MutationResults
         foreach (var (target, entry) in evidence)
         {
             if (entry.Verdicts is not { } counts || entry.Variants is not { } variants) continue;
-            var survivors = new List<Survivor>();
-            var details = new List<DocMutationVariant>(variants.Count);
-            foreach (var variant in variants)
+            var survivors = variants.Where(variant => variant.Verdict == DocMutationVerdict.Indistinguishable).Select(variant =>
             {
-                var survived = variant.Verdict == DocMutationVerdict.Indistinguishable;
-                if (!survived && variant.Comparison is null && variant.Witness is null && variant.Sampling is null)
-                {
-                    details.Add(variant);
-                    continue;
-                }
-                var hint = shown(variant);
-                // The editor needs the catalog identity and row references even when a witness is hidden.
-                details.Add(hint with { Edit = variant.Edit, CaughtBy = variant.CaughtBy });
-                if (!survived) continue;
                 reported.TryGetValue((target, variant.Op, variant.Edit, variant.Occurrence), out var diagnostic);
+                var hint = shown(variant);
                 var hidden = hint.Witness == DocRedaction.Placeholder || hint.Row == DocRedaction.Placeholder;
-                survivors.Add(new Survivor(variant.Op, variant.Edit, variant.Occurrence, variant.Equivalence?.ToString() ?? "NotRun",
+                var reusable = !hidden && hint.Witness is not null && hint.Equivalence == DocEquivalenceVerdict.Disproved
+                    && hint.ComparedInput is { } values && values.All(value => value.Display != DocRedaction.Placeholder)
+                    && (hint.Row == variant.Row || hint.Row is not null && variant.Row is not null
+                        && RowSuggestion.Draft(hint.Row) is { } draft && draft == RowSuggestion.Draft(variant.Row));
+                return new Survivor(variant.Op, variant.Edit, variant.Occurrence, variant.Equivalence?.ToString() ?? "NotRun",
                     hidden ? null : hint.Witness, hidden ? null : hint.Row, diagnostic?.Severity.ToString(), diagnostic?.Message,
-                    hidden || hint.Row != variant.Row || hint.Row is null || hint.Witness is null || hint.Equivalence != DocEquivalenceVerdict.Disproved
-                        ? null : input(variant)));
-            }
+                    reusable ? input(variant) : null);
+            }).ToArray();
             results[target] = new Declaration(entry.Logic, entry.Rows, counts.Variants,
                 counts.ByRow + counts.ByDefect + counts.ByAnalysis + counts.ByProof, counts.EquivalentZ3 + counts.EquivalentExhaustive,
-                survivors, counts, details, entry.SourceRows);
+                survivors, counts, variants, entry.SourceRows);
         }
         return results;
     }
