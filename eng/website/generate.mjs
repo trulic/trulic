@@ -112,11 +112,14 @@ const tag = "v" + version;
 const ref = releaseTag ?? execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }).trim();
 const run = process.env.GITHUB_RUN_ID;
 const [major, minor] = artifactVersion.split(".").map(Number);
+const preview05 = version.startsWith("0.4.") || version.startsWith("0.5.0-");
 const fields = {
+  previewLabel: preview05 ? "What’s next in v0.5" : "Previews and nightlies",
+  highlights: preview05 ? read("website/next.template.html") : "",
   disclosure: major > 0 || minor >= 71
-    ? `<p>By default, the guide shows formulas and examples without source listings. Run <code>trulic compile --docs-source embedded</code> to include eligible declarations, as this workspace does.</p>
-          <p>Use <code>@Secret</code> or a tag with <code>redacts</code> on a function to hide its implementation. On a parameter or result, the tag protects values. Public examples and prose can still reveal a rule. <a href="${escape(repo + "/blob/" + ref)}/docs/language-reference.md#96-generated-documentation-governance-406">Read the disclosure rules</a>.</p>`
-    : "",
+    ? `<p><strong>Source listings and links are opt-in.</strong> The default guide still shows formulas, checks and examples. We opted in for this demo. To include eligible declarations in your HTML, run <code>trulic compile --docs-source embedded</code>.</p>
+          <p>Use <code>@Secret</code> or a tag with <code>redacts</code> on a function to hide its implementation. On a parameter or result, the tag protects values. Public examples and prose can still reveal a rule. <a class="link" href="${escape(repo + "/blob/" + ref)}/docs/language-reference.md#96-generated-documentation-governance-406">Read the disclosure rules</a>.</p>`
+    : `<p><strong>Trulic ${escape(tag)} can include source listings and links by default.</strong> Review the guide before you share it. In the <a class="link" href="#previews">v0.5 development build</a>, source listings and links are opt-in. Formulas, checks and examples remain visible.</p>`,
   version: tag, cli: escape(version), tree: escape(repo + "/tree/" + ref), source: escape(repo + "/blob/" + ref),
   raw: escape(`https://raw.githubusercontent.com/${slug}/${ref}`),
   runLink: run ? `<a href="${escape(repo + "/actions/runs/" + run)}">View verification run</a>` : "",

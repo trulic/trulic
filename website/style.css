@@ -329,6 +329,7 @@ details[open] summary::after { content: "−" }
 .packages strong { color: var(--accent); font-size: 18px; letter-spacing: -.02em }
 .packages span:last-child { color: var(--body); font-size: 15px; text-wrap: pretty }
 .packages a:hover strong { text-decoration: underline }
+#previews .intro { border-top: 1px solid var(--line); margin-top: 48px; padding-top: 48px }
 footer { gap: 32px; padding-block: 36px; font-size: 14px; color: var(--muted) }
 footer .brand { margin-right: auto; font-size: 22px; color: var(--ink) }
 footer .mark { width: 30px; height: 30px }
