@@ -158,7 +158,6 @@ internal sealed class EngineBatch : IDisposable
             if (!_entries.TryGetValue(called, out var nested))
             {
                 var dot = called.LastIndexOf('.');
-                // Check clauses also record calls. They have no separate function signature.
                 if (dot < 0 || evaluator.Program.Function(called[..dot], called[(dot + 1)..]) is not { } helper)
                     return true;
                 nested = EntryOf(helper, loaded.Stage);
@@ -183,8 +182,9 @@ internal sealed class EngineBatch : IDisposable
         var parameters = method.GetParameters();
         if (parameters.Length != core.Core.Parameters.Length) throw new CoreEvaluationRefusal("emitted parameter count differs");
         var same = parameters.Zip(core.Core.Parameters)
-            .All(pair => pair.Second.Type is { } bound && EngineValues.Matches(bound, pair.First.ParameterType, _config));
-        entry = new(method, EngineValues.Matches(expected, returned, _config), same);
+            .All(pair => pair.Second.Type is { } bound
+                && EngineValues.Matches(bound, pair.First.ParameterType, core.Module.Analysis, _config));
+        entry = new(method, EngineValues.Matches(expected, returned, core.Module.Analysis, _config), same);
         _entries.Add(core.Target, entry);
         return entry;
     }

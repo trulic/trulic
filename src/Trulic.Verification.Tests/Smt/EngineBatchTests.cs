@@ -518,4 +518,79 @@ public sealed class EngineBatchTests
         Assert.Equal(ComparisonState.Disagreement, comparison.State);
         Assert.Equal(["ParameterTypes", "Calls"], comparison.Differences);
     }
+
+    [Fact]
+    public void TraitParameterUsesTheEmittedInterface()
+    {
+        var (hir, fn) = Bind("""
+            module Check.Taxes
+            trait Taxable { Total: Integer }
+            shape Invoice : Taxable { Total: Integer }
+            pure Read(invoice: Taxable): Integer {
+              return invoice.Total
+              verify "some" { (Invoice { Total: 3 }) == 3 }
+            }
+            pure Due(n: Integer): Integer {
+              return Read(Invoice { Total: n })
+              verify "some" { (3) == 3 }
+            }
+            """);
+        using var batch = new EngineBatch(hir, ["Taxes.trulic"]);
+        var actual = Assert.Single(batch.Run(fn, new(1, 42)).Trials).Engines!;
+        Assert.Equal(ComparisonState.Agreement, actual.State);
+    }
+
+    [Fact]
+    public void OptionalExternFaultKeepsItsRuntimeType()
+    {
+        var (hir, fn) = Bind("""
+            module Check.Faults
+            pure Read(fault: Option<ExternFault>): Integer {
+              return match fault { Some(_) => 1, None => 0 }
+              verify "absent" { (None) == 0 }
+            }
+            pure Due(): Integer {
+              return Read(None)
+              verify "absent" { () == 0 }
+            }
+            """);
+        using var batch = new EngineBatch(hir, ["Faults.trulic"]);
+        var actual = Assert.Single(batch.Run(fn, new(1, 42)).Trials).Engines!;
+        Assert.Equal(ComparisonState.Agreement, actual.State);
+    }
+
+    [Fact]
+    public void DifferentHelperArityIsACallDifference()
+    {
+        const string source = """
+            module Check.Kinds
+            pure Empty(): Integer {
+              return 0
+              verify "none" { () == 0 }
+            }
+            pure Due(): Integer {
+              return Empty()
+              verify "none" { () == 0 }
+            }
+            """;
+        var (hir, fn) = Bind(source);
+        var (other, _) = Bind("""
+            module Check.Kinds
+            pure Empty(x: Integer): Integer {
+              return x
+              verify "none" { (0) == 0 }
+            }
+            pure Due(): Integer {
+              return Empty(0)
+              verify "none" { () == 0 }
+            }
+            """);
+        using var batch = new EngineBatch(hir, ["Kinds.trulic"], compile: () =>
+            ExecutionStage.Load([other.Syntax], ["Kinds.trulic"], null, VerificationPipeline.BuildReferences(), default));
+        var search = batch.Run(fn, new(1, 42));
+        var comparison = Assert.Single(search.Trials).Engines!;
+        Assert.Equal(ComparisonState.Disagreement, comparison.State);
+        Assert.Equal(["Calls"], comparison.Differences);
+        Assert.Equal(1, search.Checked);
+    }
 }

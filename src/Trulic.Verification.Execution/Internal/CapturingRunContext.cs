@@ -233,10 +233,11 @@ internal sealed class CapturingRunContext
         {
             var a = _calls[i];
             var b = other._calls[i];
-            if (a.Function != b.Function || !sameSignature(a.Function) || a.CheckClause != b.CheckClause || a.Checks != b.Checks ||
+            if (a.Function != b.Function || a.CheckClause != b.CheckClause || a.Checks != b.Checks ||
                 a.Stage != b.Stage || a.Line != b.Line || a.Exit != b.Exit || a.Parent != b.Parent ||
                 a.PathFrom != b.PathFrom || a.PathTo != b.PathTo || a.Arguments.Length != b.Arguments.Length ||
-                a.Capabilities.Length != 0 || b.Capabilities.Length != 0 || !equal(a.Result, b.Result)) return false;
+                a.Capabilities.Length != 0 || b.Capabilities.Length != 0 ||
+                (a.CheckClause is null && !sameSignature(a.Function)) || !equal(a.Result, b.Result)) return false;
             for (var j = 0; j < a.Arguments.Length; j++)
                 if (!equal(a.Arguments[j], b.Arguments[j])) return false;
         }

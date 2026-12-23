@@ -68,20 +68,24 @@ internal static class EngineValues
             : type.Namespace is { } ns ? ns + "." + Name(type) : Name(type);
 
     // The evaluator erases generic arguments. Empty containers give no element from which to recover them.
-    internal static bool Matches(BoundType type, Type emitted, TrulicProjectConfig? config)
+    internal static bool Matches(BoundType type, Type emitted, ModuleAnalysis analysis, TrulicProjectConfig? config)
     {
         if (type.TypeArguments.Count != emitted.GenericTypeArguments.Length) return false;
         var definition = emitted.IsGenericType ? emitted.GetGenericTypeDefinition() : emitted;
         var same = type.Identity switch
         {
             BoundTypeIdentity.Declared declared => Declaration(definition) ==
-                EmitNamespaceResolver.Resolve(declared.ModuleName, false, config) + "." + declared.Name,
+                EmitNamespaceResolver.Resolve(declared.ModuleName, false, config) + "." +
+                (analysis.DeclarationOf(type)?.Kind == TypeDeclarationKind.Trait
+                    ? EmittedTypeNames.ForTrait(declared.Name) : declared.Name),
             BoundTypeIdentity.BuiltIn builtin => builtin.Name switch
             {
                 "List" => definition == typeof(TrulicList<>),
                 "Map" => definition == typeof(TrulicMap<,>),
                 "Option" => definition == typeof(Option<>),
                 "Result" => definition == typeof(Result<,>),
+                MapEntry.TypeName => definition == typeof(KeyValuePair<,>),
+                "ExternFault" => definition == typeof(ExternFault),
                 _ => HostTypeMapping.MapType(builtin.Name) switch
                 {
                     "long" => definition == typeof(long),
@@ -93,7 +97,7 @@ internal static class EngineValues
             },
             _ => throw new CoreEvaluationRefusal("unsupported generic argument"),
         };
-        return same && type.TypeArguments.Zip(emitted.GenericTypeArguments).All(pair => Matches(pair.First, pair.Second, config));
+        return same && type.TypeArguments.Zip(emitted.GenericTypeArguments).All(pair => Matches(pair.First, pair.Second, analysis, config));
     }
 
     private static object? Read(object value, string name) =>
