@@ -10248,14 +10248,15 @@ A draft gives no credit and cannot make a build pass.
 The build replays inputs from the selected rules in the evaluator.
 Each replay counts the missed outcomes the call reaches, including those in helpers.
 A change inside a helper counts only if it changes the result the caller exposes.
-This includes helpers that a record or alias check calls.
+This includes helpers that a record or alias check calls inside the rule.
+A check that runs only to prepare an input earns no outcome for that row.
 The build skips dead outcomes, equivalent variants and inputs it cannot disclose or express.
-If a comparison cannot finish, the draft counts only the outcomes of the original call.
+An incomplete comparison leaves the outcomes and other confirmed differences intact.
 
 The project can also compare up to one surviving function edit per unit of the project budget.
 Rules with such edits share the comparisons equally. Unused comparisons pass to later rules.
 The build tries new guided inputs before random draws and existing rows.
-It compares an input with all applicable edits or counts only the outcomes it reaches.
+It reserves enough comparisons for all applicable edits or counts only the outcomes the input reaches.
 A finite population limits distinct inputs. It does not limit how many edits the build can compare.
 These replays generate no new inputs.
 

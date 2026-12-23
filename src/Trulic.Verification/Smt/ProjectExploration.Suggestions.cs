@@ -1,5 +1,6 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Mutation;
+using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Coverage;
@@ -32,7 +33,7 @@ internal static partial class ProjectExploration
         var candidates = new List<DraftCandidate>();
         var work = new List<DraftScope>();
         if (survivors.Count == 0 && run.UntakenOutcomes.Count == 0) return new([], variants, outcomes);
-        var (_, references) = LogicHasher.BuildReferenceGraph(run.Modules);
+        var references = ExecutableCalls(run, token);
         foreach (var check in checks.Where(c => c.Assertion is null))
         {
             token.ThrowIfCancellationRequested();
@@ -40,7 +41,7 @@ internal static partial class ProjectExploration
             reachable.Add(check.Target);
             var missed = new HashSet<MissedOutcome>();
             foreach (var (owner, keys) in run.UntakenOutcomes)
-                if (reachable.Contains(CheckOwners.DeclarationTarget(owner)))
+                if (reachable.Contains(owner))
                     foreach (var key in keys)
                         if (run.DeadOutcomes.GetValueOrDefault(owner)?.Contains(key) != true) missed.Add(new(owner, key));
             var edits = survivors.Where(v => v.SubjectKind == MutationSubjectKind.Function && reachable.Contains(v.TargetFqn)).ToArray();
@@ -64,6 +65,43 @@ internal static partial class ProjectExploration
             }
         }
         return Rank(candidates, variants, outcomes, limit, token);
+    }
+
+    // A type in a signature can name a check that never runs. Follow the operations that construct a value.
+    private static IReadOnlyDictionary<string, HashSet<string>> ExecutableCalls(VerifyRun run, CancellationToken token)
+    {
+        var calls = CallGraph.Build(run.Modules).Edges;
+        foreach (var module in SampleProgram.Of(run.Modules).Program.Modules)
+        {
+            foreach (var declaration in module.Core.Declarations)
+            {
+                token.ThrowIfCancellationRequested();
+                var owner = declaration is CoreFunction ? module.Name + "." + declaration.Name
+                    : CheckOwners.CheckTarget(module.Name, declaration.Name);
+                if (!calls.TryGetValue(owner, out var edges)) continue;
+                IEnumerable<CoreNode> roots = declaration switch
+                {
+                    CoreFunction { Body: { } body } fn => [.. fn.Checks, body],
+                    CoreRecordDecl record => record.Checks,
+                    CoreTypeAlias alias => alias.Checks,
+                    _ => [],
+                };
+                foreach (var node in roots.SelectMany(CoreWalk.DescendantsAndSelf))
+                    switch (node)
+                    {
+                        case CoreLanding landing:
+                            foreach (var alias in landing.Aliases) edges.Add(CheckOwners.CheckTarget(alias.Module, alias.Alias));
+                            break;
+                        case CoreAliasCreate { Alias: var built }:
+                            edges.Add(CheckOwners.CheckTarget(built.Module, built.Alias));
+                            break;
+                        case CoreRecordUpdate { Type.Identity: BoundTypeIdentity.Declared type }:
+                            edges.Add(CheckOwners.CheckTarget(type.ModuleName, type.Name));
+                            break;
+                    }
+            }
+        }
+        return calls;
     }
 
     private static int ReplayCandidates(VerifyRun run, DraftScope scope, BoundModule module, EngineBatch batch, int count,
@@ -95,7 +133,6 @@ internal static partial class ProjectExploration
             .ThenByDescending(d => d.Trial.Hits.Count).ToArray();
         var prior = ordered.Take(count).Select(d => d.Trial.Input).ToArray();
         var differences = prior.Select(_ => new List<MutationVariant>()).ToArray();
-        var lost = new bool[prior.Length];
         if (prior.Length > 0)
         {
             foreach (var edit in edits)
@@ -105,22 +142,16 @@ internal static partial class ProjectExploration
                 var subject = module.Name == changed.Name ? changed : module.Syntax;
                 var other = EngineModules.Bind(subject, [.. run.Modules.Select(m => m.Name == changed.Name ? changed : m)]);
                 if (other.Declaration<BoundFunctionDecl>(fn.Name) is not { } modified)
-                {
-                    Array.Fill(lost, true);
-                    break;
-                }
+                    continue;
                 using var variant = new EngineBatch(other, run.ModulePaths, run.Config, reuse: false, token: token);
                 var comparison = variant.Run(modified, options with { Budget = prior.Length, Prior = prior }, compare: false);
                 if (comparison.Withheld || comparison.Trials.Count != prior.Length)
-                {
-                    Array.Fill(lost, true);
-                    break;
-                }
+                    continue;
                 for (var i = 0; i < prior.Length; i++)
                 {
                     var trial = comparison.Trials[i];
-                    if (trial.Lost || trial.Excluded || trial.Result is not { } result) lost[i] = true;
-                    else if (!SameOutcome(ordered[i].Trial.Result!.Value, result)) differences[i].Add(edit);
+                    if (trial.Lost || trial.Excluded || trial.Result is not { } result) continue;
+                    if (!SameOutcome(ordered[i].Trial.Result!.Value, result)) differences[i].Add(edit);
                 }
             }
         }
@@ -128,7 +159,7 @@ internal static partial class ProjectExploration
         for (var i = 0; i < ordered.Length; i++)
         {
             var (trial, row) = ordered[i];
-            MutationVariant[] changed = i < prior.Length && !lost[i] ? [.. differences[i]] : [];
+            MutationVariant[] changed = i < prior.Length ? [.. differences[i]] : [];
             if (trial.Hits.Count != 0 || changed.Length != 0)
                 candidates.Add(new(check.Target, row, trial.Input, changed, trial.Hits));
         }

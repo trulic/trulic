@@ -143,7 +143,7 @@ internal sealed class EngineBatch : IDisposable
                     .Where(key => sites.IndexOf(key) is not null).Distinct()];
             }
             if (gaps is not null)
-                trial.Hits = [.. left.Evidence.Branches.Select(step => gaps.GetValueOrDefault((step.BranchId, step.OutcomeId)))
+                trial.Hits = [.. left.Evidence.SubjectBranches().Select(step => gaps.GetValueOrDefault((step.BranchId, step.OutcomeId)))
                     .OfType<MissedOutcome>().Distinct()];
             if (compare) trial.Engines = Compare(core, evaluator, left, key, tuple);
             trial.Lost = false;

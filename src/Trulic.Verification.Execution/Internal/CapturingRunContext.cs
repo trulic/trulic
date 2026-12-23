@@ -208,6 +208,14 @@ internal sealed class CapturingRunContext
 
     internal IReadOnlyList<BranchStep> Branches => _branchPath;
 
+    internal IEnumerable<BranchStep> SubjectBranches()
+    {
+        if (Subject() is not { } span || span.From >= span.To) yield break;
+        var call = _calls[span.From];
+        var end = call.PathTo ?? _branchPath.Count;
+        for (var i = call.PathFrom; i < end; i++) yield return _branchPath[i];
+    }
+
     internal object? Observe(string target, Func<object?> invoke, Action? prepare)
     {
         VerificationContext.BeginVerifiedRun();

@@ -122,11 +122,47 @@ public sealed class ExplorationCommandTests : IDisposable
     }
 
     [Fact]
-    public void AnExcludedVariantKeepsTheOriginalOutcome() =>
+    public void AnUnusedPayloadTypeDoesNotAddItsChecksToTheSelectedRule()
+    {
+        const string source = """
+            error E { Invalid }
+            union Reply {
+              Empty
+              Other(Info: Positive)
+            }
+            pure Boundary(n: Integer): Boolean {
+              return n > 0
+              verify "valid" {
+                (1) == true
+                (-1) == false
+              }
+            }
+            type Positive: Integer
+              check Boundary(value) rejects E.Invalid
+              verify "bounds" {
+                (1) == 1
+                (-1) rejects E.Invalid
+              }
+            pure Wrap(n: Integer): Reply {
+              return Reply.Empty
+              verify "inputs" { (0) == Reply.Empty }
+            }
+            """;
+        Assert.Empty(Suggestions(source, "--explore-rule", "Test.Fees.Wrap"));
         Assert.Equal([
-            "Draft Test.Fees.Wrap: (Positive { First: 1 }) == ___ could address 0 additional variant(s) and 1 additional outcome(s), 0 already suggested.",
+            "Draft Test.Fees.Boundary: (0) == ___ could address 1 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
+            AllSuggested
+        ], Suggestions(source, "--explore-rule", "Test.Fees.Boundary"));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnExcludedVariantKeepsTheOriginalOutcomeAndOtherDifferences(bool survivor) =>
+        Assert.Equal([
+            $"Draft Test.Fees.Wrap: (Positive {{ First: 1 }}) == ___ could address {(survivor ? 1 : 0)} additional variant(s) and 1 additional outcome(s), 0 already suggested.",
             "Drafts leave 1 variant(s) and 1 outcome(s) without a suggestion. Only completed examples count."
-        ], Suggestions("""
+        ], Suggestions($$"""
             error E { Invalid }
             pure Boundary(n: Integer): Boolean {
               return n >= 1
@@ -141,10 +177,34 @@ public sealed class ExplorationCommandTests : IDisposable
             }
             pure Wrap(p: Positive): Integer {
               let q = Positive { First: p.First }
-              return q.First == 1 ? 77 : 5
+              return {{(survivor ? "q.First > 1 ? 5 : 77" : "q.First == 1 ? 77 : 5")}}
               verify "normal" { (Positive { First: 5 }) == 5 }
             }
             """, "--explore-rule", "Test.Fees.Wrap", "--explore-budget", "30"));
+
+    [Fact]
+    public void AParameterCheckDoesNotEarnAnOutcomeForTheRule() =>
+        Assert.Empty(Suggestions("""
+            error E { Invalid }
+            pure InRange(n: Integer): Boolean {
+              return n >= 1 && n <= 1000
+              verify "range" {
+                (5) == true
+                (-1) == false
+                (5000) == false
+              }
+            }
+            type Weight: Integer
+              check InRange(value) rejects E.Invalid
+            pure Fee(w: Weight): Integer {
+              return w >= 1000 ? 12 : 5
+              verify "rates" {
+                (10) == 5
+                (1) == 5
+                (1000) == 12
+              }
+            }
+            """, "--explore-rule", "Test.Fees.Fee", "--explore-budget", "30"));
 
     [Fact]
     public void AFinitePopulationDoesNotCapComparisonsAcrossVariants() =>

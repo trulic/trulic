@@ -354,7 +354,7 @@ internal sealed class MutationOracleIndex
         }
     }
 
-    internal static HashSet<string> ComputeDeclarationClosure(Dictionary<string, HashSet<string>> references, string qualified)
+    internal static HashSet<string> ComputeDeclarationClosure(IReadOnlyDictionary<string, HashSet<string>> references, string qualified)
     {
         var closure = new HashSet<string>(StringComparer.Ordinal);
         var pending = new Stack<string>();
