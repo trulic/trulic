@@ -79,12 +79,31 @@ public sealed class ExplorationCommandTests : IDisposable
             }
             """));
 
-    [Fact]
-    public void AHelperInARecordCheckCanChangeTheCallersRejection() =>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AHelperInATypeCheckCanChangeTheCallersRejection(bool alias)
+    {
+        const string shape = """
+            shape Positive {
+              First: Integer
+              check Boundary(First) rejects E.Invalid
+            }
+            pure Wrap(n: Integer): Integer rejects E {
+              let p = Positive { First: n }
+              return p.First
+            """;
+        const string landing = """
+            type Positive: Integer
+              check Boundary(value) rejects E.Invalid
+            pure Wrap(n: Integer): Positive rejects E {
+              return n
+            """;
+
         Assert.Equal([
             "Draft Test.Fees.Wrap: (0) == ___ could address 1 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
             AllSuggested
-        ], Suggestions("""
+        ], Suggestions($$"""
             error E { Invalid }
             pure Boundary(n: Integer): Boolean {
               return n > 0
@@ -93,17 +112,37 @@ public sealed class ExplorationCommandTests : IDisposable
                 (-1) == false
               }
             }
-            shape Positive {
-              First: Integer
-              check Boundary(First) rejects E.Invalid
-            }
-            pure Wrap(n: Integer): Integer rejects E {
-              let p = Positive { First: n }
-              return p.First
+            {{(alias ? landing : shape)}}
               verify "inputs" {
                 (1) == 1
                 (-1) rejects E.Invalid
               }
+            }
+            """, "--explore-rule", "Test.Fees.Wrap", "--explore-budget", "30"));
+    }
+
+    [Fact]
+    public void AnExcludedVariantKeepsTheOriginalOutcome() =>
+        Assert.Equal([
+            "Draft Test.Fees.Wrap: (Positive { First: 1 }) == ___ could address 0 additional variant(s) and 1 additional outcome(s), 0 already suggested.",
+            "Drafts leave 1 variant(s) and 1 outcome(s) without a suggestion. Only completed examples count."
+        ], Suggestions("""
+            error E { Invalid }
+            pure Boundary(n: Integer): Boolean {
+              return n >= 1
+              verify "valid" {
+                (5) == true
+                (-1) == false
+              }
+            }
+            shape Positive {
+              First: Integer
+              check Boundary(First) rejects E.Invalid
+            }
+            pure Wrap(p: Positive): Integer {
+              let q = Positive { First: p.First }
+              return q.First == 1 ? 77 : 5
+              verify "normal" { (Positive { First: 5 }) == 5 }
             }
             """, "--explore-rule", "Test.Fees.Wrap", "--explore-budget", "30"));
 

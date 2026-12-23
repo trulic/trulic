@@ -32,14 +32,15 @@ internal static partial class ProjectExploration
         var candidates = new List<DraftCandidate>();
         var work = new List<DraftScope>();
         if (survivors.Count == 0 && run.UntakenOutcomes.Count == 0) return new([], variants, outcomes);
-        var graph = CallGraph.Build(run.Modules);
+        var (_, references) = LogicHasher.BuildReferenceGraph(run.Modules);
         foreach (var check in checks.Where(c => c.Assertion is null))
         {
             token.ThrowIfCancellationRequested();
-            var reachable = Reachable(graph, check.Target);
+            var reachable = MutationOracleIndex.ComputeDeclarationClosure(references, check.Target);
+            reachable.Add(check.Target);
             var missed = new HashSet<MissedOutcome>();
-            foreach (var owner in reachable)
-                if (run.UntakenOutcomes.TryGetValue(owner, out var keys))
+            foreach (var (owner, keys) in run.UntakenOutcomes)
+                if (reachable.Contains(CheckOwners.DeclarationTarget(owner)))
                     foreach (var key in keys)
                         if (run.DeadOutcomes.GetValueOrDefault(owner)?.Contains(key) != true) missed.Add(new(owner, key));
             var edits = survivors.Where(v => v.SubjectKind == MutationSubjectKind.Function && reachable.Contains(v.TargetFqn)).ToArray();
@@ -63,17 +64,6 @@ internal static partial class ProjectExploration
             }
         }
         return Rank(candidates, variants, outcomes, limit, token);
-    }
-
-    private static HashSet<string> Reachable(CallGraph graph, string target)
-    {
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        var pending = new Stack<string>();
-        pending.Push(target);
-        while (pending.TryPop(out var next))
-            if (seen.Add(next) && graph.Edges.TryGetValue(next, out var callees))
-                foreach (var callee in callees) pending.Push(callee);
-        return seen;
     }
 
     private static int ReplayCandidates(VerifyRun run, DraftScope scope, BoundModule module, EngineBatch batch, int count,
@@ -114,10 +104,18 @@ internal static partial class ProjectExploration
                 var changed = edit.Module;
                 var subject = module.Name == changed.Name ? changed : module.Syntax;
                 var other = EngineModules.Bind(subject, [.. run.Modules.Select(m => m.Name == changed.Name ? changed : m)]);
-                if (other.Declaration<BoundFunctionDecl>(fn.Name) is not { } modified) return prior.Length * edits.Length;
+                if (other.Declaration<BoundFunctionDecl>(fn.Name) is not { } modified)
+                {
+                    Array.Fill(lost, true);
+                    break;
+                }
                 using var variant = new EngineBatch(other, run.ModulePaths, run.Config, reuse: false, token: token);
                 var comparison = variant.Run(modified, options with { Budget = prior.Length, Prior = prior }, compare: false);
-                if (comparison.Withheld || comparison.Trials.Count != prior.Length) return prior.Length * edits.Length;
+                if (comparison.Withheld || comparison.Trials.Count != prior.Length)
+                {
+                    Array.Fill(lost, true);
+                    break;
+                }
                 for (var i = 0; i < prior.Length; i++)
                 {
                     var trial = comparison.Trials[i];
@@ -130,8 +128,7 @@ internal static partial class ProjectExploration
         for (var i = 0; i < ordered.Length; i++)
         {
             var (trial, row) = ordered[i];
-            if (i < prior.Length && lost[i]) continue;
-            MutationVariant[] changed = i < prior.Length ? [.. differences[i]] : [];
+            MutationVariant[] changed = i < prior.Length && !lost[i] ? [.. differences[i]] : [];
             if (trial.Hits.Count != 0 || changed.Length != 0)
                 candidates.Add(new(check.Target, row, trial.Input, changed, trial.Hits));
         }

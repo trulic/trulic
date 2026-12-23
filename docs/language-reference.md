@@ -10248,8 +10248,9 @@ A draft gives no credit and cannot make a build pass.
 The build replays inputs from the selected rules in the evaluator.
 Each replay counts the missed outcomes the call reaches, including those in helpers.
 A change inside a helper counts only if it changes the result the caller exposes.
-This includes helpers that a construction check calls.
-The build skips dead outcomes, equivalent variants, incomplete comparisons and inputs it cannot disclose or express.
+This includes helpers that a record or alias check calls.
+The build skips dead outcomes, equivalent variants and inputs it cannot disclose or express.
+If a comparison cannot finish, the draft counts only the outcomes of the original call.
 
 The project can also compare up to one surviving function edit per unit of the project budget.
 Rules with such edits share the comparisons equally. Unused comparisons pass to later rules.

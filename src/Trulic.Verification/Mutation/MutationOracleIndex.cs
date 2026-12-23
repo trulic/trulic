@@ -42,7 +42,7 @@ internal sealed class MutationOracleIndex
             AddHostCallEdges(baseline);
 
         foreach (var qualified in _refs.Keys)
-            _subjectClosure[qualified] = ComputeDeclarationClosure(qualified);
+            _subjectClosure[qualified] = ComputeDeclarationClosure(_refs, qualified);
 
         var assertions = IndexAssertions(baseline.Modules);
         foreach (var row in baseline.SkippedRows)
@@ -354,7 +354,7 @@ internal sealed class MutationOracleIndex
         }
     }
 
-    private HashSet<string> ComputeDeclarationClosure(string qualified)
+    internal static HashSet<string> ComputeDeclarationClosure(Dictionary<string, HashSet<string>> references, string qualified)
     {
         var closure = new HashSet<string>(StringComparer.Ordinal);
         var pending = new Stack<string>();
@@ -362,7 +362,7 @@ internal sealed class MutationOracleIndex
         while (pending.Count > 0)
         {
             var current = pending.Pop();
-            if (!_refs.TryGetValue(current, out var edges)) continue;
+            if (!references.TryGetValue(current, out var edges)) continue;
             foreach (var edge in edges)
                 if (closure.Add(edge))
                     pending.Push(edge);
