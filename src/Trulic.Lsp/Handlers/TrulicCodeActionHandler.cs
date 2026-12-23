@@ -133,6 +133,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         actions.AddRange(SuggestedRowActions(snapshot, parsed, diagnostics));
         actions.AddRange(MissingCaseActions(snapshot, diagnostics));
         actions.AddRange(BlankRowActions(snapshot, diagnostics));
+        actions.AddRange(ExplorationActions(snapshot, parsed.Name, request.Range.Start));
         actions.AddRange(BoundaryRowActions(snapshot, parsed.Name, request.Range.Start));
         if (Handlers.ActiveCall.PositionalLabels(snapshot, new Trulic.Compiler.Syntax.SourceLocation(startLine, startColumn)) is var (callee, labels))
             actions.Add(new CommandOrCodeAction(new CodeAction
@@ -295,6 +296,30 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
             var title = (function.VerifyBlocks.Count == 0 ? $"Add a verify block to {name} with the row `{row}`" : $"Add verify row `{row}` to {name}")
                 + (kind is null ? ", then state its inputs and result" : ", then state its inputs");
             yield return QuickFix(snapshot, title, [diagnostic], [LspTextEdits.From(snapshot.Tree.Lines, edit)]);
+        }
+    }
+
+    private IEnumerable<CommandOrCodeAction> ExplorationActions(DocumentSnapshot snapshot, string moduleName, Position at)
+    {
+        if (snapshot.Module is not { } syntax) yield break;
+        var offset = snapshot.Tree.GetOffset(new SourceLocation(at.Line + 1, at.Character + 1));
+        var function = syntax.Declarations.OfType<FunctionDeclarationSyntax>()
+            .FirstOrDefault(f => f.Node.Span.Start <= offset && offset <= f.Node.Span.End);
+        if (function is null || ExplorationStatus.Build(_workspace, moduleName) is not { } report
+            || _workspace.LatestVersion(snapshot.Uri) != snapshot.Version) yield break;
+        foreach (var draft in report.Drafts.Where(d => d.Target == moduleName + "." + function.Name))
+        {
+            if (VerifyRowInsertion.For(snapshot.Tree, function, draft.Row, "exploration") is not { } edit) continue;
+            yield return new CommandOrCodeAction(new CodeAction
+            {
+                Title = $"Add draft `{draft.Row}` for {draft.Gaps.Length} new gap(s), then state the result",
+                Kind = CodeActionKind.RefactorRewrite,
+                Edit = new WorkspaceEdit
+                {
+                    DocumentChanges = new Container<WorkspaceEditDocumentChange>(
+                        DocumentEdit(snapshot.Uri, snapshot.Version, [LspTextEdits.From(snapshot.Tree.Lines, edit)])),
+                },
+            });
         }
     }
 

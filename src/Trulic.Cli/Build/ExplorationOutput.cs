@@ -53,8 +53,10 @@ internal static class ExplorationOutput
         || settings.Engines is not null || settings.Claims is not null;
 
     internal static int Run(VerifyRun run, TrulicRoot project, CompileCommand.Settings settings, BuildReports? reports,
-        CancellationToken token, out Action<MutationGateOutcome>? suggest, out IReadOnlyList<DocSearch> searches)
+        CancellationToken token, out Action<MutationGateOutcome>? suggest, out IReadOnlyList<DocSearch> searches,
+        out Action? publish)
     {
+        publish = null;
         searches = [];
         suggest = null;
         var config = project.Config.Verify?.Explore;
@@ -87,10 +89,16 @@ internal static class ExplorationOutput
             return 1;
         }
 
-        if (checks.Count > 0) suggest = mutation => Suggest(run, checks, mutation, config.Budget, token);
         var errors = Report(run, config, checks, reports, settings.Verbose);
         var seed = PublicSeed(checks, config);
         searches = DocWorkEntries.Searches(checks, config, seed);
+        if (checks.Count > 0)
+        {
+            var measured = run with { Searches = searches };
+            List<ExplorationFeedback.Draft> drafts = [];
+            suggest = mutation => Suggest(run, checks, mutation, config.Budget, drafts, token);
+            publish = () => ExplorationFeedback.Write(project.Directory, measured, checks, drafts);
+        }
         foreach (var check in checks.Where(c => c.Failed))
         {
             token.ThrowIfCancellationRequested();
@@ -101,7 +109,7 @@ internal static class ExplorationOutput
     }
 
     private static void Suggest(VerifyRun run, IReadOnlyList<ExplorationCheck> checks, MutationGateOutcome mutation,
-        int budget, CancellationToken token)
+        int budget, List<ExplorationFeedback.Draft> drafts, CancellationToken token)
     {
         var survivors = mutation.AllVariants!.Where(v => v.Verdict == DocMutationVerdict.Indistinguishable)
             .Select(v => mutation.LocateSite!(v).Site).ToArray();
@@ -109,10 +117,11 @@ internal static class ExplorationOutput
         if (plan.Choices.Count == 0 && plan.RemainingVariants.Count == 0 && plan.RemainingOutcomes.Count == 0) return;
         foreach (var choice in plan.Choices)
         {
+            var feedback = ExplorationFeedback.Describe(choice);
+            drafts.Add(feedback);
             var draft = choice.Candidate;
-            var overlap = draft.Variants.Count + draft.Outcomes.Count - choice.NewVariants.Count - choice.NewOutcomes.Count;
             AnsiConsole.WriteLine($"Draft {draft.Target}: {draft.Row} could address {choice.NewVariants.Count} additional variant(s)"
-                + $" and {choice.NewOutcomes.Count} additional outcome(s), {overlap} already suggested.");
+                + $" and {choice.NewOutcomes.Count} additional outcome(s), {feedback.Overlap.Length} already suggested.");
         }
         AnsiConsole.WriteLine($"Drafts leave {plan.RemainingVariants.Count} variant(s) and {plan.RemainingOutcomes.Count} outcome(s)"
             + " without a suggestion. Only completed examples count.");

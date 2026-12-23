@@ -293,6 +293,20 @@ public sealed class ExplorationCommandTests : IDisposable
         return output.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("Draft", StringComparison.Ordinal)).ToArray();
     }
 
+    private string[] EditorLines(int line)
+    {
+        var path = Path.Combine(_root, "Rule.trulic");
+        var config = Path.Combine(_root, "trulic.json");
+        var workspace = new Lsp.TrulicWorkspace { ProjectConfig = Compiler.Config.TrulicProjectConfigLoader.Load(config).Config };
+        workspace.InitializeRoot(_root, configPath: config);
+        var uri = new Uri(path).AbsoluteUri;
+        workspace.OpenDocument(uri, File.ReadAllText(path), version: 1);
+        var hover = Lsp.Handlers.HoverProvider.GetHover(workspace, uri, line, 6);
+        Assert.NotNull(hover);
+        return hover.Markdown.Split('\n').Where(l => l.StartsWith("Build exploration", StringComparison.Ordinal)
+            || l.StartsWith("Draft ", StringComparison.Ordinal)).ToArray();
+    }
+
     private const string AllSuggested = "Drafts leave 0 variant(s) and 0 outcome(s) without a suggestion. Only completed examples count.";
 
     [Fact]
@@ -527,7 +541,8 @@ public sealed class ExplorationCommandTests : IDisposable
             """, "--explore-rule", "Test.Fees.Fee", "--explore-budget", "30"));
 
     [Fact]
-    public void AFinitePopulationDoesNotCapComparisonsAcrossVariants() =>
+    public void AFinitePopulationDoesNotCapComparisonsAcrossVariants()
+    {
         Assert.Equal([
             "Draft Test.Fees.Allowed: (true, false, true) == ___ could address 2 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
             "Draft Test.Fees.Allowed: (false, false, true) == ___ could address 2 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
@@ -541,6 +556,15 @@ public sealed class ExplorationCommandTests : IDisposable
               }
             }
             """));
+        Assert.Equal([
+            "Build exploration · rule · checked · Exhausted, 8 checked, 0 excluded, 0 lost · 8 agreements, 0 shared defects, 0 disagreements",
+            "Draft `(true, false, true) == ___` · new gaps · Test.Fees.Allowed BooleanConnectiveSwap at 3:11–3:64, Test.Fees.Allowed BooleanConnectiveSwap at 3:11–3:46",
+            "Draft `(false, false, true) == ___` · new gaps · Test.Fees.Allowed BooleanConnectiveSwap at 3:31–3:45, Test.Fees.Allowed BooleanConnectiveSwap at 3:51–3:63",
+            "Draft `(false, true, false) == ___` · new gaps · Test.Fees.Allowed BooleanConnectiveSwap at 3:11–3:25 · already suggested · Test.Fees.Allowed BooleanConnectiveSwap at 3:51–3:63"
+        ], EditorLines(2));
+        Compile(1);
+        Assert.Empty(EditorLines(2));
+    }
 
     [Fact]
     public void TryNewBoundariesBeforeExistingRowsAndDraws() =>
@@ -680,6 +704,10 @@ public sealed class ExplorationCommandTests : IDisposable
             "Exploration: 25/25 inputs, seed 42, engines both, 1 failures.",
             "Exploration failed. The mutation baseline stays unchanged."
         ], lines);
+        Assert.Equal([
+            "Build exploration · rule · **Defect** · ArithmeticOverflow · `n = 9223372036854775807` · Budget, 25 checked, 0 excluded, 0 lost · 19 agreements, 6 shared defects, 0 disagreements",
+            "Build exploration · claim at line 7, assertion 1 · checked · Budget, 4 checked, 21 excluded, 0 lost · evaluator only · proof control"
+        ], EditorLines(3));
         Assert.False(File.Exists(Path.Combine(_root, "mutation-baseline.json")));
         using var docs = JsonDocument.Parse(File.ReadAllText(Path.Combine(_root, "docs/generated/docs.json")));
         var work = docs.RootElement.GetProperty("modules")[0].GetProperty("work");
@@ -848,6 +876,7 @@ public sealed class ExplorationCommandTests : IDisposable
             "Exploration: 10/10 inputs, seed withheld, engines both, 1 failures."
         ], Compile(1, "--explore-budget", "10", "--explore-seed", "9901"));
         Assert.False(Directory.Exists(Path.Combine(_root, ".trulic", "replays")));
+        Assert.Equal(["Build exploration · protected check · **Defect** · evidence withheld"], EditorLines(4));
         var work = Work();
         Assert.Empty(work.GetProperty("searches").EnumerateArray());
         Assert.Equal(1, work.GetProperty("hiddenFailures").GetInt32());

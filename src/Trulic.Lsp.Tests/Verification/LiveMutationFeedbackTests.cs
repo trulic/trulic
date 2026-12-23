@@ -251,6 +251,26 @@ public sealed class LiveMutationFeedbackTests : IDisposable
     }
 
     [Fact]
+    public async Task AnIdleEditShowsOnlyTheLocalSampleUntilTheNextEdit()
+    {
+        var (workspace, liveVerify, mutation, _, uri, _, _) = CreateFixture(
+            """{"verify":{"explore":{"rule":"Editor.Active.Passes","budget":5}}}""");
+        using var _v = liveVerify;
+        using var _m = mutation;
+        workspace.UpdateDocument(uri, ActiveSource, version: 2);
+        await liveVerify.OnDocumentChangedAsync(uri, workspace.GetDocumentSource(uri)!);
+        mutation.OnWorkspaceChanged(workspace, uri);
+        await AdvanceAndWaitAsync(mutation);
+
+        string[] Observations() => HoverProvider.GetHover(workspace, uri, 3, 6, liveVerify.States, mutation)!
+            .Markdown.Split('\n').Where(line => line.StartsWith("Local evaluator", StringComparison.Ordinal)
+                || line.StartsWith("Build exploration", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(["Local evaluator · Budget, 5 checked, 0 excluded, 0 lost"], Observations());
+        workspace.ReceiveText(uri, ActiveInitialSource, version: 3);
+        Assert.Empty(Observations());
+    }
+
+    [Fact]
     public async Task UnsavedEdit_AndCrossFileCallerRow_UpdateHover_EvaluateTheBaseline_AndExcludeUnrelated()
     {
         var (workspace, liveVerify, mutation, runs, activeUri, callerUri, unrelatedUri) = CreateFixture();

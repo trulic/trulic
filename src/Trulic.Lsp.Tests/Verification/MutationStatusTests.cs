@@ -4,7 +4,9 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Trulic.Lsp.Handlers;
 using Trulic.Lsp.Refactoring;
 using Trulic.Lsp.Verification;
+using Trulic.Verification;
 using Trulic.Verification.Mutation;
+using Trulic.Verification.Smt;
 using LspDiagnostic = OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic;
 using LspRange = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 
@@ -600,8 +602,12 @@ public sealed class MutationStatusTests : IDisposable
         Assert.Empty(Published(silenced));
     }
 
-    private static async Task<List<CodeAction>> ActionsAtAsync(
-        TrulicWorkspace workspace, string uri, int lspLine, params LspDiagnostic[] diagnostics)
+    private static Task<List<CodeAction>> ActionsAtAsync(
+        TrulicWorkspace workspace, string uri, int lspLine, params LspDiagnostic[] diagnostics) =>
+        ActionsWithTitle(workspace, uri, lspLine, "Add verify row", diagnostics);
+
+    private static async Task<List<CodeAction>> ActionsWithTitle(
+        TrulicWorkspace workspace, string uri, int lspLine, string prefix, params LspDiagnostic[] diagnostics)
     {
         var handler = new TrulicCodeActionHandler(workspace);
         var result = await handler.Handle(
@@ -613,7 +619,7 @@ public sealed class MutationStatusTests : IDisposable
             },
             CancellationToken.None);
         return [.. (result ?? new CommandOrCodeActionContainer())
-            .Where(i => i.IsCodeAction && i.CodeAction!.Title.StartsWith("Add verify row", StringComparison.Ordinal))
+            .Where(i => i.IsCodeAction && i.CodeAction!.Title.StartsWith(prefix, StringComparison.Ordinal))
             .Select(i => i.CodeAction!)];
     }
 
@@ -623,6 +629,58 @@ public sealed class MutationStatusTests : IDisposable
         int Offset(Position p) => lines.Take(p.Line).Sum(l => l.Length + 1) + p.Character;
         var start = Offset(edit.Range.Start);
         return source[..start] + edit.NewText + source[Offset(edit.Range.End)..];
+    }
+
+    [Fact]
+    public async Task AnExplorationDraftNeedsTheAuthorsResultAndCurrentSources()
+    {
+        const string source = """
+            module Shop.Fees
+            pure Fee(n: Integer): Integer {
+              return n > 20 ? 12 : 5
+              verify "low" {
+                (10) == 5
+              }
+            }
+            """;
+        var path = Path.Combine(_root, "Weak.trulic");
+        File.WriteAllText(path, source);
+        var run = VerifyRunner.Run(_root);
+        var config = new Compiler.Config.ExplorationConfig(Budget: 30);
+        var checks = ProjectExploration.Run(run, config, default);
+        var plan = ProjectExploration.Suggest(run, checks, [], config.Budget, default);
+        ExplorationFeedback.Write(_root, run with { Searches = DocWorkEntries.Searches(checks, config, 42) },
+            checks, [ExplorationFeedback.Describe(Assert.Single(plan.Choices))]);
+
+        var workspace = new TrulicWorkspace();
+        workspace.InitializeRoot(_root, configPath: Path.Combine(_root, "trulic.json"));
+        workspace.OpenDocument(_uri, source, version: 7);
+        Task<List<CodeAction>> Drafts() => ActionsWithTitle(workspace, _uri, 2, "Add draft");
+        var action = Assert.Single(await Drafts());
+        Assert.Equal("Add draft `(21) == ___` for 1 new gap(s), then state the result", action.Title);
+        Assert.Equal(7, Assert.Single(action.Edit!.DocumentChanges!).TextDocumentEdit!.TextDocument.Version);
+        var (uri, edits) = Assert.Single(action.Edit!.DocumentEdits());
+        Assert.Equal(_uri, uri.ToString());
+        var draft = Apply(source, Assert.Single(edits));
+        Assert.Equal(source.Replace("(10) == 5", "(10) == 5\n    (21) == ___", StringComparison.Ordinal), draft);
+        Assert.Equal(source, File.ReadAllText(path));
+
+        var file = Path.Combine(_root, ExplorationFeedback.RelativePath);
+        var original = File.ReadAllText(file);
+        File.WriteAllText(file, original.Replace("(21)", "(12)", StringComparison.Ordinal));
+        Assert.Empty(await Drafts());
+        File.WriteAllText(file, original);
+        Assert.Single(await Drafts());
+
+        var completed = draft.Replace("___", "15", StringComparison.Ordinal);
+        workspace.ReceiveText(_uri, completed, version: 8);
+        Assert.Empty(await Drafts());
+        workspace.UpdateDocument(_uri, completed, version: 8);
+        Assert.Empty(await Drafts());
+        File.WriteAllText(path, completed);
+        Assert.Equal([VerificationState.Verified, VerificationState.Failed], VerifyRunner.Run(_root).Results.Select(r => r.State));
+        File.WriteAllText(path, completed.Replace("? 12", "? 15", StringComparison.Ordinal));
+        Assert.Equal([VerificationState.Verified, VerificationState.Verified], VerifyRunner.Run(_root).Results.Select(r => r.State));
     }
 
     [Fact]

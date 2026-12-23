@@ -48,7 +48,8 @@ internal sealed record LiveMutationBatchOutput(
     IReadOnlyList<string> ExecutedRows,
     int VariantExecutedRowCount,
     LiveMutationStageTimings Timings,
-    IReadOnlyDictionary<string, SharedNameCounts>? SharedNames = null);
+    IReadOnlyDictionary<string, SharedNameCounts>? SharedNames = null,
+    IReadOnlyDictionary<string, string>? Exploration = null);
 
 internal sealed record LiveMutationRunRecord(
     long SnapshotVersion,

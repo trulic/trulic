@@ -683,6 +683,17 @@ public sealed class TrulicWorkspace
         }
     }
 
+    internal bool IsCurrent(AnalysisScope scope)
+    {
+        lock (_gate)
+        {
+            if (scope.Key.Length == 0 ? !ReferenceEquals(_analyzedModules, scope.Modules)
+                : !_projectScopes.Values.Any(s => ReferenceEquals(s, scope))) return false;
+            return scope.Uris.All(uri => _documents.TryGetValue(uri, out var document)
+                && (!_latest.TryGetValue(uri, out var latest) || latest.Content == document.Source?.Text));
+        }
+    }
+
     internal WorkspaceAnalysisSnapshot CaptureAnalysisSnapshot()
     {
         lock (_gate)

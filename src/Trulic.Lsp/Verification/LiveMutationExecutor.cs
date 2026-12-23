@@ -179,7 +179,8 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
             ExecutedRows: report.ExecutedRows,
             VariantExecutedRowCount: variantExecutedRows,
             Timings: timings,
-            SharedNames: sharedNames);
+            SharedNames: sharedNames,
+            Exploration: ExplorationStatus.AfterEdit(request, cancellationToken));
     }
 
     private static Dictionary<string, (string Logic, string Rows)> ExtractMeasuredHashes(
