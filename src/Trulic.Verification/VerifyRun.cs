@@ -48,6 +48,8 @@ public sealed record VerifyRun(
     public IReadOnlyDictionary<string, IReadOnlySet<Coverage.OutcomeKey>> UntakenOutcomes { get; init; } =
         new Dictionary<string, IReadOnlySet<Coverage.OutcomeKey>>();
 
+    internal Smt.ExplorationInputs? Inputs { get; init; }
+
     public IReadOnlyList<RowSuggestion.Suggested> SuggestedRows { get; init; } = [];
 
     public bool StoppedBeforeRunning { get; init; }

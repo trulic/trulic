@@ -10192,6 +10192,11 @@ Guided draws also use integer limits from comparisons in the claim filter.
 The limits can be literals or unprotected constants.
 After a duplicate draw, the search tries the full Integer range again.
 The guided search uses the rest of the allocation.
+It tries examples, complete proof witnesses and inputs from calls inside verified rows.
+It skips the trace of a protected caller. A witness can supply a call when the assertion maps each parameter to a binder.
+The search also tries the inputs that the build found for missed outcomes.
+It checks each input in the current domain before it asks the solver for paths that remain open.
+This order can change the case number of a failure. Replay refuses cases from an earlier generator version.
 Each question counts a distinct input once, even when a check or filter excludes it.
 A proof control can use inputs from the rule without a separate search.
 Ordinary examples, proof checks and fresh confirmation retain their own limits.
@@ -10255,7 +10260,9 @@ An incomplete comparison leaves the outcomes and other confirmed differences int
 
 The project can also compare up to one surviving function edit per unit of the project budget.
 Rules with such edits share the comparisons equally. Unused comparisons pass to later rules.
-The build tries new guided inputs before random draws and existing rows.
+The build first tries complete inputs from fresh mutation comparisons on the selected rule.
+A saved verdict supplies no typed input. The build never reads a value from the text of a hint.
+It tries other new guided inputs before random draws and existing rows.
 It reserves enough comparisons for all applicable edits or counts only the outcomes the input reaches.
 A finite population limits distinct inputs. It does not limit how many edits the build can compare.
 These replays generate no new inputs.

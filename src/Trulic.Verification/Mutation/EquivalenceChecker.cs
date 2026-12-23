@@ -23,7 +23,8 @@ internal sealed record EquivalenceSamplingEvidence(
 
 internal sealed class EquivalenceChecker(
     IEquivalenceProver? prover = null,
-    Func<EquivalenceAssessment>? sampleOverride = null) : IEquivalenceProver
+    Func<EquivalenceAssessment>? sampleOverride = null,
+    bool keepInputs = false) : IEquivalenceProver
 {
     private enum SamplingPremise { Refusal, Disproof }
 
@@ -75,7 +76,7 @@ internal sealed class EquivalenceChecker(
                 assessment, originalModule, allModules, variant, cancellationToken),
             _ => assessment,
         };
-        return checkedAssessment with { Arguments = null, ArgumentsComplete = false };
+        return keepInputs ? checkedAssessment : checkedAssessment with { Arguments = null, ArgumentsComplete = false };
     }
 
     private EquivalenceAssessment SampleRefusal(EquivalenceAssessment assessment, ParsedModule originalModule,

@@ -43,7 +43,10 @@ internal sealed record MutationGateOutcome(
     IReadOnlySet<string>? SkippedTargets = null,
     int StoredBaselineCount = 0,
     bool BaselineExisted = false,
-    Func<DocMutationVariant, (MutationVariant Site, string? SourceFile, string Edit)>? LocateSite = null);
+    Func<DocMutationVariant, (MutationVariant Site, string? SourceFile, string Edit)>? LocateSite = null)
+{
+    internal IReadOnlyList<MutationVariantResult> Comparisons { get; init; } = [];
+}
 
 /// <param name="Edit">A variant's edit as a build hint prints it.</param>
 internal sealed record MutationGateExecutionContext(
@@ -182,7 +185,7 @@ internal static class MutationGateRunner
         string Edit(MutationVariant site) => redaction.Value.ShowsEdit(site) ? RenderedEdit(site) : DocRedaction.Placeholder;
         var execContext = new MutationGateExecutionContext(baseline, reusedVariantCount, reused.Count, Edit);
 
-        using var runner = new MutationRunner();
+        using var runner = new MutationRunner(equivalenceProver: new EquivalenceChecker(keepInputs: run.Inputs is not null));
         MutationRunReport Execute(IMutationProgress? progress) => runner.Run(baseline, new MutationRunOptions
         {
             IncludeProofTier = true,
@@ -333,7 +336,11 @@ internal static class MutationGateRunner
             SkippedTargets: baseline.SkippedTargets,
             StoredBaselineCount: stored.Count,
             BaselineExisted: baselineExists,
-            LocateSite: variant => survivorSites[(variant.Subject, variant.Op, variant.Edit, variant.Occurrence)]);
+            LocateSite: variant => survivorSites[(variant.Subject, variant.Op, variant.Edit, variant.Occurrence)])
+        {
+            Comparisons = run.Inputs is null ? [] : report.Variants.Where(v =>
+                v.EquivalenceAssessment is { ArgumentsComplete: true, Arguments: not null }).ToArray(),
+        };
     }
 
     public static string RenderedEdit(MutationVariant variant) =>

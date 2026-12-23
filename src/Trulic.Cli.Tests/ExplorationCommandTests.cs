@@ -64,6 +64,21 @@ public sealed class ExplorationCommandTests : IDisposable
     private const string AllSuggested = "Drafts leave 0 variant(s) and 0 outcome(s) without a suggestion. Only completed examples count.";
 
     [Fact]
+    public void ReplayTheMutationInputWhenTheSearchCannotReachTheBoundary() =>
+        Assert.Equal([
+            "Draft Test.Fees.Fee: (8743) == ___ could address 1 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
+            AllSuggested
+        ], Suggestions("""
+            pure Fee(n: Integer): Integer {
+              return n > 8743 ? 5 : 6
+              verify "both" {
+                (0) == 6
+                (9000) == 5
+              }
+            }
+            """, "--explore-budget", "2"));
+
+    [Fact]
     public void OneCallerDraftCanReachTwoOwnersOutcomes() =>
         Assert.Equal([
             "Draft Test.Fees.Price: (true) == ___ could address 0 additional variant(s) and 2 additional outcome(s), 0 already suggested.",
@@ -604,10 +619,10 @@ public sealed class ExplorationCommandTests : IDisposable
     }
 
     [Theory]
-    [InlineData("where n == 9223372036854775807 ", "== 0", "1 checked, 19 excluded, 0 lost, Defect, ArithmeticOverflow, case 4")]
-    [InlineData("where n == 9223372036854775807 && n * 2 > 0 ", "== 0", "0 checked, 19 excluded, 0 lost, no admitted assertion, Defect, filter ArithmeticOverflow, case 4")]
-    [InlineData("", "<= 100", "20 checked, 0 excluded, 0 lost, Violation, assertion failed, case 2")]
-    public void DistinguishAssertionViolationsAndDefectsInTheAssertionOrFilter(string filter, string expectation, string expected)
+    [InlineData("where n == 9223372036854775807 ", "== 0", "1 checked, 19 excluded, 0 lost, Defect, ArithmeticOverflow, case 4", 4)]
+    [InlineData("where n == 9223372036854775807 && n * 2 > 0 ", "== 0", "0 checked, 19 excluded, 0 lost, no admitted assertion, Defect, filter ArithmeticOverflow, case 4", 4)]
+    [InlineData("", "<= 100", "20 checked, 0 excluded, 0 lost, Violation, assertion failed, case 2", 7)]
+    public void DistinguishAssertionViolationsAndDefectsInTheAssertionOrFilter(string filter, string expectation, string expected, int callCase)
     {
         Write($$"""
             module Test.Rate
@@ -622,7 +637,7 @@ public sealed class ExplorationCommandTests : IDisposable
             }
             """, """{"verify":{"failOn":[]}}""");
         Assert.Equal([
-            "Explore Test.Rate.Double: Budget, 20 checked, 0 excluded, 0 lost, Defect, ArithmeticOverflow, case 6.",
+            $"Explore Test.Rate.Double: Budget, 20 checked, 0 excluded, 0 lost, Defect, ArithmeticOverflow, case {callCase}.",
             $"Explore Test.Rate.Double claim at 7:5 assertion 1: Budget, {expected}.",
             "Exploration: 40/40 inputs, seed 42, engines both, 2 failures."
         ], Compile(1, "--explore-budget", "40"));

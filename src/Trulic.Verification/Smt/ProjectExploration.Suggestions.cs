@@ -26,7 +26,8 @@ internal static partial class ProjectExploration
     private sealed record DraftScope(ExplorationCheck Check, MutationVariant[] Edits, HashSet<MissedOutcome> Missed);
 
     internal static DraftPlan Suggest(VerifyRun run, IReadOnlyList<ExplorationCheck> checks,
-        IReadOnlyList<MutationVariant> survivors, int budget, CancellationToken token, int limit = 3)
+        IReadOnlyList<MutationVariant> survivors, int budget, CancellationToken token, int limit = 3,
+        IReadOnlyList<MutationVariantResult>? comparisons = null)
     {
         var variants = new HashSet<MutationVariant>();
         var outcomes = new HashSet<MissedOutcome>();
@@ -34,6 +35,9 @@ internal static partial class ProjectExploration
         var work = new List<DraftScope>();
         if (survivors.Count == 0 && run.UntakenOutcomes.Count == 0) return new([], variants, outcomes);
         var references = ExecutableCalls(run, token);
+        var differences = (comparisons ?? []).Where(v => v.EquivalenceAssessment is
+            { Verdict: EquivalenceVerdict.Disproved, ArgumentsComplete: true, Arguments: not null })
+            .ToDictionary(v => v.Variant, v => v.EquivalenceAssessment!.Arguments!);
         foreach (var check in checks.Where(c => c.Assertion is null))
         {
             token.ThrowIfCancellationRequested();
@@ -61,7 +65,9 @@ internal static partial class ProjectExploration
             {
                 token.ThrowIfCancellationRequested();
                 var count = scope.Edits.Length == 0 ? 0 : budget / pending-- / scope.Edits.Length;
-                budget -= ReplayCandidates(run, scope, module, batch, count, candidates, token);
+                var prior = scope.Edits.Where(edit => edit.TargetFqn == scope.Check.Target && differences.ContainsKey(edit))
+                    .Take(count).Select(edit => new SearchInput(InputSource.Mutation, differences[edit]));
+                budget -= ReplayCandidates(run, scope, module, batch, count, candidates, prior, token);
             }
         }
         return Rank(candidates, variants, outcomes, limit, token);
@@ -105,14 +111,14 @@ internal static partial class ProjectExploration
     }
 
     private static int ReplayCandidates(VerifyRun run, DraftScope scope, BoundModule module, EngineBatch batch, int count,
-        List<DraftCandidate> candidates, CancellationToken token)
+        List<DraftCandidate> candidates, IEnumerable<SearchInput> priorInputs, CancellationToken token)
     {
         var (check, edits, missed) = scope;
         var name = check.Target[(module.Name.Length + 1)..];
         if (module.Declaration<BoundFunctionDecl>(name) is not { } fn) return 0;
-        var inputs = check.Search.Trials.Where(t => t is { Lost: false, Excluded: false }
+        var inputs = priorInputs.Concat(check.Search.Trials.Where(t => t is { Lost: false, Excluded: false }
             && t.Result?.Kind is SubjectOutcomeKind.Returned or SubjectOutcomeKind.Rejected
-            && t.Engines?.State is null or ComparisonState.Agreement).Select(t => t.Input).ToArray();
+            && t.Engines?.State is null or ComparisonState.Agreement).Select(t => t.Input)).ToArray();
         if (inputs.Length == 0) return 0;
         var options = new SearchOptions(inputs.Length, check.Search.Seed) { PriorOnly = true, Prior = inputs };
         var original = batch.Run(fn, options, compare: false, missed);
@@ -128,7 +134,8 @@ internal static partial class ProjectExploration
             drafts.Add((trial, $"({string.Join(", ", arguments)}) == {TrulicIdentifier.RowBlank}"));
         }
 
-        var ordered = drafts.OrderBy(d => d.Trial.Input.Source.HasFlag(InputSource.Example))
+        var ordered = drafts.OrderByDescending(d => d.Trial.Input.Source.HasFlag(InputSource.Mutation))
+            .ThenBy(d => d.Trial.Input.Source.HasFlag(InputSource.Example))
             .ThenBy(d => d.Trial.Input.Source == InputSource.Draw)
             .ThenByDescending(d => d.Trial.Hits.Count).ToArray();
         var prior = ordered.Take(count).Select(d => d.Trial.Input).ToArray();

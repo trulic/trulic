@@ -43,7 +43,7 @@ public sealed partial class ConjectureSampler
         }
     }
 
-    private static Dictionary<string, object>? ModelArguments(BoundFunctionDecl function, BoundModule hir,
+    internal static Dictionary<string, object>? ModelArguments(BoundFunctionDecl function, BoundModule hir,
         IReadOnlyDictionary<string, OutcomeReachability.ModelInput> model)
     {
         var result = new Dictionary<string, object>(StringComparer.Ordinal);

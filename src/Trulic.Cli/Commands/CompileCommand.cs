@@ -467,7 +467,8 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             cancellationToken,
             execute: verifies,
             projects,
-            system.ClaimedSubdirectories);
+            system.ClaimedSubdirectories,
+            collectInputs: member?.SkipExploration != true && (config.Verify?.Explore is not null || ExplorationOutput.Requested(settings)));
         sw.Stop();
         proofs?.AddProject(run);
 

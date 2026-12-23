@@ -37,7 +37,12 @@ public static class RowSuggestion
     public static RowBatch Rows(
         IReadOnlyList<ParsedModule> modules,
         IReadOnlyDictionary<string, IReadOnlyList<OutcomeKey>> untaken,
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) => Rows(modules, untaken, null, cancellationToken);
+
+    internal static RowBatch Rows(
+        IReadOnlyList<ParsedModule> modules,
+        IReadOnlyDictionary<string, IReadOnlyList<OutcomeKey>> untaken,
+        ExplorationInputs? exploration, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(untaken);
@@ -75,8 +80,11 @@ public static class RowSuggestion
                     continue;
                 }
                 foreach (var (key, values) in found)
+                {
+                    if (fn.Function is { } function) exploration?.Outcome(target, function, hir, values);
                     if (Spell(fn, analysis, key, values) is var (inputs, row))
                         rows[(target, key)] = new Suggested(target, key, inputs, row, i);
+                }
             }
         }
         return new RowBatch(rows, losses);

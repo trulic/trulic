@@ -95,12 +95,12 @@ public static class VerifyRunner
         CancellationToken cancellationToken,
         bool execute = true,
         ProjectBoundaries? projects = null,
-        IReadOnlyList<string>? claimedSubdirectories = null)
+        IReadOnlyList<string>? claimedSubdirectories = null, bool collectInputs = false)
     {
         ArgumentNullException.ThrowIfNull(sources);
         return RunParsedCore(
             sources, cacheRoot,
-            config, configDirectory, proofClaimSink, cancellationToken, execute, projects, claimedSubdirectories);
+            config, configDirectory, proofClaimSink, cancellationToken, execute, projects, claimedSubdirectories, collectInputs);
     }
 
     private static VerifyRun RunParsedCore(
@@ -112,7 +112,7 @@ public static class VerifyRunner
         CancellationToken cancellationToken,
         bool execute = true,
         ProjectBoundaries? projects = null,
-        IReadOnlyList<string>? claimedSubdirectories = null)
+        IReadOnlyList<string>? claimedSubdirectories = null, bool collectInputs = false)
     {
         using var project = VerificationWork.Current.Value?.Scope("project");
         var diagnostics = new List<CompilerDiagnostic>();
@@ -159,6 +159,7 @@ public static class VerifyRunner
             new Dictionary<string, IReadOnlySet<Coverage.OutcomeKey>>();
         IReadOnlyList<RowSuggestion.Suggested> suggestedRows = [];
 
+        ExplorationInputs? inputs = null;
         var executed = false;
 
         VerifyRun MakeRun(IReadOnlyList<VerificationResult> results) =>
@@ -180,6 +181,7 @@ public static class VerifyRunner
                 DeadOutcomes = deadOutcomes,
                 UntakenOutcomes = untakenOutcomes,
                 SuggestedRows = suggestedRows,
+                Inputs = inputs,
             };
 
         foreach (var (path, source, fileDiagnostics) in sources)
@@ -237,11 +239,13 @@ public static class VerifyRunner
             : parsedModules.Select(m => m.Name).Where(name => !referenceModules.Contains(name)).ToHashSet(StringComparer.Ordinal);
 
         var references = VerificationPipeline.BuildReferences();
+        if (collectInputs) inputs = new ExplorationInputs(parsedModules);
         var fragment = ExecutionStage.Run(
             parsedModules, modulePaths, config, references,
             entryFilter: referencePaths.Count == 0 ? null : entry => !referencePaths.Contains(entry.SourceFile),
             cancellationToken,
-            loadContextObserver: alc => LoadContextObserver.Value?.Invoke(alc));
+            loadContextObserver: alc => LoadContextObserver.Value?.Invoke(alc),
+            observe: inputs is null ? null : inputs.Trace);
         branchTables = fragment.BranchTables;
         // A reference's module or host implementation file that does not build is the reference's error.
         ProjectBoundaries.Project? BuiltBy(string? file) =>
@@ -316,6 +320,7 @@ public static class VerifyRunner
         var obligation = OutcomeObligationRule.Check(
             parsedModules, outcomeCoverage,
             suggest: rowsFailed.Count == 0,
+            rows: inputs is null ? null : asked => RowSuggestion.Rows(parsedModules, asked, inputs, cancellationToken),
             cancellationToken: cancellationToken, config: config, callerContext: callerContext);
         AddAttributedDiagnostics(obligation.Select(f =>
             new VerificationDiagnostic(parsedModules[f.ModuleIndex].Name, f.Diagnostic, f.Target)));

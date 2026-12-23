@@ -58,6 +58,8 @@ internal static partial class ProjectExploration
     {
         var questions = Questions(run, config).ToArray();
         Allocate(questions, run, config, baseline, token);
+        var witnesses = run.Results.Where(r => r.Witness is not null && VerificationStatePolicy.IsForall(r))
+            .ToLookup(r => r.TargetFunction, StringComparer.Ordinal);
         var released = 0;
         var results = new List<ExplorationCheck>();
         foreach (var group in questions.GroupBy(q => q.Module.Name))
@@ -77,7 +79,13 @@ internal static partial class ProjectExploration
                     // A proof gets no new search. Check only assignments already present in the public calls.
                     options = options with { PriorOnly = true, Prior = calls!.Trials.Select(t => t.Input).ToArray() };
                 }
-                else if (q.Claim is null)
+                else
+                {
+                    var prior = ExplorationInputs.Witnesses(witnesses[q.Target], q.Module, q.Function, q.Claim);
+                    if (q.Claim is null && run.Inputs is { } inputs) prior = prior.Concat(inputs.For(q.Target));
+                    options = options with { Prior = prior.ToArray() };
+                }
+                if (q.Claim is null)
                 {
                     options = options with
                     {

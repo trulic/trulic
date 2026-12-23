@@ -23,13 +23,13 @@ public static class VerificationExecutor
         IReadOnlyList<VerifyEntry> entries,
         bool recordCalls,
         bool captureTraceOnFailure,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken, Action<VerificationResult, CapturingRunContext>? observe = null)
     {
         var results = new List<VerificationResult>(entries.Count);
         foreach (var entry in entries)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var result = RunCore(entry, captureBindings: false, recordCalls, cancellationToken);
+            var result = RunCore(entry, captureBindings: false, recordCalls, cancellationToken, observe);
 
             if (captureTraceOnFailure && result.State == VerificationState.Failed && !cancellationToken.IsCancellationRequested)
             {
@@ -49,7 +49,8 @@ public static class VerificationExecutor
         => RunCore(entry, captureBindings: false, recordCalls: true, cancellationToken);
 
     private static VerificationResult RunCore(
-        VerifyEntry entry, bool captureBindings, bool recordCalls, CancellationToken cancellationToken)
+        VerifyEntry entry, bool captureBindings, bool recordCalls, CancellationToken cancellationToken,
+        Action<VerificationResult, CapturingRunContext>? observe = null)
     {
         using var trace = captureBindings ? VerificationWork.Current.Value?.Scope("trace") : null;
         VerificationWork.Current.Value?.Count("rows");
@@ -86,6 +87,8 @@ public static class VerificationExecutor
             VerificationContext.EndVerifiedRun();
         }
 
-        return ctx.ToResult(entry, exceptionMessage, exceptionReason, thrownValidation);
+        var result = ctx.ToResult(entry, exceptionMessage, exceptionReason, thrownValidation);
+        observe?.Invoke(result, ctx);
+        return result;
     }
 }

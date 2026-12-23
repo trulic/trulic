@@ -234,6 +234,8 @@ internal sealed class CapturingRunContext
     }
 
     /// <summary>Compare pure calls before rendering. An entity's equality can ignore part of an argument.</summary>
+    internal IReadOnlyList<object?> ArgumentsAt(int index) => _calls[index].Arguments;
+
     internal bool SameCalls(CapturingRunContext other, Func<object?, object?, bool> equal, Func<string, bool> sameSignature)
     {
         if (Subject() != other.Subject() || _calls.Count != other._calls.Count) return false;
