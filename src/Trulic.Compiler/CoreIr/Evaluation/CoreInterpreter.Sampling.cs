@@ -296,8 +296,11 @@ internal sealed partial class CoreInterpreter
     {
         var owner = _program.Module(module) ?? throw Refuse(row, "the row's module has no core IR");
         var frame = new Frame(owner, CoreProgram.FrameSizeOf(row.Locals));
-        return [.. WrittenSlots(row).Select(each => (each.Slot, Eval(each.Input, frame)))];
+        return RowInputs(row, frame);
     }
+
+    internal IReadOnlyList<(BoundRowSlot Slot, object? Value)> RowInputs(CoreVerifyRow row, Frame frame) =>
+        [.. WrittenSlots(row).Select(each => (each.Slot, Eval(each.Input, frame)))];
 
     // ── Values of declared types ────────────────────────────────────────────────────────────────────────────────
 

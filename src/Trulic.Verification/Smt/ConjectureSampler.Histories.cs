@@ -17,7 +17,7 @@ public sealed partial class ConjectureSampler
     }
 
     // A reached state can contain options and maps that no input generator constructs.
-    private sealed record ReachedState(string Binder, object Value);
+    private sealed record ReachedCall(string? Binder, object? State, Dictionary<string, object> FixedInputs);
 
     internal static CaseVerdict? CheckHistoryClaim(BoundModule module, TransitionClaimFunctions.Claim claim,
         int row, object? state, IReadOnlyList<object> arguments, CancellationToken token)
@@ -26,30 +26,23 @@ public sealed partial class ConjectureSampler
         var slots = ParameterSlots(block, block.Rows[row], includeNamed: true);
         var values = new Dictionary<string, object>(StringComparer.Ordinal);
         var offset = state is null ? 0 : 1;
-        ReachedState? reached = null;
+        var fixedInputs = new Dictionary<string, object>(StringComparer.Ordinal);
+        string? stateBinder = null;
         if (arguments.Count + offset != function.Parameters.Length) return null;
         for (var i = 0; i < function.Parameters.Length; i++)
         {
             var value = i < offset ? SampleValues.FromEvaluator(state)! : arguments[i - offset];
             if (slots.TryGetValue(function.Parameters[i].Name, out var name))
             {
-                if (i < offset) reached = new(name, state!);
+                if (i < offset) stateBinder = name;
                 if (!values.TryAdd(name, value) && !ValueEquals(values[name], value))
                     return new(CaseKind.Excluded, false);
                 continue;
             }
-            var input = HirBinder.Unwrap(block.Rows[row].Inputs[i].Value);
-            if (BoundModule.SymbolOf(input) is BoundVariantSymbol member)
-            {
-                if (value is not VariantValue variant || variant.Variant != member.Name)
-                    return new(CaseKind.Excluded, false);
-                continue;
-            }
-            if (Threshold(input, module, null) is not { } expected) return null;
-            if (!ValueEquals(expected, value)) return new(CaseKind.Excluded, false);
+            fixedInputs.Add(function.Parameters[i].Name, value);
         }
         if (values.Count != block.Bindings.Length) return null;
-        return EvaluatedForall.Of(block, function, module, cancellationToken: token).Judge(values, row, reached);
+        return EvaluatedForall.Of(block, function, module, cancellationToken: token).Judge(values, row, new(stateBinder, state, fixedInputs));
     }
 
     internal static bool FitsHistory(BoundModule module, BoundType type, object value) =>

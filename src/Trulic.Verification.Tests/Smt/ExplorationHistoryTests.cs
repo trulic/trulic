@@ -229,6 +229,33 @@ public sealed class ExplorationHistoryTests
         Assert.Equal(Finding.Violation, check.Finding);
     }
 
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(2, false)]
+    public void AFixedSourceIncludesThePayloadOfTheReachedState(int count, bool violation)
+    {
+        var run = Parse($$"""
+            union Status {
+              Open, Hold(Count: Integer), Done
+              transitions {
+                init Open
+                Enter: Open => Hold(1)
+                Leave(n: Integer): Hold => Done
+                verify "one" {
+                  Enter(Open) == Hold(1)
+                  then Leave(1) == Done
+                }
+                verify "wrong" forall (n) {
+                  Leave(Hold({{count}}), n) == Open
+                }
+              }
+            }
+            """);
+        var check = Explore(run, "Status");
+        Assert.Equal(violation ? Finding.Violation : (Finding?)null, check.Finding);
+        Assert.DoesNotContain("unsupported", check.Search.Reason);
+    }
+
     [Fact]
     public void ADefectInArgumentConstructionLeavesAGap()
     {

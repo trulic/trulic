@@ -94,6 +94,9 @@ internal sealed class CoreForallCase
     /// <summary>Whether the binding passes the block's <c>where</c>.</summary>
     public bool Where() => _interpreter.ForallWhere(Scope, _frame);
 
+    public IReadOnlyList<(BoundRowSlot Slot, object? Value)> Inputs(int index) =>
+        _interpreter.RowInputs(Scope.Block.Rows[index], _frame);
+
     /// <summary>Runs row <paramref name="index"/> for the binding.</summary>
     public CoreForallRowOutcome Row(int index, Func<int, object?[], object?>? subject = null)
     {

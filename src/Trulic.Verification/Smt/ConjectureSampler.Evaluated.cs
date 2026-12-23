@@ -75,13 +75,13 @@ public sealed partial class ConjectureSampler
             }
         }
 
-        public CaseVerdict Judge(Dictionary<string, object> assignment, int? assertion = null, ReachedState? reached = null) =>
+        public CaseVerdict Judge(Dictionary<string, object> assignment, int? assertion = null, ReachedCall? reached = null) =>
             _run.Run(() => JudgeCase(assignment, assertion, reached: reached));
 
         public IReadOnlyList<Coverage.OutcomeKey>? Taken() => _run.Taken(_function);
 
-        private object?[] Binders(Dictionary<string, object> assignment, ReachedState? reached) =>
-            [.. _scope.Block.Binders.Select(binder => binder.SourceName == reached?.Binder ? reached.Value : SampleValues.ToEvaluator(
+        private object?[] Binders(Dictionary<string, object> assignment, ReachedCall? reached) =>
+            [.. _scope.Block.Binders.Select(binder => binder.SourceName == reached?.Binder ? reached.State : SampleValues.ToEvaluator(
                 _run.Evaluator,
                 assignment.TryGetValue(binder.SourceName, out var value)
                     ? value
@@ -136,7 +136,7 @@ public sealed partial class ConjectureSampler
                 Complete(fieldType!, owner, witness?.Fields?.GetValueOrDefault(name), depth + 1), at);
         }
 
-        private CaseVerdict JudgeCase(Dictionary<string, object>? assignment, int? assertion, WitnessModel? witness = null, ReachedState? reached = null)
+        private CaseVerdict JudgeCase(Dictionary<string, object>? assignment, int? assertion, WitnessModel? witness = null, ReachedCall? reached = null)
         {
             var counted = false;
             try
@@ -148,6 +148,17 @@ public sealed partial class ConjectureSampler
                     var values = assignment is not null ? Binders(assignment, reached) : _scope.Block.Binders.Select(binder =>
                         Complete(binder.Type!, Module, witness?.Fields?.GetValueOrDefault(binder.SourceName), 0)).ToArray();
                     bound = _run.Evaluator.Bind(_scope, values);
+                    if (reached is { FixedInputs.Count: > 0 } && assertion is { } index)
+                    {
+                        var inputs = bound.Inputs(index);
+                        foreach (var (name, actual) in reached.FixedInputs)
+                        {
+                            var raw = inputs.FirstOrDefault(pair => pair.Slot.Name == name).Value;
+                            if (SampleValues.FromEvaluator(raw) is not { } expected)
+                                return new(CaseKind.BindingUnevaluated, false);
+                            if (!ValueEquals(expected, actual)) return new(CaseKind.Excluded, false);
+                        }
+                    }
                 }
                 catch (Exception bindingEscape) when (DefectOf(bindingEscape) is not null)
                 {
