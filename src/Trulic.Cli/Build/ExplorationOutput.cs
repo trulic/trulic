@@ -50,8 +50,9 @@ internal static class ExplorationOutput
         CancellationToken token)
     {
         var config = project.Config.Verify?.Explore;
-        if (config is null && !settings.Explore && settings.Rule is null && settings.Budget is null && settings.Seed is null
-            && settings.Engines is null && settings.Claims is null) return 0;
+        var requested = settings.Explore || settings.Rule is not null || settings.Budget is not null || settings.Seed is not null
+            || settings.Engines is not null || settings.Claims is not null;
+        if (config is null && !requested) return 0;
         config ??= new();
         config = config with
         {
@@ -66,7 +67,11 @@ internal static class ExplorationOutput
         {
             if (settings.Rule is null && !project.Config.WrittenKeys.Contains("verify") && project.WorkspaceConfigPath is { } path
                 && Owner(TrulicRoot.Open(path).Members, config.Rule, token) is { } owner
-                && !ProjectFolders.SamePath(owner.ConfigPath, project.ConfigPath)) return 0;
+                && !ProjectFolders.SamePath(owner.ConfigPath, project.ConfigPath))
+            {
+                if (requested) AnsiConsole.WriteLine("Exploration skipped. The workspace rule belongs to another member.");
+                return 0;
+            }
             const string error = "Exploration failed: no pure rule matches the selected name in this project.";
             AnsiConsole.WriteLine(error);
             reports?.Error("Invalid exploration rule", project.ConfigPath, error);

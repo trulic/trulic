@@ -33,8 +33,11 @@ public sealed class ExplorationCommandTests : IDisposable
     {
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile", args);
         Assert.True(exit == expected, output);
-        return output.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("Explor", StringComparison.Ordinal)).ToArray();
+        return ExplorationLines(output);
     }
+
+    private static string[] ExplorationLines(string output) =>
+        output.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("Explor", StringComparison.Ordinal)).ToArray();
 
     private const string Either = """
         module Test.Fees
@@ -290,6 +293,17 @@ public sealed class ExplorationCommandTests : IDisposable
             "Explore Test.First.Either: Exhausted, 4 checked, 0 excluded, 0 lost, population 4.",
             "Exploration: 4/1000 inputs, seed 42, engines both, 0 failures."
         ], Compile(0));
+
+        (exit, output) = CliCommandHarness.RunIn<CompileCommand>(Path.Combine(_root, "b"), "compile", "--explore-budget", "5");
+        Assert.True(exit == 0, output);
+        Assert.Equal(["Exploration skipped. The workspace rule belongs to another member."], ExplorationLines(output));
+
+        File.WriteAllText(Path.Combine(_root, "a/trulic.json"), """{"verify":{"failOn":["failed"]}}""");
+        Assert.Equal(["Exploration uses the member's verify settings. They replace the workspace rule selection."], Compile(0));
+        Assert.Equal([
+            "Explore Test.First.Either: Exhausted, 4 checked, 0 excluded, 0 lost, population 4.",
+            "Exploration: 4/1000 inputs, seed 42, engines both, 0 failures."
+        ], Compile(0, "--explore-rule", "Test.First.Either"));
     }
 
     [Fact]

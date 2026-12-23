@@ -208,6 +208,8 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
                 reports.Results?.Write();
                 return 1;
             }
+            if (settings.Rule is null && owner.Config.Verify?.Explore?.Rule != selector)
+                AnsiConsole.WriteLine("Exploration uses the member's verify settings. They replace the workspace rule selection.");
         }
         var outcomes = new List<ProjectOutcome>(members.Count);
         foreach (var member in members)

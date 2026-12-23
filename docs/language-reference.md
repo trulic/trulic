@@ -10157,6 +10157,9 @@ Generators cover `Integer`, `Decimal`, `Rational` and `Boolean`, plus constraine
 An ordinary build skips this search unless `verify.explore` is present in `trulic.json`.
 Any exploration option enables the search. Command options override individual fields for this build.
 A member's `verify` object replaces the workspace object.
+The workspace reports when this removes its rule selection.
+If you request exploration in another member, the command explains why it skips the inherited rule.
+Use `--explore-rule` to select a rule in that member.
 
 | Command option | Field in `verify.explore` | Default and limits |
 | --- | --- | --- |
