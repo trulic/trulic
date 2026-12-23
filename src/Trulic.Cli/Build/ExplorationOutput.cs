@@ -53,8 +53,9 @@ internal static class ExplorationOutput
         || settings.Engines is not null || settings.Claims is not null;
 
     internal static int Run(VerifyRun run, TrulicRoot project, CompileCommand.Settings settings, BuildReports? reports,
-        CancellationToken token, out Action<MutationGateOutcome>? suggest)
+        CancellationToken token, out Action<MutationGateOutcome>? suggest, out IReadOnlyList<DocSearch> searches)
     {
+        searches = [];
         suggest = null;
         var config = project.Config.Verify?.Explore;
         var requested = Requested(settings);
@@ -89,6 +90,7 @@ internal static class ExplorationOutput
         if (checks.Count > 0) suggest = mutation => Suggest(run, checks, mutation, config.Budget, token);
         var errors = Report(run, config, checks, reports, settings.Verbose);
         var seed = PublicSeed(checks, config);
+        searches = DocWorkEntries.Searches(checks, config, seed);
         foreach (var check in checks.Where(c => c.Failed))
         {
             token.ThrowIfCancellationRequested();
@@ -131,7 +133,7 @@ internal static class ExplorationOutput
             var stop = check.Proved ? "proof control" : search.Stop.ToString();
             var size = search.Population is { } count ? $", population {count}" : "";
             var lost = search.Trials.Count(t => t.Lost);
-            var reason = search.Reason ?? search.Trials.FirstOrDefault(t => t.Lost)?.Engines?.Reason;
+            var reason = check.Reason;
             var detail = $"{stop}, {search.Checked} checked, {search.Excluded} excluded, {lost} lost{size}";
             if (reason is not null) detail += search.Withheld ? ", reason withheld" : ", " + reason;
             if (check.Assertion is not null && search.Checked == 0) detail += ", no admitted assertion";

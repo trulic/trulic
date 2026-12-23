@@ -143,14 +143,22 @@ internal sealed record FailedExample(string Title, VerificationResult Display)
                 .MaxBy(name => name.Length);
             if (!redaction.ProtectsResult(module, new SourceLocation(claim.Line, claim.Column), claim.Message, claim.Actual, claim.Expected, generated: true))
                 continue;
+
+            // A sample's position can identify its input. An undecided fallback starts with the solver's refusal.
+            var check = claim.CrossCheck;
+            var hideMessage = claim.SampledCases is not null && claim.State == VerificationState.Failed
+                || claim.Sample is not null && check is not null && claim.Message == check.Detail;
             withheld.Add(claim, claim with
             {
-                Message = WithholdInputs(claim.Message),
+                Message = hideMessage && claim.Message is not null ? DocRedaction.Placeholder : WithholdInputs(claim.Message),
                 Actual = claim.Actual is null ? null : DocRedaction.Placeholder,
                 Expected = claim.Expected is null ? null : DocRedaction.Placeholder,
                 Help = null,
                 Trace = null,
-                CrossCheck = claim.CrossCheck is { } check ? check with { Detail = WithholdInputs(check.Detail)! } : null,
+                CrossCheck = check is null ? null : check with
+                {
+                    Detail = claim.Sample is not null ? DocRedaction.Placeholder : WithholdInputs(check.Detail)!,
+                },
             });
         }
         return withheld;

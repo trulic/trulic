@@ -8,6 +8,13 @@ _Numeric model: `exact-rational-v1` (language reference §4.8)._
 
 _Revision: source `641e91b10b8e` · logic `0cdda8c9a120` · toolchain `1.0.0.0`._
 
+## Verification work
+
+- Results from 4 of 49 modules.
+- Recorded claims 12, unanswered 0, missing independent checks 3.
+- No exploration results.
+- Claim samples 9 · evaluator calls 937, reused observations 0.
+
 - [`Patterns.Money`](Patterns.Money.md) _[verified]_ — Currency-safe monetary arithmetic: every operation either matches currencies or rejects, and allocation never creates or destroys a minor unit.
 
 ## `Commerce`

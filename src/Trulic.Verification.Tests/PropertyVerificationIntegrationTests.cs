@@ -393,6 +393,8 @@ public class PropertyVerificationIntegrationTests : IDisposable
         Assert.Equal(CrossCheckKind.Confirmed, check.Kind);
         Assert.Equal("samples per assertion (1: 3, 2: 0); the run confirmed Z3's input for assertion 2", check.Detail);
         Assert.Null(check.Cases);
+        var repeat = VerifyRunner.Run(_tempDir);
+        Assert.Equal(check, Assert.Single(repeat.Results, r => r.EntryName == claim.EntryName).CrossCheck);
     }
 
     [Fact]

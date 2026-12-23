@@ -441,6 +441,8 @@ public static class ProofConjectureDispatcher
         var defect = dischargeResult.Defect;
 
         // The run checks every answer Z3 gave (#1049).
+        SampleMeasurement? measurement = null;
+        IReadOnlyList<int>? solverInputs = null;
         CrossCheck? crossCheck = dischargeResult.CrossCheck;
         var cacheable = true;
         VerificationFailureReason? crossCheckLoss = null;
@@ -452,7 +454,7 @@ public static class ProofConjectureDispatcher
         else if (dischargeResult.Outcome == ProofDischargeEngine.Outcome.Verified)
         {
             VerificationWork.Current.Value?.Decision(targetFunction, "checkProof");
-            (crossCheck, crossCheckLoss) = ClaimCrossCheck.CheckProof(block, fn, hir, seed);
+            (crossCheck, crossCheckLoss, measurement, solverInputs) = ClaimCrossCheck.CheckProof(block, fn, hir, seed);
             if (crossCheck.Kind == CrossCheckKind.EmptyDomain)
             {
                 state = VerificationState.Unverified;
@@ -492,7 +494,7 @@ public static class ProofConjectureDispatcher
             ProofEvidence: state == VerificationState.Verified ? dischargeResult.ProofEvidence : null,
             CrossCheck: crossCheck,
             Defect: defect,
-            ClaimKind: Trulic.Runtime.Internal.Verification.ClaimKind.Forall);
+            ClaimKind: Trulic.Runtime.Internal.Verification.ClaimKind.Forall) { Sample = measurement, SolverInputs = solverInputs };
         IReadOnlyList<OutcomeKey>? reached = null;
         if (state == VerificationState.Verified && !creditOutcomes)
             VerificationWork.Current.Value?.Decision(targetFunction, "variantNeedsVerdictOnly");
@@ -564,7 +566,7 @@ public static class ProofConjectureDispatcher
             ClaimKind: Trulic.Runtime.Internal.Verification.ClaimKind.Forall,
             SolverRefusal: solverRefusal,
             Defect: ClaimCrossCheck.DefectAt(block, sampleResult.Defect, sampleResult.InFilter),
-            ThrownValidation: sampleResult.ThrownValidation), state == VerificationState.Verified ? sampleResult.Taken : null);
+            ThrownValidation: sampleResult.ThrownValidation) { Sample = sampleResult.Measurement }, state == VerificationState.Verified ? sampleResult.Taken : null);
     }
 
     internal static VerificationState MapProofOutcome(ProofDischargeEngine.Outcome outcome) =>
@@ -714,7 +716,8 @@ public static class ProofConjectureDispatcher
         string blockName,
         ulong? evidenceLocationFingerprint = null) =>
         new(r.EntryName, r.SourceFile, r.Line, r.Column, r.State, r.Message, r.TargetFunction, blockName, r.Reason,
-            r.ProofEvidence, evidenceLocationFingerprint, r.SampledCases, CrossCheck: r.CrossCheck, Defect: r.Defect);
+            r.ProofEvidence, evidenceLocationFingerprint, r.SampledCases, CrossCheck: r.CrossCheck, Defect: r.Defect,
+            Sample: r.Sample, SolverInputs: r.SolverInputs);
 
     private static VerificationResult FromCache(
         CachedClaim c,
@@ -745,6 +748,6 @@ public static class ProofConjectureDispatcher
             CrossCheck: c.CrossCheck,
             Defect: c.Defect is { FilterLine: not null } defect
                 ? defect with { FilterLine = filter?.Line, FilterColumn = filter?.Column }
-                : c.Defect);
+                : c.Defect) { Sample = c.Sample, SolverInputs = c.SolverInputs };
     }
 }

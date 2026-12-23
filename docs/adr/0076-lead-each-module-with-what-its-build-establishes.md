@@ -22,3 +22,9 @@ Keep missing, stale and skipped evidence visible ([ADR-0061](0061-evidence-for-d
 Derive counts from the individual results and link gaps to the declarations that need attention.
 Links to every successful example could push the rule off the first screen.
 Keep inputs with their rows so the summary cannot disclose a value that the row protects ([ADR-0077](0077-a-protected-decision-protects-the-inputs-of-its-function.md)).
+
+A large number of engine agreements can hide an assertion that had no input (#2038).
+Show the domain, limits and result of each [exploration question](../language-reference.md#6101-explore-extra-inputs) separately.
+Keep the proof verdict even if a check cannot run.
+Count executions at the rule and checks at each assertion. One observation can answer several assertions.
+Retain these counts with a sample so that a repeat build can explain the same evidence.

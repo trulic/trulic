@@ -23,6 +23,13 @@
 - **Mutations:** not measured: [Same](Test.Docs.States.md#/declarations/function/53616d65), [Differs](Test.Docs.States.md#/declarations/function/44696666657273)
 - **Trust:** [1 sampled](Test.Docs.States.md#/trust)
 
+## Verification work
+
+- `Test.Docs.States.Same` at 15:3 · sampled(40).
+- `Test.Docs.States.Same` at 14:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 0, lost 0. Completed checks per assertion #1 = 200. Evaluator calls 200, reused observations 0.
+- No exploration results.
+- Claim samples 1 · evaluator calls 200, reused observations 0.
+
 ## Functions
 
 <a id="/declarations/function/53616d65"></a>

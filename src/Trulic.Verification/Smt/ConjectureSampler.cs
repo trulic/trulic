@@ -51,6 +51,7 @@ public sealed partial class ConjectureSampler
         DefectKind? Defect = null,
         bool InFilter = false)
     {
+        internal SampleMeasurement? Measurement { get; init; }
         internal IReadOnlyList<int>? AcceptedPerAssertion { get; init; }
     }
 
@@ -159,6 +160,24 @@ public sealed partial class ConjectureSampler
 
         var rng = new Random(unchecked((int)(seed ^ (seed >> 32))));
         var judge = EvaluatedForall.Of(conjecture, enclosingFunction, hir, reuse);
+        var counts = new SampleCounts();
+        var result = RunCases(bindings, conjecture, seed, caseCount, creditOutcomes, rng, judge, counts);
+        return result with
+        {
+            Measurement = new(counts.Attempts, counts.Excluded, counts.Lost, judge.Executions, judge.Reused, judge.Accepted),
+        };
+    }
+
+    private sealed class SampleCounts
+    {
+        public int Attempts;
+        public int Excluded;
+        public int Lost;
+    }
+
+    private static Result RunCases(List<DrawnBinding> bindings, BoundForall conjecture, ulong seed,
+        int caseCount, bool creditOutcomes, Random rng, EvaluatedForall judge, SampleCounts counts)
+    {
         var boundaries = bindings
             .Select(b => BoundariesFor(b.TypeName, b.AliasChecks))
             .ToList();
@@ -187,6 +206,7 @@ public sealed partial class ConjectureSampler
         var recordExhausted = 0;
         for (int caseIdx = 0; caseIdx < caseCount; caseIdx++)
         {
+            counts.Attempts++;
             var comparison = caseIdx - examples.Count;
             var drawIndex = caseIdx - prefix;
             var assignment = comparison < 0 ? examples[caseIdx] : new Dictionary<string, object>(StringComparer.Ordinal);
@@ -218,6 +238,7 @@ public sealed partial class ConjectureSampler
             }
             catch (Exception generatorFault)
             {
+                counts.Lost++;
                 return new Result(Outcome.Unverified,
                     $"the generator could not draw case {caseIdx}: "
                     + $"{generatorFault.GetType().Name}: {generatorFault.Message}",
@@ -225,6 +246,7 @@ public sealed partial class ConjectureSampler
             }
             if (!drawn)
             {
+                counts.Lost++;
                 recordExhausted++;
                 continue;
             }
@@ -234,11 +256,14 @@ public sealed partial class ConjectureSampler
             {
                 case CaseKind.Excluded:
                 case CaseKind.Unreached:
+                    counts.Excluded++;
                     continue;
                 case CaseKind.BindingUnevaluated:
+                    counts.Lost++;
                     bindingUnevaluated++;
                     continue;
                 case CaseKind.FilterRejected:
+                    counts.Lost++;
                     rejectedFilter ??= $"a call in the `where` clause rejected at case {caseIdx}: {FormatAssignment(assignment)}";
                     continue;
                 case CaseKind.FilterDefect:
@@ -267,6 +292,7 @@ public sealed partial class ConjectureSampler
                         seed, casesRun + 1, LandingThrew: true, ThrownValidation: validation);
                 }
                 default:
+                    if (DefectOf(verdict.Escape!) is null) counts.Lost++;
                     return EscapedSample(
                         verdict.Escape!, seed, casesRun + (verdict.Counted ? 1 : 0), verdict.Counted,
                         $"at case {caseIdx}",

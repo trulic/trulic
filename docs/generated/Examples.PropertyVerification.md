@@ -48,6 +48,17 @@ _Project: `examples`_
 - **Mutations:** [12 variants](Examples.PropertyVerification.md#/evidence) · 11 detected · 1 equivalent
 - **Trust:** none
 
+## Verification work
+
+- `Examples.PropertyVerification.Double` at 31:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 6, lost 0. Completed checks per assertion #1 = 194. Evaluator calls 194, reused observations 0.
+- `Examples.PropertyVerification.Sum` at 58:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 125, lost 0. Completed checks per assertion #1 = 75. Evaluator calls 150, reused observations 0.
+- `Examples.PropertyVerification.Sum` at 61:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 8, lost 0. Completed checks per assertion #1 = 192. Evaluator calls 192, reused observations 0.
+- `Examples.PropertyVerification.Abs` at 78:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 103, lost 0. Completed checks per assertion #1 = 97. Evaluator calls 97, reused observations 0.
+- `Examples.PropertyVerification.ApplyDiscount` at 92:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 0, lost 0. Completed checks per assertion #1 = 200. Evaluator calls 200, reused observations 0.
+- `Examples.PropertyVerification.ApplyDiscount` at 95:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 164, lost 0. Completed checks per assertion #1 = 36. Evaluator calls 36, reused observations 0.
+- No exploration results.
+- Claim samples 6 · evaluator calls 869, reused observations 0.
+
 ## Functions
 
 <a id="/declarations/function/446f75626c65"></a>

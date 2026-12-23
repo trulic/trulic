@@ -104,6 +104,7 @@ public sealed class ObservationTests
         var sample = ConjectureSampler.Sample(claim, fn, hir, 1, 1);
         Assert.Equal(expected, sample.Outcome);
         Assert.Equal([1, 1], sample.AcceptedPerAssertion);
+        Assert.True(sample.Measurement is { Attempts: 1, Executions: 1, Reused: 1, Excluded: 0, Lost: 0, Accepted: [1, 1] });
         Assert.Equal(["Test.Fees.Rate"], work.Calls);
         Assert.Equal([(1, 0)], work.Reused);
 
@@ -111,6 +112,7 @@ public sealed class ObservationTests
         var control = ConjectureSampler.Sample(claim, fn, hir, 1, 1, reuse: false);
         Assert.Equal(JsonSerializer.Serialize(control), JsonSerializer.Serialize(sample));
         Assert.Equal(control.AcceptedPerAssertion, sample.AcceptedPerAssertion);
+        Assert.True(control.Measurement is { Attempts: 1, Executions: 2, Reused: 0, Excluded: 0, Lost: 0, Accepted: [1, 1] });
         Assert.Equal(["Test.Fees.Rate", "Test.Fees.Rate"], work.Calls);
         if (expected == ConjectureSampler.Outcome.Verified)
         {
@@ -127,6 +129,44 @@ public sealed class ObservationTests
         Assert.Equal(ConjectureSampler.ReplayKind.Falsified, replay.Kind);
         Assert.Equal(["Test.Fees.Rate", "Test.Fees.Rate"], work.Calls);
         Assert.Single(work.Reused);
+    }
+
+    [Fact]
+    public void AProtectedProofCheckWithholdsTheRejectedFilterPosition()
+    {
+        var source = TrulicParser.Parse("""
+            module Test.Fees
+            tag Secret redacts
+            error E { Invalid }
+            @Secret
+            const Pin: Integer = 0
+            pure Check(n: Integer): Integer rejects E
+              check n > Pin rejects E.Invalid
+            {
+              return n
+              verify "works" {
+                (0) rejects E.Invalid
+                (1) == 1
+              }
+            }
+            pure Rate(n: Integer): Integer {
+              return n
+              verify "one" { (1) == 1 }
+              verify "all" forall (n) where Check(n) > Pin { (n) == n }
+            }
+            """);
+        var hir = EngineModules.Bind(source);
+        var fn = hir.DeclarationsOf<BoundFunctionDecl>().Single(f => f.Name == "Rate");
+        var claim = fn.Forall.Single();
+        var (check, loss, sample, _) = ClaimCrossCheck.CheckProof(claim, fn, hir, 1);
+        Assert.Equal(CrossCheckKind.NotRun, check.Kind);
+        Assert.Equal(VerificationFailureReason.SolverIncomplete, loss);
+        var result = new VerificationResult("forall_Rate_all", "Rule.trulic", claim.Location.Line, claim.Location.Column,
+            VerificationState.Unverified, check.Detail, TargetFunction: "Test.Fees.Rate", CrossCheck: check,
+            ClaimKind: Trulic.Runtime.Internal.Verification.ClaimKind.Forall) { Sample = sample };
+        var shown = FailedExample.WithheldClaims([source], [result])[result];
+        Assert.Equal("[redacted]", shown.Message);
+        Assert.Equal(new CrossCheck(CrossCheckKind.NotRun, "[redacted]"), shown.CrossCheck);
     }
 
     [Fact]

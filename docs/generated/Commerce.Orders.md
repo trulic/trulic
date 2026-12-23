@@ -30,6 +30,11 @@ _Project: `examples`_
 - **Mutations:** [18 variants](Commerce.Orders.md#/evidence) · 18 detected
 - **Trust:** none
 
+## Verification work
+
+- `Commerce.Orders.AmountDue` at 82:3 · proven. Independent check could not confirm an input. Z3's domain input holds a value the interpreter cannot build.
+- No exploration results.
+
 ## Functions
 
 <a id="/declarations/function/416d6f756e74447565"></a>

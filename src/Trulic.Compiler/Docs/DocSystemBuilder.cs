@@ -28,12 +28,13 @@ public sealed record DocRunFacts
 
     public IReadOnlyDictionary<string, DocOwnerFigures>? OwnerFigures { get; init; }
 
+    public IReadOnlyDictionary<string, DocVerificationWork>? Work { get; init; }
     public DocEvidenceReport? Evidence { get; init; }
 
     public DocBuildStatus? BuildStatus { get; init; }
 
     internal bool HasEvidence => Claims is not null || ModuleBadges is not null || BuildTrust is not null
-        || CallerCredit is not null || OwnerFigures is not null || Evidence is not null;
+        || CallerCredit is not null || OwnerFigures is not null || Evidence is not null || Work is not null;
 
     /// <summary>The <see cref="DocSystemBuilder.SourceDigest"/> of the inputs to verification.</summary>
     public string? EvidenceRevision { get; init; }
@@ -430,6 +431,7 @@ public static partial class DocSystemBuilder
             run.ModuleBadges is null ? null
                 : run.ModuleBadges.TryGetValue(module.Name, out var badge) ? badge : DocModuleBadge.NoClaims)
         {
+            Work = run.Work?.TryGetValue(module.Name, out var work) == true ? work : null,
             SourceFile = context.Config.Docs.Source is DocsConfig.Links or DocsConfig.Embedded
                 && !context.Withheld.Contains(module.Name) && run.SourceFiles is { } files && files.TryGetValue(module.Name, out var file) && DocModule.IsSourceFile(file) ? file : null,
         };

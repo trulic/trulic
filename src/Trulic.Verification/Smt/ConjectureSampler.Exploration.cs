@@ -52,6 +52,9 @@ public sealed partial class ConjectureSampler
     internal sealed class Search(int budget, ulong seed)
     {
         internal const int GeneratorVersion = 3;
+        internal int Executions { get; set; }
+        internal int Emitted { get; set; }
+        internal int Reused { get; set; }
         internal int Independent { get; set; }
         internal int Budget { get; } = budget;
         internal ulong Seed { get; } = seed;
@@ -222,7 +225,9 @@ public sealed partial class ConjectureSampler
         {
             if (judge is not null)
             {
-                var verdict = judge.Judge(arguments, options.Assertion);
+                CaseVerdict verdict;
+                try { verdict = judge.Judge(arguments, options.Assertion); }
+                finally { search.Executions = judge.Executions; }
                 trial.Assertion = verdict;
                 trial.Excluded = verdict.Kind is CaseKind.Excluded or CaseKind.Unreached;
                 trial.Lost = !trial.Excluded && verdict.Kind is not (CaseKind.Held or CaseKind.Fails or CaseKind.LandingThrew)

@@ -43,20 +43,26 @@ internal static class ClaimCrossCheck
         _ => new(CrossCheckKind.NotRun, $"the interpreter cannot run Z3's counterexample: {replay.Detail}"),
     };
 
-    internal static (CrossCheck Check, VerificationFailureReason? Loss) CheckProof(
-        BoundForall block, BoundFunctionDecl fn, BoundModule hir, ulong seed)
+    internal static (CrossCheck Check, VerificationFailureReason? Loss, SampleMeasurement? Sample,
+        IReadOnlyList<int>? SolverInputs) CheckProof(BoundForall block, BoundFunctionDecl fn, BoundModule hir, ulong seed)
     {
         using var workScope = VerificationWork.Current.Value?.Scope("proofCheck");
         var (check, sample) = SampleProof(block, fn, hir, seed);
         if (sample.Outcome == ConjectureSampler.Outcome.Failed || sample.Reason is not null)
-            return (check, sample.LandingThrew ? VerificationFailureReason.SolverIncomplete : sample.Reason);
-        if (sample.Outcome == ConjectureSampler.Outcome.Verified) return (check, null);
+            return (check, sample.LandingThrew ? VerificationFailureReason.SolverIncomplete : sample.Reason, sample.Measurement, null);
+        if (sample.Outcome == ConjectureSampler.Outcome.Verified) return (check, null, sample.Measurement, null);
 
-        var counts = sample.AcceptedPerAssertion;
+        List<int> replayed = [];
+        var (result, loss) = CheckMissed(block, fn, hir, sample.AcceptedPerAssertion, replayed);
+        return (result, loss, sample.Measurement, replayed.Count == 0 ? null : replayed);
+    }
+
+    private static (CrossCheck Check, VerificationFailureReason? Loss) CheckMissed(
+        BoundForall block, BoundFunctionDecl fn, BoundModule hir, IReadOnlyList<int>? counts, List<int> replayed)
+    {
         var summary = counts is { Count: > 1 } ? ConjectureSampler.Counts(counts) + "; " : "";
         CrossCheck? missing = null;
         CrossCheck? uncheckedInput = null;
-        List<int> replayed = [];
         for (var index = 0; index < block.Rows.Length; index++)
         {
             if (counts?[index] > 0) continue;

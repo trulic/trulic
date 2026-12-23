@@ -12,6 +12,7 @@ An input just outside a boundary can expose it too.
 Protect the evidence of a function whose decision reads a protected value, including through a local name.
 Extend the protection to callers.
 Keep failure counts and locations, but withhold revealing inputs in diagnostics, reports, the guide and suggested edits.
+A reproducible sample can identify the input by its position, so withhold that position too.
 Check cached suggestions against the current disclosure rules.
 
 This can hide useful inputs for unrelated outcomes of the same function.

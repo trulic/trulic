@@ -300,11 +300,17 @@ internal sealed partial class SampleRun : IVerificationRunContext, ICoreRunObser
     {
     }
 
+    internal int Executions { get; private set; }
+    internal int Reused { get; private set; }
+
     public int EnterCall(string function, int checks, object?[] arguments, string[] capabilityNames, object?[] capabilities)
     {
         VerificationWork.Current.Value?.Call(function, arguments, capabilityNames.Length, evaluator: true);
         if (_calls.Count == 0 && string.Equals(function, Enclosing, StringComparison.Ordinal))
+        {
+            Executions++;
             _runEntered = true;
+        }
         _observedCalls?.Add(function);
         _calls.Add(function);
         return _calls.Count - 1;

@@ -19,6 +19,37 @@ public class DocumentationMarkdownEmitterTests
     private static List<ParsedModule> ParseModules(params string[] sources) =>
         sources.Select(TrulicParser.Parse).ToList();
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OnlyCurrentClaimChecksReachTheGuide(bool stale)
+    {
+        var module = TrulicParser.Parse("""
+            module Shop.Fees
+            pure Rate(n: Integer): Integer {
+              return n
+              verify "same" forall (n) { (n) == n }
+            }
+            """);
+        var claim = new DocClaimCheck("Shop.Fees.Rate", 4, 3, new ClaimResult.Proven(null), "NotRun", null, null);
+        var docs = DocSystemBuilder.Build([module], run: new DocRunFacts
+        {
+            EvidenceRevision = stale ? "previous" : DocSystemBuilder.SourceDigest([module]),
+            Work = new Dictionary<string, DocVerificationWork> { [module.Name] = new([claim], []) },
+        }).System;
+        Assert.Equal(stale, docs.Revision!.StaleEvidence);
+        var page = Assert.Single(docs.Modules);
+        Assert.Equal(!stale, page.Work is not null);
+        Assert.Equal(!stale, docs.Work is not null);
+        var markdown = DocumentationMarkdownEmitter.Emit(docs, page);
+        var html = DocumentationHtmlEmitter.Emit(docs, [new HtmlDocPage("m-Shop.Fees", module.Name, markdown, module.Name)], "");
+        foreach (var output in new[] { markdown, html })
+            Assert.Equal(!stale, output.Contains("Independent check could not confirm an input.", StringComparison.Ordinal));
+        using var json = System.Text.Json.JsonDocument.Parse(DocumentationJsonEmitter.Emit(docs));
+        Assert.Equal(!stale, json.RootElement.TryGetProperty("work", out _));
+        Assert.Equal(!stale, json.RootElement.GetProperty("modules")[0].TryGetProperty("work", out _));
+    }
+
     [Fact]
     public void GenericOverloadLabelsKeepTypeArgumentsInMarkdownProse()
     {

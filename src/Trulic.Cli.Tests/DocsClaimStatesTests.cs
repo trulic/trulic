@@ -240,7 +240,8 @@ public sealed class DocsClaimStatesTests : IDisposable
                     Message = "assumptions of the proven claim",
                     ProofEvidence = new ProofEvidenceReport(ProofEvidenceAvailability.Unavailable, []),
                 }
-                : In(row, "sampled claim") ? row with { State = VerificationState.Verified, SampledCases = 40, ProofEvidence = null }
+                : In(row, "sampled claim") ? new VerificationResult(row.EntryName, row.SourceFile, row.Line, row.Column,
+                    VerificationState.Verified, TargetFunction: target, SampledCases: 40, ClaimKind: ClaimKind.Forall)
                 : row with { State = VerificationState.Verified });
         }
         var skipped = forall["skipped claim"];

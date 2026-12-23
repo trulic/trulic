@@ -53,6 +53,238 @@ public sealed class ExplorationCommandTests : IDisposable
         }
         """;
 
+    private const string Guide = """{"docs":{"formats":["json","markdown","html"]}}""";
+
+    private string Artifact(string file) => File.ReadAllText(Path.Combine(_root, "docs/generated", file)).ReplaceLineEndings("\n");
+
+    private JsonElement Work() => JsonSerializer.Deserialize<JsonElement>(Artifact("docs.json"))
+        .GetProperty("modules")[0].GetProperty("work");
+
+    [Theory]
+    [InlineData(3, "Budget", "reached the input budget", 1)]
+    [InlineData(4, "Exhausted", "checked the full admitted domain", 0)]
+    public void TheGuideCountsEachBooleanPairOnce(int budget, string stop, string limit, int unresolved)
+    {
+        Write(Either, Guide);
+        Compile(0, "--explore-budget", budget.ToString());
+        var root = JsonSerializer.Deserialize<JsonElement>(Artifact("docs.json"));
+        var work = root.GetProperty("modules")[0].GetProperty("work");
+        var sources = budget == 4 ? """{"Example":3,"Enumeration":4,"Draw":1}""" : """{"Example":3,"Draw":1}""";
+        Assert.Equal($$"""
+            {"target":"Test.Fees.Either","line":3,"column":1,"proofControl":false,"engines":"both","focus":"Routine","stop":"{{stop}}","population":4,"budget":{{budget}},"spent":{{budget}},"independent":1,"inputs":{{budget}},"checked":{{budget}},"excluded":0,"lost":0,"filterDefects":0,"evaluations":{{budget}},"emitted":{{budget}},"reused":0,"agreements":{{budget}},"sharedDefects":0,"disagreements":0,"sources":{{sources}},"generator":3,"seed":42,"withheld":false,"failed":false,"unresolved":{{(unresolved > 0 ? "true" : "false")}}}
+            """, JsonSerializer.Serialize(Assert.Single(work.GetProperty("searches").EnumerateArray())));
+        Assert.Equal(JsonSerializer.Serialize(work.GetProperty("totals")), JsonSerializer.Serialize(root.GetProperty("work")));
+        var summary = $"""
+            - Exploration · questions 1, failures 0, unresolved {unresolved}.
+            - Inputs from the budget {budget}. Evaluator calls {budget}, emitted calls {budget}, reused observations 0.
+            - Engine agreements {budget}, shared defects 0, disagreements 0. Lost inputs 0.
+            """;
+        var line = $"`Test.Fees.Either` arguments · routine check · {limit}. Population 4 before admission. Distinct inputs {budget} of {budget}, checked {budget}, excluded 0, lost 0. "
+            + $"Evaluator calls {budget}. Emitted calls {budget}, agreements {budget}, shared defects 0, disagreements 0. Sources Example 3, "
+            + (budget == 4 ? "Enumeration 4, " : "") + "Draw 1. Independent draws 1. Generator 3, seed 42.";
+        Assert.Equal($"""
+            - {line}
+            {summary}
+
+            Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+            """, Artifact("Test.Fees.md").Split("## Verification work\n\n")[1].Split("\n## ")[0].TrimEnd());
+        Assert.Contains("- Results from 1 of 1 modules.\n" + summary + "\n", Artifact("README.md"));
+        Assert.Contains("<li><code>Test.Fees.Either</code>" + line.Split('`')[2] + "</li>", Artifact("index.html"));
+        Compile(0);
+        Assert.False(JsonSerializer.Deserialize<JsonElement>(Artifact("docs.json")).TryGetProperty("work", out _));
+        Assert.DoesNotContain("Verification work", Artifact("Test.Fees.md"));
+        Assert.DoesNotContain("Verification work", Artifact("index.html"));
+    }
+
+    [Fact]
+    public void TheGuideKeepsTheOriginalSampleOnARepeatBuild()
+    {
+        File.WriteAllText(Path.Combine(_root, "Policy.trulic"), """
+            module Audit.Policy
+            pure Approved(n: Integer): Boolean {
+                return n < 20
+                verify "cutoff" {
+                    (20) == false
+                    (19) == true
+                }
+            }
+            """);
+        Write("""
+            module Audit.Desk
+            import Audit.Policy
+
+            pure Quote(n: Integer): Boolean {
+                return Approved(n)
+
+                verify "example" { (20) == false }
+                verify "same" forall (n) {
+                    (n) == (n < 20)
+                    (n) != (n >= 20)
+                }
+            }
+            """, Guide);
+        for (var build = 0; build < 2; build++)
+        {
+            Compile(0);
+            var root = JsonSerializer.Deserialize<JsonElement>(Artifact("docs.json"));
+            var work = root.GetProperty("work");
+            Assert.Equal([1, 200, 200, 0], new[] { "samples", "sampleExecutions", "sampleReuses", "searches" }
+                .Select(k => work.GetProperty(k).GetInt32()));
+            var module = Assert.Single(root.GetProperty("modules").EnumerateArray(), m => m.GetProperty("name").GetString() == "Audit.Desk");
+            var claim = Assert.Single(module.GetProperty("work").GetProperty("claims").EnumerateArray());
+            Assert.Equal("sampled", claim.GetProperty("verdict").GetProperty("kind").GetString());
+            Assert.Equal("OutOfModuleCall", claim.GetProperty("reason").GetString());
+            Assert.Equal([200, 200], claim.GetProperty("sample").GetProperty("accepted").EnumerateArray().Select(n => n.GetInt32()));
+            Assert.False(claim.TryGetProperty("independentCheck", out _));
+        }
+    }
+
+    [Fact]
+    public void TheGuideNamesTheAssertionThatNeededASolverInput()
+    {
+        Write("""
+            module Audit.One
+            error E { Invalid }
+            pure One(n: Integer): Integer
+              rejects E
+              check n == 1 rejects E.Invalid
+            {
+              return n
+              verify "works" {
+                (0) rejects E.Invalid
+                (1) == 1
+              }
+              verify "shift" forall (n) where n >= 0 {
+                (n) == 1
+                (n - 1234567) == 1
+              }
+            }
+            """, Guide);
+        Compile(0);
+        var claim = Assert.Single(Work().GetProperty("claims").EnumerateArray());
+        var counts = claim.GetProperty("sample").GetProperty("accepted").EnumerateArray().Select(n => n.GetInt32()).ToArray();
+        Assert.True(counts is [> 0, 0]);
+        Assert.Equal([2], claim.GetProperty("solverInputs").EnumerateArray().Select(n => n.GetInt32()));
+        foreach (var file in new[] { "Audit.One.md", "index.html" })
+            Assert.Contains("The evaluator confirmed a solver input for assertion 2.", Artifact(file));
+        Compile(0);
+        Assert.Equal(claim.GetRawText(), Assert.Single(Work().GetProperty("claims").EnumerateArray()).GetRawText());
+    }
+
+    [Fact]
+    public void TheGuideCountsProtectedQuestionsThatRemainOpen()
+    {
+        Write("""
+            module Test.Fees
+            @Secret
+            pure Fee(n: Integer): Integer {
+              return n
+              verify "one" { (1) == 1 }
+            }
+            """, Guide);
+        Compile(0, "--explore-budget", "10");
+        var work = Work();
+        Assert.Empty(work.GetProperty("searches").EnumerateArray());
+        Assert.Equal([1, 1, 0, 1], new[] { "searches", "hiddenSearches", "failures", "unresolved" }
+            .Select(k => work.GetProperty("totals").GetProperty(k).GetInt32()));
+        foreach (var file in new[] { "README.md", "Test.Fees.md", "index.html" })
+        {
+            var page = Artifact(file);
+            Assert.Contains("Exploration · questions 1, failures 0, unresolved 1. Protected questions 1.", page);
+            Assert.DoesNotContain("The counts below", page);
+        }
+    }
+
+    [Fact]
+    public void TheGuideOmitsWorkWhenOnlyAProtectedClaimRemains()
+    {
+        Write("""
+            module Test.Fees
+            tag Secret redacts
+            @Secret
+            pure Fee(n: Integer): Integer {
+              return n
+              verify "one" { (1) == 1 }
+              verify "identity" forall (n) { (n) == n }
+            }
+            """, Guide);
+        Compile(0);
+        var root = JsonSerializer.Deserialize<JsonElement>(Artifact("docs.json"));
+        Assert.False(root.GetProperty("modules")[0].TryGetProperty("work", out _));
+        Assert.False(root.TryGetProperty("work", out _));
+        foreach (var file in new[] { "README.md", "Test.Fees.md", "index.html" })
+            Assert.DoesNotContain("Verification work", Artifact(file));
+    }
+
+    [Fact]
+    public void AProtectedSampleKeepsTheProofExplanation()
+    {
+        Write("""
+            module Test.Fees
+            tag Secret redacts
+            pure Fee(n: @Secret Integer): Integer {
+              return n
+              verify "one" { (1) == 1 }
+              verify "identity" forall (n) where n > 0 { (n) == n }
+            }
+            """, """{"verify":{"collectProofEvidence":true}}""");
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile", "-v");
+        Assert.Equal(0, exit);
+        Assert.Equal("INF TRULIC3018 Rule.trulic(6,3): Proof 'identity' on `Test.Fees.Fee` has assumptions absent from an obligation's unsat core: [redacted]",
+            Assert.Single(output.Split('\n').Select(line => line.Trim()), line => line.Contains("TRULIC3018", StringComparison.Ordinal)));
+    }
+
+    [Fact]
+    public void TheGuideWithholdsTheSamplePositionOfAProtectedDecision()
+    {
+        File.WriteAllText(Path.Combine(_root, "Pin.trulic"), """
+            module Audit.Codes
+            pure Pin(): @Secret Integer {
+                return 37
+                verify "one" { () == 37 }
+            }
+            pure Shift(n: Integer): Integer {
+                return n
+                verify "one" { (1) == 1 }
+            }
+            """);
+        const string rule = """
+            module Audit.Desk
+            import Audit.Codes
+            pure Open(n: Integer): Boolean {
+                return Shift(n) >= Pin()
+                verify "low" { (1) == false }
+                verify "small" forall (n) where Shift(n) > 0 && Shift(n) < 5000 {
+                    (n) == false
+                }
+            }
+            """;
+        Write(rule, Guide);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        Assert.Equal(1, exit);
+        Assert.Equal(["[redacted]"], output.Split('\n').Where(line => line.Contains("[redacted]", StringComparison.Ordinal))
+            .Select(line => line.Trim()));
+        var root = JsonSerializer.Deserialize<JsonElement>(Artifact("docs.json"));
+        var module = Assert.Single(root.GetProperty("modules").EnumerateArray(), m => m.GetProperty("name").GetString() == "Audit.Desk");
+        var claim = Assert.Single(module.GetProperty("work").GetProperty("claims").EnumerateArray());
+        Assert.Equal("failed", claim.GetProperty("verdict").GetProperty("kind").GetString());
+        Assert.False(claim.TryGetProperty("sample", out _));
+        Assert.True(claim.GetProperty("withheld").GetBoolean());
+        Assert.Equal([0, 0, 0], new[] { "samples", "sampleExecutions", "sampleReuses" }
+            .Select(k => root.GetProperty("work").GetProperty(k).GetInt32()));
+        foreach (var file in new[] { "Audit.Desk.md", "index.html" })
+        {
+            Assert.DoesNotContain("Sample attempts", Artifact(file));
+            Assert.Contains("Check details withheld.", Artifact(file));
+        }
+
+        Write(rule.Replace("< 5000", "< 0", StringComparison.Ordinal), Guide);
+        (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        Assert.Equal(1, exit);
+        Assert.Equal("call to `Shift` reaches a function whose body is not visible in this module; the sampler did not answer either: [redacted]",
+            Assert.Single(output.Split('\n').Select(line => line.Trim()), line => line.StartsWith("call to", StringComparison.Ordinal)));
+    }
+
     private string[] Suggestions(string source, params string[] args)
     {
         Write("module Test.Fees\n" + source);
@@ -450,6 +682,20 @@ public sealed class ExplorationCommandTests : IDisposable
         ], lines);
         Assert.False(File.Exists(Path.Combine(_root, "mutation-baseline.json")));
         using var docs = JsonDocument.Parse(File.ReadAllText(Path.Combine(_root, "docs/generated/docs.json")));
+        var work = docs.RootElement.GetProperty("modules")[0].GetProperty("work");
+        var calls = work.GetProperty("searches")[0];
+        Assert.Equal("Defect", calls.GetProperty("finding").GetString());
+        Assert.Equal("ArithmeticOverflow", calls.GetProperty("failure").GetString());
+        Assert.Equal("n = 9223372036854775807", calls.GetProperty("input").GetString());
+        Assert.Equal([19, 6, 0], new[] { "agreements", "sharedDefects", "disagreements" }.Select(k => calls.GetProperty(k).GetInt32()));
+        Assert.Equal("proven", work.GetProperty("claims")[0].GetProperty("verdict").GetProperty("kind").GetString());
+        var control = work.GetProperty("searches")[1];
+        Assert.True(control.GetProperty("proofControl").GetBoolean());
+        Assert.Equal([0, 4, 21, 4, 0], new[] { "spent", "checked", "excluded", "evaluations", "emitted" }
+            .Select(k => control.GetProperty(k).GetInt32()));
+        Assert.Equal([25, 29, 25, 1], new[] { "spent", "evaluations", "emitted", "failures" }
+            .Select(k => docs.RootElement.GetProperty("work").GetProperty(k).GetInt32()));
+        Assert.Contains("- **Build:** failed in this module (exploration failed)\n", Artifact("Test.Fees.md"));
         var build = docs.RootElement.GetProperty("build");
         Assert.Equal("failed", build.GetProperty("outcome").GetString());
         Assert.Equal(["exploration failed"], build.GetProperty("reasons").EnumerateArray().Select(e => e.GetString()));
@@ -541,7 +787,7 @@ public sealed class ExplorationCommandTests : IDisposable
     [Fact]
     public void WorkspaceSelectorAppliesOnlyToTheOwner()
     {
-        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"projects":["a","b"]}""");
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"projects":["a","b"],"docs":{"formats":["json"]}}""");
         foreach (var member in new[] { "a", "b" })
         {
             var directory = Directory.CreateDirectory(Path.Combine(_root, member)).FullName;
@@ -553,6 +799,10 @@ public sealed class ExplorationCommandTests : IDisposable
             "Explore Test.Second.Either: Exhausted, 4 checked, 0 excluded, 0 lost, population 4.",
             "Exploration: 4/1000 inputs, seed 42, engines both, 0 failures."
         ], Compile(0, "--explore-rule", "Test.Second.Either"));
+        var root = JsonSerializer.Deserialize<JsonElement>(Artifact("docs.json"));
+        Assert.Equal(1, root.GetProperty("work").GetProperty("modules").GetInt32());
+        Assert.Equal(["Test.Second"], root.GetProperty("modules").EnumerateArray()
+            .Where(m => m.TryGetProperty("work", out _)).Select(m => m.GetProperty("name").GetString()));
         Assert.Equal(["Exploration failed: no workspace member declares the selected module."],
             Compile(1, "--explore-rule", "Test.Unknown.Either"));
     }
@@ -592,12 +842,18 @@ public sealed class ExplorationCommandTests : IDisposable
 
                 verify "low" { (2) == 4 }
             }
-            """);
+            """, Guide);
         Assert.Equal([
             "Explore Test.Fees.Double: Budget, 10 checked, 0 excluded, 0 lost, Defect, evidence withheld.",
             "Exploration: 10/10 inputs, seed withheld, engines both, 1 failures."
         ], Compile(1, "--explore-budget", "10", "--explore-seed", "9901"));
         Assert.False(Directory.Exists(Path.Combine(_root, ".trulic", "replays")));
+        var work = Work();
+        Assert.Empty(work.GetProperty("searches").EnumerateArray());
+        Assert.Equal(1, work.GetProperty("hiddenFailures").GetInt32());
+        Assert.Equal(1, work.GetProperty("totals").GetProperty("failures").GetInt32());
+        foreach (var file in new[] { "index.html", "Test.Fees.md", "docs.json" })
+            Assert.DoesNotContain("seed 9901", Artifact(file));
     }
 
     [Fact]
@@ -611,11 +867,15 @@ public sealed class ExplorationCommandTests : IDisposable
 
                 verify "one" { ([true]) == 1 }
             }
-            """);
+            """, Guide);
         Assert.Equal([
             "Explore Test.Rate.Rate: Incomplete, 15 checked, 0 excluded, 0 lost, draw limit reached.",
             "Exploration: 15/100 inputs, seed 42, engines evaluator, 0 failures."
         ], Compile(0, "--explore-budget", "100", "--explore-engines", "evaluator"));
+        var search = Work().GetProperty("searches")[0];
+        Assert.Equal("Incomplete", search.GetProperty("stop").GetString());
+        Assert.Equal("draw limit reached", search.GetProperty("reason").GetString());
+        Assert.Equal([15, 0, 0], new[] { "evaluations", "emitted", "agreements" }.Select(k => search.GetProperty(k).GetInt32()));
     }
 
     [Fact]
@@ -730,12 +990,17 @@ public sealed class ExplorationCommandTests : IDisposable
                     (n) == n
                 }
             }
-            """, """{"verify":{"failOn":[]}}""");
+            """, """{"verify":{"failOn":[]},"docs":{"formats":["json"]}}""");
         Assert.Equal([
             "Explore Test.Rate.Rate: Exhausted, 2 checked, 0 excluded, 0 lost, population 2.",
             "Explore Test.Rate.Rate claim at 7:5 assertion 1: Empty, 0 checked, 2 excluded, 0 lost, population 2, no admitted assertion.",
             "Exploration: 4/40 inputs, seed 42, engines both, 0 failures."
         ], Compile(1, "--explore-budget", "40"));
+        var work = Work();
+        var search = work.GetProperty("searches")[1];
+        Assert.Equal("Empty", search.GetProperty("stop").GetString());
+        Assert.Equal([2, 0, 2, 0], new[] { "population", "checked", "excluded", "lost" }.Select(k => search.GetProperty(k).GetInt32()));
+        Assert.Equal("EmptyDomain", work.GetProperty("claims")[0].GetProperty("independentCheck").GetString());
     }
 
     [Fact]
