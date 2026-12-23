@@ -174,6 +174,8 @@ public static partial class DocumentationMarkdownEmitter
                 sb.Append("- **Exploration failed** in ").Append(InlineCode(module.Name)).Append(".\n");
             }
             sb.Append("- Results from ").Append(work.Modules).Append(" of ").Append(docs.Modules.Count).Append(" modules.\n");
+            if (work.Claims > 0)
+                sb.Append($"- Recorded claims {work.Claims}, unanswered {work.Unanswered}, missing independent checks {work.MissingChecks}.\n");
             WriteWorkTotals(sb, work);
         }
 

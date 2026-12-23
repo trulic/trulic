@@ -11,20 +11,22 @@ internal static class DocWorkEntries
     internal static IReadOnlyDictionary<string, DocVerificationWork> From(VerifyRun run)
     {
         DocDiagnosticRedaction? disclosure = null;
-        string? Limitation(VerificationResult result)
+        DocClaimCheck Claim(VerificationResult result)
         {
-            if (result.CrossCheck is not { Kind: CrossCheckKind.NotRun } check) return null;
             disclosure ??= new(run.Modules);
-            return disclosure.ProtectsResult(Module(result.TargetFunction), new(result.Line, result.Column),
-                check.Detail, result.Actual, result.Expected, generated: true) ? null : check.Detail;
+            var check = result.CrossCheck;
+            var hidden = disclosure.ProtectsResult(Module(result.TargetFunction), new(result.Line, result.Column),
+                check?.Detail ?? result.Message, result.Actual, result.Expected, generated: true);
+            return new(result.TargetFunction, result.Line, result.Column,
+                DocClaimStatusMap.ForallResult(result.State, result.SampledCases), check?.Kind.ToString(),
+                result.Reason?.ToString(), !hidden && result.Sample is { } sample
+                    ? new(sample.Attempts, sample.Excluded, sample.Lost, sample.Executions, sample.Reused, sample.Accepted)
+                    : null, !hidden && check?.Kind == CrossCheckKind.NotRun ? check.Detail : null,
+                hidden ? null : check?.SolverInputs, hidden);
         }
 
-        var claims = run.Results.Where(VerificationStatePolicy.IsForall)
-            .Select(r => new DocClaimCheck(r.TargetFunction, r.Line, r.Column,
-                DocClaimStatusMap.ForallResult(r.State, r.SampledCases), r.CrossCheck?.Kind.ToString(),
-                r.Reason?.ToString(), r.Sample is { } sample
-                    ? new(sample.Attempts, sample.Excluded, sample.Lost, sample.Executions, sample.Reused, sample.Accepted)
-                    : null, Limitation(r))).ToLookup(c => Module(c.Target), StringComparer.Ordinal);
+        var claims = run.Results.Where(VerificationStatePolicy.IsForall).Select(Claim)
+            .ToLookup(c => Module(c.Target), StringComparer.Ordinal);
         var searches = run.Searches.ToLookup(s => Module(s.Target), StringComparer.Ordinal);
         return run.OwnModules.Where(m => claims.Contains(m.Name) || searches.Contains(m.Name))
             .ToDictionary(m => m.Name, m => new DocVerificationWork([.. claims[m.Name]], [.. searches[m.Name]]),

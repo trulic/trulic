@@ -11,7 +11,11 @@ public static partial class DocumentationMarkdownEmitter
         {
             sb.Append($"- Exploration · questions {work.Searches}, failures {work.Failures}, unresolved {work.Unresolved}.");
             if (work.HiddenSearches > 0)
-                sb.Append($" Protected questions {work.HiddenSearches}. The counts below cover disclosed questions only.");
+            {
+                sb.Append($" Protected questions {work.HiddenSearches}.");
+                if (work.Searches > work.HiddenSearches)
+                    sb.Append(" The counts below cover disclosed questions only.");
+            }
             sb.Append('\n');
             if (work.Searches > work.HiddenSearches)
             {
@@ -44,6 +48,10 @@ public static partial class DocumentationMarkdownEmitter
                     _ => "confirms the solver result on the inputs it checked",
                 }).Append('.');
             else if (claim.Sample is not null) sb.Append(" The solver declined this claim.");
+            if (claim.Withheld) sb.Append(" Check details withheld.");
+            if (claim.SolverInputs is { } replayed)
+                foreach (var assertion in replayed)
+                    sb.Append($" The evaluator confirmed a solver input for assertion {assertion}.");
             if (claim.Limitation is { } limitation) sb.Append(' ').Append(EscapeInline(limitation)).Append('.');
             if (claim.Reason is { } reason)
                 sb.Append(' ').Append(reason switch

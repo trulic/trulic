@@ -49,7 +49,11 @@ public enum CrossCheckKind
     EmptyDomain,
 }
 
-public sealed record CrossCheck(CrossCheckKind Kind, string Detail, int? Cases = null);
+public sealed record CrossCheck(CrossCheckKind Kind, string Detail, int? Cases = null)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<int>? SolverInputs { get; init; }
+}
 
 public sealed record ConfirmedDefect(DefectKind Kind, int? FilterLine = null, int? FilterColumn = null);
 

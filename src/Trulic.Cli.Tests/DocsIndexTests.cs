@@ -400,6 +400,12 @@ public sealed class DocsIndexTests : IDisposable
 
             _Numeric model: `exact-rational-v1` (language reference §4.8)._
 
+            ## Verification work
+
+            - Results from 1 of 2 modules.
+            - Recorded claims 1, unanswered 1, missing independent checks 0.
+            - No exploration results.
+
             ## `Test.Index`
 
             - [`Alpha`](Test.Index.Alpha.md) _[verified]_ — Alpha's stated reason.

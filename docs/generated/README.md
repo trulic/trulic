@@ -11,6 +11,7 @@ _Revision: source `641e91b10b8e` · logic `0cdda8c9a120` · toolchain `1.0.0.0`.
 ## Verification work
 
 - Results from 4 of 49 modules.
+- Recorded claims 12, unanswered 0, missing independent checks 3.
 - No exploration results.
 - Claim samples 9 · evaluator calls 937, reused observations 0.
 

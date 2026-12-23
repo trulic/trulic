@@ -139,6 +139,125 @@ public sealed class ExplorationCommandTests : IDisposable
         }
     }
 
+    [Fact]
+    public void TheGuideNamesTheAssertionThatNeededASolverInput()
+    {
+        Write("""
+            module Audit.One
+            error E { Invalid }
+            pure One(n: Integer): Integer
+              rejects E
+              check n == 1 rejects E.Invalid
+            {
+              return n
+              verify "works" {
+                (0) rejects E.Invalid
+                (1) == 1
+              }
+              verify "shift" forall (n) where n >= 0 {
+                (n) == 1
+                (n - 1234567) == 1
+              }
+            }
+            """, Guide);
+        Compile(0);
+        var claim = Assert.Single(Work().GetProperty("claims").EnumerateArray());
+        var counts = claim.GetProperty("sample").GetProperty("accepted").EnumerateArray().Select(n => n.GetInt32()).ToArray();
+        Assert.True(counts is [> 0, 0]);
+        Assert.Equal([2], claim.GetProperty("solverInputs").EnumerateArray().Select(n => n.GetInt32()));
+        foreach (var file in new[] { "Audit.One.md", "index.html" })
+            Assert.Contains("The evaluator confirmed a solver input for assertion 2.", Artifact(file));
+    }
+
+    [Fact]
+    public void TheGuideCountsProtectedQuestionsThatRemainOpen()
+    {
+        Write("""
+            module Test.Fees
+            @Secret
+            pure Fee(n: Integer): Integer {
+              return n
+              verify "one" { (1) == 1 }
+            }
+            """, Guide);
+        Compile(0, "--explore-budget", "10");
+        var work = Work();
+        Assert.Empty(work.GetProperty("searches").EnumerateArray());
+        Assert.Equal([1, 1, 0, 1], new[] { "searches", "hiddenSearches", "failures", "unresolved" }
+            .Select(k => work.GetProperty("totals").GetProperty(k).GetInt32()));
+        foreach (var file in new[] { "README.md", "Test.Fees.md", "index.html" })
+        {
+            var page = Artifact(file);
+            Assert.Contains("Exploration · questions 1, failures 0, unresolved 1. Protected questions 1.", page);
+            Assert.DoesNotContain("The counts below", page);
+        }
+    }
+
+    [Fact]
+    public void TheGuideOmitsWorkWhenOnlyAProtectedClaimRemains()
+    {
+        Write("""
+            module Test.Fees
+            tag Secret redacts
+            @Secret
+            pure Fee(n: Integer): Integer {
+              return n
+              verify "one" { (1) == 1 }
+              verify "identity" forall (n) { (n) == n }
+            }
+            """, Guide);
+        Compile(0);
+        var root = JsonSerializer.Deserialize<JsonElement>(Artifact("docs.json"));
+        Assert.False(root.GetProperty("modules")[0].TryGetProperty("work", out _));
+        Assert.False(root.TryGetProperty("work", out _));
+        foreach (var file in new[] { "README.md", "Test.Fees.md", "index.html" })
+            Assert.DoesNotContain("Verification work", Artifact(file));
+    }
+
+    [Fact]
+    public void TheGuideWithholdsTheSamplePositionOfAProtectedDecision()
+    {
+        File.WriteAllText(Path.Combine(_root, "Pin.trulic"), """
+            module Audit.Codes
+            pure Pin(): @Secret Integer {
+                return 37
+                verify "one" { () == 37 }
+            }
+            pure Shift(n: Integer): Integer {
+                return n
+                verify "one" { (1) == 1 }
+            }
+            """);
+        Write("""
+            module Audit.Desk
+            import Audit.Codes
+            pure Open(n: Integer): Boolean {
+                return Shift(n) >= Pin()
+                verify "low" { (1) == false }
+                verify "small" forall (n) where Shift(n) > 0 && Shift(n) < 5000 {
+                    (n) == false
+                }
+            }
+            """, Guide);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        Assert.Equal(1, exit);
+        Assert.Equal(["[redacted]"], output.Split('\n').Where(line => line.Contains("[redacted]", StringComparison.Ordinal))
+            .Select(line => line.Trim()));
+        var root = JsonSerializer.Deserialize<JsonElement>(Artifact("docs.json"));
+        var module = Assert.Single(root.GetProperty("modules").EnumerateArray(), m => m.GetProperty("name").GetString() == "Audit.Desk");
+        var claim = Assert.Single(module.GetProperty("work").GetProperty("claims").EnumerateArray());
+        Assert.Equal("failed", claim.GetProperty("verdict").GetProperty("kind").GetString());
+        Assert.False(claim.TryGetProperty("sample", out _));
+        Assert.True(claim.GetProperty("withheld").GetBoolean());
+        Assert.Equal([0, 0, 0], new[] { "samples", "sampleExecutions", "sampleReuses" }
+            .Select(k => root.GetProperty("work").GetProperty(k).GetInt32()));
+        foreach (var file in new[] { "Audit.Desk.md", "index.html" })
+        {
+            Assert.DoesNotContain("Sample attempts", Artifact(file));
+            Assert.Contains("Check details withheld.", Artifact(file));
+        }
+    }
+
     private string[] Suggestions(string source, params string[] args)
     {
         Write("module Test.Fees\n" + source);

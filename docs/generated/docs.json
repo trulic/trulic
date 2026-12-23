@@ -339304,7 +339304,8 @@
               "kind": "proven"
             },
             "independentCheck": "NotRun",
-            "limitation": "Z3's domain input holds a value the interpreter cannot build"
+            "limitation": "Z3's domain input holds a value the interpreter cannot build",
+            "withheld": false
           },
           {
             "target": "Examples.Core.DeletionStatus",
@@ -339314,14 +339315,19 @@
               "kind": "proven"
             },
             "independentCheck": "NotRun",
-            "limitation": "Z3's domain input holds a value the interpreter cannot build"
+            "limitation": "Z3's domain input holds a value the interpreter cannot build",
+            "withheld": false
           }
         ],
         "searches": [],
         "hiddenSearches": 0,
         "hiddenFailures": 0,
+        "hiddenUnresolved": 0,
         "totals": {
           "modules": 1,
+          "claims": 2,
+          "unanswered": 0,
+          "missingChecks": 2,
           "samples": 0,
           "sampleExecutions": 0,
           "sampleReuses": 0,
@@ -357931,14 +357937,19 @@
               "kind": "proven"
             },
             "independentCheck": "NotRun",
-            "limitation": "Z3's domain input holds a value the interpreter cannot build"
+            "limitation": "Z3's domain input holds a value the interpreter cannot build",
+            "withheld": false
           }
         ],
         "searches": [],
         "hiddenSearches": 0,
         "hiddenFailures": 0,
+        "hiddenUnresolved": 0,
         "totals": {
           "modules": 1,
+          "claims": 1,
+          "unanswered": 0,
+          "missingChecks": 1,
           "samples": 0,
           "sampleExecutions": 0,
           "sampleReuses": 0,
@@ -360643,7 +360654,8 @@
               "accepted": [
                 194
               ]
-            }
+            },
+            "withheld": false
           },
           {
             "target": "Examples.PropertyVerification.Sum",
@@ -360662,7 +360674,8 @@
               "accepted": [
                 75
               ]
-            }
+            },
+            "withheld": false
           },
           {
             "target": "Examples.PropertyVerification.Sum",
@@ -360681,7 +360694,8 @@
               "accepted": [
                 192
               ]
-            }
+            },
+            "withheld": false
           },
           {
             "target": "Examples.PropertyVerification.Abs",
@@ -360700,7 +360714,8 @@
               "accepted": [
                 97
               ]
-            }
+            },
+            "withheld": false
           },
           {
             "target": "Examples.PropertyVerification.ApplyDiscount",
@@ -360719,7 +360734,8 @@
               "accepted": [
                 200
               ]
-            }
+            },
+            "withheld": false
           },
           {
             "target": "Examples.PropertyVerification.ApplyDiscount",
@@ -360738,14 +360754,19 @@
               "accepted": [
                 36
               ]
-            }
+            },
+            "withheld": false
           }
         ],
         "searches": [],
         "hiddenSearches": 0,
         "hiddenFailures": 0,
+        "hiddenUnresolved": 0,
         "totals": {
           "modules": 1,
+          "claims": 6,
+          "unanswered": 0,
+          "missingChecks": 0,
           "samples": 6,
           "sampleExecutions": 869,
           "sampleReuses": 0,
@@ -373386,7 +373407,8 @@
               "accepted": [
                 8
               ]
-            }
+            },
+            "withheld": false
           },
           {
             "target": "Examples.WeightedSettlement.Allocate",
@@ -373405,7 +373427,8 @@
               "accepted": [
                 13
               ]
-            }
+            },
+            "withheld": false
           },
           {
             "target": "Examples.WeightedSettlement.ToStorage",
@@ -373424,14 +373447,19 @@
               "accepted": [
                 3
               ]
-            }
+            },
+            "withheld": false
           }
         ],
         "searches": [],
         "hiddenSearches": 0,
         "hiddenFailures": 0,
+        "hiddenUnresolved": 0,
         "totals": {
           "modules": 1,
+          "claims": 3,
+          "unanswered": 0,
+          "missingChecks": 0,
           "samples": 3,
           "sampleExecutions": 68,
           "sampleReuses": 0,
@@ -374136,6 +374164,9 @@
   },
   "work": {
     "modules": 4,
+    "claims": 12,
+    "unanswered": 0,
+    "missingChecks": 3,
     "samples": 9,
     "sampleExecutions": 937,
     "sampleReuses": 0,

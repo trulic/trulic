@@ -53,11 +53,17 @@ internal static class ClaimCrossCheck
             return (check, sample.LandingThrew ? VerificationFailureReason.SolverIncomplete : sample.Reason);
         if (sample.Outcome == ConjectureSampler.Outcome.Verified) return (check, null);
 
-        var counts = sample.AcceptedPerAssertion;
+        List<int> replayed = [];
+        var (result, loss) = CheckMissed(block, fn, hir, sample.AcceptedPerAssertion, replayed);
+        return (replayed.Count == 0 ? result : result with { SolverInputs = replayed }, loss);
+    }
+
+    private static (CrossCheck Check, VerificationFailureReason? Loss) CheckMissed(
+        BoundForall block, BoundFunctionDecl fn, BoundModule hir, IReadOnlyList<int>? counts, List<int> replayed)
+    {
         var summary = counts is { Count: > 1 } ? ConjectureSampler.Counts(counts) + "; " : "";
         CrossCheck? missing = null;
         CrossCheck? uncheckedInput = null;
-        List<int> replayed = [];
         for (var index = 0; index < block.Rows.Length; index++)
         {
             if (counts?[index] > 0) continue;

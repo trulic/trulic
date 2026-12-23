@@ -145,7 +145,9 @@ internal sealed record FailedExample(string Title, VerificationResult Display)
                 continue;
             withheld.Add(claim, claim with
             {
-                Message = WithholdInputs(claim.Message),
+                // A repeatable sample's first failing position can identify its input.
+                Message = claim.SampledCases is not null && claim.State != VerificationState.Verified
+                    ? DocRedaction.Placeholder : WithholdInputs(claim.Message),
                 Actual = claim.Actual is null ? null : DocRedaction.Placeholder,
                 Expected = claim.Expected is null ? null : DocRedaction.Placeholder,
                 Help = null,

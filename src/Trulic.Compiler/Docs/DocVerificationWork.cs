@@ -7,7 +7,9 @@ public sealed record DocClaimCheck(string Target, int Line, int Column, ClaimRes
     [property: DocOptional] string? IndependentCheck,
     [property: DocOptional] string? Reason,
     [property: DocOptional] DocSample? Sample,
-    [property: DocOptional] string? Limitation = null);
+    [property: DocOptional] string? Limitation = null,
+    [property: DocOptional, Description("One-based assertion numbers for which the evaluator confirmed a solver input.")]
+    IReadOnlyList<int>? SolverInputs = null, bool Withheld = false);
 
 [Description("The original sample, including retained evidence. Accepted counts follow assertion order. One execution can serve several assertions.")]
 public sealed record DocSample(int Attempts, int Excluded, int Lost, int Executions, int Reused,
@@ -34,11 +36,13 @@ public sealed record DocVerificationWork(IReadOnlyList<DocClaimCheck> Claims, IR
 {
     public int HiddenSearches { get; init; }
     public int HiddenFailures { get; init; }
+    public int HiddenUnresolved { get; init; }
     public DocWorkTotals Totals => DocWorkTotals.Of([this])!;
 }
 
 [Description("Totals over recorded questions only. Executions exclude fresh confirmation, reduction and draft comparisons.")]
-public sealed record DocWorkTotals(int Modules, int Samples, long SampleExecutions, long SampleReuses,
+public sealed record DocWorkTotals(int Modules, int Claims, int Unanswered, int MissingChecks,
+    int Samples, long SampleExecutions, long SampleReuses,
     int Searches, int HiddenSearches, int Failures, int Unresolved, long Spent, long Evaluations, long Emitted, long Reused,
     long Agreements, long SharedDefects, long Disagreements, long Lost)
 {
@@ -46,11 +50,14 @@ public sealed record DocWorkTotals(int Modules, int Samples, long SampleExecutio
     {
         var work = modules.OfType<DocVerificationWork>().ToArray();
         if (work.Length == 0) return null;
-        var samples = work.SelectMany(w => w.Claims).Select(c => c.Sample).OfType<DocSample>().ToArray();
+        var claims = work.SelectMany(w => w.Claims).ToArray();
+        var samples = claims.Select(c => c.Sample).OfType<DocSample>().ToArray();
         var searches = work.SelectMany(w => w.Searches).ToArray();
-        return new(work.Length, samples.Length, samples.Sum(s => (long)s.Executions), samples.Sum(s => (long)s.Reused),
+        return new(work.Length, claims.Length, claims.Count(c => c.Verdict is ClaimResult.Refused or ClaimResult.Unverified),
+            claims.Count(c => c.IndependentCheck is "NotRun" or "EmptyDomain"),
+            samples.Length, samples.Sum(s => (long)s.Executions), samples.Sum(s => (long)s.Reused),
             searches.Length + work.Sum(w => w.HiddenSearches), work.Sum(w => w.HiddenSearches),
-            searches.Count(s => s.Failed) + work.Sum(w => w.HiddenFailures), searches.Count(s => s.Unresolved),
+            searches.Count(s => s.Failed) + work.Sum(w => w.HiddenFailures), searches.Count(s => s.Unresolved) + work.Sum(w => w.HiddenUnresolved),
             searches.Sum(s => (long)s.Spent), searches.Sum(s => (long)s.Evaluations), searches.Sum(s => (long)s.Emitted),
             searches.Sum(s => (long)s.Reused), searches.Sum(s => (long)s.Agreements), searches.Sum(s => (long)s.SharedDefects),
             searches.Sum(s => (long)s.Disagreements), searches.Sum(s => (long)s.Lost));

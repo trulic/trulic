@@ -466,7 +466,8 @@
         "target",
         "line",
         "column",
-        "verdict"
+        "verdict",
+        "withheld"
       ],
       "additionalProperties": false,
       "properties": {
@@ -495,6 +496,16 @@
         },
         "limitation": {
           "type": "string"
+        },
+        "solverInputs": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "description": "One-based assertion numbers for which the evaluator confirmed a solver input."
+        },
+        "withheld": {
+          "type": "boolean"
         }
       }
     },
@@ -5322,6 +5333,7 @@
         "searches",
         "hiddenSearches",
         "hiddenFailures",
+        "hiddenUnresolved",
         "totals"
       ],
       "additionalProperties": false,
@@ -5346,6 +5358,10 @@
           "type": "integer",
           "minimum": 0
         },
+        "hiddenUnresolved": {
+          "type": "integer",
+          "minimum": 0
+        },
         "totals": {
           "$ref": "#/$defs/workTotals"
         }
@@ -5356,6 +5372,9 @@
       "description": "Totals over recorded questions only. Executions exclude fresh confirmation, reduction and draft comparisons.",
       "required": [
         "modules",
+        "claims",
+        "unanswered",
+        "missingChecks",
         "samples",
         "sampleExecutions",
         "sampleReuses",
@@ -5375,6 +5394,18 @@
       "additionalProperties": false,
       "properties": {
         "modules": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "claims": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "unanswered": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "missingChecks": {
           "type": "integer",
           "minimum": 0
         },
