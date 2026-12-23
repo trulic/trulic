@@ -336,8 +336,11 @@ public sealed class ExplorationCommandTests : IDisposable
         }
         var a = Member("a", "Test.Shop", 20, reference ? """{"references":["../b"]}""" : "{}");
         var b = Member("b", reference ? "Test.Lib" : "Test.Shop", 40, "{}");
+        if (reference) File.WriteAllText(Path.Combine(_root, "b", "Another.trulic"), "module Test.More\ntype Count: Integer\n");
         Compile(1, "--explore-budget", "30");
         var workspace = new Lsp.TrulicWorkspace();
+        // A buffer can predate the workspace load, so its insertion order can differ from the build.
+        workspace.OpenDocument(new Uri(b).AbsoluteUri, File.ReadAllText(b), version: 1);
         workspace.InitializeProjects(TrulicRoot.Open(config));
         static string[] Rows(string[] lines) => lines.Where(l => l.StartsWith("Draft ", StringComparison.Ordinal))
             .Select(l => l.Split('`')[1]).ToArray();

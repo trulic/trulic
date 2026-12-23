@@ -66,8 +66,9 @@ public sealed class ProjectBoundaries
         TrulicProjectConfig? config, IReadOnlyList<string> moduleNames, IReadOnlyList<string>? paths)
     {
         var own = new HashSet<string>(StringComparer.Ordinal);
-        var prefixes = new Dictionary<string, string?>(StringComparer.Ordinal);
-        var boundaries = new Dictionary<string, BoundaryConfig>(StringComparer.Ordinal);
+        // The build and editor serialize these maps for replay and can load the same files in different orders.
+        var prefixes = new SortedDictionary<string, string?>(StringComparer.Ordinal);
+        var boundaries = new SortedDictionary<string, BoundaryConfig>(StringComparer.Ordinal);
         var projects = new Dictionary<string, string>(StringComparer.Ordinal);
         for (var i = 0; i < moduleNames.Count && paths is not null && i < paths.Count; i++)
         {

@@ -81,7 +81,9 @@ public static class HoverProvider
                     foreach (var description in ExplorationStatus.Describe(build.Report, build.Module + "." + name))
                         markdown = AppendStatus(markdown, description);
                 if (live?.Exploration is { } local && workspace.ScopeForDocument(sourceUri) is { } project
-                    && workspace.IsCurrent(sourceUri, project)) markdown = AppendStatus(markdown, local);
+                    && ReferenceEquals(workspace.GetAnalyzedScope(result.Symbol.ModuleName), project.Modules)
+                    && workspace.IsCurrent(sourceUri, project))
+                    markdown = AppendStatus(markdown, local);
             }
 
             if (MutationStatus.Describe(

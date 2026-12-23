@@ -251,6 +251,31 @@ public sealed class LiveMutationFeedbackTests : IDisposable
     }
 
     [Fact]
+    public async Task AnIdleSampleBelongsToTheEditedMember()
+    {
+        WriteFile("trulic.json", """{"projects":["a","b"]}""");
+        WriteFile("a/trulic.json", "{}");
+        WriteFile("b/trulic.json", """{"verify":{"explore":{"budget":5}}}""");
+        var first = WriteFile("a/Active.trulic", ActiveInitialSource);
+        var second = WriteFile("b/Active.trulic", ActiveInitialSource);
+        var workspace = new TrulicWorkspace();
+        TrulicLanguageServer.OpenFolder(workspace, _root);
+        workspace.OpenDocument(first, ActiveInitialSource, version: 1);
+        workspace.OpenDocument(second, ActiveInitialSource, version: 1);
+        using var mutation = new LiveMutationCoordinator(
+            new LiveMutationExecutor(), _time, TimeSpan.FromMilliseconds(200), maxWorkers: 1);
+        mutation.Initialize(workspace);
+        workspace.UpdateDocument(second, ActiveSource, version: 2);
+        mutation.OnWorkspaceChanged(workspace, second);
+        await AdvanceAndWaitAsync(mutation);
+
+        string[] Samples(string uri) => HoverProvider.GetHover(workspace, uri, 3, 6, null, mutation)!
+            .Markdown.Split('\n').Where(line => line.StartsWith("Local evaluator", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(["Local evaluator · Budget, 5 checked, 0 excluded, 0 lost"], Samples(second));
+        Assert.Empty(Samples(first));
+    }
+
+    [Fact]
     public async Task AnIdleEditShowsOnlyTheLocalSampleUntilTheNextEdit()
     {
         var (workspace, liveVerify, mutation, _, uri, _, _) = CreateFixture(
