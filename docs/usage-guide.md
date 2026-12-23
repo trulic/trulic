@@ -463,6 +463,9 @@ trulic compile --explore-rule Examples.PropertyVerification.Abs --explore-budget
 
 Run the replay command that the build prints. It confirms an overflow at `-9223372036854775808`.
 The positive result exceeds the largest `Integer`. The proof still holds because its `where n >= 0` filter excludes this input.
+The [current example](../examples/PropertyVerification.trulic) rejects that input with `IntegerError.ResultOutOfRange` before it changes the sign.
+Run the same two commands on the current example. Both builds pass.
+
 Exploration found [overflows in five rules](https://github.com/trulic/trulic/issues/2067) that passed the ordinary build.
 
 ## 8. State Machines

@@ -25,6 +25,7 @@ _Project: `examples`_
 - queue order wins over distance · `FirstInQueue` · verified
 - nobody free · `FirstInQueue` · verified
 - nearest first · `ByDistance` · verified
+- capacity and weights cannot be negative · `RoomLeftKg` · verified
 - every parcel fits · `RoomLeftKg` · verified
 - a parcel too heavy for the room left stays behind · `RoomLeftKg` · verified
 - a parcel that fills the room exactly fits · `RoomLeftKg` · verified
@@ -36,13 +37,13 @@ _Project: `examples`_
 - two of three free · `MostlyFree` · verified
 - exactly half is not more than half · `MostlyFree` · verified
 
-**Evidence in this build** · source `641e91b10b8e`
+**Evidence in this build** · source `354a68acfc24`
 
 - **Build:** passed
-- **Examples:** 19 passed ([Nearest](Examples.CourierDispatch.md#/declarations/function/4e656172657374) 5, [FirstInQueue](Examples.CourierDispatch.md#/declarations/function/4669727374496e5175657565) 3, [ByDistance](Examples.CourierDispatch.md#/declarations/function/427944697374616e6365) 1, [RoomLeftKg](Examples.CourierDispatch.md#/declarations/function/526f6f6d4c6566744b67) 4, [Staffed](Examples.CourierDispatch.md#/declarations/function/53746166666564) 4, [MostlyFree](Examples.CourierDispatch.md#/declarations/function/4d6f73746c7946726565) 2)
+- **Examples:** 23 passed ([Nearest](Examples.CourierDispatch.md#/declarations/function/4e656172657374) 5, [FirstInQueue](Examples.CourierDispatch.md#/declarations/function/4669727374496e5175657565) 3, [ByDistance](Examples.CourierDispatch.md#/declarations/function/427944697374616e6365) 1, [RoomLeftKg](Examples.CourierDispatch.md#/declarations/function/526f6f6d4c6566744b67) 8, [Staffed](Examples.CourierDispatch.md#/declarations/function/53746166666564) 4, [MostlyFree](Examples.CourierDispatch.md#/declarations/function/4d6f73746c7946726565) 2)
 - **Forall claims:** none
-- **Outcomes:** 6 of 6 with passing evidence (6 by examples: [Nearest](Examples.CourierDispatch.md#/declarations/function/4e656172657374) 2, [FirstInQueue](Examples.CourierDispatch.md#/declarations/function/4669727374496e5175657565) 2, [RoomLeftKg](Examples.CourierDispatch.md#/declarations/function/526f6f6d4c6566744b67) 2)
-- **Mutations:** [9 variants](Examples.CourierDispatch.md#/evidence) · 9 detected
+- **Outcomes:** 10 of 10 with passing evidence (10 by examples: [Nearest](Examples.CourierDispatch.md#/declarations/function/4e656172657374) 2, [FirstInQueue](Examples.CourierDispatch.md#/declarations/function/4669727374496e5175657565) 2, [RoomLeftKg](Examples.CourierDispatch.md#/declarations/function/526f6f6d4c6566744b67) 6)
+- **Mutations:** [15 variants](Examples.CourierDispatch.md#/evidence) · 15 detected
 - **Trust:** none
 
 ## Functions
@@ -138,25 +139,41 @@ The room left in a van after loading the parcels in list order. A parcel
 that does not fit in the room left stays behind, and loading goes on with
 the next.
 
+**Rejects:** [LoadError](Examples.CourierDispatch.md#/declarations/error/4c6f61644572726f72)
+
+**Preconditions:**
+
+- `capacityKg >= 0` rejects `LoadError.NegativeCapacity`
+- `parcelsKg.all(kg => kg >= 0)` rejects `LoadError.NegativeWeight`
+
 **Rule:** `parcelsKg.fold(capacityKg, (room, kg) => kg <= room ? room - kg : room)`
 
 **Verified behaviors:**
 
+- **capacity and weights cannot be negative** _[verified]_ — listed examples checked
+  - <a id="/functions/RoomLeftKg/verify/1/row/1"></a>`(-1, [])` rejects LoadError.NegativeCapacity — inferred: `[]: List<Integer>` _[verified]_ — rejected
+  - <a id="/functions/RoomLeftKg/verify/1/row/2"></a>`(0, [0])` == 0 _[verified]_ — returned a value
+  - <a id="/functions/RoomLeftKg/verify/1/row/3"></a>`(10, [2, -1])` rejects LoadError.NegativeWeight _[verified]_ — rejected
+  - <a id="/functions/RoomLeftKg/verify/1/row/4"></a>`(0, [-9223372036854775808])` rejects LoadError.NegativeWeight _[verified]_ — rejected
 - **every parcel fits** _[verified]_ — listed examples checked
-  - <a id="/functions/RoomLeftKg/verify/1/row/1"></a>`(10, [3, 4])` == 3 _[verified]_ — returned a value
+  - <a id="/functions/RoomLeftKg/verify/2/row/1"></a>`(10, [3, 4])` == 3 _[verified]_ — returned a value
 - **a parcel too heavy for the room left stays behind** _[verified]_ — listed examples checked
-  - <a id="/functions/RoomLeftKg/verify/2/row/1"></a>`(10, [6, 5, 4])` == 0 _[verified]_ — returned a value
+  - <a id="/functions/RoomLeftKg/verify/3/row/1"></a>`(10, [6, 5, 4])` == 0 _[verified]_ — returned a value
 - **a parcel that fills the room exactly fits** _[verified]_ — listed examples checked
-  - <a id="/functions/RoomLeftKg/verify/3/row/1"></a>`(5, [5])` == 0 _[verified]_ — returned a value
+  - <a id="/functions/RoomLeftKg/verify/4/row/1"></a>`(5, [5])` == 0 _[verified]_ — returned a value
 - **no parcels leave the van empty** _[verified]_ — listed examples checked
   - `(10, [])` == 10 — inferred: `[]: List<Integer>` _[verified]_ — returned a value
 
-**Evidence:** 2 outcomes · 2 by rows · CC 2
+**Evidence:** 6 outcomes · 6 by rows · CC 4
 
-**Mutation:** 2 variants · 2 by rows
+**Mutation:** 8 variants · 6 by rows · 2 by analysis
 
-- `<= -> <` (occurrence 1) caught by `Examples.CourierDispatch.RoomLeftKg` ["a parcel that fills the room exactly fits", row 1](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/3/row/1), `Examples.CourierDispatch.RoomLeftKg` ["a parcel too heavy for the room left stays behind", row 1](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/2/row/1)
-- `- -> +` (occurrence 1) caught by `Examples.CourierDispatch.RoomLeftKg` ["a parcel that fills the room exactly fits", row 1](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/3/row/1), `Examples.CourierDispatch.RoomLeftKg` ["a parcel too heavy for the room left stays behind", row 1](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/2/row/1), `Examples.CourierDispatch.RoomLeftKg` ["every parcel fits", row 1](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/1/row/1)
+- `capacityKg >= 0 -> true` (occurrence 1) caught by `Examples.CourierDispatch.RoomLeftKg` ["capacity and weights cannot be negative", row 1](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/1/row/1)
+- `>= -> >` (occurrence 1) caught by `Examples.CourierDispatch.RoomLeftKg` ["capacity and weights cannot be negative", row 2](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/1/row/2), `Examples.CourierDispatch.RoomLeftKg` ["capacity and weights cannot be negative", row 4](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/1/row/4)
+- `parcelsKg.all(kg => kg >= 0) -> true` (occurrence 1) caught by `Examples.CourierDispatch.RoomLeftKg` ["capacity and weights cannot be negative", row 3](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/1/row/3)
+- `>= -> >` (occurrence 2) caught by `Examples.CourierDispatch.RoomLeftKg` ["capacity and weights cannot be negative", row 2](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/1/row/2)
+- `<= -> <` (occurrence 1) caught by `Examples.CourierDispatch.RoomLeftKg` ["a parcel that fills the room exactly fits", row 1](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/4/row/1), `Examples.CourierDispatch.RoomLeftKg` ["a parcel too heavy for the room left stays behind", row 1](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/3/row/1)
+- `- -> +` (occurrence 1) caught by `Examples.CourierDispatch.RoomLeftKg` ["a parcel that fills the room exactly fits", row 1](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/4/row/1), `Examples.CourierDispatch.RoomLeftKg` ["a parcel too heavy for the room left stays behind", row 1](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/3/row/1), `Examples.CourierDispatch.RoomLeftKg` ["every parcel fits", row 1](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/2/row/1)
 
 <a id="/declarations/function/53746166666564"></a>
 
@@ -218,6 +235,15 @@ The outcome of a dispatch: the courier who gets the job, or none.
 - **`Assigned`(CourierId: `String`)**
 - **`Unassigned`**
 
+## Errors
+
+<a id="/declarations/error/4c6f61644572726f72"></a>
+
+### `LoadError`
+
+- **`NegativeCapacity`**
+- **`NegativeWeight`**
+
 ## Shapes
 
 <a id="/declarations/shape/436f7572696572"></a>
@@ -252,9 +278,9 @@ A courier at a distance from the pickup, free or busy.
 
 ## Module evidence
 
-**Evidence:** 6 outcomes · 6 by rows · CC 10
+**Evidence:** 10 outcomes · 10 by rows · CC 12
 
-**Mutation:** 9 variants · 9 by rows
+**Mutation:** 15 variants · 13 by rows · 2 by analysis
 
 ## Trust
 

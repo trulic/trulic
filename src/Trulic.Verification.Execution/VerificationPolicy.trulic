@@ -582,14 +582,25 @@ pure RejectionState(discharge: RejectionDischarge): VerificationState {
   }
 }
 
+/// The CLI counts results with non-negative 32-bit integers.
+type ResultCount: Integer
+  check value >= 0 && value <= 2147483647 rejects OutOfRange("result count")
+  verify "limits of a result count" {
+    (-1) rejects OutOfRange
+    (0) == 0
+    (2147483647) == 2147483647
+    (2147483648) rejects OutOfRange
+    (9223372036854775807) rejects OutOfRange
+  }
+
 /// Count the results that `verify.failOn` rejects. A project can require
 /// a proof instead of a sample or reject an optional refusal.
 /// A refusal on a mandatory check can still carry an error with an empty set.
 pure FailingCount(
-  failed: Integer,
-  unverified: Integer,
-  refused: Integer,
-  sampled: Integer,
+  failed: ResultCount,
+  unverified: ResultCount,
+  refused: ResultCount,
+  sampled: ResultCount,
   failOnFailed: Boolean,
   failOnUnverified: Boolean,
   failOnRefused: Boolean,
@@ -601,6 +612,9 @@ pure FailingCount(
   let s = failOnSampled ? sampled : 0
   return f + u + r + s
 
+  verify "all four counts fit in the sum" {
+    (failed: 2147483647, unverified: 2147483647, refused: 2147483647, sampled: 2147483647, failOnFailed: true, failOnUnverified: true, failOnRefused: true, failOnSampled: true) == 8589934588
+  }
   verify "Fail-on selection" {
     (failed: 2, unverified: 1, refused: 3, sampled: 4, failOnFailed: true, failOnUnverified: true, failOnRefused: false, failOnSampled: false) == 3
     (failed: 2, unverified: 1, refused: 3, sampled: 4, failOnFailed: true, failOnUnverified: true, failOnRefused: true, failOnSampled: false) == 6
@@ -616,10 +630,10 @@ pure FailingCount(
 /// The contribution of `verify.failOn` to the build verdict.
 /// Error diagnostics, mutation checks and output failures also stop the build (ADR-0002).
 pure VerifyExitCode(
-  failed: Integer,
-  unverified: Integer,
-  refused: Integer,
-  sampled: Integer,
+  failed: ResultCount,
+  unverified: ResultCount,
+  refused: ResultCount,
+  sampled: ResultCount,
   failOnFailed: Boolean,
   failOnUnverified: Boolean,
   failOnRefused: Boolean,

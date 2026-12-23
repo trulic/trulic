@@ -353,7 +353,7 @@ public static class MatchPatternPolicyFunctions
     {
         #line default
         #line 296 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
-        return ((distance > 0) && ((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(distance, 1)) || (global::Trulic.Runtime.Internal.TrulicMath.MultiplyInteger(distance, 3) <= length)));
+        return ((distance > 0) && ((global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(distance, 1)) || (((global::Trulic.Runtime.Rational)(distance)) <= ((global::Trulic.Runtime.Rational)((((global::Trulic.Runtime.Rational)(length)) / ((global::Trulic.Runtime.Rational)(3))))))));
         #line default
     }
 
@@ -369,7 +369,7 @@ public static class MatchPatternPolicyFunctions
     internal static string CaseNoun__Body(CaseOwner owner)
     {
         #line default
-        #line 310 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 312 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner @__trulic_match_subject6 = owner;
         {
             if (@__trulic_match_subject6 is global::Trulic.Compiler.Analysis.MatchPatternPolicy.CaseOwner.Variants.Variant)

@@ -293,7 +293,7 @@ pure SpellsCase(binder: String, caseName: String): Boolean {
 /// always near; more edits are near when each covers three letters of the
 /// name. Zero edits is SpellsCase, which has its own diagnostic.
 pure IsNearCase(distance: Integer, length: Integer): Boolean {
-  return distance > 0 && (distance == 1 || distance * 3 <= length)
+  return distance > 0 && (distance == 1 || distance <= length / 3)
 
   verify "A near case is one edit away, or one edit for each three letters" {
     (distance: 0, length: 5) == false
@@ -302,6 +302,8 @@ pure IsNearCase(distance: Integer, length: Integer): Boolean {
     (distance: 2, length: 5) == false
     (distance: 3, length: 9) == true
     (distance: 3, length: 8) == false
+    (distance: 3074457345618258602, length: 9223372036854775807) == true
+    (distance: 3074457345618258603, length: 9223372036854775807) == false
   }
 }
 

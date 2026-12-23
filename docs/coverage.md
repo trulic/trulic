@@ -221,12 +221,9 @@ generated from it
 (`CoverageEvidencePolicyTests.EvidenceOf_MapsEveryCombination_StrongestFirst`).
 
 - A proven claim credits exactly the outcomes its domain reaches. `Abs` in
-  `examples/PropertyVerification.trulic` reads 2 outcomes, 1 by example and 1
-  by proof only: its row takes the then side, and its claim, `where n >= 0`,
-  reaches the else side and not the then side
-  (`TrulicCoverageTests.ExamplesAbs_ReadsTwoOutcomes_OneByExample_AndOneByProofOnly`,
-  `TrulicCoverageTests.ProvenForallClaim_CreditsTheOutcomeItsWhereReaches_ByProofOnly`,
-  `OutcomeReachabilityTests.ProvenClaim_ReachesExactlyTheOutcomesItsWhereAdmits`).
+  [the property example](../examples/PropertyVerification.trulic) has four outcomes.
+  Examples cover both sides of the range check and the negative branch.
+  Only the proof with `where n >= 0` covers the non-negative branch.
   The domain holds every assumption the claim's proof makes of its inputs:
   the values its inputs' types hold (an `Integer` is a 64-bit value, a union
   value is one of its variants), its `where` with the checks of the functions

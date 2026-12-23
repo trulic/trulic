@@ -17,6 +17,7 @@ using Trulic.Verification.Smt;
 using MutationBaseline = Trulic.Verification.Mutation.MutationBaseline;
 using MutationResults = Trulic.Verification.Mutation.MutationResults;
 using ReportKind = Trulic.Cli.CliPolicy.ReportKind;
+using ResultCount = Trulic.Verification.VerificationPolicy.ResultCount;
 using VerificationPolicyFunctions = Trulic.Verification.VerificationPolicy.VerificationPolicyFunctions;
 
 namespace Trulic.Cli.Commands;
@@ -640,7 +641,8 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
 
         var sampled = run.Results.Count(r => r.State == VerificationState.Verified && r.SampledCases is not null);
         var stateExit = (int)VerificationPolicyFunctions.VerifyExitCode(
-            failed, unverified, refused, sampled,
+            ResultCount.Create(failed).Value, ResultCount.Create(unverified).Value,
+            ResultCount.Create(refused).Value, ResultCount.Create(sampled).Value,
             failOn.Contains(VerificationState.Failed),
             failOn.Contains(VerificationState.Unverified),
             failOn.Contains(VerificationState.Refused),

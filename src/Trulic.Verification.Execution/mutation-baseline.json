@@ -774,8 +774,8 @@
       ]
     },
     "Trulic.Verification.VerificationPolicy.FailingCount": {
-      "Logic": "3c37bdfc0dfdfbc8",
-      "Rows": "094f2cca714add56",
+      "Logic": "c633423259136e17",
+      "Rows": "970f7db076bb8c60",
       "Verdicts": {
         "Variants": 13,
         "ByRow": 13,
@@ -795,7 +795,7 @@
             "Trulic.Verification.VerificationPolicy.FailingCount"
           ],
           "Op": "ParameterTransposition",
-          "Edit": "(failed: Integer, unverified: Integer) -> (unverified: Integer, failed: Integer)",
+          "Edit": "(failed: ResultCount, unverified: ResultCount) -> (unverified: ResultCount, failed: ResultCount)",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -804,9 +804,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 16,
+          "OracleRows": 17,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 16,
+          "ExecutedRows": 17,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -816,7 +816,7 @@
             "Trulic.Verification.VerificationPolicy.FailingCount"
           ],
           "Op": "ParameterTransposition",
-          "Edit": "(unverified: Integer, refused: Integer) -> (refused: Integer, unverified: Integer)",
+          "Edit": "(unverified: ResultCount, refused: ResultCount) -> (refused: ResultCount, unverified: ResultCount)",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -825,9 +825,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 16,
+          "OracleRows": 17,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 16,
+          "ExecutedRows": 17,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -837,7 +837,7 @@
             "Trulic.Verification.VerificationPolicy.FailingCount"
           ],
           "Op": "ParameterTransposition",
-          "Edit": "(refused: Integer, sampled: Integer) -> (sampled: Integer, refused: Integer)",
+          "Edit": "(refused: ResultCount, sampled: ResultCount) -> (sampled: ResultCount, refused: ResultCount)",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -846,9 +846,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 16,
+          "OracleRows": 17,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 16,
+          "ExecutedRows": 17,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -867,9 +867,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 16,
+          "OracleRows": 17,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 16,
+          "ExecutedRows": 17,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -888,9 +888,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 16,
+          "OracleRows": 17,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 16,
+          "ExecutedRows": 17,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -909,9 +909,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 16,
+          "OracleRows": 17,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 16,
+          "ExecutedRows": 17,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -930,9 +930,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 16,
+          "OracleRows": 17,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 16,
+          "ExecutedRows": 17,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -951,9 +951,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 16,
+          "OracleRows": 17,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 16,
+          "ExecutedRows": 17,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -972,9 +972,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 16,
+          "OracleRows": 17,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 16,
+          "ExecutedRows": 17,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -993,9 +993,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 16,
+          "OracleRows": 17,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 16,
+          "ExecutedRows": 17,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -1014,9 +1014,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 16,
+          "OracleRows": 17,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 16,
+          "ExecutedRows": 17,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -1035,9 +1035,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 16,
+          "OracleRows": 17,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 16,
+          "ExecutedRows": 17,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -1056,9 +1056,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 16,
+          "OracleRows": 17,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 16,
+          "ExecutedRows": 17,
           "SiteReached": true,
           "InDenominator": true
         }
@@ -1907,6 +1907,129 @@
       },
       "Variants": []
     },
+    "Trulic.Verification.VerificationPolicy.ResultCount": {
+      "Logic": "54e556a8c36622ba",
+      "Rows": "6cc5e3a4218ad2b4",
+      "Verdicts": {
+        "Variants": 5,
+        "ByRow": 3,
+        "ByDefect": 0,
+        "ByAnalysis": 2,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Verification.VerificationPolicy.ResultCount",
+          "Owners": [
+            "check:Trulic.Verification.VerificationPolicy.ResultCount"
+          ],
+          "Op": "BooleanConnectiveSwap",
+          "Edit": "&& -> ||",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 22,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 22,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.VerificationPolicy.ResultCount",
+          "Owners": [
+            "check:Trulic.Verification.VerificationPolicy.ResultCount"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "value >= 0 && value <= 2147483647 -> value <= 2147483647",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 22,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 22,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.VerificationPolicy.ResultCount",
+          "Owners": [
+            "check:Trulic.Verification.VerificationPolicy.ResultCount"
+          ],
+          "Op": "CheckOperandDrop",
+          "Edit": "value >= 0 && value <= 2147483647 -> value >= 0",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 22,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 22,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.VerificationPolicy.ResultCount",
+          "Owners": [
+            "check:Trulic.Verification.VerificationPolicy.ResultCount"
+          ],
+          "Op": "RelationalSwap",
+          "Edit": ">= -> >",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByAnalysis",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 22,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 0,
+          "SiteReached": false,
+          "InDenominator": false
+        },
+        {
+          "Subject": "Trulic.Verification.VerificationPolicy.ResultCount",
+          "Owners": [
+            "check:Trulic.Verification.VerificationPolicy.ResultCount"
+          ],
+          "Op": "RelationalSwap",
+          "Edit": "<= -> <",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByAnalysis",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 22,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 0,
+          "SiteReached": false,
+          "InDenominator": false
+        }
+      ]
+    },
     "Trulic.Verification.VerificationPolicy.SampledForallState": {
       "Logic": "077bdb5f073220b7",
       "Rows": "f52265786b689d8d",
@@ -2159,8 +2282,8 @@
       "Variants": []
     },
     "Trulic.Verification.VerificationPolicy.VerifyExitCode": {
-      "Logic": "c47356df826f4a26",
-      "Rows": "48187bdb95bee0bf",
+      "Logic": "bc8280441375cc2a",
+      "Rows": "ef55f96eece41dbf",
       "Verdicts": {
         "Variants": 13,
         "ByRow": 13,
@@ -2180,7 +2303,7 @@
             "Trulic.Verification.VerificationPolicy.VerifyExitCode"
           ],
           "Op": "ParameterTransposition",
-          "Edit": "(failed: Integer, unverified: Integer) -> (unverified: Integer, failed: Integer)",
+          "Edit": "(failed: ResultCount, unverified: ResultCount) -> (unverified: ResultCount, failed: ResultCount)",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -2201,7 +2324,7 @@
             "Trulic.Verification.VerificationPolicy.VerifyExitCode"
           ],
           "Op": "ParameterTransposition",
-          "Edit": "(unverified: Integer, refused: Integer) -> (refused: Integer, unverified: Integer)",
+          "Edit": "(unverified: ResultCount, refused: ResultCount) -> (refused: ResultCount, unverified: ResultCount)",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -2222,7 +2345,7 @@
             "Trulic.Verification.VerificationPolicy.VerifyExitCode"
           ],
           "Op": "ParameterTransposition",
-          "Edit": "(refused: Integer, sampled: Integer) -> (sampled: Integer, refused: Integer)",
+          "Edit": "(refused: ResultCount, sampled: ResultCount) -> (sampled: ResultCount, refused: ResultCount)",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
