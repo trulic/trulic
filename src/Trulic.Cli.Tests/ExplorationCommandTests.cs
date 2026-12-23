@@ -40,6 +40,42 @@ public sealed class ExplorationCommandTests : IDisposable
     private static string[] ExplorationLines(string output) =>
         output.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("Explor", StringComparison.Ordinal)).ToArray();
 
+    [Fact]
+    public void ExploreOrderHistoriesFromEntry()
+    {
+        Write("""
+            module Test.Orders
+            error E { Underpaid }
+            union Status { Draft, Paid, Shipped }
+            shape Order {
+              Total: Integer
+              Status: Status
+              transitions on Status {
+                init Draft
+                Pay(amount: Integer): Draft => Paid
+                  check amount == Total rejects E.Underpaid
+                Ship: Paid => Shipped
+                verify "one" {
+                  Pay(Order.Small, 20) is { Status: Status.Paid }
+                  then Ship() is { Status: Status.Shipped }
+                  Pay(Order.Small, 19) rejects E.Underpaid
+                }
+              }
+              example Small { Total: 20, Status: Status.Draft }
+              example Large { Total: 40, Status: Status.Draft }
+            }
+            """, Guide);
+        var lines = Compile(0, "--explore-rule", "Test.Orders.Order", "--explore-budget", "50");
+        const string bounds = "depth 4 of 4, 140 steps, 78 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked";
+        Assert.Equal([
+            $"Explore Test.Orders.Order: Budget, 50 checked, 0 excluded, 0 lost, {bounds}.",
+            "Exploration: 50/50 inputs, seed 42, engines both, 0 failures.",
+        ], lines);
+        Assert.Contains(bounds, Artifact("Test.Orders.md"));
+        Assert.Contains(bounds, Artifact("index.html"));
+        Assert.Contains(bounds, Artifact("docs.json"));
+    }
+
     private const string Either = """
         module Test.Fees
 
@@ -732,7 +768,7 @@ public sealed class ExplorationCommandTests : IDisposable
             "Explore Test.Fees.Either: Exhausted, 4 checked, 0 excluded, 0 lost, population 4.",
             "Exploration: 4/6 inputs, seed 1, engines both, 0 failures."
         ], Compile(0, "--explore-budget", "6", "--explore-seed", "1", "--explore-engines", "both"));
-        Assert.Equal(["Exploration failed: no pure rule matches the selected name in this project."],
+        Assert.Equal(["Exploration failed: no pure rule or transition owner matches the selected name in this project."],
             Compile(1, "--explore-rule", "Test.Fees.Unknown"));
     }
 

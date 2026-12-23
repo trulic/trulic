@@ -37,6 +37,9 @@ public sealed partial class ConjectureSampler
     internal sealed class Trial(SearchInput input)
     {
         internal SearchInput Input { get; } = input;
+        internal string? Origin { get; set; }
+        internal List<bool>? Rejections { get; set; }
+        internal bool ProvenClaim { get; set; }
         internal SubjectOutcome? Result { get; set; }
         internal EngineComparison? Engines { get; set; }
         internal SubjectOutcome? Variant { get; set; }
@@ -52,6 +55,8 @@ public sealed partial class ConjectureSampler
     internal sealed class Search(int budget, ulong seed)
     {
         internal const int GeneratorVersion = 3;
+        internal bool History { get; init; }
+        internal string? HistoryDraft { get; set; }
         internal int Executions { get; set; }
         internal int Emitted { get; set; }
         internal int Reused { get; set; }

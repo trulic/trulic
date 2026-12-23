@@ -1,0 +1,211 @@
+using System.Numerics;
+using Trulic.Compiler.Config;
+using Trulic.Verification.ExplorationPolicy;
+using Trulic.Verification.Smt;
+using Xunit;
+using static Trulic.Verification.Smt.ConjectureSampler;
+
+namespace Trulic.Verification.Tests.Smt;
+
+public sealed class ExplorationHistoryTests
+{
+    private static VerifyRun Parse(string source)
+    {
+        var run = VerifyRunner.RunParsed([ParsedSource.Parse("Shop.trulic", "module Test.Shop\n" + source)],
+            null, null, null, null, default, execute: false);
+        Assert.False(run.HasFailures, string.Join("\n", run.Diagnostics.Select(d => d.Message)));
+        return run;
+    }
+
+    private static ExplorationCheck Explore(VerifyRun run, string owner, int budget = 50, bool claims = true) =>
+        Assert.Single(ProjectExploration.RunProject(run, new("Test.Shop." + owner, budget, Claims: claims), default));
+
+    private const string Orders = """
+        error E { Underpaid }
+        union Status { Draft, Paid, Shipped }
+        shape Order {
+          Total: Integer
+          Status: Status
+          transitions on Status {
+            init Draft
+            Pay(amount: Integer): Draft => Paid
+              check amount == Total rejects E.Underpaid
+            Ship: Paid => Shipped
+            verify "one" {
+              Pay(Order.Small, 20) is { Status: Status.Paid }
+              then Ship() is { Status: Status.Shipped }
+              Pay(Order.Small, 19) rejects E.Underpaid
+            }
+          }
+          example Small { Total: 20, Status: Status.Draft }
+          example Large { Total: 40, Status: Status.Draft }
+        }
+        """;
+
+    [Fact]
+    public void UnderpayRetryDuplicateAndShipUseEachOrdersTotal()
+    {
+        var check = Explore(Parse(Orders), "Order", 128);
+        var search = check.Search;
+        Assert.Equal(128, search.Checked);
+        Assert.Equal(search.Executions, search.Emitted);
+        Assert.All(search.Trials, t => Assert.Equal(ComparisonState.Agreement, t.Engines?.State));
+        foreach (var (example, amount) in new[] { ("Small", 20), ("Large", 40) })
+        {
+            var route = Assert.Single(search.Trials, t =>
+                t.Input.Values["entry"] is VariantValue { Variant: var name } && name == example &&
+                t.Input.Values["steps"] is IReadOnlyList<object> steps &&
+                steps.Select(s => s.ToString()).SequenceEqual([$"Pay({amount - 1})", $"Pay({amount})", $"Pay({amount})", "Ship"]));
+            Assert.Equal([true, false, true, false], route.Rejections);
+        }
+    }
+
+    [Fact]
+    public void OnlyTheInitialStatusCanSupplyAnEntry()
+    {
+        var source = Orders.Replace("Total: 40, Status: Status.Draft", "Total: 40, Status: Status.Paid", StringComparison.Ordinal);
+        var search = Explore(Parse(source), "Order").Search;
+        Assert.Equal(SearchStop.Incomplete, search.Stop);
+        Assert.Contains("example outside the initial state", search.Reason);
+        Assert.All(search.Trials, t => Assert.Equal("Small", ((VariantValue)t.Input.Values["entry"]).Variant));
+    }
+
+    [Fact]
+    public void AProtectedOrderHasNoDraft()
+    {
+        var source = "tag Secret redacts\n" + Orders.Replace("Total: Integer", "@Secret Total: Integer", StringComparison.Ordinal);
+        var search = Explore(Parse(source), "Order").Search;
+        Assert.True(search.Withheld);
+        Assert.Null(search.HistoryDraft);
+    }
+
+    [Fact]
+    public void ARejectedCreationCanRetryButCannotSupplyAState()
+    {
+        var check = Explore(Parse("""
+            error E { Invalid }
+            union Account {
+              Open, Closed
+              transitions {
+                Start(n: Integer) {
+                  init => Open when n >= 1
+                  otherwise rejects E.Invalid
+                }
+                Close: Open => Closed
+                verify "life" {
+                  Start(1) == Open
+                  Start(0) rejects E.Invalid
+                  Close(Open) == Closed
+                }
+              }
+            }
+            """), "Account", 100);
+        Assert.All(check.Search.Trials, t => Assert.Equal(ComparisonState.Agreement, t.Engines?.State));
+        Assert.Contains(check.Search.Trials, t => t.Rejections is [true, false, false]);
+        Assert.DoesNotContain(check.Search.Trials, t => t.Rejections is [true, ..]
+            && t.Input.Values["steps"] is IReadOnlyList<object> steps && steps is [_, VariantValue { Variant: "Close" }, ..]);
+    }
+
+    [Fact]
+    public void TheFirstFailureReplaysFromEntryAndReducesTheStepsAndArguments()
+    {
+        var run = Parse("""
+            union Status { Draft, Paid, Shipped }
+            shape Order {
+              Total: Integer
+              Status: Status
+              transitions on Status {
+                init Draft
+                Pay: Draft => Paid
+                Ship(n: Integer): Paid => Shipped
+                  with { Total: Total * 2 + n }
+                verify "one" { Pay(Order.Small) is { Status: Status.Paid } }
+              }
+              example Small { Total: 9223372036854775807, Status: Status.Draft }
+            }
+            """);
+        var check = Explore(run, "Order");
+        Assert.Equal(Finding.Defect, check.Finding);
+        var saved = Assert.IsType<ReplayRecord>(ReplayRecord.Capture(run, check, "both"));
+        var longer = ReplayValue.Unpack(saved.Input);
+        longer["steps"] = new object[]
+        {
+            new VariantValue("command", "Pay", []),
+            new VariantValue("command", "Pay", []),
+            new VariantValue("command", "Ship", [new BigInteger(91)]),
+        };
+        var replay = ProjectExploration.Replay(run, saved with { Input = ReplayValue.Pack(longer) }, default);
+        Assert.Equal(Reproduction.Confirmed, replay.Status);
+        Assert.Equal("entry = Order.Small, steps = [command.Pay, command.Ship(0)]", ReplayValue.Display(replay.Best!.Values));
+        var input = ReplayValue.Unpack(saved.Input);
+        input["steps"] = new object[] { new VariantValue("command", "Ship", [BigInteger.Zero]) };
+        Assert.NotEqual(Reproduction.Confirmed, ProjectExploration.Replay(run, saved with { Input = ReplayValue.Pack(input) }, default).Status);
+    }
+
+    [Fact]
+    public void FactsFoldFromTheDeclaredInitialRecord()
+    {
+        var check = Explore(Parse("""
+            union Movement { In, Note }
+            shape Tally {
+              Moves: Integer
+              transitions {
+                init { Moves: 0 }
+                Movement {
+                  In: _ => with { Moves: Moves + 1 }
+                  Note: _ => unchanged
+                }
+                verify "fold" { [Movement.In, Movement.Note] is { Moves: 1 } }
+              }
+            }
+            """), "Tally");
+        Assert.Equal(30, check.Search.Checked);
+        Assert.Equal(98, check.Search.Executions);
+        Assert.Equal(98, check.Search.Emitted);
+        Assert.All(check.Search.Trials, t => Assert.Equal(ComparisonState.Agreement, t.Engines?.State));
+    }
+
+    [Fact]
+    public void TheUnionStartsAtInitAndComparesBothEvents()
+    {
+        var check = Explore(Parse("""
+            union Notice { Added(N: Integer), Closed }
+            union State {
+              Open, Shut
+              transitions {
+                init Open
+                Add(n: Integer): Open => Shut
+                  emits Notice.Added(n)
+                  emits Notice.Closed
+                Reset: Shut => Open
+                verify "add" { Add(Open, 2) == Shut emits [Notice.Added(2), Notice.Closed] }
+              }
+            }
+            """), "State");
+        Assert.Equal(50, check.Search.Checked);
+        Assert.All(check.Search.Trials, t => Assert.Equal(ComparisonState.Agreement, t.Engines?.State));
+    }
+
+    [Fact]
+    public void AClaimRunsOnTheReachedStateAndItsOwnArguments()
+    {
+        var run = Parse("""
+            union Status {
+              Open, Paid
+              transitions {
+                init Open
+                Pay(n: Integer): Open => Paid
+                verify "one" { Pay(Open, 2) == Paid }
+                verify "wrong" forall (state, n) where n > 0 {
+                  Pay(state, n) == Open
+                }
+              }
+            }
+            """);
+        var check = Explore(run, "Status");
+        Assert.Equal(Finding.Violation, check.Finding);
+        Assert.Null(Explore(run, "Status", claims: false).Finding);
+        var saved = Assert.IsType<ReplayRecord>(ReplayRecord.Capture(run, check, "both"));
+        Assert.Equal(Reproduction.Confirmed, ProjectExploration.Replay(run, saved, default).Status);
+    }
+}

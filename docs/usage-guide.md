@@ -509,6 +509,8 @@ shape Order {
 ```
 
 The [Orders example](../examples/Orders.trulic) checks a failed payment, a second payment and shipment in one history.
+Use `trulic compile --explore-rule Commerce.Orders.Order` to [try other histories](language-reference.md#6105-explore-transition-histories).
+Check the draft against the rule before you supply the expected results.
 Use `then` to act on the state that the previous step returned. Use `and` to observe it.
 After a rejection, the next step sees the state from before the failed attempt.
 

@@ -26,7 +26,7 @@ internal sealed record ReplayObservation(string Failure, string? Assertion, stri
             string.Join(", ", trial.Engines?.Differences ?? []),
             trial.Result?.Kind == SubjectOutcomeKind.Faulted || trial.Engines?.State == ComparisonState.Disagreement
                 ? ReplayRecord.Digest(trial.Taken) : null,
-            trial.Assertion?.Escape is { } error ? FaultOf(error) : trial.Assertion?.Rejection);
+            trial.Origin ?? (trial.Assertion?.Escape is { } error ? FaultOf(error) : trial.Assertion?.Rejection));
     }
 
     internal static string? FaultOf(Exception error)
@@ -93,6 +93,14 @@ internal static partial class ProjectExploration
             || (int)source is < 1 or > 255 || saved.Seed > int.MaxValue
             || saved.Engines == "both" && (saved.Assertion is not null || saved.Mutation is not null))
             return new(Reproduction.Incomplete);
+
+        if (saved.Input.ContainsKey("steps") && saved.Input.ContainsKey("entry") && saved.Mutation is null && saved.Assertion is null
+            && Machines(run, saved.Target).FirstOrDefault(m => m.Block.Location.Line == saved.Line && m.Block.Location.Column == saved.Column) is { } machine)
+        {
+            using var engine = new EngineBatch(machine.Module, run.ModulePaths, run.Config, reuse: false, token: token);
+            var history = new History(run, machine, engine, new(Engines: saved.Engines), token);
+            return Reduce(new(source, ReplayValue.Unpack(saved.Input)), saved.Observation, history.Replay, machine.Module);
+        }
 
         var question = Questions(run, new ExplorationConfig(Rule: saved.Target)).FirstOrDefault(q =>
             q.Target == saved.Target && q.Assertion == saved.Assertion

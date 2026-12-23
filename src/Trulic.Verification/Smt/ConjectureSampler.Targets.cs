@@ -76,10 +76,12 @@ public sealed partial class ConjectureSampler
         _ => Binder(expression),
     };
 
-    private sealed record TargetSet(BoundNode[] Nodes, TaintAnalyzer.ProtectedResults Protected, BoundExpr? Filter);
+    private sealed record TargetSet(BoundNode[] Nodes, TaintAnalyzer.ProtectedResults Protected, BoundExpr? Filter, RecordValue? State = null);
 
     private static object? Threshold(BoundExpr bound, BoundModule hir, TargetSet? targets)
     {
+        if (targets?.State is { } state && bound is BoundFieldReference field && state.Fields.TryGetValue(field.Name, out var current))
+            return current;
         if (bound is BoundLiteral { Kind: LiteralKind.Boolean } boolean) return boolean.Value == "true";
         if (bound is BoundConstReference { Symbol: BoundDeclarationSymbol symbol }
             && !(targets?.Protected ?? Disclosure(hir).Results).Contains(symbol) && hir.TryConstantValue(symbol, out var held))
@@ -133,7 +135,11 @@ public sealed partial class ConjectureSampler
             }
             if (!IsExactNumber(constant)) continue;
             var number = ToRational(constant);
-            if (name == "Rational") values.Add(number);
+            if (name == "Rational")
+            {
+                values.Add(number);
+                if (targets.State is not null) values.Add(number - Rational.FromDecimal(0.01m));
+            }
             if (name == "Integer" && number.Denominator.IsOne && number >= long.MinValue && number <= long.MaxValue)
             {
                 var n = number.Numerator;

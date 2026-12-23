@@ -273,6 +273,8 @@ internal sealed class ExecutionStage : IDisposable
     internal MethodInfo? Function(string typeName, string name) =>
         LoadedAssembly.GetType(typeName)?.GetMethod(name, BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic);
 
+    internal Type? EmittedType(string typeName) => LoadedAssembly.GetType(typeName);
+
     private Assembly LoadedAssembly =>
         _assembly ?? throw new ObjectDisposedException(nameof(ExecutionStage));
 

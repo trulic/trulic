@@ -38,11 +38,11 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         public string? DocsSource { get; init; }
 
         [CommandOption("--explore")]
-        [Description("Check extra inputs for pure rules in each project")]
+        [Description("Check pure rules and transition histories")]
         public bool Explore { get; init; }
 
         [CommandOption("--explore-rule <NAME>")]
-        [Description("Explore one fully qualified pure rule")]
+        [Description("Explore one pure rule or transition owner by full name")]
         public string? Rule { get; init; }
 
         [CommandOption("--explore-budget <COUNT>")]
