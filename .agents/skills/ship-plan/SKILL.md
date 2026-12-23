@@ -71,8 +71,14 @@ Review the whole plan from a Trulic author's perspective, even when each PR has 
 
 - Check the README, setup and usage guides, language reference, examples, and relevant decision records against the final behavior.
 - Check the homepage, installation steps and examples. Does the combined change deserve a new explanation or a better example? Follow the [website release rules](../../../CONTRIBUTING.md#website).
-- Fix gaps in the final PR before review. If the code has already merged, use a documentation PR within the agreed scope. Leave accurate material alone.
+- Fix gaps in the final PR before review. If the code has already merged, use a documentation PR within the agreed scope. Leave accurate material alone outside the highlights below.
 - Verify affected examples and both website builds for site changes. Repeat the affected checks if review changes the behavior.
+
+For the [What’s next](../../../website/next.template.html) section, ask what would persuade a Trulic author to try the next release.
+
+- Select only the most valuable new capabilities available in a preview or nightly. Skip bug fixes, internal changes and PR lists. Leave the section unchanged if nothing qualifies.
+- Lead with what the reader can now do. Show why it matters with a concrete outcome and link to an example or guide.
+- Keep each existing highlight for that release. If related work extends one, reword it to explain the combined benefit and preserve the original point.
 
 ## 5. Review
 
