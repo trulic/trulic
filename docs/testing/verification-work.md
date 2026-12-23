@@ -149,11 +149,13 @@ The control detects the change in one engine or in both.
 
 ### Refunds after capture
 
-Start with 100 captured and zero refunded. Try all six histories of one or two refunds of 40 or 60.
+Start with 100 captured and zero refunded. Try all 14 histories of one to three refunds of 40 or 60.
 Count only successful refunds. Their sum must stay at or below 100.
 A rule that checks each refund against 100 accepts 60 twice. This is the shortest failure.
 The generated implementation repeats it from the initial payment.
-A rule that adds the prior refunds passes all six histories. Both engines complete all ten steps.
+A rule that adds the prior refunds passes all 14 histories. Both engines complete all 34 steps.
+After a refund of 60 and a refusal of 60, a refund of 40 still succeeds.
 The first rule stores only the captured amount and status. A check on that state cannot see earlier refunds.
-The corrected rule records the sum. The one-step proof confirms that the updated sum stays between zero and the capture.
+Once the state records the sum, the original guard fails the one-step proof with `TRULIC3020`.
+With the corrected guard, the proof confirms that the updated sum stays between zero and the capture.
 The search makes no claim about longer histories.

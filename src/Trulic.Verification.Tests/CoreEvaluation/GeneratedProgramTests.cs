@@ -133,13 +133,13 @@ public sealed class GeneratedProgramTests(ITestOutputHelper output)
         }
 
         using var crossCheck = SolverBounds.UseInternalSolverCrossCheckForTests();
-        var agreed = InternalSolverStats.CrossCheckAgreed;
-        var inconclusive = InternalSolverStats.CrossCheckInconclusive;
         var (compiled, files) = CoreEvaluatorDifferentialTests.Analyze([("Tariff.trulic", Program(emittedFault))]);
         var run = ExecutionStage.Run(compiled, files, null, VerificationPipeline.BuildReferences(), null, default);
         Assert.True(run.Executed, string.Join("\n", run.Diagnostics.Select(d => d.Message)));
         var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("Tariff.trulic", Program(evaluatorFault))]);
         var rows = CoreEvaluatorParity.Run(CoreEvaluator.Build(modules, paths, null), null, default);
+        var agreed = InternalSolverStats.CrossCheckAgreed;
+        var inconclusive = InternalSolverStats.CrossCheckInconclusive;
         var proof = Assert.Single(ProofConjectureDispatcher.Run(compiled, files).Results);
         var prediction = new Prediction(proof.State, proof.Reason, proof.CrossCheck?.Kind, proof.SampledCases,
             proof.SolverRefusal, proof.Sample?.Lost ?? 0, InternalSolverStats.CrossCheckAgreed > agreed,
