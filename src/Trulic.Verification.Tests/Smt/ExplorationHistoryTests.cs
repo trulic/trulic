@@ -142,17 +142,20 @@ public sealed class ExplorationHistoryTests
         Assert.NotEqual(Reproduction.Confirmed, ProjectExploration.Replay(run, saved with { Input = ReplayValue.Pack(input) }, default).Status);
     }
 
-    [Fact]
-    public void FactsFoldFromTheDeclaredInitialRecord()
+    [Theory]
+    [InlineData("")]
+    [InlineData("emits Notice.Added(Moves)")]
+    public void FactsFoldFromTheDeclaredInitialRecord(string events)
     {
-        var check = Explore(Parse("""
+        var check = Explore(Parse($$"""
             union Movement { In, Note }
+            union Notice { Added(N: Integer) }
             shape Tally {
               Moves: Integer
               transitions {
                 init { Moves: 0 }
                 Movement {
-                  In: _ => with { Moves: Moves + 1 }
+                  In: _ => with { Moves: Moves + 1 } {{events}}
                   Note: _ => unchanged
                 }
                 verify "fold" { [Movement.In, Movement.Note] is { Moves: 1 } }

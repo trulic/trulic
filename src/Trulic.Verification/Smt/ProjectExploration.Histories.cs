@@ -115,6 +115,7 @@ internal static partial class ProjectExploration
 
             if (machine.Block.Entries.Length != _moves.Count(m => !m.Fact)) _unsupported.Add("overloaded commands");
             if (machine.Block.Decorating) _unsupported.Add("inherited commands");
+            if (machine.Block.Handles.Any(group => group.CanCreate)) _unsupported.Add("facts for absent recipients");
             var missed = new HashSet<MissedOutcome>();
             var owners = machine.Block.Entries.Select(e => machine.Block.CommandTarget(machine.Target, e))
                 .Concat(machine.Block.Handles.Select(g => BoundTransitions.FactTarget(machine.Target, g)));

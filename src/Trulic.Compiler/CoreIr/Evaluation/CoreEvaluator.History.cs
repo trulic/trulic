@@ -25,6 +25,6 @@ internal sealed partial class CoreInterpreter
             if (machine.StateChecked) WalkChecks(machine.OwnerType, state, machine.Module.Analysis, machine.Core);
             WalkChecks(machine.Block.Handles[index].Union.Type!, arguments[0], machine.Module.Analysis, machine.Core);
         }
-        return FactBody(machine, index, state, arguments[0], machine.Core);
+        return FactBody(machine, index, state, arguments[0], machine.Core, live: true);
     }
 }

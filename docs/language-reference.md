@@ -10337,6 +10337,7 @@ The guide gives the depth, step count, rejections, assertion checks, unsupported
 The step count includes repeated prefixes. The search cannot prove that a state is unreachable.
 
 An owner can have no supported entry. The search skips commands with capabilities, overloads or unsupported argument types.
+It applies facts to existing instances only. It checks the events they emit but does not deliver those events to other instances.
 It reports a gap when it cannot bind a claim to the call.
 A public history from a named example can supply a draft. Replace each blank with the expected result or rejection.
 The draft earns no credit. If the module or its imports use a redacting tag, the search withholds histories and drafts.

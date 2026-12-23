@@ -383,7 +383,7 @@ internal sealed partial class CoreInterpreter
 
     /// <summary>Takes one fact of the <c>handles</c> group at <paramref name="index"/> into the state, as the body of its
     /// <c>Apply</c> does: the subject mark, the call record, the case of the fact, then its first arm that holds.</summary>
-    private object? FactBody(MachineInfo machine, int index, object? self, object? fact, CoreNode at)
+    private object? FactBody(MachineInfo machine, int index, object? self, object? fact, CoreNode at, bool live)
     {
         var dispatch = machine.Core.Facts[index];
         var group = machine.Block.Handles[index];
@@ -393,7 +393,12 @@ internal sealed partial class CoreInterpreter
         try
         {
             VerificationContext.TransitionBegins();
-            var frame = new Frame(machine.Module, 1) { Self = self, BranchTarget = target };
+            var frame = new Frame(machine.Module, 1)
+            {
+                Self = self,
+                BranchTarget = target,
+                Intents = live && group.ReturnsOutcome ? [] : null,
+            };
             frame.Call = VerificationContext.IsActive ? VerificationContext.EnterCall(target, 0, [self, fact]) : -1;
             try
             {
@@ -465,7 +470,7 @@ internal sealed partial class CoreInterpreter
         frame.Line = CoreStateMachine.ArrowSiteOf(machine.Core, arm).Location.Line;
         RecordBranch(_sites.Of(arm), 0);
         if (!errors)
-            return Success(arm, operation.State, self, frame);
+            return Succeeded(arm, operation, self, frame).Value;
         foreach (var check in arm.Checks)
         {
             frame.Line = check.Condition.Origin.Location.Line;
@@ -490,7 +495,7 @@ internal sealed partial class CoreInterpreter
         {
             if (machine.EntryChecked && factType is not null)
                 WalkChecks(factType, fact, analysis, at);
-            var step = FactBody(machine, index, current, fact, at);
+            var step = FactBody(machine, index, current, fact, at, live: false);
             if (!errors)
             {
                 current = step;
