@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
+using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Hir;
@@ -38,7 +39,12 @@ internal sealed partial class CoreInterpreter
 
     public CoreProgram Program => _program;
 
-    internal CoreEvaluationBudget Budget => _budget;
+    internal void BeginRun(CancellationToken cancellationToken = default)
+    {
+        _examples.Clear();
+        _budget.Reset();
+        _budget.CancellationToken = cancellationToken;
+    }
 
     internal static CoreEvaluationRefusal Refuse(string reason) => new(reason);
 
