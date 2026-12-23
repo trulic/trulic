@@ -7,6 +7,7 @@ using Trulic.Compiler.Syntax;
 using Trulic.Verification;
 using Trulic.Verification.ExplorationPolicy;
 using Trulic.Verification.Smt;
+using Trulic.Verification.Mutation;
 
 namespace Trulic.Cli.Build;
 
@@ -62,7 +63,9 @@ internal static class ExplorationOutput
             Engines = settings.Engines ?? config.Engines,
             Claims = settings.Claims is null ? config.Claims : settings.Claims == "on",
         };
-        var checks = ProjectExploration.Run(run, config, token);
+        var pathToBaseline = Path.Combine(project.Directory, MutationRatchet.FileName);
+        var baseline = File.Exists(pathToBaseline) ? MutationRatchet.Read(File.ReadAllText(pathToBaseline)).Stored : null;
+        var checks = ProjectExploration.Run(run, config, token, baseline);
         if (config.Rule is not null && checks.Count == 0)
         {
             if (settings.Rule is null && !project.Config.WrittenKeys.Contains("verify") && project.WorkspaceConfigPath is { } path
@@ -78,16 +81,18 @@ internal static class ExplorationOutput
             return 1;
         }
 
-        return Report(run, config, checks, reports);
+        return Report(run, config, checks, reports, settings.Verbose);
     }
 
-    internal static int Report(VerifyRun run, ExplorationConfig config, IReadOnlyList<ExplorationCheck> checks, BuildReports? reports)
+    internal static int Report(VerifyRun run, ExplorationConfig config, IReadOnlyList<ExplorationCheck> checks, BuildReports? reports, bool verbose = false)
     {
         var errors = 0;
         foreach (var check in checks)
         {
             var search = check.Search;
             var name = check.Target + (check.Assertion is { } row ? $" claim at {check.Location.Line}:{check.Location.Column} assertion {row}" : "");
+            if (verbose && !check.Proved)
+                AnsiConsole.WriteLine($"Explore plan {name}: {check.Focus}, {search.Budget} allocated, {search.Independent} independent.");
             var stop = check.Proved ? "proof control" : search.Stop.ToString();
             var size = search.Population is { } count ? $", population {count}" : "";
             var lost = search.Trials.Count(t => t.Lost);

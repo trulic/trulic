@@ -16,7 +16,7 @@ _Project: `examples`_
 - Swedish differs from ordinal · `SortNames` · verified
 - English differs from ordinal · `SortNames` · verified
 
-**Evidence in this build** · source `3bfd4a9bd8fd`
+**Evidence in this build** · source `d922804c4be4`
 
 - **Build:** passed
 - **Examples:** 3 passed ([SortNames](Examples.Collation.md#/declarations/function/536f72744e616d6573) 3)

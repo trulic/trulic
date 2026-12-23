@@ -66,6 +66,9 @@ internal sealed class EngineBatch : IDisposable
     internal int EmittedCalls { get; private set; }
     internal int Hits { get; private set; }
 
+    internal static bool CanInvoke([System.Diagnostics.CodeAnalysis.NotNullWhen(true)] CoreProgramFunction? core) =>
+        core is { Emits: false };
+
     internal Search Run(BoundFunctionDecl function, SearchOptions options, bool compare = true)
     {
         ObjectDisposedException.ThrowIf(_disposed, this);
@@ -78,6 +81,12 @@ internal sealed class EngineBatch : IDisposable
             var host = function.Kind == FunctionKind.Extern ? target : ExternTaintAnalyzer.Analyze(_modules).ReachedExtern(target);
             var unavailable = NewSearch(function, _hir, options);
             unavailable.Reason = host is null ? "scope contains host code" : "host call " + host;
+            return unavailable;
+        }
+        if (!CanInvoke(SampleProgram.For(_hir).Program.Function(_hir.Name, function.Name)))
+        {
+            var unavailable = NewSearch(function, _hir, options);
+            unavailable.Reason = "unsupported entry";
             return unavailable;
         }
         var reuse = _reuse && options.Guided && options.Replay is null;
@@ -99,7 +108,7 @@ internal sealed class EngineBatch : IDisposable
         {
             var evaluator = _evaluator ??= CoreEvaluator.Build(_modules, _paths, _config, _budget);
             var core = evaluator.Program.Function(_hir.Name, function.Name);
-            if (core is null || core.Emits) throw new CoreEvaluationRefusal("unsupported entry");
+            if (!CanInvoke(core)) throw new CoreEvaluationRefusal("unsupported entry");
             var left = Get(_evaluated, key, () =>
             {
                 evaluator.BeginRun(_token);

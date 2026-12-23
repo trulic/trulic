@@ -1,4 +1,5 @@
 using Trulic.Compiler.Config;
+using Trulic.Verification.Mutation;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.ExplorationPolicy;
@@ -7,17 +8,20 @@ using static Trulic.Verification.Smt.ConjectureSampler;
 namespace Trulic.Verification.Smt;
 
 internal sealed record ExplorationCheck(string Target, SourceLocation Location, int? Assertion, bool Proved,
-    Search Search, Finding? Finding, Trial? Witness, int Spent)
+    Search Search, Finding? Finding, Trial? Witness, int Spent, Focus Focus)
 {
     internal bool Failed => Finding is ExplorationPolicy.Finding.ToolchainError or ExplorationPolicy.Finding.Defect
         or ExplorationPolicy.Finding.Violation;
 }
 
-internal static class ProjectExploration
+internal static partial class ProjectExploration
 {
     private sealed record Question(BoundModule Module, BoundFunctionDecl Function,
         BoundForall? Claim, int Row, bool Proved)
     {
+        internal IndependentInputs? Control { get; set; }
+        internal int Budget { get; set; }
+        internal Focus Focus { get; set; }
         internal string Target => Module.Name + "." + Function.Name;
     }
 
@@ -47,11 +51,12 @@ internal static class ProjectExploration
         }
     }
 
-    internal static IReadOnlyList<ExplorationCheck> Run(VerifyRun run, ExplorationConfig config, CancellationToken token)
+    internal static IReadOnlyList<ExplorationCheck> Run(VerifyRun run, ExplorationConfig config, CancellationToken token,
+        MutationRatchet.Stored? baseline = null)
     {
         var questions = Questions(run, config).ToArray();
-        var remaining = config.Budget;
-        var open = questions.Count(q => !q.Proved);
+        Allocate(questions, run, config, baseline, token);
+        var released = 0;
         var results = new List<ExplorationCheck>();
         foreach (var group in questions.GroupBy(q => q.Module.Name))
         {
@@ -60,9 +65,11 @@ internal static class ProjectExploration
             foreach (var q in group)
             {
                 token.ThrowIfCancellationRequested();
-                var budget = q.Proved ? calls!.Trials.Count : (remaining + open - 1) / open;
-                if (!q.Proved) open--;
-                var options = new SearchOptions(budget, (ulong)config.Seed) { Claim = q.Claim, Assertion = q.Row };
+                var budget = q.Proved ? calls!.Trials.Count : Math.Min(q.Control!.Capacity, q.Budget + released);
+                var options = new SearchOptions(budget, (ulong)config.Seed)
+                {
+                    Claim = q.Claim, Assertion = q.Row, Control = q.Control,
+                };
                 if (q.Proved)
                 {
                     // A proof gets no new search. Check only assignments already present in the public calls.
@@ -80,15 +87,15 @@ internal static class ProjectExploration
                 Search Execute(SearchOptions settings) => q.Claim is null
                     ? batch.Run(q.Function, settings, compare: config.Engines == "both")
                     : Explore(q.Function, q.Module, settings, token);
-                var search = budget == 0 ? NewSearch(q.Function, q.Module, options) : Execute(options);
-                if (budget == 0) search.Reason = q.Proved ? "no inputs from the rule" : "no budget";
+                var search = budget == 0 && q.Control?.Capacity != 0 ? NewSearch(q.Function, q.Module, options) : Execute(options);
+                if (budget == 0) search.Reason ??= q.Proved ? "no inputs from the rule" : "no budget";
                 if (q.Claim is null) calls = search;
                 var spent = q.Proved ? 0 : search.Trials.Count;
-                remaining -= spent;
+                released += q.Budget - spent;
                 var (finding, witness) = Confirm(search, q.Proved, input =>
                     Execute(options with { Budget = 1, Replay = input }).Trials.SingleOrDefault());
                 results.Add(new(q.Target, q.Claim?.Location ?? q.Function.Location,
-                    q.Claim is null ? null : q.Row + 1, q.Proved, search, finding, witness, spent));
+                    q.Claim is null ? null : q.Row + 1, q.Proved, search, finding, witness, spent, q.Focus));
             }
         }
         return results;

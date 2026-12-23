@@ -103,3 +103,25 @@ The third benchmark compiles the fee once and compares both engines on the 50 gu
 It includes compilation in the elapsed time.
 Each engine must give a complete observation of every call and agree on the result, nested calls and source decisions.
 See [ADR-0049](../adr/0049-core-ir-evaluator.md) for what agreement means.
+
+## Project budgets
+
+To compare the [allocation rules](../adr/0098-exploration-budget.md), copy `MutationStrengthened.trulic`,
+`MutationUnderConstrained.trulic` and `PropertyVerification.trulic` from `examples` into a temporary directory.
+Give it a `trulic.json` with `{"formatting":{"indentStyle":"Spaces2"}}`.
+Run `trulic compile --update-baseline`. Expect one surviving variant and exit 1.
+Keep the baseline for weighted runs. Move it out of the directory for equal runs.
+Use a fresh Release process for each run. Keep the proof cache warm.
+
+```sh
+trulic compile -v --explore-budget 50 --explore-seed 42
+```
+
+Repeat at 1,000, 10,000 and 100,000 inputs. Expect the same two overflows in `Double` and `Abs`.
+Count admitted calls separately from proof controls. Check the allocation to the parcel rule with the survivor.
+Compare elapsed time and peak resident memory with the same seed. Repeat with `TRULIC_VERIFICATION_REUSE=off`.
+
+Use 50 inputs for a quick check of a selected rule and 1,000 for a local project.
+The editor does not start this search on each edit.
+CI checks a separate project with the strengthened parcel rule, the shared rules and weighted settlement.
+It uses 10,000 inputs for pull requests and 100,000 with a different seed each night.

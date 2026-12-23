@@ -254,6 +254,9 @@ jobs:
         with:
           solver: ${{ github.event_name != 'pull_request' && 'cross-check' || '' }}
 
+      - name: Compare both engines on 10,000 inputs
+        run: bash .github/ci/explore.sh 10000 42
+
       - name: Upload the source-level coverage report
         uses: actions/upload-artifact@v4
         with:

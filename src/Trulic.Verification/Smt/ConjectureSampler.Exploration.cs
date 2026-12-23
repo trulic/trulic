@@ -50,7 +50,8 @@ public sealed partial class ConjectureSampler
     // Each search makes its own admission decisions and counts distinct inputs.
     internal sealed class Search(int budget, ulong seed)
     {
-        internal const int GeneratorVersion = 1;
+        internal const int GeneratorVersion = 2;
+        internal int Independent { get; set; }
         internal int Budget { get; } = budget;
         internal ulong Seed { get; } = seed;
         internal bool Withheld { get; set; } = true;
@@ -74,6 +75,7 @@ public sealed partial class ConjectureSampler
         internal Action<Trial>? Observe { get; init; }
         internal SearchInput? Replay { get; init; }
         internal bool PriorOnly { get; init; }
+        internal IndependentInputs? Control { get; init; }
     }
 
     internal static Search Explore(BoundFunctionDecl function, BoundModule hir, SearchOptions options,
@@ -103,6 +105,22 @@ public sealed partial class ConjectureSampler
         function is { Body: not null, Kind: FunctionKind.Pure, Capabilities.Length: 0, Synthesized: false }
         && !ExternTaintAnalyzer.Analyze(SampleProgram.ModulesFor(hir)).ReachesExtern(hir.Name + "." + function.Name);
 
+    private static string? HostInAssertion(BoundModule module, BoundForall? claim, int assertion)
+    {
+        if (claim is null) return null;
+        var modules = SampleProgram.ModulesFor(module);
+        if (!modules.Any(m => m.IsExtern)) return null;
+        var taint = ExternTaintAnalyzer.Analyze(modules);
+        foreach (var call in AssertionRoots(claim, assertion).SelectMany(HirWalk.DescendantsAndSelf).OfType<BoundCall>())
+        {
+            if (call.Target is not BoundDeclarationSymbol target) continue;
+            var name = target.Module + "." + target.Name;
+            if (module.Analysis.FunctionIn(target.Module, target.Name)?.Kind == FunctionKind.Extern) return name;
+            if (taint.ReachedExtern(name) is { } host) return host;
+        }
+        return null;
+    }
+
     private static DocRedaction Disclosure(BoundModule hir) =>
         new([.. SampleProgram.ModulesFor(hir).Select(m => hir.Declaring(m))]);
 
@@ -119,6 +137,11 @@ public sealed partial class ConjectureSampler
             || (uint)options.Assertion >= claim.Rows.Length || claim.Bindings.Any(b => b.UsedAtTwoTypes)))
         {
             search.Reason = "the claim needs different bindings";
+            return;
+        }
+        if (HostInAssertion(hir, claim, options.Assertion) is { } host)
+        {
+            search.Reason = "host call " + host;
             return;
         }
         var parameters = claim is null
@@ -146,10 +169,10 @@ public sealed partial class ConjectureSampler
             search.Reason = options.Comparison?.DiagnosticCode ?? (search.Withheld ? null : options.Comparison?.Cause);
         }
 
-        var assertion = AssertionRoots(options).ToArray();
+        var assertion = AssertionRoots(claim, options.Assertion).ToArray();
         var seeds = EquivalenceChecker.SeedsFor(hir, function, assertion);
         var roots = assertion.Concat(function.Checks.Select(c => c.Condition)).Append(function.Body!);
-        var targets = options.Guided ? new TargetSet([.. roots.SelectMany(HirWalk.DescendantsAndSelf)], disclosure.Results) : null;
+        var targets = options.Guided ? new TargetSet([.. roots.SelectMany(HirWalk.DescendantsAndSelf)], disclosure.Results, claim?.Where) : null;
         var axes = new Axis[parameters.Length];
         for (var i = 0; i < parameters.Length; i++)
         {
@@ -167,7 +190,7 @@ public sealed partial class ConjectureSampler
 
         var subject = new EquivalenceSide(function, hir, null, token);
         var judge = claim is null ? null : EvaluatedForall.Of(claim, function, hir, cancellationToken: token);
-        var seen = new Hashtable(StructuralComparisons.StructuralEqualityComparer);
+        var seen = new Hashtable(Math.Min(search.Budget, 256), StructuralComparisons.StructuralEqualityComparer);
         var remaining = options.Missing.Except(options.Dead).ToHashSet();
         bool Full() => search.Trials.Count >= search.Budget || search.Trials.Count == search.Population
             || search.Stop == SearchStop.Distinguished;
@@ -175,10 +198,11 @@ public sealed partial class ConjectureSampler
         void Visit(object[] tuple, InputSource source)
         {
             token.ThrowIfCancellationRequested();
-            var key = tuple.Select(Identity).ToArray();
+            var key = Array.ConvertAll(tuple, Identity);
             if (seen[key] is Trial prior) { prior.Input.Source |= source; return; }
             if (Full()) return;
-            var arguments = parameters.Zip(tuple).ToDictionary(p => p.First.Name, p => p.Second, StringComparer.Ordinal);
+            var arguments = new Dictionary<string, object>(parameters.Length, StringComparer.Ordinal);
+            for (var i = 0; i < parameters.Length; i++) arguments.Add(parameters[i].Name, tuple[i]);
             var trial = new Trial(new SearchInput(source, arguments));
             seen.Add(key, trial);
             search.Trials.Add(trial);
@@ -213,7 +237,7 @@ public sealed partial class ConjectureSampler
             if (options.Observe is { } observe)
             {
                 observe(trial);
-                if (!trial.Lost) remaining.ExceptWith(trial.Taken);
+                if (!trial.Lost && remaining.Count != 0) remaining.ExceptWith(trial.Taken);
                 return;
             }
             trial.Result = subject.Observe(arguments, completed: run =>
@@ -223,7 +247,7 @@ public sealed partial class ConjectureSampler
             });
             trial.Variant = variant?.Observe(arguments);
             trial.Lost = trial.Result.Value.Kind == SubjectOutcomeKind.Unknown || trial.Variant?.Kind == SubjectOutcomeKind.Unknown;
-            if (!trial.Lost) remaining.ExceptWith(trial.Taken);
+            if (!trial.Lost && remaining.Count != 0) remaining.ExceptWith(trial.Taken);
             if (trial.Differs)
             {
                 search.Stop = SearchStop.Distinguished;
@@ -248,6 +272,13 @@ public sealed partial class ConjectureSampler
             Propose(replay.Values, replay.Source);
             search.Stop = SearchStop.Incomplete;
             return;
+        }
+        if (options.Control is { Capacity: > 0 } control && search.Budget > 0)
+        {
+            var reserve = Math.Max(1, search.Budget / 10);
+            var independent = new Random(unchecked((int)search.Seed ^ 0x51ed270b));
+            Draw(independent, reserve, control.Draw);
+            search.Independent = search.Trials.Count;
         }
         if (options.Guided && search.Budget > 0)
         {
@@ -295,20 +326,27 @@ public sealed partial class ConjectureSampler
                         && ModelArguments(function, hir, model) is { } input) Propose(input, InputSource.Outcome);
             }
         }
-        if (!options.PriorOnly && !Full()) Draw();
+        if (!options.PriorOnly && !Full())
+        {
+            var random = new Random(unchecked((int)(search.Seed ^ (search.Seed >> 32))));
+            Draw(random, search.Budget, (rng, retry) => DrawTuple(axes, rng, retry));
+            if (!Full()) search.Reason ??= "draw limit reached";
+        }
         if (search.Stop == SearchStop.Distinguished) return;
         search.Stop = ExplorationPolicyFunctions.AfterTraversal(search.Trials.Any(t => t.Lost),
             search.Trials.Count == search.Population,
             search.Checked > 0 || search.Trials.Any(t => t.Assertion?.Kind == CaseKind.FilterDefect),
             options.PriorOnly || search.Trials.Count == search.Budget);
 
-        void Draw()
+        void Draw(Random random, int limit, Func<Random, bool, object[]> next)
         {
-            var random = new Random(unchecked((int)(search.Seed ^ (search.Seed >> 32))));
-            // Bound retries even when every independent draw duplicates an earlier tuple.
-            for (long draw = 0; !Full() && draw < 4L * search.Budget; draw++)
-                Visit(axes.Select(axis => axis.Pick(random)).ToArray(), InputSource.Draw);
-            if (!Full()) search.Reason ??= "draw limit reached";
+            var retry = false;
+            for (long draw = 0; !Full() && search.Trials.Count < limit && draw < 4L * limit; draw++)
+            {
+                var before = search.Trials.Count;
+                Visit(next(random, retry), InputSource.Draw);
+                retry = search.Trials.Count == before;
+            }
         }
     }
 }

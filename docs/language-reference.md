@@ -10170,7 +10170,28 @@ Use `--explore-rule` to select a rule in that member.
 | `--explore-claims` | `claims` | `on` or `off`. Use a Boolean in JSON. The default is `true`. |
 
 An unknown selector or invalid option fails the build.
-The search divides the remaining inputs among the remaining rules and unproved assertions.
+The [project budget](adr/0098-exploration-budget.md) covers pure rules and unproved assertions.
+Each supported question gets up to seven turns before the search gives extra turns to open questions.
+If the budget cannot cover one turn each, the seed selects where the first turn starts.
+A complete comparison releases its unused share. An unsupported input type costs no turns.
+The search also reserves no turns for public calls that emit events or assertions that need host code.
+
+Use `-v` to see the allocation, the number of independent inputs and the strongest signal for each question.
+A disagreement in a prior check or a surviving variant gets four turns per round.
+A solver gap or a missed outcome gets three.
+A rule over a type with a multi-step history or a change since the mutation baseline gets two.
+Other questions get one. A mutation result can guide the plan only when the edit catalog,
+transitive logic hash and verification rows match. A build checks the inputs again even if earlier builds checked them.
+
+The search first reserves one tenth of each allocation, rounded down, with at least one draw for a positive allocation.
+It draws each parameter independently without examples, solver hints or targets from the rule.
+The number of distinct draws can be lower if a draw repeats an input.
+Integer draws cover small numbers and values across the 64-bit range.
+When alias or record checks contain distinct integers, the search also draws values between them.
+Guided draws also use integer limits from comparisons in the claim filter.
+The limits can be literals or unprotected constants.
+After a duplicate draw, the search tries the full Integer range again.
+The guided search uses the rest of the allocation.
 Each question counts a distinct input once, even when a check or filter excludes it.
 A proof control can use inputs from the rule without a separate search.
 Ordinary examples, proof checks and fresh confirmation retain their own limits.

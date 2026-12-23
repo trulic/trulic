@@ -102,3 +102,71 @@ pure Confirm(
     (reproduced: true, disagreement: false, proved: false, violation: false) == Finding.Defect
   }
 }
+
+enum Focus {
+  Routine = 0
+  Changed = 1
+  History = 2
+  MissedOutcome = 3
+  SolverGap = 4
+  Survivor = 5
+  Disagreement = 6
+}
+
+/// Use the strongest signal once. Several symptoms can have the same cause.
+pure Prioritize(
+  disputed: Boolean,
+  survivor: Boolean,
+  gap: Boolean,
+  missed: Boolean,
+  history: Boolean,
+  changed: Boolean
+): Focus {
+  if (disputed) {
+    return Focus.Disagreement
+  }
+  if (survivor) {
+    return Focus.Survivor
+  }
+  if (gap) {
+    return Focus.SolverGap
+  }
+  if (missed) {
+    return Focus.MissedOutcome
+  }
+  if (history) {
+    return Focus.History
+  }
+  return changed ? Focus.Changed : Focus.Routine
+
+  verify "the first signal decides" {
+    (disputed: true, survivor: true, gap: true, missed: true, history: true, changed: true) == Focus.Disagreement
+    (disputed: false, survivor: true, gap: true, missed: true, history: true, changed: true) == Focus.Survivor
+    (disputed: false, survivor: false, gap: true, missed: true, history: true, changed: true) == Focus.SolverGap
+    (disputed: false, survivor: false, gap: false, missed: true, history: true, changed: true) == Focus.MissedOutcome
+    (disputed: false, survivor: false, gap: false, missed: false, history: true, changed: true) == Focus.History
+    (disputed: false, survivor: false, gap: false, missed: false, history: false, changed: true) == Focus.Changed
+    (disputed: false, survivor: false, gap: false, missed: false, history: false, changed: false) == Focus.Routine
+  }
+}
+
+/// Each open question gets up to seven turns before the extra turns start.
+pure Turns(focus: Focus): Integer {
+  if (focus == Focus.Disagreement || focus == Focus.Survivor) {
+    return 4
+  }
+  if (focus == Focus.SolverGap || focus == Focus.MissedOutcome) {
+    return 3
+  }
+  return focus == Focus.Routine ? 1 : 2
+
+  verify "relative shares" {
+    (Focus.Routine) == 1
+    (Focus.Changed) == 2
+    (Focus.History) == 2
+    (Focus.MissedOutcome) == 3
+    (Focus.SolverGap) == 3
+    (Focus.Survivor) == 4
+    (Focus.Disagreement) == 4
+  }
+}

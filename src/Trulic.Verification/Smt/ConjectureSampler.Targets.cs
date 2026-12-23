@@ -60,12 +60,12 @@ public sealed partial class ConjectureSampler
         return result;
     }
 
-    private static IEnumerable<BoundNode> AssertionRoots(SearchOptions options)
+    private static IEnumerable<BoundNode> AssertionRoots(BoundForall? claim, int assertion)
     {
-        if (options.Claim is { } claim)
+        if (claim is not null)
         {
             if (claim.Where is { } filter) yield return filter;
-            yield return claim.Rows[options.Assertion];
+            yield return claim.Rows[assertion];
         }
     }
 
@@ -76,13 +76,13 @@ public sealed partial class ConjectureSampler
         _ => Binder(expression),
     };
 
-    private sealed record TargetSet(BoundNode[] Nodes, TaintAnalyzer.ProtectedResults Protected);
+    private sealed record TargetSet(BoundNode[] Nodes, TaintAnalyzer.ProtectedResults Protected, BoundExpr? Filter);
 
-    private static object? Threshold(BoundExpr bound, BoundModule hir, TargetSet targets)
+    private static object? Threshold(BoundExpr bound, BoundModule hir, TargetSet? targets)
     {
         if (bound is BoundLiteral { Kind: LiteralKind.Boolean } boolean) return boolean.Value == "true";
         if (bound is BoundConstReference { Symbol: BoundDeclarationSymbol symbol }
-            && !targets.Protected.Contains(symbol) && hir.TryConstantValue(symbol, out var held))
+            && !(targets?.Protected ?? Disclosure(hir).Results).Contains(symbol) && hir.TryConstantValue(symbol, out var held))
             return SampleValues.FromEvaluator(held);
         if (bound is BoundBinary { Operator: "/" } division && SignedNumeral(division.Left) is { } numerator
             && SignedNumeral(division.Right) is { } denominator && denominator != 0)
@@ -93,6 +93,14 @@ public sealed partial class ConjectureSampler
             digits.Value.Replace("_", "", StringComparison.Ordinal), NumberStyles.Number, CultureInfo.InvariantCulture, out var scaled)
             && scaled == Math.Abs(number)) return bound is BoundUnary { Operator: "-" } ? -scaled : scaled;
         return number;
+    }
+
+    private static (BoundExpr Bound, bool Reverse)? ComparedWith(BoundBinary test, string slot)
+    {
+        if (test.Operator is not ("<" or "<=" or ">" or ">=" or "==" or "!=")) return null;
+        var reverse = Slot(test.Right) == slot;
+        if (!reverse && Slot(test.Left) != slot) return null;
+        return (HirBinder.Unwrap(reverse ? test.Left : test.Right), reverse);
     }
 
     private static object[] Targets(string slot, BoundType type, BoundModule hir, TargetSet? targets, Axis axis)
@@ -106,11 +114,8 @@ public sealed partial class ConjectureSampler
                 values.Add(false);
             if (name == "Boolean" && node is BoundExpr read && Slot(read) == slot && values.Count == 0)
                 values.Add(true);
-            if (node is not BoundBinary { Operator: "<" or "<=" or ">" or ">=" or "==" or "!=" } test)
-                continue;
-            var reverse = Slot(test.Right) == slot;
-            if (!reverse && Slot(test.Left) != slot) continue;
-            var bound = HirBinder.Unwrap(reverse ? test.Left : test.Right);
+            if (node is not BoundBinary test || ComparedWith(test, slot) is not { } comparison) continue;
+            var (bound, reverse) = comparison;
             if (BoundModule.SymbolOf(bound) is BoundVariantSymbol member
                 && axis.Values.OfType<VariantValue>().FirstOrDefault(v => v.Variant == member.Name && v.Payload is null) is { } choice)
             {

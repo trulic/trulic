@@ -108,8 +108,8 @@ public sealed class ExplorationCommandTests : IDisposable
         var lines = Compile(1, "--explore", "--explore-budget", "25", "--update-baseline",
             "--report", "junit=x.xml", "--report", "trx=y.trx");
         Assert.Equal([
-            "Explore Test.Fees.Double: Budget, 25 checked, 0 excluded, 0 lost, Defect, ArithmeticOverflow, case 5.",
-            "Explore Test.Fees.Double claim at 7:5 assertion 1: proof control, 7 checked, 18 excluded, 0 lost.",
+            "Explore Test.Fees.Double: Budget, 25 checked, 0 excluded, 0 lost, Defect, ArithmeticOverflow, case 7.",
+            "Explore Test.Fees.Double claim at 7:5 assertion 1: proof control, 4 checked, 21 excluded, 0 lost.",
             "Exploration: 25/25 inputs, seed 42, engines both, 1 failures.",
             "Exploration failed. The mutation baseline stays unchanged."
         ], lines);
@@ -160,7 +160,7 @@ public sealed class ExplorationCommandTests : IDisposable
         Assert.Equal(calls, Compile(0, "--explore-claims", "off"));
         Assert.Equal([
             "Explore Test.Discount.Due: Budget, 20 checked, 0 excluded, 0 lost.",
-            "Explore Test.Discount.Due claim at 11:5 assertion 1: Budget, 2 checked, 18 excluded, 0 lost, Violation, assertion failed, case 1.",
+            "Explore Test.Discount.Due claim at 11:5 assertion 1: Budget, 2 checked, 18 excluded, 0 lost, Violation, assertion failed, case 3.",
             "Exploration: 40/40 inputs, seed 42, engines both, 1 failures."
         ], Compile(1));
     }
@@ -197,8 +197,8 @@ public sealed class ExplorationCommandTests : IDisposable
             """, StringComparison.Ordinal));
         Assert.Equal([
             "Explore Test.Fees.Either: Budget, 2 checked, 0 excluded, 0 lost, population 4.",
-            "Explore Test.Fees.Either claim at 6:5 assertion 1: proof control, 1 checked, 0 excluded, 0 lost, population 2.",
-            "Explore Test.Fees.Either claim at 6:5 assertion 2: proof control, 2 checked, 0 excluded, 0 lost, population 2.",
+            "Explore Test.Fees.Either claim at 6:5 assertion 1: proof control, 2 checked, 0 excluded, 0 lost, population 2.",
+            "Explore Test.Fees.Either claim at 6:5 assertion 2: proof control, 1 checked, 0 excluded, 0 lost, population 2.",
             "Exploration: 2/2 inputs, seed 42, engines both, 0 failures."
         ], Compile(0, "--explore-budget", "2"));
     }
@@ -247,16 +247,16 @@ public sealed class ExplorationCommandTests : IDisposable
         Write("""
             module Test.Rate
 
-            pure Rate(n: Integer): Integer {
-                return n
+            pure Rate(n: List<Boolean>): Integer {
+                return n.Length
 
-                verify "one" { (1) == 1 }
+                verify "one" { ([true]) == 1 }
             }
             """);
         Assert.Equal([
-            "Explore Test.Rate.Rate: Incomplete, 2053 checked, 0 excluded, 0 lost, draw limit reached.",
-            "Exploration: 2053/10000 inputs, seed 42, engines evaluator, 0 failures."
-        ], Compile(0, "--explore-budget", "10000", "--explore-engines", "evaluator"));
+            "Explore Test.Rate.Rate: Incomplete, 15 checked, 0 excluded, 0 lost, draw limit reached.",
+            "Exploration: 15/100 inputs, seed 42, engines evaluator, 0 failures."
+        ], Compile(0, "--explore-budget", "100", "--explore-engines", "evaluator"));
     }
 
     [Fact]
@@ -333,9 +333,9 @@ public sealed class ExplorationCommandTests : IDisposable
     }
 
     [Theory]
-    [InlineData("where n == 9223372036854775807 ", "== 0", "1 checked, 19 excluded, 0 lost, Defect, ArithmeticOverflow, case 2")]
-    [InlineData("where n == 9223372036854775807 && n * 2 > 0 ", "== 0", "0 checked, 19 excluded, 0 lost, no admitted assertion, Defect, filter ArithmeticOverflow, case 2")]
-    [InlineData("", "<= 100", "20 checked, 0 excluded, 0 lost, Violation, assertion failed, case 6")]
+    [InlineData("where n == 9223372036854775807 ", "== 0", "1 checked, 19 excluded, 0 lost, Defect, ArithmeticOverflow, case 4")]
+    [InlineData("where n == 9223372036854775807 && n * 2 > 0 ", "== 0", "0 checked, 19 excluded, 0 lost, no admitted assertion, Defect, filter ArithmeticOverflow, case 4")]
+    [InlineData("", "<= 100", "20 checked, 0 excluded, 0 lost, Violation, assertion failed, case 2")]
     public void DistinguishAssertionViolationsAndDefectsInTheAssertionOrFilter(string filter, string expectation, string expected)
     {
         Write($$"""
@@ -351,7 +351,7 @@ public sealed class ExplorationCommandTests : IDisposable
             }
             """, """{"verify":{"failOn":[]}}""");
         Assert.Equal([
-            "Explore Test.Rate.Double: Budget, 20 checked, 0 excluded, 0 lost, Defect, ArithmeticOverflow, case 4.",
+            "Explore Test.Rate.Double: Budget, 20 checked, 0 excluded, 0 lost, Defect, ArithmeticOverflow, case 6.",
             $"Explore Test.Rate.Double claim at 7:5 assertion 1: Budget, {expected}.",
             "Exploration: 40/40 inputs, seed 42, engines both, 2 failures."
         ], Compile(1, "--explore-budget", "40"));
@@ -411,5 +411,26 @@ public sealed class ExplorationCommandTests : IDisposable
         var counters = trx.Descendants(ns + "Counters").Single();
         Assert.Equal(1, (int)counters.Attribute("error")!);
         Assert.Equal(0, (int)counters.Attribute("failed")!);
+    }
+
+    [Fact]
+    public void ACompleteQuestionReleasesItsShareToAnEarlierRule()
+    {
+        Write(Either.Replace("pure Either", """
+            pure Rate(n: Integer): Integer {
+                return n
+
+                verify "one" { (1) == 1 }
+            }
+
+            pure Either
+            """, StringComparison.Ordinal));
+        Assert.Equal([
+            "Explore plan Test.Fees.Rate: Routine, 16 allocated, 1 independent.",
+            "Explore Test.Fees.Rate: Budget, 16 checked, 0 excluded, 0 lost.",
+            "Explore plan Test.Fees.Either: Routine, 4 allocated, 1 independent.",
+            "Explore Test.Fees.Either: Exhausted, 4 checked, 0 excluded, 0 lost, population 4.",
+            "Exploration: 20/20 inputs, seed 42, engines both, 0 failures."
+        ], Compile(0, "--explore-budget", "20", "-v"));
     }
 }

@@ -106,7 +106,7 @@ public sealed class ExplorationTests
         Assert.All(guided.Trials.Skip(2).Take(3), t => Assert.NotEqual(guided.Trials[1].Taken, t.Taken));
         var control = Explore(fn, hir, options with { Guided = false });
         Assert.Equal(guided.Checked, control.Checked);
-        Assert.All(Cases(control), c => Assert.Equal(0, c.Item4));
+        Assert.Equal([0L, 0L, 0L, 0L, 5L, 0L], Cases(control).Select(c => c.Item4));
         Assert.Equal(Cases(control), Cases(Explore(fn, hir, options with { Guided = false })));
         Assert.Equal(Cases(guided), Cases(Explore(fn, hir, options)));
     }

@@ -12,11 +12,52 @@ public sealed partial class ConjectureSampler
     // One axis may itself be a product. A truncated axis can supply examples but cannot certify exhaustion.
     private const int AxisLimit = RecordDrawBudget;
 
-    private sealed record Axis(object[] Values, bool Finite, Func<object, bool> Fits, Func<Random, object>? Draw = null)
+    private sealed record Axis(object[] Values, bool Finite, Func<object, bool> Fits, Func<Random, bool, object>? Draw = null)
     {
         [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Verification inputs must reproduce from a seed.")]
-        public object Pick(Random random) => Draw is null || random.Next(4) == 0
-            ? Values[random.Next(Values.Length)] : Draw(random);
+        public object Pick(Random random, bool retry) => Draw is null || random.Next(4) == 0
+            ? Values[random.Next(Values.Length)] : Draw(random, retry);
+    }
+
+    private static object[] DrawTuple(Axis[] axes, Random random, bool retry)
+    {
+        var tuple = new object[axes.Length];
+        for (var i = 0; i < axes.Length; i++) tuple[i] = axes[i].Pick(random, retry);
+        return tuple;
+    }
+
+    // Build the control without the rule's literals, examples, comparison targets or solver hints.
+    internal sealed class IndependentInputs
+    {
+        private readonly Axis[] _axes;
+
+        private IndependentInputs(Axis[] axes, int capacity)
+        {
+            _axes = axes;
+            Capacity = capacity;
+        }
+
+        internal static readonly IndependentInputs Unavailable = new([], 0);
+        internal int Capacity { get; }
+        internal object[] Draw(Random random, bool retry) => DrawTuple(_axes, random, retry);
+
+        internal static IndependentInputs For(BoundFunctionDecl function, BoundModule module, BoundForall? claim, int assertion)
+        {
+            if (!Supported(function, module) || claim?.Bindings.Any(b => b.UsedAtTwoTypes) == true
+                || HostInAssertion(module, claim, assertion) is not null) return Unavailable;
+            var parameters = claim is null
+                ? function.Parameters.Select(p => (p.Name, Type: p.Type.Type))
+                : claim.Bindings.Select(b => (b.Name, b.Type));
+            var axes = new List<Axis>();
+            foreach (var (name, type) in parameters)
+            {
+                if (type is null || Domain(type, module, 0, EquivalenceSeeds.None, name, null) is not { Values.Length: > 0 } axis)
+                    return Unavailable;
+                axes.Add(axis);
+            }
+            var size = axes.All(axis => axis.Finite) ? Population(axes.Select(a => a.Values).ToArray()) : null;
+            return new([.. axes], (int)Math.Min(int.MaxValue, size ?? int.MaxValue));
+        }
     }
 
     private static long? Population(IReadOnlyList<object[]> axes)
@@ -54,7 +95,42 @@ public sealed partial class ConjectureSampler
         var finite = size is <= AxisLimit && axes.All(a => a.Finite);
         var tuples = finite ? Enumerable.Range(0, (int)size!.Value).Select(i => TupleAt(values, i))
             : Neighbours(values).Take(AxisLimit);
-        return new Axis([.. tuples.Select(make)], finite, fits, random => make(axes.Select(a => a.Pick(random)).ToArray()));
+        return new Axis([.. tuples.Select(make)], finite, fits, (random, retry) => make(DrawTuple(axes, random, retry)));
+    }
+
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Verification inputs must reproduce from a seed.")]
+    private static Func<Random, bool, object> IntegerDraws(IReadOnlyList<BoundCheck> checks, TargetSet? targets,
+        string slot, BoundModule hir)
+    {
+        static object AnyInteger(Random random, bool retry) => !retry && random.Next(2) == 0
+            ? Generators["Integer"].Random(random) : new BigInteger(random.NextInt64(long.MinValue, long.MaxValue));
+
+        if (checks.Count == 0 && targets?.Filter is null) return AnyInteger;
+        // The limits suggest useful intervals. Only the checks and filter can admit an input.
+        var points = new SortedSet<long>();
+        foreach (var check in checks)
+            foreach (var expression in HirWalk.DescendantsAndSelf(check.Condition).OfType<BoundExpr>())
+                if (expression is BoundLiteral or BoundUnary or BoundConstReference) Add(expression);
+        if (targets?.Filter is { } filter)
+            foreach (var test in HirWalk.DescendantsAndSelf(filter).OfType<BoundBinary>())
+                if (ComparedWith(test, slot) is { } pair) Add(pair.Bound);
+        if (points.Count < 2) return AnyInteger;
+        var limits = points.ToArray();
+        return (random, retry) =>
+        {
+            if (retry || random.Next(4) == 0) return AnyInteger(random, retry);
+            var i = random.Next(limits.Length - 1);
+            return new BigInteger(random.NextInt64(limits[i], limits[i + 1]));
+        };
+
+        void Add(BoundExpr bound)
+        {
+            var value = Threshold(bound, hir, targets);
+            if (value is null || !IsExactNumber(value)) return;
+            var number = ToRational(value);
+            if (number.Denominator.IsOne && number >= long.MinValue && number <= long.MaxValue)
+                points.Add((long)number.Numerator);
+        }
     }
 
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Verification inputs must reproduce from a seed.")]
@@ -74,22 +150,25 @@ public sealed partial class ConjectureSampler
                 for (var length = 1; length <= MaxDrawnListLength; length++)
                     lists.Add(Enumerable.Repeat(item, length).ToArray());
             return new Axis([.. lists], false, value => value is IList and IReadOnlyList<object> list
-                && list.All(element.Fits), random => Enumerable.Range(0, random.Next(MaxDrawnListLength + 1))
-                    .Select(_ => element.Pick(random)).ToArray());
+                && list.All(element.Fits), (random, retry) => Enumerable.Range(0, random.Next(MaxDrawnListLength + 1))
+                    .Select(_ => element.Pick(random, retry)).ToArray());
         }
         if (basis.Identity is BoundTypeIdentity.BuiltIn builtin)
         {
             if (GenFor(type, hir, depth, seeds).Gen is ScalarGen scalar)
             {
+                IReadOnlyList<BoundCheck> constraints = checks is { Count: > 0 }
+                    ? [.. scalar.AliasChecks, .. checks] : scalar.AliasChecks;
                 var boundaries = checks is { Count: > 0 }
-                    ? EquivalenceBoundaries(scalar.BaseType, [.. scalar.AliasChecks, .. checks], seeds) : scalar.Boundaries;
+                    ? EquivalenceBoundaries(scalar.BaseType, constraints, seeds) : scalar.Boundaries;
                 return new Axis([.. boundaries], false, value => builtin.Name switch
                 {
                     "Integer" => value is BigInteger n && n >= long.MinValue && n <= long.MaxValue,
                     "Decimal" => value is decimal,
                     "Rational" => value is Rational,
                     _ => false,
-                }, Generators[scalar.BaseType].Random);
+                }, builtin.Name == "Integer" ? IntegerDraws(constraints, targets, slot, hir)
+                    : (random, _) => Generators[scalar.BaseType].Random(random));
             }
             if (builtin.Name == "String" && analysis.AliasChecksOf(type).Count != 0)
                 return TextDomain(hir.Checks(analysis.AliasChecksOf(type)), seeds);
@@ -102,11 +181,13 @@ public sealed partial class ConjectureSampler
             case BoundRecordDecl record:
             {
                 var fields = new List<Axis>();
+                IReadOnlyList<BoundCheck> fieldChecks = checks is { Count: > 0 }
+                    ? [.. checks, .. record.Checks] : record.Checks;
                 foreach (var field in record.Fields)
                 {
                     var path = slot + "." + field.Name;
                     if (analysis.MemberTypeOf(basis, field.Name) is not { } fieldType
-                        || Domain(fieldType, hir, depth + 1, seeds, path, targets, record.Checks) is not { } axis) return null;
+                        || Domain(fieldType, hir, depth + 1, seeds, path, targets, fieldChecks) is not { } axis) return null;
                     var ordered = Targets(path, fieldType, hir, targets, axis);
                     fields.Add(axis with { Values = axis.Finite ? ordered.Distinct().ToArray() : ordered });
                 }
@@ -143,7 +224,7 @@ public sealed partial class ConjectureSampler
                 return new Axis([.. variants.SelectMany(c => c.Values)], variants.All(c => c.Finite),
                     value => value is VariantValue v && v.Union == union.Name
                         && cases.TryGetValue(v.Variant, out var axis) && axis.Fits(value),
-                    random => variants[random.Next(variants.Length)].Pick(random));
+                    (random, retry) => variants[random.Next(variants.Length)].Pick(random, retry));
             }
             default:
                 return null;
