@@ -125,3 +125,35 @@ Use 50 inputs for a quick check of a selected rule and 1,000 for a local project
 The editor does not start this search on each edit.
 CI checks a separate project with the strengthened parcel rule, the shared rules and weighted settlement.
 It uses 10,000 inputs for pull requests and 100,000 with a different seed each night.
+
+## Independent compiler controls
+
+The verification suite checks four small tariffs and four malformed modules with seed 2032.
+The nightly job uses the run number as the seed, 32 tariffs and 64 malformed modules.
+Its limit is ten minutes and 1 GiB of managed heap per process.
+To repeat a nightly run after a Release build, replace 44 with its seed.
+
+```sh
+TRULIC_CONTROL_SEED=44 TRULIC_VERIFICATION_REUSE=off DOTNET_GCHeapHardLimit=0x40000000 \
+  bash .github/ci/test-suite.sh Trulic.Verification.Tests \
+  --filter 'FullyQualifiedName~GeneratedProgramTests|FullyQualifiedName~RefundHistoryTests'
+```
+
+A tariff rejects a negative input. At a selected nonnegative input, an independent calculation gives the fee.
+Both engines must return that fee before and after format. A proof checks the same point.
+The internal solver compares answers with Z3. A refusal or a lost observation fails the control.
+The test output identifies the seed, source, input and results. For a wrong fee, try the source without
+the match and smaller inputs. Keep the same expected fee and the same observations.
+With a limit of 20, a deliberate change from 7 to 8 reduces to input 21.
+The control detects the change in one engine or in both.
+
+### Refunds after capture
+
+Start with 100 captured and zero refunded. Try all six histories of one or two refunds of 40 or 60.
+Count only successful refunds. Their sum must stay at or below 100.
+A rule that checks each refund against 100 accepts 60 twice. This is the shortest failure.
+The generated implementation repeats it from the initial payment.
+A rule that adds the prior refunds passes all six histories. Both engines complete all ten steps.
+The one-step claim also fails for the first rule and holds for the second.
+It checks each prior sum from 0 to 100 and each amount from 1 to 100.
+The search makes no claim about longer histories.

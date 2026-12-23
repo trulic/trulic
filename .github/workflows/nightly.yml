@@ -12,6 +12,27 @@ permissions:
 concurrency: nightly
 
 jobs:
+  compiler-controls:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+      - run: dotnet build src/Trulic.Verification.Tests -c Release
+      - name: Check generated modules and payment histories
+        env:
+          TRULIC_CONTROL_SEED: ${{ github.run_number }}
+          TRULIC_VERIFICATION_REUSE: 'off'
+          DOTNET_GCHeapHardLimit: '0x40000000'
+        run: >-
+          bash .github/ci/test-suite.sh Trulic.Verification.Tests
+          --filter 'FullyQualifiedName~GeneratedProgramTests|FullyQualifiedName~RefundHistoryTests'
+
   explore:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
