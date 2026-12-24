@@ -135,9 +135,10 @@ public static class NumericNarrowingAnalyzer
                     if (row.Inputs.Length > 0)
                         rowCtx.NotCalls.Add(UnwrapExpr(row.Inputs[0].Value));
                     foreach (var slot in DeclaredRowSlots(row, rowCtx))
-                        CheckValue(slot.Value,
-                            InstantiatedFieldSlot(slot.Value, slot.Declared, typeParams, instance, rowCtx) ?? slot.Declared,
-                            rowCtx, slot.Slot.SourceIn($"transition '{entryName}'"));
+                        if ((NamesAny(slot.Declared, typeParams)
+                                ? InstantiatedFieldSlot(slot.Value, slot.Declared, typeParams, instance, rowCtx)
+                                : slot.Declared) is { } slotType)
+                            CheckValue(slot.Value, slotType, rowCtx, slot.Slot.SourceIn($"transition '{entryName}'"));
                 }
             }
         }
@@ -1564,9 +1565,15 @@ public static class NumericNarrowingAnalyzer
             {
                 if (slots[i] is not var (declared, meansTheSame) || UnwrapExpr(call.Arguments[i]).WrittenName == "self")
                     continue;
+                ScopeType slot = declared;
                 if (NamesAny(declared, caseParams))
+                {
                     CheckPayloadLiterals(call.Arguments[i], ctx);
-                CheckDeclaredSlot(call.Arguments[i], declared, meansTheSame, ctx,
+                    if (InstantiatedFieldSlot(call.Arguments[i], declared, caseParams, call.Type, ctx) is not { } instantiated)
+                        continue;
+                    slot = instantiated;
+                }
+                CheckDeclaredSlot(call.Arguments[i], slot, meansTheSame, ctx,
                     $"payload {i + 1} of {DescribeCallee(callee, "variant")}");
             }
         }
@@ -1836,9 +1843,15 @@ public static class NumericNarrowingAnalyzer
                 {
                     if (payloads[i] is not var (declared, meansTheSame))
                         continue;
+                    ScopeType slot = declared;
                     if (NamesAny(declared, caseParams))
+                    {
                         CheckPayloadLiterals(ctorCall.Arguments[i], ctx);
-                    CheckDeclaredSlot(ctorCall.Arguments[i], declared, meansTheSame, ctx,
+                        if (InstantiatedFieldSlot(ctorCall.Arguments[i], declared, caseParams, ctorCall.Type, ctx) is not { } instantiated)
+                            continue;
+                        slot = instantiated;
+                    }
+                    CheckDeclaredSlot(ctorCall.Arguments[i], slot, meansTheSame, ctx,
                         $"payload {i + 1} of {DescribeCallee(callee, "variant")}");
                 }
                 break;

@@ -5114,7 +5114,7 @@ internal sealed partial class HirTyping
                                 _refusedCallbacks[passed] = $"`{callbackOf.Name}` calls its callback with {callbackOf.CallbackArity} "
                                     + (callbackOf.CallbackArity == 1 ? "value" : "values")
                                     + $", and this lambda takes {passed.Parameters.Count}; write `{callbackOf.CallbackHead} => ...`";
-                            else if (!takesCallback && TakesValues(call, callTarget, intrinsic?.Name))
+                            else if (!takesCallback && TakesValues(call, callTarget, intrinsic))
                                 _refusedCallbacks[passed] = "a lambda is the callback of a collection operation, such as "
                                     + $"`xs.map(x => ...)`, and {CalleeName(callTarget)} takes a value here";
                         }
@@ -5831,8 +5831,8 @@ internal sealed partial class HirTyping
 
         /// <summary>Whether <paramref name="call"/> resolves to something that takes values; another rule reports a
         /// target that names nothing.</summary>
-        private bool TakesValues(CallExpressionSyntax call, SyntaxView target, string? member) =>
-            member is not null ? IntrinsicMemberCalls.IsReserved(member)
+        private bool TakesValues(CallExpressionSyntax call, SyntaxView target, (string Name, BoundType? Receiver)? member) =>
+            member is { } called ? called.Receiver is not null && IntrinsicMemberCalls.IsReserved(called.Name)
             : target is not (NameExpressionSyntax or QualifiedNameExpressionSyntax)
                 || CalledFunction(call) is not null
                 || _analysis.AliasCall(target, _current?.Binders) is not null

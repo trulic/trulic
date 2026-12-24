@@ -683,6 +683,44 @@ internal static class SurfaceRulesAnalyzer
                 DiagnosticSeverity.Error, alias.Location);
         }
 
+        foreach (var record in hir.DeclarationsOf<BoundRecordDecl>())
+        {
+            if (!seen.Add(record.Name)) continue;
+            var path = new List<string>();
+            if (Held(record.Name, record.Location, [.. record.Fields.Select(field => field.Type.Bind(analysis))], path))
+                yield return new Diagnostic(
+                    DiagnosticCodes.RecursiveValueLayout,
+                    $"No value of '{record.Name}' can exist, because each one holds another: {string.Join(" → ", path)}. " +
+                    "Put the field that holds it in an Option, a List or a Map.",
+                    DiagnosticSeverity.Error, record.Location);
+        }
+
+        // An Option, a container and a union each have a value that holds no other one, so they end the walk.
+        bool Held(string name, SourceLocation location, IReadOnlyList<BoundType?> fields, List<string> path)
+        {
+            if (analysis.BindTypeNamed(name, location)?.Identity is not { } head) return false;
+            var visited = new HashSet<BoundTypeIdentity> { head };
+            path.Add(name);
+            return Reaches(fields);
+
+            bool Reaches(IReadOnlyList<BoundType?> held)
+            {
+                foreach (var field in held)
+                {
+                    if (field is null || analysis.ResolveBaseType(field)?.Base is not { } type) continue;
+                    path.Add(type.Name.Head);
+                    if (type.Identity == head) return true;
+                    if (visited.Add(type.Identity)
+                        && analysis.DeclarationOf(type) is { Declaration: RecordDeclarationSyntax inner } declaration
+                        && Reaches([.. inner.Fields.Select(f => f.Type is { } written
+                            ? analysis.BindTypeIn(WrittenType.Of(written), declaration.Module.Name) : null)]))
+                        return true;
+                    path.RemoveAt(path.Count - 1);
+                }
+                return false;
+            }
+        }
+
         static bool WalkInline(BoundType type, BoundTypeIdentity head, ModuleAnalysis analysis, List<string> path, HashSet<BoundTypeIdentity> open)
         {
             if (path.Count > 0 && type.Identity == head) { path.Add(type.Name.Format()); return true; }

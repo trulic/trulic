@@ -3,6 +3,7 @@ using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -10,8 +11,13 @@ internal static class TagArguments
 {
     internal static IEnumerable<Diagnostic> Analyze(BoundModule module, HashSet<SourceLocation> errors)
     {
+        var written = new HashSet<(SyntaxNode? Site, string Name)>();
         foreach (var (tag, attribute) in module.TagApplications())
         {
+            if (!written.Add((tag.Syntax.Parent, tag.Name)))
+                yield return new Diagnostic(DiagnosticCodes.DuplicateDeclaration,
+                    $"The tag '@{tag.Name}' is written twice in one place. Write it once.",
+                    DiagnosticSeverity.Error, tag.Location);
             if (module.ResolveTag(tag.Name) is not (_, { Fields.IsEmpty: false } declaration))
                 continue;
             List<string>? missing = null;

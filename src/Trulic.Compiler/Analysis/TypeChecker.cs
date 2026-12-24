@@ -913,11 +913,24 @@ public sealed partial class TypeChecker
         if (declaration.Syntax.ChildNode(SyntaxKind.TypeParameterList) is not { } list)
             return;
         foreach (var parameter in list.ChildTokens(TokenKind.TypeIdentifier))
+        {
             if (!_typeParamsInScope.Add(parameter.Value))
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.DuplicateDeclaration,
                     $"{declaration.Name} declares the type parameter '{parameter.Value}' twice.",
                     DiagnosticSeverity.Error, parameter.Location));
+            if (string.Equals(parameter.Value, declaration.Name, StringComparison.Ordinal))
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DuplicateDeclaration,
+                    $"'{declaration.Name}' declares a type parameter with its own name. Rename the parameter.",
+                    DiagnosticSeverity.Error, parameter.Location));
+            foreach (var variant in declaration is BoundUnionDecl { Variants: var variants } ? variants : [])
+                if (string.Equals(parameter.Value, variant.Name, StringComparison.Ordinal))
+                    _diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.DuplicateDeclaration,
+                        $"Union '{declaration.Name}' declares a variant and a type parameter named '{variant.Name}'. Rename one of them.",
+                        DiagnosticSeverity.Error, variant.Location));
+        }
     }
 
     private void CheckUnion(BoundUnionDecl union)
@@ -926,7 +939,14 @@ public sealed partial class TypeChecker
 
         // A type case names a type as a field does (#1241, D8).
         foreach (var typeCase in union.TypeCases)
+        {
             CheckTypeRef(typeCase);
+            if (string.Equals(typeCase.Head, union.Name, StringComparison.Ordinal))
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.SelfNamedVariant,
+                    $"Union '{union.Name}' lists itself as one of its cases. List the types that it joins.",
+                    DiagnosticSeverity.Error, typeCase.Location));
+        }
 
         CheckCases("Union", union.Name, union.Variants);
 
