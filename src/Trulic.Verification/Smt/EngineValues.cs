@@ -30,9 +30,26 @@ internal static class EngineValues
             return typeof(TrulicList).GetMethod(nameof(TrulicList.Of))!.MakeGenericMethod(element).Invoke(null, [items])!;
         }
         const BindingFlags flags = BindingFlags.Public | BindingFlags.Static;
+        if (sample is Option<object?> option && type.IsGenericType && type.GetGenericTypeDefinition() == typeof(Option<>))
+        {
+            var held = type.GenericTypeArguments[0];
+            var name = option.IsSome ? nameof(Option.Some) : nameof(Option.None);
+            return typeof(Option).GetMethod(name)!.MakeGenericMethod(held)
+                .Invoke(null, option.IsSome ? [Argument(held, option.Value!)] : [])!;
+        }
+        if (sample is MapValue map && type.IsGenericType && type.GetGenericTypeDefinition() == typeof(TrulicMap<,>))
+        {
+            var arguments = type.GenericTypeArguments;
+            var pair = typeof(ValueTuple<,>).MakeGenericType(arguments);
+            var entries = Array.CreateInstance(pair, map.Entries.Count);
+            for (var i = 0; i < map.Entries.Count; i++)
+                entries.SetValue(Activator.CreateInstance(pair, Argument(arguments[0], map.Entries[i].Key),
+                    Argument(arguments[1], map.Entries[i].Value!)), i);
+            return typeof(TrulicMap).GetMethod(nameof(TrulicMap.Of))!.MakeGenericMethod(arguments).Invoke(null, [entries])!;
+        }
+        if (WrapperOf(type) is { } wrapper)
+            return wrapper.Invoke([Argument(wrapper.GetParameters()[0].ParameterType, sample)]);
         var constructor = type.GetConstructors() is [var single] ? single : null;
-        if (type.IsValueType && constructor?.GetParameters() is [var parameter] && parameter.ParameterType != type)
-            return constructor.Invoke([Argument(parameter.ParameterType, sample)]);
         if (sample is VariantValue variant)
         {
             if (type.IsEnum) return Enum.Parse(type, variant.Variant);
@@ -40,6 +57,8 @@ internal static class EngineValues
             var factory = type.GetMethod(variant.Variant, flags) ?? type.GetMethod("__VerifyCase_" + variant.Variant, flags);
             var payload = variant.Payload ?? [];
             if (factory is not null) return Construct(factory, payload.Count, (_, i) => payload[i]);
+            if (IsTypeUnion(type) && payload.Count == 1 && TypeCaseOf(type, variant.Variant) is { } @case)
+                return @case.Invoke([Argument(@case.GetParameters()[0].ParameterType, payload[0])]);
         }
         if (sample is RecordValue record && record.TypeName == Name(type))
         {
@@ -50,6 +69,18 @@ internal static class EngineValues
         }
         throw new CoreEvaluationRefusal("unsupported emitted parameter");
     }
+
+    /// <summary>The constructor of an emitted alias, which wraps one value.</summary>
+    internal static ConstructorInfo? WrapperOf(Type type) => type.IsValueType && !IsTypeUnion(type)
+        && type.GetConstructors() is [var only] && only.GetParameters() is [var held] && held.ParameterType != type ? only : null;
+
+    // An emitted union with type cases is a struct that names its case. Each public constructor takes one type case.
+    private static bool IsTypeUnion(Type type) => type.IsValueType && type.GetProperty("Case")?.PropertyType == typeof(string)
+        && type.GetProperty("Value")?.PropertyType == typeof(object);
+
+    private static ConstructorInfo? TypeCaseOf(Type type, string name) =>
+        type.GetConstructors().FirstOrDefault(each => each.GetParameters().Length == 1
+            && Equals(Read(each.Invoke([null]), "Case"), name));
 
     private static object Construct(MethodBase factory, int count, Func<string, int, object> field)
     {
@@ -194,7 +225,8 @@ internal static class EngineValues
             case DateTimeOffset instant:
                 return emitted is DateTimeOffset otherInstant && instant.EqualsExact(otherInstant);
             case string or long or bool or Rational or Guid or DateTime or TimeSpan or CalendarDuration
-                or DateOnly or TimeOnly or Trulic.Runtime.DayOfWeek or TrulicBytes or Locale or Zone:
+                or DateOnly or TimeOnly or TrulicBytes or Zone or Collation:
+            case not null when CoreInterpreter.BuiltInCaseOf(evaluated) is not null:
                 return evaluated.Equals(emitted);
             case KeyValuePair<object, object?> entry:
                 return generic == typeof(KeyValuePair<,>) && Equal(entry.Key, Read(emitted, "Key"))

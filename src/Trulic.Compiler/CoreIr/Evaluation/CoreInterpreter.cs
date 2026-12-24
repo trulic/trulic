@@ -509,6 +509,7 @@ internal sealed partial class CoreInterpreter
         "Instant" => DateTimeOffset.Parse(text, CultureInfo.InvariantCulture, HostInstantFormats.ParseStyles),
         "LocalDateTime" => DateTime.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.None),
         "Duration" => TrulicDuration.Parse(text),
+        "Date" or "Time" => HostCalendar.Parse(type, text),
         "Collation" => Collation.For(text),
         _ => null,
     };
@@ -583,6 +584,7 @@ internal sealed partial class CoreInterpreter
                     "Integer" when symbol.Name == "MinValue" => long.MinValue,
                     "Bytes" when symbol.Name == "Empty" => TrulicBytes.Empty,
                     "Uuid" when symbol.Name == "Empty" => Guid.Empty,
+                    "Zone" when symbol.Name == "Utc" => Zone.Utc,
                     _ => throw Refuse(symbol, $"the built-in value {symbol.Name}"),
                 };
             default:
@@ -706,8 +708,6 @@ internal sealed partial class CoreInterpreter
                 _ => order >= 0,
             };
         }
-        if (binary.Operator == CoreBinaryOperator.Multiply && (leftBase == "Duration" || rightBase == "Duration"))
-            throw Refuse(binary, "Duration arithmetic");
         var resultBase = BuiltInNameOf(binary.Type, analysis);
         if (binary.Operator == CoreBinaryOperator.Divide || resultBase == "Rational" || binary.Mode == CoreNumericMode.Rational)
         {
@@ -757,7 +757,8 @@ internal sealed partial class CoreInterpreter
                     _ => checked(ll * lr),
                 };
             }
-            throw Refuse(binary, $"the operator {binary.Operator} over a {Kind(l)} and a {Kind(r)}");
+            return TemporalArithmeticValue(binary.Operator, l, r)
+                ?? throw Refuse(binary, $"the operator {binary.Operator} over a {Kind(l)} and a {Kind(r)}");
         }
     }
 
@@ -767,7 +768,7 @@ internal sealed partial class CoreInterpreter
         (long l, long r) => l.CompareTo(r),
         (decimal l, decimal r) => l.CompareTo(r),
         (Rational l, Rational r) => l.CompareTo(r),
-        (DateTimeOffset l, DateTimeOffset r) => l.CompareTo(r),
+        (IComparable l, { } r) when IsTimeValue(l) && l.GetType() == r.GetType() => l.CompareTo(r),
         (string l, string r) => TrulicOrdering.Compare(l, r),
         (EvaluatedObject l, _) => l.CompareTo(right),
         _ => throw Refuse(at, $"an ordering of a {Kind(left)} and a {Kind(right)}"),
@@ -1184,8 +1185,8 @@ internal sealed partial class CoreInterpreter
         if (operand is CoreLiteral { Kind: LiteralKind.Integer or LiteralKind.Decimal } or CoreUnary { Operand: CoreLiteral }
             && baseName is "Decimal" or "Rational" && LiteralDigits(operand) is { } digits)
             inner = NumberAt(baseName, digits);
-        else if (operand is CoreLiteral { Kind: LiteralKind.String } && baseName is not null and not "String")
-            throw Refuse(operand, $"a text literal of a {baseName} alias");
+        else if (operand is CoreLiteral { Kind: LiteralKind.String } text && baseName is not null and not "String")
+            inner = TextLiteralScalar(baseName, text.Value) ?? throw Refuse(operand, $"a text literal of a {baseName} alias");
         else if (operand is CoreNone && resolved?.Base is { } baseType)
             inner = NoneOf(baseType, operand, frame);
         else

@@ -61,7 +61,6 @@ public sealed class ExplorationTests
         };
         var partial = Explore(fn, hir, options);
         Assert.Equal((SearchStop.Budget, 4L, 3), (partial.Stop, partial.Population, partial.Checked));
-        Assert.All(partial.Trials, t => Assert.Equal(CaseKind.Held, t.Assertion!.Value.Kind));
         Assert.True(partial.Trials[0].Input.Source.HasFlag(InputSource.Example | InputSource.Witness | InputSource.Trace));
 
         var all = Explore(fn, hir, options with { Budget = 4 });
@@ -185,10 +184,10 @@ public sealed class ExplorationTests
             }
             """);
         Assert.Null(ExhaustiveComparison(fn, fn, hir, hir, default));
-        var search = Explore(fn, hir, new(4, 1));
-        Assert.Equal(SearchStop.Unavailable, search.Stop);
-        Assert.Equal("no generator for String", search.Reason);
-        Assert.Empty(search.Trials);
+        var search = Explore(fn, hir, new(40, 1));
+        Assert.Equal((SearchStop.Budget, null, 40), (search.Stop, search.Population, search.Checked));
+        Assert.All(search.Trials, t => Assert.Equal(new BigInteger(((string)t.Input.Values["s"]).EnumerateRunes().Count()),
+            t.Result!.Value.Value));
     }
 
     [Fact]
@@ -341,10 +340,8 @@ public sealed class ExplorationTests
             }
             """);
         var search = Explore(fn, hir, new(12, 42));
-        Assert.Null(search.Population);
-        Assert.Equal(SearchStop.Incomplete, search.Stop);
-        Assert.Equal(["12345", "aaaaa"], search.Trials.Where(t => !t.Excluded).Select(t => t.Result!.Value.Value));
-        Assert.All(search.Trials.Where(t => t.Excluded), t => Assert.NotEqual(5, ((string)t.Input.Values["code"]).Length));
+        Assert.Equal((SearchStop.Budget, null, 12, 0), (search.Stop, search.Population, search.Checked, search.Excluded));
+        Assert.All(search.Trials, t => Assert.Equal(5, ((string)t.Input.Values["code"]).Length));
     }
 
     [Fact]

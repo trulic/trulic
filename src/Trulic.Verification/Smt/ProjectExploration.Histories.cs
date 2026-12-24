@@ -94,7 +94,7 @@ internal static partial class ProjectExploration
         private readonly EngineBatch.Move[] _moves = machine.Moves().ToArray();
         private readonly string[] _entries = machine.Entries().ToArray();
         private readonly HashSet<string> _unsupported = new(StringComparer.Ordinal);
-        private readonly bool _hidden = ProtectedHistory(machine.Module);
+        private readonly bool _hidden = UsesRedactingTag(machine.Module);
         private readonly BoundModule? _claims = config.Claims && !machine.Block.Forall.IsEmpty
             ? EngineModules.BindForPropertyClaims(machine.Module.Syntax, run.Modules) : null;
         private IReadOnlyList<TransitionClaimFunctions.Claim>? _checks;

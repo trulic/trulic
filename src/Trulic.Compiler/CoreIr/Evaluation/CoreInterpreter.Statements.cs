@@ -60,7 +60,7 @@ internal sealed partial class CoreInterpreter
         {
             EvaluatedCase @case => @case.Owner,
             EvaluatedInlineRejection inline => inline.Owner,
-            _ => null,
+            _ => BuiltInCaseOf(kind)?.Union,
         };
         if (qualified is null || function.Channels?.Groups.FirstOrDefault(group => OwnedBy(group, qualified)) is not { } held)
             return null;
@@ -281,7 +281,7 @@ internal sealed partial class CoreInterpreter
             return false;
         return value switch
         {
-            CoreIntrinsicCall { Rejection.Failure: CoreCheckFailure.RejectsToCaller } => throw Refuse(value, "a built-in that rejects through its caller"),
+            CoreIntrinsicCall { Rejection.Failure: CoreCheckFailure.RejectsToCaller } => true,
             CoreCall { Target: not null, Callee.Rejects.Length: > 0 } => true,
             _ => false,
         };
@@ -853,8 +853,9 @@ internal sealed partial class CoreInterpreter
         var caseType = analysis.CaseTypeOf(union, caseName, analysis.VariantInjectionScope());
         if (caseType is { Identity: not BoundTypeIdentity.Case })
             return ValueIs(value, caseType, analysis, at);
-        if (union.Identity is BoundTypeIdentity.BuiltIn)
-            throw Refuse(at, $"a case of the built-in {union.Name.Head}");
+        if (union.Identity is BoundTypeIdentity.BuiltIn { Name: var builtIn })
+            return BuiltInCaseOf(value) is { } held ? held == (builtIn, caseName)
+                : throw Refuse(at, $"a case of the built-in {union.Name.Head}");
         var unionKey = union.Identity is BoundTypeIdentity.Declared declared ? $"{declared.ModuleName}.{declared.Name}" : null;
         return value switch
         {
@@ -882,7 +883,10 @@ internal sealed partial class CoreInterpreter
                     "Rational" => value is Rational,
                     "String" => value is string,
                     "Boolean" => value is bool,
-                    _ => throw Refuse(at, $"a type test of the built-in {name}"),
+                    "Uuid" => value is Guid,
+                    "Bytes" => value is TrulicBytes,
+                    "Locale" => value is Locale,
+                    _ => IsTimeValueOf(name, value) ?? throw Refuse(at, $"a type test of the built-in {name}"),
                 };
             case BoundTypeIdentity.BuiltIn { Name: "List" }:
                 return value is TrulicList<object?>;

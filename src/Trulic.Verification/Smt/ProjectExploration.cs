@@ -45,7 +45,7 @@ internal static partial class ProjectExploration
                 : EngineModules.Bind(source, run.Modules);
             foreach (var fn in module.DeclarationsOf<BoundFunctionDecl>())
             {
-                if (fn.Synthesized || fn.Kind != FunctionKind.Pure || fn.Body is null) continue;
+                if (fn.Synthesized || fn.Kind is not (FunctionKind.Pure or FunctionKind.Contextual) || fn.Body is null) continue;
                 var target = module.Name + "." + fn.Name;
                 if (config.Rule is not null && target != config.Rule) continue;
                 yield return new(module, fn, null, 0, false);

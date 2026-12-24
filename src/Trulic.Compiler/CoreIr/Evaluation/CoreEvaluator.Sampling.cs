@@ -77,6 +77,10 @@ internal sealed partial class CoreEvaluator
         Func<int, BoundType, CoreProgramModule, object?> field, CoreProgramModule module, CoreNode at) =>
         _interpreter.PayloadCase(owner, name, count, field, module, at);
 
+    /// <inheritdoc cref="CoreInterpreter.Example"/>
+    public object? Example(BoundType owner, string name, CoreProgramModule module, CoreNode at) =>
+        _interpreter.Example(owner, name, module, at);
+
     private Dictionary<(BoundType Owner, string Name), object?>? _memberCache;
 
     /// <inheritdoc cref="CoreInterpreter.Member"/>

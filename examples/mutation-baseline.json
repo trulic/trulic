@@ -3824,8 +3824,8 @@
       "Variants": []
     },
     "Examples.GroupAndRank.Accumulate": {
-      "Logic": "8c0e89dadf94eefb",
-      "Rows": "1319d1a0a23439b6",
+      "Logic": "63aa86a10e2f22ab",
+      "Rows": "9224229c89b90d10",
       "Verdicts": {
         "Variants": 1,
         "ByRow": 1,
@@ -3864,7 +3864,7 @@
     },
     "Examples.GroupAndRank.Counts": {
       "Logic": "ca8964668ad7f499",
-      "Rows": "0857081e63d35aad",
+      "Rows": "755d2000ad65f061",
       "Verdicts": {
         "Variants": 3,
         "ByRow": 3,
@@ -3945,7 +3945,7 @@
     },
     "Examples.GroupAndRank.GroupingKey": {
       "Logic": "fa0db3afc1f778c2",
-      "Rows": "b2cd827a1caa58b8",
+      "Rows": "80757195b6cdf125",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -3962,7 +3962,7 @@
     },
     "Examples.GroupAndRank.MediaImpression": {
       "Logic": "de0a711d767fb53d",
-      "Rows": "71442aedd73e66b1",
+      "Rows": "4ce11f04350f2883",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -3979,7 +3979,7 @@
     },
     "Examples.GroupAndRank.Placeholder": {
       "Logic": "a9975fe7efa5092a",
-      "Rows": "2bde4f49cf810715",
+      "Rows": "554861a3577cf090",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -4012,7 +4012,7 @@
       "Variants": []
     },
     "Examples.GroupAndRank.TopMedia": {
-      "Logic": "82be02907297b8ac",
+      "Logic": "21dd58ea7a00c3b7",
       "Rows": "67222f2df69fce48",
       "Verdicts": {
         "Variants": 0,
@@ -4029,8 +4029,8 @@
       "Variants": []
     },
     "Examples.GroupAndRank.TotalFor": {
-      "Logic": "4734cea217c7c5b6",
-      "Rows": "055ec347a169f72b",
+      "Logic": "bb96e2ecd3916e09",
+      "Rows": "40ae863c48a48f14",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -4046,8 +4046,8 @@
       "Variants": []
     },
     "Examples.GroupAndRank.Totals": {
-      "Logic": "b798bc41c73e774c",
-      "Rows": "6f64578ed058b17b",
+      "Logic": "2fb19702573cb678",
+      "Rows": "2da331f201d07fad",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,

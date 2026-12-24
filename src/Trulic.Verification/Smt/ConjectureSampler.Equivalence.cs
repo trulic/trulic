@@ -18,6 +18,10 @@ namespace Trulic.Verification.Smt;
 /// text literal, and each exact number that a literal states or a referenced constant holds.</summary>
 internal sealed record EquivalenceSeeds(IReadOnlyList<string> Texts, IReadOnlyList<Trulic.Runtime.Rational> Numbers)
 {
+    /// <summary>The values in the rows of the explored rule, each with the values that it holds. Null when the search uses
+    /// no value that a row or an example states.</summary>
+    internal IReadOnlyList<object>? RowValues { get; init; }
+
     internal static readonly EquivalenceSeeds None = new([], []);
 }
 
@@ -51,31 +55,34 @@ public sealed partial class ConjectureSampler
         EquivalenceSeeds? seeds)
     {
         var values = BoundariesFor(type, checks).ToList();
-        if (seeds is null || !Generators.TryGetValue(type, out var generator)) return values;
+        if (seeds is null || !Generators.ContainsKey(type)) return values;
         foreach (var number in seeds.Numbers)
         {
             foreach (var signed in new[] { number, -number })
             foreach (var offset in new[] { -1, 0, 1 })
             {
-                var value = signed + offset;
-                if (generator.Domain is { } domain && (value < domain.Min || value > domain.Max)) continue;
-                object drawn;
-                try
-                {
-                    drawn = type switch
-                    {
-                        "Integer" => new BigInteger(value.ToIntegerExact()),
-                        "Decimal" => value.ToDecimalExact(),
-                        "Rational" => value,
-                        _ => throw new InvalidOperationException("unsupported numeric sampling boundary"),
-                    };
-                }
-                catch (InvalidOperationException) { continue; }
-                catch (OverflowException) { continue; }
+                if (NumberOf(type, signed + offset) is not { } drawn) continue;
                 if (!values.Contains(drawn)) values.Add(drawn);
             }
         }
         return values;
+    }
+
+    /// <summary>The value of a built-in type that equals <paramref name="number"/>, or null when the type has none.</summary>
+    private static object? NumberOf(string type, Trulic.Runtime.Rational number)
+    {
+        if (Generators[type].Domain is { } domain && (number < domain.Min || number > domain.Max)) return null;
+        try
+        {
+            return type switch
+            {
+                "Integer" => new BigInteger(number.ToIntegerExact()),
+                "Decimal" => number.ToDecimalExact(),
+                "Rational" => number,
+                _ => null,
+            };
+        }
+        catch (Exception inexact) when (inexact is InvalidOperationException or OverflowException) { return null; }
     }
 
     private static IReadOnlyList<object> EquivalenceValues(ValueGen gen) => gen switch

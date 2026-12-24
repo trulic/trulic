@@ -47,7 +47,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         public bool NoExplore { get; init; }
 
         [CommandOption("--explore-rule <NAME>")]
-        [Description("Explore one pure rule or transition owner by full name")]
+        [Description("Explore one rule or transition owner by full name")]
         public string? Rule { get; init; }
 
         [CommandOption("--explore-budget <COUNT>")]
