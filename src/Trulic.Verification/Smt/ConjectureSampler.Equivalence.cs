@@ -332,9 +332,9 @@ public sealed partial class ConjectureSampler
     {
         var analysis = hir.Analysis;
         if (RowInputs(function, analysis, arguments) is not { } tuple) return null;
-        if (outcome is { Kind: SubjectOutcomeKind.Returned } returned
-            && EquivalenceWitness.Literal(returned.Value, function.ReturnType, analysis) is { } expected)
-            return $"{tuple} == {expected}";
+        if (outcome is { Kind: SubjectOutcomeKind.Returned } returned)
+            return EquivalenceWitness.Pattern(returned.Value, function.ReturnType.Type ?? function.ReturnType.Bind(analysis), analysis) is { } fields ? $"{tuple} is {fields}"
+                : EquivalenceWitness.Literal(returned.Value, function.ReturnType, analysis) is { } expected ? $"{tuple} == {expected}" : null;
         if (outcome is not { Kind: SubjectOutcomeKind.Rejected, Value: VariantValue rejected }) return null;
         var kind = RejectionKindOf(function, hir, aliasOwner, rejected.Union);
         return EquivalenceWitness.SourceRejection(rejected, kind, analysis, aliasOwner) is { } spelling
@@ -584,7 +584,7 @@ public sealed partial class ConjectureSampler
     internal readonly record struct SubjectOutcome(SubjectOutcomeKind Kind, object Value, string? Cause = null);
 
     internal static bool SameOutcome(SubjectOutcome left, SubjectOutcome right) =>
-        left.Kind == right.Kind && ValueEquals(left.Value, right.Value);
+        left.Kind == right.Kind && ValueEquals(left.Value, right.Value, everyField: true);
 
     private static SubjectOutcome FailedObservation(Exception exception)
     {

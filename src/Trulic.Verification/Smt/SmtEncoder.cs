@@ -1618,7 +1618,7 @@ internal sealed partial class SmtEncoder : IDisposable
                 "the two sides inline different callee checks, so their rejections cannot be compared");
         }
 
-        var comparison = BuildComparison(lhsValue, rhsValue, assertion.Expectation.Comparison);
+        var comparison = BuildComparison(lhsValue, rhsValue, assertion.Expectation.Comparison, everyField: true);
         BoolExpr rightPassed = Conjoin(rightChecks.GetRange(0, own));
         var conjuncts = new List<BoolExpr> { rightPassed };
         BoolExpr leftPassed = _ctx.MkTrue();
@@ -1772,7 +1772,7 @@ internal sealed partial class SmtEncoder : IDisposable
             equalities.Add(_exprEncoder.Equate(
                 FirstFailurePayload(left, leftValues, field, Widened),
                 FirstFailurePayload(right, rightValues, field, Widened),
-                declared));
+                declared, everyField: true));
         }
         return Conjoin(equalities);
     }
@@ -1834,11 +1834,11 @@ internal sealed partial class SmtEncoder : IDisposable
 
     }
 
-    private BoolExpr BuildComparison(Expr lhs, Expr rhs, string op)
+    private BoolExpr BuildComparison(Expr lhs, Expr rhs, string op, bool everyField = false)
     {
         var rowType = BaseTypeNameOf(Function.ReturnType);
         SmtExprEncoder.SharedBaseType(op, rowType, _exprEncoder.BaseTypeOf(rhs));
-        if (op == "==") return _exprEncoder.Equate(lhs, rhs, rowType);
+        if (op == "==") return _exprEncoder.Equate(lhs, rhs, rowType, everyField);
         if (op == "!=") return _ctx.MkNot(_exprEncoder.Equate(lhs, rhs, rowType));
 
         var (la, ra) = _exprEncoder.OrderableOperands(op, lhs, rhs);

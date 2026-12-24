@@ -289,6 +289,37 @@ public sealed class MutationGateTests : IDisposable
         Assert.DoesNotContain("ArmReorder", File.ReadAllText(BaselinePath), StringComparison.Ordinal);
     }
 
+    // The report asks about the nearest move that no row notices, so the build names no survivor for a farther one.
+    [Fact]
+    public void AVerboseBuild_NamesTheSurvivorsThatTheReportHolds()
+    {
+        Write("Pick.trulic", """
+            module Probe.Pick
+
+            pure Pick(a: Boolean, b: Boolean, c: Boolean): Integer {
+              return match a {
+                true => 1
+                _ when b => 2
+                _ when c => 3
+                _ => 4
+              }
+
+              verify "picks" {
+                (true, false, false) == 1
+                (false, true, true) == 2
+                (false, false, true) == 3
+                (false, false, false) == 4
+              }
+            }
+            """);
+
+        var (_, output) = Compile("--verbose");
+
+        Assert.Equal(["survived Probe.Pick.Pick: `true; _ when b` -> `_ when b; true` Pick.trulic(5,5)"],
+            output.Split('\n').Select(line => line.Trim()).Where(line => line.StartsWith("survived", StringComparison.Ordinal)));
+        Assert.Contains("1 survivor(s).", Flat(output), StringComparison.Ordinal);
+    }
+
     // No run replays an arrow on its own, so the hint names the input and drafts no row.
     [Theory]
     [InlineData("", " An input decides the order (self = Vault { Code: 1 }, code = 0, on = False).")]

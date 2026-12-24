@@ -169,6 +169,12 @@ internal sealed class MutationRunner : IMutationRunner
         // Stopwatch ticks each variant's workers spent, summed over the phases.
         var spent = new long[ordered.Count];
         progress?.Planned(ordered.Select(o => o.Variant).ToList());
+        // The nearer moves of an arm decide whether the run keeps a farther one, so no move is reported before the last.
+        void Assessed(int index, MutationVariantResult result, bool kept = false)
+        {
+            if (kept || result.Variant.Op != MutationOp.ArmReorder)
+                progress?.Assessed(result, Stopwatch.GetElapsedTime(0, spent[index]));
+        }
         var links = MutationScope.LinksOf(baseline.Modules, baseline.ModulePaths);
         var scopes = ordered.Select(o => o.ModuleIndex).Distinct()
             .ToDictionary(m => m, m => MutationScope.Of(baseline, m, links));
@@ -312,7 +318,7 @@ internal sealed class MutationRunner : IMutationRunner
             {
                 progress?.Advanced(MutationPhase.Prepare);
                 if (prepared[index] is MutationVariantResult done)
-                    progress?.Assessed(done, Stopwatch.GetElapsedTime(0, spent[index]));
+                    Assessed(index, done);
             }
         }
 
@@ -537,7 +543,7 @@ internal sealed class MutationRunner : IMutationRunner
                 results[i] = Complete(baseline, options, (Pending)prepared[i], fragments[i], ScopeEqState, cancellationToken);
                 spent[i] += _timestamp() - started;
                 progress?.Advanced(MutationPhase.Assess);
-                progress?.Assessed(results[i], Stopwatch.GetElapsedTime(0, spent[i]));
+                Assessed(i, results[i]);
             });
 
             // Collect deferred background landing checks and complete any that remained pending.
@@ -549,7 +555,7 @@ internal sealed class MutationRunner : IMutationRunner
                     if (prepared[idx] is MutationVariantResult done)
                     {
                         results[idx] = done;
-                        progress?.Assessed(done, Stopwatch.GetElapsedTime(0, spent[idx]));
+                        Assessed(idx, done);
                         continue;
                     }
                     var p = (Pending)prepared[idx];
@@ -577,7 +583,7 @@ internal sealed class MutationRunner : IMutationRunner
                     }
                     results[idx] = Complete(baseline, options, p, fragment, ScopeEqState, cancellationToken);
                     spent[idx] += _timestamp() - started;
-                    progress?.Assessed(results[idx], Stopwatch.GetElapsedTime(0, spent[idx]));
+                    Assessed(idx, results[idx]);
                 }
             }
 
@@ -595,6 +601,10 @@ internal sealed class MutationRunner : IMutationRunner
             };
             progress?.EvaluatorUsed(evaluatorUse);
             var kept = MutationOutcomePolicy.Nearest(results).ToList();
+            var moves = kept.Where(result => result.Variant.Op == MutationOp.ArmReorder)
+                .ToHashSet<MutationVariantResult>(ReferenceEqualityComparer.Instance);
+            for (var i = 0; i < results.Length; i++)
+                if (moves.Contains(results[i])) Assessed(i, results[i], kept: true);
             return new MutationRunReport([.. kept.Where(result => result.Measured)], baseline.EffectiveOracleSize, baseline.RefusedVerifyRowCount)
             {
                 Catalog = catalog,

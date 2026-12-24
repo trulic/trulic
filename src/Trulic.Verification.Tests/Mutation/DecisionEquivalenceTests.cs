@@ -465,24 +465,133 @@ public sealed class DecisionEquivalenceTests : IDisposable
         Assert.Equal("""
             Count: 0: EquivalentProved
             Total: Total: EquivalentProved
-            Done: true: Indistinguishable, Refused (the interpreter cannot run this subject) at self = Box { Count: 0, Total: 1, Done: False }: 
+            Done: true: Indistinguishable, Refused (the interpreter cannot run this subject) at self = Box { Count: 0, Total: 1, Done: False, Since: 2026-03-04T00:00:00.123Z }: 
             """, Judged("""
             shape Box {
               Count: Integer
               Total: Integer
               Done: Boolean
-              check Total == 1 rejects E.Shut
+              Since: Instant
+              check Total == 1 && Since == "2026-03-04T00:00:00.123Z" rejects E.Shut
               transitions {
-                init { Count: 0, Total: 1, Done: false }
+                init { Count: 0, Total: 1, Done: false, Since: "2026-03-04T00:00:00.123Z" }
                 Finish: _ => with { Count: 0, Total: Total, Done: true }
                   check Count == 0 rejects E.Low(Count)
                 verify "finish" {
-                  Finish(Box { Count: 0, Total: 1, Done: true }) is { Done: true }
-                  Finish(Box { Count: 1, Total: 1, Done: false }) rejects E.Low(1)
+                  Finish(Box { Count: 0, Total: 1, Done: true, Since: "2026-03-04T00:00:00.123Z" }) is { Done: true }
+                  Finish(Box { Count: 1, Total: 1, Done: false, Since: "2026-03-04T00:00:00.123Z" }) rejects E.Low(1)
                 }
               }
             }
             """, MutationOp.UpdateDeletion));
+    }
+
+    // `==` reads the identity of an entity, and a row's `is { … }` reads each field.
+    [Fact]
+    public void An_entity_is_compared_in_each_field_and_not_by_its_identity()
+    {
+        Assert.Equal("""
+            Count: n: Indistinguishable, Disproved at item = Item { Id: 1, Count: 0 }, n = 1: (Item { Id: 1, Count: 0 }, 1) is { Id: 1, Count: 1 }
+            Count: n: Indistinguishable, Disproved at item = Item { Id: 1, Count: 0 }, n = 1: (Item { Id: 1, Count: 0 }, 1) is { Piece.Id: 1, Piece.Count: 1, Sent: true }
+            Count: item.Count: EquivalentProved
+            check a; check b: Indistinguishable, Disproved at item = Item { Id: 1, Count: 0 }, a = False, b = False: 
+            Count: 1: DistinguishedByRowFailure
+            Piece: Item { Id: Piece.Id, Count: n }: Indistinguishable, Refused (the interpreter cannot run this subject) at self = Box { Piece: Item { Id: 1, Count: 0 } }, n = 1: 
+            Piece: Item { Id: Piece.Id, Count: Piece.Count }: EquivalentProved
+            """, Judged("""
+            type Key: Integer
+              check value == 1 rejects NotAKey("one key")
+              verify "all" {
+                (1) == 1
+                (0) rejects NotAKey
+              }
+
+            type Bit: Integer
+              check value >= 0 && value <= 1 rejects NotABit("zero or one")
+              verify "all" {
+                (0) == 0
+                (1) == 1
+                (-1) rejects NotABit
+                (2) rejects NotABit
+              }
+
+            entity Item {
+              Id: Key
+              Count: Bit
+            }
+
+            shape Parcel {
+              Piece: Item
+              Sent: Boolean
+            }
+
+            error F {
+              Bad(Piece: Item)
+            }
+
+            pure Write(item: Item, n: Bit): Item
+              rejects E.Shut
+              check item.Count < n rejects E.Shut
+            {
+              return item with { Count: n }
+
+              verify "all" {
+                (Item { Id: 1, Count: 0 }, 1) is { Id: 1 }
+                (Item { Id: 1, Count: 1 }, 1) rejects E.Shut
+              }
+            }
+
+            pure Pack(item: Item, n: Bit): Parcel
+              rejects E.Shut
+              check item.Count < n rejects E.Shut
+            {
+              return Parcel { Piece: item with { Count: n }, Sent: true }
+
+              verify "all" {
+                (Item { Id: 1, Count: 0 }, 1) is { Sent: true }
+                (Item { Id: 1, Count: 1 }, 1) rejects E.Shut
+              }
+            }
+
+            pure Keep(item: Item): Item {
+              return item with { Count: item.Count }
+
+              verify "all" {
+                (Item { Id: 1, Count: 0 }) is { Id: 1 }
+              }
+            }
+
+            pure Swap(item: Item, a: Boolean, b: Boolean): Bit
+              rejects F
+              check item.Count < 1 rejects F.Bad(item)
+              check a rejects F.Bad(item)
+              check b rejects F.Bad(item with { Count: 1 })
+            {
+              return item.Count
+
+              verify "all" {
+                (Item { Id: 1, Count: 0 }, true, true) == 0
+                (Item { Id: 1, Count: 1 }, true, true) rejects F.Bad { Piece.Count: 1 }
+                (Item { Id: 1, Count: 0 }, false, true) rejects F.Bad { Piece.Count: 0 }
+                (Item { Id: 1, Count: 0 }, true, false) rejects F.Bad { Piece.Count: 1 }
+              }
+            }
+
+            shape Box {
+              Piece: Item
+              transitions {
+                init { Piece: Item { Id: 1, Count: 0 } }
+                Write(n: Bit): _ => with { Piece: Item { Id: Piece.Id, Count: n } }
+                  check Piece.Count < n rejects E.Shut
+                Keep: _ => with { Piece: Item { Id: Piece.Id, Count: Piece.Count } }
+                verify "all" {
+                  Write(Box { Piece: Item { Id: 1, Count: 0 } }, 1) is { Piece.Id: 1 }
+                  Write(Box { Piece: Item { Id: 1, Count: 1 } }, 1) rejects E.Shut
+                  Keep(Box { Piece: Item { Id: 1, Count: 0 } }) is { Piece.Id: 1 }
+                }
+              }
+            }
+            """, MutationOp.UpdateDeletion, MutationOp.CheckReorder));
     }
 
     // No proof reads a lambda's arms, and no sampled input takes both of them.

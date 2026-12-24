@@ -198,7 +198,6 @@ internal static class EquivalenceWitness
 
     private static string Display(object? value)
     {
-        if (HostScalar.Of(value) is { } scalar) return scalar.Literal(value!).Trim('"');
         var shown = ConjectureSampler.Show(value);
         return shown.Length == 0 ? "<empty value>" : shown;
     }
@@ -284,6 +283,27 @@ internal static class EquivalenceWitness
         return SourceTypeSpelling(resolved.Base, analysis) is { } recordType
             ? $"{recordType} {{ {string.Join(", ", fields)} }}"
             : null;
+    }
+
+    /// <summary>The <c>{ … }</c> that states each field of a record that holds an entity, for a row's <c>is</c>: a row's
+    /// <c>==</c> reads only the identity of an entity (§3.7.5). Null for another value.</summary>
+    internal static string? Pattern(object value, BoundType? type, ModuleAnalysis analysis)
+    {
+        if (value is not ConjectureSampler.RecordValue record || !LeavesOut(record)) return null;
+        var items = Items(record, type, "").ToList();
+        return items.Contains(null) ? null : $"{{ {string.Join(", ", items)} }}";
+
+        IEnumerable<string?> Items(ConjectureSampler.RecordValue record, BoundType? type, string path) =>
+            type is null || analysis.ResolveBaseType(type) is not { } resolved ? [null] : record.Fields.SelectMany(field =>
+            {
+                var held = analysis.MemberTypeOf(resolved.Base, field.Key);
+                return field.Value is ConjectureSampler.RecordValue inner && LeavesOut(inner) ? Items(inner, held, $"{path}{field.Key}.")
+                    : [Literal(field.Value, held, analysis) is { } text ? $"{path}{field.Key}: {text}" : null];
+            });
+
+        static bool LeavesOut(ConjectureSampler.RecordValue record) =>
+            record.EqualityFields?.Count < record.Fields.Count
+            || record.Fields.Values.OfType<ConjectureSampler.RecordValue>().Any(LeavesOut);
     }
 
     // A bare number or text has a built-in type, so a case of another scalar type needs its name.

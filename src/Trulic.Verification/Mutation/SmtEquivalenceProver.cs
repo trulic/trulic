@@ -11,6 +11,7 @@ using Trulic.Compiler.Diagnostics;
 using Trulic.Verification.Coverage;
 using Trulic.Verification.Smt;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 using Trulic.Compiler.Lowering;
 
 namespace Trulic.Verification.Mutation;
@@ -319,8 +320,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
                 if (held.Type is not { } owner || hir.Analysis.MemberTypeOf(owner, part) is not { } type) return null;
                 held = new BoundMemberAccess(Synthesis.NoSyntax, type, held, part, null) { Synthesized = true, SynthesizedAt = update.Location };
             }
-            var boolean = BoundType.Made("Boolean", new BoundTypeIdentity.BuiltIn("Boolean"), [], update.Location);
-            var same = new BoundBinary(Synthesis.NoSyntax, boolean, update.Value, "==", held) { Synthesized = true, SynthesizedAt = update.Location };
+            if (Same(update.Value, held, held.Type, hir.Analysis, update.Location) is not { } same) return null;
             BoundExpr? Accepted(int changed) => DecisionNumber.In(body, taken, checks.Reverse().Aggregate(
                 (BoundExpr)If(same, DecisionNumber.Of(0, update.Location), DecisionNumber.Of(changed, update.Location)),
                 (accepted, check) => If(check.Condition, accepted, DecisionNumber.Of(0, update.Location))), elsewhere: 0);
@@ -354,9 +354,10 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         if (messages && left.Owner is null) return true;
         if (Parts(first) is not { } ours || Parts(second) is not { } theirs || !ours.Select(part => part.Name).SequenceEqual(theirs.Select(part => part.Name)))
             return false;
-        if (ours.Count > 0)
-            equal = Conjoin([.. ours.Zip(theirs, (a, b) => (BoundExpr)new BoundBinary(Synthesis.NoSyntax, boolean, a.Value, "==", b.Value)
-                { Synthesized = true, SynthesizedAt = first.Location })], first.Location);
+        if (ours.Count == 0) return true;
+        var same = ours.Zip(theirs, (a, b) => Same(a.Value, b.Value, a.Value.Type ?? b.Value.Type, hir.Analysis, first.Location)).ToList();
+        if (same.Contains(null)) return false;
+        equal = Conjoin([.. same.OfType<BoundExpr>()], first.Location);
         return true;
 
         static List<(string Name, BoundExpr Value)>? Parts(BoundExpr rejection) => HirBinder.Unwrap(rejection) switch
@@ -366,6 +367,35 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
             BoundReference or BoundPath => [],
             _ => null,
         };
+    }
+
+    /// <summary>Whether two values of <paramref name="type"/> agree in each field that a row can state. <c>==</c> reads
+    /// only the identity of an entity (§3.7.5), so a record that holds one is compared field by field. Null when a case or
+    /// a collection holds the entity.</summary>
+    private static BoundExpr? Same(BoundExpr left, BoundExpr right, BoundType? type, ModuleAnalysis analysis, SourceLocation at)
+    {
+        if (type is null || analysis.ResolveBaseType(type)?.Base is not { } written || !HoldsEntity(written, []))
+            return new BoundBinary(Synthesis.NoSyntax, BoundType.Made("Boolean", new BoundTypeIdentity.BuiltIn("Boolean"), [], at), left, "==", right)
+                { Synthesized = true, SynthesizedAt = at };
+        if (analysis.DeclarationOf(written)?.Declaration is not RecordDeclarationSyntax record) return null;
+        var fields = record.Fields.Select(field => analysis.MemberTypeOf(written, field.Name!) is { } held
+            ? Same(Read(left, field.Name!, held), Read(right, field.Name!, held), held, analysis, at) : null).ToList();
+        return fields.Contains(null) ? null : Conjoin([.. fields.OfType<BoundExpr>()], at);
+
+        BoundMemberAccess Read(BoundExpr value, string field, BoundType held) =>
+            new(Synthesis.NoSyntax, held, value, field, null) { Synthesized = true, SynthesizedAt = at };
+
+        bool HoldsEntity(BoundType value, HashSet<string> seen)
+        {
+            if (analysis.ResolveBaseType(value)?.Base is not { } resolved || !seen.Add(resolved.Identity + ":" + resolved.Name.Format())) return false;
+            return resolved.TypeArguments.Any(argument => HoldsEntity(argument, seen)) || analysis.DeclarationOf(resolved) is { } found && (found.Declaration switch
+            {
+                EntityDeclarationSyntax => true,
+                RecordDeclarationSyntax shape => shape.Fields.Any(field => analysis.MemberTypeOf(resolved, field.Name!) is { } held && HoldsEntity(held, seen)),
+                UnionDeclarationSyntax => CheckCarriers.CasesOf(resolved, found, analysis).Any(@case => @case.Payload.Any(part => HoldsEntity(part.Type, seen))),
+                _ => false,
+            });
+        }
     }
 
     /// <summary>Whether <paramref name="enclosing"/> and <paramref name="candidate"/> give each input that

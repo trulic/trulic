@@ -1015,19 +1015,21 @@ internal sealed class SmtExprEncoder
             ? new EncoderOrderingRefusalException(message)
             : new EncoderRefusalException(message, VerificationFailureReason.EqualityInexpressible);
 
-    public BoolExpr Equate(Expr left, Expr right, string? declaredTypeName = null)
+    /// <summary>Whether two values are equal. <paramref name="everyField"/> also reads the fields of an entity that its
+    /// declared equality (§3.7.5) leaves out, as a row's <c>is { … }</c> does.</summary>
+    public BoolExpr Equate(Expr left, Expr right, string? declaredTypeName = null, bool everyField = false)
     {
         ArgumentNullException.ThrowIfNull(left);
         ArgumentNullException.ThrowIfNull(right);
         var budget = MaxEqualityConjuncts;
-        return Equate(left, right, path: null, visiting: null, budget: ref budget, declaredTypeName);
+        return Equate(left, right, path: null, visiting: null, budget: ref budget, declaredTypeName, everyField);
     }
 
     private const int MaxEqualityConjuncts = 4096;
 
     private BoolExpr Equate(
         Expr left, Expr right, string? path, HashSet<string>? visiting, ref int budget,
-        string? declaredTypeName = null)
+        string? declaredTypeName, bool everyField)
     {
         var typeName = declaredTypeName
             ?? (IsOpaque(left.Sort) ? SmtTypeMapping.TypeNameForOpaqueSort(left.Sort) : null);
@@ -1045,7 +1047,7 @@ internal sealed class SmtExprEncoder
                 VerificationFailureReason.EqualityInexpressible);
         }
 
-        if (VariantEquality(left, right, typeName, path, visiting, ref budget) is { } sameVariant)
+        if (VariantEquality(left, right, typeName, path, visiting, ref budget, everyField) is { } sameVariant)
         {
             return sameVariant;
         }
@@ -1074,8 +1076,9 @@ internal sealed class SmtExprEncoder
 
         try
         {
-            var conjuncts = new List<BoolExpr>(plan.Fields.Count);
-            foreach (var field in plan.Fields)
+            var fields = everyField ? _equality.DeclaredFieldsOf(typeName) ?? plan.Fields : plan.Fields;
+            var conjuncts = new List<BoolExpr>(fields.Count);
+            foreach (var field in fields)
             {
                 var fieldType = _equality.FieldBaseType(typeName, field);
                 if (fieldType is null)
@@ -1091,7 +1094,8 @@ internal sealed class SmtExprEncoder
                     $"{path}.{field}",
                     visiting,
                     ref budget,
-                    fieldType));
+                    fieldType,
+                    everyField));
             }
 
             return conjuncts.Count switch
@@ -2600,7 +2604,7 @@ internal sealed class SmtExprEncoder
     }
 
     private BoolExpr? VariantEquality(
-        Expr left, Expr right, string union, string? path, HashSet<string>? visiting, ref int budget)
+        Expr left, Expr right, string union, string? path, HashSet<string>? visiting, ref int budget, bool everyField)
     {
         if (_variants?.VariantsOf(union) is not { Count: > 0 } variants)
         {
@@ -2660,7 +2664,8 @@ internal sealed class SmtExprEncoder
                         $"{path}.{v.Name}",
                         visiting,
                         ref budget,
-                        caseBase));
+                        caseBase,
+                        everyField));
                 }
                 foreach (var field in v.PayloadFields)
                 {
@@ -2678,7 +2683,8 @@ internal sealed class SmtExprEncoder
                         $"{path}.{v.Name}.{field}",
                         visiting,
                         ref budget,
-                        fieldBase));
+                        fieldBase,
+                        everyField));
                 }
                 same[i] = both;
             }
