@@ -1233,6 +1233,17 @@ public static class ForeignVariantPatternAnalyzer
         CallCause? cause = null)
     {
         pattern = pattern.Case;
+        if (pattern is BoundSomePattern or BoundNonePattern)
+        {
+            var written = TransitionAnalyzer.DescribeSubject(pattern);
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.UnknownVariantPattern,
+                $"Pattern '{written}' is a case of 'Option', and {subjectText} has type '{subjectUnion.Name}', which is not "
+                + $"an Option. The {NounOf(site)} can never match; name a variant of '{subjectUnion.Name}', or write `_`.",
+                DiagnosticSeverity.Error,
+                pattern.Location));
+            return;
+        }
         var variant = VariantNameOf(pattern);
         if (variant is null || variant.Length == 0)
             return;
@@ -1353,6 +1364,12 @@ public static class ForeignVariantPatternAnalyzer
         subPattern = subPattern.Case;
         switch (subPattern)
         {
+            case BoundSomePattern or BoundNonePattern
+                when nested && analysis.VariantDomainOf(fieldType, injectionScope) is { } optionless:
+                CheckPattern(
+                    subPattern, optionless, fieldText, symbols, analysis, injectionScope, site, diagnostics, binders, cause);
+                break;
+
             case BoundVariantPattern { Head: null, WrittenName: { Length: > 0 } and not "_" }
                 or BoundEnumPattern { WrittenName: { Length: > 0 } and not "_" }
                 when nested && !HirReader.IsValueName(subPattern.WrittenName!)

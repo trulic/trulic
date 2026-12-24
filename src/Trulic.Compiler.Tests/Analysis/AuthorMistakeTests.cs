@@ -74,6 +74,10 @@ public sealed class AuthorMistakeTests
         { "pure F(m: Map<String, Integer>): List<Integer> {\n  return m.map(kv => kv)\n}", DiagnosticCodes.ScalarSlotTypeMismatch, "Read its `Key` or its `Value`" },
         { "pure F(m: Map<String, Item>): Item {\n  return m.fold(Item { Count: 1, Text: \"\" }, (acc, kv) => kv)\n}", DiagnosticCodes.ScalarSlotTypeMismatch, "Read its `Key` or its `Value`" },
         { Returns("Boolean", "[1] == (0 - 1)"), DiagnosticCodes.MismatchedScalarEquality, "`List<Integer> == Integer`" },
+        { "pure F(b: Box): Box {\n  return match b.Status { Paid p => b with { Item.Count: p }\n _ => b }\n}", DiagnosticCodes.DeclaredTypeMismatch, "`Status` cannot fill the `Integer` slot" },
+        { "pure F(s: Status): Option<Integer> {\n  return match s { Paid p => Some(p)\n _ => None }\n}", DiagnosticCodes.DeclaredTypeMismatch, "`Option<Status>` cannot fill the `Option<Integer>` slot" },
+        { "union Slot<T> { Full(V: T), Empty }\n" + Returns("Slot<Integer>", "Slot.Full([n])"), DiagnosticCodes.ScalarSlotTypeMismatch, "`List<Integer>` cannot fill the `Integer` slot" },
+        { "type Age: Integer\n  check value > 0 rejects [1]", DiagnosticCodes.ScalarSlotTypeMismatch, "the message of a check of 'Age'" },
         { "pure Read(v: Priced): Integer {\n  return v.Price\n}\npure F(v: Named): Integer {\n  return Read(v)\n}", DiagnosticCodes.TraitConformanceNotDeclared, "A trait declares no traits" },
 
         // Callbacks.
@@ -85,6 +89,7 @@ public sealed class AuthorMistakeTests
         // Patterns.
         { "pure F(v: Status): Integer {\n  return match v { (1 + 1) => 1\n _ => 2 }\n}", DiagnosticCodes.LiteralPatternTypeMismatch, "the pattern `1 + 1` is `Integer`" },
         { "pure F(v: Integer): Integer {\n  return match v { (0 - 1).Size => 1\n _ => 2 }\n}", DiagnosticCodes.PatternOperandNotConstant, "`(0 - 1).Size`" },
+        { "pure F(s: Status): Integer {\n  return match s { None => 1\n _ => 2 }\n}", DiagnosticCodes.UnknownVariantPattern, "name a variant of 'Status'" },
 
         // The expected value of a row.
         { "pure F(n: Integer): Integer {\n  return n\n\n  verify \"row\" { (1) == 9223372036854775808 }\n}", DiagnosticCodes.IntegerCheckOutOfRange, "9223372036854775808" },
@@ -96,6 +101,7 @@ public sealed class AuthorMistakeTests
         { Row("Owner"), DiagnosticCodes.TypeMismatch, "A predicate in `is { … }`" },
         { Row("match Status { Open => Status, _ => false }"), DiagnosticCodes.DeclaredTypeMismatch, "`Status` cannot fill the `Boolean` slot" },
         { Row("Color: { Text: 1 }"), DiagnosticCodes.MismatchedScalarEquality, "`String == Integer`" },
+        { Row("Item.Text.Length: \"a\""), DiagnosticCodes.MismatchedScalarEquality, "`Integer == String`" },
         { Row("Color.Text: > 1"), DiagnosticCodes.UndefinedScalarArithmetic, "`String > Integer`" },
 
         // Records that are copied.

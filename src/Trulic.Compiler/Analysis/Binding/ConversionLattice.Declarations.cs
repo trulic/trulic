@@ -41,7 +41,7 @@ internal static partial class ConversionLattice
             ? new Mismatch(Misfit.SiblingAliases, analysis.DeclarationOf(siblings.Value)!, analysis.DeclarationOf(siblings.Slot)!)
             : FillsATypeCase(value, slot, analysis)
             ? null
-            : Judge(value, slot, analysis, new HashSet<string>(System.StringComparer.Ordinal), resultArms);
+            : Judge(analysis.AtItsUnion(value), slot, analysis, new HashSet<string>(System.StringComparer.Ordinal), resultArms);
 
     private static bool FillsATypeCase(BoundType value, BoundType slot, ModuleAnalysis analysis) =>
         !ModuleAnalysis.SameType(value, slot)
@@ -153,6 +153,7 @@ internal static partial class ConversionLattice
 
     public static Clash? KindClash(BoundType value, BoundType slot, ModuleAnalysis analysis)
     {
+        value = analysis.UnionOfCase(value) ?? value;
         if (FillsATypeCase(value, slot, analysis)
             || analysis.ResolveBaseType(value)?.Base is not { } valueBase
             || analysis.ResolveBaseType(slot)?.Base is not { } slotBase)
@@ -180,7 +181,7 @@ internal static partial class ConversionLattice
 
     internal static (BoundType Value, BoundType Slot, bool Union)? ElementClash(
         BoundType value, BoundType slot, ModuleAnalysis analysis) =>
-        ElementClash(value, slot, analysis, 0, new HashSet<string>(System.StringComparer.Ordinal));
+        ElementClash(analysis.AtItsUnion(value), slot, analysis, 0, new HashSet<string>(System.StringComparer.Ordinal));
 
     private static (BoundType Value, BoundType Slot, bool Union)? ElementClash(
         BoundType value, BoundType slot, ModuleAnalysis analysis, int depth, HashSet<string> seen)

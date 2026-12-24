@@ -374,9 +374,7 @@ internal sealed partial class ExpressionEmitSession
     }
 
     private BoundType? AsUnion(BoundType? type) =>
-        type is null || _typeAnalysis is not { } analysis ? type
-        : analysis.UnionOfCase(type) ?? (type.TypeArguments.Count == 0 ? type
-            : type with { TypeArguments = [.. type.TypeArguments.Select(argument => AsUnion(argument)!)] });
+        type is null ? null : _typeAnalysis?.AtItsUnion(type) ?? type;
 
     private string EqualityOperand(CoreExpr side, BoundType? type)
     {

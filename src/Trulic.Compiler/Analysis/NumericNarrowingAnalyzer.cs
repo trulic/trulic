@@ -159,6 +159,9 @@ public static class NumericNarrowingAnalyzer
                     break;
 
                 case BoundTypeAliasDecl alias:
+                    // The type checker reports a check that chooses between rejections.
+                    foreach (var check in alias.Checks.Where(check => !IsBranching(UnwrapExpr(check.Rejects))))
+                        CheckAtItsSlot(check.Rejects, ctx, $"the message of a check of '{alias.Name}'");
                     foreach (var row in alias.Verify.SelectMany(b => b.Rows))
                     {
                         foreach (var slot in DeclaredRowSlots(row, ctx))
@@ -2781,6 +2784,7 @@ public static class NumericNarrowingAnalyzer
         BoundExpr value, BoundType valueType, BoundType slotType, string slotName, string? source, Context ctx)
     {
         var analysis = ctx.Analysis;
+        valueType = analysis.AtItsUnion(valueType);
         if (ConversionLattice.KindClash(valueType, slotType, analysis) is { } clash)
         {
             if (MapEntry.Is(valueType))

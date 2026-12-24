@@ -7007,6 +7007,12 @@ internal sealed partial class HirTyping
                     : (DiagnosticCodes.DeclaredTypeMismatch,
                         lead + TypeProse.KindClash(clash)
                         + $"Pass a value of type `{slot.Name.Format()}`.");
+            if (_analysis.ResolveBaseType(type)?.Base is { Identity: BoundTypeIdentity.BuiltIn } given
+                && _analysis.ResolveBaseType(slot)?.Base is { Identity: BoundTypeIdentity.BuiltIn } taken
+                && ConversionLattice.IsStoredContainer(given) != ConversionLattice.IsStoredContainer(taken))
+                return (DiagnosticCodes.ScalarSlotTypeMismatch,
+                    lead + "one holds other values and the other does not, and neither converts to the other. "
+                    + $"Pass a value of type `{slot.Name.Format()}`.");
             if (_analysis.ResolveBaseType(type)?.Base is
                     { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Map" or "Set" or "Option" }, TypeArguments.Count: > 0 } valueContainer
                 && _analysis.ResolveBaseType(slot)?.Base is { TypeArguments.Count: > 0 } slotContainer
@@ -7026,6 +7032,7 @@ internal sealed partial class HirTyping
                 || ConversionLattice.Between(type, slot, _analysis) is not null
                 || ConversionLattice.Judge(type, slot, _analysis) is not { } mismatch)
                 return null;
+            type = _analysis.AtItsUnion(type);
             var arguments = mismatch.Kind == ConversionLattice.Misfit.TypeArguments;
             if (arguments && ConversionLattice.StoredLands(type, slot, _analysis))
                 return null;
@@ -7407,7 +7414,7 @@ internal sealed partial class HirTyping
         for (var i = 0; i < path.Count && member is not null; i++)
             member = analysis.MemberTypeOf(member, path[i])
                 ?? HirReader.AliasValue(member, path[i], analysis)
-                ?? (i == 0 ? ScalarMemberPatterns.MemberTypeOf(member, path[i], location, analysis) : null)
+                ?? ScalarMemberPatterns.MemberTypeOf(member, path[i], location, analysis)
                 ?? (IntrinsicMemberCalls.UniversalProjection(path[i]) && !analysis.IsRecord(member) ? analysis.BuiltInType("String", location) : null);
         return member;
     }
