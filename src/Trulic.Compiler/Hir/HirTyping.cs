@@ -54,7 +54,6 @@ internal sealed partial class HirTyping
     private readonly Dictionary<SyntaxView, TransitionsBlockSyntax> _transitionExpectedBlocks = new();
     private readonly Dictionary<SyntaxView, FactGroupSyntax> _factExpectedGroups = new();
 
-    private readonly HashSet<SyntaxView> _variantTests = [];
 
     private readonly Dictionary<SyntaxView, string> _conditions = new();
 
@@ -338,9 +337,8 @@ internal sealed partial class HirTyping
             foreach (var item in items)
             {
                 _typed.RecordFieldOwner(item.Node, subject);
-                if (item.Value is { } itemValue)
+                if (item.Value is not null)
                 {
-                    _variantTests.Add(itemValue);
                     Own(item);
                 }
                 else if (item.Predicate is { } predicate)
@@ -3177,9 +3175,14 @@ internal sealed partial class HirTyping
             }
             _typed.RecordType(node, type);
             if (_typed.SymbolOf(node) is Symbol.Variant variant && !_callTargets.Contains(node)
-                && !typer._expectedRejections.Contains(node) && !typer._variantTests.Contains(node)
-                && PayloadOf(variant) is { } fields)
-                PayloadHole(node, fields);
+                && !typer._expectedRejections.Contains(node))
+            {
+                if (PayloadOf(variant) is { } fields)
+                    PayloadHole(node, fields);
+                else if (_analysis.VariantDomainOf(variant.Owner, typer.InjectionScope)?.TypeCaseOf(variant.Name) is { } held)
+                    Hole(node, $"`{SyntaxSpelling.Spell(node)}` is the case that holds a `{held.Format()}`, so it is no value on "
+                        + $"its own: write a value of type `{held.Format()}`");
+            }
             if (!named)
                 Hole(node, typer._rejectionTargets.Contains(node) || typer.UnboundHeadArgument(node) || NamesALeftOutType(node)
                     ? null

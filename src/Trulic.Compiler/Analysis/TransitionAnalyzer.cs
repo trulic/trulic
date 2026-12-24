@@ -141,6 +141,7 @@ public static class TransitionAnalyzer
         string Name,
         IReadOnlyList<string> VariantNames,
         IReadOnlyList<string> AllStates,
+        IReadOnlyList<string> PayloadStates,
         bool HasTypeCases);
 
     private static IEnumerable<Diagnostic> RetiredSpellings(BoundTransitions transitions)
@@ -519,6 +520,7 @@ public static class TransitionAnalyzer
                 hostUnion.Name,
                 [.. hostUnion.Variants.Select(v => v.Name)],
                 TransitionFacts.StatesOf(hostUnion),
+                [.. hostUnion.Variants.Where(v => v.Fields.Length > 0).Select(v => v.Name)],
                 hostUnion.TypeCases.Length > 0);
             stateSource = $"the block governs union '{hostUnion.Name}'";
             diagnostics.AddRange(
@@ -545,6 +547,7 @@ public static class TransitionAnalyzer
                 fieldUnion.Name ?? "",
                 [.. fieldUnion.Variants.Select(v => v.Name ?? "")],
                 TransitionFacts.StatesOf(fieldUnion),
+                [.. fieldUnion.Variants.Where(v => v.Fields.Count > 0).Select(v => v.Name ?? "")],
                 fieldUnion.TypeCases.Count > 0);
         }
         else
@@ -599,6 +602,22 @@ public static class TransitionAnalyzer
             {
                 foreach (var source in arrow.Sources)
                     CheckVariantDeclared(source, arrow.Location);
+                foreach (var repeated in arrow.Sources.GroupBy(source => source, StringComparer.Ordinal).Where(group => group.Count() > 1))
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.DuplicateDeclaration,
+                        $"Transition '{transitionEntry.Name}' in {declKind} '{declName}' lists the state '{repeated.Key}' twice in one arrow",
+                        DiagnosticSeverity.Error,
+                        arrow.Location));
+                foreach (var update in arrow.Updates)
+                    if (transitions.TargetField is { } governedField && update.Path.Length > 0 && update.Path[0] == governedField)
+                        diagnostics.Add(new Diagnostic(
+                            DiagnosticCodes.InvalidFieldAccess,
+                            $"The `with` of '{transitionEntry.Name}' in {declKind} '{declName}' sets '{governedField}', which the target of the arrow sets",
+                            DiagnosticSeverity.Error,
+                            update.Location)
+                        {
+                            Help = $"name the state as the target: `=> <state>`, and set only the other fields of '{declName}' in `with`",
+                        });
 
                 // An inherited arrow's target is the union's, checked there.
                 if (arrow.Inherited || arrow.Target is not { } target)
@@ -638,6 +657,15 @@ public static class TransitionAnalyzer
         if (transitions.InitState is { } init)
         {
             CheckVariantDeclared(init, transitions.InitSite);
+            if (stateUnion.PayloadStates.Contains(init, StringComparer.Ordinal))
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.InvalidTransitionState,
+                    $"`init {init}` in {declKind} '{declName}' names a state that carries a payload, which `init` gives no value",
+                    DiagnosticSeverity.Error,
+                    transitions.InitSite)
+                {
+                    Help = $"start in a state without a payload, or enter '{init}' with a creation arrow: `Start(…): init => {init}(…)`",
+                });
             // A type case holds a value, which `init State` cannot name.
             if (stateUnion.HasTypeCases && !stateUnion.VariantNames.Any(v => v == init) && allVariants.Contains(init))
                 diagnostics.Add(new Diagnostic(
@@ -1273,6 +1301,8 @@ public static class TransitionAnalyzer
                     continue;
                 yield return row.Inputs[i].Value;
             }
+            foreach (var participant in row.Participants)
+                yield return participant;
             var expected = row.Expectation;
             if (expected.Equality is not null)
                 yield return expected.Equality;

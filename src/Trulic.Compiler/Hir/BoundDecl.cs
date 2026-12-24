@@ -441,6 +441,28 @@ internal sealed record BoundVerifyRow(
             ? TransitionFacts.FromStateOf(row) is not null
             : TransitionFacts.FromStateOf(this) is not null;
 
+    /// <summary>Each expression that the row evaluates. The state that a row of facts starts from is none in a block
+    /// that governs the whole record, where the row cannot name one.</summary>
+    public IEnumerable<BoundNode> Roots(bool wholeRecord)
+    {
+        var skipFromState = wholeRecord && HasFromState;
+        for (var i = 0; i < Inputs.Length; i++)
+            if (!skipFromState || i != 1)
+                yield return Inputs[i].Value;
+        foreach (var participant in Participants)
+            yield return participant;
+        if (Expectation.Equality is { } equality) yield return equality;
+        if (Expectation.Law is { } law) yield return law;
+        if (Expectation.Rejects is { } rejects) yield return rejects;
+        foreach (var emitted in Expectation.Emits ?? [])
+            yield return emitted;
+        foreach (var item in Expectation.PatternItems ?? [])
+        {
+            if (item.Field is { } field) yield return field;
+            if (item.Predicate is { } predicate) yield return predicate;
+        }
+    }
+
     /// <summary>The slot of a written input, by the input's syntax.</summary>
     public BoundRowSlot? SlotOf(SyntaxNode input)
     {

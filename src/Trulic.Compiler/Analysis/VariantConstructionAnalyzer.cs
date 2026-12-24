@@ -349,14 +349,12 @@ public static class VariantConstructionAnalyzer
         private static bool IsOpaqueValidationError(BoundVariantSymbol variant) =>
             variant.Owner.Identity is BoundTypeIdentity.BuiltIn { Name: "ValidationError" };
 
-        /// <summary>The case <paramref name="name"/> of the declared union,
-        /// error or enum <paramref name="owner"/> names, through its aliases;
-        /// null for a built-in owner or a name it does not declare.</summary>
+        /// <summary>The case <paramref name="name"/> of the union, error or enum <paramref name="owner"/> names, through
+        /// its aliases; null for a name it does not declare.</summary>
         private PayloadCase? CaseOf(BoundType owner, string name)
         {
             var scope = _analysis.VariantInjectionScope();
             if (_analysis.ResolveBaseType(owner)?.Base is not { } resolved
-                || _analysis.DeclarationOf(resolved) is null
                 || _analysis.VariantDomainOf(resolved, scope) is not { } domain
                 || domain.Variant(name) is not { } variant)
                 return null;

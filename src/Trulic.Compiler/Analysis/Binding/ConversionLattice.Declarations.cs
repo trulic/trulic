@@ -86,6 +86,23 @@ internal static partial class ConversionLattice
             : null;
     }
 
+    /// <summary>The type parameter that one of two types has where the other has another type; null when there is none.
+    /// Each use of a generic declaration names its own type for the parameter, so no other type converts to it.</summary>
+    internal static BoundType? ParameterClash(BoundType left, BoundType right, ModuleAnalysis analysis)
+    {
+        if (ModuleAnalysis.SameType(left, right)) return null;
+        if (left.Identity is BoundTypeIdentity.TypeParameter) return left;
+        if (right.Identity is BoundTypeIdentity.TypeParameter) return right;
+        if (analysis.ResolveBaseType(left)?.Base is not { TypeArguments.Count: > 0 } leftBase
+            || analysis.ResolveBaseType(right)?.Base is not { } rightBase
+            || leftBase.Identity != rightBase.Identity || leftBase.TypeArguments.Count != rightBase.TypeArguments.Count)
+            return null;
+        for (var i = 0; i < leftBase.TypeArguments.Count; i++)
+            if (ParameterClash(leftBase.TypeArguments[i], rightBase.TypeArguments[i], analysis) is { } clash)
+                return clash;
+        return null;
+    }
+
     internal static (BoundType Instance, BoundType Argument, BoundType SlotArgument)? ArgumentMisfit(
         BoundType value, BoundType slot, ModuleAnalysis analysis) =>
         ArgumentMisfit(value, slot, analysis, 0, instancesOnly: false);

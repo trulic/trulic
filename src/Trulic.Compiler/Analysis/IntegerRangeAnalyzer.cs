@@ -354,37 +354,8 @@ public static class IntegerRangeAnalyzer
     }
 
     private static IEnumerable<(BoundNode Root, string? Label, bool IsCheck)> RowRoots(
-        BoundVerifyRow row, bool wholeRecord)
-    {
-        var skipFromState = wholeRecord && row.HasFromState;
-        for (var i = 0; i < row.Inputs.Length; i++)
-        {
-            if (skipFromState && i == 1)
-                continue;
-            yield return (row.Inputs[i].Value, null, false);
-        }
-
-        var expected = row.Expectation;
-        if (expected.Equality is { } eq)
-            yield return (eq, null, false);
-        if (expected.Law is { } law)
-            yield return (law, null, false);
-        if (expected.Rejects is { } rej)
-            yield return (rej, null, false);
-        if (expected.Emits is { } emits)
-            foreach (var emitted in emits)
-                yield return (emitted, null, false);
-        if (expected.PatternItems is { } items)
-        {
-            foreach (var item in items)
-            {
-                if (item.Field is { } field)
-                    yield return (field, null, false);
-                if (item.Predicate is { } predicate)
-                    yield return (predicate, null, false);
-            }
-        }
-    }
+        BoundVerifyRow row, bool wholeRecord) =>
+        row.Roots(wholeRecord).Select(root => (root, (string?)null, false));
 
     private static bool IsComparison(string op) =>
         op is ">" or ">=" or "<" or "<=" or "==" or "!=";

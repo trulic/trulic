@@ -746,7 +746,7 @@ public static class AliasMixingAnalyzer
                     }
                     foreach (var verify in fn.Verify)
                         foreach (var row in verify.Rows)
-                            foreach (var root in RowRoots(row, wholeRecord: false))
+                            foreach (var root in row.Roots(wholeRecord: false))
                                 yield return root;
                     foreach (var forall in fn.Forall)
                         foreach (var root in ForallRoots(forall, wholeRecord: false))
@@ -780,7 +780,7 @@ public static class AliasMixingAnalyzer
                     }
                     foreach (var verify in alias.Verify)
                         foreach (var row in verify.Rows)
-                            foreach (var root in RowRoots(row, wholeRecord: false))
+                            foreach (var root in row.Roots(wholeRecord: false))
                                 yield return root;
                     break;
             }
@@ -825,7 +825,7 @@ public static class AliasMixingAnalyzer
 
         foreach (var verify in transitions.Verify)
             foreach (var row in verify.Rows)
-                foreach (var root in RowRoots(row, transitions.WholeRecord))
+                foreach (var root in row.Roots(transitions.WholeRecord))
                     yield return root;
 
         foreach (var forall in transitions.Forall)
@@ -852,40 +852,8 @@ public static class AliasMixingAnalyzer
         if (forall.Where is { } where)
             yield return where;
         foreach (var row in forall.Rows)
-            foreach (var root in RowRoots(row, wholeRecord))
+            foreach (var root in row.Roots(wholeRecord))
                 yield return root;
-    }
-
-    private static IEnumerable<BoundNode> RowRoots(BoundVerifyRow row, bool wholeRecord)
-    {
-        var skipFromState = wholeRecord && row.HasFromState;
-        for (var i = 0; i < row.Inputs.Length; i++)
-        {
-            if (skipFromState && i == 1)
-                continue;
-            yield return row.Inputs[i].Value;
-        }
-
-        var expected = row.Expectation;
-        if (expected.Equality is { } eq)
-            yield return eq;
-        if (expected.Law is { } law)
-            yield return law;
-        if (expected.Rejects is { } rej)
-            yield return rej;
-        if (expected.Emits is { } emits)
-            foreach (var emitted in emits)
-                yield return emitted;
-        if (expected.PatternItems is { } items)
-        {
-            foreach (var item in items)
-            {
-                if (item.Field is { } field)
-                    yield return field;
-                if (item.Predicate is { } predicate)
-                    yield return predicate;
-            }
-        }
     }
 
 }

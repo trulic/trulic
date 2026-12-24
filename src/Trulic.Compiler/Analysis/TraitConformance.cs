@@ -24,6 +24,7 @@ internal static class TraitConformance
             UnionDeclarationSyntax union => (union.Name, (IReadOnlyList<TypeReferenceSyntax>)[], "union"),
             EnumDeclarationSyntax e => (e.Name, [], "enum"),
             ErrorDeclarationSyntax error => (error.Name, [], "error"),
+            TraitDeclarationSyntax other when !ReferenceEquals(other, trait) => (other.Name, [], "trait"),
             _ => ((string?)null, (IReadOnlyList<TypeReferenceSyntax>)[], (string?)null),
         };
         return name is null || declared.Any(impl => Names(impl, trait, analysis)) ? null : new Undeclared(name, kind);

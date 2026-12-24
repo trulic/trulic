@@ -184,11 +184,11 @@ internal static class MemberCallAnalyzer
         {
             foreach (var verify in function.Verify)
                 foreach (var row in verify.Rows)
-                    foreach (var root in RowRoots(row, wholeRecord: false))
+                    foreach (var root in row.Roots(wholeRecord: false))
                         WalkSubjectApplications(root, function, diagnostics);
             foreach (var forall in function.Forall)
                 foreach (var row in forall.Rows)
-                    foreach (var root in RowRoots(row, wholeRecord: false))
+                    foreach (var root in row.Roots(wholeRecord: false))
                         WalkSubjectApplications(root, function, diagnostics);
         }
     }
@@ -644,19 +644,19 @@ internal static class MemberCallAnalyzer
                 case BoundTypeAliasDecl alias:
                     foreach (var verify in alias.Verify)
                         foreach (var row in verify.Rows)
-                            foreach (var root in RowRoots(row, wholeRecord: false))
+                            foreach (var root in row.Roots(wholeRecord: false))
                                 yield return root;
                     break;
                 case BoundFunctionDecl fn:
                     foreach (var verify in fn.Verify)
                         foreach (var row in verify.Rows)
-                            foreach (var root in RowRoots(row, wholeRecord: false))
+                            foreach (var root in row.Roots(wholeRecord: false))
                                 yield return root;
                     foreach (var forall in fn.Forall)
                     {
                         if (forall.Where is { } where) yield return where;
                         foreach (var row in forall.Rows)
-                            foreach (var root in RowRoots(row, wholeRecord: false))
+                            foreach (var root in row.Roots(wholeRecord: false))
                                 yield return root;
                     }
                     break;
@@ -680,13 +680,13 @@ internal static class MemberCallAnalyzer
     {
         foreach (var verify in transitions.Verify)
             foreach (var row in verify.Rows)
-                foreach (var root in RowRoots(row, transitions.WholeRecord))
+                foreach (var root in row.Roots(transitions.WholeRecord))
                     yield return root;
         foreach (var forall in transitions.Forall)
         {
             if (forall.Where is { } where) yield return where;
             foreach (var row in forall.Rows)
-                foreach (var root in RowRoots(row, transitions.WholeRecord))
+                foreach (var root in row.Roots(transitions.WholeRecord))
                     yield return root;
         }
     }
@@ -735,57 +735,12 @@ internal static class MemberCallAnalyzer
         }
     }
 
-    private static IEnumerable<BoundNode> RowRoots(BoundVerifyRow row, bool wholeRecord)
-    {
-        var fromState = wholeRecord ? TransitionFacts.FromStateOf(row) : null;
-        foreach (var input in row.Inputs)
-        {
-            if (fromState is not null && ReferenceEquals(input.Value, fromState)) continue;
-            yield return input.Value;
-        }
-        var expected = row.Expectation;
-        if (expected.Equality is { } eq) yield return eq;
-        if (expected.Law is { } law) yield return law;
-        if (expected.Rejects is { } rej) yield return rej;
-        if (expected.Emits is { } emits)
-            foreach (var emitted in emits)
-                yield return emitted;
-        if (expected.PatternItems is { } items)
-        {
-            foreach (var item in items)
-            {
-                if (item.Field is { } field) yield return field;
-                if (item.Predicate is { } predicate) yield return predicate;
-            }
-        }
-    }
-
     private static IEnumerable<(BoundNode Root, bool PayloadOnly)> EmittedRowRoots(
         BoundVerifyRow row, bool transitionRows, bool wholeRecord)
     {
-        var fromState = wholeRecord ? TransitionFacts.FromStateOf(row) : null;
-        var hasTransitionHead = transitionRows && row.CalledTransition is not null;
-        for (var i = 0; i < row.Inputs.Length; i++)
-        {
-            var input = row.Inputs[i];
-            if (fromState is not null && ReferenceEquals(input.Value, fromState)) continue;
-            yield return (input.Value, hasTransitionHead && i == 0);
-        }
-        var expected = row.Expectation;
-        if (expected.Equality is { } eq) yield return (eq, false);
-        if (expected.Law is { } law) yield return (law, false);
-        if (expected.Rejects is { } rej) yield return (rej, true);
-        if (expected.Emits is { } emits)
-            foreach (var emitted in emits)
-                yield return (emitted, false);
-        if (expected.PatternItems is { } items)
-        {
-            foreach (var item in items)
-            {
-                if (item.Field is { } field) yield return (field, false);
-                if (item.Predicate is { } predicate) yield return (predicate, false);
-            }
-        }
+        var head = transitionRows && row.CalledTransition is not null ? row.Inputs[0].Value : null;
+        return row.Roots(wholeRecord).Select(root =>
+            (root, ReferenceEquals(root, row.Expectation.Rejects) || head is not null && ReferenceEquals(root, head)));
     }
 
     internal static readonly Dictionary<string, string> EmptyScopeNames = new(0, StringComparer.Ordinal);

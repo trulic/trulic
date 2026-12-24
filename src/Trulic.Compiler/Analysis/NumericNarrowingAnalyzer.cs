@@ -93,29 +93,41 @@ public static class NumericNarrowingAnalyzer
                     var unions = TransitionFacts.UnionsIn(rowCtx.Analysis);
                     if (TransitionFacts.SequenceOf(row) is { } sequenceExpr
                         && TransitionFacts.GroupOf(transitions, sequenceExpr, rowCtx.Analysis, unions) is { } group
-                        && unions(group.Union.Head) is { TypeCases.Count: > 0 }
                         && (group.Union.Bind(rowCtx.Analysis) ?? rowCtx.Analysis.BindTypeNamed(group.Union.Head, group.Union.Location)) is { } unionBound)
-                        TargetExpectedLists(
-                            sequenceExpr,
-                            ScopeType.Of(BoundType.Made("List", new BoundTypeIdentity.BuiltIn("List"), [unionBound], sequenceExpr.Location)),
-                            rowCtx);
+                    {
+                        if (unions(group.Union.Head) is { TypeCases.Count: > 0 })
+                            TargetExpectedLists(
+                                sequenceExpr,
+                                ScopeType.Of(BoundType.Made("List", new BoundTypeIdentity.BuiltIn("List"), [unionBound], sequenceExpr.Location)),
+                                rowCtx);
+                        for (var i = 0; i < sequenceExpr.Elements.Length; i++)
+                            CheckValue(sequenceExpr.Elements[i], ScopeType.Of(unionBound), rowCtx,
+                                $"fact {i + 1} of a row of '{declName}'");
+                    }
                     if (TransitionFacts.FromStateOf(row) is { } fromExpr
                         && fromStateType is not null)
                         CheckValue(fromExpr, fromStateType, rowCtx, TransitionFacts.FromStatePosition(declName));
                     var entryName = row.CalledTransition;
+                    // A row of a generic host runs the instance that its subject spells.
+                    var instance = typeParams.Count > 0 && entryName is not null && row.Inputs.Length > 0
+                        ? UnwrapExpr(row.Inputs[0].Value).Type
+                        : null;
                     if ((row.IsFactSequence || entryName is not null)
-                        && TransitionFacts.ExpectedValueType(declName, typeParams) is { } result)
+                        && (instance is { TypeArguments.Count: > 0 }
+                            ? ScopeType.Of(instance)
+                            : TransitionFacts.ExpectedValueType(declName, typeParams) is { } declaredResult
+                                ? ScopeType.Of(declaredResult)
+                                : null) is { } result)
                     {
                         if (row.Expectation.Equality is { } expected)
                             CheckValue(expected, result, rowCtx, TransitionFacts.ExpectedValuePosition(declName));
-                        var resultFields = rowCtx.Analysis.ConstructFieldSlots(result);
-                        if (row.Expectation.PatternItems is { } items)
+                        if (row.Expectation.PatternItems is { } items && result.Bind(rowCtx.Analysis) is { } resultType)
                         {
                             foreach (var item in items)
-                                if (item.Field is { Path.Length: 1 } field
-                                    && resultFields?.FirstOrDefault(f => f.Field.Name == field.Path[0]).Type is { } declared)
+                                if (item.Field is { Path.Length: > 0 } field
+                                    && HirTyping.ExpectedFieldType(resultType, field.Path, field.Location, rowCtx.Analysis) is { } declared)
                                     CheckValue(field.Value, declared, rowCtx,
-                                        $"field '{field.Path[0]}' of {TransitionFacts.ExpectedValuePosition(declName)}");
+                                        $"field '{string.Join(".", field.Path)}' of {TransitionFacts.ExpectedValuePosition(declName)}");
                         }
                     }
                     if (entryName is null)
@@ -123,8 +135,9 @@ public static class NumericNarrowingAnalyzer
                     if (row.Inputs.Length > 0)
                         rowCtx.NotCalls.Add(UnwrapExpr(row.Inputs[0].Value));
                     foreach (var slot in DeclaredRowSlots(row, rowCtx))
-                        CheckValue(slot.Value, slot.Declared, rowCtx,
-                            slot.Slot.SourceIn($"transition '{entryName}'"));
+                        CheckValue(slot.Value,
+                            InstantiatedFieldSlot(slot.Value, slot.Declared, typeParams, instance, rowCtx) ?? slot.Declared,
+                            rowCtx, slot.Slot.SourceIn($"transition '{entryName}'"));
                 }
             }
         }
@@ -558,6 +571,9 @@ public static class NumericNarrowingAnalyzer
                     input.Value, scope, Lowered: lowered,
                     PayloadOnly: hasHead && i == 0);
             }
+
+            foreach (var participant in row.Participants)
+                yield return new WalkRoot(participant, scope, Lowered: lowered);
 
             var expected = row.Expectation;
             if (expected.Equality is { } equality)
@@ -1056,6 +1072,19 @@ public static class NumericNarrowingAnalyzer
 
     private static void CheckSlotValue(BoundExpr unwrapped, ScopeType requiredType, Context ctx, string? source)
     {
+        if (requiredType.Bind(ctx.Analysis) is { } named && ReadType(unwrapped, ctx) is { } given
+            && ConversionLattice.ParameterClash(given, named, ctx.Analysis) is { } parameter)
+        {
+            ctx.Diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.DeclaredTypeMismatch,
+                $"A value of type `{given.Name.Format()}` cannot fill the `{named.Name.Format()}` slot required "
+                + (source is null ? "here" : $"here by {source}")
+                + $": `{parameter.Name.Format()}` is a type parameter, and no other type converts to it. "
+                + $"Pass a value of type `{named.Name.Format()}`.",
+                DiagnosticSeverity.Error,
+                unwrapped.Location));
+            return;
+        }
         var literalRange = new List<Diagnostic>();
         if (requiredType.Bind(ctx.Analysis) is { } target)
             IntegerRangeAnalyzer.CheckSlotLiterals(unwrapped, target, ctx.Analysis, literalRange);
@@ -2654,7 +2683,7 @@ public static class NumericNarrowingAnalyzer
         }
         var where = source is null ? "here" : $"here by {source}";
         var remedy = declaration.KindWithoutTraits is { } kind
-            ? $"An {kind} declares no traits, so pass a value of a type that declares `{trait.Name}`."
+            ? $"{(kind == "trait" ? "A" : "An")} {kind} declares no traits, so pass a value of a type that declares `{trait.Name}`."
             : $"Add `: {trait.Name}` to the declaration of `{declaration.Name}`, or pass a value of a type that declares it.";
         ctx.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.TraitConformanceNotDeclared,
