@@ -53,7 +53,7 @@ function verified(entryName: string, targetFunction: string, line: number, colum
 describe("trulic/liveDecorations from the server", () => {
   it("decodes every state by its name", () => {
     const states = decoded(wire.everyState).decorations.map((row) => row.state);
-    expect(states).toEqual(["Unknown", "Running", "Verified", "Failed", "Unverified", "Refused"]);
+    expect(states).toEqual(["Unknown", "Running", "Verified", "Sampled", "Failed", "Unverified", "Refused"]);
     expect([...states].sort()).toEqual([...ALL_STATES].sort());
   });
 
@@ -63,7 +63,7 @@ describe("trulic/liveDecorations from the server", () => {
     raw.decorations[1].state = 3;
     raw.decorations[2].state = null;
     const states = decoded(raw).decorations.map((row) => row.state);
-    expect(states).toEqual(["Unknown", "Unknown", "Unknown", "Failed", "Unverified", "Refused"]);
+    expect(states).toEqual(["Unknown", "Unknown", "Unknown", "Sampled", "Failed", "Unverified", "Refused"]);
   });
 
   it("turns each null into an absent value", () => {

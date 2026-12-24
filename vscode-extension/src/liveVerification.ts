@@ -9,6 +9,7 @@ export type LiveDecorationState =
   | "Unknown"
   | "Running"
   | "Verified"
+  | "Sampled"
   | "Failed"
   | "Unverified"
   | "Refused";
@@ -82,8 +83,8 @@ export const LIVE_DECORATIONS_METHOD = "trulic/liveDecorations";
 export const VERIFY_DIFF_SCHEME = "trulic-verify";
 export const OPEN_VERIFY_DIFF_COMMAND = "trulic.openVerifyDiff";
 
-/** Inline-dot colour + gutter-icon name per state. The six states must map to
- *  six visually distinct colours (Unverified ≠ Refused was a review bug). */
+/** Inline-dot colour + gutter-icon name per state. The seven states must map to
+ *  seven visually distinct colours (Sampled ≠ Verified, Unverified ≠ Refused). */
 export interface StateStyle {
   readonly color: string;
   readonly icon: string;
@@ -94,6 +95,8 @@ export const STATE_STYLES: Readonly<Record<LiveDecorationState, StateStyle>> = {
   Unknown: { color: "rgba(165,162,177,0.6)", icon: "unknown" },
   Running: { color: "rgba(171,99,249,0.85)", icon: "running" },
   Verified: { color: "#07A76E", icon: "verified" },
+  // Sampled forall evidence (Sky 500) is distinct from a proven/verified claim.
+  Sampled: { color: "#2298DF", icon: "sampled" },
   Failed: { color: "#F3436C", icon: "failed" },
   // Unverified (couldn't be discharged) vs Refused (encoder declined) are
   // distinct four-state outcomes and must read as distinct colours.
@@ -109,6 +112,18 @@ export const ALL_STATES: readonly LiveDecorationState[] = Object.keys(
  *  columns, unlike the 0-based LSP positions of `trulic/references`. */
 export function decorationPosition(row: LiveDecoration): { line: number; character: number } {
   return { line: Math.max(0, row.line - 1), character: Math.max(0, row.column - 1) };
+}
+
+/** The 0-based hover span of a row: starts at the row's inline dot so `before`
+ *  stays anchored to the row, and extends to the end of the line so hovering
+ *  anywhere on the assertion reveals its status, trace, and diff link. */
+export function decorationRange(
+  row: LiveDecoration,
+  lineLength?: number,
+): { startLine: number; startCharacter: number; endLine: number; endCharacter: number } {
+  const { line, character } = decorationPosition(row);
+  const endCharacter = lineLength !== undefined ? Math.max(character, lineLength) : character;
+  return { startLine: line, startCharacter: character, endLine: line, endCharacter };
 }
 
 /** Stable, collision-free key for a row's expected/actual payload. Keyed by

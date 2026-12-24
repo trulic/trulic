@@ -11,7 +11,7 @@ import {
   buildDiffUris,
   buildHoverModel,
   decodeLiveDecorations,
-  decorationPosition,
+  decorationRange,
   diffPayload,
   diffPayloadId,
   LIVE_DECORATIONS_METHOD,
@@ -58,6 +58,18 @@ import {
   activationErrorMessage,
   INSTALL_INSTRUCTIONS_URL,
 } from "./activation";
+import {
+  decodeExploreResponse,
+  EXPLORE_RULE_COMMAND,
+  exploreNotification,
+  formatExploreOutput,
+  TRULIC_EXPLORE_METHOD,
+} from "./explore";
+import {
+  groupDecorationsForExplorer,
+  mapStateToTestOutcome,
+  summarizeStatusBar,
+} from "./testExplorer";
 
 // -------------------------------------------------------------------------
 // Live verification — trulic/liveDecorations notification handling
@@ -75,6 +87,8 @@ let deactivating = false;
 
 const liveDecorationsByUri = new Map<string, LiveDecoration[]>();
 let decorationTypes: Record<LiveDecorationState, vscode.TextEditorDecorationType>;
+let testController: vscode.TestController | undefined;
+let statusBarItem: vscode.StatusBarItem | undefined;
 
 function createDecorationTypes(
   extensionUri: vscode.Uri,
@@ -109,16 +123,21 @@ function pruneDiffPayloadsForUri(uri: string): void {
 function pruneDocumentLiveState(uri: string, fsPath?: string): void {
   liveDecorationsByUri.delete(uri);
   pruneDiffPayloadsForUri(uri);
+  testController?.items.delete(`file:${uri}`);
   if (fsPath && fsPath !== uri) {
     liveDecorationsByUri.delete(fsPath);
     pruneDiffPayloadsForUri(fsPath);
+    testController?.items.delete(`file:${fsPath}`);
   }
+  updateStatusBar();
 }
 
 function clearAllLiveState(): void {
   liveDecorationsByUri.clear();
   verifyDiffPayloads.clear();
+  testController?.items.replace([]);
   if (decorationTypes) applyDecorationsToVisibleEditors();
+  updateStatusBar();
 }
 
 function applyDecorationsToVisibleEditors(): void {
@@ -137,8 +156,17 @@ function applyDecorationsToEditor(editor: vscode.TextEditor): void {
   const groups = {} as Record<LiveDecorationState, vscode.DecorationOptions[]>;
   for (const state of ALL_STATES) groups[state] = [];
   for (const row of rows) {
-    const { line, character } = decorationPosition(row);
-    const range = new vscode.Range(line, character, line, character);
+    const lineIndex = Math.max(0, row.line - 1);
+    const lineLength = lineIndex < editor.document.lineCount
+      ? editor.document.lineAt(lineIndex).range.end.character
+      : undefined;
+    const span = decorationRange(row, lineLength);
+    const range = new vscode.Range(
+      span.startLine,
+      span.startCharacter,
+      span.endLine,
+      span.endCharacter,
+    );
 
     // All hover content + trust + diff-payload decisions are pure logic in
     // ./liveVerification (unit-tested). Here we only build the MarkdownString
@@ -160,13 +188,150 @@ function applyDecorationsToEditor(editor: vscode.TextEditor): void {
   }
 }
 
+function syncTestExplorerForDocument(uri: string, decorations: readonly LiveDecoration[]): void {
+  if (!testController) return;
+  const fileId = `file:${uri}`;
+  if (decorations.length === 0) {
+    testController.items.delete(fileId);
+    return;
+  }
+
+  const parsedUri = vscode.Uri.parse(uri);
+  const fileNode = groupDecorationsForExplorer(uri, decorations);
+  const fileItem = testController.createTestItem(fileNode.id, fileNode.label, parsedUri);
+  const caseItems: { item: vscode.TestItem; row: LiveDecoration }[] = [];
+
+  for (const targetNode of fileNode.targets) {
+    const targetItem = testController.createTestItem(targetNode.id, targetNode.label, parsedUri);
+    const targetLine = Math.max(0, targetNode.line - 1);
+    targetItem.range = new vscode.Range(targetLine, 0, targetLine, 0);
+    for (const caseNode of targetNode.cases) {
+      const caseItem = testController.createTestItem(caseNode.id, caseNode.label, parsedUri);
+      const span = decorationRange(caseNode.row);
+      caseItem.range = new vscode.Range(span.startLine, span.startCharacter, span.endLine, span.endCharacter);
+      targetItem.children.add(caseItem);
+      caseItems.push({ item: caseItem, row: caseNode.row });
+    }
+    fileItem.children.add(targetItem);
+  }
+
+  testController.items.add(fileItem);
+
+  const run = testController.createTestRun(
+    new vscode.TestRunRequest(caseItems.map((c) => c.item)),
+    "Trulic Live Verification",
+    false,
+  );
+  try {
+    for (const { item, row } of caseItems) {
+      const outcome = mapStateToTestOutcome(row);
+      switch (outcome.kind) {
+        case "passed":
+          run.passed(item);
+          break;
+        case "failed": {
+          const message = outcome.expected !== undefined && outcome.actual !== undefined
+            ? vscode.TestMessage.diff(outcome.message, outcome.expected, outcome.actual)
+            : new vscode.TestMessage(outcome.message);
+          if (item.uri && item.range) {
+            message.location = new vscode.Location(item.uri, item.range);
+          }
+          run.failed(item, message);
+          break;
+        }
+        case "errored": {
+          const message = new vscode.TestMessage(outcome.message);
+          if (item.uri && item.range) {
+            message.location = new vscode.Location(item.uri, item.range);
+          }
+          run.errored(item, message);
+          break;
+        }
+        case "started":
+          run.started(item);
+          break;
+        case "enqueued":
+          run.enqueued(item);
+          break;
+      }
+    }
+  } finally {
+    run.end();
+  }
+}
+
+function updateStatusBar(): void {
+  if (!statusBarItem) return;
+  const active = vscode.window.activeTextEditor;
+  const activeIsTrulic = active?.document.languageId === "trulic";
+  if (!activeIsTrulic && liveDecorationsByUri.size === 0) {
+    statusBarItem.hide();
+    return;
+  }
+  const model = summarizeStatusBar(
+    liveDecorationsByUri,
+    activeIsTrulic ? active.document.uri.toString() : undefined,
+  );
+  statusBarItem.text = model.text;
+  statusBarItem.tooltip = model.tooltip;
+  statusBarItem.backgroundColor =
+    model.severity === "error"
+      ? new vscode.ThemeColor("statusBarItem.errorBackground")
+      : model.severity === "warning"
+        ? new vscode.ThemeColor("statusBarItem.warningBackground")
+        : undefined;
+  statusBarItem.show();
+}
+
 function handleLiveDecorations(params: LiveDecorationsParams): void {
   if (params.decorations.length === 0) {
     pruneDocumentLiveState(params.uri);
   } else {
     liveDecorationsByUri.set(params.uri, params.decorations);
+    syncTestExplorerForDocument(params.uri, params.decorations);
+    updateStatusBar();
   }
   applyDecorationsToVisibleEditors();
+}
+
+async function exploreRule(uriArg?: string, lineArg?: number, characterArg?: number): Promise<void> {
+  if (!client) {
+    void vscode.window.showInformationMessage("Trulic Language Server is not running.");
+    return;
+  }
+  const active = vscode.window.activeTextEditor;
+  const uri = uriArg ?? (active?.document.languageId === "trulic" ? active.document.uri.toString() : undefined);
+  if (!uri) {
+    void vscode.window.showInformationMessage("Open a Trulic file to explore a rule.");
+    return;
+  }
+  const line = lineArg ?? active?.selection.active.line ?? 0;
+  const character = characterArg ?? active?.selection.active.character ?? 0;
+
+  const raw = await vscode.window.withProgress(
+    {
+      location: vscode.ProgressLocation.Window,
+      title: "Trulic: exploring rule…",
+      cancellable: false,
+    },
+    async () =>
+      client!.sendRequest<unknown>(TRULIC_EXPLORE_METHOD, { uri, line, character }),
+  );
+  const response = decodeExploreResponse(raw);
+  if (!response) {
+    void vscode.window.showInformationMessage("Place the cursor inside a pure Trulic function to explore it.");
+    return;
+  }
+
+  outputChannel.appendLine(formatExploreOutput(response));
+  const notice = exploreNotification(response);
+  const SHOW_OUTPUT = "Show Output";
+  const picked = notice.level === "warning"
+    ? await vscode.window.showWarningMessage(notice.message, SHOW_OUTPUT)
+    : await vscode.window.showInformationMessage(notice.message, SHOW_OUTPUT);
+  if (picked === SHOW_OUTPUT) {
+    outputChannel.show(true);
+  }
 }
 
 // -------------------------------------------------------------------------
@@ -542,6 +707,34 @@ export async function activate(
   for (const type of Object.values(decorationTypes))
     context.subscriptions.push(type);
 
+  testController = vscode.tests.createTestController("trulicVerify", "Trulic Verification");
+  context.subscriptions.push(testController);
+  testController.createRunProfile(
+    "Live Verification",
+    vscode.TestRunProfileKind.Run,
+    (request) => {
+      // Live verification updates continuously from the LSP; re-sync the latest
+      // verdicts for the requested files (or all tracked files).
+      const uris = new Set<string>();
+      if (request.include && request.include.length > 0) {
+        for (const item of request.include) {
+          if (item.uri) uris.add(item.uri.toString());
+        }
+      } else {
+        for (const uri of liveDecorationsByUri.keys()) uris.add(uri);
+      }
+      for (const uri of uris) {
+        syncTestExplorerForDocument(uri, liveDecorationsByUri.get(uri) ?? []);
+      }
+    },
+    true,
+  );
+
+  statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 100);
+  statusBarItem.command = "workbench.view.testing.focus";
+  context.subscriptions.push(statusBarItem);
+  updateStatusBar();
+
   const diffProvider = new VerifyDiffContentProvider();
   context.subscriptions.push(
     vscode.workspace.registerTextDocumentContentProvider(
@@ -566,12 +759,20 @@ export async function activate(
           outputChannel.appendLine(`Go to obligation failed: ${err}`),
         ),
     ),
+    vscode.commands.registerCommand(
+      EXPLORE_RULE_COMMAND,
+      (uri?: string, line?: number, character?: number) =>
+        exploreRule(uri, line, character).catch((err) =>
+          outputChannel.appendLine(`Explore rule failed: ${err}`),
+        ),
+    ),
   );
 
   context.subscriptions.push(
     vscode.window.onDidChangeVisibleTextEditors(() =>
       applyDecorationsToVisibleEditors(),
     ),
+    vscode.window.onDidChangeActiveTextEditor(() => updateStatusBar()),
     vscode.workspace.onDidCloseTextDocument((document) => {
       if (document.languageId !== "trulic") return;
       pruneDocumentLiveState(document.uri.toString(), document.uri.fsPath);
