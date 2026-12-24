@@ -645,7 +645,7 @@ public sealed class DecisionEquivalenceTests : IDisposable
             """, MutationOp.UpdateDeletion, MutationOp.CheckReorder));
     }
 
-    // The `T` of a pair is an Integer here. Read as the union, it has one value, and each update of it is harmless.
+    // Read as the union, `T` has one value: each update of it is harmless, and no input fails `Left == Right`.
     [Fact]
     public void A_type_parameter_is_not_the_declaration_that_has_its_name()
     {
@@ -669,6 +669,28 @@ public sealed class DecisionEquivalenceTests : IDisposable
               Codes: List<Bit>
             }
 
+            error P { Apart, Off }
+
+            shape Equal<T> {
+              Left: T
+              Right: T
+              On: Boolean
+              check Left == Right rejects P.Apart
+              check On rejects P.Off
+            }
+
+            pure Make(right: Bit, on: Boolean): Equal<Bit>
+              rejects P
+            {
+              return Equal<Bit> { Left: 1, Right: right, On: on }
+
+              verify "all" {
+                (1, true) is { On: true }
+                (0, true) rejects P.Apart
+                (1, false) rejects P.Off
+              }
+            }
+
             pure Copy(p: Pair<Bit>): Pair<Bit> {
               return p with { Left: p.Right }
 
@@ -676,7 +698,7 @@ public sealed class DecisionEquivalenceTests : IDisposable
                 (Pair<Bit> { Left: 0, Right: 1, Codes: [] }) is { Right: 1 }
               }
             }
-            """, MutationOp.UpdateDeletion));
+            """, MutationOp.UpdateDeletion, MutationOp.CheckReorder));
     }
 
     // No proof reads a lambda's arms, and no sampled input takes both of them.

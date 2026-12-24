@@ -1598,44 +1598,77 @@ public class PropertyVerificationIntegrationTests : IDisposable
             diag.Message);
     }
 
-    // Read as the declaration, the `T` of a pair has one value, or a value that no pair here holds.
+    // A lookup by name can read the parameter `T` as the declaration `T`. A union of one case then makes each two
+    // values equal, and a shape gives inputs that no module holds.
     [Theory]
-    [InlineData("")]
-    [InlineData("union T { Solo }")]
-    [InlineData("shape T { Name: Integer }")]
-    public void ADeclarationNamedLikeATypeParameter_ChangesNoVerdict(string declaration)
+    [InlineData("union", "{ Solo }")]
+    [InlineData("shape", "{ Name: Integer }")]
+    public void ADeclarationNamedLikeATypeParameter_ChangesNoVerdict(string kind, string body)
     {
-        WriteSource("test.trulic", $$"""
-            module Test.TP
+        (string Entry, VerificationState State, string? Message)[] Verdicts(string name)
+        {
+            WriteSource("test.trulic", $$"""
+                module Test.TP
 
-            {{declaration}}
+                {{kind}} {{name}} {{body}}
 
-            shape Pair<T> {
-              Left: T
-              Right: T
-            }
+                error E { Equal }
 
-            pure Same(p: Pair<Integer>): Boolean {
-              return p.Left == p.Right
+                shape Pair<T> {
+                  Left: T
+                  Right: T
+                }
 
-              verify "same" {
-                (Pair<Integer> { Left: 1, Right: 1 }) == true
-                (Pair<Integer> { Left: 1, Right: 2 }) == false
-              }
+                shape Apart<T> {
+                  Left: T
+                  Right: T
+                  check Left != Right rejects E.Equal
+                }
 
-              verify "always" forall (p) {
-                (p) == true
-              }
-            }
-            """);
+                union Switch<T> {
+                  Start
+                  Same
+                  Other
+                  transitions {
+                    Compare(a: T, b: T) {
+                      Start => Same when a == b
+                      Start => Other when a != b
+                      Start => Start
+                    }
+                  }
+                }
 
-        var run = VerifyRunner.Run(_tempDir);
+                pure Same(p: Pair<Integer>): Boolean {
+                  return p.Left == p.Right
 
-        var claim = run.Results.Single(r => r.EntryName.Contains("always", StringComparison.Ordinal));
-        Assert.Equal(VerificationState.Failed, claim.State);
-        Assert.Equal("counter-example at case 1: p = Pair { Left: 1, Right: 2 }", claim.Message);
-        Assert.DoesNotContain(run.Diagnostics,
-            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+                  verify "same" {
+                    (Pair<Integer> { Left: 1, Right: 1 }) == true
+                    (Pair<Integer> { Left: 1, Right: 2 }) == false
+                  }
+
+                  verify "always" forall (p) {
+                    (p) == true
+                  }
+                }
+                """);
+            return [.. VerifyRunner.Run(_tempDir).Results.Select(r => (r.EntryName, r.State, r.Message))];
+        }
+
+        var verdicts = Verdicts("Unrelated");
+        Assert.Equal(verdicts, Verdicts("T"));
+        Assert.Equal(
+            [
+                ("Same_same_Case1", VerificationState.Verified),
+                ("Same_same_Case2", VerificationState.Verified),
+                ("forall_Same_always", VerificationState.Failed),
+                ("vc.arrow.Switch.Compare.Start.0", VerificationState.Refused),
+                ("vc.arrow.Switch.Compare.Start.1", VerificationState.Refused),
+                ("vc.arrow.Switch.Compare.Start.2", VerificationState.Refused),
+                ("vc.check.Apart", VerificationState.Refused),
+            ],
+            verdicts.Select(v => (v.Entry, v.State)).OrderBy(v => v.Entry, StringComparer.Ordinal));
+        Assert.Equal("counter-example at case 1: p = Pair { Left: 1, Right: 2 }",
+            verdicts.Single(v => v.State == VerificationState.Failed).Message);
     }
 
     /// <summary>

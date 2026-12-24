@@ -465,7 +465,7 @@ internal static partial class LandingProofGenerator
         {
             var unwrapped = HirBinder.Unwrap(target);
             if (type is not null && unwrapped.WrittenName is { } name
-                && _hir.Analysis.EffectiveVariantsOf(type.Head) is { } variants
+                && _hir.Analysis.EffectiveVariantsOf(type.LookupName(_hir.Analysis)) is { } variants
                 && variants.Any(v => v.Name == name && v.IsPayloadFree))
             {
                 return new BoundPath(Synthesis.NoSyntax, null, [type.Head, "Variants", name], null, null)

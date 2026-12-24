@@ -3082,14 +3082,15 @@ internal sealed class ModuleAnalysis
 
     public bool IsDeclaredAggregateSomewhere(string typeName) => _declaredAggregates.Contains(typeName);
 
-    // A type parameter can have the name of a visible declaration, and it means no type of that name.
-    private static string ParameterTypeName(WrittenType parameter) => $"<{parameter.Head}>";
+    /// <summary>The name <c>&lt;T&gt;</c> of a type parameter. A declaration can have the parameter's own name, so a
+    /// lookup of that name can find a type that the parameter does not mean.</summary>
+    internal static string ParameterTypeName(string parameter) => $"<{parameter}>";
 
-    /// <summary>The name of the type that a member rests on, or <c>&lt;T&gt;</c> for a type parameter.</summary>
+    /// <summary>The name of the type that a member rests on. <see cref="ParameterTypeName"/> names a type parameter.</summary>
     public string? MemberBaseTypeName(string typeName, string memberName)
     {
         string? FieldBaseName(WrittenType field) => IsTypeParameter(field)
-            ? ParameterTypeName(field) : TypeNameHere(field, throughAliases: true);
+            ? ParameterTypeName(field.Head) : TypeNameHere(field, throughAliases: true);
 
         var key = FieldOwnerKey(typeName);
         if (key is null) return null;
@@ -3438,8 +3439,7 @@ internal sealed class ModuleAnalysis
     /// <summary>The name of the type that a payload field of a case rests on, as <see cref="MemberBaseTypeName"/>
     /// gives it for a record.</summary>
     public string? VariantFieldBaseTypeName(string unionName, string variantName, string fieldName) =>
-        VariantNamedFieldTypeRef(unionName, variantName, fieldName) is not { } field ? null
-            : IsTypeParameter(field) ? ParameterTypeName(field) : BaseTypeName(field);
+        VariantNamedFieldTypeRef(unionName, variantName, fieldName) is { } field ? BaseTypeName(field) : null;
 
     public WrittenType? VariantNamedFieldTypeRef(string unionName, string variantName, string fieldName) =>
         DeclaredOwnerPayload(unionName, variantName) is { } payload
@@ -3501,7 +3501,10 @@ internal sealed class ModuleAnalysis
     public bool VisibleUnionDeclaresVariant(string unionName, string variantName) =>
         _ownerPositionalFieldTypes.ContainsKey((unionName, variantName));
 
-    public string BaseTypeName(TypeReferenceSyntax type, int maxDepth = 32) => BaseTypeName(type.Name ?? "", ScopeOf(type), maxDepth);
+    /// <summary>The name that <paramref name="type"/> rests on once every alias layer is left.
+    /// <see cref="ParameterTypeName"/> names a type parameter.</summary>
+    public string BaseTypeName(TypeReferenceSyntax type, int maxDepth = 32) =>
+        IsTypeParameter(type) ? ParameterTypeName(type.Name ?? "") : BaseTypeName(type.Name ?? "", ScopeOf(type), maxDepth);
 
     public string BaseTypeName(WrittenType type, int maxDepth = 32) =>
         type.Syntax is { } syntax ? BaseTypeName(syntax, maxDepth) : BaseTypeName(type.Head, _module, maxDepth);
@@ -3528,12 +3531,15 @@ internal sealed class ModuleAnalysis
 
     /// <summary>The spelling of the head <paramref name="type"/> rests on once every alias layer is left. A declared
     /// alias's chain starts at its declaration, so a same-named type of another module never takes a layer's place.</summary>
-    public string BaseTypeName(BoundType type) =>
-        type.Identity is BoundTypeIdentity.Declared { ModuleName: var declaring, Name: var name }
-            && ModuleNamed(declaring) is { } scope
-            && DeclarationsOf(scope).OfType<TypeAliasDeclarationSyntax>().Any(alias => alias.Name == name)
-            ? BaseTypeName(name, scope)
-            : BaseTypeName(type.Name.Head, BoundTypeWrittenScopes.Of(type) ?? _module);
+    public string BaseTypeName(BoundType type) => type.Identity switch
+    {
+        BoundTypeIdentity.TypeParameter parameter => ParameterTypeName(parameter.Name),
+        BoundTypeIdentity.Declared { ModuleName: var declaring, Name: var name }
+            when ModuleNamed(declaring) is { } scope
+                && DeclarationsOf(scope).OfType<TypeAliasDeclarationSyntax>().Any(alias => alias.Name == name) =>
+            BaseTypeName(name, scope),
+        _ => BaseTypeName(type.Name.Head, BoundTypeWrittenScopes.Of(type) ?? _module),
+    };
 
     public string BaseTypeName(Binding.ScopeType type) => type switch
     {

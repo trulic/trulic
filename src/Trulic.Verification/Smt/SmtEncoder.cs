@@ -872,7 +872,8 @@ internal sealed partial class SmtEncoder : IDisposable
         {
             var access = SynthesizedField(receiver, name);
             IReadOnlyList<string> fieldPath = [.. path, name];
-            if (_analysis.AggregateEqualityFor(type) is not null)
+            var ofParameter = _analysis.MemberDeclaredTypeRef(typeName, name) is { } written && _analysis.IsTypeParameter(written);
+            if (!ofParameter && _analysis.AggregateEqualityFor(type) is not null)
             {
                 CollectRecordFields(param, access, type, fieldPath, env, fields);
                 continue;

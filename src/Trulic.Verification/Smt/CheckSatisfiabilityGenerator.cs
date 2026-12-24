@@ -59,7 +59,7 @@ internal static class CheckSatisfiabilityGenerator
         var anyUninterpreted = false;
         foreach (var field in fields)
         {
-            if (IsUninterpretedBaseSort(hir, field.Type.Head))
+            if (IsUninterpretedBaseSort(hir, field.Type.LookupName(hir.Analysis)))
             {
                 anyUninterpreted = true;
                 break;

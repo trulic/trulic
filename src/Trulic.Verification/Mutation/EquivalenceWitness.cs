@@ -31,7 +31,7 @@ internal static class EquivalenceWitness
             if (!fields.TryGetValue(name, out var field))
             {
                 if (truncated) return (null, false);
-                var zero = Zero(type.Head, analysis);
+                var zero = Zero(analysis.BaseTypeName(type));
                 if (zero is null) return (null, false);
                 values[name] = zero;
                 complete = false;
@@ -202,8 +202,8 @@ internal static class EquivalenceWitness
         return shown.Length == 0 ? "<empty value>" : shown;
     }
 
-    private static object? Zero(string typeName, ModuleAnalysis analysis) =>
-        analysis.BaseTypeName(typeName) switch
+    private static object? Zero(string baseType) =>
+        baseType switch
         {
             var whole when WholeNumbers.Contains(whole) => BigInteger.Zero,
             "Decimal" => 0m,
