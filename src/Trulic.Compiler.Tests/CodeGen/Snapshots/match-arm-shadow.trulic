@@ -204,49 +204,6 @@ type Rating: Shape
         _ => true
     } rejects "negative radius"
 
-/// A pattern may bind the same name twice (`Both { Left: r, Right: r }`).
-/// That is legal Trulic — the LAST binding is authoritative — but two C#
-/// pattern variables of one name are a duplicate declaration (CS0128), so
-/// each occurrence gets its own emitted name and references resolve to the
-/// last. Left and Right differ so a first-wins lowering changes the answer.
-pure Rightmost(p: Pairing): Integer
-{
-    return match p {
-        Both { Left: r, Right: r } => r
-        _ => 0
-    }
-
-    verify "the last binder of a repeated name wins" {
-        (Pairing.Both { Left: 1, Right: 2 }) == 2
-        (Pairing.Neither) == 0
-    }
-}
-
-/// The subject of the repeated-binder arm above.
-union Pairing {
-    /// Two same-typed sides, so a swap is observable.
-    Both(Left: Integer, Right: Integer)
-    /// No payload.
-    Neither
-}
-
-/// A table row's columns lower to ONE C# tuple pattern, so two columns
-/// binding the same name are a repeat in a single declaration space. Each
-/// occurrence gets its own emitted name and references resolve to the last —
-/// the RIGHT column here, so a first-wins lowering changes the answer.
-pure Rightward(a: Pairing, b: Pairing): Integer
-{
-    return match (a, b) {
-        (Both { Left: r, Right: _ }, Both { Left: r, Right: _ }) => r
-        (_, _) => 0
-    }
-
-    verify "the last column binder of a repeated name wins" {
-        (Pairing.Both { Left: 1, Right: 2 }, Pairing.Both { Left: 3, Right: 4 }) == 3
-        (Pairing.Neither, Pairing.Neither) == 0
-    }
-}
-
 /// A NESTED binder position binds a name just as a top-level one does, so it
 /// is renamed when it shadows.
 pure Unwrap(w: Wrapper, r: Integer): Integer

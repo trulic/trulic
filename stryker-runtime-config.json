@@ -5,7 +5,7 @@
       "src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj"
     ],
     "solution": "src/Trulic.sln",
-    "test-case-filter": "FullyQualifiedName!~DeepBinarySum_CompletesWithoutStackOverflow",
+    "configuration": "Release",
     "reporters": [
       "html",
       "json",
