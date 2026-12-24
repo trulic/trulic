@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Trulic.Lsp.Refactoring;
 using Trulic.Compiler.Hir;
 
@@ -2310,6 +2311,182 @@ public class RenameEngineTests
         foreach (var (from, to) in before.Split('|').Zip(after!.Split('|')))
             expected = expected.Replace(from, to);
         Assert.Equal(expected, ApplyRename(source, outcome.Edits, "file:///overloads.trulic"));
+    }
+
+    /// <summary>Each name below names one thing, so a rename from any of its uses changes them all.</summary>
+    private const string EveryUseModule = """
+        module Test.Uses
+
+        const Limit: Integer = 3
+
+        tag Label {
+          Title: String
+        }
+
+        trait Priced {
+          Price: Integer
+        }
+
+        error Fault {
+          Low(Least: Integer)
+        }
+
+        union Event {
+          Sent(Count: Integer, Owner: String)
+          Lost
+        }
+
+        type Happened: Event
+
+        shape Slot {
+          Held: Integer
+          check Held >= 0 rejects Fault.Low { Least: Held }
+        }
+
+        shape Item: Priced {
+          @Label(Title: "a")
+          Price: Integer
+          Slots: Map<String, Slot>
+          check Price < 100 * Limit rejects Fault.Low(Price)
+        }
+
+        entity Customer(Email) {
+          Email: String
+          Age: Integer
+        }
+
+        union Any(Slot, Customer) {
+          Nothing
+        }
+
+        shape Pair {
+          First: Integer
+          Second: Integer
+          check First > Second || First > Limit rejects "order"
+        }
+
+        pure Told(e: Event, wrapped: Any): Integer {
+          return match e {
+            Sent { Count: 1, Owner: _ } => 1
+            Sent s when s.Count > Limit => s.Count
+            Sent { Count: _, Owner: _ } => 0
+            Happened.Lost => match wrapped {
+              Slot held => held.Held
+              Customer { Email: _, Age: age } => age
+              Nothing => 2
+            }
+          }
+
+          verify "told" {
+            (Event.Sent { Count: 5, Owner: "a" }, Any.Nothing) == 5
+            (Event.Lost, Slot { Held: 4 }) == 4
+            (Happened.Lost, Customer { Email: "a", Age: 7 }) == 7
+          }
+        }
+
+        pure Stocked(item: Item, key: String, n: Integer): Item
+          rejects Fault
+          check n > 0 rejects Fault.Low { Least: n }
+        {
+          emit Event.Sent { Count: n, Owner: key }
+          return item with { Slots["a"].Held: n }
+
+          verify "stocked" {
+            (Item { Price: 1, Slots: Map { "a": Slot { Held: 1 } } }, "k", 2) == Item { Price: 1, Slots: Map { "a": Slot { Held: 2 } } } emits [Event.Sent { Count: 2, Owner: "k" }]
+            (Item { Price: 1, Slots: Map { } }, "k", 0) rejects Fault.Low { Least: 0 }
+          }
+        }
+
+        pure Weighed(lower: Integer, upper: Integer): Map<Integer, Integer> {
+          return match (lower, upper) {
+            (0, high) => Map<Integer, Integer> { high: 0 }
+            (low, _) => Map<Integer, Integer> { low: upper }
+          }
+
+          verify "weighed" {
+            (0, 2) == Map { 2: 0 }
+            (1, 2) == Map { 1: 2 }
+          }
+          verify "keeps the first" forall (kept: Integer, given: Integer) where kept > 0 {
+            (kept, given) == Map<Integer, Integer> { kept: given }
+          }
+          verify "keeps none" forall (given: Integer) {
+            (0, given) == Map<Integer, Integer> { given: 0 }
+          }
+        }
+        """;
+
+    [Theory]
+    [InlineData("Limit", "Bound")]
+    [InlineData("Title", "Heading")]
+    [InlineData("Price", "Cost")]
+    [InlineData("Least", "Floor")]
+    [InlineData("Count", "Number")]
+    [InlineData("Owner", "Holder")]
+    [InlineData("Held", "Kept")]
+    [InlineData("Slot", "Place")]
+    [InlineData("Email", "Address")]
+    [InlineData("Age", "Years")]
+    [InlineData("First", "Left")]
+    [InlineData("Lost", "Gone")]
+    [InlineData("Customer", "Person")]
+    [InlineData("Happened", "Seen")]
+    [InlineData("lower", "bottom")]
+    [InlineData("high", "top")]
+    [InlineData("low", "least")]
+    [InlineData("kept", "held")]
+    public void Rename_FromEachUse_ChangesEveryUse(string name, string newName)
+    {
+        const string uri = "file:///uses.trulic";
+        var source = EveryUseModule.Replace("\r\n", "\n");
+        var expected = Regex.Replace(source, $@"\b{name}\b", newName);
+        Assert.Empty(SemanticAnalyzer.Analyze([TrulicParser.Parse(expected)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification)
+            .Select(d => d.Message));
+
+        foreach (var (line, column) in Occurrences(source, name))
+        {
+            var workspace = new TrulicWorkspace();
+            workspace.OpenDocument(uri, source);
+            var outcome = RenameEngine.Rename(workspace, uri, line, column, newName);
+
+            Assert.True(outcome.Edits is not null, $"{line}:{column} {outcome.Refusal?.Message}");
+            Assert.Equal(expected, ApplyRename(source, outcome.Edits, uri));
+        }
+    }
+
+    [Fact]
+    public void Rename_ClaimBinder_LeavesTheOtherClaimAlone()
+    {
+        const string uri = "file:///uses.trulic";
+        var source = EveryUseModule.Replace("\r\n", "\n");
+        var claim = source.IndexOf("verify \"keeps none\"", StringComparison.Ordinal);
+        var expected = source[..claim] + source[claim..].Replace("given", "taken", StringComparison.Ordinal);
+
+        foreach (var (line, column) in Occurrences(source, "given").Skip(3))
+        {
+            var workspace = new TrulicWorkspace();
+            workspace.OpenDocument(uri, source);
+            var outcome = RenameEngine.Rename(workspace, uri, line, column, "taken");
+
+            Assert.True(outcome.Edits is not null, $"{line}:{column} {outcome.Refusal?.Message}");
+            Assert.Equal(expected, ApplyRename(source, outcome.Edits, uri));
+        }
+    }
+
+    [Fact]
+    public void Rename_TheValueOfAnAliasCheck_IsRefused()
+    {
+        const string uri = "file:///amount.trulic";
+        const string source = "module Test.Amount\n\ntype Amount: Integer\n  check value > 0 rejects \"positive\"\n";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(uri, source);
+
+        var outcome = RenameEngine.Rename(workspace, uri, 4, 9, "amount");
+
+        Assert.Null(outcome.Edits);
+        Assert.Equal(DiagnosticCodes.RenameBuiltInSymbol, outcome.Refusal?.Code);
+        Assert.Equal("'value' is a name that the language gives, so it cannot be renamed.", outcome.Refusal!.Message);
     }
 
     /// <summary>Builds <paramref name="source"/> as <c>trulic compile</c> does: no error, and every row passes, of at

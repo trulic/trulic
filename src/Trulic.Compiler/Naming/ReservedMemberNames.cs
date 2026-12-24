@@ -72,6 +72,13 @@ internal static class ReservedMemberNames
 
     internal const string MessageMember = "Message";
 
+    /// <summary>The update method of a record with checks and no <c>transitions</c> block.</summary>
+    internal const string WithMember = "With";
+
+    /// <summary>The names <paramref name="record"/>'s own C# type declares, apart from its fields.</summary>
+    internal static IReadOnlyCollection<string> RecordReservedNames(Hir.BoundRecordDecl record) =>
+        record is { Checks.Length: > 0, Transitions: null } ? [.. ShapeReservedNames, WithMember] : ShapeReservedNames;
+
     internal static readonly IReadOnlyCollection<string> InlineRejectionRecordMembers =
         [MessageMember, .. ReservedMemberNames.RecordMembers];
 
@@ -109,8 +116,6 @@ internal static class ReservedMemberNames
         "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract", "Deconstruct",
         "Parse", "ParseInput", "ParseAt", "Create",
     };
-
-    internal static readonly IReadOnlyCollection<string> EntityReservedNames = ReservedMemberNames.ShapeReservedNames;
 
     internal static readonly IReadOnlyCollection<string> EnumReservedNames = new HashSet<string>(StringComparer.Ordinal)
     {

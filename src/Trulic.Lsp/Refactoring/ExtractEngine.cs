@@ -14,8 +14,17 @@ public sealed record ExtractOutcome(
 
 public static class ExtractEngine
 {
-
     public static ExtractOutcome ExtractType(
+        TrulicWorkspace workspace, string uri, int line, int column, string newTypeName) =>
+        Checked(workspace, ExtractTypeCore(workspace, uri, line, column, newTypeName), $"extract type '{newTypeName}'", uri, line, column);
+
+    private static ExtractOutcome Checked(
+        TrulicWorkspace workspace, ExtractOutcome outcome, string what, string uri, int line, int column) =>
+        outcome.Edits is { } edits && RefactorCheck.Refusal(workspace, edits, what, uri, line, column) is { } refusal
+            ? ExtractOutcome.Refused(refusal)
+            : outcome;
+
+    private static ExtractOutcome ExtractTypeCore(
         TrulicWorkspace workspace, string uri, int line, int column, string newTypeName)
     {
         ArgumentNullException.ThrowIfNull(workspace);
@@ -237,6 +246,13 @@ public static class ExtractEngine
     }
 
     public static ExtractOutcome ExtractFunction(
+        TrulicWorkspace workspace, string uri,
+        int startLine, int startColumn, int endLine, int endColumn,
+        string newFunctionName) =>
+        Checked(workspace, ExtractFunctionCore(workspace, uri, startLine, startColumn, endLine, endColumn, newFunctionName),
+            $"extract function '{newFunctionName}'", uri, startLine, startColumn);
+
+    private static ExtractOutcome ExtractFunctionCore(
         TrulicWorkspace workspace, string uri,
         int startLine, int startColumn, int endLine, int endColumn,
         string newFunctionName)

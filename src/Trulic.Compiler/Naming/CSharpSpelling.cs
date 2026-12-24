@@ -59,7 +59,7 @@ public static class CSharpSpelling
     /// <summary>Keywords only in some positions, such as a lambda or an expression.</summary>
     private static readonly HashSet<string> ContextualKeywords = new()
     {
-        "async", "await", "dynamic", "nameof", "var", "yield",
+        "async", "await", "dynamic", "from", "nameof", "var", "yield",
     };
 
     /// <summary>True when C# never reads <paramref name="name"/> as an identifier.</summary>

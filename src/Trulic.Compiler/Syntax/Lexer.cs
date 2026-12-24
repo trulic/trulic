@@ -382,6 +382,17 @@ public static class Lexer
                     continue;
                 }
 
+                if (word.EndsWith("__Body", StringComparison.Ordinal) || word.EndsWith("__Impl", StringComparison.Ordinal))
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.DoubleUnderscoreIdentifier,
+                        $"Identifier '{word}' may not end with `{word[^6..]}`: the generated C# names a function's own body so",
+                        DiagnosticSeverity.Error,
+                        new SourceLocation(line, startCol))
+                    {
+                        Label = $"`{word[^6..]}` is reserved",
+                        Help = "use another name",
+                    });
+
                 // C# reads `nameof(x)` as a call where any `nameof` is in scope, also one written `@nameof`.
                 if (word == "nameof")
                     diagnostics.Add(new Diagnostic(

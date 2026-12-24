@@ -406,6 +406,47 @@ public sealed class TrulicWorkspace
         return latest;
     }
 
+    /// <summary>A copy of this workspace, with its documents and their analysis at one moment.</summary>
+    internal TrulicWorkspace Copy()
+    {
+        lock (_gate)
+        {
+            var copy = new TrulicWorkspace
+            {
+                RootPath = RootPath, WorkspaceFolder = WorkspaceFolder, Exclude = Exclude,
+                _projectConfig = _projectConfig, _projects = _projects, _incrementalBaseline = _incrementalBaseline,
+            };
+            foreach (var (folder, run) in _projectRunCache)
+                copy._projectRunCache[folder] = run;
+            foreach (var (uri, state) in _documents)
+                copy._documents[uri] = state;
+            return copy;
+        }
+    }
+
+    /// <summary>Gives each document of <paramref name="texts"/> its text, and each document of <paramref name="moved"/>
+    /// its new URI, then analyzes once.</summary>
+    internal void Replace(IReadOnlyDictionary<string, string> texts, IReadOnlyDictionary<string, string> moved)
+    {
+        lock (_gate)
+        {
+            _symbolGraph = null;
+            var documents = _documents.ToList();
+            _documents.Clear();
+            foreach (var (uri, state) in documents)
+            {
+                var place = moved.GetValueOrDefault(uri, uri);
+                _documents[place] = texts.TryGetValue(uri, out var text) || place != uri
+                    ? ParseAndAnalyze(place, text ?? state.Content, state.IsOpen, state.Version, state.DiskContent)
+                    : state;
+            }
+            foreach (var (uri, text) in texts)
+                if (!documents.Any(document => document.Key == uri))
+                    _documents[uri] = ParseAndAnalyze(uri, text, isOpen: true, version: null, diskContent: null);
+            ReanalyzeAll();
+        }
+    }
+
     public void OpenDocument(string uri, string content, int? version = null)
     {
         ReceiveText(uri, content, version);

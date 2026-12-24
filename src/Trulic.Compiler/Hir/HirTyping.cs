@@ -45,6 +45,7 @@ internal sealed partial class HirTyping
     private readonly HashSet<SyntaxView> _unclosedHeads = [];
 
     private readonly Dictionary<SyntaxView, CallExpressionSyntax> _targetCalls = new();
+    private readonly HashSet<SyntaxView> _targetNames = [];
 
     private HashSet<string>? _moduleQualifiers;
 
@@ -71,7 +72,6 @@ internal sealed partial class HirTyping
     private IReadOnlyDictionary<string, ScopeType>? _subjectMembers;
     private BoundType? _predicateSubjectType;
 
-    private readonly Dictionary<SyntaxView, (string Name, BoundType Union, string Variant)> _eventBindings = new();
     private readonly Dictionary<SyntaxView, BoundType?> _returnSlots = new();
     private VariantDomains.InjectionScope? _injectionScope;
 
@@ -248,10 +248,10 @@ internal sealed partial class HirTyping
                     break;
                 }
                 case ShapeDeclarationSyntax { Name: { } shapeName } shape:
-                    Aggregate(shape, shapeName, shape.Checks, shape.Examples, shape.Transitions);
+                    Aggregate(shape, shapeName, shape.Checks, shape.Examples, shape.Transitions, shape.TypeParams);
                     break;
                 case EntityDeclarationSyntax { Name: { } entityName } entity:
-                    Aggregate(entity, entityName, entity.Checks, entity.Examples, entity.Transitions);
+                    Aggregate(entity, entityName, entity.Checks, entity.Examples, entity.Transitions, entity.TypeParams);
                     break;
                 case UnionDeclarationSyntax { Name: { } unionName, Transitions: { } unionTransitions } union:
                     // A union's own block (#744): the state is the union value.
@@ -530,15 +530,16 @@ internal sealed partial class HirTyping
         if (transitions is null) return;
         var decoration = _analysis.TransitionFold.Of(declaration);
         if (decoration is { Refused: true }) return;
+        var host = owner is not null && typeParams is { Count: > 0 } && owner.TypeArguments.Count == 0
+            ? owner with
+            {
+                TypeArguments = [.. typeParams.Select(parameter => BoundType.Made(
+                    parameter, new BoundTypeIdentity.TypeParameter(_module.Name, name, parameter), [], new SourceLocation(0, 0)))],
+            }
+            : owner;
         var state = transitions.TargetField is not { } targetField
-            ? owner is not null && typeParams is { Count: > 0 } && owner.TypeArguments.Count == 0
-                ? owner with
-                {
-                    TypeArguments = [.. typeParams.Select(parameter => BoundType.Made(
-                        parameter, new BoundTypeIdentity.TypeParameter(_module.Name, name, parameter), [], new SourceLocation(0, 0)))],
-                }
-                : owner
-            : owner is null ? null : _analysis.MemberTypeOf(owner, targetField);
+            ? host
+            : host is null ? null : _analysis.MemberTypeOf(host, targetField);
         if (decoration is not null)
         {
             var seenDecorations = new HashSet<TransitionSyntax>();
@@ -592,7 +593,7 @@ internal sealed partial class HirTyping
                     if (arrow.TargetVariant is { } target)
                     {
                         Slot(target, state);
-                        TargetCall(target);
+                        TargetName(target);
                         Self(target, owner);
                     }
                     foreach (var check in arrow.Checks)
@@ -630,11 +631,10 @@ internal sealed partial class HirTyping
             foreach (var fact in group.Facts)
             {
                 var factName = fact.Name ?? "";
-                var held = events is null || factName.Length == 0 ? null
-                    : _analysis.CaseTypeOf(events, factName, InjectionScope) is { } caseType
-                      && caseType.Identity is not BoundTypeIdentity.Case
-                        ? caseType
-                        : null;
+                // The binding is the whole case, as a `match` arm's is (D2 A).
+                var held = events is null ? null
+                    : factName.Length == 0 ? events
+                    : _analysis.CaseTypeOf(events, factName, InjectionScope) ?? events;
                 var wholeName = RetiredFactBindings.BindingOf(fact, _analysis);
                 void Root(SyntaxView root)
                 {
@@ -643,12 +643,6 @@ internal sealed partial class HirTyping
                         AddRootBinder(root, named, (RetiredFactBindings.WholeBinderOf(headBinder, _analysis) ?? headBinder).Node);
                     if (wholeName is { } binding && held is not null)
                         _rootNames[root][binding] = held;
-                    else if (wholeName is { } wholeBinding && events is not null)
-                    {
-                        // The binding is the whole variant (D2 A).
-                        _rootNames[root][wholeBinding] = events;
-                        _eventBindings[root] = (wholeBinding, events, factName);
-                    }
                 }
                 ReservedHeadBinders(fact);
                 foreach (var arrow in fact.Arrows)
@@ -663,7 +657,7 @@ internal sealed partial class HirTyping
                     if (arrow.TargetVariant is { } target)
                     {
                         Slot(target, state);
-                        TargetCall(target);
+                        TargetName(target);
                         Root(target);
                     }
                     foreach (var check in arrow.Checks)
@@ -895,7 +889,7 @@ internal sealed partial class HirTyping
     {
         if (_transitionPatterns.Count == 0)
             return;
-        var walker = new Walker(this, new SiteIndex(null, _analysis), null, null, null, null,
+        var walker = new Walker(this, new SiteIndex(null, _analysis), null, null, null,
             new Dictionary<LetStatementSyntax, BoundType>());
         foreach (var (pattern, subject, roots) in _transitionPatterns)
         {
@@ -1020,10 +1014,12 @@ internal sealed partial class HirTyping
     private static string FieldSource(BoundType owner, IReadOnlyList<string> path) =>
         $"field '{string.Join(".", path)}' of '{owner.Name.Head}'";
 
-    private void TargetCall(SyntaxView target)
+    private void TargetName(SyntaxView target)
     {
         if (target is CallExpressionSyntax { Target: NameExpressionSyntax head } call)
             _targetCalls[head] = call;
+        else if (target is NameExpressionSyntax bare)
+            _targetNames.Add(bare);
     }
 
     private void RowSlot(SyntaxView node, BoundType? slot)
@@ -1209,8 +1205,7 @@ internal sealed partial class HirTyping
         var cycle = 0;
         for (var round = 0; ; round++)
         {
-            walker = new Walker(this, sites, returnSlot, rowOwner, names,
-                _eventBindings.TryGetValue(root.Node, out var eventBinding) ? eventBinding : null, pins);
+            walker = new Walker(this, sites, returnSlot, rowOwner, names, pins);
             var reader = _reader;
             _reader = reader.With(_typed.RecordedTypeOf, sites.Lets);
             try
@@ -1745,7 +1740,6 @@ internal sealed partial class HirTyping
     private sealed class Walker(
         HirTyping typer, SiteIndex sites, BoundType? returnSlot, FunctionDeclarationSyntax? rowOwner,
         Dictionary<string, BoundType?>? rootNames,
-        (string Name, BoundType Union, string Variant)? eventBinding,
         IReadOnlyDictionary<LetStatementSyntax, BoundType> pins)
     {
         private readonly Dictionary<SyntaxView, BoundType> _expectedAt = new();
@@ -3988,11 +3982,6 @@ internal sealed partial class HirTyping
                         : callee.ReturnType is { } returnType ? _analysis.BindType(returnType) : null,
                 MatchExpressionSyntax or TernaryExpressionSyntax when Statements(node) => _analysis.BuiltInType("Unit", node.Location),
                 FieldAssignmentSyntax { Path.Count: 1, Value: { } namedVal } => _typed.TypeOf(namedVal),
-                MemberAccessExpressionSyntax { Object: NameExpressionSyntax { Name: { } bindingName } binding, MemberName: { } accessName }
-                    when eventBinding is { } handled
-                    && string.Equals(bindingName, handled.Name, StringComparison.Ordinal)
-                    && _typed.SymbolOf(binding) is Symbol.Parameter =>
-                    EventPayloadField(handled.Union, handled.Variant, accessName),
                 MemberAccessExpressionSyntax { Object: { } accessObj, MemberName: { } accessName }
                     when _typed.TypeOf(accessObj) is { } objectType
                     && (_analysis.MemberTypeOf(objectType, accessName) ?? HirReader.AliasValue(objectType, accessName, _analysis)) is { } read =>
@@ -4194,13 +4183,6 @@ internal sealed partial class HirTyping
                 arguments.Add(argument);
             }
             return _analysis.BuiltInType(leftName, arguments, at);
-        }
-
-        private BoundType? EventPayloadField(BoundType union, string variant, string member)
-        {
-            var field = _analysis.VariantDomainOf(union, typer.InjectionScope)?.PayloadOf(variant)?
-                .FirstOrDefault(f => string.Equals(f.Name, member, StringComparison.Ordinal));
-            return field is null ? null : _analysis.BindType(field.Type);
         }
 
         private BoundType? ConstructedVariant(ConstructExpressionSyntax construct, BoundType? expected)
@@ -7343,6 +7325,9 @@ internal sealed partial class HirTyping
 
         return name switch
         {
+            // The state graph reads a bare target as a state, so a field of the host with that name does not hide it.
+            NameExpressionSyntax { Name: { } idName } id when expected is not null && _targetNames.Contains(id)
+                && SlotState(idName, expected) is { } state => state,
             NameExpressionSyntax { Name: { } idName } => ResolveUnqualified(idName),
             NamePatternSyntax { Name: { } idName } => ResolveUnqualified(idName),
             CasePatternSyntax { Parts: [var idName], HeadTypeArguments.Count: 0 } => ResolveUnqualified(idName),
@@ -7363,15 +7348,17 @@ internal sealed partial class HirTyping
         target switch
         {
             NameExpressionSyntax { Name: "Some" } => new Symbol.BuiltIn("Some"),
-            NameExpressionSyntax { Name: { } idName } when env.TryGetValue(idName, out var bound) => bound,
             NameExpressionSyntax { Name: { } idName } id when expected is not null && _targetCalls.TryGetValue(id, out var targetCall)
                 && TransitionTargets.ConstructsState(
                     targetCall, name => SlotState(name, expected) is not null,
                     _moduleQualifiers ??= ImportBindings.ModuleQualifiers(_module)) =>
                 SlotState(idName, expected),
             NameExpressionSyntax { Name: { } idName } when expected is not null && FunctionSymbol(idName) is null
+                && _analysis.AliasCall(target, site?.Binders) is null
                 && VariantOf(idName, expected) is Symbol.Variant slotted && !IsTypeCase(slotted) => slotted,
-            NameExpressionSyntax { Name: { } idName } => FunctionSymbol(idName) ?? DeclarationNamed(idName) ?? VariantOf(idName, null),
+            // No value in scope can be called, so a field does not hide a function or a case that shares its name.
+            NameExpressionSyntax { Name: { } idName } => FunctionSymbol(idName) ?? DeclarationNamed(idName) ?? VariantOf(idName, null)
+                ?? (env.TryGetValue(idName, out var bound) ? bound : null),
             QualifiedNameExpressionSyntax path => AtSubjectInstance(Spelled(path.Parts, path.HeadTypeArguments, path.Location,
                 OwnerQualifiedVariant(path.Parts, expected)
                 ?? SlotVariant(path.Parts, ValueHead(path.Parts, env, site) ? null : expected)

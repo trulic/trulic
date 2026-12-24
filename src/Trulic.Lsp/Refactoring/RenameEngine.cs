@@ -54,12 +54,19 @@ public static class RenameEngine
         var outcome = RenameCore(workspace, uri, line, column, newName);
         // A referenced project's module is read-only (ADR-0050): a rename that would edit one is refused.
         var touched = (outcome.Edits ?? []).Select(e => e.Uri).Concat(outcome.FileRenames.Select(f => f.OldUri));
-        return touched.FirstOrDefault(workspace.IsReadOnly) is { } readOnly
-            ? RenameOutcome.Refused(new RenameRefusal(
+        if (touched.FirstOrDefault(workspace.IsReadOnly) is { } readOnly)
+            return RenameOutcome.Refused(new RenameRefusal(
                 DiagnosticCodes.RenameOutsideWorkspace,
                 $"Renaming '{outcome.OldName}' would edit '{readOnly}', a module of a referenced project, which is read-only.",
-                uri, line, column))
-            : outcome;
+                uri, line, column));
+        if (outcome.Edits is not { Count: > 0 })
+            return outcome;
+        var edits = outcome.Edits.Select(e => new RangeEdit(e.Uri, e.Line, e.Column, e.Line, e.Column + e.Length, e.NewText)
+        {
+            Version = outcome.DocumentVersions.GetValueOrDefault(e.Uri),
+        });
+        return RefactorCheck.Refusal(workspace, [.. edits], $"rename '{outcome.OldName}' to '{outcome.NewName}'", uri, line, column, outcome.FileRenames)
+            is { } refusal ? RenameOutcome.Refused(refusal) : outcome;
     }
 
     private static RenameOutcome RenameCore(
@@ -74,11 +81,12 @@ public static class RenameEngine
 
         var key = occurrence.Key;
 
-        var refusal = CheckRenameable(workspace, graph, occurrence)
-            ?? CheckNewName(key, newName, occurrence)
+        var together = graph.NamedTogether(key);
+        var refusal = together.Select(named => CheckRenameable(workspace, graph, occurrence with { Key = named })).FirstOrDefault(r => r is not null)
+            ?? CheckNewName(graph, key, newName, occurrence)
             ?? (newName == key.Name
                 ? null
-                : CheckConflicts(workspace, graph, key, newName, occurrence)
+                : together.Select(named => CheckConflicts(workspace, graph, named, newName, occurrence)).FirstOrDefault(r => r is not null)
                     ?? CheckIdentityFieldCollision(graph, key, newName, occurrence)
                     ?? CheckIdentityFieldShadow(graph, key, occurrence));
 
@@ -89,10 +97,8 @@ public static class RenameEngine
             return new RenameOutcome([], null, new Dictionary<string, int?>(), key, key.Name, newName);
 
         // Collect every span to rewrite: the definition plus all references
-        var spans = new List<SymbolSpan>();
-        if (graph.GetDefinition(key) is { } definition)
-            spans.Add(definition.NameSpan);
-        foreach (var reference in graph.GetReferences(key))
+        var spans = together.Select(graph.GetDefinition).OfType<SymbolDefinition>().Select(definition => definition.NameSpan).ToList();
+        foreach (var reference in together.SelectMany(graph.GetReferences))
         {
             if (reference.Usage == UsageKind.SubjectKeyword)
                 continue;
@@ -269,8 +275,17 @@ public static class RenameEngine
 
         var definition = graph.GetDefinition(key);
 
+        // `value` in a check of an alias, or another name the language binds.
+        if (definition is null && key.Kind == SymbolKind.Local)
+        {
+            return new RenameRefusal(
+                DiagnosticCodes.RenameBuiltInSymbol,
+                $"'{key.Name}' is a name that the language gives, so it cannot be renamed.",
+                span.Uri, span.Line, span.Column);
+        }
+
         // Without a reachable definition the rename cannot be applied safely
-        if (definition is null && key.Kind != SymbolKind.Local)
+        if (definition is null)
         {
             return new RenameRefusal(
                 DiagnosticCodes.RenameOutsideWorkspace,
@@ -307,7 +322,7 @@ public static class RenameEngine
         return null;
     }
 
-    private static RenameRefusal? CheckNewName(SymbolKey key, string newName, SymbolOccurrence occurrence)
+    private static RenameRefusal? CheckNewName(SymbolGraph graph, SymbolKey key, string newName, SymbolOccurrence occurrence)
     {
         var span = occurrence.Span;
 
@@ -327,7 +342,7 @@ public static class RenameEngine
         else if (!IsValidIdentifier(newName, requireUppercase: key.Kind != SymbolKind.Local))
         {
             var expectedCase = key.Kind == SymbolKind.Local ? "lowercase" : "an uppercase";
-            problem = $"'{newName}' is not a valid {KindLabel(key.Kind)} name (must start with {expectedCase} letter and contain only letters, digits, and underscores)";
+            problem = $"'{newName}' is not a valid {(graph.GetDefinition(key)?.BoundDeclaration is BoundConstDecl ? "constant" : KindLabel(key.Kind))} name (must start with {expectedCase} letter and contain only letters, digits, and underscores)";
         }
 
         return problem is null

@@ -8,7 +8,7 @@ namespace Trulic.Compiler.CodeGen;
 internal static class EntityEmitter
 {
     internal static IEnumerable<string> EmittedMemberNames(BoundEntityDecl decl) =>
-        ShapeEmitter.RecordMemberNames(ReservedMemberNames.EntityReservedNames, decl);
+        ShapeEmitter.RecordMemberNames(decl);
 
     internal static string Emit(
         BoundEntityDecl decl,

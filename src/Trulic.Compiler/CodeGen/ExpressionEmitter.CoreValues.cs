@@ -544,8 +544,12 @@ internal sealed partial class ExpressionEmitSession
     }
 
     private string TransitionCallValue(CoreTransitionCall call) =>
+        $"{TransitionsClassOf(call)}.{call.Name}({string.Join(", ", call.Arguments.Select(Value))})";
+
+    /// <summary>The class that holds the transition <paramref name="call"/> names, spelled so that no member in scope hides it.</summary>
+    internal string TransitionsClassOf(CoreTransitionCall call) =>
         call.Owner is { } owner && BaseOf(owner)?.Identity is BoundTypeIdentity.Declared declared
-            ? $"{Common.ResolveEmissionTypeName(declared.ModuleName, EmittedTypeNames.ForTransitions(declared.Name))}.{call.Name}({string.Join(", ", call.Arguments.Select(Value))})"
+            ? Common.ResolveDeclaredTypeName(declared.ModuleName, EmittedTypeNames.ForTransitions(declared.Name))
             : throw new InvalidOperationException($"the transition `{call.Name}` names no owner");
 
     /// <summary>A case of a union or an error, built from its payload in declaration order.</summary>

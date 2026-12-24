@@ -140,7 +140,7 @@ internal sealed partial class CoreInterpreter
         return value switch
         {
             EvaluatedEnum member => member.Text,
-            string or bool or Guid or TrulicBytes or CalendarDuration or Zone => TrulicText.Of(value),
+            string or bool or Guid or TrulicBytes or CalendarDuration or Zone or Trulic.Runtime.DayOfWeek or Locale => TrulicText.Of(value),
             _ when IsTimeValue(value) => TrulicText.Of(value!),
             long when Holds("Integer") => TrulicText.Of(value),
             decimal when Holds("Decimal") => TrulicText.Of(value),
@@ -370,7 +370,7 @@ internal sealed partial class CoreInterpreter
         return call.Name switch
         {
             "Length" => (long)bytes.Length,
-            "get" => bytes.Get(Argument()),
+            "get" => bytes.Get(Argument()) is { IsSome: true } octet ? Option.Some<object?>(octet.Value) : default,
             "contains" => bytes.Contains(Argument()),
             "take" => bytes.Take(Argument()),
             "drop" => bytes.Drop(Argument()),

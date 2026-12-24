@@ -296,6 +296,7 @@ public static class CSharpEmitter
         var governors = TransitionOwnership.Governors(allModules ?? (IReadOnlyList<ParsedModule>)[module]);
         foreach (var decl in unions)
         {
+            using var typeParameters = session.Common.EmittingTypeParameters(decl.Name, GenericParameterEmission.For(decl));
             var qualified = module.Name + "." + decl.Name;
             var statusColumn = decl.IsStatusColumn(governors.ContainsKey(qualified));
             var commands = session.Transitions.EmitCommands(decl.TypeParameters, decl.Transitions, emitContext, decl.Name, parserRegistry);

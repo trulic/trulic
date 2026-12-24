@@ -1677,14 +1677,11 @@ public sealed partial class TypeChecker
     {
         if (record.Checked is not { } owner)
             return;
-        var reserved = record is BoundShapeDecl
-            ? ReservedMemberNames.ShapeReservedNames
-            : ReservedMemberNames.EntityReservedNames;
         var typeParams = record.TypeParameters;
         var taken = new HashSet<string>(StringComparer.Ordinal);
         if (typeParams.Length == 0)
         {
-            taken.UnionWith(reserved);
+            taken.UnionWith(ReservedMemberNames.RecordReservedNames(record));
             foreach (var field in record.Fields)
                 taken.Add(field.Name);
         }

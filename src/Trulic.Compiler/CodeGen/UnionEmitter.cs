@@ -37,7 +37,7 @@ public static class UnionEmitter
         // The walk an entry point re-checks a host's value with.
         if (session.Expressions.EmittingModuleName is { } module)
         {
-            var self = decl.TypeParameters.Length > 0 ? $"{decl.Name}<{string.Join(", ", decl.TypeParameters)}>" : decl.Name;
+            var self = decl.Name + GenericParameterEmission.TypeParameterList(decl.TypeParameters, GenericParameterEmission.For(decl));
             var verify = new StringBuilder();
             session.Expressions.EmitDeclarationVerify(verify, module, decl, self, ownChecks: false);
             if (verify.Length > 0)
@@ -65,7 +65,7 @@ public static class UnionEmitter
         }
         else
         {
-            WriteAbstractUnion(session, writer, decl.Name, decl.TypeParameters, variants, decl.Doc, isDomainEvent, extraMembers, docCrefs,
+            WriteAbstractUnion(session, writer, decl.Name, GenericParameterEmission.EmittedNames(decl), variants, decl.Doc, isDomainEvent, extraMembers, docCrefs,
                 declared, rechecked: session.Expressions.DeclarationVerifies(decl), visibility: decl.Visibility, declaredVariants: true,
                 caseAttributes: caseConverters.Attributes, converterAttribute: wireForm?.Attribute,
                 governed: governed, initState: initState);
@@ -142,7 +142,7 @@ public static class UnionEmitter
         string? converterAttribute)
     {
         var name = decl.Name;
-        var typeParams = decl.TypeParameters.Length > 0 ? $"<{string.Join(", ", decl.TypeParameters)}>" : "";
+        var typeParams = GenericParameterEmission.TypeParameterList(decl.TypeParameters, GenericParameterEmission.For(decl));
         var self = name + typeParams;
         var cases = new List<(string Tag, string Type, bool Inline, BoundVariant? Variant)>();
         foreach (var typeCase in decl.TypeCases)
@@ -163,7 +163,7 @@ public static class UnionEmitter
         if (converterAttribute is not null)
             writer.WriteLine(converterAttribute);
         else if (decl.TypeParameters.Length == 0)
-            writer.WriteLine($"[{EmittedFrameworkTypeNames.JsonConverterAttribute}(typeof({name}WireForm))]");
+            writer.WriteLine($"[{EmittedFrameworkTypeNames.JsonConverterAttribute}(typeof({WireFormWriter.UnionConverterName(name)}))]");
         var governed = decl.Transitions is not null;
         var typeKind = governed ? "sealed class" : "readonly struct";
         writer.WriteLine($"{decl.Visibility.CSharpAccessibility()} {typeKind} {self} : {string.Join(", ", baseTypes)}");
@@ -383,7 +383,7 @@ public static class UnionEmitter
             return;
         writer.WriteLine();
         writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
-        writer.WriteLine($"{decl.Visibility.CSharpAccessibility()} sealed class {name}WireForm{typeParams} : {EmittedFrameworkTypeNames.JsonConverterOf}<{self}>");
+        writer.WriteLine($"{decl.Visibility.CSharpAccessibility()} sealed class {WireFormWriter.UnionConverterName(name)}{typeParams} : {EmittedFrameworkTypeNames.JsonConverterOf}<{self}>");
         using (writer.Block())
         {
             if (governed)

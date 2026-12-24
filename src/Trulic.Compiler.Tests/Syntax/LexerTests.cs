@@ -280,13 +280,17 @@ public class LexerTests
     /// <summary>
     /// The row blank `___` (#1276 Q2) is the one `__` word the lexer takes as
     /// a name, so a suggested row parses and formats; analysis reports it
-    /// (UndefinedReferenceAnalyzer). `____` is still reserved, and so is `nameof`, a call in the generated C#.
+    /// (UndefinedReferenceAnalyzer). `____` is still reserved, and so are `nameof`, a call in the generated C#,
+    /// and the endings `__Body` and `__Impl`, which name a function's own body there.
     /// </summary>
     [Theory]
     [InlineData("___", false)]
     [InlineData("____", true)]
     [InlineData("nameof", true)]
     [InlineData("nameOf", false)]
+    [InlineData("fee__Body", true)]
+    [InlineData("fee__Impl", true)]
+    [InlineData("fee__c", false)]
     public void TheRowBlank_LexesAsAName_AndNoLongerWordIsReserved(string word, bool reserved)
     {
         var result = Lexer.Tokenize(word);

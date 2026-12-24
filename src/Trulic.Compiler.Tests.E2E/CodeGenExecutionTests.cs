@@ -1697,6 +1697,136 @@ public class CodeGenExecutionTests
             ListSlotElementGridTests.RunRows(
                 [UnrelatedTaxable.Replace("Currency: String", "Total: String"), ImportedTaxable, MappedInvoice]));
 
+    /// <summary>A module can take each name that the generated C# gives its own members, types and helpers.</summary>
+    [Fact]
+    public void AModule_CanTakeTheNamesOfTheGeneratedCode() =>
+        Assert.Equal(
+            ["member: Pass", "Case1: Pass", "Case2: Pass", "Case1: Pass", "Case2: Pass", "field: Pass"],
+            ListSlotElementGridTests.RunRows(["""
+                module Test.Names
+                const Value: Integer = 5
+                const Next: Integer = Value + Equals(1)
+
+                pure Equals(n: Integer): Integer {
+                  return n + 1
+
+                  verify "member" { (1) == 2 }
+                }
+
+                shape Card {
+                  N: Integer
+                }
+
+                union Held<Value, Parse> {
+                  Empty
+                  Both(Left: Value, Right: Parse)
+                }
+
+                union Loaded<Value, TryGet>(List<Value>, Map<String, TryGet>, Card)
+
+                union Either(Card, String)
+
+                shape EitherWireForm {
+                  N: Integer
+                }
+
+                entity Task {
+                  Id: Integer
+                  Action: Action
+                }
+
+                union Action {
+                  Start
+                  Stop
+                }
+
+                error With { Low }
+
+                shape Named {
+                  N: Integer
+                  check N > 0 rejects With.Low
+                }
+
+                union Status {
+                  Draft
+                  Paid
+
+                  transitions {
+                    init Draft
+                    Pay: Draft => Paid
+                  }
+                }
+
+                shape Order {
+                  StatusTransitions: Status
+                  Total: Integer
+
+                  transitions on StatusTransitions {
+                    Pay(amount: Integer)
+                      check amount == Total rejects With.Low
+
+                    verify "field" {
+                      Pay(Order { StatusTransitions: Status.Draft, Total: 3 }, 3) == Order { StatusTransitions: Status.Paid, Total: 3 }
+                    }
+                  }
+                }
+
+                pure Read(from: Card, held: Held<String, Integer>): Integer {
+                  let moved = from with { N: from.N + Next }
+                  return match held {
+                    Both b => b.Right
+                    _ => moved.N
+                  }
+
+                  verify "words" {
+                    (Card { N: 1 }, Held.Empty) == 8
+                    (Card { N: 1 }, Held.Both { Left: "a", Right: 6 }) == 6
+                  }
+                }
+
+                pure Make(n: Integer): Named
+                  rejects With
+                {
+                  return Named { N: n }
+
+                  verify "update" {
+                    (1) == Named { N: 1 }
+                    (0) rejects With.Low
+                  }
+                }
+                """]));
+
+    /// <summary>The arrow graph reads a bare target as a state, so the arrow must enter that state, not the state that
+    /// a field of the same name holds.</summary>
+    [Fact]
+    public void ABareTargetNamedAsAField_EntersTheState() =>
+        Assert.Equal(
+            ["shut: Pass"],
+            ListSlotElementGridTests.RunRows(["""
+                module Test.Target
+
+                union Door {
+                  Open
+                  Shut
+                  Broken
+                }
+
+                shape Hall<T> {
+                  Door: Door
+                  Shut: Door
+                  Held: T
+
+                  transitions on Door {
+                    Close: Open => Shut
+                    never ever Open => Broken
+
+                    verify "shut" {
+                      Close(Hall<Integer> { Door: Door.Open, Shut: Door.Broken, Held: 1 }) == Hall<Integer> { Door: Door.Shut, Shut: Door.Broken, Held: 1 }
+                    }
+                  }
+                }
+                """]));
+
     /// <summary>An instance of a generic union fills a slot of another instance by the case it holds.</summary>
     [Fact]
     public void AnInstanceOfAGenericUnion_ConvertsByItsCase() =>

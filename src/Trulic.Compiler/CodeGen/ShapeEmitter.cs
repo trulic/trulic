@@ -14,10 +14,10 @@ namespace Trulic.Compiler.CodeGen;
 internal static class ShapeEmitter
 {
     internal static IEnumerable<string> EmittedMemberNames(BoundShapeDecl decl) =>
-        RecordMemberNames(ReservedMemberNames.ShapeReservedNames, decl);
+        RecordMemberNames(decl);
 
-    internal static IEnumerable<string> RecordMemberNames(IReadOnlyCollection<string> reserved, BoundRecordDecl decl) =>
-        reserved
+    internal static IEnumerable<string> RecordMemberNames(BoundRecordDecl decl) =>
+        ReservedMemberNames.RecordReservedNames(decl)
             .Concat(decl.Examples.Select(example => example.Name))
             .Concat(ReservedMemberNames.RejectionMemberNames(decl.Name, decl.Checks))
             .Concat(decl.Fields

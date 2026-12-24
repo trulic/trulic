@@ -93,6 +93,14 @@ public sealed class AuthorMistakeTests
         { Matches("Option<Integer>", "Status.Open"), DiagnosticCodes.QualifiedPatternOverNonUnion, "whose type is an Option" },
         { Matches("List<Integer>", "Status.Open"), DiagnosticCodes.QualifiedPatternOverNonUnion, "'Status.Open'" },
 
+        // A name that a generated C# type holds for its own members.
+        { "pure MistakesFunctions(n: Integer): Integer {\n  return n\n}", DiagnosticCodes.HostMemberName, "holds the functions and constants of module `Test.Mistakes`" },
+        { "const MistakesFunctions: Integer = 1", DiagnosticCodes.HostMemberName, "the constant `MistakesFunctions`" },
+        { "const Equals: Integer = 1", DiagnosticCodes.HostMemberName, "the constant `Equals` emits a member" },
+        { "tag Owner { OwnerAttribute: String }", DiagnosticCodes.HostMemberName, "tag `Owner` emits as the C# class `OwnerAttribute`" },
+        { "tag Owner { ToString: String }", DiagnosticCodes.HostMemberName, "the field `ToString` of tag `Owner`" },
+        { "shape Crate {\n  N: Integer\n  check N > 0 rejects With\n}", DiagnosticCodes.DuplicateDeclaration, "names the rejection 'With'" },
+
         // One mistake that two rules read.
         { "pure F(day: DayOfWeek): Boolean {\n  return day == DayOfWeek.Monday(1)\n}", DiagnosticCodes.PositionalVariantArity, "'DayOfWeek.Monday' has no payload" },
         { "pure F(color: Color): Boolean {\n  return color == Color.Red(1)\n}", DiagnosticCodes.EnumMemberApplied, "'Color.Red' is a constant" },
@@ -173,6 +181,26 @@ public sealed class AuthorMistakeTests
         var error = Assert.Single(errors);
         Assert.Equal(code, error.Code);
         Assert.Contains(says, error.Message + error.Help, StringComparison.Ordinal);
+    }
+
+    /// <summary>The wrapper of an extern builds the case <c>Unexpected</c> of the extern's error, so an error that
+    /// declares the case declares the payload the wrapper fills.</summary>
+    [Theory]
+    [InlineData("Unexpected(Position: Integer)", "Fault", "builds the case `Unexpected(Extern: String, ExceptionType: String, Detail: String)`")]
+    [InlineData("Unexpected", "Fault", "builds the case `Unexpected(")]
+    [InlineData("Low", "Unexpected", "a case cannot have the name of its error")]
+    [InlineData("Unexpected(Extern: String, ExceptionType: String, Detail: String)", "Fault", null)]
+    [InlineData("Low", "Fault", null)]
+    public void AnExternsError_HoldsTheCaseItsWrapperBuilds(string variant, string error, string? says)
+    {
+        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(
+                $"extern module Test.Host\nextern Read(text: String): Result<Integer, {error}>\nerror {error} {{ {variant} }}")])
+            .Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).ToList();
+
+        if (says is null)
+            Assert.Empty(errors);
+        else
+            Assert.Contains(says, Assert.Single(errors, e => e.Code == DiagnosticCodes.HostMemberName).Message, StringComparison.Ordinal);
     }
 
     /// <summary>A case writes only the rows that it is about.</summary>

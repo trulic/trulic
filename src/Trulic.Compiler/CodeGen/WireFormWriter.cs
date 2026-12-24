@@ -423,6 +423,9 @@ internal static class WireFormWriter
             classes.ToString());
     }
 
+    /// <summary>The converter of a union or a record named <paramref name="name"/>: a name no Trulic declaration can take.</summary>
+    internal static string UnionConverterName(string name) => ConverterName([name], "WireForm");
+
     private static string ConverterName(IReadOnlyList<string> parts, string suffix) =>
         "__Trulic" + string.Concat(parts.Select(part => part.Length.ToString(System.Globalization.CultureInfo.InvariantCulture) + part)) + suffix;
 

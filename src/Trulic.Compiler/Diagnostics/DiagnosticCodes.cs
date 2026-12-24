@@ -585,6 +585,8 @@ public static class DiagnosticCodes
 
     public const string RefactorWouldDropComment = "TRULIC5011";
 
+    public const string RefactorAddsError = "TRULIC5012";
+
     public const string IfRejectShouldBePrecondition = "TRULIC6001";
 
     public const string LetBoundIfRejectShouldBePrecondition = "TRULIC6002";

@@ -16,8 +16,45 @@ internal static class HostMemberNameAnalyzer
         BoundModule hir, IReadOnlyCollection<string> governedUnions)
     {
         var moduleName = hir.Name;
+        var functionsClass = EmittedTypeNames.FunctionsClass(moduleName);
+        var injected = ExternContracts.InjectedErrors(hir.Analysis.BuiltOver);
         foreach (var declaration in hir.Declarations)
         {
+            if (declaration is BoundFunctionDecl or BoundConstDecl
+                && string.Equals(declaration.Name, functionsClass, StringComparison.Ordinal))
+            {
+                var member = declaration is BoundConstDecl ? "constant" : "function";
+                yield return new Diagnostic(
+                    DiagnosticCodes.HostMemberName,
+                    $"the {member} `{declaration.Name}` emits as a member of the C# class `{functionsClass}`, which holds the "
+                    + $"functions and constants of module `{moduleName}`, and a class cannot declare a member of its own name. "
+                    + $"Rename the {member}.",
+                    DiagnosticSeverity.Error,
+                    declaration.Location);
+                continue;
+            }
+            if (declaration is BoundConstDecl constant && ReservedMemberNames.HiddenObjectMembers.Contains(constant.Name))
+            {
+                yield return HidesObjectMember($"the constant `{constant.Name}`", constant.Name, "constant", constant.Location);
+                continue;
+            }
+            if (declaration is BoundTagDecl tag)
+            {
+                foreach (var field in tag.Fields)
+                    if (string.Equals(field.Name, EmittedTypeNames.ForTag(tag.Name), StringComparison.Ordinal))
+                        yield return new Diagnostic(
+                            DiagnosticCodes.HostMemberName,
+                            $"tag `{tag.Name}` emits as the C# class `{field.Name}`, and a class cannot declare a member of its "
+                            + "own name. Rename the field.",
+                            DiagnosticSeverity.Error,
+                            field.Location);
+                    else if (ReservedMemberNames.HiddenObjectMembers.Contains(field.Name))
+                        yield return HidesObjectMember(
+                            $"the field `{field.Name}` of tag `{tag.Name}`", field.Name, "field", field.Location);
+                continue;
+            }
+            if (declaration is BoundErrorDecl answered && UnexpectedRefusal(answered, moduleName, injected) is { } unexpected)
+                yield return unexpected;
             if (declaration is BoundFunctionDecl function
                 && FunctionSurface.EmitsParameterlessMethod(function)
                 && ReservedMemberNames.ParameterlessObjectMethods.Contains(function.Name))
@@ -28,8 +65,8 @@ internal static class HostMemberNameAnalyzer
             }
             var (kind, name, form, reserved, fields) = declaration switch
             {
-                BoundShapeDecl shape => ("shape", shape.Name, "record", ReservedMemberNames.ShapeReservedNames, (ImmutableArray<BoundField>?)shape.Fields),
-                BoundEntityDecl entity => ("entity", entity.Name, "record", ReservedMemberNames.EntityReservedNames, (ImmutableArray<BoundField>?)entity.Fields),
+                BoundShapeDecl shape => ("shape", shape.Name, "record", ReservedMemberNames.RecordReservedNames(shape), (ImmutableArray<BoundField>?)shape.Fields),
+                BoundEntityDecl entity => ("entity", entity.Name, "record", ReservedMemberNames.RecordReservedNames(entity), (ImmutableArray<BoundField>?)entity.Fields),
                 BoundUnionDecl { TypeCases.Length: > 0 } union =>
                     ("union", union.Name, "struct, as a union with type cases,", ReservedMemberNames.TypeUnionReservedNames, null),
                 BoundUnionDecl union => ("union", union.Name, "record", ReservedMemberNames.UnionReservedNames, null),
@@ -43,9 +80,7 @@ internal static class HostMemberNameAnalyzer
             var nested = GeneratedByChecks(declaration, moduleName, hir.Analysis).ToList();
             var byBlock = GeneratedByTransitions(moduleName, declaration, governedUnions);
             var generic = declaration is BoundRecordDecl { TypeParameters.Length: > 0 };
-            var emitsWith = declaration is BoundRecordDecl { Checks.Length: > 0, Transitions: null };
-            IReadOnlyCollection<string> effectiveReserved = emitsWith ? [.. reserved, "With"] : reserved;
-            if (effectiveReserved.Contains(name) || byBlock.Contains(name))
+            if (reserved.Contains(name) || byBlock.Contains(name))
                 yield return new Diagnostic(
                     DiagnosticCodes.HostMemberName,
                     $"{kind} `{name}` emits as a C# {form} with a member `{name}` it declares or inherits, and inside "
@@ -62,7 +97,7 @@ internal static class HostMemberNameAnalyzer
                     + $", and a type cannot declare a member of its own name. Rename the {kind}.",
                     DiagnosticSeverity.Error,
                     declaration.Location);
-            IReadOnlyCollection<string> declared = generic ? effectiveReserved : [.. effectiveReserved, .. nested];
+            IReadOnlyCollection<string> declared = generic ? reserved : [.. reserved, .. nested];
             if (fields is { } fieldList)
             {
                 foreach (var field in fieldList)
@@ -173,6 +208,34 @@ internal static class HostMemberNameAnalyzer
                 }
             }
         }
+    }
+
+    /// <summary>An extern's wrapper answers an exception with the case <c>Unexpected</c> of the extern's error, built from
+    /// the extern's name, the exception's type and its message.</summary>
+    private static Diagnostic? UnexpectedRefusal(
+        BoundErrorDecl error, string moduleName, HashSet<(string Module, string Name)> injected)
+    {
+        if (!ExternContracts.HasUnexpectedVariant(moduleName, error.Name, injected))
+            return null;
+        var added = ExternContracts.BuildUnexpectedVariant();
+        var payload = string.Join(", ", added.Fields.Select(field => $"{field.Name}: {field.Type.Format()}"));
+        if (string.Equals(error.Name, added.Name, StringComparison.Ordinal))
+            return new Diagnostic(
+                DiagnosticCodes.HostMemberName,
+                $"an extern answers with the error `{error.Name}`, so the error holds a case `{added.Name}` for an exception "
+                + "of the host, and a case cannot have the name of its error. Rename the error.",
+                DiagnosticSeverity.Error,
+                error.Location);
+        if (error.Variants.FirstOrDefault(variant => string.Equals(variant.Name, added.Name, StringComparison.Ordinal)) is not { } declared
+            || declared.Fields.Select(field => (field.Name, field.Type.Head)).SequenceEqual(
+                added.Fields.Select(field => (field.Name, field.Type.Head))))
+            return null;
+        return new Diagnostic(
+            DiagnosticCodes.HostMemberName,
+            $"an extern answers with the error `{error.Name}`, and its wrapper builds the case `{added.Name}({payload})` from an "
+            + $"exception of the host. Declare the case with those fields, or rename it.",
+            DiagnosticSeverity.Error,
+            declared.Location);
     }
 
     private static Diagnostic? CaseNameRefusal(

@@ -62,7 +62,7 @@ internal sealed class TransitionEmitSession
         BoundUnionDecl union, EmitContext? context = null,
         IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null)
     {
-        var gp = union.TypeParameters.ToDictionary(p => p, p => p, StringComparer.Ordinal);
+        var gp = GenericParameterEmission.For(union);
         var stateUnion = _session.Core!.Source.TypeDeclarationOf(union);
         var nested = EmitNested(union.Name, union.TypeParameters, [], union.Transitions,
             ownerChecked: false, OwnerVerifies(union), context, calleeCapabilities, gp, stateUnion);
@@ -272,7 +272,7 @@ internal sealed class TransitionEmitSession
         {
             return EmitCore(union.Name, union.TypeParameters, [], union.Transitions, context,
                 calleeCapabilities,
-                union.TypeParameters.ToDictionary(p => p, p => p, StringComparer.Ordinal),
+                GenericParameterEmission.For(union),
                 _session.Core!.Source.TypeDeclarationOf(union));
         }
         finally
@@ -1492,7 +1492,7 @@ internal sealed class TransitionEmitSession
         StateAccess state, string ownerType, string selfType, string errorType)
     {
         var generic = state.Type.IndexOf('<');
-        var unionTransitions = (generic < 0 ? state.Type : state.Type[..generic]) + "Transitions";
+        var unionTransitions = Expressions.TransitionsClassOf(delegation.Call);
         var instance = generic < 0 ? "" : state.Type[generic..];
         var args = delegation.Call.Arguments.Select((argument, index) => index == 0
             ? state.Read

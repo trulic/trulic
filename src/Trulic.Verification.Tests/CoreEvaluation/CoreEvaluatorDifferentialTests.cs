@@ -601,7 +601,7 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
           }
         }
         """)]
-    [InlineData(6, """
+    [InlineData(8, """
         // A member's receiver runs before its argument, an argument can be an alias, and a type can take a .NET name.
         type Mark: String
 
@@ -629,6 +629,95 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
             (Date("2024-02-28"), Date("2024-03-01"), false) == 2
             (Date("2024-02-28"), Date("2024-03-01"), true) == -2
             (Date("0001-01-01"), Date("9999-12-31"), false) == 3652058
+          }
+        }
+
+        pure Shown(data: Bytes, day: Date, locale: Locale): String {
+          let first = match data.get(0) { Some(octet) => octet.Text, None => "none" }
+          return first + day.DayOfWeek.Text + locale.Text
+
+          verify "a byte, a weekday and a locale" {
+            ([0x01, 0xff], Date("2024-02-29"), Locale.Turkic) == "1ThursdayTurkic"
+            ([], Date("2024-02-29"), Locale.Invariant) == "noneThursdayInvariant"
+          }
+        }
+        """)]
+    [InlineData(6, """
+        // A field, a case, a state and a function can share a name, and each use reads the one it names.
+        const Value: Integer = 5
+        const Next: Integer = Value + 1
+
+        pure After(n: Integer): Integer {
+          return n + Next
+
+          verify "a constant that reads a constant named Value" { (1) == 7 }
+        }
+
+        union Door {
+          Open
+          Shut
+          Broken
+        }
+
+        shape Room {
+          Door: Door
+          Shut: Door
+
+          transitions on Door {
+            Close: Open => Shut
+
+            verify "a target is a state, also beside a field of its name" {
+              Close(Room { Door: Door.Open, Shut: Door.Broken }) == Room { Door: Door.Shut, Shut: Door.Broken }
+            }
+          }
+        }
+
+        shape Line {
+          Total: Integer
+          check Total(Total) > 1 rejects Low
+        }
+
+        pure Total(n: Integer): Integer {
+          return n + 1
+
+          verify "a function beside a field of its name" { (1) == 2 }
+        }
+
+        type Pinged: Integer
+
+        union Ping {
+          Pinged(N: Integer)
+          Quiet
+        }
+
+        pure Sent(n: Integer): Pinged {
+          emit Ping.Pinged(n)
+          return Pinged(n)
+
+          verify "a type beside a case of its name" { (2) == Pinged(2) emits [Ping.Pinged(2)] }
+        }
+
+        union Mail {
+          Read(Text: String)
+          Lost
+        }
+
+        union Box {
+          Empty
+          Full
+
+          transitions {
+            init Empty
+            Mail {
+              Read m: Empty => Full when m.Text == "go"
+              Read: _ => unchanged
+              Lost: _ => unchanged
+            }
+
+            verify "a fact's field named as a member of every value" {
+              [Mail.Read("go")] == Full
+              [Mail.Read("no")] == Empty
+            }
           }
         }
         """)]
