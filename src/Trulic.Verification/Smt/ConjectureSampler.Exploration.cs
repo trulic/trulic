@@ -7,6 +7,7 @@ using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Runtime;
 using Trulic.Verification.Coverage;
 using Trulic.Verification.ExplorationPolicy;
 using Trulic.Verification.Mutation;
@@ -55,7 +56,7 @@ public sealed partial class ConjectureSampler
     // Each search makes its own admission decisions and counts distinct inputs.
     internal sealed class Search(int budget, ulong seed)
     {
-        internal const int GeneratorVersion = 3;
+        internal const int GeneratorVersion = 4;
         internal bool? HistoryClaims { get; init; }
         internal string? HistoryDraft { get; set; }
         internal int Executions { get; set; }
@@ -118,7 +119,7 @@ public sealed partial class ConjectureSampler
     private static readonly ConditionalWeakTable<BoundFunctionDecl, Domains> GuidedDomains = new();
     private static readonly ConditionalWeakTable<BoundFunctionDecl, Domains> IndependentDomains = new();
 
-    private sealed record Domains(Axis[] Axes, object[][] Values, long? Population);
+    private sealed record Domains(Axis[] Axes, long? Population);
 
     private static readonly object BoxedTrueFlag = true;
     private static readonly object BoxedFalseFlag = false;
@@ -149,7 +150,7 @@ public sealed partial class ConjectureSampler
     }
 
     private static bool Supported(BoundFunctionDecl function, BoundModule hir) =>
-        function is { Body: not null, Kind: FunctionKind.Pure, Capabilities.Length: 0, Synthesized: false }
+        function is { Body: not null, Kind: FunctionKind.Pure or FunctionKind.Contextual, Synthesized: false }
         && (!ScopeHasExtern(hir)
             || !ExternTaintAnalyzer.Analyze(SampleProgram.ModulesFor(hir)).ReachesExtern(hir.Name + "." + function.Name));
 
@@ -280,6 +281,20 @@ public sealed partial class ConjectureSampler
                         return false;
                 return true;
             }
+            if (a is Option<object?> oa)
+                return b is Option<object?> ob && oa.IsSome == ob.IsSome && (oa.IsNone || ValueEquals(oa.Value, ob.Value));
+            if (a is MapValue ma)
+            {
+                if (b is not MapValue mb || ma.Entries.Count != mb.Entries.Count) return false;
+                foreach (var entry in ma.Entries)
+                {
+                    var found = false;
+                    foreach (var other in mb.Entries)
+                        found |= ValueEquals(entry.Key, other.Key) && ValueEquals(entry.Value, other.Value);
+                    if (!found) return false;
+                }
+                return true;
+            }
             if (a is IReadOnlyList<object> la)
             {
                 if (b is not IReadOnlyList<object> lb || la.Count != lb.Count) return false;
@@ -327,6 +342,21 @@ public sealed partial class ConjectureSampler
                     }
                     hash.Add(acc);
                     return;
+                case Option<object?> option:
+                    hash.Add(option.IsSome);
+                    if (option.IsSome) AddValueHash(ref hash, option.Value);
+                    return;
+                case MapValue map:
+                    var entries = 0;
+                    foreach (var entry in map.Entries)
+                    {
+                        var eh = new HashCode();
+                        AddValueHash(ref eh, entry.Key);
+                        AddValueHash(ref eh, entry.Value);
+                        entries ^= eh.ToHashCode();
+                    }
+                    hash.Add(entries);
+                    return;
                 case IReadOnlyList<object> list:
                     hash.Add(list.Count);
                     for (var i = 0; i < list.Count; i++)
@@ -359,17 +389,15 @@ public sealed partial class ConjectureSampler
             search.Reason = "host call " + host;
             return;
         }
-        var parameters = claim is null
-            ? function.Parameters.Select(p => (p.Name, Type: p.Type.Type)).ToArray()
-            : claim.Bindings.Select(b => (b.Name, b.Type)).ToArray();
+        var inputs = InputsOf(function, claim);
 
         EquivalenceSide? variant = null;
         if (options.Variant is { } other)
         {
             if (other.Name != hir.Name || other.Declaration<BoundFunctionDecl>(function.Name) is not { } changed
-                || !Supported(changed, other) || changed.Parameters.Length != parameters.Length
-                || function.Parameters.Zip(changed.Parameters).Any(pair => pair.First.Name != pair.Second.Name
-                    || pair.First.Type.Type is not { } a || pair.Second.Type.Type is not { } b || !ModuleAnalysis.SameType(a, b)))
+                || !Supported(changed, other) || InputsOf(changed) is not { } theirs || theirs.Length != inputs.Length
+                || inputs.Zip(theirs).Any(pair => pair.First.Name != pair.Second.Name || pair.First.Capability != pair.Second.Capability
+                    || !pair.First.Capability && (pair.First.Type is not { } a || pair.Second.Type is not { } b || !ModuleAnalysis.SameType(a, b))))
             {
                 search.Reason = "incompatible variant";
                 return;
@@ -385,7 +413,6 @@ public sealed partial class ConjectureSampler
         }
 
         Axis[] axes;
-        object[][] values;
         TargetSet? targets = null;
         var canCacheDomains = claim is null && options.Variant is null && !search.Withheld;
         var domainCache = options.Guided ? GuidedDomains : IndependentDomains;
@@ -409,7 +436,6 @@ public sealed partial class ConjectureSampler
         if (canCacheDomains && domainCache.TryGetValue(function, out var cached))
         {
             axes = cached.Axes;
-            values = cached.Values;
             search.Population = cached.Population;
         }
         else
@@ -418,32 +444,24 @@ public sealed partial class ConjectureSampler
             var seeds = assertion.Length == 0
                 ? DirectSeedsCache.GetValue(function, _ => EquivalenceChecker.SeedsFor(hir, function, assertion))
                 : EquivalenceChecker.SeedsFor(hir, function, assertion);
-            axes = new Axis[parameters.Length];
-            for (var i = 0; i < parameters.Length; i++)
+            axes = new Axis[inputs.Length];
+            for (var i = 0; i < inputs.Length; i++)
             {
                 token.ThrowIfCancellationRequested();
-                if (parameters[i].Type is not { } type
-                    || Domain(type, hir, 0, seeds, parameters[i].Name, targets) is not { Values.Length: > 0 } axis)
+                if (DomainOf(inputs[i], hir, seeds, targets) is not { Values.Length: > 0 } axis)
                 {
-                    search.Reason = "no generator for " + parameters[i].Type?.Name.Head;
+                    search.Reason = "no generator for " + (inputs[i].Type?.Name.Head ?? inputs[i].Name);
                     return;
                 }
                 axes[i] = axis;
             }
-            values = new object[axes.Length][];
-            var allFinite = true;
-            for (var i = 0; i < axes.Length; i++)
-            {
-                values[i] = axes[i].Values;
-                if (!axes[i].Finite) allFinite = false;
-            }
-            search.Population = allFinite ? Population(values) : null;
+            search.Population = Population(axes);
             if (canCacheDomains)
-                domainCache.TryAdd(function, new Domains(axes, values, search.Population));
+                domainCache.TryAdd(function, new Domains(axes, search.Population));
         }
 
-        var paramNames = new string[parameters.Length];
-        for (var i = 0; i < parameters.Length; i++) paramNames[i] = parameters[i].Name;
+        var inputNames = new string[inputs.Length];
+        for (var i = 0; i < inputs.Length; i++) inputNames[i] = inputs[i].Name;
         var subject = new EquivalenceSide(function, hir, null, token);
         var takenIndex = options.Observe is null && claim is null ? subject.BuildTakenIndex() : SampleRun.TakenSiteIndex.Empty;
         var judge = claim is null ? null : EvaluatedForall.Of(claim, function, hir, cancellationToken: token);
@@ -460,7 +478,7 @@ public sealed partial class ConjectureSampler
             token.ThrowIfCancellationRequested();
             if (seen.TryGetValue(tuple, out var prior)) { prior.Input.Source |= source; return; }
             if (Full()) return;
-            var arguments = new ParameterTupleDictionary(paramNames, tuple);
+            var arguments = new ParameterTupleDictionary(inputNames, tuple);
             var trial = new Trial(new SearchInput(source, arguments));
             seen.Add(tuple, trial);
             search.Trials.Add(trial);
@@ -514,13 +532,17 @@ public sealed partial class ConjectureSampler
 
         void Propose(IReadOnlyDictionary<string, object> arguments, InputSource source, string[]? slots = null)
         {
-            if (slots is null && arguments.Count != axes.Length) return;
             var tuple = new object[axes.Length];
+            var given = 0;
             for (var i = 0; i < axes.Length; i++)
             {
-                if (!arguments.TryGetValue(slots?[i] ?? parameters[i].Name, out var item) || !axes[i].Fits(item)) return;
+                // An input that names no capability uses the value a verify row uses.
+                if (arguments.TryGetValue(slots?[i] ?? inputNames[i], out var item)) given++;
+                else item = DefaultOf(inputs[i]);
+                if (item is null || !axes[i].Fits(item)) return;
                 tuple[i] = item;
             }
+            if (slots is null && arguments.Count != given) return;
             Visit(tuple, source);
         }
 
@@ -555,20 +577,16 @@ public sealed partial class ConjectureSampler
             if (options.PriorOnly && claim is not null)
             {
                 var names = ParameterSlots(claim, claim.Rows[options.Assertion], includeNamed: true);
-                slots = parameters.Select(p => names.FirstOrDefault(pair => pair.Value == p.Name).Key ?? p.Name).ToArray();
+                slots = inputNames.Select(input => names.FirstOrDefault(pair => pair.Value == input).Key ?? input).ToArray();
             }
             foreach (var input in options.Prior) Propose(input.Values, input.Source, slots);
             if (variant is not null && options.Comparison is { ArgumentsComplete: true, Arguments: { } args })
                 Propose(args, InputSource.Mutation);
         }
-        if (!options.PriorOnly && options.Guided && search.Population is { } size)
-        {
-            for (long i = 0; i < size && !Full(); i++)
-                Visit(TupleAt(values, i), InputSource.Enumeration);
-        }
+        if (!options.PriorOnly && options.Guided && search.Population <= search.Budget) Enumerate();
         else if (!options.PriorOnly && options.Guided && !Full())
         {
-            var boundaries = parameters.Select((p, i) => Targets(p.Name, p.Type!, hir, targets, axes[i])).ToArray();
+            var boundaries = inputs.Select((input, i) => Targets(input, hir, targets, axes[i])).ToArray();
             using var neighbours = Neighbours(boundaries).GetEnumerator();
             if (judge is null && remaining is { Count: > 0 })
             {
@@ -601,6 +619,8 @@ public sealed partial class ConjectureSampler
         {
             var random = new Random(unchecked((int)(search.Seed ^ (search.Seed >> 32))));
             Draw(random, search.Budget, (rng, retry) => DrawTuple(axes, rng, retry));
+            // The draws repeat more often as they near a finite population.
+            if (options.Guided && search.Population is not null) Enumerate();
             if (!Full()) search.Reason ??= "draw limit reached";
         }
         }
@@ -614,6 +634,11 @@ public sealed partial class ConjectureSampler
             search.Trials.Count == search.Population,
             search.Checked > 0 || search.Trials.Any(t => t.Assertion?.Kind == CaseKind.FilterDefect),
             options.PriorOnly || search.Trials.Count == search.Budget);
+
+        void Enumerate()
+        {
+            for (long i = 0; i < search.Population && !Full(); i++) Visit(TupleAt(axes, i), InputSource.Enumeration);
+        }
 
         void Draw(Random random, int limit, Func<Random, bool, object[]> next)
         {

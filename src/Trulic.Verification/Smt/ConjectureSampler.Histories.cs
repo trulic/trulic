@@ -17,7 +17,7 @@ public sealed partial class ConjectureSampler
             .Any(tag => tags.Contains(tag.Name));
     }
 
-    // A reached state can contain options and maps that no input generator constructs.
+    // A reached state can contain a value that no input generator constructs.
     private sealed record ReachedCall(string? Binder, object? State, Dictionary<string, object> FixedInputs)
     {
         internal CaseVerdict? CheckInputs(CoreForallCase bound, int index)
@@ -69,11 +69,7 @@ public sealed partial class ConjectureSampler
     }
 
     internal static bool FitsHistory(BoundModule module, BoundType type, object value) =>
-        HistoryDomain(type, module, "", null)?.Fits(value) == true;
-
-    private static Axis? HistoryDomain(BoundType type, BoundModule module, string slot, TargetSet? targets) =>
-        Domain(type, module, 0, EquivalenceSeeds.None, slot, targets)
-            ?? (module.Analysis.BaseTypeName(type) == "String" ? TextDomain([], EquivalenceSeeds.None) : null);
+        Domain(type, module, 0, EquivalenceSeeds.None, "", null)?.Fits(value) == true;
 
     internal static IEnumerable<object[]> HistoryArguments(BoundModule module, EngineBatch.Move move, BoundTransitions block, object? state)
     {
@@ -85,7 +81,7 @@ public sealed partial class ConjectureSampler
         {
             var name = command?.Parameters[i].Name ?? "";
             var type = move.Types[i];
-            if (HistoryDomain(type, module, name, targets) is not { Values.Length: > 0 } axis) yield break;
+            if (Domain(type, module, 0, EquivalenceSeeds.None, name, targets) is not { Values.Length: > 0 } axis) yield break;
             axes[i] = Targets(name, type, module, targets, axis).Where(axis.Fits).Distinct().Take(12).ToArray();
             if (axes[i].Length == 0) yield break;
         }

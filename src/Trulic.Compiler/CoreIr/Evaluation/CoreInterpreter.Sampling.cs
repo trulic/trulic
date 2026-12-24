@@ -394,6 +394,14 @@ internal sealed partial class CoreInterpreter
         finally { ReturnFrame(frame); }
     }
 
+    /// <summary>The value of the example <paramref name="name"/> that <paramref name="owner"/> declares.</summary>
+    internal object? Example(BoundType owner, string name, CoreProgramModule module, CoreNode at)
+    {
+        var frame = RentFrame(module, 1);
+        try { return ExampleValue(owner, name, at, frame); }
+        finally { ReturnFrame(frame); }
+    }
+
     /// <summary><paramref name="value"/> as a value of <paramref name="type"/>: a whole number or a decimal widened
     /// to the number type <paramref name="type"/> names, as C# converts a value it returns or passes. A rational a
     /// <c>Decimal</c> slot gets narrows exactly, or throws, as <c>toDecimalExact</c> does: only a program the checker

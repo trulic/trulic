@@ -202,16 +202,13 @@ internal sealed record CoreIndirectCall(CoreOrigin Origin, BoundType? Type, Core
 
 /// <summary>A call of a built-in operation, or a read of a member of a built-in type such as <c>s.Length</c> in
 /// <see cref="CoreCallForm.Property"/> form. <see cref="Owner"/> is the type the operation belongs to when it is a
-/// member, such as <c>List</c> for <c>xs.Count()</c>, past any alias of the receiver; <see cref="IsTemporal"/> holds for
-/// an operation of the time model.</summary>
+/// member, such as <c>List</c> for <c>xs.Count()</c>, past any alias of the receiver.</summary>
 internal sealed record CoreIntrinsicCall(
     CoreOrigin Origin, BoundType? Type, string Name, BoundType? Owner, ImmutableArray<CoreExpr> Arguments, CoreCallForm Form)
     : CoreExpr(Origin, Type)
 {
     /// <summary>What the operation can reject with, or null when it is total.</summary>
     public CoreIntrinsicRejection? Rejection { get; init; }
-
-    public bool IsTemporal => CoreTemporal.IsTemporal(Owner) || (Owner is null && CoreTemporal.IsConstructorName(Name));
 }
 
 /// <summary>A call of a transition, such as a decorated transition delegating to the transition of its union.</summary>
@@ -409,15 +406,3 @@ internal sealed record CoreHandling(
 /// <summary>A node the lowering could not give an explicit form, with the reason.</summary>
 internal sealed record CoreUnresolved(CoreOrigin Origin, BoundType? Type, string Reason, ImmutableArray<CoreExpr> Children)
     : CoreExpr(Origin, Type);
-
-/// <summary>The time-model owners and constructors a <see cref="CoreIntrinsicCall"/> may belong to.</summary>
-internal static class CoreTemporal
-{
-    private static readonly ImmutableHashSet<string> Types = ImmutableHashSet.Create(
-        System.StringComparer.Ordinal, "Date", "Time", "Instant", "LocalDateTime", "Duration", "CalendarDuration", "Zone", "DayOfWeek");
-
-    public static bool IsTemporal(BoundType? type) =>
-        type?.Identity is BoundTypeIdentity.BuiltIn { Name: var name } && Types.Contains(name);
-
-    public static bool IsConstructorName(string name) => Types.Contains(name);
-}

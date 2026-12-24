@@ -7,8 +7,10 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
+using Trulic.Runtime;
 using Trulic.Verification.Smt;
 
 namespace Trulic.Verification.Mutation;
@@ -197,6 +199,27 @@ internal static class EquivalenceWitness
             var items = list.Select(item => Literal(item, resolved.Base.TypeArguments[0], analysis)).ToArray();
             return items.Any(item => item is null) ? null : "[" + string.Join(", ", items) + "]";
         }
+        if (HostScalar.Of(value) is { } scalar) return scalar.Literal(value);
+        if (value is Option<object?> option && resolved.Base.TypeArguments is [var held])
+            return option.IsNone ? "None" : Literal(option.Value!, held, analysis) is { } some ? $"Some({some})" : null;
+        if (value is ConjectureSampler.MapValue map && resolved.Base.TypeArguments is [var keyType, var entryType])
+        {
+            var entries = map.Entries.Select(pair => Literal(pair.Key, keyType, analysis) is { } key
+                && Literal(pair.Value!, entryType, analysis) is { } entry ? $"{key}: {entry}" : null).ToArray();
+            return entries.Contains(null) || TypeSpelling(keyType, analysis) is not { } keys || TypeSpelling(entryType, analysis) is not { } values
+                ? null : $"Map<{keys}, {values}> {{ {string.Join(", ", entries)} }}";
+        }
+        if (value is ConjectureSampler.VariantValue { Payload: { } payload } @case
+            && analysis.DeclarationOf(resolved.Base) is { } declaration && SourceTypeSpelling(resolved.Base, analysis) is { } union)
+        {
+            if (CheckCarriers.CasesOf(resolved.Base, declaration, analysis).FirstOrDefault(each => each.Name == @case.Variant) is not { } shape
+                || shape.Payload.Count != payload.Count) return null;
+            var written = shape.Payload.Select((field, i) => (field.Member, Text: Literal(payload[i], field.Type, analysis))).ToArray();
+            return written.Any(field => field.Text is null) ? null
+                : shape.TypeCase ? written[0].Text
+                : written is [var only] ? $"{union}.{@case.Variant}({only.Text})"
+                : $"{union}.{@case.Variant} {{ {string.Join(", ", written.Select(field => $"{field.Member}: {field.Text}"))} }}";
+        }
         if (value is not ConjectureSampler.RecordValue record)
             return Literal(value, resolved.Base.Identity switch
             {
@@ -215,6 +238,14 @@ internal static class EquivalenceWitness
         return SourceTypeSpelling(resolved.Base, analysis) is { } recordType
             ? $"{recordType} {{ {string.Join(", ", fields)} }}"
             : null;
+    }
+
+    private static string? TypeSpelling(BoundType type, ModuleAnalysis analysis)
+    {
+        var head = type.Identity is BoundTypeIdentity.BuiltIn builtin ? builtin.Name : SourceTypeSpelling(type, analysis);
+        var arguments = type.TypeArguments.Select(argument => TypeSpelling(argument, analysis)).ToArray();
+        return head is null || arguments.Contains(null) ? null
+            : arguments.Length == 0 ? head : $"{head}<{string.Join(", ", arguments)}>";
     }
 
     private static string? SourceTypeSpelling(BoundType type, ModuleAnalysis analysis)

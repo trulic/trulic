@@ -93,6 +93,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0100. Choose examples by the gaps still open](0100-example-suggestions.md)
 - [0101. Start each history at a legal entry](0101-transition-histories.md)
 - [0102. Check extra inputs on every build](0102-default-exploration.md)
+- [0103. Generate each input from its type and its checks](0103-exploration-values.md)
 
 ## The .NET boundary and test tools
 

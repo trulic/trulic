@@ -24,7 +24,7 @@ _Project: `src/Trulic.Compiler`_
 - a capability's slot type · `SlotType` · verified
 - only Collation is capability-only · `IsCapabilityOnlyType` · verified
 
-**Evidence in this build** · source `354a68acfc24`
+**Evidence in this build** · source `7298d5808217`
 
 - **Build:** passed
 - **Examples:** 19 passed ([DeclaredCapabilities](Trulic.Compiler.Analysis.CapabilityPolicy.md#/declarations/function/4465636c617265644361706162696c6974696573) 1, [DeclaredCapability](Trulic.Compiler.Analysis.CapabilityPolicy.md#/declarations/function/4465636c617265644361706162696c697479) 9, [SlotType](Trulic.Compiler.Analysis.CapabilityPolicy.md#/declarations/function/536c6f7454797065) 5, [IsCapabilityOnlyType](Trulic.Compiler.Analysis.CapabilityPolicy.md#/declarations/function/49734361706162696c6974794f6e6c7954797065) 4)
@@ -35,12 +35,12 @@ _Project: `src/Trulic.Compiler`_
 
 ## Verification work
 
-- `Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
-- `Trulic.Compiler.Analysis.CapabilityPolicy.SlotType` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
-- `Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
-- `Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapabilities` arguments · routine check · checked the full admitted domain. Population 1 before admission. Distinct inputs 1 of 1, checked 1, excluded 0, lost 0. Evaluator calls 1. Evaluator only. Sources Example 1, Draw 1. Independent draws 1. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 9, Trace 1, Boundary 5, Draw 10. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.CapabilityPolicy.SlotType` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 5, Boundary 7, Draw 13. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.CapabilityPolicy.IsCapabilityOnlyType` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 4, Boundary 3, Draw 14. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapabilities` arguments · routine check · checked the full admitted domain. Population 1 before admission. Distinct inputs 1 of 1, checked 1, excluded 0, lost 0. Evaluator calls 1. Evaluator only. Sources Example 1, Draw 1. Independent draws 1. Generator 4, seed 42.
 - Exploration · questions 4, failures 0, unresolved 3.
-- Inputs from the budget 1. Evaluator calls 1, emitted calls 0, reused observations 0.
+- Inputs from the budget 52. Evaluator calls 52, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

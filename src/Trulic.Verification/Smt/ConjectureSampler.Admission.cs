@@ -1,0 +1,106 @@
+using System.Diagnostics.CodeAnalysis;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CoreIr;
+using Trulic.Compiler.CoreIr.Evaluation;
+using Trulic.Compiler.Hir;
+
+namespace Trulic.Verification.Smt;
+
+[SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Verification inputs must reproduce from a seed.")]
+public sealed partial class ConjectureSampler
+{
+    private const int AdmissionTries = 16;
+
+    // No host can supply a value that breaks the checks of its own type, so a draw of one would only spend the budget. A
+    // listing keeps each value, and an axis with no admitted value stays as it is. The search counts what the checks exclude.
+    private static Axis Admitted(Axis axis, BoundType type, BoundModule hir)
+    {
+        if (axis.Admits is not null || !HasChecks(type, hir) || Admission.Of(type, hir) is not { } admission) return axis;
+        var values = axis.Values.Where(admission.Admits).ToArray();
+        if (values.Length == 0) return axis;
+        return axis with
+        {
+            Values = values,
+            Admits = admission.Admits,
+            Draw = axis.Draw is not { } draw ? null : (random, retry) =>
+            {
+                for (var tries = 0; tries < AdmissionTries; tries++)
+                    if (draw(random, retry && tries % 2 == 0) is var drawn && admission.Admits(drawn)) return drawn;
+                return values[random.Next(values.Length)];
+            },
+        };
+    }
+
+    private static bool HasChecks(BoundType type, BoundModule hir) =>
+        AliasesOf(type, hir).Any(alias => !alias.Checks.IsEmpty)
+        || hir.Analysis.ResolveBaseType(type) is { } resolved && hir.Analysis.ResolvedDeclarationOf(resolved.Base) is { } found
+            && hir.Declaring(found.Module).Node(found.Declaration) is BoundRecordDecl { Checks.IsEmpty: false };
+
+    private static IEnumerable<BoundTypeAliasDecl> AliasesOf(BoundType type, BoundModule hir) =>
+        (hir.Analysis.ResolveBaseType(type)?.AliasPath ?? [])
+            .Select(hop => hir.Analysis.DeclarationOf(hop) is { } found ? hir.Declaring(found.Module).Node(found.Declaration) : null)
+            .OfType<BoundTypeAliasDecl>();
+
+    // The author's examples satisfy checks that relate several fields, which independent draws seldom do.
+    private static Axis WithExamples(Axis axis, BoundRecordDecl record, BoundType type, BoundModule hir, Axis[] fields)
+    {
+        if (axis.All is { Size: <= AxisLimit } || record.Examples.IsEmpty || Admission.Of(type, hir) is not { } admission) return axis;
+        var examples = record.Examples.Select(example => admission.Example(example.Name)).OfType<RecordValue>().Where(example => axis.Fits(example)).ToArray();
+        if (examples.Length == 0) return axis;
+        var independent = axis.Draw!;
+        return axis with
+        {
+            Values = [axis.Values[0], .. examples, .. axis.Values.Skip(1)],
+            Draw = (random, retry) =>
+            {
+                if (random.Next(2) == 0) return independent(random, retry);
+                var example = examples[random.Next(examples.Length)];
+                var changed = new Dictionary<string, object>(example.Fields, StringComparer.Ordinal);
+                for (var left = random.Next(1, 3); left > 0; left--)
+                {
+                    var i = random.Next(fields.Length);
+                    changed[record.Fields[i].Name] = fields[i].Pick(random, retry);
+                }
+                return new RecordValue(example.TypeName, changed, example.EqualityFields);
+            },
+        };
+    }
+
+    // An axis can outlive its search and serve another thread. The evaluator runs one value at a time.
+    private sealed class Admission(SampleRun run, BoundType type, CoreProgramModule module, CoreNode at)
+    {
+        private readonly Lock _gate = new();
+
+        internal static Admission? Of(BoundType type, BoundModule hir)
+        {
+            var program = SampleProgram.For(hir);
+            return program.Program.Module(hir.Name) is { } module && module.Core.Declarations.FirstOrDefault() is { } at
+                ? new Admission(new SampleRun(program, ""), type, module, at) : null;
+        }
+
+        /// <summary>Whether the checks accept the value. A check that fails to run accepts it, so the search reports the
+        /// defect or the gap.</summary>
+        internal bool Admits(object value)
+        {
+            try { return Run(() => SampleValues.TryToEvaluator(run.Evaluator, value, type, module, at, out _)); }
+            catch (Exception ex) when (CoreEvaluationRefusal.Within(ex) is not null) { return true; }
+            catch (Exception ex) when (OutsideDomain(run, ex)) { return run.LandingOf(ex) is null && DefectOf(ex) is not null; }
+        }
+
+        /// <summary>The value of an example of the type, or null when the evaluator cannot read it.</summary>
+        internal object? Example(string name)
+        {
+            try { return Run(() => SampleValues.FromEvaluator(run.Evaluator.Example(type, name, module, at), run.Program.Program)); }
+            catch (Exception refused) when (refused is CoreEvaluationRefusal || OutsideDomain(run, refused)) { return null; }
+        }
+
+        private T Run<T>(Func<T> body)
+        {
+            lock (_gate)
+            {
+                run.ResetForNextObservation();
+                return run.Run(body);
+            }
+        }
+    }
+}

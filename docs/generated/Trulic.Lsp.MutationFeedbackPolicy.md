@@ -17,7 +17,7 @@ _Project: `src/Trulic.Lsp`_
 - all four lanes · `SchedulingLane` · verified
 - every freshness axis matters · `IsFreshPublish` · verified
 
-**Evidence in this build** · source `354a68acfc24`
+**Evidence in this build** · source `7298d5808217`
 
 - **Build:** passed
 - **Examples:** 36 passed ([ResolveFeedback](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/5265736f6c7665466565646261636b) 19, [DecideAdmission](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/44656369646541646d697373696f6e) 8, [SchedulingLane](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/5363686564756c696e674c616e65) 4, [IsFreshPublish](Trulic.Lsp.MutationFeedbackPolicy.md#/declarations/function/497346726573685075626c697368) 5)
@@ -28,10 +28,10 @@ _Project: `src/Trulic.Lsp`_
 
 ## Verification work
 
-- `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` arguments · routine check · checked the full admitted domain. Population 80 before admission. Distinct inputs 80 of 80, checked 80, excluded 0, lost 0. Evaluator calls 80. Evaluator only. Sources Example 19, Enumeration 79, Draw 8. Independent draws 8. Generator 3, seed 42.
-- `Trulic.Lsp.MutationFeedbackPolicy.DecideAdmission` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 8, Enumeration 13, Draw 1. Independent draws 1. Generator 3, seed 42.
-- `Trulic.Lsp.MutationFeedbackPolicy.SchedulingLane` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 3, seed 42.
-- `Trulic.Lsp.MutationFeedbackPolicy.IsFreshPublish` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 13, Draw 1. Independent draws 1. Generator 3, seed 42.
+- `Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback` arguments · routine check · checked the full admitted domain. Population 80 before admission. Distinct inputs 80 of 80, checked 80, excluded 0, lost 0. Evaluator calls 80. Evaluator only. Sources Example 19, Enumeration 79, Draw 8. Independent draws 8. Generator 4, seed 42.
+- `Trulic.Lsp.MutationFeedbackPolicy.DecideAdmission` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 8, Enumeration 13, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Lsp.MutationFeedbackPolicy.SchedulingLane` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Lsp.MutationFeedbackPolicy.IsFreshPublish` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 13, Draw 1. Independent draws 1. Generator 4, seed 42.
 - Exploration · questions 4, failures 0, unresolved 0.
 - Inputs from the budget 116. Evaluator calls 116, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.

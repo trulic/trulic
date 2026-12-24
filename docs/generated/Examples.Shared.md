@@ -25,7 +25,7 @@ _Project: `examples`_
 - a zip code has five characters · `ZipCode` · verified
 - both bounds belong to the range · `Rate` · verified
 
-**Evidence in this build** · source `354a68acfc24`
+**Evidence in this build** · source `7298d5808217`
 
 - **Build:** passed
 - **Examples:** 19 passed ([Clamp](Examples.Shared.md#/declarations/function/436c616d70) 5, [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579) 2, [Quantity](Examples.Shared.md#/declarations/alias/5175616e74697479) 2, [Sku](Examples.Shared.md#/declarations/alias/536b75) 2, [Email](Examples.Shared.md#/declarations/alias/456d61696c) 2, [ZipCode](Examples.Shared.md#/declarations/alias/5a6970436f6465) 2, [Rate](Examples.Shared.md#/declarations/alias/52617465) 4)
@@ -36,9 +36,9 @@ _Project: `examples`_
 
 ## Verification work
 
-- `Examples.Shared.Clamp` arguments · routine check · reached the input budget. Distinct inputs 48 of 48, checked 48, excluded 0, lost 0. Evaluator calls 48. Evaluator only. Sources Example 5, Trace 4, Boundary 19, Draw 25. Independent draws 4. Generator 3, seed 42.
+- `Examples.Shared.Clamp` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 5, Trace 1, Boundary 12, Draw 1. Independent draws 1. Generator 4, seed 42.
 - Exploration · questions 1, failures 0, unresolved 1.
-- Inputs from the budget 48. Evaluator calls 48, emitted calls 0, reused observations 0.
+- Inputs from the budget 17. Evaluator calls 17, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

@@ -2,18 +2,31 @@ using System.Collections;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Lowering;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal.Verification;
 
 namespace Trulic.Verification.Smt;
 
 public sealed partial class ConjectureSampler
 {
-    // One axis may itself be a product. A truncated axis can supply examples but cannot certify exhaustion.
     private const int AxisLimit = RecordDrawBudget;
 
-    private sealed record Axis(object[] Values, bool Finite, Func<object, bool> Fits, Func<Random, bool, object>? Draw = null)
+    /// <summary>Every value of a finite type by position, before its checks apply.</summary>
+    private sealed record Every(long Size, Func<long, object> At)
     {
+        internal static Every Of(object[] values) => new(values.Length, i => values[i]);
+    }
+
+    // The values are where a search starts. Only a type with a finite number of values can certify exhaustion.
+    private sealed record Axis(object[] Values, Every? All, Func<object, bool> Fits, Func<Random, bool, object>? Draw = null)
+    {
+        /// <summary>Whether a value passes the checks of its type, or null when no such check exists.</summary>
+        internal Func<object, bool>? Admits { get; init; }
+
         [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Verification inputs must reproduce from a seed.")]
         public object Pick(Random random, bool retry) => Draw is null || random.Next(4) == 0
             ? Values[random.Next(Values.Length)] : Draw(random, retry);
@@ -45,22 +58,18 @@ public sealed partial class ConjectureSampler
         {
             if (!Supported(function, module) || claim?.Bindings.Any(b => b.UsedAtTwoTypes) == true
                 || HostInAssertion(module, claim, assertion) is not null) return Unavailable;
-            var parameters = claim is null
-                ? function.Parameters.Select(p => (p.Name, Type: p.Type.Type))
-                : claim.Bindings.Select(b => (b.Name, b.Type));
-            var axes = new List<Axis>();
-            foreach (var (name, type) in parameters)
+            var inputs = InputsOf(function, claim);
+            var axes = new Axis[inputs.Length];
+            for (var i = 0; i < inputs.Length; i++)
             {
-                if (type is null || Domain(type, module, 0, EquivalenceSeeds.None, name, null) is not { Values.Length: > 0 } axis)
-                    return Unavailable;
-                axes.Add(axis);
+                if (DomainOf(inputs[i], module, EquivalenceSeeds.None, null) is not { Values.Length: > 0 } axis) return Unavailable;
+                axes[i] = axis;
             }
-            var size = axes.All(axis => axis.Finite) ? Population(axes.Select(a => a.Values).ToArray()) : null;
-            return new([.. axes], (int)Math.Min(int.MaxValue, size ?? int.MaxValue));
+            return new(axes, (int)Math.Min(int.MaxValue, Population(axes) ?? int.MaxValue));
         }
     }
 
-    private static long? Population(IReadOnlyList<object[]> axes)
+    private static long? Population(List<object[]> axes)
     {
         long count = 1;
         foreach (var axis in axes)
@@ -72,14 +81,29 @@ public sealed partial class ConjectureSampler
         return count;
     }
 
-    private static object[] TupleAt(object[][] axes, long index)
+    private static long? Population(Axis[] axes)
+    {
+        long count = 1;
+        foreach (var axis in axes)
+        {
+            if (axis.All is not { } all || count > long.MaxValue / Math.Max(1, all.Size)) return null;
+            count *= all.Size;
+        }
+        return count;
+    }
+
+    private static object[] TupleAt(Axis[] axes, long index)
     {
         var tuple = new object[axes.Length];
-        FillTuple(axes, index, tuple);
+        for (var i = 0; i < axes.Length; i++)
+        {
+            tuple[i] = axes[i].All!.At(index % axes[i].All!.Size);
+            index /= axes[i].All!.Size;
+        }
         return tuple;
     }
 
-    private static void FillTuple(IReadOnlyList<object[]> axes, long index, object[] tuple)
+    private static void FillTuple(List<object[]> axes, long index, object[] tuple)
     {
         for (var i = 0; i < axes.Count; i++)
         {
@@ -90,140 +114,217 @@ public sealed partial class ConjectureSampler
 
     private static Axis Product(Axis[] axes, Func<object[], object> make, Func<object, bool> fits)
     {
-        var values = axes.Select(axis => axis.Values).ToArray();
-        var size = Population(values);
-        var finite = size is <= AxisLimit && axes.All(a => a.Finite);
-        var tuples = finite ? Enumerable.Range(0, (int)size!.Value).Select(i => TupleAt(values, i))
-            : Neighbours(values).Take(AxisLimit);
-        return new Axis([.. tuples.Select(make)], finite, fits, (random, retry) => make(DrawTuple(axes, random, retry)));
+        var size = Population(axes);
+        var tuples = size is <= AxisLimit ? Enumerable.Range(0, (int)size).Select(i => TupleAt(axes, i))
+            : Neighbours([.. axes.Select(axis => axis.Values)]).Take(AxisLimit);
+        return new Axis([.. tuples.Select(make)], size is { } all ? new(all, i => make(TupleAt(axes, i))) : null, fits,
+            (random, retry) => make(DrawTuple(axes, random, retry)));
     }
 
+    // Most amounts, rates and quantities are whole or have two decimals, and lie well inside this range.
+    private const long EverydayLimit = 1_000_000;
+
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Verification inputs must reproduce from a seed.")]
-    private static Func<Random, bool, object> IntegerDraws(IReadOnlyList<BoundCheck> checks, TargetSet? targets,
+    private static Func<Random, bool, object> NumberDraws(string type, IReadOnlyList<BoundCheck> checks, TargetSet? targets,
         string slot, BoundModule hir)
     {
-        static object AnyInteger(Random random, bool retry) => !retry && random.Next(2) == 0
-            ? Generators["Integer"].Random(random) : new BigInteger(random.NextInt64(long.MinValue, long.MaxValue));
-
-        if (checks.Count == 0 && targets?.Filter is null) return AnyInteger;
+        var whole = type == "Integer";
         // The limits suggest useful intervals. Only the checks and filter can admit an input.
-        var points = new SortedSet<long>();
+        var points = new SortedSet<Rational>();
         foreach (var check in checks)
             foreach (var expression in HirWalk.DescendantsAndSelf(check.Condition).OfType<BoundExpr>())
                 if (expression is BoundLiteral or BoundUnary or BoundConstReference) Add(expression);
         if (targets?.Filter is { } filter)
             foreach (var test in HirWalk.DescendantsAndSelf(filter).OfType<BoundBinary>())
                 if (ComparedWith(test, slot) is { } pair) Add(pair.Bound);
-        if (points.Count < 2) return AnyInteger;
+        if (points.Count < 2)
+        {
+            if (whole) return Any;
+            points.UnionWith([new Rational(-EverydayLimit), new Rational(EverydayLimit)]);
+        }
         var limits = points.ToArray();
         return (random, retry) =>
         {
-            if (retry || random.Next(4) == 0) return AnyInteger(random, retry);
+            if (retry || random.Next(4) == 0) return Any(random, retry);
             var i = random.Next(limits.Length - 1);
-            return new BigInteger(random.NextInt64(limits[i], limits[i + 1]));
+            if (whole) return new BigInteger(random.NextInt64((long)limits[i].Numerator, (long)limits[i + 1].Numerator));
+            var scale = random.Next(3) switch { 0 => 1, 1 => 10, _ => 100 };
+            var units = random.NextInt64(Units(limits[i], scale), Units(limits[i + 1], scale) + 1);
+            return type == "Decimal" ? (object)((decimal)units / scale) : new Rational(units, scale);
         };
+
+        static long Units(Rational limit, int scale)
+        {
+            var units = BigInteger.DivRem(limit.Numerator * scale, limit.Denominator, out var rest);
+            return (long)(rest.Sign < 0 ? units - 1 : units);
+        }
+
+        object Any(Random random, bool retry) => !whole || !retry && random.Next(2) == 0
+            ? Generators[type].Random(random) : new BigInteger(random.NextInt64(long.MinValue, long.MaxValue));
 
         void Add(BoundExpr bound)
         {
             var value = Threshold(bound, hir, targets);
             if (value is null || !IsExactNumber(value)) return;
             var number = ToRational(value);
-            if (number.Denominator.IsOne && number >= long.MinValue && number <= long.MaxValue)
-                points.Add((long)number.Numerator);
+            if (whole ? number.Denominator.IsOne && number >= long.MinValue && number <= long.MaxValue
+                : number >= -long.MaxValue / 1000 && number <= long.MaxValue / 1000) points.Add(number);
         }
     }
 
-    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Verification inputs must reproduce from a seed.")]
+    /// <summary>A check of the record at <paramref name="Owner"/>, which can limit a field below it.</summary>
+    private readonly record struct FieldCheck(string Owner, BoundCheck Check);
+
+    // The whole numbers that the checks leave, when they state both limits. Each condition of a conjunction must hold.
+    private static (long Least, long Most)? RangeOf(string slot, IReadOnlyList<BoundCheck> own, IReadOnlyList<FieldCheck> outer, BoundModule hir)
+    {
+        BigInteger? least = null, most = null;
+        foreach (var check in own) Narrow(check.Condition, "value");
+        foreach (var (owner, check) in outer)
+            if (slot.StartsWith(owner + ".", StringComparison.Ordinal)) Narrow(check.Condition, slot[(owner.Length + 1)..]);
+        return least is { } from && most is { } to && from >= long.MinValue && to <= long.MaxValue
+            && from <= to && to - from < long.MaxValue ? ((long)from, (long)to) : null;
+
+        void Narrow(BoundExpr condition, string subject)
+        {
+            if (HirBinder.Unwrap(condition) is not BoundBinary test) return;
+            if (test.Operator == "&&")
+            {
+                Narrow(test.Left, subject);
+                Narrow(test.Right, subject);
+                return;
+            }
+            var reverse = SubjectOf(test.Right) == subject;
+            if (!reverse && SubjectOf(test.Left) != subject) return;
+            if (Threshold(HirBinder.Unwrap(reverse ? test.Left : test.Right), hir, null) is not { } bound
+                || !IsExactNumber(bound) || ToRational(bound) is not { Denominator.IsOne: true, Numerator: var n }) return;
+            switch (test.Operator, reverse)
+            {
+                case (">=", false) or ("<=", true): least = least is { } a ? BigInteger.Max(a, n) : n; break;
+                case (">", false) or ("<", true): least = least is { } b ? BigInteger.Max(b, n + 1) : n + 1; break;
+                case ("<=", false) or (">=", true): most = most is { } c ? BigInteger.Min(c, n) : n; break;
+                case ("<", false) or (">", true): most = most is { } d ? BigInteger.Min(d, n - 1) : n - 1; break;
+            }
+        }
+
+        static string? SubjectOf(BoundExpr expression) => HirBinder.Unwrap(expression) switch
+        {
+            BoundPath { Head: BoundFieldSymbol } path => string.Join(".", path.Parts),
+            BoundMemberAccess member when SubjectOf(member.Object) is { } owner => owner + "." + member.Member,
+            BoundReference { Symbol: BoundFieldSymbol or BoundParameterSymbol } reference => reference.Name,
+            _ => null,
+        };
+    }
+
     private static Axis? Domain(BoundType type, BoundModule hir, int depth, EquivalenceSeeds seeds,
-        string slot, TargetSet? targets, IReadOnlyList<BoundCheck>? checks = null)
+        string slot, TargetSet? targets, IReadOnlyList<FieldCheck>? checks = null) =>
+        AnyValue(type, hir, depth, seeds, slot, targets, checks) is { } axis ? Admitted(axis, type, hir) : null;
+
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Verification inputs must reproduce from a seed.")]
+    private static Axis? AnyValue(BoundType type, BoundModule hir, int depth, EquivalenceSeeds seeds,
+        string slot, TargetSet? targets, IReadOnlyList<FieldCheck>? checks)
     {
         var analysis = hir.Analysis;
-        if (depth > MaxRecordDepth || analysis.ResolveBaseType(type) is not { } resolved) return null;
+        if (analysis.ResolveBaseType(type) is not { } resolved) return null;
         var basis = resolved.Base;
-        if (basis.Identity is BoundTypeIdentity.BuiltIn { Name: "Boolean" })
-            return new Axis([false, true], true, value => value is bool);
-        if (basis.Identity is BoundTypeIdentity.BuiltIn { Name: "List" } && basis.TypeArguments.Count == 1)
+        // A recursive type needs an end. At the depth limit the search draws an empty container, or a case that it can still
+        // build. An example can nest deeper, so the limit does not narrow what fits.
+        var last = depth >= MaxRecordDepth;
+        switch (basis)
         {
-            if (Domain(basis.TypeArguments[0], hir, depth + 1, seeds, slot, null) is not { } element) return null;
-            var lists = new List<object> { Array.Empty<object>() };
-            foreach (var item in element.Values.Take(AxisLimit / MaxDrawnListLength))
-                for (var length = 1; length <= MaxDrawnListLength; length++)
-                    lists.Add(Enumerable.Repeat(item, length).ToArray());
-            return new Axis([.. lists], false, value => value is IList and IReadOnlyList<object> list
-                && list.All(element.Fits), (random, retry) => Enumerable.Range(0, random.Next(MaxDrawnListLength + 1))
-                    .Select(_ => element.Pick(random, retry)).ToArray());
+            case { Identity: BoundTypeIdentity.BuiltIn { Name: "Boolean" } }:
+                return new Axis([false, true], Every.Of([false, true]), value => value is bool);
+            case { Identity: BoundTypeIdentity.BuiltIn { Name: "List" }, TypeArguments: [var item] }:
+                return Domain(item, hir, depth + 1, seeds, slot, null) is { } element ? ListDomain(element)
+                    : last ? new Axis([Array.Empty<object>()], null, value => value is IReadOnlyList<object>) : null;
+            case { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var held] }:
+                return Domain(held, hir, depth + 1, seeds, slot, null) is { } some ? OptionDomain(some)
+                    : last ? new Axis([Option.None<object?>()], null, value => value is Option<object?>) : null;
+            case { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments: [var key, var entry] }:
+                return Domain(key, hir, depth + 1, seeds, slot, null) is { } keys && Domain(entry, hir, depth + 1, seeds, slot, null) is { } entries
+                    ? MapDomain(keys, entries) : last ? new Axis([new MapValue([])], null, value => value is MapValue) : null;
         }
         if (basis.Identity is BoundTypeIdentity.BuiltIn builtin)
         {
             if (GenFor(type, hir, depth, seeds).Gen is ScalarGen scalar)
             {
                 IReadOnlyList<BoundCheck> constraints = checks is { Count: > 0 }
-                    ? [.. scalar.AliasChecks, .. checks] : scalar.AliasChecks;
+                    ? [.. scalar.AliasChecks, .. checks.Select(check => check.Check)] : scalar.AliasChecks;
                 var boundaries = checks is { Count: > 0 }
                     ? EquivalenceBoundaries(scalar.BaseType, constraints, seeds) : scalar.Boundaries;
-                return new Axis([.. boundaries], false, value => builtin.Name switch
+                var draws = NumberDraws(scalar.BaseType, constraints, targets, slot, hir);
+                if (builtin.Name == "Integer" && RangeOf(slot, scalar.AliasChecks, checks ?? [], hir) is var (least, most))
+                {
+                    bool Within(object value) => value is BigInteger n && n >= least && n <= most;
+                    return new Axis([.. boundaries.Where(Within)], new(most - least + 1, i => new BigInteger(least + i)), Within, draws);
+                }
+                return new Axis([.. boundaries], null, value => builtin.Name switch
                 {
                     "Integer" => value is BigInteger n && n >= long.MinValue && n <= long.MaxValue,
                     "Decimal" => value is decimal,
                     "Rational" => value is Rational,
                     _ => false,
-                }, builtin.Name == "Integer" ? IntegerDraws(constraints, targets, slot, hir)
-                    : (random, _) => Generators[scalar.BaseType].Random(random));
+                }, draws);
             }
-            if (builtin.Name == "String" && analysis.AliasChecksOf(type).Count != 0)
-                return TextDomain(hir.Checks(analysis.AliasChecksOf(type)), seeds);
-            return null;
+            return builtin.Name == "String" ? TextDomain(type, hir, seeds)
+                : HostScalar.Named(builtin.Name) is { } host ? HostDomain(host) : null;
         }
-        if (analysis.ResolvedDeclarationOf(basis) is not { } found) return null;
+        if (depth > MaxRecordDepth || analysis.ResolvedDeclarationOf(basis) is not { } found) return null;
         var owner = hir.Declaring(found.Module);
         switch (owner.Node(found.Declaration))
         {
             case BoundRecordDecl record:
             {
                 var fields = new List<Axis>();
-                IReadOnlyList<BoundCheck> fieldChecks = checks is { Count: > 0 }
-                    ? [.. checks, .. record.Checks] : record.Checks;
+                IReadOnlyList<FieldCheck> fieldChecks = [.. checks ?? [], .. record.Checks.Select(check => new FieldCheck(slot, check))];
                 foreach (var field in record.Fields)
                 {
                     var path = slot + "." + field.Name;
                     if (analysis.MemberTypeOf(basis, field.Name) is not { } fieldType
                         || Domain(fieldType, hir, depth + 1, seeds, path, targets, fieldChecks) is not { } axis) return null;
                     var ordered = Targets(path, fieldType, hir, targets, axis);
-                    fields.Add(axis with { Values = axis.Finite ? ordered.Distinct().ToArray() : ordered });
+                    if (axis.All is not null) ordered = [.. ordered.Distinct()];
+                    // A failure appears sooner when the listed values start at the ones that the rule compares.
+                    fields.Add(axis with { Values = ordered, All = axis.All?.Size == ordered.Length ? Every.Of(ordered) : axis.All });
                 }
                 var names = record.Fields.Select(f => f.Name).ToArray();
                 var equality = EqualityFieldsOf(record);
-                return Product([.. fields], tuple => new RecordValue(record.Name,
+                var product = Product([.. fields], tuple => new RecordValue(record.Name,
                     names.Zip(tuple).ToDictionary(p => p.First, p => p.Second, StringComparer.Ordinal), equality),
                     value => value is RecordValue r && r.TypeName == record.Name && r.Fields.Count == fields.Count
                         && names.Select((name, i) => r.Fields.TryGetValue(name, out var item) && fields[i].Fits(item)).All(ok => ok));
+                return ReferenceEquals(seeds, EquivalenceSeeds.None) ? product : WithExamples(product, record, basis, hir, [.. fields]);
             }
             case BoundEnumDecl enumeration:
             {
                 var values = enumeration.Members.Select(m => (object)new VariantValue(enumeration.Name, m.Name)).ToArray();
-                return new Axis(values, true, values.Contains);
+                return new Axis(values, Every.Of(values), values.Contains);
             }
-            case BoundUnionDecl { TypeParameters.Length: 0, TypeCases.Length: 0 } union:
+            // The evaluator refuses a case of a generic union, so a drawn one could only be lost.
+            case BoundUnionDecl or BoundErrorDecl when basis.TypeArguments.Count == 0 && analysis.DeclarationOf(basis) is { } declaration:
             {
                 var cases = new Dictionary<string, Axis>(StringComparer.Ordinal);
-                foreach (var variant in union.Variants)
+                var deeper = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var @case in CheckCarriers.CasesOf(basis, declaration, analysis))
                 {
-                    var fields = new List<Axis>();
-                    foreach (var field in variant.Fields)
+                    var fields = @case.Payload.Select(field =>
+                        Domain(field.Type, hir, depth + 1, seeds, field.Member ?? "", null)).ToArray();
+                    if (fields.Contains(null))
                     {
-                        if (field.Type.Type is not { } fieldType
-                            || Domain(fieldType, owner, depth + 1, seeds, field.Name, null) is not { } axis) return null;
-                        fields.Add(axis);
+                        if (!last) return null;
+                        deeper.Add(@case.Name);
+                        continue;
                     }
-                    cases.Add(variant.Name, Product([.. fields],
-                        tuple => new VariantValue(union.Name, variant.Name, tuple.Length == 0 ? null : tuple),
-                        value => value is VariantValue v && (v.Payload?.Count ?? 0) == fields.Count
-                            && fields.Select((f, i) => f.Fits(v.Payload![i])).All(ok => ok)));
+                    cases.Add(@case.Name, Product(fields!,
+                        tuple => new VariantValue(declaration.Name, @case.Name, tuple.Length == 0 ? null : tuple),
+                        value => value is VariantValue v && (v.Payload?.Count ?? 0) == fields.Length
+                            && fields.Select((f, i) => f!.Fits(v.Payload![i])).All(ok => ok)));
                 }
+                if (cases.Count == 0) return null;
                 var variants = cases.Values.ToArray();
-                return new Axis([.. variants.SelectMany(c => c.Values)], variants.All(c => c.Finite),
-                    value => value is VariantValue v && v.Union == union.Name
-                        && cases.TryGetValue(v.Variant, out var axis) && axis.Fits(value),
+                return new Axis([.. variants.SelectMany(c => c.Values)], deeper.Count == 0 ? EveryCase(variants) : null,
+                    value => value is VariantValue v && v.Union == declaration.Name
+                        && (cases.TryGetValue(v.Variant, out var axis) ? axis.Fits(value) : deeper.Contains(v.Variant)),
                     (random, retry) => variants[random.Next(variants.Length)].Pick(random, retry));
             }
             default:
@@ -231,27 +332,104 @@ public sealed partial class ConjectureSampler
         }
     }
 
-    private static Axis? TextDomain(IReadOnlyList<BoundCheck> checks, EquivalenceSeeds seeds)
+    private static Every? EveryCase(Axis[] cases)
     {
-        var values = StringBoundaries(seeds).ToList();
-        foreach (var check in checks)
-            if (!Lengths(HirBinder.Unwrap(check.Condition))) return null;
-        return new Axis([.. values], false, value => value is string);
-
-        bool Lengths(BoundExpr condition)
+        long size = 0;
+        foreach (var each in cases)
         {
-            if (condition is BoundBinary { Operator: "&&" } both)
-                return Lengths(HirBinder.Unwrap(both.Left)) && Lengths(HirBinder.Unwrap(both.Right));
-            if (condition is not BoundBinary { Operator: "==" or "<" or "<=" or ">" or ">=" } bound
-                || HirBinder.Unwrap(bound.Left) is not (BoundMemberAccess { Member: "Length" }
-                    or BoundPath { Parts: [_, "Length"] })
-                || SignedNumeral(bound.Right) is not { } length || length < 0 || length > AxisLimit
-                || length != decimal.Truncate(length)) return false;
-            for (var n = Math.Max(0, (int)length - 1); n <= (int)length + 1; n++)
-                values.Add(new string('a', n));
-            return true;
+            if (each.All is not { } all || size > long.MaxValue - all.Size) return null;
+            size += all.Size;
         }
+        return new(size, index =>
+        {
+            var i = 0;
+            for (; index >= cases[i].All!.Size; i++) index -= cases[i].All!.Size;
+            return cases[i].All!.At(index);
+        });
     }
+
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Verification inputs must reproduce from a seed.")]
+    private static Axis ListDomain(Axis element)
+    {
+        var lists = new List<object> { Array.Empty<object>() };
+        foreach (var item in element.Values.Take(AxisLimit / MaxDrawnListLength))
+            for (var length = 1; length <= MaxDrawnListLength; length++)
+                lists.Add(Enumerable.Repeat(item, length).ToArray());
+        return new Axis([.. lists], null, value => value is IList and IReadOnlyList<object> list && list.All(element.Fits),
+            (random, retry) => Enumerable.Range(0, random.Next(MaxDrawnListLength + 1)).Select(_ => element.Pick(random, retry)).ToArray());
+    }
+
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Verification inputs must reproduce from a seed.")]
+    private static Axis OptionDomain(Axis held)
+    {
+        object none = Option.None<object?>();
+        return new Axis([none, .. held.Values.Take(AxisLimit - 1).Select(value => (object)Option.Some<object?>(value))],
+            held.All is { Size: < long.MaxValue } all ? new(all.Size + 1, i => i == 0 ? none : Option.Some<object?>(all.At(i - 1))) : null,
+            value => value is Option<object?> option && (option.IsNone || option.Value is { } some && held.Fits(some)),
+            (random, retry) => random.Next(4) == 0 ? none : Option.Some<object?>(held.Pick(random, retry)));
+    }
+
+    [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Verification inputs must reproduce from a seed.")]
+    private static Axis MapDomain(Axis keys, Axis entries)
+    {
+        static MapValue Of(IEnumerable<KeyValuePair<object, object?>> pairs)
+        {
+            var unique = new List<KeyValuePair<object, object?>>();
+            foreach (var pair in pairs)
+                if (!unique.Any(known => ValueEquals(known.Key, pair.Key))) unique.Add(pair);
+            return new MapValue(unique);
+        }
+
+        var first = entries.Values[0];
+        var maps = new List<object> { new MapValue([]) };
+        maps.AddRange(entries.Values.Take(AxisLimit / 4).Select(value => new MapValue([new(keys.Values[0], value)])));
+        maps.AddRange(keys.Values.Skip(1).Take(AxisLimit / 4).Select(key => new MapValue([new(key, first)])));
+        maps.Add(Of(keys.Values.Take(MaxDrawnListLength).Select(key => new KeyValuePair<object, object?>(key, first))));
+        return new Axis([.. maps], null,
+            value => value is MapValue map && map.Entries.All(pair => keys.Fits(pair.Key) && pair.Value is { } held && entries.Fits(held)),
+            (random, retry) => Of(Enumerable.Range(0, random.Next(MaxDrawnListLength + 1))
+                .Select(_ => new KeyValuePair<object, object?>(keys.Pick(random, retry), entries.Pick(random, retry)))));
+    }
+
+    private static Axis HostDomain(HostScalar scalar) => new(scalar.Values, scalar.Finite ? Every.Of(scalar.Values) : null, scalar.Holds,
+        scalar.Draw is { } draw ? (random, _) => draw(random) : null);
+
+    // A rule reads its capabilities as inputs. A host supplies a collation by name, so the search uses only the default one
+    // and cannot claim that it tried them all.
+    private static Axis? CapabilityDomain(string capability) => capability switch
+    {
+        "Moment" => HostDomain(HostScalar.Instant),
+        "CauseId" => HostDomain(HostScalar.Uuid),
+        "Collation" => new Axis([CanonicalCapabilityDefaults.Collation], null, value => value.Equals(CanonicalCapabilityDefaults.Collation)),
+        _ => null,
+    };
+
+    /// <summary>One value that a search chooses: a parameter or a claim's binding with its type, or a capability, which
+    /// has none.</summary>
+    internal readonly record struct InputSlot(string Name, BoundType? Type, bool Capability = false);
+
+    /// <summary>The inputs of <paramref name="claim"/>, or of <paramref name="function"/>: its parameters, then its
+    /// capabilities. A claim's assertion supplies the capabilities itself.</summary>
+    internal static InputSlot[] InputsOf(BoundFunctionDecl function, BoundForall? claim = null) => claim is not null
+        ? [.. claim.Bindings.Select(b => new InputSlot(b.Name, b.Type))]
+        : [.. function.Parameters.Select(p => new InputSlot(p.Name, p.Type.Type)),
+            .. function.Capabilities.Select(name => new InputSlot(CoreInterpreter.CapabilityName(name), null, Capability: true))];
+
+    /// <summary>The value a verify row gives to a capability it does not name.</summary>
+    internal static object? DefaultOf(InputSlot slot) => slot.Capability ? CapabilityDomain(slot.Name)?.Values[0] : null;
+
+    /// <summary>The capabilities that <paramref name="tuple"/> holds after its parameters, or null when it holds none.</summary>
+    internal static IReadOnlyDictionary<string, object?>? CapabilitiesOf(InputSlot[] inputs, object[]? tuple)
+    {
+        if (inputs.Length == 0 || tuple?.Length != inputs.Length || !inputs[^1].Capability) return null;
+        var held = new Dictionary<string, object?>(StringComparer.Ordinal);
+        for (var i = inputs.Length - 1; i >= 0 && inputs[i].Capability; i--) held[inputs[i].Name] = tuple[i];
+        return held;
+    }
+
+    private static Axis? DomainOf(InputSlot slot, BoundModule hir, EquivalenceSeeds seeds, TargetSet? targets) =>
+        slot.Capability ? CapabilityDomain(slot.Name)
+            : slot.Type is { } type ? Domain(type, hir, 0, seeds, slot.Name, targets) : null;
 
     // Equality of an entity can ignore fields. Reproduction needs every field, including decimal representation.
     internal static object Identity(object value) => value switch
@@ -260,6 +438,8 @@ public sealed partial class ConjectureSampler
         RecordValue record => new object[] { record.TypeName, record.Fields.OrderBy(p => p.Key, StringComparer.Ordinal)
             .Select(p => new[] { p.Key, Identity(p.Value) }).ToArray() },
         VariantValue variant => new object[] { variant.Union, variant.Variant, (variant.Payload ?? []).Select(Identity).ToArray() },
+        Option<object?> option => option.IsSome ? new object[] { "Some", Identity(option.Value!) } : new object[] { "None" },
+        MapValue map => map.Entries.Select(pair => new[] { Identity(pair.Key), Identity(pair.Value!) }).ToArray(),
         IReadOnlyList<object> list => list.Select(Identity).ToArray(),
         _ => value,
     };

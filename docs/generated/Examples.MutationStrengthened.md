@@ -17,7 +17,7 @@ _Project: `examples`_
 
 - Bulk and standard rates · `ParcelFee` · verified
 
-**Evidence in this build** · source `354a68acfc24`
+**Evidence in this build** · source `7298d5808217`
 
 - **Build:** passed
 - **Examples:** 3 passed ([ParcelFee](Examples.MutationStrengthened.md#/declarations/function/50617263656c466565) 3)
@@ -28,9 +28,9 @@ _Project: `examples`_
 
 ## Verification work
 
-- `Examples.MutationStrengthened.ParcelFee` arguments · routine check · reached the input budget. Distinct inputs 48 of 48, checked 48, excluded 0, lost 0. Evaluator calls 48. Evaluator only. Sources Example 3, Boundary 25, Draw 27. Independent draws 4. Generator 3, seed 42.
+- `Examples.MutationStrengthened.ParcelFee` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 3, Boundary 15, Draw 1. Independent draws 1. Generator 4, seed 42.
 - Exploration · questions 1, failures 0, unresolved 1.
-- Inputs from the budget 48. Evaluator calls 48, emitted calls 0, reused observations 0.
+- Inputs from the budget 17. Evaluator calls 17, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

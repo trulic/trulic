@@ -37,7 +37,7 @@ _Project: `examples`_
 - two of three free · `MostlyFree` · verified
 - exactly half is not more than half · `MostlyFree` · verified
 
-**Evidence in this build** · source `354a68acfc24`
+**Evidence in this build** · source `7298d5808217`
 
 - **Build:** passed
 - **Examples:** 23 passed ([Nearest](Examples.CourierDispatch.md#/declarations/function/4e656172657374) 5, [FirstInQueue](Examples.CourierDispatch.md#/declarations/function/4669727374496e5175657565) 3, [ByDistance](Examples.CourierDispatch.md#/declarations/function/427944697374616e6365) 1, [RoomLeftKg](Examples.CourierDispatch.md#/declarations/function/526f6f6d4c6566744b67) 8, [Staffed](Examples.CourierDispatch.md#/declarations/function/53746166666564) 4, [MostlyFree](Examples.CourierDispatch.md#/declarations/function/4d6f73746c7946726565) 2)
@@ -48,15 +48,15 @@ _Project: `examples`_
 
 ## Verification work
 
-- `Examples.CourierDispatch.CourierAt` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
-- `Examples.CourierDispatch.Nearest` arguments · search unavailable. Reason · no generator for List. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
-- `Examples.CourierDispatch.FirstInQueue` arguments · search unavailable. Reason · no generator for List. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
-- `Examples.CourierDispatch.ByDistance` arguments · search unavailable. Reason · no generator for List. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
-- `Examples.CourierDispatch.RoomLeftKg` arguments · routine check · reached the input budget. Distinct inputs 48 of 48, checked 48, excluded 0, lost 0. Evaluator calls 48. Evaluator only. Sources Example 8, Boundary 28, Draw 18. Independent draws 4. Generator 3, seed 42.
-- `Examples.CourierDispatch.Staffed` arguments · search unavailable. Reason · no generator for List. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
-- `Examples.CourierDispatch.MostlyFree` arguments · search unavailable. Reason · no generator for List. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Examples.CourierDispatch.CourierAt` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Boundary 9, Draw 9. Independent draws 1. Generator 4, seed 42.
+- `Examples.CourierDispatch.Nearest` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 5, Boundary 12, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.CourierDispatch.FirstInQueue` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 3, Boundary 14, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.CourierDispatch.ByDistance` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 1, Boundary 16, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.CourierDispatch.RoomLeftKg` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 8, Boundary 11, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.CourierDispatch.Staffed` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 4, Boundary 13, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.CourierDispatch.MostlyFree` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 2, Boundary 15, Draw 1. Independent draws 1. Generator 4, seed 42.
 - Exploration · questions 7, failures 0, unresolved 7.
-- Inputs from the budget 48. Evaluator calls 48, emitted calls 0, reused observations 0.
+- Inputs from the budget 126. Evaluator calls 126, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

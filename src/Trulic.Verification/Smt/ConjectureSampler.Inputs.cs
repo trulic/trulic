@@ -18,7 +18,8 @@ public sealed partial class ConjectureSampler
         {
             var value = includeNamed && HirBinder.Unwrap(input.Value) is BoundFieldInit { IsMapEntry: false } named
                 ? named.Value : input.Value;
-            if (input.Slot is { Kind: BoundRowSlotKind.Parameter, Type: { } type } slot
+            if (input.Slot is { Type: { } type } slot
+                && (slot.Kind == BoundRowSlotKind.Parameter || includeNamed && slot.Kind == BoundRowSlotKind.Capability)
                 && Binder(value) is { } name
                 && claim.Bindings.FirstOrDefault(b => b.Name == name)?.Type is { } range
                 && ModuleAnalysis.SameType(type, range))

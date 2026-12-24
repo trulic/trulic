@@ -25,7 +25,7 @@ _Project: `examples`_
 - accumulates captures made after submission · `PaymentLedger` · verified
 - a capture before submission aborts the replay; the later submission never rescues it · `PaymentLedger` · verified
 
-**Evidence in this build** · source `354a68acfc24`
+**Evidence in this build** · source `7298d5808217`
 
 - **Build:** passed
 - **Examples:** 6 passed ([DiscountedTotal](Examples.EventsAndProjections.md#/declarations/function/446973636f756e746564546f74616c) 1, [SubmitOrder](Examples.EventsAndProjections.md#/declarations/function/5375626d69744f72646572) 2, [CustomerDashboard](Examples.EventsAndProjections.md#/declarations/shape/437573746f6d657244617368626f617264) 1, [PaymentLedger](Examples.EventsAndProjections.md#/declarations/shape/5061796d656e744c6564676572) 2)
@@ -36,11 +36,12 @@ _Project: `examples`_
 
 ## Verification work
 
-- `Examples.EventsAndProjections.CustomerDashboard` arguments · search unavailable. Reason · depth 0 of 4, 0 steps, 0 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked, unsupported: Examples.EventsAndProjections.CustomerDashboard.handles:OrderEvent. Distinct inputs 0 of 41, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
-- `Examples.EventsAndProjections.PaymentLedger` arguments · search unavailable. Reason · depth 0 of 4, 0 steps, 0 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked, unsupported: Examples.EventsAndProjections.PaymentLedger.handles:OrderEvent. Distinct inputs 0 of 43, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
-- `Examples.EventsAndProjections.DiscountedTotal` arguments · search unavailable. Reason · no generator for Order. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
-- Exploration · questions 3, failures 0, unresolved 3.
-- Inputs from the budget 0. Evaluator calls 0, emitted calls 0, reused observations 0.
+- `Examples.EventsAndProjections.CustomerDashboard` arguments · multi-step history · reached the input budget. Reason · depth 4 of 4, 47 steps, 0 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 47. Evaluator only. Sources Boundary 17. Independent draws 0. Generator 4, seed 42.
+- `Examples.EventsAndProjections.PaymentLedger` arguments · multi-step history · reached the input budget. Reason · depth 4 of 4, 47 steps, 0 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 47. Evaluator only. Sources Boundary 17. Independent draws 0. Generator 4, seed 42.
+- `Examples.EventsAndProjections.DiscountedTotal` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 1, Boundary 16, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.EventsAndProjections.SubmitOrder` arguments · search unavailable. Reason · unsupported entry. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 4, seed 42.
+- Exploration · questions 4, failures 0, unresolved 4.
+- Inputs from the budget 52. Evaluator calls 112, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

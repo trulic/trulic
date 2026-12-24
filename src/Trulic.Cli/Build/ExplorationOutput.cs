@@ -84,7 +84,7 @@ internal static class ExplorationOutput
                 if (requested) AnsiConsole.WriteLine("Exploration skipped. The selected module belongs to another member.");
                 return 0;
             }
-            const string error = "Exploration failed: no pure rule or transition owner matches the selected name in this project.";
+            const string error = "Exploration failed: no rule or transition owner matches the selected name in this project.";
             AnsiConsole.WriteLine(error);
             reports?.Error("Invalid exploration rule", project.ConfigPath, error);
             return 1;

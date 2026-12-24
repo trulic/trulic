@@ -61,6 +61,7 @@ public sealed partial class ConjectureSampler
         private readonly SampleRun.Observations? _observations;
         private readonly SampleRun _run;
         private readonly Dictionary<string, object?>? _capabilities;
+        private readonly InputSlot[] _inputs;
         private readonly BoundType? _expectedReturnType;
         private readonly BoundType[] _paramTypes;
         private readonly ScalarKind[] _paramKinds;
@@ -99,7 +100,8 @@ public sealed partial class ConjectureSampler
                 ?? throw new InvalidOperationException($"`{function.Name}` has no core IR to run");
             if (reuse) _observations = SampleRun.Observations.For(_core);
             _run = new SampleRun(_program, _core.Target, _cancellationToken);
-            _capabilities = _core.Core.Capabilities.Any(name => CoreInterpreter.CapabilityName(name) == "Collation")
+            _inputs = InputsOf(function);
+            _capabilities = _inputs.Any(input => input.Name == "Collation" && input.Capability)
                 ? new Dictionary<string, object?>(StringComparer.Ordinal) { ["Collation"] = CanonicalCapabilityDefaults.Collation }
                 : null;
             _expectedReturnType = _function.Synthesized ? _function.ReturnType.Type : _hir.SuccessTypeOf(_function);
@@ -253,7 +255,7 @@ public sealed partial class ConjectureSampler
             {
                 var values = tuple is not null ? Arguments(run, tuple) : Arguments(run, arguments!);
                 var result = _observations is null
-                    ? run.Evaluator.CallBody(_core, values, _capabilities)
+                    ? run.Evaluator.CallBody(_core, values, CapabilitiesOf(_inputs, tuple) ?? _capabilities)
                     : _observations.Invoke(run, draw, values);
                 if (_core.Rejects)
                 {

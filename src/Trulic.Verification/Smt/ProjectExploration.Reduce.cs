@@ -59,6 +59,13 @@ internal static partial class ProjectExploration
                 case VariantValue { Payload: { } items } variant:
                     pending.Enqueue(() => Elements(items, payload => accept(variant with { Payload = payload })));
                     break;
+                case Option<object?> { IsSome: true } option:
+                    pending.Enqueue(() => Visit(option.Value!, held => accept(Option.Some<object?>(held))));
+                    break;
+                case MapValue { Entries: [_, ..] entries }:
+                    pending.Enqueue(() => Elements([.. entries.Select(pair => pair.Value!)], held =>
+                        accept(new MapValue([.. entries.Zip(held, (pair, value) => new KeyValuePair<object, object?>(pair.Key, value))]))));
+                    break;
             }
         }
 
@@ -131,6 +138,16 @@ internal static partial class ProjectExploration
                     if ((start == 0 || !char.IsLowSurrogate(text[start]))
                         && (start + length == text.Length || !char.IsLowSurrogate(text[start + length])))
                         yield return text.Remove(start, length);
+                break;
+            case Option<object?> { IsSome: true }:
+                yield return Option.None<object?>();
+                break;
+            case MapValue { Entries: [_, ..] entries }:
+                foreach (var (start, length) in Cuts(entries.Count))
+                    yield return new MapValue([.. entries.Take(start), .. entries.Skip(start + length)]);
+                break;
+            case var scalar when HostScalar.Of(scalar) is { } host:
+                foreach (var smaller in host.Smaller(scalar)) yield return smaller;
                 break;
             case VariantValue variant:
                 if (module?.Declaration<BoundUnionDecl>(variant.Union) is { } union)

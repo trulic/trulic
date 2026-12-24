@@ -193,7 +193,7 @@ internal static class ExplorationStatus
             if (module is null) continue;
             var bound = EngineModules.Bind(module, request.AllModules);
             var name = target.TargetFqn[(target.ModuleName.Length + 1)..];
-            if (bound.Declaration<BoundFunctionDecl>(name) is not { Kind: FunctionKind.Pure } fn) continue;
+            if (bound.Declaration<BoundFunctionDecl>(name) is not { Kind: FunctionKind.Pure or FunctionKind.Contextual } fn) continue;
             var budget = Math.Min(8, remaining);
             remaining -= budget;
             var search = ConjectureSampler.Explore(fn, bound, new(budget, (ulong)config.Seed), token);

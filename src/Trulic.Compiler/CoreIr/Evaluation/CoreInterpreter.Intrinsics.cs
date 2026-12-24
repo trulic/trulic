@@ -11,16 +11,12 @@ using Trulic.Runtime.Internal;
 namespace Trulic.Compiler.CoreIr.Evaluation;
 
 /// <summary>The built-in operations the evaluator runs: members of built-in types and operations of collections,
-/// through the same runtime helpers the emitted C# calls. It refuses temporal values, and the text projection of a
-/// value it holds in its own form (see <see cref="TextOf"/>).</summary>
+/// through the same runtime helpers the emitted C# calls. It refuses the text projection of a value it holds in its own
+/// form (see <see cref="TextOf"/>).</summary>
 internal sealed partial class CoreInterpreter
 {
     private object? IntrinsicValue(CoreIntrinsicCall call, Frame frame)
     {
-        if (call.Rejection is { Failure: not CoreCheckFailure.None })
-            throw Refuse(call, $"the built-in {call.Name}, which rejects");
-        if (call.IsTemporal)
-            throw Refuse(call, $"the temporal built-in {call.Name}");
         if (call.Form == CoreCallForm.Direct)
             return IntrinsicConstructorValue(call, frame);
         var analysis = frame.Analysis;
@@ -29,8 +25,8 @@ internal sealed partial class CoreInterpreter
         var owner = BuiltInNameOf(call.Owner, analysis) ?? BuiltInNameOf(receiverNode.Type, analysis);
         if (owner == "Bytes" && call.Name != "Text")
             return BytesMemberValue(call, receiverNode, arguments, frame);
-        if (owner is not null && TemporalMembers.Of(owner, call.Name) is not null)
-            throw Refuse(call, $"the temporal built-in {call.Name}");
+        if (TemporalMembers.Of(owner, call.Name) is not null)
+            return TemporalMemberValue(call, receiverNode, arguments, frame);
         switch (call.Name)
         {
             case "Length" when arguments.Length == 0:
@@ -146,7 +142,8 @@ internal sealed partial class CoreInterpreter
         return value switch
         {
             EvaluatedEnum member => member.Text,
-            string or bool or Guid or TrulicBytes => TrulicText.Of(value),
+            string or bool or Guid or TrulicBytes or CalendarDuration or Zone => TrulicText.Of(value),
+            _ when IsTimeValue(value) => TrulicText.Of(value!),
             long when Holds("Integer") => TrulicText.Of(value),
             decimal when Holds("Decimal") => TrulicText.Of(value),
             Rational when Holds("Rational") => TrulicText.Of(value),
@@ -177,6 +174,8 @@ internal sealed partial class CoreInterpreter
         EvaluatedFunction Callback(int i) => Argument(i) as EvaluatedFunction ?? throw Refuse(call, $"the callback of {call.Name} is no function");
         switch (call.Name)
         {
+            case "add" when IsTimeValue(receiver):
+                return Shifted(receiver, ScalarValue(arguments[0], frame)) ?? throw Refuse(call, $"an add to a {Kind(receiver)}");
             case "add":
                 return AsList(receiver, call).Add(Argument(0));
             case "contains":
@@ -330,6 +329,7 @@ internal sealed partial class CoreInterpreter
 
     private object? IntrinsicConstructorValue(CoreIntrinsicCall call, Frame frame)
     {
+        long Whole(int i) => AsLong(Eval(call.Arguments[i], frame), call);
         switch (call.Name, call.Arguments.Length)
         {
             case ("List.Repeat", 2):
@@ -342,8 +342,22 @@ internal sealed partial class CoreInterpreter
                 return TrulicBytes.FromHex(Text(Eval(call.Arguments[0], frame), call));
             case ("Bytes.FromString", 1):
                 return TrulicBytes.FromUtf8(Text(Eval(call.Arguments[0], frame), call));
+            case ("Zone.FixedOffset", 2):
+                return Zone.FixedOffset(Whole(0), Whole(1));
+            case ("Zone.Of", 1):
+                return Zone.Named(Text(Eval(call.Arguments[0], frame), call));
+            case ("CalendarDuration.Of", 3):
+                return CalendarDuration.Of(Whole(0), Whole(1), Whole(2));
+            case ("CalendarDuration.Years", 1):
+                return CalendarDuration.OfYears(Whole(0));
+            case ("CalendarDuration.Months", 1):
+                return CalendarDuration.OfMonths(Whole(0));
+            case ("CalendarDuration.Days", 1):
+                return CalendarDuration.OfDays(Whole(0));
             default:
-                throw Refuse(call, $"the built-in constructor {call.Name}");
+                return call.Arguments is [CoreLiteral { Kind: LiteralKind.String } literal]
+                    && TextLiteralScalar(call.Name, literal.Value) is { } scalar
+                        ? scalar : throw Refuse(call, $"the built-in constructor {call.Name}");
         }
     }
 

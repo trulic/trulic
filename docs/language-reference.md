@@ -10155,13 +10155,13 @@ After admission, the filter follows §6.9.3. A defect fails the claim even when 
 
 A sampled claim is **never** labelled `proven`. The state stays `verified` for unified reporting, but its badge is `sampled(N)`, its message keeps the "sampled N cases" framing, and `TRULIC3006` still warns, so the epistemic difference from a proven claim stays visible.
 
-Generators cover `Integer`, `Decimal`, `Rational` and `Boolean`, plus constrained aliases. Rational fixed samples include signed thirds, signed 1/1000003, zero and a large whole value; random numerators range from -1024 to 1024 and denominators from 1 to 1000003. Decimal random samples use coefficients from -1024 to 1024 and scales from 0 to 28. These are finite sampling distributions, not mathematical bounds or exhaustive evidence. Exact Rational witnesses serialize as fraction text and suggested rows use exact division expressions; replay preserves skips, exclusions and resource losses. A raw `String` binding is refused (`TRULIC3008`): when Z3 refuses a claim over one, the claim is `refused`. A string claim needs a recognised predicate on a constrained alias to be sampled.
+Generators cover `Integer`, `Decimal`, `Rational` and `Boolean`, plus constrained aliases. Rational fixed samples include signed thirds, signed 1/1000003, zero and a large whole value; random numerators range from -1024 to 1024 and denominators from 1 to 1000003. Decimal random samples use coefficients from -1024 to 1024 and scales from 0 to 28. These are finite sampling distributions, not mathematical bounds or exhaustive evidence. Exact Rational witnesses serialize as fraction text and suggested rows use exact division expressions; replay preserves skips, exclusions and resource losses. A raw `String` binding is refused (`TRULIC3008`): when Z3 refuses a claim over one, the claim is `refused`. A string claim needs a recognised predicate on a constrained alias to be sampled. [Exploration](#input-values) draws texts, so it can still find an input that breaks a refused claim.
 
 ### 6.10.1 Explore extra inputs
 
-`trulic compile` checks extra inputs for pure rules and [transition histories](#6105-explore-transition-histories) in each project.
-The search uses each pure rule’s declared domain, including private rules. A check in a caller does not restrict a helper’s inputs.
-Contextual rules have no separate search and do not count as gaps.
+`trulic compile` checks extra inputs for pure rules, contextual rules and [transition histories](#6105-explore-transition-histories) in each project.
+The search uses each rule’s declared domain, including private rules. A check in a caller does not restrict a helper’s inputs.
+It treats each capability of a contextual rule as one more input.
 The summary gives the input count, seed, engines, failures and any gaps.
 A gap counts a question without a confirmed failure where the search was incomplete, unavailable or checked no input.
 This includes calls that exceed the [numeric budget](#488-smt-evidence-and-operational-limits).
@@ -10177,19 +10177,19 @@ Use `--explore-rule` to select a rule in that member.
 
 | Command option | Field in `verify.explore` | Default and limits |
 | --- | --- | --- |
-| `--explore-rule` | `rule` | All pure rules and transition owners in the project. Give one full name such as `Examples.MutationStrengthened.ParcelFee` to select its owner. |
+| `--explore-rule` | `rule` | All rules and transition owners in the project. Give one full name such as `Examples.MutationStrengthened.ParcelFee` to select its owner. |
 | `--explore-budget` | `budget` | 1,000 candidate inputs per project, from 1 to 100,000 |
 | `--explore-seed` | `seed` | 42, from 0 to 2,147,483,647 |
 | `--explore-engines` | `engines` | The default is `evaluator`. Use `both` to compare generated C# with the evaluator. |
 | `--explore-claims` | `claims` | `on` or `off`. Use a Boolean in JSON. The default is `true`. |
 
 An unknown selector or invalid option fails the build.
-The [project budget](adr/0098-exploration-budget.md) covers histories, pure rules and unproved assertions.
-After the share for histories, the search divides the rest among the pure rules and their assertions.
+The [project budget](adr/0098-exploration-budget.md) covers histories, rules and unproved assertions.
+After the share for histories, the search divides the rest among the rules and their assertions.
 Each supported question gets up to seven turns before the search gives extra turns to open questions.
 If the budget cannot cover one turn each, the seed selects where the first turn starts.
 A complete comparison releases its unused share. An unsupported input type costs no turns.
-The search also reserves no turns for pure rules that emit events or assertions that need host code.
+The search also reserves no turns for rules that emit events or assertions that need host code.
 
 Use `-v` to see the allocation, the number of independent inputs and the strongest signal for each question.
 A disagreement in a prior check or a surviving variant gets four turns per round.
@@ -10207,11 +10207,6 @@ The second build records the allocation for the new baseline.
 The search first reserves one tenth of each allocation, rounded down, with at least one draw for a positive allocation.
 It draws each parameter independently without examples, solver hints or targets from the rule.
 The number of distinct draws can be lower if a draw repeats an input.
-Integer draws cover small numbers and values across the 64-bit range.
-When alias or record checks contain distinct integers, the search also draws values between them.
-Guided draws also use integer limits from comparisons in the claim filter.
-The limits can be literals or unprotected constants.
-After a duplicate draw, the search tries the full Integer range again.
 The guided search uses the rest of the allocation.
 It tries examples, complete proof witnesses and inputs from calls inside verified rows.
 A witness can supply a call when the assertion maps each parameter to a binder.
@@ -10224,10 +10219,37 @@ Each question counts a distinct input once, even when a check or filter excludes
 A proof control can use inputs from the rule without a separate search.
 Ordinary examples, proof checks and fresh confirmation retain their own limits.
 
+#### Input values
+
+The search builds each input from its type.
+
+| Type | Drawn values |
+| --- | --- |
+| `Integer` | Small numbers, numbers across the 64-bit range and numbers between limits |
+| `Decimal`, `Rational` | Numbers with up to two decimals between limits, and fractions with many decimals |
+| `String` | Texts that the rule or its types write, and random texts of up to 12 characters |
+| `Instant`, `Date`, `LocalDateTime` | Half lie within 400 days of 1 January 2026. The rest lie within 70 years. |
+| `Time`, `Duration`, `CalendarDuration`, `Uuid`, `Bytes` | Common values and random values |
+| `Zone` | UTC, fixed offsets and two named zones |
+| `Boolean`, `DayOfWeek`, `Locale`, enums and cases without a payload | Every value |
+| `Option`, `List`, `Map` | Values of the item types, with up to three items |
+| Shapes, entities, errors and unions | Values of each field, up to three levels deep |
+
+Limits come from the checks of the types and from comparisons in the claim filter. They can be literals or unprotected constants.
+Without two limits, the search draws `Decimal` and `Rational` values up to one million.
+The guided search also tries the values on each side of a literal that the rule compares with an input.
+
+A value must pass the checks of its own type. The search tries again when a check rejects a draw.
+For a constrained `String`, it starts from the texts and lengths in its checks and rows, and then changes a few characters.
+When checks relate several fields, write an [`example`](#8-attached-examples) on the shape or entity. The search changes one or two of its fields at a time.
+An `Integer` with a lower and an upper limit in its checks is finite. The search visits every value if the budget allows it.
+
+A contextual rule reads `Moment` as an `Instant` and `CauseId` as a `Uuid`. The search uses only the default `Collation`.
+The search cannot generate a value from a trait alone or a generic union. The rule then leaves a gap that names the type.
+
 Read each line separately. `Exhausted` means the search visited the full finite population.
 `Empty` means the full traversal admitted no input.
 `Budget` gives bounded evidence only. `Incomplete` and `Unavailable` leave gaps.
-For example, the search for a pure rule cannot generate an unrestricted String or a value from a trait alone.
 A permitted rejection can satisfy an assertion that expects it. A different assertion can exclude the same input.
 
 The build fails if fresh execution confirms a defect or a violated assertion.
@@ -10240,7 +10262,7 @@ See [ADR-0102](adr/0102-default-exploration.md) for the limits of this evidence.
 
 Read the guarantees and the build verdict first. **Verification work** shows the result for each rule and each assertion that exploration selected.
 The rule uses its argument domain. Each assertion uses its own bindings and filter.
-Population counts the possible tuples before the checks and the filter apply.
+Population counts the possible tuples before the checks and the filter apply. An `Integer` counts the values between its limits.
 A full comparison covers only the admitted inputs for that question.
 A proof control checks prior inputs and spends no additional budget.
 
@@ -10265,7 +10287,7 @@ A protected failure produces no file. If any search in the project protects its 
 The build reports when it cannot save a case or the file exceeds 1 MiB.
 
 Replay checks the original input first. It bypasses observation reuse and repeats the checks of admission.
-It then tries up to 128 smaller inputs. It can remove list elements, simplify a field or case and reduce numbers and text.
+It then tries up to 128 smaller inputs. It can remove list elements, simplify a field or case and reduce numbers, dates and text.
 It keeps a change only if the original question still fails in the same way.
 For example, an overflow at another operation or a different rejection cannot replace the original failure.
 The best input can still have a smaller reproduction. Replay leaves the source, build evidence and original case unchanged.
