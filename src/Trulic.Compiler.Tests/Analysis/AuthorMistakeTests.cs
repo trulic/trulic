@@ -57,6 +57,7 @@ public sealed class AuthorMistakeTests
         // Constructions without a name take their type from the slot.
         { Returns("Item", "{ Count: n }"), DiagnosticCodes.ConstructionMissingField, "does not assign field 'Text'" },
         { Returns("Item", "{ Count: n, Text: \"a\", Size: 1 }"), DiagnosticCodes.InvalidFieldAccess, "'Size'" },
+        { Returns("Item", "{ Count: Color.Red, Text: \"a\" }"), DiagnosticCodes.DeclaredTypeMismatch, "by field 'Count' of 'Item'" },
         { "const Limit: Weigth = 1", DiagnosticCodes.UndefinedType, "'Weigth'" },
 
         // Values at a slot of another type.
@@ -88,9 +89,12 @@ public sealed class AuthorMistakeTests
         // The expected value of a row.
         { "pure F(n: Integer): Integer {\n  return n\n\n  verify \"row\" { (1) == 9223372036854775808 }\n}", DiagnosticCodes.IntegerCheckOutOfRange, "9223372036854775808" },
         { "pure F(n: Integer): List<Integer> {\n  return [n]\n\n  verify \"row\" { (1) == [1, \"a\"] }\n}", DiagnosticCodes.ScalarSlotTypeMismatch, "`String`" },
+        { "pure F(i: Item): List<Item> {\n  return [i]\n\n  verify \"row\" { (Item { Count: 1, Text: \"\" }) == [Item { Count: 1, Text: \"\" }, Problem.Low] }\n}", DiagnosticCodes.DeclaredTypeMismatch, "`Problem` cannot fill the `Item` slot" },
+        { "union Slot<T> { Full(V: T), Empty }\npure F(n: Integer): Slot<Option<Color>> {\n  return Slot.Full(Some(Color.Red))\n\n  verify \"row\" { (1) == Slot.Full(Some(0)) }\n}", DiagnosticCodes.GenericTypeArgumentMismatch, "`Option<Integer>` cannot fill the `Option<Color>` slot" },
         { Row("Size: > 0"), DiagnosticCodes.InvalidFieldAccess, "'Size' does not exist on 'Box'" },
         { Row("Status: Paid"), DiagnosticCodes.TypeNotInferred, "`Paid` carries a payload" },
         { Row("Owner"), DiagnosticCodes.TypeMismatch, "A predicate in `is { … }`" },
+        { Row("match Status { Open => Status, _ => false }"), DiagnosticCodes.DeclaredTypeMismatch, "`Status` cannot fill the `Boolean` slot" },
         { Row("Color: { Text: 1 }"), DiagnosticCodes.MismatchedScalarEquality, "`String == Integer`" },
         { Row("Color.Text: > 1"), DiagnosticCodes.UndefinedScalarArithmetic, "`String > Integer`" },
 
@@ -114,6 +118,7 @@ public sealed class AuthorMistakeTests
         // Transitions.
         { Entity("Go: [Open, Open] => Shut"), DiagnosticCodes.DuplicateDeclaration, "lists the state 'Open' twice" },
         { Entity("Go: Open => Shut\n with { Status: Shut }"), DiagnosticCodes.InvalidFieldAccess, "which the target of the arrow sets" },
+        { "union Gate {\n  Up\n  Down\n\n  transitions {\n    init Up\n    Go: Up => Down\n  }\n}\nshape Desk {\n  Gate: Gate\n\n  transitions on Gate {\n    init { Gate: Gate.Up }\n    Go\n      with { Gate: Gate.Up }\n  }\n}", DiagnosticCodes.InvalidFieldAccess, "the arrows of 'Gate' name the target" },
         { Entity("init { Id: 1, Status: Open, Note: Color.Red }\nGo: Open => Shut"), DiagnosticCodes.DeclaredTypeMismatch, "`Color` cannot fill the `String` slot" },
         { Entity("Go(n: Integer): Open => n"), DiagnosticCodes.DeclaredTypeMismatch, "`Integer` cannot fill the `Status` slot" },
         { Entity("init Paid\nGo: Paid => Shut"), DiagnosticCodes.InvalidTransitionState, "`init Paid`" },

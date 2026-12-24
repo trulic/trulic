@@ -596,6 +596,25 @@ public static class TransitionAnalyzer
                 target.Location));
         }
 
+        void CheckGovernedUpdate(string transition, BoundTransitionArrow arrow, string help)
+        {
+            foreach (var update in arrow.Updates)
+                if (transitions.TargetField is { } governedField && update.Path.Length > 0 && update.Path[0] == governedField)
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.InvalidFieldAccess,
+                        $"The `with` of '{transition}' in {declKind} '{declName}' sets '{governedField}', which the target of the arrow sets",
+                        DiagnosticSeverity.Error,
+                        update.Location)
+                    {
+                        Help = help,
+                    });
+        }
+
+        foreach (var lent in transitions.Lent)
+            if (lent.Clauses is { } clauses)
+                CheckGovernedUpdate(lent.Name, clauses,
+                    $"the arrows of '{stateUnion.Name}' name the target; set only the other fields of '{declName}' in `with`");
+
         foreach (var transitionEntry in transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts)))
         {
             foreach (var arrow in transitionEntry.Arrows)
@@ -608,16 +627,8 @@ public static class TransitionAnalyzer
                         $"Transition '{transitionEntry.Name}' in {declKind} '{declName}' lists the state '{repeated.Key}' twice in one arrow",
                         DiagnosticSeverity.Error,
                         arrow.Location));
-                foreach (var update in arrow.Updates)
-                    if (transitions.TargetField is { } governedField && update.Path.Length > 0 && update.Path[0] == governedField)
-                        diagnostics.Add(new Diagnostic(
-                            DiagnosticCodes.InvalidFieldAccess,
-                            $"The `with` of '{transitionEntry.Name}' in {declKind} '{declName}' sets '{governedField}', which the target of the arrow sets",
-                            DiagnosticSeverity.Error,
-                            update.Location)
-                        {
-                            Help = $"name the state as the target: `=> <state>`, and set only the other fields of '{declName}' in `with`",
-                        });
+                CheckGovernedUpdate(transitionEntry.Name, arrow,
+                    $"name the state as the target: `=> <state>`, and set only the other fields of '{declName}' in `with`");
 
                 // An inherited arrow's target is the union's, checked there.
                 if (arrow.Inherited || arrow.Target is not { } target)

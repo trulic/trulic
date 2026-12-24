@@ -435,9 +435,11 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
         }
         """)]
     [InlineData(4, """
-        // An expectation reads a field behind an alias, and the text of an enum member.
+        // An expectation reads a field behind an alias, and the text of an enum member. A tag has fields named `Class`
+        // and `String`.
+        tag Label { Class: Integer, String: String }
         enum Color { Red, Blue }
-        shape Paint { Grams: Integer }
+        shape Paint { @Label(Class: 1, String: "a") Grams: Integer }
         type Batch: Paint
         shape Shelf { Batch: Batch, Color: Color }
         pure Shelved(n: Integer): Shelf {

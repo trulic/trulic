@@ -22,11 +22,11 @@ public static class TagEmitter
         if (decl.Fields.Length > 0)
         {
             var paramList = string.Join(", ", decl.Fields.Select(f =>
-                $"{session.Common.ResolveType(f.Type)} {CSharpSpelling.ToCamelCase(f.Name)}"));
+                $"{session.Common.ResolveType(f.Type)} {ParameterOf(f.Name)}"));
             using (writer.Block($"public sealed class {name}({paramList}) : {EmittedFrameworkTypeNames.Attribute}"))
             {
                 foreach (var field in decl.Fields)
-                    writer.WriteLine($"public {session.Common.ResolveType(field.Type)} {field.Name} {{ get; }} = {CSharpSpelling.ToCamelCase(field.Name)};");
+                    writer.WriteLine($"public {session.Common.ResolveType(field.Type)} {field.Name} {{ get; }} = {ParameterOf(field.Name)};");
             }
         }
         else
@@ -42,4 +42,6 @@ public static class TagEmitter
 
         return writer.ToString();
     }
+
+    private static string ParameterOf(string field) => CSharpSpelling.EscapeCSharpIdentifier(CSharpSpelling.ToCamelCase(field));
 }

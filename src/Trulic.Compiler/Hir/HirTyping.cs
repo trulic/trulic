@@ -7008,7 +7008,7 @@ internal sealed partial class HirTyping
                         lead + TypeProse.KindClash(clash)
                         + $"Pass a value of type `{slot.Name.Format()}`.");
             if (_analysis.ResolveBaseType(type)?.Base is
-                    { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Map" or "Set" }, TypeArguments.Count: > 0 } valueContainer
+                    { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Map" or "Set" or "Option" }, TypeArguments.Count: > 0 } valueContainer
                 && _analysis.ResolveBaseType(slot)?.Base is { TypeArguments.Count: > 0 } slotContainer
                 && valueContainer.Identity == slotContainer.Identity)
                 return (DiagnosticCodes.GenericTypeArgumentMismatch,
