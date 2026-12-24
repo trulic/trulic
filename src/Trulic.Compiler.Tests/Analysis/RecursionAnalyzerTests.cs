@@ -684,6 +684,7 @@ public class RecursionAnalyzerTests
     [InlineData("Kg (check)", "type Kg: Integer\n  check Heavy(value) rejects E\npure Heavy(kg: Kg): Boolean { return kg > 0 }")]
     [InlineData("Kg (check), Heavy", "type Kg: Integer\n  check Heavy(value) rejects E\npure Heavy(n: Integer): Boolean {\n  let kg: Kg = n\n  return kg > 0\n}")]
     [InlineData("Kg (check), Heavy", "type Kg: Integer\n  check Heavy(value) rejects E\ntype Load: Kg\npure Heavy(n: Integer): Boolean { return Load(n) > 0 }")]
+    [InlineData("Kg (check)", "type Kg: Integer\n  check value > 0 rejects Low.Got(value)\nerror Low { Got(Kg: Kg) }")]
     [InlineData("Box (check)", "shape Box {\n  Count: Integer\n  check Box { Count: 1 }.Count > 0 rejects E\n}")]
     [InlineData("Box (check), Fits", "shape Box {\n  Count: Integer\n  check Fits(Count) rejects E\n}\npure Fits(n: Integer): Boolean {\n  let box: Box = { Count: n }\n  return box.Count > 0\n}")]
     [InlineData("", "type Kg: Integer\n  check value > 0 rejects E\ntype Load: Kg\n  check Light(value) rejects E\npure Light(kg: Kg): Boolean { return kg < 9 }")]
