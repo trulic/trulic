@@ -19,6 +19,11 @@ if (args.Length > 0 && args[0] == "--live-mutation-stages")
     return await LiveEditorMutationBenchmarks.PrintStageBreakdownAsync().ConfigureAwait(false);
 }
 
+if (args.Length > 0 && args[0] == "--editor-report")
+{
+    return await EditorEditingBenchmarks.RunFullReportAsync().ConfigureAwait(false);
+}
+
 if (args is ["--verification-work"])
     return await VerificationWorkBenchmarks.MeasureAsync().ConfigureAwait(false);
 

@@ -106,8 +106,8 @@ public sealed class SemanticAnalyzer
     /// changed, over the changed module only (<see cref="IncrementalAnalysis"/>).</summary>
     internal static AnalysisResult AnalyzeChange(
         IReadOnlyList<ParsedModule> program, Config.TrulicProjectConfig? config, IncrementalAnalysis.Change change,
-        bool preconditionAdvice = false) =>
-        AnalyzeCore(program, config, null, null, preconditionAdvice: preconditionAdvice, change);
+        bool preconditionAdvice = false, IReadOnlyList<string>? modulePaths = null, ProjectBoundaries? projects = null) =>
+        AnalyzeCore(program, config, modulePaths, null, preconditionAdvice: preconditionAdvice, change, projects);
 
     internal static bool PreconditionAdviceCanReject(Config.TrulicProjectConfig? config) =>
         config is not null && (
@@ -660,7 +660,7 @@ public sealed class SemanticAnalyzer
         {
             var moduleName = inputs[moduleIndex].Name;
             AddModuleDiagnostics(moduleName, VariantConstructionAnalyzer.Analyze(hir[moduleIndex], hiddenSource));
-            if (change is null || (fnFeatures & FunctionFeatureFlags.HasEmit) != 0)
+            if (change is null || (fnFeatures & FunctionFeatureFlags.HasEmit) != 0 || !change.StripKeptVerify)
                 AddModuleDiagnostics(moduleName, SurfaceRulesAnalyzer.EventValues(
                     hir[moduleIndex], eventUnions, eventUnionsKnown, contracts));
             AddModuleDiagnostics(moduleName, hir[moduleIndex].Facts.CallLabelErrors);
@@ -989,6 +989,8 @@ public sealed class SemanticAnalyzer
         var flags = FunctionFeatureFlags.None;
         if (!function.Checks.IsEmpty)
             flags |= FunctionFeatureFlags.HasOpOrCheck;
+        if (!function.Verify.IsEmpty || !function.Forall.IsEmpty)
+            flags |= FunctionFeatureFlags.HasEquality | FunctionFeatureFlags.HasOpOrCheck | FunctionFeatureFlags.HasNumeric | FunctionFeatureFlags.HasCallsOrCaps;
         if (!function.Capabilities.IsEmpty || function.Kind == FunctionKind.Contextual)
             flags |= FunctionFeatureFlags.HasCallsOrCaps;
         foreach (var node in HirWalk.DescendantsAndSelf(function))

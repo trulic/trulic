@@ -6,10 +6,8 @@ using OmniSharp.Extensions.LanguageServer.Protocol.Server.WorkDone;
 namespace Trulic.Lsp.Verification;
 
 [ExcludeFromCodeCoverage(Justification = "LSP framework glue; MutationProgressMonitorTests pin what the monitor sends.")]
-internal sealed class WorkDoneProgressSink(ILanguageServer server) : IMutationProgressSink
+internal sealed class WorkDoneProgressSink(ILanguageServer server, string title = "Trulic mutation") : IMutationProgressSink
 {
-    private const string Title = "Trulic mutation";
-
     private readonly object _gate = new();
     private Task _queue = Task.CompletedTask;
     private IWorkDoneObserver? _observer;
@@ -18,7 +16,7 @@ internal sealed class WorkDoneProgressSink(ILanguageServer server) : IMutationPr
     {
         if (!server.WorkDoneManager.IsSupported) return;
         _observer = await server.WorkDoneManager
-            .Create(new WorkDoneProgressBegin { Title = Title, Message = message, Cancellable = false })
+            .Create(new WorkDoneProgressBegin { Title = title, Message = message, Cancellable = false })
             .ConfigureAwait(false);
     });
 

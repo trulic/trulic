@@ -143,6 +143,14 @@ public static class HoverProvider
 
     private static HoverResult? AliasRejectionHover(TrulicWorkspace workspace, DocumentSnapshot snapshot, int line, int column)
     {
+        // Own-rejections are PascalCase TypeIdentifiers; skip building the workspace SymbolGraph for everything else.
+        var token = SymbolFinder.FindTokenAtPosition(snapshot.Tokens, line, column);
+        if (token is not { Kind: TokenKind.TypeIdentifier })
+            return null;
+        var hasMatchingRejection = snapshot.SymbolTable?.AllTypes
+            .Any(t => t.OwnRejections?.Any(r => string.Equals(r.Variant, token.Value, StringComparison.Ordinal)) == true) ?? false;
+        if (!hasMatchingRejection)
+            return null;
         if (workspace.GetSymbolGraph().FindSymbolAt(snapshot.Uri, line, column) is not { Kind: SymbolKind.Variant } key)
             return null;
         // An alias's, a shape's or an entity's own rejection, in the modules the document's analysis read.

@@ -247,13 +247,16 @@ internal sealed class TrulicCodeLensHandler : CodeLensHandlerBase
 {
     private readonly TrulicWorkspace _workspace;
     private readonly Func<LiveVerificationCoordinator?> _coordinator;
+    private readonly Func<LiveMutationCoordinator?> _liveMutation;
 
     public TrulicCodeLensHandler(
         TrulicWorkspace workspace,
-        Func<LiveVerificationCoordinator?> coordinator)
+        Func<LiveVerificationCoordinator?> coordinator,
+        Func<LiveMutationCoordinator?>? liveMutation = null)
     {
         _workspace = workspace;
         _coordinator = coordinator;
+        _liveMutation = liveMutation ?? (() => null);
     }
 
     [ExcludeFromCodeCoverage(Justification = "LSP registration options; static configuration.")]
@@ -314,6 +317,21 @@ internal sealed class TrulicCodeLensHandler : CodeLensHandlerBase
                 Arguments = new Newtonsoft.Json.Linq.JArray { uri, l.TargetLine, l.TargetCharacter },
             },
         }));
+
+        if (snapshot.Module is { } syntax)
+        {
+            lspLenses.AddRange(MutationAndExplorationCodeLensProvider.GetCodeLenses(
+                _workspace, uri, syntax, module.Name, coordinator?.States, _liveMutation()).Select(l => new CodeLens
+            {
+                Range = At(l.Line, l.Column),
+                Command = new Command
+                {
+                    Title = l.Title,
+                    Name = l.Command,
+                    Arguments = new Newtonsoft.Json.Linq.JArray(l.Arguments),
+                },
+            }));
+        }
 
         return Task.FromResult<CodeLensContainer?>(new CodeLensContainer(lspLenses));
     }
@@ -393,5 +411,24 @@ internal sealed class TrulicCustomReferencesHandler
         var (lspLine, lspChar) = LspPositionConverter.ToLsp(location.Line, location.Column);
         return new Refactoring.TrulicReferenceDto(
             location.Uri, lspLine, lspChar, location.Length, location.Usage.ToString());
+    }
+}
+
+[ExcludeFromCodeCoverage(Justification = "LSP framework glue; ExplorationStatus.ExploreRuleAt is tested directly.")]
+internal sealed class TrulicExploreHandler
+    : OmniSharp.Extensions.JsonRpc.IJsonRpcRequestHandler<TrulicExploreRequest, TrulicExploreResponse?>
+{
+    private readonly TrulicWorkspace _workspace;
+
+    public TrulicExploreHandler(TrulicWorkspace workspace) => _workspace = workspace;
+
+    public Task<TrulicExploreResponse?> Handle(
+        TrulicExploreRequest request, CancellationToken cancellationToken)
+    {
+        var (line, col) = LspPositionConverter.ToTrulic(request.Line, request.Character);
+        return Task.Run(
+            () => ExplorationStatus.ExploreRuleAt(
+                _workspace, request.Uri, line, col, request.Budget, cancellationToken),
+            cancellationToken);
     }
 }

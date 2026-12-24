@@ -41,18 +41,66 @@ vi.mock("vscode-languageclient/node", () => ({
   },
 }));
 vi.mock("vscode", () => ({
-  Uri: { joinPath: vi.fn() },
+  Uri: { joinPath: vi.fn(), parse: vi.fn((s: string) => ({ toString: () => s })) },
   Range: class { constructor(public a: number, public b: number, public c: number, public d: number) {} },
+  Location: class { constructor(public uri: unknown, public range: unknown) {} },
   MarkdownString: class { isTrusted: unknown; constructor(public value: string) {} },
   EventEmitter: class { event = vi.fn(); },
+  ThemeColor: class { constructor(public id: string) {} },
+  StatusBarAlignment: { Left: 1, Right: 2 },
+  ProgressLocation: { Window: 10, Notification: 15 },
+  TestRunProfileKind: { Run: 1 },
+  TestRunRequest: class { constructor(public include?: unknown[]) {} },
+  TestMessage: class {
+    location?: unknown;
+    constructor(public message: string) {}
+    static diff(message: string, expected: string, actual: string) {
+      return { message, expected, actual };
+    }
+  },
+  tests: {
+    createTestController: () => ({
+      ...mocks.disposable(),
+      items: { add: vi.fn(), delete: vi.fn(), replace: vi.fn() },
+      createTestItem: (id: string, label: string, uri?: unknown) => ({
+        id,
+        label,
+        uri,
+        range: undefined as unknown,
+        children: { add: vi.fn(), delete: vi.fn(), replace: vi.fn() },
+      }),
+      createTestRun: () => ({
+        passed: vi.fn(),
+        failed: vi.fn(),
+        errored: vi.fn(),
+        started: vi.fn(),
+        enqueued: vi.fn(),
+        end: vi.fn(),
+      }),
+      createRunProfile: () => mocks.disposable(),
+    }),
+  },
   window: {
     visibleTextEditors: [] as unknown[],
+    activeTextEditor: undefined as unknown,
     createOutputChannel: () => ({ ...mocks.disposable(), appendLine: vi.fn() }),
     createTextEditorDecorationType: mocks.disposable,
+    createStatusBarItem: () => ({
+      ...mocks.disposable(),
+      text: "",
+      tooltip: "",
+      command: undefined as string | undefined,
+      backgroundColor: undefined as unknown,
+      show: vi.fn(),
+      hide: vi.fn(),
+    }),
     onDidChangeVisibleTextEditors: mocks.disposable,
+    onDidChangeActiveTextEditor: mocks.disposable,
     createTreeView: mocks.disposable,
     showErrorMessage: vi.fn(),
+    showWarningMessage: vi.fn(),
     showInformationMessage: vi.fn(),
+    withProgress: vi.fn((_opts: unknown, task: () => unknown) => task()),
   },
   commands: { registerCommand: (name: string, callback: (...args: unknown[]) => Promise<void>) => {
     mocks.commands.set(name, callback);

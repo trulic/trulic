@@ -4,6 +4,7 @@ import {
   buildDiffUris,
   buildHoverModel,
   codeFenceFor,
+  decorationRange,
   diffPayloadId,
   failureValueLines,
   hasDiff,
@@ -30,7 +31,7 @@ function row(over: Partial<LiveDecoration> = {}): LiveDecoration {
 }
 
 describe("state styles", () => {
-  it("assigns a distinct colour to every one of the six states", () => {
+  it("assigns a distinct colour to every one of the seven states", () => {
     const colours = ALL_STATES.map((s) => STATE_STYLES[s].color);
     expect(new Set(colours).size).toBe(ALL_STATES.length);
   });
@@ -39,11 +40,36 @@ describe("state styles", () => {
     expect(STATE_STYLES.Unverified.color).not.toBe(STATE_STYLES.Refused.color);
   });
 
+  it("keeps Sampled visually distinct from Verified", () => {
+    expect(STATE_STYLES.Sampled.color).not.toBe(STATE_STYLES.Verified.color);
+    expect(STATE_STYLES.Sampled.icon).toBe("sampled");
+  });
+
   it("has a style for every declared state", () => {
     const expected: LiveDecorationState[] = [
-      "Unknown", "Running", "Verified", "Failed", "Unverified", "Refused",
+      "Unknown", "Running", "Verified", "Sampled", "Failed", "Unverified", "Refused",
     ];
     expect([...ALL_STATES].sort()).toEqual(expected.sort());
+  });
+});
+
+describe("decorationRange", () => {
+  it("anchors at the row column and widens hover to the end of the line", () => {
+    expect(decorationRange(row({ line: 8, column: 22 }), 33)).toEqual({
+      startLine: 7,
+      startCharacter: 21,
+      endLine: 7,
+      endCharacter: 33,
+    });
+  });
+
+  it("never narrows endCharacter before startCharacter", () => {
+    expect(decorationRange(row({ line: 2, column: 10 }), 4)).toEqual({
+      startLine: 1,
+      startCharacter: 9,
+      endLine: 1,
+      endCharacter: 9,
+    });
   });
 });
 

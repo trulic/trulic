@@ -119,6 +119,10 @@
       {
         "command": "trulic.move.prompt",
         "title": "Trulic: Move Declaration to Another Module"
+      },
+      {
+        "command": "trulic.exploreRule",
+        "title": "Trulic: Explore Current Rule"
       }
     ],
     "configuration": {
@@ -157,11 +161,20 @@
           "command": "trulic.findAllReferences",
           "when": "resourceLangId == trulic",
           "group": "navigation@9"
+        },
+        {
+          "command": "trulic.exploreRule",
+          "when": "resourceLangId == trulic",
+          "group": "navigation@10"
         }
       ],
       "commandPalette": [
         {
           "command": "trulic.findAllReferences",
+          "when": "resourceLangId == trulic"
+        },
+        {
+          "command": "trulic.exploreRule",
           "when": "resourceLangId == trulic"
         },
         {

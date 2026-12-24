@@ -14,6 +14,8 @@ public enum LiveDecorationState
 
     Verified,
 
+    Sampled,
+
     Failed,
 
     Unverified,
@@ -37,12 +39,16 @@ public sealed record LiveDecoration(
     {
         var state = result.State switch
         {
+            VerificationState.Verified when result.SampledCases is not null => LiveDecorationState.Sampled,
             VerificationState.Verified => LiveDecorationState.Verified,
             VerificationState.Failed => LiveDecorationState.Failed,
             VerificationState.Unverified => LiveDecorationState.Unverified,
             VerificationState.Refused => LiveDecorationState.Refused,
             _ => LiveDecorationState.Unknown,
         };
+        var shortMessage = state == LiveDecorationState.Sampled && string.IsNullOrEmpty(result.Message)
+            ? $"sampled {result.SampledCases} cases (not proven)"
+            : result.Message;
         var trace = result.Trace is { IsEmpty: false } t
             ? ExecutionTraceRenderer.Render(t)
             : null;
@@ -53,7 +59,7 @@ public sealed record LiveDecoration(
             Line: result.Line,
             Column: result.Column,
             State: state,
-            ShortMessage: result.Message,
+            ShortMessage: shortMessage,
             Expected: result.Expected,
             Actual: result.Actual,
             Trace: trace);

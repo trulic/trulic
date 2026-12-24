@@ -53,4 +53,29 @@ public class LiveDecorationTraceTests
 
         Assert.Null(decoration.Trace);
     }
+
+    [Fact]
+    public void FromResult_MapsEveryVerificationStateAndDistinguishesSampledFromVerified()
+    {
+        var cases = new (VerificationState Input, int? SampledCases, string? Message, LiveDecorationState Expected, string? ExpectedMessage)[]
+        {
+            (VerificationState.Verified, null, null, LiveDecorationState.Verified, null),
+            (VerificationState.Verified, 200, null, LiveDecorationState.Sampled, "sampled 200 cases (not proven)"),
+            (VerificationState.Verified, 200, "sampled 200 cases after refusal", LiveDecorationState.Sampled, "sampled 200 cases after refusal"),
+            (VerificationState.Failed, null, "boom", LiveDecorationState.Failed, "boom"),
+            (VerificationState.Failed, 50, "counterexample", LiveDecorationState.Failed, "counterexample"),
+            (VerificationState.Unverified, null, "timeout", LiveDecorationState.Unverified, "timeout"),
+            (VerificationState.Refused, null, "non-exact", LiveDecorationState.Refused, "non-exact"),
+        };
+
+        foreach (var (input, sampledCases, message, expected, expectedMessage) in cases)
+        {
+            var decoration = LiveDecoration.FromResult(new VerificationResult(
+                EntryName: "E", SourceFile: "f.trulic", Line: 1, Column: 1,
+                State: input, Message: message, SampledCases: sampledCases));
+
+            Assert.Equal(expected, decoration.State);
+            Assert.Equal(expectedMessage, decoration.ShortMessage);
+        }
+    }
 }

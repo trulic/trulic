@@ -79,7 +79,14 @@ public static class TrulicLanguageServer
 
                     created.Initialize(CollectWorkspaceModules(workspace));
 
-                    var createdMutation = new LiveMutationCoordinator(new LiveMutationExecutor());
+                    var createdMutation = new LiveMutationCoordinator(
+                        new LiveMutationExecutor(),
+                        onBatchCompleted: record =>
+                        {
+                            if (record.Published && capabilities.CodeLensRefreshSupported)
+                                server.Workspace.SendCodeLensRefresh(new CodeLensRefreshParams());
+                        },
+                        progressSink: new WorkDoneProgressSink(server, "Trulic live mutation"));
                     createdMutation.Initialize(workspace);
                     liveMutation = createdMutation;
 
@@ -107,6 +114,7 @@ public static class TrulicLanguageServer
                 .WithHandler<TrulicCodeLensHandler>()
                 .WithHandler<TrulicReferencesHandler>()
                 .WithHandler<TrulicCustomReferencesHandler>()
+                .WithHandler<TrulicExploreHandler>()
                 .WithHandler<TrulicRenameHandler>()
                 .WithHandler<TrulicPrepareRenameHandler>()
                 .WithHandler<TrulicRefactorCommandHandler>()
@@ -356,6 +364,9 @@ public static class TrulicLanguageServer
 
         lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(Configured(
             [.. MutationStatus.Survivors(workspace, uri).Select(p => p.Diagnostic)])));
+
+        lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(Configured(
+            ExplorationStatus.Diagnostics(workspace, uri))));
 
         return DedupeDiagnostics(lspDiags);
     }
