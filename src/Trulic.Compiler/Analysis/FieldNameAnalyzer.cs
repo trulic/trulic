@@ -197,7 +197,7 @@ internal static class FieldNameAnalyzer
 
     private static BoundType? PayloadCaseOf(BoundRecord construct, ModuleAnalysis analysis)
     {
-        if (construct.Written.Type is not { } owner)
+        if (HirBinder.CaseOwner(construct, construct.Written.Type, analysis) is not { } owner)
             return null;
         var scope = analysis.VariantInjectionScope();
         if (analysis.ResolveBaseType(owner)?.Base is not { } resolved

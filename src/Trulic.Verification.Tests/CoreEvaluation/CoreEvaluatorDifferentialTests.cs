@@ -165,6 +165,39 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
         Assert.Equal(9, comparison.Compared);
     }
 
+    [Fact]
+    public void AConstantAndATypeOfOneName_AreEachReadAsThemselves()
+    {
+        const string source = """
+            module Test.Limits
+
+            error Bad { Low }
+
+            type Limit: Integer
+              check value > 0 rejects Bad.Low
+              verify "limit" {
+                (1) == 1
+                (0) rejects Bad.Low
+              }
+
+            const Limit: Integer = 20
+
+            pure Above(limit: Limit): Boolean {
+              return limit.Value > Limit
+              verify "above" {
+                (21) == true
+                (20) == false
+              }
+            }
+            """;
+        var (modules, paths) = Analyze([("Limits.trulic", source)]);
+        var comparison = CoreEvaluatorParity.Compare(modules, paths, config: null);
+        Assert.True(comparison.Ran, comparison.Report);
+        Assert.Empty(comparison.Refusals);
+        Assert.Empty(comparison.Mismatches);
+        Assert.Equal(4, comparison.Compared);
+    }
+
     /// <summary>Dates, times, zones and spans, with the rejections their members can give.</summary>
     [Fact]
     public void TemporalRowsAgreeWithTheEmittedCode()
