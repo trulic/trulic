@@ -110,7 +110,7 @@ public static class ProofDischargeEngine
             var replay = ClaimCrossCheck.ReplayCounterexample(proof, enclosingFunction, hir, discharge.Witness, unread);
             if (replay.Check.Kind == CrossCheckKind.NotRun && replay.Reason is null)
                 return new Result(Outcome.Refused, $"Z3 does not read {unread}, and no run confirms its counterexample: "
-                    + replay.Check.Detail, null, Reason: VerificationFailureReason.RefusedOperator);
+                    + replay.Check.Detail, null, Reason: VerificationFailureReason.RefusedOperator, UnreadCheck: unread);
         }
         if (discharge.Status == SmtEncoder.DischargeStatus.Failed && fractional && !compareCalleeRejections)
         {

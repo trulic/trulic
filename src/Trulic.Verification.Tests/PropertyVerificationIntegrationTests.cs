@@ -321,6 +321,34 @@ public class PropertyVerificationIntegrationTests : IDisposable
         ], claims.Select(r => (r.State, r.SampledCases is > 0)));
     }
 
+    /// <summary>No run builds an input at a type parameter, so nothing confirms the solver's counterexample. The claim
+    /// still fails the build.</summary>
+    [Theory]
+    [InlineData("", VerificationState.Failed)]
+    [InlineData("check Count > -5 rejects E.Low", VerificationState.Failed)]
+    [InlineData("check [Count].all(x => x > -5) rejects E.Low", VerificationState.Unverified)]
+    public void AFalseClaim_OverAGenericShape_NeverPasses(string check, VerificationState expected)
+    {
+        var results = Claims($$"""
+            module Test.Generic
+            error E { Low }
+            shape Box<T> {
+              Count: Integer
+              Item: T
+              {{check}}
+
+              transitions {
+                Up: _ => with { Count: Count + 1 }
+
+                verify "row" { Up(Box<Integer> { Count: 0, Item: 1 }) == Box<Integer> { Count: 1, Item: 1 } }
+                verify "false" forall (state) where state.Count < 100 { Up(state) is { Count: state.Count + 2 } }
+              }
+            }
+            """);
+
+        Assert.Equal(expected, Assert.Single(results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal)).State);
+    }
+
     [Fact]
     public void ACarriedRecordRejectionIsAnOutcomeOfTheSubject()
     {

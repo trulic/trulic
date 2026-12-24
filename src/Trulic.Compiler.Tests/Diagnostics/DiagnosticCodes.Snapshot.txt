@@ -289,6 +289,7 @@ TRULIC5008	RefactorRequiresFileOperations
 TRULIC5009	ExtractInvalidSelection
 TRULIC5010	RenameAmbiguousSymbol
 TRULIC5011	RefactorWouldDropComment
+TRULIC5012	RefactorAddsError
 TRULIC6001	IfRejectShouldBePrecondition
 TRULIC6002	LetBoundIfRejectShouldBePrecondition
 TRULIC6003	CompoundIfRejectShouldBePrecondition

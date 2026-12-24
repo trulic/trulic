@@ -650,7 +650,7 @@ public sealed class DecisionEquivalenceTests : IDisposable
     public void A_type_parameter_is_not_the_declaration_that_has_its_name()
     {
         Assert.Equal("""
-            Left: p.Right: Indistinguishable, Disproved at p = Pair { Left: 1, Right: 0, Codes: [] }: 
+            Left: p.Right: Indistinguishable, Disproved at p = Pair { Left: 1, Right: 0, Codes: [] }: (Pair { Left: 1, Right: 0, Codes: [] }) == Pair { Left: 0, Right: 0, Codes: [] }
             """, Judged("""
             type Bit: Integer
               check value >= 0 && value <= 1 rejects NotABit("zero or one")

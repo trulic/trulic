@@ -1827,6 +1827,42 @@ public class CodeGenExecutionTests
                 }
                 """]));
 
+    /// <summary>Inside its declaration a generic shape is the instance at its own parameters, and each row names
+    /// another instance.</summary>
+    [Fact]
+    public void TheTransitionsOfAGenericShape_ReadAndBuildItsParameterTypes() =>
+        Assert.Equal(
+            ["add: Pass", "empty: Pass", "text: Pass", "start: Pass"],
+            ListSlotElementGridTests.RunRows(["""
+                module Test.Shelf
+
+                shape Shelf<T> {
+                  Items: List<T>
+                  Best: Option<T>
+                  Item: T
+
+                  transitions {
+                    Add: _ => with { Items: [self.Item], Best: Some(self.Item) }
+                    Clear: _ => with { Items: [], Best: None }
+
+                    verify "add" { Add(Shelf<Integer> { Items: [], Best: None, Item: 4 }) == Shelf<Integer> { Items: [4], Best: Some(4), Item: 4 } }
+                    verify "empty" { Clear(Shelf<Integer> { Items: [4], Best: Some(4), Item: 4 }) == Shelf<Integer> { Items: [], Best: None, Item: 4 } }
+                    verify "text" { Add(Shelf<String> { Items: [], Best: None, Item: "a" }) == Shelf<String> { Items: ["a"], Best: Some("a"), Item: "a" } }
+                  }
+                }
+
+                shape Log<T> {
+                  Items: List<T>
+
+                  transitions {
+                    init { Items: [] }
+                    Reset: _ => with { Items: [] }
+
+                    verify "start" { Reset(Log<Integer> { Items: [1] }) == Log<Integer> { Items: [] } }
+                  }
+                }
+                """]));
+
     /// <summary>An instance of a generic union fills a slot of another instance by the case it holds.</summary>
     [Fact]
     public void AnInstanceOfAGenericUnion_ConvertsByItsCase() =>

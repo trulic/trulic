@@ -202,7 +202,7 @@ internal static class EquivalenceWitness
         return shown.Length == 0 ? "<empty value>" : shown;
     }
 
-    /// <summary>The plainest value of a built-in type, for an input that no solver value fixes.</summary>
+    /// <summary>The plainest value of a built-in scalar, for an input that no solver value fixes.</summary>
     internal static object? Zero(string baseType) =>
         baseType switch
         {
@@ -211,9 +211,6 @@ internal static class EquivalenceWitness
             "Rational" => default(Trulic.Runtime.Rational),
             "Boolean" => false,
             "String" => "",
-            "Option" => Option.None<object?>(),
-            "List" => Array.Empty<object>(),
-            "Map" => new ConjectureSampler.MapValue([]),
             var name => HostScalar.Named(name)?.Values[0],
         };
 

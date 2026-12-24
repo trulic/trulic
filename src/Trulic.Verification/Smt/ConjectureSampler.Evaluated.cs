@@ -163,6 +163,14 @@ public sealed partial class ConjectureSampler
         public ReplayResult CompleteInput(WitnessModel? witness, int? assertion) =>
             _run.Run(() => ReplayOf(JudgeCase(null, null, assertion, witness), "the completed input"));
 
+        private static object? Empty(string container) => container switch
+        {
+            "Option" => Trulic.Runtime.Option.None<object?>(),
+            "List" => Array.Empty<object>(),
+            "Map" => new MapValue([]),
+            _ => null,
+        };
+
         private object Complete(BoundType type, CoreProgramModule module, WitnessModel? witness, int depth)
         {
             if (depth > MaxRecordDepth) throw new InvalidOperationException("the input nests too deeply");
@@ -176,6 +184,7 @@ public sealed partial class ConjectureSampler
             {
                 var value = Mutation.EquivalenceWitness.Read(witness?.PrimitiveValue, builtin.Name)
                     ?? Mutation.EquivalenceWitness.Zero(builtin.Name)
+                    ?? Empty(builtin.Name)
                     ?? throw new InvalidOperationException($"a `{builtin.Name}` has no plain value");
                 return SampleValues.ToEvaluator(evaluator, value, type, module, at)!;
             }

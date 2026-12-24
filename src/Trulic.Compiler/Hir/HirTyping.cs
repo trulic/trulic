@@ -515,11 +515,19 @@ internal sealed partial class HirTyping
         IReadOnlyList<ExampleBlockSyntax> examples, TransitionsBlockSyntax? transitions,
         IReadOnlyList<string>? typeParams = null)
     {
-        var owner = _analysis.BindTypeNamed(name);
+        var named = _analysis.BindTypeNamed(name);
+        // Inside its own declaration, a generic host is the instance at its own parameters. A row names another instance.
+        var owner = named is { TypeArguments.Count: 0 } && typeParams is { Count: > 0 }
+            ? named with
+            {
+                TypeArguments = [.. typeParams.Select(parameter => BoundType.Made(
+                    parameter, new BoundTypeIdentity.TypeParameter(_module.Name, name, parameter), [], new SourceLocation(0, 0)))],
+            }
+            : named;
         Checks(checks, null, aliasMessages: true);
         foreach (var example in examples)
         {
-            var exampleType = example.Type is null ? owner : _analysis.BindType(example.Type) ?? owner;
+            var exampleType = example.Type is null ? named : _analysis.BindType(example.Type) ?? named;
             foreach (var assignment in example.Assignments)
                 if (assignment.Path.Count > 0 && assignment.Value is { } value && exampleType is not null)
                     BuildSlot(value, exampleType, assignment.Path);
@@ -530,16 +538,9 @@ internal sealed partial class HirTyping
         if (transitions is null) return;
         var decoration = _analysis.TransitionFold.Of(declaration);
         if (decoration is { Refused: true }) return;
-        var host = owner is not null && typeParams is { Count: > 0 } && owner.TypeArguments.Count == 0
-            ? owner with
-            {
-                TypeArguments = [.. typeParams.Select(parameter => BoundType.Made(
-                    parameter, new BoundTypeIdentity.TypeParameter(_module.Name, name, parameter), [], new SourceLocation(0, 0)))],
-            }
-            : owner;
         var state = transitions.TargetField is not { } targetField
-            ? host
-            : host is null ? null : _analysis.MemberTypeOf(host, targetField);
+            ? owner
+            : owner is null ? null : _analysis.MemberTypeOf(owner, targetField);
         if (decoration is not null)
         {
             var seenDecorations = new HashSet<TransitionSyntax>();
@@ -692,9 +693,9 @@ internal sealed partial class HirTyping
         {
             if (!assertion.ContinuesHistory) previous = null;
             if (assertion.Given is { } given)
-                foreach (var instance in given.Concat(assertion.Results ?? [])) Self(instance, owner);
+                foreach (var instance in given.Concat(assertion.Results ?? [])) Self(instance, named);
             if (assertion.ContinuesHistory && assertion.Inputs.Count > 0)
-                _rootNames[assertion.Inputs[0]] = new(StringComparer.Ordinal) { [NameExpressionSyntax.HistoryName] = owner };
+                _rootNames[assertion.Inputs[0]] = new(StringComparer.Ordinal) { [NameExpressionSyntax.HistoryName] = named };
             if (assertion.Query is { } query)
             {
                 if (previous is not null && assertion.Inputs.Count > 0)
@@ -729,7 +730,7 @@ internal sealed partial class HirTyping
                     ? [.. decoration.Transitions.Select(lent => lent.Declared.Name).OfType<string>()]
                     : [.. transitions.Entries.Select(entry => entry.Name).OfType<string>()];
                 _transitionHeads[head] = new TransitionHead(
-                    owner, targetName, slots, transitionNames)
+                    named, targetName, slots, transitionNames)
                 {
                     Generic = generic,
                     Previous = previous,
@@ -754,7 +755,7 @@ internal sealed partial class HirTyping
                 if (rejects && assertion.Expected?.RejectsValue is { } rejected)
                     _factExpectedGroups[rejected] = group!;
                 if (assertion.Expected is { } seqExpected)
-                    Expectation(seqExpected, state is not null && transitions.TargetField is null ? state : owner,
+                    Expectation(seqExpected, state is not null && transitions.TargetField is null ? state : named,
                         null, channelWhenTyped: rejects, expectedSource: TransitionFacts.ExpectedValuePosition(name));
                 continue;
             }
@@ -762,7 +763,7 @@ internal sealed partial class HirTyping
             {
                 if (rowExpected.RejectsValue is { } form)
                     _transitionExpectedBlocks[form] = transitions;
-                Expectation(rowExpected, owner, null, transitionRow: true,
+                Expectation(rowExpected, named, null, transitionRow: true,
                     expectedSource: TransitionFacts.ExpectedValuePosition(name));
             }
         }
@@ -3904,6 +3905,9 @@ internal sealed partial class HirTyping
             if (node is CallExpressionSyntax { Target: NameExpressionSyntax built } && typer._targetCalls.ContainsKey(built)
                 && _typed.SymbolOf(built) is Symbol.Variant state)
                 return _analysis.Relocate(state.Owner, node.Location);
+            if (node is NameExpressionSyntax { Name: { } rootName } && _typed.SymbolOf(node) is Symbol.Parameter
+                && rootNames is not null && rootNames.TryGetValue(rootName, out var rootType) && rootType is not null)
+                return rootType;
             if (node is NameExpressionSyntax && _typed.SymbolOf(node) is Symbol.ArmBinder { Binder: var armBinder }
                 && _typed.TypeOf(armBinder) is { } armType)
                 return armType;
@@ -5594,12 +5598,16 @@ internal sealed partial class HirTyping
             }
             // A sibling refusal is that pair's one diagnostic.
             if (refused) return;
+            var record = _analysis.DeclarationOf(generic)?.Declaration is RecordDeclarationSyntax;
+            // A claim over each state of a record reads its fields, whatever the parameters are.
+            if (record && receiver is NameExpressionSyntax) return;
             if (head.Expected?.EqualityValue is { } unpinned)
                 typer._unpinnedRowValues.Add(unpinned);
             var missing = parameters.Where(p => !bindings.ContainsKey(p.Name)).Select(p => $"`{p.Name}`").ToList();
             var written = string.Join(" and ", missing);
             Hole(call,
-                $"A verify row of union '{declaration}<{string.Join(", ", parameters.Select(p => p.Name))}>' cannot name "
+                $"A verify row of {(record ? "shape" : "union")} "
+                    + $"'{declaration}<{string.Join(", ", parameters.Select(p => p.Name))}>' cannot name "
                     + $"the instantiation it runs: nothing in `{SyntaxSpelling.Spell(call)}` pins {written}; "
                     + $"pass a value of {written} to a parameter typed by it"
                     + (receiver is null ? "" : ", or start from a state whose payload holds one"),

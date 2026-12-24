@@ -532,7 +532,9 @@ public static class ProofConjectureDispatcher
         var sampled = MapConjectureOutcome(sampleResult.Outcome);
         var state = VerificationStatePolicy.FromPolicy(sampled.ToPolicy().SampledForallState(
                 sampleResult.Declined is ConjectureSampler.Decline.NoSampleReached or ConjectureSampler.Decline.AssertionUnreached
-                    || sampleResult.Reason == VerificationFailureReason.SolverIncomplete)
+                    || sampleResult.Reason == VerificationFailureReason.SolverIncomplete
+                    // Z3 found a counterexample that no run confirmed or refuted.
+                    || refusal.UnreadCheck is not null)
             .StateAfterResourceLoss(sampleResult.Reason == VerificationFailureReason.OperationalResourceFailure));
         var (message, reason, solverRefusal) = state switch
         {

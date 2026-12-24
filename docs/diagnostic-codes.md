@@ -321,6 +321,7 @@
 | TRULIC5009 | ExtractInvalidSelection |
 | TRULIC5010 | RenameAmbiguousSymbol |
 | TRULIC5011 | RefactorWouldDropComment |
+| TRULIC5012 | RefactorAddsError |
 
 ## 6xxx — Refactoring suggestions (lints)
 

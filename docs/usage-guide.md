@@ -1298,6 +1298,9 @@ Rename refuses, with the offending name and location:
 | The new name collides with a visible declaration, or, for a transition's parameter, with a name that transition already binds or reads | `TRULIC5004` |
 | The new name violates Trulic naming conventions | `TRULIC5005` |
 | The symbol has more than one declaration with the same name (duplicate declarations, or same-named bindings in sibling scopes), or is a union transition's parameter that a decorating clause reads for several overloads | `TRULIC5010` |
+| The rename would put an error in a module that has none; the message gives the error and its line | `TRULIC5012` |
+
+A move and an extraction refuse on the same terms (`TRULIC5012`). A missing row does not count, because a new declaration has no rows yet.
 
 ### Move
 
