@@ -349,6 +349,7 @@ public sealed class ExplorationBudgetTests
     [Theory]
     [InlineData("value >= 0 && value <= 100", 101, 101)]
     [InlineData("-1 < value && Limit > value", 101, 101)]
+    [InlineData("value >= Limit && value <= Most", 50, 50)]
     [InlineData("value >= 0 && value <= 100 && value != 50", 101, 100)]
     [InlineData("value >= 0 || value <= 100", 1000, 1000)]
     [InlineData("value >= 0 && value <= 100000", 1000, 1000)]
@@ -358,6 +359,7 @@ public sealed class ExplorationBudgetTests
             module Check.Rates
             error E { Invalid }
             const Limit: Integer = 101
+            const Most: Integer = 150
             type Percent: Integer
               check {{condition}} rejects E.Invalid
               verify "one" { (1) == 1 }

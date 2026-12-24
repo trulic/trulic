@@ -256,7 +256,8 @@ public sealed partial class ConjectureSampler
                 if (builtin.Name == "Integer" && RangeOf(slot, scalar.AliasChecks, checks ?? [], hir) is var (least, most))
                 {
                     bool Within(object value) => value is BigInteger n && n >= least && n <= most;
-                    return new Axis([.. boundaries.Where(Within)], new(most - least + 1, i => new BigInteger(least + i)), Within, draws);
+                    // The boundaries come from literals, so they can miss a range that constants state.
+                    return new Axis([.. boundaries.Where(Within).Concat([new BigInteger(least), new BigInteger(most)]).Distinct()], new(most - least + 1, i => new BigInteger(least + i)), Within, draws);
                 }
                 return new Axis([.. boundaries], null, value => builtin.Name switch
                 {
