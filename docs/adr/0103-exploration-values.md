@@ -25,7 +25,7 @@ Checks that relate several fields defeat independent draws, so change one or two
 We assume that an author who writes such a check also writes a record that passes it.
 
 A report shows the inputs of a search, and a row or an example can state a protected value.
-If the module or its imports use a redacting tag, such a search takes no value from a row or an example.
+If the module or its imports use a redacting tag, such a search does not start from a row or an example.
 We considered following each protected value through constants, calls and fields. One missed path would disclose the value.
 The cost is more gaps in those modules. A search with withheld evidence still uses the rows and examples.
 
