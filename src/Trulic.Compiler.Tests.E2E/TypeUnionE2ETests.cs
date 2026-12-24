@@ -65,6 +65,52 @@ public class TypeUnionE2ETests
         Assert.Equal(["literal: Pass", "email: Pass"], rows);
     }
 
+    [Theory]
+    [InlineData("UserId, Integer")]
+    [InlineData("Integer, UserId")]
+    public void ANamedCase_HoldsAWholeNumber_BesideAnAliasOfInteger(string cases)
+    {
+        var rows = ListSlotElementGridTests.RunRows([$$"""
+            module Test.Owner
+
+            type UserId: Integer
+              check value > 0 rejects InvalidUserId("must be positive")
+
+            union Owner({{cases}})
+
+            pure Kind(o: Owner): String
+            {
+              return match o {
+                UserId => "id"
+                Integer => "number"
+              }
+
+              verify "row number" { (Owner.Integer(0)) == "number" }
+              verify "row negative" { (Owner.Integer(-1)) == "number" }
+              verify "row id" { (Owner.UserId(5)) == "id" }
+            }
+
+            pure Made(n: Integer): Owner
+            {
+              return match n {
+                0 => Owner.Integer(0)
+                1 => Owner.UserId(1)
+                2 => Owner.Integer(n > 2 ? 7 : 8)
+                _ => Owner.Integer(n + 1)
+              }
+
+              verify "literal" { (0) == Owner.Integer(0) }
+              verify "alias" { (1) == Owner.UserId(1) }
+              verify "conditional" { (2) == Owner.Integer(8) }
+              verify "sum" { (3) == Owner.Integer(4) }
+            }
+            """], withActual: true);
+
+        Assert.Equal(
+            ["number: Pass", "negative: Pass", "id: Pass", "literal: Pass", "alias: Pass", "conditional: Pass", "sum: Pass"],
+            rows);
+    }
+
     [Fact]
     public void AMatchBindsMatchesAndDestructuresTypeCases_BesideAnInlineCase()
     {

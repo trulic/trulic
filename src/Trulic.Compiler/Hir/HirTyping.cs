@@ -5795,7 +5795,7 @@ internal sealed partial class HirTyping
                 return [_analysis.BuiltInType(counted, call.Location)];
             if (receiver is null
                 || _analysis.ResolveBaseType(receiver)?.Base is not
-                    { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Map" } kind, TypeArguments: var arguments }
+                    { Identity: BoundTypeIdentity.BuiltIn kind, TypeArguments: var arguments }
                 || IntrinsicCallSignatures.ArgumentsOf(kind.Name, member) is not { Count: > 0 } slots)
                 return null;
             var element = kind.Name == "List" && arguments.Count == 1 ? arguments[0] : null;
