@@ -352,11 +352,12 @@ internal sealed partial class ExpressionEmitSession
         return $"({call} {op} 0)";
     }
 
-    /// <summary>The type both sides of an equality compare as.</summary>
+    /// <summary>The type both sides of an equality compare as. A value a pattern narrowed to a case compares
+    /// as its union, the type of the case's constructor.</summary>
     private BoundType? EqualityTypeOf(CoreExpr left, CoreExpr right)
     {
-        var l = left.Type;
-        var r = right.Type;
+        var l = AsUnion(left.Type);
+        var r = AsUnion(right.Type);
         if (l is null || r is null)
             return l ?? r;
         if (ModuleAnalysis.SameType(l, r))
@@ -371,6 +372,11 @@ internal sealed partial class ExpressionEmitSession
                 ? numeric == ln ? lb : rb
                 : l;
     }
+
+    private BoundType? AsUnion(BoundType? type) =>
+        type is null || _typeAnalysis is not { } analysis ? type
+        : analysis.UnionOfCase(type) ?? (type.TypeArguments.Count == 0 ? type
+            : type with { TypeArguments = [.. type.TypeArguments.Select(argument => AsUnion(argument)!)] });
 
     private string EqualityOperand(CoreExpr side, BoundType? type)
     {

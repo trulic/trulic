@@ -628,6 +628,7 @@ internal sealed partial class CoreInterpreter
         EvaluatedRecord record => record.IndexOf(name) is >= 0 and var i ? record.Values[i] : throw Refuse(at, $"the record has no field {name}"),
         EvaluatedCase @case => @case.FieldNames.ToList().IndexOf(name) is >= 0 and var i ? @case.Values[i] : throw Refuse(at, $"the case has no field {name}"),
         EvaluatedAlias alias when name == "Value" => alias.Value,
+        EvaluatedTypeUnion { Value: EvaluatedCase @case } when @case.FieldNames.Contains(name) => ReadMember(@case, name, at),
         EvaluatedTypeUnion union when name == "Value" => union.Value,
         _ => throw Refuse(at, $"the member {name} of a {Kind(receiver)}"),
     };

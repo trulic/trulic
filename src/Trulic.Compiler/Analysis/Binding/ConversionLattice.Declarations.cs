@@ -88,9 +88,9 @@ internal static partial class ConversionLattice
 
     /// <summary>The type parameter that one of two types has where the other has another type; null when there is none.
     /// Each use of a generic declaration names its own type for the parameter, so no other type converts to it.</summary>
-    internal static BoundType? ParameterClash(BoundType left, BoundType right, ModuleAnalysis analysis)
+    internal static BoundType? ParameterClash(BoundType left, BoundType right, ModuleAnalysis analysis, int depth = 0)
     {
-        if (ModuleAnalysis.SameType(left, right)) return null;
+        if (depth > 16 || ModuleAnalysis.SameType(left, right)) return null;
         if (left.Identity is BoundTypeIdentity.TypeParameter) return left;
         if (right.Identity is BoundTypeIdentity.TypeParameter) return right;
         if (analysis.ResolveBaseType(left)?.Base is not { TypeArguments.Count: > 0 } leftBase
@@ -98,7 +98,7 @@ internal static partial class ConversionLattice
             || leftBase.Identity != rightBase.Identity || leftBase.TypeArguments.Count != rightBase.TypeArguments.Count)
             return null;
         for (var i = 0; i < leftBase.TypeArguments.Count; i++)
-            if (ParameterClash(leftBase.TypeArguments[i], rightBase.TypeArguments[i], analysis) is { } clash)
+            if (ParameterClash(leftBase.TypeArguments[i], rightBase.TypeArguments[i], analysis, depth + 1) is { } clash)
                 return clash;
         return null;
     }

@@ -812,7 +812,7 @@ internal sealed partial class CoreInterpreter
 
     /// <summary><paramref name="update"/>, with the values it rebuilds out of written order run first
     /// (<see cref="CoreEvaluationOrder.RunsFirst"/>).</summary>
-    private EvaluatedRecord? UpdateInWrittenOrder(
+    private object? UpdateInWrittenOrder(
         CoreRecordUpdate update, Frame frame, bool linesAtLeaves = false, bool recheckAll = false)
     {
         var registered = new List<CoreExpr>();
@@ -835,10 +835,12 @@ internal sealed partial class CoreInterpreter
     /// <summary>An update of a record. A transition's next state records the line of each value it sets
     /// (<paramref name="linesAtLeaves"/>) and runs the record's checks again on any re-check
     /// (<paramref name="recheckAll"/>), as the emitted <c>__Rechecked()</c> does.</summary>
-    private EvaluatedRecord? UpdateValue(CoreRecordUpdate update, Frame frame, bool linesAtLeaves = false, bool recheckAll = false)
+    private object? UpdateValue(CoreRecordUpdate update, Frame frame, bool linesAtLeaves = false, bool recheckAll = false)
     {
-        var receiver = Eval(update.Receiver, frame) as EvaluatedRecord
-            ?? throw Refuse(update, "an update of a value that is no record");
+        var copied = Eval(update.Receiver, frame);
+        if ((copied is EvaluatedTypeUnion held ? held.Value : copied) is EvaluatedCase @case && _unions.TryGetValue(@case.Owner, out var union))
+            return UpdatedCase(update, @case, union, frame);
+        var receiver = copied as EvaluatedRecord ?? throw Refuse(update, "an update of a value that is no record");
         var updated = update.Type ?? update.Receiver.Type ?? throw Refuse(update, "an update of no type");
         var info = RecordOf(updated, frame.Analysis, update);
         var values = (object?[])receiver.Values.Clone();
@@ -884,6 +886,21 @@ internal sealed partial class CoreInterpreter
                 Guard(info, values, frame, update);
                 return built;
         }
+    }
+
+    private object UpdatedCase(CoreRecordUpdate update, EvaluatedCase copied, UnionInfo union, Frame frame)
+    {
+        var fields = union.Variants[copied.Rank].Fields;
+        var values = (object?[])copied.Values.Clone();
+        foreach (var field in update.Updates)
+        {
+            var index = copied.FieldNames.ToList().IndexOf(field.Field ?? "");
+            if (index < 0)
+                throw Refuse(field, $"the case {copied.CaseName} has no field {field.Field}");
+            var value = SetsAsIs(field.Value, field) ? Eval(field.Value, frame) : Rebuilt(field.Value, frame);
+            values[index] = Settle(value, fields[index].Type, union.Module.Analysis);
+        }
+        return NewCase(union, copied.Rank, values);
     }
 
     private static bool SetsAsIs(CoreExpr value, CoreNode container) => value.Origin != container.Origin || !Rebuilds(value);
