@@ -144,6 +144,7 @@ public sealed partial class TypeChecker
                     CheckTag(t);
                     break;
                 case BoundTraitDecl t:
+                    CheckRepeatedFields($"Trait '{t.Name}'", t.Fields);
                     foreach (var field in t.Fields)
                         CheckTypeRef(field.Type);
                     break;
@@ -552,18 +553,7 @@ public sealed partial class TypeChecker
 
         RegisterTypeParameters(record);
 
-        var seenFields = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var field in fields)
-        {
-            if (!seenFields.Add(field.Name))
-            {
-                _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.DuplicateFieldName,
-                    $"{capitalizedKind} '{name}' declares duplicate field '{field.Name}'",
-                    DiagnosticSeverity.Error,
-                    field.Location));
-            }
-        }
+        CheckRepeatedFields($"{capitalizedKind} '{name}'", fields);
 
         var seenExamples = new HashSet<string>(StringComparer.Ordinal);
         foreach (var example in examples)
@@ -677,6 +667,7 @@ public sealed partial class TypeChecker
 
     private void CheckTag(BoundTagDecl tag)
     {
+        CheckRepeatedFields($"Tag '{tag.Name}'", tag.Fields);
         foreach (var field in tag.Fields)
         {
             if (!AttributeLegalTagFieldTypes.Contains(field.Type.Head))
@@ -918,10 +909,7 @@ public sealed partial class TypeChecker
         foreach (var typeCase in union.TypeCases)
             CheckTypeRef(typeCase);
 
-        foreach (var variant in union.Variants)
-            foreach (var field in variant.Fields)
-                CheckTypeRef(field.Type);
-        CheckRepeatedCases("Union", union.Name, union.Variants);
+        CheckCases("Union", union.Name, union.Variants);
 
         if (union.Transitions is { } transitions)
         {
@@ -1019,17 +1007,29 @@ public sealed partial class TypeChecker
 
     private void CheckError(BoundErrorDecl error)
     {
-        foreach (var variant in error.Variants)
-            foreach (var field in variant.Fields)
-                CheckTypeRef(field.Type);
-        CheckRepeatedCases("Error", error.Name, error.Variants);
+        CheckCases("Error", error.Name, error.Variants);
     }
 
-    private void CheckRepeatedCases(string kind, string owner, ImmutableArray<BoundVariant> variants)
+    private void CheckRepeatedFields(string owner, ImmutableArray<BoundField> fields)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var field in fields)
+            if (!seen.Add(field.Name))
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DuplicateFieldName,
+                    $"{owner} declares duplicate field '{field.Name}'",
+                    DiagnosticSeverity.Error,
+                    field.Location));
+    }
+
+    private void CheckCases(string kind, string owner, ImmutableArray<BoundVariant> variants)
     {
         var first = new Dictionary<string, BoundVariant>(StringComparer.Ordinal);
         foreach (var variant in variants)
         {
+            CheckRepeatedFields($"Case '{variant.Name}' of '{owner}'", variant.Fields);
+            foreach (var field in variant.Fields)
+                CheckTypeRef(field.Type);
             if (!first.TryGetValue(variant.Name, out var original))
             {
                 first[variant.Name] = variant;

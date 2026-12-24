@@ -4823,4 +4823,38 @@ public class TransitionAnalyzerTests
             result.Diagnostics.OrderBy(d => d.Location.Line)
                 .Select(d => $"{d.Code} {d.Severity} {d.Location.Line}:{d.Location.Column} {d.Message}"));
     }
+
+    [Theory]
+    [InlineData("Pay(state, amount) == amount",
+        "13:29 A value of type `Integer` cannot fill the `Status` slot required here by the expected value of a verify row on 'Status'")]
+    [InlineData("Pay(amount, amount) == Status.Paid",
+        "13:11 A value of type `Integer` cannot fill the `Status` slot required here by the receiver of transition 'Pay'")]
+    [InlineData("Pay(state, state) == Status.Paid",
+        "13:18 A value of type `Status` cannot fill the `Integer` slot required here by parameter 'amount' of transition 'Pay'")]
+    public void AClaimOnATransition_TakesAndExpectsValuesOfTheDeclaredTypes(string claim, string expected)
+    {
+        IReadOnlyList<Diagnostic> Errors(string row) => [.. SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+            module Test.Claims
+
+            union Status {
+              Open
+              Paid
+
+              transitions {
+                Pay(amount: Integer) {
+                  Open => Paid when amount >= 10
+                  Open => Open
+                }
+                verify "high" forall (state, amount) where amount >= 10 {
+                  {{row}}
+                }
+              }
+            }
+            """)]).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)];
+
+        Assert.Empty(Errors("Pay(state, amount) == Status.Paid"));
+        var error = Assert.Single(Errors(claim));
+        Assert.Equal(DiagnosticCodes.DeclaredTypeMismatch, error.Code);
+        Assert.StartsWith(expected, $"{error.Location.Line}:{error.Location.Column} {error.Message}", StringComparison.Ordinal);
+    }
 }

@@ -1642,6 +1642,43 @@ public sealed class IntrinsicCallAnalyzerTests
         Assert.Empty(diagnostics);
     }
 
+    /// <summary>The result of each call has a type whatever the receiver is, so only the receiver shows the error.</summary>
+    [Theory]
+    [InlineData("Twice.fold(n, (a, b) => a + b) > 0", "TRULIC2157 16:10 the type of `Twice` cannot be inferred here")]
+    [InlineData("Twice.any(x => x > n)", "TRULIC2157 16:10 the type of `Twice` cannot be inferred here")]
+    [InlineData("Color.Red.Shade.any(x => x > n)", "TRULIC2123 16:20 Member 'Shade' is not declared for this value")]
+    [InlineData("Limit.Next.any(x => x > n)", "TRULIC2157 16:10 the type of `Limit.Next` cannot be inferred here")]
+    [InlineData("Limit.any(x => x > n)",
+        "TRULIC2122 16:10 'any' is not a member of 'Integer'. 'Integer' carries mod, rem, toDecimalExact, toIntegerExact.")]
+    [InlineData("Many.any(x => x > n)", null)]
+    [InlineData("Color.Red.Text.any(c => c == n.Text)", null)]
+    public void AReceiverNamedByADeclaration_IsRefusedOnce_WhenItCarriesNoElements(string value, string? expected)
+    {
+        var errors = Errors($$"""
+            module Test.Named
+
+            const Limit: Integer = 4
+            const Many: List<Integer> = [1]
+
+            union Color {
+              Red
+            }
+
+            private pure Twice(n: Integer): Integer {
+              return n * 2
+              verify "row" { (1) == 2 }
+            }
+
+            pure Use(n: Integer): Boolean {
+              return {{value}}
+              verify "row" { (9) == false }
+            }
+            """);
+
+        Assert.Equal(expected is null ? [] : [expected],
+            errors.Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
+    }
+
     /// <summary>The errors less TRULIC2186, which refuses each unguarded
     /// <c>.Value</c> on an <c>Option</c> beside the receiver rule (#1360).</summary>
     private static List<Trulic.Compiler.Diagnostics.Diagnostic> ReceiverErrors(params string[] sources) =>

@@ -1017,61 +1017,23 @@ public class TypeCheckerTests
     // Duplicate field names (TRULIC2036)
     // =========================================================================
 
-    [Fact]
-    public void Shape_WithDuplicateFieldName_ProducesTRULIC2036()
+    [Theory]
+    [InlineData("shape Order {\n  Total: Decimal\n  Total: Integer\n}", "5:3 Shape 'Order' declares duplicate field 'Total'")]
+    [InlineData("entity Product {\n  Id: Uuid\n  Name: String\n  Name: String\n}", "6:3 Entity 'Product' declares duplicate field 'Name'")]
+    [InlineData("trait Priced {\n  Total: Decimal\n  Total: Decimal\n}\nshape Bill : Priced {\n  Total: Decimal\n}",
+        "5:3 Trait 'Priced' declares duplicate field 'Total'")]
+    [InlineData("trait Named {\n  Id: Uuid\n}\nshape Bill : Named {\n  Id: Uuid\n  Id: String\n}",
+        "8:3 Shape 'Bill' declares duplicate field 'Id'")]
+    [InlineData("union Event {\n  Paid(Id: Integer, Id: Integer)\n}", "4:21 Case 'Paid' of 'Event' declares duplicate field 'Id'")]
+    [InlineData("error Refused {\n  Low(Limit: Integer, Limit: String)\n}",
+        "4:23 Case 'Low' of 'Refused' declares duplicate field 'Limit'")]
+    [InlineData("tag Level {\n  Rank: Integer\n  Rank: Integer\n}", "5:3 Tag 'Level' declares duplicate field 'Rank'")]
+    public void ADuplicateField_ProducesTRULIC2036_AtTheSecondField(string declaration, string expected)
     {
-        var diagnostics = CheckParsed("""
-            module Test.Module
+        var errors = AnalyzeParsed("module Test.Module\n\n" + declaration)
+            .Where(d => d.Severity == DiagnosticSeverity.Error);
 
-            shape Order {
-              Total: Decimal
-              Total: Integer
-            }
-            """);
-
-        var dup = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.DuplicateFieldName);
-        Assert.Contains("Shape", dup.Message);
-        Assert.Contains("'Order'", dup.Message);
-        Assert.Contains("'Total'", dup.Message);
-    }
-
-    [Fact]
-    public void Entity_WithDuplicateFieldName_ProducesTRULIC2036()
-    {
-        var diagnostics = CheckParsed("""
-            module Test.Module
-
-            entity Product {
-              Id: Uuid
-              Id: String
-            }
-            """);
-
-        var dup = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.DuplicateFieldName);
-        Assert.Contains("Entity", dup.Message);
-        Assert.Contains("'Product'", dup.Message);
-        Assert.Contains("'Id'", dup.Message);
-    }
-
-    [Fact]
-    public void Shape_WithDuplicateFieldName_DoesNotCrashTraitConformance()
-    {
-        // Duplicate field names must surface as diagnostics rather than a
-        // ToDictionary throw that terminates semantic analysis.
-        var diagnostics = CheckParsed("""
-            module Test.Module
-
-            trait Identifiable {
-              Id: Uuid
-            }
-
-            shape Order : Identifiable {
-              Id: Uuid
-              Id: String
-            }
-            """);
-
-        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.DuplicateFieldName);
+        Assert.Equal(["TRULIC2036 " + expected], errors.Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
     }
 
     // =========================================================================
@@ -1112,6 +1074,54 @@ public class TypeCheckerTests
         Assert.Contains("'Map'", error.Message);
         Assert.Contains("expects 2", error.Message);
         Assert.Contains("got 1", error.Message);
+    }
+
+    /// <summary>A type with the wrong number of arguments names no type, so the values around it report what they
+    /// report beside an undefined type.</summary>
+    [Theory]
+    [InlineData("Option", "Option<Integer>", "Some(1)")]
+    [InlineData("Option<>", "Option<Integer>", "None")]
+    [InlineData("Option<Integer, Integer>", "Option<Integer>", "Some(1)")]
+    [InlineData("List", "List<Integer>", "[1]")]
+    [InlineData("List<Integer, Integer>", "List<Integer>", "[1]")]
+    [InlineData("Map", "Map<Integer, Integer>", "Map { 1: 2 }")]
+    [InlineData("Map<Integer>", "Map<Integer, Integer>", "Map { 1: 2 }")]
+    [InlineData("Pair", "Pair<Integer, Integer>", "Pair { A: 1, B: 2 }")]
+    [InlineData("Pair<Integer>", "Pair<Integer, Integer>", "Pair { A: 1, B: 2 }")]
+    [InlineData("Integer<Integer>", "Integer", "1")]
+    public void AWrongArgumentCount_ReportsWhatAnUndefinedTypeReports(string wrong, string right, string value)
+    {
+        IEnumerable<string> Errors(string type, string code) => AnalyzeParsed($$"""
+            module Test.Arity
+
+            shape Pair<K, V> {
+              A: K
+              B: V
+            }
+
+            pure Give(x: {{type}}): {{right}} {
+              let y: {{type}} = {{value}}
+              return x == y && x == {{value}} ? x : {{value}}
+
+              verify "row" {
+                ({{value}}) == {{value}}
+              }
+            }
+
+            pure Take(x: {{right}}): {{type}} {
+              return x
+
+              verify "row" {
+                ({{value}}) == {{value}}
+              }
+            }
+            """)
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => $"{(d.Code == code ? "names no type" : d.Code)} {d.Location.Line}");
+
+        var expected = Errors("Missing", DiagnosticCodes.UndefinedType).ToList();
+        Assert.Equal(3, expected.Count(error => error.StartsWith("names no type", StringComparison.Ordinal)));
+        Assert.Equal(expected, Errors(wrong, DiagnosticCodes.GenericArityMismatch));
     }
 
     [Fact]

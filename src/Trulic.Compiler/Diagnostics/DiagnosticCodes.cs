@@ -515,6 +515,9 @@ public static class DiagnosticCodes
 
     public const string DeclaredMethodCall = "TRULIC2230";
 
+    /// <summary>An example reads itself, directly or through other examples.</summary>
+    public const string ExampleCycle = "TRULIC2231";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";
