@@ -204,6 +204,31 @@ public class FieldNameAnalyzerTests
         Assert.Equal(errors, Errors(Payloads + declarations));
     }
 
+    [Theory]
+    [InlineData("Bad { Code: 1 }", "TRULIC2070 Variant 'E.Bad' construction is missing field 'In'.")]
+    [InlineData("Bad { }", "TRULIC2070 Variant 'E.Bad' construction is missing field 'In'.",
+        "TRULIC2070 Variant 'E.Bad' construction is missing field 'Code'.")]
+    [InlineData("Bad { In: Inner { A: 1, B: 2 }, Code: 1, Zz: 1 }",
+        "TRULIC2070 Variant 'E.Bad' has no field 'Zz'. Declared fields: In, Code.")]
+    [InlineData("Bad { In.A: 1, Code: 1 }",
+        "TRULIC2010 This construction sets 'In.A', a path; it builds the record, so it sets each field whole.")]
+    [InlineData("Late { Code: 1 }", "TRULIC2070 Variant 'E.Late' has no field 'Code'. It declares no fields.")]
+    public void TheRejectionOfACheck_BuildsItsPayloadAsARejectDoes(string rejection, params string[] errors)
+    {
+        string[] places =
+        [
+            "pure Check(n: Integer): Integer\n  rejects E\n{\n  if (n < 0) { reject E.$ }\n  return n\n}",
+            "pure Check(n: Integer): Integer\n  rejects E\n  check n >= 0 rejects E.$\n{\n  return n\n}",
+            "type Level: Integer\n  check value >= 0 rejects E.$",
+            "shape Level {\n  N: Integer\n  check N >= 0 rejects E.$\n}",
+        ];
+        foreach (var place in places)
+            Assert.Equal(
+                errors,
+                Errors("error E {\n  Late\n  Bad(In: Inner, Code: Integer)\n}\n" + place.Replace("$", rejection, StringComparison.Ordinal))
+                    .Select(error => error[..11] + error[(error.IndexOf(')') + 2)..]));
+    }
+
     /// <summary>A payload in a pattern destructures and builds nothing, so a
     /// path there is no build's TRULIC2010: it reads the field at its end
     /// (#1414, §4.7.6), and the pattern compiles.</summary>

@@ -147,6 +147,15 @@ internal sealed partial class HirBinder
         return WrittenErrorOwner(variant, parts[parts.Count - 2], analysis);
     }
 
+    /// <summary>The type whose case <paramref name="record"/> builds, when the typing gives it <paramref name="typed"/>:
+    /// the error that declares the case a check rejects with, and otherwise <paramref name="typed"/>.</summary>
+    internal static BoundType? CaseOwner(BoundRecord record, BoundType? typed, ModuleAnalysis analysis) =>
+        typed is not null
+        && WrittenErrorOwner(
+            new BoundVariantSymbol(typed, RejectionForms.LastSegment(record.Written.Head)), record.Syntax, analysis) is { } error
+            ? error
+            : typed;
+
     internal static BoundType? WrittenErrorOwner(BoundVariantSymbol variant, SyntaxNode node, ModuleAnalysis analysis) =>
         SyntaxView.Of(node) is { } view ? WrittenErrorOwner(variant, view, analysis) : null;
 

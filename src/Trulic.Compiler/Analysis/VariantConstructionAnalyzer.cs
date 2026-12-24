@@ -249,7 +249,9 @@ public static class VariantConstructionAnalyzer
     /// <inheritdoc cref="PositionalConstructionMessage"/>
     internal static string UnknownFieldMessage(string owner, VariantCase variant, string field) =>
         $"Variant '{owner}.{variant.Name}' has no field '{field}'. "
-        + $"Declared fields: {string.Join(", ", variant.Fields.Select(f => f.Name))}.";
+        + (variant.Fields.Count == 0
+            ? "It declares no fields."
+            : $"Declared fields: {string.Join(", ", variant.Fields.Select(f => f.Name))}.");
 
     /// <summary>
     /// The rule an EXPECTATION payload owes on top of the field-name rule
@@ -307,7 +309,7 @@ public static class VariantConstructionAnalyzer
             Named(record) is { } found && found.Variant.TypeCase is not null ? found : null;
 
         private PayloadCase? Named(BoundRecord record) =>
-            record.Written.Type is { } owner
+            HirBinder.CaseOwner(record, record.Written.Type, _analysis) is { } owner
                 ? CaseOf(owner, RejectionForms.LastSegment(record.Written.Head))
                 : null;
 
