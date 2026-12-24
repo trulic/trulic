@@ -87,10 +87,11 @@ internal static partial class ConversionLattice
     }
 
     /// <summary>The type parameter that one of two types has where the other has another type; null when there is none.
-    /// Each use of a generic declaration names its own type for the parameter, so no other type converts to it.</summary>
+    /// Each use of a generic declaration names its own type for the parameter, so no other type converts to it. The
+    /// depth ends the search in an alias that holds itself.</summary>
     internal static BoundType? ParameterClash(BoundType left, BoundType right, ModuleAnalysis analysis, int depth = 0)
     {
-        if (depth > 16 || ModuleAnalysis.SameType(left, right)) return null;
+        if (depth > 8 || ModuleAnalysis.SameType(left, right)) return null;
         if (left.Identity is BoundTypeIdentity.TypeParameter) return left;
         if (right.Identity is BoundTypeIdentity.TypeParameter) return right;
         if (analysis.ResolveBaseType(left)?.Base is not { TypeArguments.Count: > 0 } leftBase

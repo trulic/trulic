@@ -664,7 +664,10 @@ public static class TransitionAnalyzer
                     DiagnosticSeverity.Error,
                     transitions.InitSite)
                 {
-                    Help = $"start in a state without a payload, or enter '{init}' with a creation arrow: `Start(…): init => {init}(…)`",
+                    Help = "start in a state without a payload, or "
+                        + (transitions.TargetField is { } seeded
+                            ? $"seed the record: `init {{ {seeded}: {init}(…), … }}`"
+                            : $"enter '{init}' with a creation arrow: `Start(…): init => {init}(…)`"),
                 });
             // A type case holds a value, which `init State` cannot name.
             if (stateUnion.HasTypeCases && !stateUnion.VariantNames.Any(v => v == init) && allVariants.Contains(init))
