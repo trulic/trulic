@@ -634,6 +634,13 @@ public sealed partial class TypeChecker
         foreach (var trait in resolvedTraits)
             CheckTraitConformance(
                 kind, capitalizedKind, name, location, fields, record.Implementations, trait, conflicted);
+        foreach (var block in record.Implementations)
+            if (record.Traits.All(listed => listed.Head != block.Trait))
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.InvalidTraitFieldAlias,
+                    $"{capitalizedKind} '{name}' has an implement block for '{block.Trait}', which it does not list after ':'",
+                    DiagnosticSeverity.Error,
+                    block.Location));
 
         var fieldNames = new HashSet<string>(fields.Select(f => f.Name));
         foreach (var example in examples)
@@ -797,6 +804,15 @@ public sealed partial class TypeChecker
 
         // Check for implement block that maps trait fields to declaration fields
         var implementBlock = implementBlocks.FirstOrDefault(b => b.Trait == traitName);
+        foreach (var second in implementBlocks.Where(b => b.Trait == traitName).Skip(1))
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.InvalidTraitFieldAlias,
+                $"{capitalizedKind} '{declName}' has two implement blocks for trait '{traitName}'",
+                DiagnosticSeverity.Error,
+                second.Location)
+            {
+                Help = "Write every mapping in the first one.",
+            });
         var writtenBlock = implementBlock?.View as ImplementBlockSyntax;
         var aliasMap = new Dictionary<string, IReadOnlyList<string>>();
         if (writtenBlock is not null)
@@ -816,6 +832,12 @@ public sealed partial class TypeChecker
                 else
                 {
                     aliasMap[traitField] = mapping.SourcePath;
+                    if (trait.Fields.All(required => required.Name != traitField))
+                        _diagnostics.Add(new Diagnostic(
+                            DiagnosticCodes.InvalidTraitFieldAlias,
+                            $"Implement block for '{traitName}' maps '{traitField}', which trait '{traitName}' does not declare",
+                            DiagnosticSeverity.Error,
+                            mapping.Location));
                 }
             }
         }
@@ -855,9 +877,17 @@ public sealed partial class TypeChecker
                 }
                 else
                 {
-                    var mappedType = ResolveFieldPathType(rootType, sourcePath);
-                    if (mappedType is not null &&
-                        !mappedType.Equals(TypeName.Of(requiredType)))
+                    if (ResolveFieldPathType(rootType, sourcePath, out var stopped) is not { } mappedType)
+                    {
+                        _diagnostics.Add(new Diagnostic(
+                            DiagnosticCodes.InvalidTraitFieldAlias,
+                            $"Implement block for '{traitName}' maps '{requiredName}' to '{string.Join(".", sourcePath)}', "
+                                + $"but '{string.Join(".", sourcePath.Take(stopped.Parts))}' is '{stopped.Type.Format()}', "
+                                + $"which has no field '{sourcePath[stopped.Parts]}'",
+                            DiagnosticSeverity.Error,
+                            mappingLocation));
+                    }
+                    else if (!mappedType.Equals(TypeName.Of(requiredType)))
                     {
                         _diagnostics.Add(new Diagnostic(
                             DiagnosticCodes.TraitNotSatisfied,
@@ -892,20 +922,18 @@ public sealed partial class TypeChecker
         }
     }
 
-    private TypeName? ResolveFieldPathType(TypeName rootType, IReadOnlyList<string> path)
+    /// <summary>The type of the field that <paramref name="path"/> reads, or null with the type that lacks the field and
+    /// the number of parts that lead to it.</summary>
+    private TypeName? ResolveFieldPathType(
+        TypeName rootType, IReadOnlyList<string> path, out (TypeName Type, int Parts) stopped)
     {
-        var current = rootType;
-        for (var i = 1; i < path.Count; i++)
-        {
-            var fields = _symbols.ResolveType(current.Head)?.Syntax is RecordDeclarationSyntax record
-                ? record.Fields
-                : null;
-            var next = fields?.FirstOrDefault(f => f.Name == path[i])?.Type;
-            if (next is null)
-                return null;
-            current = TypeName.Of(next);
-        }
-        return current;
+        var (current, read) = (rootType, 1);
+        while (read < path.Count
+               && (_symbols.ResolveType(current.Head)?.Syntax as RecordDeclarationSyntax)?.Fields
+                   .FirstOrDefault(f => f.Name == path[read])?.Type is { } next)
+            (current, read) = (TypeName.Of(next), read + 1);
+        stopped = (current, read);
+        return read == path.Count ? current : null;
     }
 
     private void RegisterTypeParameters(BoundDecl declaration)

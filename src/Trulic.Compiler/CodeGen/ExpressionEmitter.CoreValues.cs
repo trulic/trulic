@@ -120,8 +120,12 @@ internal sealed partial class ExpressionEmitSession
     private string ReceiverValue(CoreExpr value)
     {
         var written = Value(value);
-        return StaysBare(value) || IsHoisted(value) ? written : $"({written})";
+        return StaysBare(value) || IsHoisted(value) || IsName(written) ? written : $"({written})";
     }
+
+    // C# reads `(g) with` as a cast to a type `g`.
+    private static bool IsName(string written) =>
+        (char.IsLetter(written[0]) || written[0] is '_' or '@') && written.Skip(1).All(c => char.IsLetterOrDigit(c) || c == '_');
 
     private bool IsHoisted(CoreExpr value) => _coreHoisted?.ContainsKey(value) == true;
 

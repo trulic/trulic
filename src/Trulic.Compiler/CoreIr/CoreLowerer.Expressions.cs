@@ -119,7 +119,7 @@ internal sealed partial class CoreLowerer
                 return new CoreIt(origin, _scope.Subject);
             case BoundFieldReference field:
                 return _scope.Self is { } self
-                    ? new CoreMember(origin, type, self(origin), field.Name)
+                    ? MemberRead(origin, type, self(origin), field.Name)
                     : ResolveLocal(field) is { } named
                         ? new CoreLocalRef(origin, type ?? named.Type, named)
                         : new CoreUnresolved(origin, type, $"field `{field.Name}` read outside a declaration", []);

@@ -1240,7 +1240,6 @@ public static class ScalarEqualityAnalyzer
     {
         leftExpr = UnwrapExpr(leftExpr);
         rightExpr = UnwrapExpr(rightExpr);
-        if (IsArithmetic(leftExpr) || IsArithmetic(rightExpr)) return;
         var left = Operand(leftExpr);
         var right = Operand(rightExpr);
         if (left is null || right is null) return;
@@ -1264,9 +1263,6 @@ public static class ScalarEqualityAnalyzer
             && hir.Analysis.IsAliasName(name)
                 ? name
                 : null;
-
-        static bool IsArithmetic(BoundExpr operand) =>
-            operand is BoundBinary { Operator: "+" or "-" or "*" or "/" or "%" };
 
         string? Operand(BoundExpr operand) => operand switch
         {

@@ -209,7 +209,7 @@ internal static partial class ConversionLattice
 
     public static bool IsJudgedBuiltIn(BoundType type) =>
         type.Identity is BoundTypeIdentity.BuiltIn { Name: var name }
-        && (Governs(name, name) || name is "List" or "Option" or "Map" or "Set");
+        && (Governs(name, name) || name is "List" or "Option" or "Map" or "Set" or "Result" or "ExternFault");
 
     internal static string Key(BoundType type) =>
         type.TypeArguments.Count == 0

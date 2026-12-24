@@ -343,7 +343,7 @@ internal sealed partial class HirTyping
                 }
                 else if (item.Predicate is { } predicate)
                 {
-                    Slot(predicate, Boolean(predicate));
+                    Condition(predicate, "a predicate in `is { … }`");
                     Own(predicate);
                 }
             }
@@ -400,6 +400,8 @@ internal sealed partial class HirTyping
             {
                 continue;
             }
+            if (function is not null && OwnedRejection(rejectsExpr, function))
+                continue;
             if (function is not null && BareMember(rejectsExpr) is { } member)
                 Rejection(rejectsExpr, ChannelOf(function, rejectsExpr, member));
             else if (!channelHasNoTypeSlot || RejectionForms.ResolveNamed(rejectsExpr) is not null)
@@ -417,19 +419,29 @@ internal sealed partial class HirTyping
 
     private void BranchingRejection(SyntaxView head, FunctionDeclarationSyntax function)
     {
-        var site = new RejectionHeadSite(Channels: RejectionChannels.Of(function, _analysis.RejectionDomains));
         foreach (var leaf in ResultFlow.Leaves(head))
-        {
-            if ((leaf is not CallExpressionSyntax { Target: { } callTarget } || _analysis.CallCallee(callTarget) is null)
-                && RejectionHeads.OwnedRejectionAt(leaf, site, _analysis.RejectionScope) is not null)
-            {
-                Rejection(leaf, null);
-                _ownedRejectionLeaves.Add(leaf);
-            }
-            else if (BareMember(leaf) is { } member && ChannelOf(function, leaf, member) is { } slot)
+            if (!OwnedRejection(leaf, function) && BareMember(leaf) is { } member && ChannelOf(function, leaf, member) is { } slot)
                 Rejection(leaf, slot);
-        }
     }
+
+    /// <summary>Whether <paramref name="form"/> names a rejection that a check of an alias or a record owns, on a
+    /// channel of <paramref name="function"/>.</summary>
+    private bool OwnedRejection(SyntaxView form, FunctionDeclarationSyntax function)
+    {
+        if (form is CallExpressionSyntax { Target: { } target } && _analysis.CallCallee(target) is not null
+            || RejectionHeads.OwnedRejectionAt(
+                form, new RejectionHeadSite(Channels: RejectionChannels.Of(function, _analysis.RejectionDomains)),
+                _analysis.RejectionScope) is not { Group: var owner })
+            return false;
+        Rejection(form, null);
+        _ownedRejectionLeaves.Add(form);
+        if (_analysis.BindTypeNamedIn(owner.Name, owner.DeclaringModule ?? _module.Name) is { } type)
+            _rejectionOwners[form] = type;
+        return true;
+    }
+
+    /// <summary>The declaration whose check owns the rejection that a head names.</summary>
+    private readonly Dictionary<SyntaxView, BoundType> _rejectionOwners = [];
 
     private void Rejection(SyntaxView form, BoundType? channel)
     {
@@ -469,6 +481,7 @@ internal sealed partial class HirTyping
         if (_root is null
             || !_bodies.TryGetValue(_root, out var function)
             || ExternContracts.GetEffectiveRejects(function) is null
+            || OwnedRejection(error, function)
             || error is CallExpressionSyntax { Target: { } calledTarget } && _analysis.CallCallee(calledTarget) is not null
             || BareMember(error) is not { } member)
             return null;
@@ -4274,6 +4287,7 @@ internal sealed partial class HirTyping
                 case CallExpressionSyntax call:
                     for (var i = 0; i < call.Arguments.Count; i++)
                     {
+                        if (call.Arguments[i] is LambdaExpressionSyntax lambda) RefuseCallback(lambda, head);
                         var field = i < member.Fields.Count ? member.Fields[i] : null;
                         typer.Source(call.Arguments[i], $"payload {i + 1} of variant '{target.Form.Spelling}'");
                         Value(call.Arguments[i], env, field is null ? null : _analysis.BindTypeIn(field.Type, module));
@@ -4329,9 +4343,12 @@ internal sealed partial class HirTyping
             var payload = DeclaredPayload(form);
             switch (form)
             {
-                case CallExpressionSyntax call:
+                case CallExpressionSyntax { Target: { } target } call:
                     for (var i = 0; i < call.Arguments.Count; i++)
+                    {
+                        if (call.Arguments[i] is LambdaExpressionSyntax lambda) RefuseCallback(lambda, target);
                         Value(call.Arguments[i], env, i < payload.Count ? payload[i].Type : null);
+                    }
                     break;
                 case ConstructExpressionSyntax construct:
                     foreach (var assignment in construct.Assignments)
@@ -4363,10 +4380,11 @@ internal sealed partial class HirTyping
                 ConstructExpressionSyntax { Type: { } ctorType } => ctorType,
                 _ => form,
             };
+            var owner = typer._rejectionOwners.TryGetValue(form, out var declared) ? declared : validation;
             if (head is NameExpressionSyntax { Name: { } idName })
-                _typed.RecordSymbol(head, new Symbol.Variant(validation, idName));
+                _typed.RecordSymbol(head, new Symbol.Variant(owner, idName));
             else if (head is QualifiedNameExpressionSyntax { Parts.Count: > 0 } qHead)
-                _typed.RecordSymbol(head, new Symbol.Variant(validation, qHead.Parts[^1]));
+                _typed.RecordSymbol(head, new Symbol.Variant(owner, qHead.Parts[^1]));
             if (form is ConstructExpressionSyntax { Type: { } type })
                 _typed.RecordType(type, validation);
             _typed.RecordType(form, validation);
@@ -4963,24 +4981,28 @@ internal sealed partial class HirTyping
                         return;
                     }
                     _callTargets.Add(callTarget);
-                    if (typer._transitionHeads.TryGetValue(call, out var genericRow)
-                        && genericRow.Generic is { } generic && callTarget is NameExpressionSyntax genericEntry)
-                    {
-                        _typed.RecordSymbol(genericEntry, new Symbol.Transition(genericRow.Owner, genericRow.Entry));
-                        GenericRow(call, genericRow, generic, env);
-                        return;
-                    }
                     if (typer._transitionHeads.TryGetValue(call, out var transition) && callTarget is NameExpressionSyntax entry)
                     {
                         // A row's head names an entry of its block (#743, D15).
-                        if (transition.Entries.Contains(transition.Entry, StringComparer.Ordinal))
+                        var named = transition.Entries.Contains(transition.Entry, StringComparer.Ordinal);
+                        if (named && transition.Generic is { } generic)
+                        {
+                            _typed.RecordSymbol(entry, new Symbol.Transition(transition.Owner, transition.Entry));
+                            GenericRow(call, transition, generic, env);
+                            return;
+                        }
+                        if (named)
                             _typed.RecordSymbol(entry, new Symbol.Transition(transition.Owner, transition.Entry));
                         else
+                        {
                             Hole(entry, $"`{transition.Entry}` names no transition of "
                                 + $"`{transition.Owner?.Name.Format() ?? "its block"}`; the block declares "
                                 + (transition.Entries.Count == 0
                                     ? "none"
                                     : string.Join(", ", transition.Entries.Select(name => $"`{name}`"))));
+                            if (transition.Generic is not null && transition.Expected?.EqualityValue is { } unpinned)
+                                typer._unpinnedRowValues.Add(unpinned);
+                        }
                     }
                     else
                         Callee(call, env, expected);
@@ -5115,8 +5137,7 @@ internal sealed partial class HirTyping
                                     + (callbackOf.CallbackArity == 1 ? "value" : "values")
                                     + $", and this lambda takes {passed.Parameters.Count}; write `{callbackOf.CallbackHead} => ...`";
                             else if (!takesCallback && TakesValues(call, callTarget, intrinsic))
-                                _refusedCallbacks[passed] = "a lambda is the callback of a collection operation, such as "
-                                    + $"`xs.map(x => ...)`, and {CalleeName(callTarget)} takes a value here";
+                                RefuseCallback(passed, callTarget);
                         }
                         else if (takesCallback && NamedFunction(call.Arguments[i], env) is { } function)
                             Hole(call.Arguments[i], CallbackRefusal(callbackOf!, $"`{function}` is a function",
@@ -5287,7 +5308,11 @@ internal sealed partial class HirTyping
                     return;
                 case WithExpressionSyntax with:
                 {
-                    var baseType = with.Base is { } withBase ? Value(withBase, env, expected) : null;
+                    // The copy has the type of its record, so a union or a trait at the slot takes the copy and not
+                    // the record it copies.
+                    var recordSlot = expected is not null && _analysis.ResolveBaseType(expected)?.Base is { } slotBase
+                        && _analysis.ResolvedDeclarationOf(slotBase) is { IsRecord: false } ? null : expected;
+                    var baseType = with.Base is { } withBase ? Value(withBase, env, recordSlot) : null;
                     foreach (var assignment in with.Assignments)
                         Assignment(assignment, env, baseType);
                     return;
@@ -5838,6 +5863,10 @@ internal sealed partial class HirTyping
                 || _analysis.AliasCall(target, _current?.Binders) is not null
                 || _typed.SymbolOf(target) is Symbol.Variant;
 
+        private void RefuseCallback(LambdaExpressionSyntax lambda, SyntaxView target) =>
+            _refusedCallbacks[lambda] = "a lambda is the callback of a collection operation, such as "
+                + $"`xs.map(x => ...)`, and {CalleeName(target)} takes a value here";
+
         private static string CalleeName(SyntaxView target) => target switch
         {
             NameExpressionSyntax { Name: { } name } => $"`{name}`",
@@ -6379,6 +6408,8 @@ internal sealed partial class HirTyping
                     return;
                 case BinaryExpressionSyntax or UnaryExpressionSyntax or BinaryPatternSyntax or UnaryPatternSyntax:
                     Operand(pattern, subject);
+                    if (!_deadArm && NotConstant(pattern) is null && _typed.TypeOf(pattern) is { } constantType)
+                        NeverMatches(pattern, constantType, subject);
                     return;
                 case WildcardPatternSyntax or NameExpressionSyntax { Name: "_" } or NamePatternSyntax { Name: "_" }:
                     return;
@@ -6474,7 +6505,8 @@ internal sealed partial class HirTyping
                 case ListExpressionSyntax or ListPatternSyntax:
                     Operand(pattern, subject);
                     return;
-                case ItExpressionSyntax or CallExpressionSyntax { Target: ItExpressionSyntax }:
+                case ItExpressionSyntax or MemberAccessPatternSyntax or MemberAccessExpressionSyntax
+                    or CallExpressionSyntax { Target: ItExpressionSyntax }:
                     NotAConstant(pattern);
                     return;
                 case CasePayloadPatternSyntax { Target: CasePatternSyntax { Parts: [var calleeName], HeadTypeArguments.Count: 0 } callee } called
@@ -6595,8 +6627,14 @@ internal sealed partial class HirTyping
                 Hole(literal, $"the pattern `{SyntaxSpelling.Spell(literal)}` is `{literalType.Name.Format()}`, "
                     + $"and the position it matches is `{subject!.Name.Format()}`, so it can never match",
                     DiagnosticCodes.LiteralPatternTypeMismatch);
-            else if (!_deadArm && NoLiteralSpells(subject) is { } remedy)
-                Hole(literal, $"the pattern `{SyntaxSpelling.Spell(literal)}` is `{literalType.Name.Format()}`, "
+            else if (!_deadArm)
+                NeverMatches(literal, literalType, subject);
+        }
+
+        private void NeverMatches(SyntaxView constant, BoundType type, BoundType? subject)
+        {
+            if (NoLiteralSpells(subject) is { } remedy)
+                Hole(constant, $"the pattern `{SyntaxSpelling.Spell(constant)}` is `{type.Name.Format()}`, "
                     + $"and the position it matches is `{subject!.Name.Format()}`, "
                     + (IsAUnionOfTypes(subject)
                         ? "a union of types: a pattern matches one of its cases, not a value inside a case"
@@ -6912,7 +6950,9 @@ internal sealed partial class HirTyping
             var numeric = ConversionLattice.IsNumeric(value.Name);
             var numericSlot = ConversionLattice.IsNumeric(held.Name);
             var rowChecksScalarPair = IsScalar(value.Name) && IsScalar(held.Name);
-            if (!rowChecksScalarPair && !((numeric || value.Name == "Boolean")
+            // The slot rule reports two built-in types.
+            var entersAlias = type.Identity is not BoundTypeIdentity.BuiltIn || slot.Identity is not BoundTypeIdentity.BuiltIn;
+            if (!rowChecksScalarPair && !((numeric || value.Name == "Boolean" || entersAlias)
                     && ConversionLattice.Governs(value.Name, held.Name)))
                 return null;
             if (typer._rowComparisons.Contains(node)

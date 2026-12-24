@@ -130,7 +130,7 @@ internal static class FieldNameAnalyzer
             foreach (var row in declaration.VerificationRows())
             {
                 foreach (var item in row.Expectation.ExpectedItems)
-                    if (NestedReads(item, typed) is { Count: > 0 } reads)
+                    if (ComparedReads(item, typed) is { Count: > 0 } reads)
                         yield return new FieldList("this `is { … }`", reads, Paths: false, Reads: true, Repeats: false);
                 if (row.Expectation.PatternItems is { IsDefaultOrEmpty: false } items)
                     yield return new FieldList(
@@ -231,13 +231,22 @@ internal static class FieldNameAnalyzer
             : null;
     }
 
-    /// <summary>The path of each comparison in a nested pattern such as <c>In: { X: 1 }</c>, read from the value the
-    /// row expects.</summary>
-    private static List<Written> NestedReads(BoundExpectationItem item, BoundFacts typed) =>
+    /// <summary>The path of each comparison in an item such as <c>X: &gt; 0</c> or <c>In: { X: 1 }</c>, read from the
+    /// value the row expects.</summary>
+    private static List<Written> ComparedReads(BoundExpectationItem item, BoundFacts typed) =>
         item.Predicate is { } predicate && typed.TryGetFieldOwner(item.Syntax, out var owner) && owner is not null
-            ? [.. HirWalk.DescendantsAndSelf(predicate).OfType<BoundPath>()
-                .Where(path => path.Synthesized && path.Parts.Length > 1)
-                .Select(path => new Written(path.Location, [.. path.Parts.Select(name => new Segment(name, null))], new Owner(owner)))]
+            ? [.. HirWalk.DescendantsAndSelf(predicate).OfType<BoundExpr>()
+                .Where(read => read.Synthesized)
+                .Select(read => (read.Location, Path: read switch
+                {
+                    BoundPath path => (IReadOnlyList<string>)path.Parts,
+                    BoundFieldReference field => [field.Name],
+                    _ => [],
+                }))
+                .Where(read => read.Path.Count > 0)
+                .GroupBy(read => string.Join(".", read.Path), StringComparer.Ordinal)
+                .Select(reads => new Written(
+                    reads.First().Location, [.. reads.First().Path.Select(name => new Segment(name, null))], new Owner(owner)))]
             : [];
 
     private static FieldList TagList(BoundTag tag, BoundModule hir)
