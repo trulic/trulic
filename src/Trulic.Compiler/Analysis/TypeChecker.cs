@@ -143,6 +143,9 @@ public sealed partial class TypeChecker
                 case BoundTagDecl t:
                     CheckTag(t);
                     break;
+                case BoundConstDecl constant:
+                    CheckTypeRef(constant.Type);
+                    break;
                 case BoundTraitDecl t:
                     CheckRepeatedFields($"Trait '{t.Name}'", t.Fields);
                     foreach (var field in t.Fields)
@@ -339,11 +342,17 @@ public sealed partial class TypeChecker
                 case BoundWith update:
                     CheckWithExpr(update);
                     break;
+                // The slot of a `{ … }` types it; the typing pass reports one that no slot types.
+                case BoundRecord { Bare: true } bare:
+                    if (!inPattern && bare.Type is { } slot
+                        && hir.Analysis.DeclarationOf(slot)?.Declaration is RecordDeclarationSyntax built)
+                        CheckEveryFieldIsAssigned(built, slot.Name.Format(), bare.Fields, bare.Location);
+                    break;
                 case BoundRecord record when !handledKinds.Contains(record):
-                    CheckConstruction(hir, record.Written, record.Bare, record.Fields, record.Location, inPattern);
+                    CheckConstruction(hir, record.Written, record.Fields, record.Location, inPattern);
                     break;
                 case BoundRecordPattern { Head: { } head } pattern when !handledKinds.Contains(pattern):
-                    CheckConstruction(hir, head, bare: false, assignments: default, pattern.Location, inPattern: true);
+                    CheckConstruction(hir, head, assignments: default, pattern.Location, inPattern: true);
                     break;
                 case BoundMatch { Handled: { } handling } match:
                     foreach (var arm in match.Arms)
@@ -406,15 +415,11 @@ public sealed partial class TypeChecker
     private void CheckConstruction(
         BoundModule hir,
         BoundTypeRef written,
-        bool bare,
         ImmutableArray<BoundFieldInit> assignments,
         SourceLocation location,
         bool inPattern)
     {
         var typeName = written.Head;
-        // A `{ … }` no slot types names no type; the typing pass reports it.
-        if (bare && typeName.Length == 0)
-            return;
         var module = hir.Analysis.Module;
         var resolvedEntry = _symbols.ResolveType(typeName, includeErrorTypes: true);
         var resolved = resolvedEntry?.Syntax;
@@ -439,31 +444,9 @@ public sealed partial class TypeChecker
         if (inPattern || IsCollectionLiteral(written, assignments, resolvedEntry))
             return;
 
-        var fields = resolved is RecordDeclarationSyntax recordDecl ? recordDecl.Fields : null;
-        if (fields is not null)
+        if (resolved is RecordDeclarationSyntax built)
         {
-            var autoInitField = resolved is RecordDeclarationSyntax
-            {
-                Transitions: { WholeRecord: false, InitRecord: null, InitState: not null, TargetField: { } tf }
-            }
-                ? tf
-                : null;
-            var assigned = new HashSet<string>(
-                assignments.Where(a => a.Path.Length > 0).Select(a => a.Path[0]), StringComparer.Ordinal);
-            var missing = fields
-                .Where(f => f.Name is { } fieldName
-                    && !assigned.Contains(fieldName)
-                    && !string.Equals(fieldName, autoInitField, StringComparison.Ordinal))
-                .Select(f => $"'{f.Name}'")
-                .ToList();
-            if (missing.Count > 0)
-                _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.ConstructionMissingField,
-                    $"Construction of '{typeName}' does not assign "
-                        + $"field{(missing.Count == 1 ? "" : "s")} {string.Join(", ", missing)}; a construction "
-                        + "builds the full record, so every field must be assigned",
-                    DiagnosticSeverity.Error,
-                    location));
+            CheckEveryFieldIsAssigned(built, typeName, assignments, location);
             return;
         }
 
@@ -482,6 +465,30 @@ public sealed partial class TypeChecker
                 + "a construction builds a shape, an entity or a variant with named fields",
             DiagnosticSeverity.Error,
             written.Location));
+    }
+
+    private void CheckEveryFieldIsAssigned(
+        RecordDeclarationSyntax built, string typeName, ImmutableArray<BoundFieldInit> assignments, SourceLocation location)
+    {
+        var autoInitField = built is { Transitions: { WholeRecord: false, InitRecord: null, InitState: not null, TargetField: { } target } }
+            ? target
+            : null;
+        var assigned = new HashSet<string>(
+            assignments.Where(a => a.Path.Length > 0).Select(a => a.Path[0]), StringComparer.Ordinal);
+        var missing = built.Fields
+            .Where(f => f.Name is { } fieldName
+                && !assigned.Contains(fieldName)
+                && !string.Equals(fieldName, autoInitField, StringComparison.Ordinal))
+            .Select(f => $"'{f.Name}'")
+            .ToList();
+        if (missing.Count > 0)
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ConstructionMissingField,
+                $"Construction of '{typeName}' does not assign "
+                    + $"field{(missing.Count == 1 ? "" : "s")} {string.Join(", ", missing)}; a construction "
+                    + "builds the full record, so every field must be assigned",
+                DiagnosticSeverity.Error,
+                location));
     }
 
     private static bool IsCollectionLiteral(
@@ -627,6 +634,13 @@ public sealed partial class TypeChecker
         foreach (var trait in resolvedTraits)
             CheckTraitConformance(
                 kind, capitalizedKind, name, location, fields, record.Implementations, trait, conflicted);
+        foreach (var block in record.Implementations)
+            if (record.Traits.All(listed => listed.Head != block.Trait))
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.InvalidTraitFieldAlias,
+                    $"{capitalizedKind} '{name}' has an implement block for '{block.Trait}', which it does not list after ':'",
+                    DiagnosticSeverity.Error,
+                    block.Location));
 
         var fieldNames = new HashSet<string>(fields.Select(f => f.Name));
         foreach (var example in examples)
@@ -790,6 +804,15 @@ public sealed partial class TypeChecker
 
         // Check for implement block that maps trait fields to declaration fields
         var implementBlock = implementBlocks.FirstOrDefault(b => b.Trait == traitName);
+        foreach (var second in implementBlocks.Where(b => b.Trait == traitName).Skip(1))
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.InvalidTraitFieldAlias,
+                $"{capitalizedKind} '{declName}' has two implement blocks for trait '{traitName}'",
+                DiagnosticSeverity.Error,
+                second.Location)
+            {
+                Help = "Write every mapping in the first one.",
+            });
         var writtenBlock = implementBlock?.View as ImplementBlockSyntax;
         var aliasMap = new Dictionary<string, IReadOnlyList<string>>();
         if (writtenBlock is not null)
@@ -809,6 +832,12 @@ public sealed partial class TypeChecker
                 else
                 {
                     aliasMap[traitField] = mapping.SourcePath;
+                    if (trait.Fields.All(required => required.Name != traitField))
+                        _diagnostics.Add(new Diagnostic(
+                            DiagnosticCodes.InvalidTraitFieldAlias,
+                            $"Implement block for '{traitName}' maps '{traitField}', which trait '{traitName}' does not declare",
+                            DiagnosticSeverity.Error,
+                            mapping.Location));
                 }
             }
         }
@@ -848,9 +877,17 @@ public sealed partial class TypeChecker
                 }
                 else
                 {
-                    var mappedType = ResolveFieldPathType(rootType, sourcePath);
-                    if (mappedType is not null &&
-                        !mappedType.Equals(TypeName.Of(requiredType)))
+                    if (ResolveFieldPathType(rootType, sourcePath, out var stopped) is not { } mappedType)
+                    {
+                        _diagnostics.Add(new Diagnostic(
+                            DiagnosticCodes.InvalidTraitFieldAlias,
+                            $"Implement block for '{traitName}' maps '{requiredName}' to '{string.Join(".", sourcePath)}', "
+                                + $"but '{string.Join(".", sourcePath.Take(stopped.Parts))}' is '{stopped.Type.Format()}', "
+                                + $"which has no field '{sourcePath[stopped.Parts]}'",
+                            DiagnosticSeverity.Error,
+                            mappingLocation));
+                    }
+                    else if (!mappedType.Equals(TypeName.Of(requiredType)))
                     {
                         _diagnostics.Add(new Diagnostic(
                             DiagnosticCodes.TraitNotSatisfied,
@@ -885,20 +922,18 @@ public sealed partial class TypeChecker
         }
     }
 
-    private TypeName? ResolveFieldPathType(TypeName rootType, IReadOnlyList<string> path)
+    /// <summary>The type of the field that <paramref name="path"/> reads, or null with the type that lacks the field and
+    /// the number of parts that lead to it.</summary>
+    private TypeName? ResolveFieldPathType(
+        TypeName rootType, IReadOnlyList<string> path, out (TypeName Type, int Parts) stopped)
     {
-        var current = rootType;
-        for (var i = 1; i < path.Count; i++)
-        {
-            var fields = _symbols.ResolveType(current.Head)?.Syntax is RecordDeclarationSyntax record
-                ? record.Fields
-                : null;
-            var next = fields?.FirstOrDefault(f => f.Name == path[i])?.Type;
-            if (next is null)
-                return null;
-            current = TypeName.Of(next);
-        }
-        return current;
+        var (current, read) = (rootType, 1);
+        while (read < path.Count
+               && (_symbols.ResolveType(current.Head)?.Syntax as RecordDeclarationSyntax)?.Fields
+                   .FirstOrDefault(f => f.Name == path[read])?.Type is { } next)
+            (current, read) = (TypeName.Of(next), read + 1);
+        stopped = (current, read);
+        return read == path.Count ? current : null;
     }
 
     private void RegisterTypeParameters(BoundDecl declaration)
@@ -906,11 +941,24 @@ public sealed partial class TypeChecker
         if (declaration.Syntax.ChildNode(SyntaxKind.TypeParameterList) is not { } list)
             return;
         foreach (var parameter in list.ChildTokens(TokenKind.TypeIdentifier))
+        {
             if (!_typeParamsInScope.Add(parameter.Value))
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.DuplicateDeclaration,
                     $"{declaration.Name} declares the type parameter '{parameter.Value}' twice.",
                     DiagnosticSeverity.Error, parameter.Location));
+            if (string.Equals(parameter.Value, declaration.Name, StringComparison.Ordinal))
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DuplicateDeclaration,
+                    $"'{declaration.Name}' declares a type parameter with its own name. Rename the parameter.",
+                    DiagnosticSeverity.Error, parameter.Location));
+            foreach (var variant in declaration is BoundUnionDecl { Variants: var variants } ? variants : [])
+                if (string.Equals(parameter.Value, variant.Name, StringComparison.Ordinal))
+                    _diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.DuplicateDeclaration,
+                        $"Union '{declaration.Name}' declares a variant and a type parameter named '{variant.Name}'. Rename one of them.",
+                        DiagnosticSeverity.Error, variant.Location));
+        }
     }
 
     private void CheckUnion(BoundUnionDecl union)
@@ -919,7 +967,14 @@ public sealed partial class TypeChecker
 
         // A type case names a type as a field does (#1241, D8).
         foreach (var typeCase in union.TypeCases)
+        {
             CheckTypeRef(typeCase);
+            if (string.Equals(typeCase.Head, union.Name, StringComparison.Ordinal))
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.SelfNamedVariant,
+                    $"Union '{union.Name}' lists itself as one of its cases. List the types that it joins.",
+                    DiagnosticSeverity.Error, typeCase.Location));
+        }
 
         CheckCases("Union", union.Name, union.Variants);
 
@@ -1206,6 +1261,21 @@ public sealed partial class TypeChecker
                 withExpr.Location)
             {
                 Help = $"bind the value as the {kind} first (`let r: {recordName} = …`), then copy `r` with `with`.",
+            });
+            return;
+        }
+
+        if (analysis.ResolveBaseType(baseType) is { Base: var viewed }
+            && analysis.DeclarationOf(viewed)?.Declaration is TraitDeclarationSyntax)
+        {
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.InvalidFieldAccess,
+                $"`with` copies a shape or an entity, and `{withExpr.Base.Spelling}` is a "
+                + $"`{baseType.Name.Format()}`, a trait, whose fields can only be read.",
+                DiagnosticSeverity.Error,
+                withExpr.Location)
+            {
+                Help = "take the shape or the entity itself, not its trait, where the value is copied.",
             });
             return;
         }
@@ -2211,19 +2281,19 @@ public sealed partial class TypeChecker
                 case BoundTypeAliasDecl alias:
                     foreach (var verify in alias.Verify)
                         foreach (var row in verify.Rows)
-                            foreach (var root in RowRoots(row, wholeRecord: false))
+                            foreach (var root in row.Roots(wholeRecord: false))
                                 yield return root;
                     break;
                 case BoundFunctionDecl fn:
                     foreach (var verify in fn.Verify)
                         foreach (var row in verify.Rows)
-                            foreach (var root in RowRoots(row, wholeRecord: false))
+                            foreach (var root in row.Roots(wholeRecord: false))
                                 yield return root;
                     foreach (var forall in fn.Forall)
                     {
                         if (forall.Where is { } where) yield return where;
                         foreach (var row in forall.Rows)
-                            foreach (var root in RowRoots(row, wholeRecord: false))
+                            foreach (var root in row.Roots(wholeRecord: false))
                                 yield return root;
                     }
                     break;
@@ -2247,39 +2317,14 @@ public sealed partial class TypeChecker
     {
         foreach (var verify in transitions.Verify)
             foreach (var row in verify.Rows)
-                foreach (var root in RowRoots(row, transitions.WholeRecord))
+                foreach (var root in row.Roots(transitions.WholeRecord))
                     yield return root;
         foreach (var forall in transitions.Forall)
         {
             if (forall.Where is { } where) yield return where;
             foreach (var row in forall.Rows)
-                foreach (var root in RowRoots(row, transitions.WholeRecord))
+                foreach (var root in row.Roots(transitions.WholeRecord))
                     yield return root;
-        }
-    }
-
-    private static IEnumerable<BoundNode> RowRoots(BoundVerifyRow row, bool wholeRecord)
-    {
-        var skipFromState = wholeRecord && row.HasFromState;
-        for (var i = 0; i < row.Inputs.Length; i++)
-        {
-            if (skipFromState && i == 1) continue;
-            yield return row.Inputs[i].Value;
-        }
-        var expected = row.Expectation;
-        if (expected.Equality is { } eq) yield return eq;
-        if (expected.Law is { } law) yield return law;
-        if (expected.Rejects is { } rej) yield return rej;
-        if (expected.Emits is { } emits)
-            foreach (var emitted in emits)
-                yield return emitted;
-        if (expected.PatternItems is { } items)
-        {
-            foreach (var item in items)
-            {
-                if (item.Field is { } field) yield return field;
-                if (item.Predicate is { } predicate) yield return predicate;
-            }
         }
     }
 

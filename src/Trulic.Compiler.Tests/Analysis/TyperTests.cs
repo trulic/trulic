@@ -443,9 +443,9 @@ public class TyperTests
     }
 
     [Theory]
-    [InlineData("is { Status: St.Cancelled }", 0)]
-    [InlineData("== Order { Status: St.Cancelled, Note: \"n\" }", 1)]
-    public void APayloadVariantInAPatternItem_IsAVariantTest(string expectation, int holes)
+    [InlineData("is { Status: St.Cancelled }")]
+    [InlineData("== Order { Status: St.Cancelled, Note: \"n\" }")]
+    public void APayloadVariantInAnExpectedField_IsNoValueOnItsOwn(string expectation)
     {
         var errors = Errors($$"""
             module Test.Variant
@@ -475,8 +475,8 @@ public class TyperTests
               }
             }
             """);
-        Assert.Equal(holes, errors.Count(d => d.Code == DiagnosticCodes.TypeNotInferred
-            && d.Message.Contains("`St.Cancelled` carries a payload", StringComparison.Ordinal)));
+        Assert.Equal("`St.Cancelled` carries a payload, so it is no value on its own: write `St.Cancelled(…)`",
+            Assert.Single(errors, d => d.Code == DiagnosticCodes.TypeNotInferred).Message);
     }
 
     private static List<Diagnostic> PayloadHoles(string position, string member) =>

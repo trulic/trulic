@@ -19,8 +19,9 @@ internal static class FieldNameAnalyzer
         var analysis = hir.Analysis;
         foreach (var list in Lists(hir))
         {
-            foreach (var repeat in Repeats(list))
-                yield return repeat;
+            if (list.Repeats)
+                foreach (var repeat in Repeats(list))
+                    yield return repeat;
             foreach (var name in list.Names)
             {
                 if (list.Builds && name.Path.Count > 1)
@@ -36,7 +37,7 @@ internal static class FieldNameAnalyzer
 
     private sealed record FieldList(
         string Where, IReadOnlyList<Written> Names, bool Paths, bool Reads = false,
-        bool Builds = false, IReadOnlyList<BoundField>? Heads = null, BoundType? Case = null);
+        bool Builds = false, IReadOnlyList<BoundField>? Heads = null, BoundType? Case = null, bool Repeats = true);
 
     private sealed record Written(SourceLocation Location, IReadOnlyList<Segment> Path, Owner? Owner, bool Condition = false);
 
@@ -128,6 +129,9 @@ internal static class FieldNameAnalyzer
             }
             foreach (var row in declaration.VerificationRows())
             {
+                foreach (var item in row.Expectation.ExpectedItems)
+                    if (ComparedReads(item, typed) is { Count: > 0 } reads)
+                        yield return new FieldList("this `is { … }`", reads, Paths: false, Reads: true, Repeats: false);
                 if (row.Expectation.PatternItems is { IsDefaultOrEmpty: false } items)
                     yield return new FieldList(
                         "this `is { … }`", [.. items.Select(item => Expectation(item, typed)).OfType<Written>()],
@@ -186,7 +190,8 @@ internal static class FieldNameAnalyzer
             : null;
 
     private static BoundType? RecordOf(BoundRecord construct, ModuleAnalysis analysis) =>
-        (construct.Written.Type ?? analysis.ConstructType(construct.Written.WrittenType)) is var type && analysis.IsRecord(type)
+        (construct.Bare ? construct.Type : construct.Written.Type ?? analysis.ConstructType(construct.Written.WrittenType)) is var type
+        && analysis.IsRecord(type)
             ? type
             : null;
 
@@ -225,6 +230,24 @@ internal static class FieldNameAnalyzer
             ? new Written(item.Location, [.. path.Select(name => new Segment(name, null))], null, Condition: true)
             : null;
     }
+
+    /// <summary>The path of each comparison in an item such as <c>X: &gt; 0</c> or <c>In: { X: 1 }</c>, read from the
+    /// value the row expects.</summary>
+    private static List<Written> ComparedReads(BoundExpectationItem item, BoundFacts typed) =>
+        item.Predicate is { } predicate && typed.TryGetFieldOwner(item.Syntax, out var owner) && owner is not null
+            ? [.. HirWalk.DescendantsAndSelf(predicate).OfType<BoundExpr>()
+                .Where(read => read.Synthesized)
+                .Select(read => (read.Location, Path: read switch
+                {
+                    BoundPath path => (IReadOnlyList<string>)path.Parts,
+                    BoundFieldReference field => [field.Name],
+                    _ => [],
+                }))
+                .Where(read => read.Path.Count > 0)
+                .GroupBy(read => string.Join(".", read.Path), StringComparer.Ordinal)
+                .Select(reads => new Written(
+                    reads.First().Location, [.. reads.First().Path.Select(name => new Segment(name, null))], new Owner(owner)))]
+            : [];
 
     private static FieldList TagList(BoundTag tag, BoundModule hir)
     {
@@ -402,6 +425,9 @@ internal static class FieldNameAnalyzer
                 : type is not null && FieldsOf(type, analysis) is { } declared
                     ? ((string?)type.Name.Format(), (IReadOnlyList<string>?)declared)
                     : ((string?)null, (IReadOnlyList<string>?)null);
+            if (!reads && i > 0 && type is not null
+                && analysis.ResolveBaseType(type) is { } viewed && analysis.DeclarationOf(viewed.Base)?.Declaration is TraitDeclarationSyntax)
+                return NoFieldToSet(name, i, type, $"the fields of the trait '{type.Name.Format()}' can only be read");
             if (fields is null)
             {
                 // An `is { … }` reads `Text` on every value (#1249).
@@ -414,6 +440,8 @@ internal static class FieldNameAnalyzer
                     type = segment.Index is null ? held : ItemOf(held, analysis);
                     continue;
                 }
+                if (!reads && i > 0 && type is not null && WholeCases(type, analysis) is not null)
+                    return NoFieldToSet(name, i, type, $"a '{type.Name.Format()}' value is one of its cases");
                 if (BuiltInOf(type, analysis) is not { } builtIn || i == 0 && !reads) return null;
                 if (reads && ScalarMemberPatterns.MemberTypeOf(type!, segment.Name, name.Location, analysis) is { } member)
                 {
@@ -499,10 +527,11 @@ internal static class FieldNameAnalyzer
     private static Diagnostic NoMember(
         Written name, int at, BoundType type, BoundType builtIn, bool reads, ModuleAnalysis analysis)
     {
+        if (!reads) return NoFieldToSet(name, at, type, "a built-in value has no fields");
         var segment = name.Path[at];
         var owner = type.Name.Format();
         var receiver = ((BoundTypeIdentity.BuiltIn)builtIn.Identity).Name;
-        if (reads && segment.Location is { } location
+        if (segment.Location is { } location
             && MemberSpellings.CollectionReplacement(segment.Name) is { } replacement
             && IntrinsicMemberCalls.ZeroArgument(replacement) && IntrinsicReceivers.Carries(receiver, replacement))
             return MemberSpellings.OldSpelling(segment.Name, location);
@@ -512,21 +541,26 @@ internal static class FieldNameAnalyzer
         var closest = Suggestions.ClosestKeyword(segment.Name, members);
         return new Diagnostic(
             DiagnosticCodes.InvalidFieldAccess,
-            reads
-                ? $"'{owner}' has no member '{segment.Name}'."
-                : $"'{owner}' has no field '{segment.Name}' to set.",
+            $"'{owner}' has no member '{segment.Name}'.",
             DiagnosticSeverity.Error,
             name.Location)
         {
-            Help = !reads
-                ? $"a built-in value has no fields: set it whole, `{Spelled(name.Path.Take(at))}: …`"
-                : closest is not null
-                    ? $"did you mean `{closest}`?"
-                    : members.Count == 0
-                        ? $"'{owner}' has no member a path can read; compare it whole"
-                        : $"'{owner}' reads {string.Join(", ", members.Select(m => $"`{m}`"))}",
+            Help = closest is not null
+                ? $"did you mean `{closest}`?"
+                : members.Count == 0
+                    ? $"'{owner}' has no member a path can read; compare it whole"
+                    : $"'{owner}' reads {string.Join(", ", members.Select(m => $"`{m}`"))}",
         };
     }
+
+    private static Diagnostic NoFieldToSet(Written name, int at, BoundType type, string reason) =>
+        new(DiagnosticCodes.InvalidFieldAccess,
+            $"'{type.Name.Format()}' has no field '{name.Path[at].Name}' to set.",
+            DiagnosticSeverity.Error,
+            name.Location)
+        {
+            Help = $"{reason}: set it whole, `{Spelled(name.Path.Take(at))}: …`",
+        };
 
     private static List<string>? FieldsOf(BoundType type, ModuleAnalysis analysis)
     {

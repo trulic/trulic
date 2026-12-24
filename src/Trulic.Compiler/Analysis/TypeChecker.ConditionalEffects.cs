@@ -142,29 +142,9 @@ public sealed partial class TypeChecker
     private static IEnumerable<(BoundNode Root, bool PayloadOnly)> EmittedRowRoots(
         BoundVerifyRow row, bool transitionRows, bool wholeRecord)
     {
-        var fromState = wholeRecord ? TransitionFacts.FromStateOf(row) : null;
-        var hasHead = transitionRows && row.CalledTransition is not null;
-        for (var i = 0; i < row.Inputs.Length; i++)
-        {
-            var input = row.Inputs[i];
-            if (fromState is not null && ReferenceEquals(input.Value, fromState)) continue;
-            yield return (input.Value, hasHead && i == 0);
-        }
-        var expected = row.Expectation;
-        if (expected.Equality is { } eq) yield return (eq, false);
-        if (expected.Law is { } law) yield return (law, false);
-        if (expected.Rejects is { } rej) yield return (rej, true);
-        if (expected.Emits is { } emits)
-            foreach (var emitted in emits)
-                yield return (emitted, false);
-        if (expected.PatternItems is { } items)
-        {
-            foreach (var item in items)
-            {
-                if (item.Field is { } field) yield return (field, false);
-                if (item.Predicate is { } predicate) yield return (predicate, false);
-            }
-        }
+        var head = transitionRows && row.CalledTransition is not null ? row.Inputs[0].Value : null;
+        return row.Roots(wholeRecord).Select(root =>
+            (root, ReferenceEquals(root, row.Expectation.Rejects) || head is not null && ReferenceEquals(root, head)));
     }
 
     private static BoundFunctionDecl? AppliedFunction(BoundNode node, BoundFunctionDecl? underTest) =>

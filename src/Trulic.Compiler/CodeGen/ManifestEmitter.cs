@@ -356,7 +356,7 @@ internal sealed class ManifestEmitSession
         }
         else if (core.Emits is { } events)
         {
-            EmitEmitsCheck(call, expected, core, events, Common.ResolveType(successType), subjectType, returnsResult);
+            EmitEmitsCheck(call, expected, core, events, Common.ResolveType(successType), subjectType, returnsResult, emits);
         }
         else if (core.Value is { } value)
         {
@@ -863,23 +863,28 @@ internal sealed class ManifestEmitSession
 
     // ---------------------------------------------------------------- emits
 
+    /// <remarks><paramref name="carriesEvents"/> is false for a function that emits nothing: its result stands
+    /// alone.</remarks>
     private void EmitEmitsCheck(
         RowCall call, BoundExpectation expected, CoreExpectation core, ImmutableArray<CoreExpr> events, string successType,
-        BoundType? subjectType, bool returnsResult)
+        BoundType? subjectType, bool returnsResult, bool carriesEvents)
     {
         Line($"{call.Type} __outcome = {call.Expression};");
         if (returnsResult)
-        {
             FailOnError("__outcome");
-            Line($"{successType} __actual = __outcome.Value.Result;");
+        var success = returnsResult ? "__outcome.Value" : "__outcome";
+        var list = $"{EmittedFrameworkTypeNames.List}<{EmittedTypeNames.IDomainEvent}>";
+        Line($"{successType} __actual = {success}{(carriesEvents ? ".Result" : "")};");
+        if (carriesEvents)
+        {
+            Line($"{list} __events = new {list}(");
+            using (_w.Indent())
+                Line($"{success}.Events);");
         }
         else
         {
-            Line($"{successType} __actual = __outcome.Result;");
+            Line($"{list} __events = new {list}();");
         }
-        Line($"{EmittedFrameworkTypeNames.List}<{EmittedTypeNames.IDomainEvent}> __events = new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.IDomainEvent}>(");
-        using (_w.Indent())
-            Line($"{(returnsResult ? "__outcome.Value.Events" : "__outcome.Events")});");
 
         EmitEventAssertions(expected, core, events, subjectType);
     }
@@ -1507,7 +1512,7 @@ internal sealed class ManifestEmitSession
         }
         else if (core.Emits is { } events)
         {
-            EmitEmitsCheck(call, expected, core, events, ownerCs, lowered.Type, returnsResult: true);
+            EmitEmitsCheck(call, expected, core, events, ownerCs, lowered.Type, returnsResult: true, carriesEvents: true);
         }
         else if (core.Items is { } items)
         {

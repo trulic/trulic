@@ -231,7 +231,7 @@ public static class TypeEmitter
             using (writer.Block($"private static long RankOf({rejection} rejection) => rejection switch", closingSuffix: ";"))
             {
                 for (var i = 0; i < inline.EffectiveVariants.Count; i++)
-                    writer.WriteLine($"{ReservedMemberNames.InlineVariantsHolder}.{inline.EffectiveVariants[i].Name} => {i},");
+                    writer.WriteLine($"{ReservedMemberNames.InlineVariantsHolder}.{CSharpSpelling.EscapeCSharpIdentifier(inline.EffectiveVariants[i].Name)} => {i},");
                 writer.WriteLine($"_ => throw new {EmittedFrameworkTypeNames.InvalidOperationException}(),");
             }
         }
@@ -244,7 +244,7 @@ public static class TypeEmitter
                 var message = messages[variant.Name] is { } text
                     ? $"\"{CSharpSpelling.EscapeStringLiteral(text)}\""
                     : "null";
-                using (writer.Block($"public sealed record {variant.Name}() : {rejection}"))
+                using (writer.Block($"public sealed record {CSharpSpelling.EscapeCSharpIdentifier(variant.Name)}() : {rejection}"))
                 {
                     writer.WriteLine($"public override string? {ReservedMemberNames.MessageMember} => {message};");
                     writer.WriteLine($"public override string ToString() => \"{variant.Name}\";");
@@ -252,8 +252,8 @@ public static class TypeEmitter
             }
         }
         writer.WriteLine();
-        foreach (var variant in inline.EffectiveVariants)
-            writer.WriteLine($"public static readonly {rejection} {variant.Name} = new {ReservedMemberNames.InlineVariantsHolder}.{variant.Name}();");
+        foreach (var name in inline.EffectiveVariants.Select(variant => CSharpSpelling.EscapeCSharpIdentifier(variant.Name)))
+            writer.WriteLine($"public static readonly {rejection} {name} = new {ReservedMemberNames.InlineVariantsHolder}.{name}();");
         writer.WriteLine();
     }
 

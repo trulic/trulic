@@ -2586,6 +2586,17 @@ internal sealed class ModuleAnalysis
                 new BoundTypeIdentity.Declared(@case.ModuleName, @case.UnionName)), type)
             : null;
 
+    /// <summary><paramref name="type"/> with the union in the place of each case that a pattern named.</summary>
+    internal BoundType AtItsUnion(BoundType type)
+    {
+        if (UnionOfCase(type) is { } union) return union;
+        if (type.TypeArguments.Count == 0) return type;
+        var arguments = type.TypeArguments.Select(AtItsUnion).ToList();
+        return arguments.Where((argument, i) => !ReferenceEquals(argument, type.TypeArguments[i])).Any()
+            ? BoundType.Made(type.Name.Head, type.Identity, arguments, type.Location)
+            : type;
+    }
+
     public bool DeclaresMember(BoundType type, string memberName) =>
         (UnionOfCase(type) is not null || ResolveBaseType(type) is { } resolved && DeclarationOf(resolved.Base) is not null)
         && MemberTypeOf(type, memberName) is not null;

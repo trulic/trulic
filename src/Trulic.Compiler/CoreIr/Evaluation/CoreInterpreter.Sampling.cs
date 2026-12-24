@@ -182,7 +182,7 @@ internal sealed partial class CoreInterpreter
             // as a Rational.
             if (expectation.Emits is { } events)
             {
-                EmitsCheck(verdict, () => result, written, expectation, events, subjectType, false, function.Module, frame);
+                EmitsCheck(verdict, () => result, written, expectation, events, subjectType, returnsResult: false, function.Emits, function.Module, frame);
                 return verdict.Held switch
                 {
                     true => CoreForallRowOutcome.Held,

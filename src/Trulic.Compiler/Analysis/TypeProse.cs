@@ -77,6 +77,11 @@ public static class TypeProse
             : $"{name}<{string.Join(", ", System.Linq.Enumerable.Select(type.TypeArguments, Qualified))}>";
     }
 
+    internal static string KindClash(ConversionLattice.Clash clash) =>
+        clash == ConversionLattice.Clash.BuiltInError
+            ? "it is a case of a built-in error, which only a rejection carries. "
+            : "one is a declared type and the other is built in, and neither converts to the other. ";
+
     internal static string ElementReason((BoundType Value, BoundType Slot, bool Union) clash, ModuleAnalysis analysis)
     {
         var (value, slot) = (clash.Value.Name.Format(), clash.Slot.Name.Format());

@@ -407,13 +407,7 @@ internal sealed partial class HirBinder
     {
         if (path.Count == 0)
             return MissingExpr(location);
-        BoundType? fieldType = _predicateSubject;
-        for (var i = 0; i < path.Count && fieldType is not null; i++)
-        {
-            fieldType = _analysis.MemberTypeOf(fieldType, path[i])
-                ?? HirReader.AliasValue(fieldType, path[i], _analysis)
-                ?? (i == 0 ? ScalarMemberPatterns.MemberTypeOf(fieldType, path[i], location, _analysis) : null);
-        }
+        var fieldType = _predicateSubject is { } subject ? HirTyping.ExpectedFieldType(subject, path, location, _analysis) : null;
         if (path.Count == 1)
         {
             return new BoundFieldReference(Synthesis.NoSyntax, fieldType, path[0], new BoundFieldSymbol(path[0]), WrittenWithSelf: false)

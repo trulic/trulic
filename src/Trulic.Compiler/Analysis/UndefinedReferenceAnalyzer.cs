@@ -1683,7 +1683,8 @@ public static class UndefinedReferenceAnalyzer
                 Walk(obj, scope, context);
                 break;
 
-            case BoundConstReference:
+            // FieldNameAnalyzer judges the field that `Field: > 0` compares.
+            case BoundConstReference or BoundFieldReference { Synthesized: true }:
                 break;
 
             case BoundExpr dotted when dotted.WrittenPath is { Count: > 0 } parts:

@@ -81,6 +81,8 @@ public static class ScalarEqualityAnalyzer
         foreach (var row in rows)
         {
             var expected = row.Expectation;
+            if (subjectType is not null)
+                CheckExpectedFields(expected, subjectType, forall, hir, diagnostics);
             if (!Operators.Contains(expected.Comparison))
                 continue;
             if (expected.Equality is not { } equality)
@@ -100,6 +102,22 @@ public static class ScalarEqualityAnalyzer
                 landing: !forall, row: true);
             if (diagnostics.Count == before)
                 CheckAggregate(leftExpr, expected.Comparison, equality, row.Location, hir, diagnostics);
+        }
+    }
+
+    /// <summary>Judges each <c>Field: value</c> of an <c>is { … }</c> row as the equality it runs. The typing already
+    /// reported a value that has a hole.</summary>
+    private static void CheckExpectedFields(
+        BoundExpectation expected, BoundType subject, bool forall, BoundModule hir, List<Diagnostic> diagnostics)
+    {
+        foreach (var item in expected.PatternItems ?? [])
+        {
+            if (item.Field is not { Path.Length: > 0 } field
+                || hir.Facts.HoleAt(UnwrapExpr(field.Value).Syntax) is not null
+                || HirTyping.ExpectedFieldType(subject, field.Path, field.Location, hir.Analysis) is not { } type)
+                continue;
+            var member = new BoundIt(Synthesis.NoSyntax, type, null) { Synthesized = true, SynthesizedAt = field.Location };
+            CheckBinary(member, "==", field.Value, field.Value.Location, hir, diagnostics, landing: !forall, row: true);
         }
     }
 
@@ -209,6 +227,17 @@ public static class ScalarEqualityAnalyzer
         }
         var leftDeclared = OperandType(leftUnwrapped, hir);
         var rightDeclared = OperandType(rightUnwrapped, hir);
+        if (leftDeclared is not null && rightDeclared is not null
+            && ConversionLattice.ParameterClash(leftDeclared, rightDeclared, analysis) is { } parameter)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.DeclaredTypeMismatch,
+                $"`{leftDeclared.Name.Format()} {op} {rightDeclared.Name.Format()}` is not an equality this language defines: "
+                + $"`{parameter.Name.Format()}` is a type parameter, and no other type converts to it. Compare two values of one type.",
+                DiagnosticSeverity.Error,
+                location));
+            return;
+        }
         if (AliasMixingAnalyzer.OwnsDistinctAliasComparison(leftDeclared, rightDeclared, analysis))
         {
             if (checkAliasOwner)
@@ -1211,7 +1240,6 @@ public static class ScalarEqualityAnalyzer
     {
         leftExpr = UnwrapExpr(leftExpr);
         rightExpr = UnwrapExpr(rightExpr);
-        if (IsArithmetic(leftExpr) || IsArithmetic(rightExpr)) return;
         var left = Operand(leftExpr);
         var right = Operand(rightExpr);
         if (left is null || right is null) return;
@@ -1235,9 +1263,6 @@ public static class ScalarEqualityAnalyzer
             && hir.Analysis.IsAliasName(name)
                 ? name
                 : null;
-
-        static bool IsArithmetic(BoundExpr operand) =>
-            operand is BoundBinary { Operator: "+" or "-" or "*" or "/" or "%" };
 
         string? Operand(BoundExpr operand) => operand switch
         {
@@ -1395,7 +1420,7 @@ public static class ScalarEqualityAnalyzer
                     }
                     foreach (var verify in fn.Verify)
                         foreach (var row in verify.Rows)
-                            foreach (var root in RowRoots(row, wholeRecord: false))
+                            foreach (var root in row.Roots(wholeRecord: false))
                                 yield return root;
                     foreach (var forall in fn.Forall)
                         foreach (var root in ForallRoots(forall, wholeRecord: false))
@@ -1429,7 +1454,7 @@ public static class ScalarEqualityAnalyzer
                     }
                     foreach (var verify in alias.Verify)
                         foreach (var row in verify.Rows)
-                            foreach (var root in RowRoots(row, wholeRecord: false))
+                            foreach (var root in row.Roots(wholeRecord: false))
                                 yield return root;
                     break;
             }
@@ -1468,7 +1493,7 @@ public static class ScalarEqualityAnalyzer
 
         foreach (var verify in transitions.Verify)
             foreach (var row in verify.Rows)
-                foreach (var root in RowRoots(row, transitions.WholeRecord))
+                foreach (var root in row.Roots(transitions.WholeRecord))
                     yield return root;
 
         foreach (var forall in transitions.Forall)
@@ -1495,40 +1520,8 @@ public static class ScalarEqualityAnalyzer
         if (forall.Where is { } where)
             yield return where;
         foreach (var row in forall.Rows)
-            foreach (var root in RowRoots(row, wholeRecord))
+            foreach (var root in row.Roots(wholeRecord))
                 yield return root;
-    }
-
-    private static IEnumerable<BoundNode> RowRoots(BoundVerifyRow row, bool wholeRecord)
-    {
-        var skipFromState = wholeRecord && row.HasFromState;
-        for (var i = 0; i < row.Inputs.Length; i++)
-        {
-            if (skipFromState && i == 1)
-                continue;
-            yield return row.Inputs[i].Value;
-        }
-
-        var expected = row.Expectation;
-        if (expected.Equality is { } eq)
-            yield return eq;
-        if (expected.Law is { } law)
-            yield return law;
-        if (expected.Rejects is { } rej)
-            yield return rej;
-        if (expected.Emits is { } emits)
-            foreach (var emitted in emits)
-                yield return emitted;
-        if (expected.PatternItems is { } items)
-        {
-            foreach (var item in items)
-            {
-                if (item.Field is { } field)
-                    yield return field;
-                if (item.Predicate is { } predicate)
-                    yield return predicate;
-            }
-        }
     }
 
 }

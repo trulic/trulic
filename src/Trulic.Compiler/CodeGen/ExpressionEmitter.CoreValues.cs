@@ -120,8 +120,12 @@ internal sealed partial class ExpressionEmitSession
     private string ReceiverValue(CoreExpr value)
     {
         var written = Value(value);
-        return StaysBare(value) || IsHoisted(value) ? written : $"({written})";
+        return StaysBare(value) || IsHoisted(value) || IsName(written) ? written : $"({written})";
     }
+
+    // C# reads `(g) with` as a cast to a type `g`.
+    private static bool IsName(string written) =>
+        (char.IsLetter(written[0]) || written[0] is '_' or '@') && written.Skip(1).All(c => char.IsLetterOrDigit(c) || c == '_');
 
     private bool IsHoisted(CoreExpr value) => _coreHoisted?.ContainsKey(value) == true;
 
@@ -348,11 +352,12 @@ internal sealed partial class ExpressionEmitSession
         return $"({call} {op} 0)";
     }
 
-    /// <summary>The type both sides of an equality compare as.</summary>
+    /// <summary>The type both sides of an equality compare as. A value a pattern narrowed to a case compares
+    /// as its union, the type of the case's constructor.</summary>
     private BoundType? EqualityTypeOf(CoreExpr left, CoreExpr right)
     {
-        var l = left.Type;
-        var r = right.Type;
+        var l = AsUnion(left.Type);
+        var r = AsUnion(right.Type);
         if (l is null || r is null)
             return l ?? r;
         if (ModuleAnalysis.SameType(l, r))
@@ -367,6 +372,9 @@ internal sealed partial class ExpressionEmitSession
                 ? numeric == ln ? lb : rb
                 : l;
     }
+
+    private BoundType? AsUnion(BoundType? type) =>
+        type is null ? null : _typeAnalysis?.AtItsUnion(type) ?? type;
 
     private string EqualityOperand(CoreExpr side, BoundType? type)
     {

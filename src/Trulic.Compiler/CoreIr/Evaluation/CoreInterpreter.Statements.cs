@@ -780,7 +780,10 @@ internal sealed partial class CoreInterpreter
                 }
                 case CoreNarrowed narrowed:
                 {
-                    var inner = WrapperValue(Into(Read(narrowed.Value)));
+                    // A named case stays a value of its union, which an arm may give as it is.
+                    var inner = Into(Read(narrowed.Value));
+                    if (inner.Value is not EvaluatedTypeUnion { Value: EvaluatedCase })
+                        inner = WrapperValue(inner);
                     return new Held(inner.Value, narrowed.Type ?? inner.Type);
                 }
                 case CoreConversion { Conversion: BoundConversionKind.ToBase } conversion:
@@ -840,7 +843,8 @@ internal sealed partial class CoreInterpreter
         }
 
         private Held WrapperValue(Held value) =>
-            value.Type is { } type && Analysis.ResolvedDeclarationOf(type) is { Kind: TypeDeclarationKind.Union, TypeCaseCount: > 0 }
+            value is { Type.Identity: BoundTypeIdentity.Case, Value: EvaluatedTypeUnion narrowed } ? value with { Value = narrowed.Value }
+            : value.Type is { } type && Analysis.ResolvedDeclarationOf(type) is { Kind: TypeDeclarationKind.Union, TypeCaseCount: > 0 }
                 ? new Held(value.Value is EvaluatedTypeUnion union ? union.Value : throw Refuse($"a type union held as a {Kind(value.Value)}"), null)
                 : value;
     }
@@ -863,6 +867,7 @@ internal sealed partial class CoreInterpreter
                 && (unionKey is null || string.Equals(@case.Owner, unionKey, StringComparison.Ordinal)),
             EvaluatedInlineRejection inline => string.Equals(inline.Variant, caseName, StringComparison.Ordinal)
                 && (unionKey is null || string.Equals(inline.Owner, unionKey, StringComparison.Ordinal)),
+            _ when analysis.VariantDomainOf(union, analysis.VariantInjectionScope()) is { HasTypeCases: true } => false,
             _ => throw Refuse(at, $"a case test of a {Kind(value)}"),
         };
     }

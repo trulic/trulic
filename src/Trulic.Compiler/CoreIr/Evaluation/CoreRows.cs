@@ -338,7 +338,7 @@ internal sealed partial class CoreInterpreter
         }
         else if (core.Emits is { } events)
         {
-            EmitsCheck(ctx, Call, expected, core, events, subjectType, returnsResult, module, frame);
+            EmitsCheck(ctx, Call, expected, core, events, subjectType, returnsResult, function.Emits, module, frame);
         }
         else if (core.Value is { } value)
         {
@@ -685,7 +685,7 @@ internal sealed partial class CoreInterpreter
 
     private void EmitsCheck(
         IVerificationRunContext ctx, Func<object?> call, BoundExpectation written, CoreExpectation core, ImmutableArray<CoreExpr> events,
-        BoundType? subjectType, bool returnsResult, CoreProgramModule module, Frame frame)
+        BoundType? subjectType, bool returnsResult, bool carriesEvents, CoreProgramModule module, Frame frame)
     {
         // Each expectation is judged before the call, so a refusal leaves no half-run row.
         var expectedCases = events.Select(each => EmittedCaseOf(each, module.Analysis)).ToList();
@@ -696,11 +696,11 @@ internal sealed partial class CoreInterpreter
             var result = ResultOf(outcomeValue, core);
             if (FailOnError(ctx, result))
                 return;
-            outcome = OutcomeOf(result.Value);
+            outcome = EventsOf(result.Value);
         }
         else
         {
-            outcome = OutcomeOf(outcomeValue);
+            outcome = EventsOf(outcomeValue);
         }
         var actual = outcome.Result;
         var emitted = outcome.Events.ToList();
@@ -717,6 +717,8 @@ internal sealed partial class CoreInterpreter
             ctx.Fail($"events.Count = {emitted.Count}", $"events.Count = {events.Length}");
             return;
         }
+
+        DomainOutcome<object?> EventsOf(object? value) => carriesEvents ? OutcomeOf(value) : new DomainOutcome<object?>(value, []);
 
         for (var i = 0; i < events.Length; i++)
         {

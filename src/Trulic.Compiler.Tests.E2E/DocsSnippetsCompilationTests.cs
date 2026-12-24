@@ -126,6 +126,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.CommandEvents",
         "docs/language-reference.md#Docs.Constants",
         "docs/language-reference.md#Docs.ContextualVerification",
+        "docs/language-reference.md#Docs.CopyACase",
         "docs/language-reference.md#Docs.DecimalDivision",
         "docs/language-reference.md#Docs.DecoratedMachine",
         "docs/language-reference.md#Docs.Events",
@@ -396,6 +397,7 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.CommandEvents", 1),
         ("docs/language-reference.md#Docs.Constants", 5),
         ("docs/language-reference.md#Docs.ContextualVerification", 3),
+        ("docs/language-reference.md#Docs.CopyACase", 2),
         // §4.8.7's two measured division figures: the reference states them as
         // rows a run produces rather than as prose nothing re-takes.
         ("docs/language-reference.md#Docs.DecimalDivision", 2),

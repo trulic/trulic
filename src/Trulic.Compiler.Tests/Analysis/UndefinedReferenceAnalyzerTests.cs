@@ -381,11 +381,11 @@ public class UndefinedReferenceAnalyzerTests
     }
 
     [Theory]
-    [InlineData("Name", "Lenght: >= 2", "Lenght")]
-    [InlineData("String", "Head: >= \"a\"", "Head")]
-    [InlineData("Holder", "Length: >= 0", "Length")]
-    [InlineData("String", "Text != \"\" && Length > 0 && Year", "Year")]
-    public void FunctionClaim_PredicateOverAValue_StillRefusesAMemberItLacks(string type, string item, string name)
+    [InlineData("Name", "Lenght: >= 2", "Lenght", DiagnosticCodes.InvalidFieldAccess)]
+    [InlineData("String", "Head: >= \"a\"", "Head", DiagnosticCodes.InvalidFieldAccess)]
+    [InlineData("Holder", "Length: >= 0", "Length", DiagnosticCodes.InvalidFieldAccess)]
+    [InlineData("String", "Text != \"\" && Length > 0 && Year", "Year", DiagnosticCodes.UndefinedSymbol)]
+    public void FunctionClaim_PredicateOverAValue_StillRefusesAMemberItLacks(string type, string item, string name, string code)
     {
         var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
             module Test.BuiltInSubject
@@ -399,7 +399,8 @@ public class UndefinedReferenceAnalyzerTests
             }
             """)]).Diagnostics;
 
-        var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        var error = Assert.Single(diagnostics, d => d.Code is DiagnosticCodes.UndefinedSymbol or DiagnosticCodes.InvalidFieldAccess);
+        Assert.Equal(code, error.Code);
         Assert.Contains($"'{name}'", error.Message, StringComparison.Ordinal);
     }
 
@@ -408,10 +409,10 @@ public class UndefinedReferenceAnalyzerTests
     /// what a row means, so <c>Text</c> is a field it declares or nothing.
     /// </summary>
     [Theory]
-    [InlineData("Text: != \"\"")]
-    [InlineData("Text != \"\"")]
-    [InlineData("V >= 0 && Text != \"\"")]
-    public void FunctionClaim_ARecordHasNoImplicitText(string item)
+    [InlineData("Text: != \"\"", DiagnosticCodes.InvalidFieldAccess)]
+    [InlineData("Text != \"\"", DiagnosticCodes.UndefinedSymbol)]
+    [InlineData("V >= 0 && Text != \"\"", DiagnosticCodes.UndefinedSymbol)]
+    public void FunctionClaim_ARecordHasNoImplicitText(string item, string code)
     {
         var diagnostics = SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
             module Test.BuiltInSubject
@@ -424,7 +425,8 @@ public class UndefinedReferenceAnalyzerTests
             }
             """)]).Diagnostics;
 
-        var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        var error = Assert.Single(diagnostics, d => d.Code is DiagnosticCodes.UndefinedSymbol or DiagnosticCodes.InvalidFieldAccess);
+        Assert.Equal(code, error.Code);
         Assert.Contains("'Text'", error.Message, StringComparison.Ordinal);
     }
 

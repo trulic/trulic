@@ -632,7 +632,7 @@ internal sealed partial class CoreInterpreter
         }
         else if (core.Emits is { } events)
         {
-            EmitsCheck(ctx, Call, expected, core, events, lowered.Type, true, machine.Module, frame);
+            EmitsCheck(ctx, Call, expected, core, events, lowered.Type, returnsResult: true, carriesEvents: true, machine.Module, frame);
         }
         else if (core.Items is { } items)
         {

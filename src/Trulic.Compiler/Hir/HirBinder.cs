@@ -565,6 +565,10 @@ internal sealed partial class HirBinder
             input.Node, BindExpr(input), _facts.RowSlotOf(row, input) is { } slot ? Slot(slot) : null))).ToImmutableArray();
         using Restore? observation = row.Query is { } name && _analysis.FunctionsByName.TryGetValue(name, out var query)
             ? WithPredicateSubject(_analysis.BindType(ExternContracts.GetSuccessType(query))) : null;
+        // A transition row of a generic host runs the instance that its subject spells.
+        using Restore? instance = _predicateSubject is { TypeArguments.Count: 0 } host && inputs.Length > 0
+            && Unwrap(inputs[0].Value).Type is { TypeArguments.Count: > 0 } spelled && spelled.Identity == host.Identity
+            ? WithPredicateSubject(spelled) : null;
         var expectation = row.Expected is { } expected
             ? BindExpectation(expected)
             : new BoundExpectation(Synthesis.NoSyntax, null, "==", null, null, null)
