@@ -10241,10 +10241,11 @@ The guided search also tries the values on each side of a literal that the rule 
 
 A value must pass the checks of its own type. The search tries again when a check rejects a draw.
 For a constrained `String`, it starts from the texts and lengths in its checks and rows, and then changes a few characters.
-For any other constrained scalar, it adds the literals and constants in the checks. If all of these fail, it tries the literals of the module.
-A scalar type leaves a gap if the search finds no value that passes its checks.
+For any other constrained scalar, it adds the literals and constants in the checks. If all of these fail, it tries the values in the rows of the type and of the rule.
+A scalar type leaves a gap if the search finds no value that passes its checks. Add a row to the rule to give the search a value.
 When checks relate several fields, the search starts from the records in the rows of the rule and changes one or two fields at a time.
 It uses each attached [`example`](#8-attached-examples) in the same way. Write one if no row of the rule holds the shape or entity.
+The search does not start from a row or an example that reads a protected value.
 An `Integer` with a lower and an upper limit in its checks is finite. The search visits every value if the budget allows it.
 
 A contextual rule reads `Moment` as an `Instant` and `CauseId` as a `Uuid`. The search uses only the default `Collation`.

@@ -38,18 +38,19 @@ public sealed partial class ConjectureSampler
         return text.ToString();
     }
 
-    // The checks of an alias decide which texts exist. Guess from the texts and lengths that its declaration writes, then
-    // let the evaluator admit each guess. A text that no guess reaches can still come from the module's own rows.
-    private static Axis? TextDomain(BoundType type, BoundModule hir, EquivalenceSeeds seeds, IReadOnlyList<FieldCheck>? checks)
+    // The checks of an alias decide which texts exist. Guess from its rows and from the texts and lengths in its checks, then
+    // let the evaluator admit each guess. A text that no guess reaches can still come from a row of the rule.
+    private static Axis? TextDomain(BoundType type, BoundModule hir, EquivalenceSeeds seeds, IReadOnlyList<FieldCheck>? outer)
     {
-        object[] known = [.. StringBoundaries(seeds).Concat((checks ?? []).SelectMany(check => Texts(check.Check.Condition, hir))).Distinct()];
-        var aliases = AliasesOf(type, hir).ToArray();
-        if (aliases.All(alias => alias.Checks.IsEmpty)) return RawText(known);
+        object[] known = [.. StringBoundaries(seeds).Concat((outer ?? []).SelectMany(check => Texts(check.Check.Condition, hir))).Distinct()];
+        BoundExpr[] checks = [.. AliasesOf(type, hir).SelectMany(alias => alias.Checks).Select(check => check.Condition)];
+        if (checks.Length == 0) return RawText(known);
 
         if (Admission.Of(type, hir) is not { } admission) return null;
-        var values = Admitted([.. aliases.SelectMany(alias => Texts(alias, hir)), .. known.Cast<string>(), .. Guesses(aliases, hir)]);
-        if (values.Length == 0) values = Admitted(DeclarationsWithoutConstants(hir).SelectMany(declaration => Texts(declaration, hir)));
-        return values.Length == 0 ? null : new Axis([.. values], null, value => value is string, (random, _) =>
+        var values = Admitted([.. TypeRows(type, hir, seeds).Concat<BoundNode>(checks).SelectMany(node => Texts(node, hir)),
+            .. known.Cast<string>(), .. Guesses(checks, hir)]);
+        if (values.Length == 0) values = Admitted(seeds.RowValues.OfType<string>());
+        return new Axis([.. values], null, value => value is string, values.Length == 0 ? null : (random, _) =>
         {
             var text = values[random.Next(values.Length)];
             for (var tries = random.Next(1, 5); tries > 0; tries--)
@@ -69,9 +70,8 @@ public sealed partial class ConjectureSampler
     }).OfType<string>();
 
     // A check can state a required part, a length, or both.
-    private static IEnumerable<string> Guesses(IReadOnlyList<BoundTypeAliasDecl> aliases, BoundModule hir)
+    private static IEnumerable<string> Guesses(BoundExpr[] checks, BoundModule hir)
     {
-        var checks = aliases.SelectMany(alias => alias.Checks).Select(check => check.Condition).ToArray();
         var parts = checks.SelectMany(check => Texts(check, hir)).Append("").Distinct(StringComparer.Ordinal).Take(6).ToArray();
         var lengths = checks.SelectMany(check => Written(check, "Integer", hir)).Cast<BigInteger>()
             .Where(n => n >= 0 && n <= AxisLimit).Select(n => (int)n).Append(8).Distinct().ToArray();

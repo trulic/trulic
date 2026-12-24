@@ -16,21 +16,26 @@ public sealed partial class ConjectureSampler
 
     // No host can supply a value that breaks the checks of its own type, so a draw of one would only spend the budget. A
     // listing keeps each value. The search counts what the checks exclude.
-    private static Axis? Admitted(Axis axis, BoundType type, BoundModule hir)
+    private static Axis Admitted(Axis axis, BoundType type, BoundModule hir, EquivalenceSeeds seeds)
     {
-        if (axis.Admits is not null || !HasChecks(type, hir) || Admission.Of(type, hir) is not { } admission) return axis;
+        if (axis.Admits is not null || axis.Values.Length == 0 || !HasChecks(type, hir) || Admission.Of(type, hir) is not { } admission) return axis;
+        var basis = hir.Analysis.BaseTypeName(type) ?? "";
         var values = axis.Values.Where(admission.Admits).ToArray();
-        var scalar = hir.Analysis.ResolveBaseType(type)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: var name } }
-            && (HostScalar.Named(name) is not null || ConversionLattice.IsNumeric(name)) ? name : null;
-        if (values.Length == 0 && scalar is not null)
-            values = Found(AliasesOf(type, hir).Concat(DeclarationsWithoutConstants(hir)).SelectMany(node => Written(node, scalar, hir)));
+        if (values.Length == 0) values = Found(TypeRows(type, hir, seeds).SelectMany(rows => Written(rows, basis, hir)).Concat(seeds.RowValues));
+        if (values.Length == 0 && axis.All is { Size: <= AxisLimit } all)
+        {
+            values = Found(Enumerable.Range(0, (int)all.Size).Select(i => all.At(i)));
+            // The checks reject every value. The listing shows it.
+            if (values.Length == 0) return axis;
+        }
         if (values.Length == 0 && axis.Draw is { } probe)
         {
             var random = new Random(0);
             values = Found(Enumerable.Range(0, AdmissionProbes).Select(_ => probe(random, false)));
         }
-        // A type without a known value is a gap. The listing of a finite type shows by itself that the checks reject all of it.
-        if (values.Length == 0) return scalar is null || axis.All is not null ? axis : null;
+        if (values.Length == 0)
+            return HostScalar.Named(basis) is not null || ConversionLattice.IsNumeric(basis)
+                ? axis with { Values = [], Draw = null, Admits = admission.Admits } : axis;
         return axis with
         {
             Values = values,
@@ -47,6 +52,10 @@ public sealed partial class ConjectureSampler
             [.. candidates.Where(value => axis.Fits(value) && admission.Admits(value)).Distinct().Take(TextValueLimit)];
     }
 
+    // The rows of an alias are examples, which the independent sample leaves out.
+    private static IEnumerable<BoundVerify> TypeRows(BoundType type, BoundModule hir, EquivalenceSeeds seeds) =>
+        ReferenceEquals(seeds, EquivalenceSeeds.None) ? [] : AliasesOf(type, hir).SelectMany(alias => alias.Verify);
+
     private static bool HasChecks(BoundType type, BoundModule hir) =>
         AliasesOf(type, hir).Any(alias => !alias.Checks.IsEmpty)
         || hir.Analysis.ResolveBaseType(type) is { } resolved && hir.Analysis.ResolvedDeclarationOf(resolved.Base) is { } found
@@ -58,24 +67,27 @@ public sealed partial class ConjectureSampler
             .OfType<BoundTypeAliasDecl>();
 
     // The author's examples and rows satisfy checks that relate several fields, which independent draws seldom do.
-    private static Axis WithExamples(Axis axis, BoundRecordDecl record, BoundType type, BoundModule hir, Axis[] fields, IReadOnlyList<RecordValue> rows)
+    private static Axis WithExamples(Axis axis, BoundRecordDecl record, BoundModule owner, BoundType type, BoundModule hir,
+        Axis[] fields, IReadOnlyList<object> rows)
     {
         if (axis.All is { Size: <= AxisLimit } || record.Examples.IsEmpty && record.Checks.IsEmpty || Admission.Of(type, hir) is not { } admission) return axis;
-        var written = record.Examples.Select(example => admission.Example(example.Name)).OfType<RecordValue>();
-        RecordValue[] examples = [.. written.Concat(record.Checks.IsEmpty ? [] : rows).Where(value => axis.Fits(value)).Take(TextValueLimit)];
+        var written = record.Examples.Where(example => !Disclosure(hir).ProtectsValue(owner, example))
+            .Select(example => admission.Example(example.Name)).OfType<RecordValue>();
+        RecordValue[] examples = [.. written.Concat(record.Checks.IsEmpty ? [] : rows.OfType<RecordValue>()).Where(value => axis.Fits(value)).Take(TextValueLimit)];
         if (examples.Length == 0) return axis;
-        var independent = axis.Draw!;
+        var open = Enumerable.Range(0, fields.Length).Where(i => fields[i].Values.Length > 0).ToArray();
         return axis with
         {
-            Values = [axis.Values[0], .. examples, .. axis.Values.Skip(1)],
+            Values = [.. axis.Values.Take(1), .. examples, .. axis.Values.Skip(1)],
             Draw = (random, retry) =>
             {
-                if (random.Next(2) == 0) return independent(random, retry);
+                if (axis.Draw is { } independent && random.Next(2) == 0) return independent(random, retry);
                 var example = examples[random.Next(examples.Length)];
+                if (open.Length == 0) return example;
                 var changed = new Dictionary<string, object>(example.Fields, StringComparer.Ordinal);
                 for (var left = random.Next(1, 3); left > 0; left--)
                 {
-                    var i = random.Next(fields.Length);
+                    var i = open[random.Next(open.Length)];
                     changed[record.Fields[i].Name] = fields[i].Pick(random, retry);
                 }
                 return new RecordValue(example.TypeName, changed, example.EqualityFields);
@@ -83,15 +95,16 @@ public sealed partial class ConjectureSampler
         };
     }
 
-    private static IEnumerable<RecordValue> RecordsIn(object? value) => value switch
+    /// <summary>The value and each value that it holds.</summary>
+    private static IEnumerable<object> ValuesIn(object value) => (value switch
     {
-        RecordValue record => record.Fields.Values.SelectMany(RecordsIn).Prepend(record),
-        VariantValue variant => (variant.Payload ?? []).SelectMany(RecordsIn),
-        Option<object?> { IsSome: true } option => RecordsIn(option.Value),
-        MapValue map => map.Entries.SelectMany(entry => RecordsIn(entry.Key).Concat(RecordsIn(entry.Value))),
-        IReadOnlyList<object> list => list.SelectMany(RecordsIn),
+        RecordValue record => record.Fields.Values,
+        VariantValue variant => variant.Payload ?? [],
+        Option<object?> { IsSome: true, Value: { } held } => [held],
+        MapValue map => map.Entries.SelectMany(entry => new[] { entry.Key, entry.Value! }),
+        IReadOnlyList<object> list => list,
         _ => [],
-    };
+    }).SelectMany(ValuesIn).Prepend(value);
 
     // An axis can outlive its search and serve another thread. The evaluator runs one value at a time.
     private sealed class Admission(SampleRun run, BoundType type, CoreProgramModule module, CoreNode at)

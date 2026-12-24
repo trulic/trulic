@@ -22,7 +22,8 @@ public sealed partial class ConjectureSampler
         internal static Every Of(object[] values) => new(values.Length, i => values[i]);
     }
 
-    // The values are where a search starts. Only a type with a finite number of values can certify exhaustion.
+    // The values are where a search starts. Without one, the search can only list a finite type. Only such a type can certify
+    // exhaustion.
     private sealed record Axis(object[] Values, Every? All, Func<object, bool> Fits, Func<Random, bool, object>? Draw = null)
     {
         /// <summary>Whether a value passes the checks of its type, or null when no such check exists.</summary>
@@ -52,7 +53,10 @@ public sealed partial class ConjectureSampler
         }
 
         internal static readonly IndependentInputs Unavailable = new([], 0);
+        /// <summary>The most inputs that a search can use, or zero when it cannot build one.</summary>
         internal int Capacity { get; }
+        /// <summary>Whether each type has a value without the examples. The guided search can still start from them.</summary>
+        internal bool CanDraw => _axes.Length > 0 && _axes.All(axis => axis.Values.Length > 0);
         internal object[] Draw(Random random, bool retry) => DrawTuple(_axes, random, retry);
 
         internal static IndependentInputs For(BoundFunctionDecl function, BoundModule module, BoundForall? claim, int assertion)
@@ -63,7 +67,7 @@ public sealed partial class ConjectureSampler
             var axes = new Axis[inputs.Length];
             for (var i = 0; i < inputs.Length; i++)
             {
-                if (DomainOf(inputs[i], module, EquivalenceSeeds.None, null) is not { Values.Length: > 0 } axis) return Unavailable;
+                if (DomainOf(inputs[i], module, EquivalenceSeeds.None, null) is not { } axis) return Unavailable;
                 axes[i] = axis;
             }
             return new(axes, (int)Math.Min(int.MaxValue, Population(axes) ?? int.MaxValue));
@@ -116,10 +120,11 @@ public sealed partial class ConjectureSampler
     private static Axis Product(Axis[] axes, Func<object[], object> make, Func<object, bool> fits)
     {
         var size = Population(axes);
-        var tuples = size is <= AxisLimit ? Enumerable.Range(0, (int)size).Select(i => TupleAt(axes, i))
+        var known = axes.All(axis => axis.Values.Length > 0);
+        var tuples = !known ? [] : size is <= AxisLimit ? Enumerable.Range(0, (int)size).Select(i => TupleAt(axes, i))
             : Neighbours([.. axes.Select(axis => axis.Values)]).Take(AxisLimit);
         return new Axis([.. tuples.Select(make)], size is { } all ? new(all, i => make(TupleAt(axes, i))) : null, fits,
-            (random, retry) => make(DrawTuple(axes, random, retry)));
+            known ? (random, retry) => make(DrawTuple(axes, random, retry)) : null);
     }
 
     // Most amounts, rates and quantities are whole or have two decimals, and lie well inside this range.
@@ -219,21 +224,19 @@ public sealed partial class ConjectureSampler
 
     private static Axis? Domain(BoundType type, BoundModule hir, int depth, EquivalenceSeeds seeds,
         string slot, TargetSet? targets, IReadOnlyList<FieldCheck>? checks = null) =>
-        AnyValue(type, hir, depth, seeds, slot, targets, checks) is { } axis ? Admitted(axis, type, hir) : null;
+        AnyValue(type, hir, depth, seeds, slot, targets, checks) is { } axis ? Admitted(axis, type, hir, seeds) : null;
 
-    // The declaration of a constant can hold a protected value, and a reference to that constant yields none.
-    private static IEnumerable<BoundNode> DeclarationsWithoutConstants(BoundModule hir) =>
-        hir.Declarations.Where(declaration => declaration is not BoundConstDecl);
-
-    // The values that a declaration writes in the form of a built-in scalar, each with the values next to it.
+    // The values of a built-in scalar that a check or a row writes, each with the values next to it.
     private static IEnumerable<object> Written(BoundNode root, string type, BoundModule hir)
     {
         var scalar = HostScalar.Named(type);
         foreach (var expression in HirWalk.DescendantsAndSelf(root).OfType<BoundExpr>())
         {
             if (expression is not (BoundLiteral or BoundUnary or BoundConstReference)) continue;
-            var value = scalar is not null && expression is BoundLiteral { Kind: LiteralKind.String } text
-                ? scalar.TryRead(text.Value) : Threshold(expression, hir, null);
+            // The type of a text tells whether the rule reads it as this scalar.
+            var value = scalar is null || expression is not BoundLiteral { Kind: LiteralKind.String, Type: var typed } text
+                ? Threshold(expression, hir, null)
+                : typed is not null && hir.Analysis.BaseTypeName(typed) == type ? scalar.TryRead(text.Value) : null;
             if (value is null) continue;
             if (scalar is not null)
             {
@@ -330,7 +333,7 @@ public sealed partial class ConjectureSampler
                     names.Zip(tuple).ToDictionary(p => p.First, p => p.Second, StringComparer.Ordinal), equality),
                     value => value is RecordValue r && r.TypeName == record.Name && r.Fields.Count == fields.Count
                         && names.Select((name, i) => r.Fields.TryGetValue(name, out var item) && fields[i].Fits(item)).All(ok => ok));
-                return ReferenceEquals(seeds, EquivalenceSeeds.None) ? product : WithExamples(product, record, basis, hir, [.. fields], seeds.Records);
+                return ReferenceEquals(seeds, EquivalenceSeeds.None) ? product : WithExamples(product, record, owner, basis, hir, [.. fields], seeds.RowValues);
             }
             case BoundEnumDecl enumeration:
             {
@@ -359,10 +362,11 @@ public sealed partial class ConjectureSampler
                 }
                 if (cases.Count == 0) return null;
                 var variants = cases.Values.ToArray();
-                return new Axis([.. variants.SelectMany(c => c.Values)], deeper.Count == 0 ? EveryCase(variants) : null,
+                var known = variants.All(c => c.Values.Length > 0);
+                return new Axis(known ? [.. variants.SelectMany(c => c.Values)] : [], deeper.Count == 0 ? EveryCase(variants) : null,
                     value => value is VariantValue v && v.Union == declaration.Name
                         && (cases.TryGetValue(v.Variant, out var axis) ? axis.Fits(value) : deeper.Contains(v.Variant)),
-                    (random, retry) => variants[random.Next(variants.Length)].Pick(random, retry));
+                    known ? (random, retry) => variants[random.Next(variants.Length)].Pick(random, retry) : null);
             }
             default:
                 return null;
@@ -388,11 +392,13 @@ public sealed partial class ConjectureSampler
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Verification inputs must reproduce from a seed.")]
     private static Axis ListDomain(Axis element)
     {
+        bool Fits(object value) => value is IList and IReadOnlyList<object> list && list.All(element.Fits);
+        if (element.Values.Length == 0) return new Axis([], null, Fits);
         var lists = new List<object> { Array.Empty<object>() };
         foreach (var item in element.Values.Take(AxisLimit / MaxDrawnListLength))
             for (var length = 1; length <= MaxDrawnListLength; length++)
                 lists.Add(Enumerable.Repeat(item, length).ToArray());
-        return new Axis([.. lists], null, value => value is IList and IReadOnlyList<object> list && list.All(element.Fits),
+        return new Axis([.. lists], null, Fits,
             (random, retry) => Enumerable.Range(0, random.Next(MaxDrawnListLength + 1)).Select(_ => element.Pick(random, retry)).ToArray());
     }
 
@@ -400,10 +406,11 @@ public sealed partial class ConjectureSampler
     private static Axis OptionDomain(Axis held)
     {
         object none = Option.None<object?>();
-        return new Axis([none, .. held.Values.Take(AxisLimit - 1).Select(value => (object)Option.Some<object?>(value))],
+        var known = held.Values.Length > 0;
+        return new Axis(known ? [none, .. held.Values.Take(AxisLimit - 1).Select(value => (object)Option.Some<object?>(value))] : [],
             held.All is { Size: < long.MaxValue } all ? new(all.Size + 1, i => i == 0 ? none : Option.Some<object?>(all.At(i - 1))) : null,
             value => value is Option<object?> option && (option.IsNone || option.Value is { } some && held.Fits(some)),
-            (random, retry) => random.Next(4) == 0 ? none : Option.Some<object?>(held.Pick(random, retry)));
+            known ? (random, retry) => random.Next(4) == 0 ? none : Option.Some<object?>(held.Pick(random, retry)) : null);
     }
 
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Verification inputs must reproduce from a seed.")]
@@ -417,13 +424,15 @@ public sealed partial class ConjectureSampler
             return new MapValue(unique);
         }
 
+        bool Fits(object value) => value is MapValue map
+            && map.Entries.All(pair => keys.Fits(pair.Key) && pair.Value is { } held && entries.Fits(held));
+        if (keys.Values.Length == 0 || entries.Values.Length == 0) return new Axis([], null, Fits);
         var first = entries.Values[0];
         var maps = new List<object> { new MapValue([]) };
         maps.AddRange(entries.Values.Take(AxisLimit / 4).Select(value => new MapValue([new(keys.Values[0], value)])));
         maps.AddRange(keys.Values.Skip(1).Take(AxisLimit / 4).Select(key => new MapValue([new(key, first)])));
         maps.Add(Of(keys.Values.Take(MaxDrawnListLength).Select(key => new KeyValuePair<object, object?>(key, first))));
-        return new Axis([.. maps], null,
-            value => value is MapValue map && map.Entries.All(pair => keys.Fits(pair.Key) && pair.Value is { } held && entries.Fits(held)),
+        return new Axis([.. maps], null, Fits,
             (random, retry) => Of(Enumerable.Range(0, random.Next(MaxDrawnListLength + 1))
                 .Select(_ => new KeyValuePair<object, object?>(keys.Pick(random, retry), entries.Pick(random, retry)))));
     }

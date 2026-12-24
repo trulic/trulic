@@ -18,8 +18,9 @@ namespace Trulic.Verification.Smt;
 /// text literal, and each exact number that a literal states or a referenced constant holds.</summary>
 internal sealed record EquivalenceSeeds(IReadOnlyList<string> Texts, IReadOnlyList<Trulic.Runtime.Rational> Numbers)
 {
-    /// <summary>The records in the rows of the explored rule, which pass their own checks.</summary>
-    internal IReadOnlyList<ConjectureSampler.RecordValue> Records { get; init; } = [];
+    /// <summary>The values in the rows of the explored rule, each with the values that it holds. Each one passes the checks
+    /// of its own type.</summary>
+    internal IReadOnlyList<object> RowValues { get; init; } = [];
 
     internal static readonly EquivalenceSeeds None = new([], []);
 }

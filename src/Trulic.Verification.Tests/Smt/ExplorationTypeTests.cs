@@ -159,6 +159,7 @@ public sealed class ExplorationTypeTests
     [InlineData("Rational", "value == Rate", "Rate", "const Rate: Rational = 7.0 / 3.0")]
     [InlineData("Decimal", "value * value == 2209.0", "47.0", "")]
     [InlineData("Integer", "value >= 0 && value <= 3000000000 && value * value == 4096", "64", "")]
+    [InlineData("Integer", "value >= 0 && value <= 3000000000 && value / 100 == 531.01", "50000 + 3101", "")]
     [InlineData("String", "value.Length == Size && value.startsWith(Prefix)", "Prefix + \"-0001\"", "const Prefix: String = \"SE\"\nconst Size: Integer = 7")]
     public void ANarrowTypeLeavesTheOtherInputsOpenToTheSearch(string type, string condition, string valid, string constant)
     {
@@ -174,6 +175,81 @@ public sealed class ExplorationTypeTests
             """));
         Assert.Equal(Finding.Defect, check.Finding);
         Assert.Equal((1000, 0, 0), Counts(check.Search));
+    }
+
+    /// <summary>The rows of another rule can hold protected values. A message is no value of the type.</summary>
+    [Fact]
+    public void AStartValueComesFromTheChecksOrTheRowsOfTheRule()
+    {
+        var check = Explore(Parse("""
+            tag Secret redacts
+            type Stamp: LocalDateTime
+              check value.Date.Year >= 2200 && value.Date.Day == 1 rejects InvalidStamp("2222-01-01T05:30:00Z")
+              verify "year" { ("2100-01-01T00:00:00") rejects InvalidStamp }
+            pure Accept(_at: @Secret LocalDateTime): Boolean {
+              return true
+              verify "valid" { ("2233-01-01T00:00:00") == true }
+            }
+            pure Fee(at: Stamp): Integer {
+              return at.Date.Year
+              verify "ok" { ("2200-01-01T00:00:00") == 2200 }
+            }
+            """));
+        Assert.Equal([2200], check.Search.Trials.Select(t => ((DateTime)t.Input.Values["at"]).Year).Distinct());
+        Assert.Equal(0, check.Search.Independent);
+    }
+
+    /// <summary>A report shows the inputs of the search, and a protected value next to a new input states a new fact.</summary>
+    [Theory]
+    [InlineData("{ Pin: Master }")]
+    [InlineData("{ Pin: Hidden() }")]
+    [InlineData("Card.Main")]
+    [InlineData("{ Pin: Card.Main.Pin }")]
+    [InlineData("{ Pin: 50000 + 3111 }")]
+    public void AProtectedValueInARowOrAnExampleIsNoStartValue(string card)
+    {
+        var check = Explore(Parse($$"""
+            tag Secret redacts
+            @Secret
+            const Master: Integer = 53951
+            pure Hidden(): Integer {
+              return Master
+              verify "value" { () == Master }
+            }
+            shape Card {
+              Pin: Integer
+              check Pin / 100 > 530 && Pin / 100 < 540 && Pin.mod(10) == 1 rejects InvalidCard("invalid")
+              example Main { Pin: Master }
+            }
+            pure Fee(card: Card, quantity: Integer): Integer {
+              return card.Pin * 0 + quantity
+              verify "one" {
+                ({ Pin: 50000 + 3101 }, 1) == 1
+                ({{card}}, 2) == 2
+              }
+            }
+            """));
+        var pins = check.Search.Trials.Where(t => t.Input.Source != InputSource.Example)
+            .Select(t => ((RecordValue)t.Input.Values["card"]).Fields["Pin"]).ToHashSet();
+        Assert.Contains(new BigInteger(53101), pins);
+        Assert.DoesNotContain(new BigInteger(53951), pins);
+        Assert.Equal(card.Contains("3111"), pins.Contains(new BigInteger(53111)));
+    }
+
+    [Fact]
+    public void ATypeWithoutAKnownValueLeavesAGap()
+    {
+        var check = Explore(Parse("""
+            type Narrow: Integer
+              check value / 100 == 531.01 rejects InvalidNarrow("no such value")
+              verify "none" { (0) rejects InvalidNarrow }
+            pure Fee(codes: List<Narrow>, quantity: Integer): Integer {
+              return codes.Length + quantity
+              verify "one" { ([], 1) == 1 }
+            }
+            """));
+        Assert.Equal((SearchStop.Unavailable, 0, "no valid value found for List<Narrow>"),
+            (check.Search.Stop, check.Search.Trials.Count, check.Search.Reason));
     }
 
     [Theory]
@@ -278,7 +354,7 @@ public sealed class ExplorationTypeTests
             }
             """);
         var search = Assert.Single(ProjectExploration.Run(run, new(Rule: "Test.Fee.Fee"), default)).Search;
-        Assert.Equal((SearchStop.Unavailable, 0, "no generator for " + type.Split('<')[0]), (search.Stop, search.Trials.Count, search.Reason));
+        Assert.Equal((SearchStop.Unavailable, 0, "no generator for " + type), (search.Stop, search.Trials.Count, search.Reason));
     }
 
     [Fact]

@@ -446,14 +446,15 @@ public sealed partial class ConjectureSampler
                 ? DirectSeedsCache.GetValue(function, _ => EquivalenceChecker.SeedsFor(hir, function, assertion))
                 : EquivalenceChecker.SeedsFor(hir, function, assertion);
             if (options.Guided)
-                seeds = seeds with { Records = [.. subject.Examples(TextValueLimit).SelectMany(row => row.Values).SelectMany(RecordsIn)] };
+                seeds = seeds with { RowValues = [.. subject.Examples(TextValueLimit, disclosure)
+                    .SelectMany(row => row.Values).SelectMany(ValuesIn)] };
             axes = new Axis[inputs.Length];
             for (var i = 0; i < inputs.Length; i++)
             {
                 token.ThrowIfCancellationRequested();
-                if (DomainOf(inputs[i], hir, seeds, targets) is not { Values.Length: > 0 } axis)
+                if (DomainOf(inputs[i], hir, seeds, targets) is not { } axis)
                 {
-                    search.Reason = "no generator for " + (inputs[i].Type?.Name.Head ?? inputs[i].Name);
+                    search.Reason = "no generator for " + NameOf(inputs[i]);
                     return;
                 }
                 axes[i] = axis;
@@ -462,6 +463,16 @@ public sealed partial class ConjectureSampler
             if (canCacheDomains)
                 domainCache.TryAdd(function, new Domains(axes, search.Population));
         }
+        // A replay and a prior input supply their own values. A listing needs none.
+        var listed = options.Guided && search.Population <= search.Budget;
+        if (options.Replay is null && !options.PriorOnly && !listed
+            && Array.FindIndex(axes, axis => axis.Values.Length == 0) is >= 0 and var unknown)
+        {
+            search.Population = null;
+            search.Reason = "no valid value found for " + NameOf(inputs[unknown]);
+            return;
+        }
+        static string NameOf(InputSlot input) => input.Type?.Name.Format() ?? input.Name;
 
         var inputNames = new string[inputs.Length];
         for (var i = 0; i < inputs.Length; i++) inputNames[i] = inputs[i].Name;
@@ -562,7 +573,7 @@ public sealed partial class ConjectureSampler
             search.Stop = SearchStop.Incomplete;
             return;
         }
-        if (options.Control is { Capacity: > 0 } control && search.Budget > 0)
+        if (options.Control is { CanDraw: true } control && search.Budget > 0)
         {
             var reserve = Math.Max(1, search.Budget / 10);
             var independent = new Random(unchecked((int)search.Seed ^ 0x51ed270b));
@@ -587,7 +598,7 @@ public sealed partial class ConjectureSampler
             if (variant is not null && options.Comparison is { ArgumentsComplete: true, Arguments: { } args })
                 Propose(args, InputSource.Mutation);
         }
-        if (!options.PriorOnly && options.Guided && search.Population <= search.Budget) Enumerate();
+        if (!options.PriorOnly && listed) Enumerate();
         else if (!options.PriorOnly && options.Guided && !Full())
         {
             var boundaries = inputs.Select((input, i) => Targets(input, hir, targets, axes[i])).ToArray();

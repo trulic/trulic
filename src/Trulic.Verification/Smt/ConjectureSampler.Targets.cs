@@ -2,6 +2,7 @@ using System.Globalization;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.CoreIr.Evaluation;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime;
@@ -14,10 +15,13 @@ public sealed partial class ConjectureSampler
 {
     private sealed partial class EquivalenceSide
     {
-        public IEnumerable<Dictionary<string, object>> Examples(int limit)
+        /// <summary>The inputs of the rows of the rule, without the rows whose inputs <paramref name="hidden"/> protects.</summary>
+        public IEnumerable<Dictionary<string, object>> Examples(int limit, DocRedaction? hidden = null)
         {
-            foreach (var row in _core.Core.Verify.SelectMany(block => block.Rows).Take(limit))
+            var written = _function.Verify.SelectMany(block => block.Rows);
+            foreach (var (row, source) in _core.Core.Verify.SelectMany(block => block.Rows).Zip(written).Take(limit))
             {
+                if (hidden is not null && source.Inputs.Any(input => hidden.ProtectsValue(_hir, input.Value))) continue;
                 _run.ResetForNextObservation();
                 Dictionary<string, object> values = new(StringComparer.Ordinal);
                 try
