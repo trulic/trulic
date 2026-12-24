@@ -53,14 +53,27 @@ internal static class UnreportedMisfitAnalyzer
         && analysis.ResolveBaseType(type)?.Base is { } typeBase
         && analysis.ResolveBaseType(slot)?.Base is { } slotBase
         && !IsOpen(typeBase, analysis) && !IsOpen(slotBase, analysis)
-        // A row compares two numbers at their exact value, and a literal takes the type of its slot.
-        && !(ConversionLattice.IsNumeric(typeBase.Name.Head) && ConversionLattice.IsNumeric(slotBase.Name.Head))
+        && !(IsComparedByARow(node) && ConversionLattice.StoredLands(analysis.AtItsUnion(slot), analysis.AtItsUnion(type), analysis))
         && !NumericNarrowingAnalyzer.ConstantSpellsSlot(node, slotBase.Name.Head)
         // The rule for a capability judges the text that names one.
         && !Capabilities.IsCapabilityOnlyType(slotBase.Name.Head)
         // A `rejects` clause can name more than one error, and its slot is the first.
         && !(analysis.DeclarationOf(typeBase)?.Kind is TypeDeclarationKind.Error
             && analysis.DeclarationOf(slotBase)?.Kind is TypeDeclarationKind.Error);
+
+    /// <summary>A row compares its value with the result at exact numbers, so the result may be the one that widens.</summary>
+    private static bool IsComparedByARow(SyntaxNode node)
+    {
+        for (var holder = node.Parent; holder is not null; holder = holder.Parent)
+        {
+            if (holder.Kind is SyntaxKind.EqualsExpectation or SyntaxKind.ComparisonExpectation or SyntaxKind.FieldExpectation
+                or SyntaxKind.FieldComparisonExpectation)
+                return true;
+            if (holder.Kind is not (SyntaxKind.ListExpression or SyntaxKind.SomeExpression or SyntaxKind.ParenthesizedExpression))
+                return false;
+        }
+        return false;
+    }
 
     private static bool IsOpen(BoundType type, ModuleAnalysis analysis) =>
         type.Identity is BoundTypeIdentity.TypeParameter
