@@ -70,6 +70,8 @@ public sealed class AuthorMistakeTests
         { "shape Answer { Value: Result<Uuid, String> }\n" + Returns("Answer", "Answer { Value: [1] }"), DiagnosticCodes.ScalarSlotTypeMismatch, "`Result<Uuid, String>`" },
         { Generic("Go: Open => Shut\n with { Value: 1 }"), DiagnosticCodes.DeclaredTypeMismatch, "`T` is a type parameter" },
         { Generic("Go {\n Open => Shut when Value == 1\n Open => Paid(\"a\")\n}"), DiagnosticCodes.DeclaredTypeMismatch, "`T` is a type parameter" },
+        { "pure F(m: Map<String, Integer>): List<Integer> {\n  return m.map(kv => kv)\n}", DiagnosticCodes.ScalarSlotTypeMismatch, "Read its `Key` or its `Value`" },
+        { "pure F(m: Map<String, Item>): Item {\n  return m.fold(Item { Count: 1, Text: \"\" }, (acc, kv) => kv)\n}", DiagnosticCodes.ScalarSlotTypeMismatch, "Read its `Key` or its `Value`" },
         { Returns("Boolean", "[1] == (0 - 1)"), DiagnosticCodes.MismatchedScalarEquality, "`List<Integer> == Integer`" },
         { "pure Read(v: Priced): Integer {\n  return v.Price\n}\npure F(v: Named): Integer {\n  return Read(v)\n}", DiagnosticCodes.TraitConformanceNotDeclared, "A trait declares no traits" },
 
@@ -96,6 +98,7 @@ public sealed class AuthorMistakeTests
         { "pure F(v: Named): Named {\n  return v with { Name: \"a\" }\n}", DiagnosticCodes.InvalidFieldAccess, "a trait, whose fields can only be read" },
         { "pure F(b: Box): Box {\n  return b with { Status.By: \"a\" }\n}", DiagnosticCodes.InvalidFieldAccess, "'Status' has no field 'By' to set" },
         { "shape Shelf { Item: Named }\npure F(s: Shelf): Shelf {\n  return s with { Item.Name: \"a\" }\n}", DiagnosticCodes.InvalidFieldAccess, "'Named' has no field 'Name' to set" },
+        { "pure F(b: Box): Box {\n  return b with { Item.Count: Color.Red }\n}", DiagnosticCodes.DeclaredTypeMismatch, "`Color` cannot fill the `Integer` slot" },
 
         // Declarations.
         { "tag Label { Text: String }\nshape Tagged { @Label(Text: \"a\") @Label(Text: \"b\") Name: String }", DiagnosticCodes.DuplicateDeclaration, "'@Label' is written twice" },
@@ -111,6 +114,8 @@ public sealed class AuthorMistakeTests
         // Transitions.
         { Entity("Go: [Open, Open] => Shut"), DiagnosticCodes.DuplicateDeclaration, "lists the state 'Open' twice" },
         { Entity("Go: Open => Shut\n with { Status: Shut }"), DiagnosticCodes.InvalidFieldAccess, "which the target of the arrow sets" },
+        { Entity("init { Id: 1, Status: Open, Note: Color.Red }\nGo: Open => Shut"), DiagnosticCodes.DeclaredTypeMismatch, "`Color` cannot fill the `String` slot" },
+        { Entity("Go(n: Integer): Open => n"), DiagnosticCodes.DeclaredTypeMismatch, "`Integer` cannot fill the `Status` slot" },
         { Entity("init Paid\nGo: Paid => Shut"), DiagnosticCodes.InvalidTransitionState, "`init Paid`" },
         { Entity($"Go: Open => Shut\nverify \"flow\" {{ {Go} is {{ Status: Shut }}\n given [Order {{ Id: 2 }}]\n expect [Order {{ Id: 2, Status: Open, Note: \"\" }}] }}"), DiagnosticCodes.ConstructionMissingField, "'Status', 'Note'" },
         { Generic("Go: Open => Shut\nverify \"row\" { Go(Crate<Integer> { Id: 1, Value: 1, Status: Open }) is { Value: > \"a\" } }"), DiagnosticCodes.UndefinedScalarArithmetic, "`Integer > String`" },

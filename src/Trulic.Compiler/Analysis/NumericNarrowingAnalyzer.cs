@@ -1524,10 +1524,15 @@ public static class NumericNarrowingAnalyzer
 
         if (transitions is not null)
         {
+            foreach (var seeded in transitions.InitRecord ?? [])
+                CheckFieldAssignment(seeded, writtenFields, ctx);
             // A fact's arrows (#744) write the fields as a command's do.
             foreach (var arrow in AllTransitionArrows(transitions))
                 foreach (var update in arrow.Updates)
                     CheckFieldAssignment(update, writtenFields, ctx);
+            foreach (var arrow in AllTransitionArrows(transitions))
+                if (!arrow.Inherited && arrow.Target is { } target)
+                    CheckAtItsSlot(target, ctx);
             CheckBuiltStates(transitions, ctx);
             CheckComputedTargets(fields, transitions, ctx, hostUnion);
         }
@@ -1626,6 +1631,17 @@ public static class NumericNarrowingAnalyzer
         {
             CheckValue(assignment.Value, field, ctx);
         }
+        else if (assignment.Path.Length > 1)
+        {
+            CheckAtItsSlot(assignment.Value, ctx);
+        }
+    }
+
+    /// <summary>Judges <paramref name="value"/> at the slot that the typing read for it.</summary>
+    private static void CheckAtItsSlot(BoundExpr value, Context ctx)
+    {
+        if (ctx.Analysis.Facts.ComparisonSlotAt(UnwrapExpr(value).Syntax) is { } slot)
+            CheckValue(value, slot, ctx);
     }
 
     private static void WalkValueSites(BoundNode node, Context ctx)
@@ -1664,7 +1680,7 @@ public static class NumericNarrowingAnalyzer
         {
             foreach (var result in BranchLeaves(step))
                 if (result.Type is { } stepType
-                    && ConversionLattice.IsStoredContainer(stepType, ctx.Analysis))
+                    && (ConversionLattice.IsStoredContainer(stepType, ctx.Analysis) || MapEntry.Is(stepType)))
                     CheckValue(result, accumulator, ctx);
         }
         if (node is BoundCall untargetedMap && !ctx.TargetedElementCallbacks.Contains(untargetedMap)
@@ -1693,7 +1709,7 @@ public static class NumericNarrowingAnalyzer
                 foreach (var assignment in with.Updates.OfType<BoundFieldInit>())
                 {
                     if (assignment.Path.Length > 1)
-                        CheckStoredContainerAtBoundSlot(assignment.Value, ctx);
+                        CheckAtItsSlot(assignment.Value, ctx);
                     else if (assignment.Path.Length == 1
                              && withFields.FirstOrDefault(f => f.Name == assignment.Path[0]) is { Name: { } fieldName, Type: { } fieldType })
                     {
@@ -2735,12 +2751,20 @@ public static class NumericNarrowingAnalyzer
         var analysis = ctx.Analysis;
         if (ConversionLattice.KindClash(valueType, slotType, analysis) is { } clash)
         {
-            ReportKindClash(value, valueType, slotName, clash, source, ctx);
+            if (MapEntry.Is(valueType))
+                ReportEntryClash(value, valueType, slotType, slotName, source, ctx);
+            else
+                ReportKindClash(value, valueType, slotName, clash, source, ctx);
             return true;
         }
         if (ConversionLattice.StoredLands(valueType, slotType, analysis)
             || ConversionLattice.ElementClash(valueType, slotType, analysis) is not { } element)
             return false;
+        if (MapEntry.Is(element.Value))
+        {
+            ReportEntryClash(value, valueType, element.Slot, slotName, source, ctx);
+            return true;
+        }
         var where = source is null ? "here" : $"here by {source}";
         var valueName = valueType.Name.Format();
         ctx.Diagnostics.Add(new Diagnostic(
@@ -2752,6 +2776,16 @@ public static class NumericNarrowingAnalyzer
             UnwrapExpr(value).Location));
         return true;
     }
+
+    private static void ReportEntryClash(
+        BoundExpr value, BoundType valueType, BoundType wanted, string slotName, string? source, Context ctx) =>
+        ctx.Diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.ScalarSlotTypeMismatch,
+            $"{TypeProse.Capitalised(MapEntry.Spell(valueType))} cannot fill the `{slotName}` slot required "
+            + (source is null ? "here" : $"here by {source}")
+            + $": an entry is not {TypeProse.Describe(wanted.Name.Format())}. Read its `Key` or its `Value`, as in `kv.Value`.",
+            DiagnosticSeverity.Error,
+            UnwrapExpr(value).Location));
 
     private static void ReportKindClash(
         BoundExpr value, BoundType valueType, string slotName, ConversionLattice.Clash clash, string? source, Context ctx)

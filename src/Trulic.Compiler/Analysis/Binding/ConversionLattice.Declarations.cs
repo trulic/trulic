@@ -204,7 +204,8 @@ internal static partial class ConversionLattice
         if (depth == 0 || ElementCase(value, slot, analysis) is not null
             || HirReader.OpenContainer(valueBase))
             return null;
-        return IsDeclaredKind(valueBase, analysis) && IsJudgedBuiltIn(slotBase)
+        return MapEntry.Is(valueBase) && IsJudgedBuiltIn(slotBase) && !MapEntry.Is(slotBase)
+            || IsDeclaredKind(valueBase, analysis) && IsJudgedBuiltIn(slotBase)
             || IsJudgedBuiltIn(valueBase) && IsDeclaredKind(slotBase, analysis)
             ? (value, slot, TypeCaseFit(value, slot, analysis) is not null)
             : null;
@@ -217,7 +218,7 @@ internal static partial class ConversionLattice
 
     public static bool IsJudgedBuiltIn(BoundType type) =>
         type.Identity is BoundTypeIdentity.BuiltIn { Name: var name }
-        && (Governs(name, name) || name is "List" or "Option" or "Map" or "Set" or "Result" or "ExternFault");
+        && (Governs(name, name) || name is "List" or "Option" or "Map" or "Set" or "Result" or "ExternFault" or MapEntry.TypeName);
 
     internal static string Key(BoundType type) =>
         type.TypeArguments.Count == 0
