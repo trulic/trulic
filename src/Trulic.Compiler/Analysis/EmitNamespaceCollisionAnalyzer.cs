@@ -89,7 +89,7 @@ public static class EmitNamespaceCollisionAnalyzer
             var emitNamespace = ResolveNamespace(module, config);
             var hasManifest = manifestCheck(module);
             ReportWithinModule(module, hasManifest, emitNamespace, diagnostics);
-            ReportRuntimeNamespace(module, hasManifest, emitNamespace, diagnostics);
+            ReportReservedNamespace(module, hasManifest, emitNamespace, diagnostics);
         }
 
         foreach (var namespaceGroup in modules
@@ -141,19 +141,30 @@ public static class EmitNamespaceCollisionAnalyzer
         "which the Trulic runtime reserves for the helpers that generated code calls.";
 
     /// <summary>A module that emits into the runtime's namespace or below it, or a type named <c>Runtime</c> in
-    /// <c>Trulic</c>, takes a name that generated code reads the runtime through.</summary>
-    private static void ReportRuntimeNamespace(
+    /// <c>Trulic</c>, takes a name that generated code reads the runtime through. A namespace with a keyword of C# does
+    /// not compile.</summary>
+    private static void ReportReservedNamespace(
         ModuleSyntax module, bool emitsManifest, string emitNamespace, List<ModuleDiagnostic> diagnostics)
     {
         var moduleName = module.Name ?? "";
+        var remedy = string.Equals(emitNamespace, moduleName, StringComparison.Ordinal)
+            ? "Rename the module."
+            : "Rename the module or change 'namespace_prefix'.";
+        if (emitNamespace.Split('.').FirstOrDefault(CSharpSpelling.IsReservedKeyword) is { } keyword)
+        {
+            diagnostics.Add(new ModuleDiagnostic(moduleName, new Diagnostic(
+                DiagnosticCodes.ReservedEmitNamespace,
+                $"Module '{moduleName}' emits into namespace '{emitNamespace}', and '{keyword}' is a keyword of C#. {remedy}",
+                DiagnosticSeverity.Error,
+                module.Location)));
+            return;
+        }
         if (string.Equals(emitNamespace, RuntimeNamespace, StringComparison.Ordinal)
             || emitNamespace.StartsWith(RuntimeNamespace + ".", StringComparison.Ordinal))
         {
-            var prefixed = !string.Equals(emitNamespace, moduleName, StringComparison.Ordinal);
             diagnostics.Add(new ModuleDiagnostic(moduleName, new Diagnostic(
                 DiagnosticCodes.ReservedEmitNamespace,
-                $"Module '{moduleName}' emits into namespace '{emitNamespace}', {RuntimeReservation} " +
-                (prefixed ? "Rename the module or change 'namespace_prefix'." : "Rename the module."),
+                $"Module '{moduleName}' emits into namespace '{emitNamespace}', {RuntimeReservation} {remedy}",
                 DiagnosticSeverity.Error,
                 module.Location)));
             return;

@@ -816,6 +816,13 @@ public sealed class SemanticAnalyzer
                 AddModuleDiagnostics(moduleName, [diagnostic]);
         foreach (var moduleIndex in TargetIndices())
             AddModuleDiagnostics(modules[moduleIndex].Name, slotOwnerArray[moduleIndex].AfterTyping);
+        // A missing row is no reason to leave a mistake unreported, so a coverage error does not count here.
+        var refusedModules = new HashSet<string?>(moduleDiagnostics
+            .Where(d => d.Diagnostic.Severity == DiagnosticSeverity.Error
+                && (string.CompareOrdinal(d.Diagnostic.Code, "TRULIC3000") < 0
+                    || d.Diagnostic.Code == DiagnosticCodes.ClosedRejectionSetViolation)).Select(d => d.ModuleName));
+        foreach (var moduleIndex in TargetIndices().Where(index => !refusedModules.Contains(modules[index].Name)))
+            AddModuleDiagnostics(modules[moduleIndex].Name, UnreportedMisfitAnalyzer.Analyze(hir[moduleIndex]));
         // After typing errors: a binding under an error, or in an arm that cannot match, gets no second report.
         var unreachableIn = moduleDiagnostics.ToLookup(d => d.ModuleName, d => d.Diagnostic);
         HashSet<SourceLocation> Unreachable(string moduleName)

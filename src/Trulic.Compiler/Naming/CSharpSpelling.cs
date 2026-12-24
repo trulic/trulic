@@ -42,9 +42,8 @@ public static class CSharpSpelling
     internal static string OrderingComparer(string type) =>
         $"{EmittedTypeNames.TrulicOrdering}.ComparerOf<{type}>()";
 
-    private static readonly HashSet<string> CSharpKeywords = new()
+    private static readonly HashSet<string> ReservedKeywords = new()
     {
-        // Reserved keywords
         "abstract", "as", "base", "bool", "break", "byte", "case", "catch", "char",
         "checked", "class", "const", "continue", "decimal", "default", "delegate",
         "do", "double", "else", "enum", "event", "explicit", "extern", "false",
@@ -55,12 +54,19 @@ public static class CSharpSpelling
         "short", "sizeof", "stackalloc", "static", "string", "struct", "switch",
         "this", "throw", "true", "try", "typeof", "uint", "ulong", "unchecked",
         "unsafe", "ushort", "using", "virtual", "void", "volatile", "while",
-        // Contextual keywords significant in lambda/expression contexts
+    };
+
+    /// <summary>Keywords only in some positions, such as a lambda or an expression.</summary>
+    private static readonly HashSet<string> ContextualKeywords = new()
+    {
         "async", "await", "dynamic", "nameof", "var", "yield",
     };
 
+    /// <summary>True when C# never reads <paramref name="name"/> as an identifier.</summary>
+    internal static bool IsReservedKeyword(string name) => ReservedKeywords.Contains(name);
+
     public static string EscapeCSharpIdentifier(string name) =>
-        CSharpKeywords.Contains(name) ? $"@{name}" : name;
+        ReservedKeywords.Contains(name) || ContextualKeywords.Contains(name) ? $"@{name}" : name;
 
     public static string ToCamelCase(string name) =>
         string.IsNullOrEmpty(name) ? name : char.ToLowerInvariant(name[0]) + name[1..];

@@ -7080,7 +7080,7 @@ internal sealed partial class HirTyping
                 || _analysis.DeclarationOf(position)?.Declaration is UnionDeclarationSyntax or EnumDeclarationSyntax or ErrorDeclarationSyntax;
             if (cases)
                 return $"match a case of `{subject.Name.Format()}`, or {Wildcard}";
-            return position.Identity is BoundTypeIdentity.BuiltIn { Name: "List" or "Map" } ? Wildcard : null;
+            return position.Identity is BoundTypeIdentity.BuiltIn { Name: "List" or "Map" or "Result" } ? Wildcard : null;
         }
 
         private bool IsAUnionOfTypes(BoundType subject)

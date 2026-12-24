@@ -128,6 +128,14 @@ internal static partial class ConversionLattice
                && ModuleAnalysis.SameType(plain, plainJoin);
     }
 
+    /// <summary>True when a value of <paramref name="value"/> fills <paramref name="slot"/> by a rebuild of what it
+    /// holds: both are stored containers, or two instances of one generic declaration.</summary>
+    internal static bool ConvertsContents(BoundType value, BoundType slot, ModuleAnalysis analysis) =>
+        IsStoredContainer(value, analysis) && IsStoredContainer(slot, analysis)
+        || analysis.ResolveBaseType(value)?.Base is { } valueBase
+            && analysis.ResolveBaseType(slot)?.Base is { } slotBase
+            && IsGenericInstancePair(valueBase, slotBase, analysis);
+
     internal static bool IsGenericInstancePair(BoundType value, BoundType slot, ModuleAnalysis analysis) =>
         value.TypeArguments.Count > 0
         && value.Identity is BoundTypeIdentity.Declared

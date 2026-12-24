@@ -1299,7 +1299,7 @@ internal sealed partial class CoreInterpreter
         var analysis = frame.Analysis;
         if (ModuleAnalysis.SameType(source, target) || SameHostType(source, target))
             return new Box(value);
-        if (depth > 16)
+        if (depth > 256)
             throw Refuse(at, "a container conversion that recurses");
         var sourceResolution = Resolve(source, analysis);
         var targetResolution = Resolve(target, analysis);
@@ -1333,12 +1333,13 @@ internal sealed partial class CoreInterpreter
         {
             return new Box(WidenedNumber(UnwrapAlias(value, sourceResolution.AliasHops), sourceBase, targetBase, 0, at));
         }
-        if (sourceBase is not null && targetBase is not null && ConversionLattice.IsGenericInstancePair(sourceBase, targetBase, analysis))
-            throw Refuse(at, "a conversion between instances of a generic declaration");
-        if (sourceBase?.Identity is not BoundTypeIdentity.BuiltIn { Name: var sourceName }
-            || targetBase?.Identity is not BoundTypeIdentity.BuiltIn { Name: var targetName }
-            || sourceName != targetName
-            || sourceBase.TypeArguments.Count != targetBase.TypeArguments.Count)
+        var instances = sourceBase is not null && targetBase is not null
+            && ConversionLattice.IsGenericInstancePair(sourceBase, targetBase, analysis);
+        var sourceName = (sourceBase?.Identity as BoundTypeIdentity.BuiltIn)?.Name;
+        if (sourceBase is null || targetBase is null || !instances
+            && (sourceName is null
+                || sourceName != (targetBase.Identity as BoundTypeIdentity.BuiltIn)?.Name
+                || sourceBase.TypeArguments.Count != targetBase.TypeArguments.Count))
         {
             return null;
         }
@@ -1348,6 +1349,8 @@ internal sealed partial class CoreInterpreter
                 ? new Box(LandUpThePath(inner.Value, targetResolution!, frame, at))
                 : null;
         }
+        if (instances)
+            return new Box(RebuiltInstance(value, sourceBase, targetBase, frame, depth, at));
         if (sourceName == "List" && sourceBase.TypeArguments is [var sourceElement] && targetBase.TypeArguments is [var targetElement])
         {
             var list = AsList(value, at);
@@ -1383,9 +1386,40 @@ internal sealed partial class CoreInterpreter
             }
             return new Box(Option.Some<object?>(payload));
         }
-        if (sourceName == "Map" || sourceName == "Result")
-            throw Refuse(at, $"a {sourceName} converted entry by entry");
+        if (sourceName == "Map" && sourceBase.TypeArguments is [var sourceKey, var sourceValue]
+            && targetBase.TypeArguments is [var targetKey, var targetValue])
+        {
+            if (ConvertContainerProbe(sourceKey, targetKey, frame, depth + 1, at) is false
+                || ConvertContainerProbe(sourceValue, targetValue, frame, depth + 1, at) is false)
+                return null;
+            return new Box(TrulicMap.Of(AsMap(value, at)
+                .Select(entry => (ConvertContainer(entry.Key, sourceKey, targetKey, frame, depth + 1, at)!.Value!,
+                    ConvertContainer(entry.Value, sourceValue, targetValue, frame, depth + 1, at)!.Value))
+                .ToArray()));
+        }
+        if (sourceName == "Result")
+            throw Refuse(at, "a Result converted by its arms");
         return null;
+    }
+
+    /// <summary>A record of one instance of a generic declaration, rebuilt field by field at another instance through
+    /// its constructor.</summary>
+    private EvaluatedRecord RebuiltInstance(object? value, BoundType source, BoundType target, Frame frame, int depth, CoreNode at)
+    {
+        if (value is not EvaluatedRecord record)
+            throw Refuse(at, "a conversion between instances of a generic union");
+        var analysis = frame.Analysis;
+        var info = RecordOf(target, analysis, at);
+        var values = new object?[record.Values.Length];
+        for (var i = 0; i < values.Length; i++)
+        {
+            values[i] = analysis.MemberTypeOf(source, info.FieldNames[i]) is { } from
+                && analysis.MemberTypeOf(target, info.FieldNames[i]) is { } to
+                && ConvertContainer(record.Values[i], from, to, frame, depth + 1, at) is { } converted
+                    ? converted.Value
+                    : throw Refuse(at, $"the field {info.FieldNames[i]} with no conversion");
+        }
+        return Construct(info, values, frame, at);
     }
 
     /// <summary>Whether a conversion between two element types is written at all, without running it.</summary>
@@ -1396,6 +1430,8 @@ internal sealed partial class CoreInterpreter
             return true;
         var sourceBase = Resolve(source, analysis)?.Base;
         var targetBase = Resolve(target, analysis)?.Base;
+        if (sourceBase is not null && targetBase is not null && ConversionLattice.IsGenericInstancePair(sourceBase, targetBase, analysis))
+            return null;
         if (!IsContainerType(sourceBase) && !IsContainerType(targetBase))
             return ConversionLattice.Spelled(source, target, analysis) is not null
                 || TypeUnionAt(target, analysis) is not null && ConversionLattice.ElementCase(source, target, analysis) is not null

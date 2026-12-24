@@ -414,26 +414,30 @@ public static class ForeignVariantPatternAnalyzer
         _ => null,
     };
 
+    /// <summary>Whether <paramref name="pattern"/> is a qualified name of a rejection, such as <c>Fault.Low</c>.</summary>
+    private static bool NamesARejection(BoundPattern pattern, ModuleAnalysis analysis)
+    {
+        var cased = pattern.Case;
+        return cased is BoundVariantPattern { Head: null } or BoundEnumPattern
+            && cased.WrittenPath is { Count: >= 2 } parts
+            && BoundModule.SymbolOf(cased) switch
+            {
+                BoundVariantSymbol variant => analysis.ResolvedDeclarationOf(variant.Owner)?.Kind == TypeDeclarationKind.Error,
+                BoundMemberSymbol { Owner: null, ExampleOwner: null } =>
+                    analysis.BindPatternQualifier(cased.Syntax) is { } owner
+                    && analysis.DeclaresInlineRejection(owner, parts[parts.Count - 1]),
+                _ => false,
+            };
+    }
+
     private static void CheckQualifiedRejection(
         BoundPattern pattern, ModuleAnalysis analysis, List<Diagnostic> diagnostics, CallCause? cause = null)
     {
         var cased = pattern.Case;
-        if (cased is not (BoundVariantPattern { Head: null } or BoundEnumPattern)
-            || cased.WrittenPath is not { Count: >= 2 } parts)
-            return;
-
-        var isRejection = BoundModule.SymbolOf(cased) switch
-        {
-            BoundVariantSymbol variant => analysis.ResolvedDeclarationOf(variant.Owner)?.Kind == TypeDeclarationKind.Error,
-            BoundMemberSymbol { Owner: null, ExampleOwner: null } =>
-                analysis.BindPatternQualifier(cased.Syntax) is { } owner
-                && analysis.DeclaresInlineRejection(owner, parts[parts.Count - 1]),
-            _ => false,
-        };
-        if (isRejection)
+        if (NamesARejection(pattern, analysis))
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ForeignUnionVariantPattern,
-                $"Pattern '{string.Join(".", parts)}' names a rejection that this match does not handle. "
+                $"Pattern '{string.Join(".", cased.WrittenPath!)}' names a rejection that this match does not handle. "
                 + (cause?.For(pattern, analysis) is { } why ? $"The arm can never match. {why}" : "The arm can never match."),
                 DiagnosticSeverity.Error, cased.Location));
     }
@@ -646,6 +650,18 @@ public static class ForeignVariantPatternAnalyzer
                 continue;
             }
 
+            if (slot.Subject is { Identity: { HasVariants: true, UnionName: null } } && (!atTopLevel || !NamesARejection(pattern, analysis)))
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.QualifiedPatternOverNonUnion,
+                    $"Pattern '{text}' is not a case of {position}, whose type is an Option. "
+                    + "A pattern over an Option is `Some(…)`, `None`, a name that binds it or `_`; "
+                    + "compare with a value in an `if` instead.",
+                    DiagnosticSeverity.Error,
+                    slot.Node.Location));
+                continue;
+            }
+
             if (slot.Subject is not { Identity: { HasVariants: false, TerminalTypeName: { } type } } typed)
                 continue;
             if (RemedyFor(type, typed.Terminal, atTopLevel) is not { } remedy) continue;
@@ -833,10 +849,9 @@ public static class ForeignVariantPatternAnalyzer
             var resolved = analysis.ResolveBaseType(bound)?.Base;
             var declaresNoVariants = resolved?.Identity switch
             {
-                BoundTypeIdentity.BuiltIn { Name: "Result" } => false,
                 BoundTypeIdentity.BuiltIn => true,
                 BoundTypeIdentity.Declared =>
-                    analysis.DeclarationOf(resolved)?.Declaration is RecordDeclarationSyntax,
+                    analysis.DeclarationOf(resolved)?.Declaration is RecordDeclarationSyntax or TraitDeclarationSyntax,
                 _ => false,
             };
             return (null, declaresNoVariants ? bound : null);

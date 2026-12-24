@@ -1,0 +1,69 @@
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax.Tree;
+
+namespace Trulic.Compiler.Analysis;
+
+/// <summary>Refuses each value that does not convert to its slot, and each equality between two types that do not
+/// convert to each other, that no other rule refused, because the generated C# would not compile. It runs only on a
+/// module with no other error, so one mistake gets one report.</summary>
+internal static class UnreportedMisfitAnalyzer
+{
+    internal static IEnumerable<Diagnostic> Analyze(BoundModule hir) =>
+        Values(hir.Analysis).Concat(Equalities(hir)).OrderBy(d => d.Location.Line).ThenBy(d => d.Location.Column);
+
+    private static IEnumerable<Diagnostic> Equalities(BoundModule hir) =>
+        from node in hir.TargetNodes().OfType<BoundBinary>()
+        where node is { Operator: "==" or "!=", Synthesized: false }
+        let left = node.Left.Type
+        let right = node.Right.Type
+        where left is not null && right is not null
+            && IsMisfit(node.Left.Syntax, left, right, hir.Analysis)
+            && IsMisfit(node.Right.Syntax, right, left, hir.Analysis)
+        select new Diagnostic(DiagnosticCodes.DeclaredTypeMismatch,
+            $"`{left.Name.Format()} {node.Operator} {right.Name.Format()}` is not an equality this language defines: "
+            + "neither type converts to the other. Compare two values of one type.",
+            DiagnosticSeverity.Error, node.Location);
+
+    private static IEnumerable<Diagnostic> Values(ModuleAnalysis analysis)
+    {
+        var misfits = analysis.Facts.Misfits
+            .Where(entry => analysis.Facts.TypeOf(entry.Key) is { } type && IsMisfit(entry.Key, type, entry.Value, analysis))
+            .ToList();
+        // A list whose element does not fit does not fit either, so the innermost value is the mistake.
+        foreach (var (node, slot) in misfits.Select(entry => (entry.Key, entry.Value))
+                     .Where(outer => !misfits.Any(inner => inner.Key.Span != outer.Key.Span
+                         && outer.Key.Span.Start <= inner.Key.Span.Start && inner.Key.Span.End <= outer.Key.Span.End))
+                     .GroupBy(entry => entry.Key.Span).Select(group => group.First())
+                     .OrderBy(entry => entry.Key.Span.Start))
+        {
+            var (valueName, slotName) = TypeProse.Spellings(analysis.Facts.TypeOf(node)!, slot);
+            yield return new Diagnostic(DiagnosticCodes.DeclaredTypeMismatch,
+                $"A value of type `{valueName}` cannot fill the `{slotName}` slot required here, and it does not convert to it. "
+                + $"Pass a value of type `{slotName}`.",
+                DiagnosticSeverity.Error, node.Location);
+        }
+    }
+
+    private static bool IsMisfit(SyntaxNode node, BoundType type, BoundType slot, ModuleAnalysis analysis) =>
+        !ConversionLattice.StoredLands(analysis.AtItsUnion(type), analysis.AtItsUnion(slot), analysis)
+        && analysis.ResolveBaseType(type)?.Base is { } typeBase
+        && analysis.ResolveBaseType(slot)?.Base is { } slotBase
+        && !IsOpen(typeBase, analysis) && !IsOpen(slotBase, analysis)
+        // A row compares two numbers at their exact value, and a literal takes the type of its slot.
+        && !(ConversionLattice.IsNumeric(typeBase.Name.Head) && ConversionLattice.IsNumeric(slotBase.Name.Head))
+        && !NumericNarrowingAnalyzer.ConstantSpellsSlot(node, slotBase.Name.Head)
+        // The rule for a capability judges the text that names one.
+        && !Capabilities.IsCapabilityOnlyType(slotBase.Name.Head)
+        // A `rejects` clause can name more than one error, and its slot is the first.
+        && !(analysis.DeclarationOf(typeBase)?.Kind is TypeDeclarationKind.Error
+            && analysis.DeclarationOf(slotBase)?.Kind is TypeDeclarationKind.Error);
+
+    private static bool IsOpen(BoundType type, ModuleAnalysis analysis) =>
+        type.Identity is BoundTypeIdentity.TypeParameter
+        || type.TypeArguments.Any(argument => IsOpen(argument, analysis))
+        || type.TypeArguments.Count == 0 && analysis.DeclarationOf(type) is { Arity: > 0 };
+}

@@ -70,14 +70,12 @@ internal static class DeclaredTypeSubjects
                         HasVariants: true, UnionName: null, UnionDeclaringModule: null, TerminalTypeName: null),
                     OptionPayload: ResolveBound(
                         resolved.TypeArguments[0], analysis, injectionScope, visiting));
-            case BoundTypeIdentity.BuiltIn { Name: "Result" }:
-                return null;
             case BoundTypeIdentity.BuiltIn when MapEntry.Is(resolved):
                 return Terminal(MapEntry.TypeName, TerminalKind.Aggregate);
             case BoundTypeIdentity.BuiltIn builtIn:
                 return Terminal(
                     builtIn.Name,
-                    resolved.TypeArguments.Count == 0 ? KindOf(builtIn.Name, true, null) : TerminalKind.Other);
+                    resolved.TypeArguments.Count == 0 ? KindOf(builtIn.Name, true, null) : TerminalKind.Aggregate);
             case BoundTypeIdentity.Declared declared:
                 var declaration = analysis.DeclarationOf(resolved);
                 return declaration is null
@@ -93,7 +91,7 @@ internal static class DeclaredTypeSubjects
     private static TerminalKind KindOf(string name, bool isBuiltIn, BoundTypeDeclaration? declaration) =>
         isBuiltIn
             ? SymbolTable.BuiltInTypeNames.Contains(name) ? TerminalKind.BuiltInScalar : TerminalKind.Other
-            : declaration is { IsRecord: true }
+            : declaration is { IsRecord: true } or { Kind: TypeDeclarationKind.Trait }
                 ? TerminalKind.Aggregate
                 : TerminalKind.Other;
 

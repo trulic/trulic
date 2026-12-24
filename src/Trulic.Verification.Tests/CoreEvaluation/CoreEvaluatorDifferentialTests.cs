@@ -455,6 +455,53 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
           verify "no event" { (1) == 1 emits [] }
         }
         """)]
+    [InlineData(9, """
+        // An instance of a generic declaration converts at each slot when its type arguments do, field by field and
+        // inside a container.
+        type Grams: Integer
+        shape Box<T> { V: T }
+        shape Chain<T> { V: T, Next: Option<Chain<T>> }
+        type Boxed: Box<Decimal>
+        shape Shelf { One: Box<Decimal>, Many: List<Box<Decimal>>, ByName: Map<String, Box<Decimal>> }
+        pure Read(b: Box<Decimal>): String {
+          return b.V.Text
+          verify "read" { (Box<Decimal> { V: 1.5 }) == "1.5" }
+        }
+        pure Returned(b: Box<Integer>): Box<Decimal> {
+          return b
+          verify "a return" { (Box<Integer> { V: 3 }) == Box<Decimal> { V: 3.0 } }
+        }
+        pure Passed(b: Box<Grams>): String {
+          return Read(b)
+          verify "an argument" { (Box<Grams> { V: 3 }) == "3" }
+        }
+        pure Named(b: Box<Integer>): String {
+          let wide: Box<Decimal> = b
+          return wide.V.Text + b.V.Text
+          verify "a let" { (Box<Integer> { V: 3 }) == "33" }
+        }
+        pure Shelved(b: Box<Integer>, m: Map<String, Box<Integer>>): Shelf {
+          return Shelf { One: b, Many: [b, b], ByName: m }
+          verify "a field and a container" {
+            (Box<Integer> { V: 3 }, Map { "a": Box<Integer> { V: 4 } }) is { One.V: 3.0, Many.Length: 2, ByName.Length: 1 }
+            (Box<Integer> { V: 3 }, Map { "a": Box<Integer> { V: 4 } }) is { Many: [Box<Decimal> { V: 3.0 }, Box<Decimal> { V: 3.0 }] }
+          }
+        }
+        pure Aliased(b: Box<Integer>): Boxed {
+          return b
+          verify "an alias" { (Box<Integer> { V: 3 }) == Box<Decimal> { V: 3.0 } }
+        }
+        pure Mapped(m: Map<String, Integer>): Map<String, Decimal> {
+          return m
+          verify "a map" { (Map { "a": 3 }) == Map { "a": 3.0 } }
+        }
+        pure Linked(c: Chain<Integer>): Chain<Decimal> {
+          return c
+          verify "a recursive declaration" {
+            (Chain<Integer> { V: 1, Next: Some(Chain<Integer> { V: 2, Next: None }) }) == Chain<Decimal> { V: 1.0, Next: Some(Chain<Decimal> { V: 2.0, Next: None }) }
+          }
+        }
+        """)]
     public void AModuleAnAuthorCanWrite_RunsAlikeInTheEditorAndTheCli(int rows, string source)
     {
         var (modules, paths) = Analyze([("Written.trulic", "module Test.Written\n" + source)]);

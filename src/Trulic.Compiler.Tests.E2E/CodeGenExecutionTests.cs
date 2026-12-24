@@ -1697,6 +1697,33 @@ public class CodeGenExecutionTests
             ListSlotElementGridTests.RunRows(
                 [UnrelatedTaxable.Replace("Currency: String", "Total: String"), ImportedTaxable, MappedInvoice]));
 
+    /// <summary>An instance of a generic union fills a slot of another instance by the case it holds.</summary>
+    [Fact]
+    public void AnInstanceOfAGenericUnion_ConvertsByItsCase() =>
+        Assert.Equal(
+            ["payload: Pass", "bare: Pass", "typed: Pass", "inline: Pass"],
+            ListSlotElementGridTests.RunRows(["""
+                module Test.Instances
+                type Grams: Integer
+                union Held<T> { Full(V: T), Bare }
+                union Mixed<T>(List<T>, String) { Neither(V: T) }
+
+                pure Cased(h: Held<Integer>): Held<Decimal> {
+                  return h
+
+                  verify "payload" { (Held.Full(3)) == Held.Full(3.0) }
+                  verify "bare" { (Held.Bare) == Held.Bare }
+                }
+
+                pure Kept(m: Mixed<Grams>): Mixed<Integer> {
+                  let kept: Mixed<Integer> = m
+                  return kept
+
+                  verify "typed" { ([Grams(3)]) == [3] }
+                  verify "inline" { (Mixed.Neither(3)) == Mixed.Neither(3) }
+                }
+                """]));
+
     /// <summary>A union converts implicitly from a case type that is a shape, even when another module of the project
     /// declares a trait of the same name (#1793). A trait case converts from no value, as C# allows no conversion from an
     /// interface.</summary>

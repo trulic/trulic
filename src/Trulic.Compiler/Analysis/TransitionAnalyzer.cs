@@ -507,7 +507,7 @@ public static class TransitionAnalyzer
                         "so there is no other state to rule out",
                     DiagnosticSeverity.Error,
                     claim.Location));
-            diagnostics.AddRange(InitRecordFields(declKind, declName, fields, transitions, null, entered));
+            diagnostics.AddRange(InitRecordFields(declKind, declName, fields, transitions, null, entered, analysis));
             diagnostics.AddRange(TransitionFacts.Diagnose(declKind, declName, typeParams, transitions, null, symbols, analysis));
             return diagnostics;
         }
@@ -692,7 +692,7 @@ public static class TransitionAnalyzer
                     Help = $"start in an inline case, or enter '{init}' with a creation arrow that gives its value: `Start(v: {init}): init => v`",
                 });
         }
-        diagnostics.AddRange(InitRecordFields(declKind, declName, fields, transitions, stateUnion, entered));
+        diagnostics.AddRange(InitRecordFields(declKind, declName, fields, transitions, stateUnion, entered, analysis));
         diagnostics.AddRange(TransitionFacts.Diagnose(
             declKind, declName, typeParams, transitions, stateUnion.AllStates, symbols, analysis));
 
@@ -701,7 +701,7 @@ public static class TransitionAnalyzer
 
     private static IEnumerable<Diagnostic> InitRecordFields(
         string declKind, string declName, ImmutableArray<BoundField> fields, BoundTransitions transitions,
-        StateUnionInfo? stateUnion, Func<BoundExpr, string?>? entered)
+        StateUnionInfo? stateUnion, Func<BoundExpr, string?>? entered, ModuleAnalysis analysis)
     {
         if (transitions.InitRecord is not { } record)
             yield break;
@@ -731,6 +731,9 @@ public static class TransitionAnalyzer
                 location);
         if (stateUnion is not { } union || transitions.TargetField is not { } governed
             || record.FirstOrDefault(a => a.Path.Length == 1 && a.Path[0] == governed) is not { } start)
+            yield break;
+        // A value of another type is the slot rule's to refuse.
+        if (analysis.Facts.MisfitSlotAt(start.Value.Syntax) is not null)
             yield break;
         var state = TransitionTargets.StartStateOf(transitions, entered);
         var named = start.Value.IsWrittenName;

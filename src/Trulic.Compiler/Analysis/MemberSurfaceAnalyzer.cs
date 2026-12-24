@@ -38,6 +38,9 @@ internal static class MemberSurfaceAnalyzer
         foreach (var node in MemberCallAnalyzer.MemberOperations(hir))
         {
             if (refusedHeads?.Contains(node.Location) == true) continue;
+            // A case that takes arguments is VariantConstructionAnalyzer's to refuse.
+            if (node is BoundCall { IsReceiverCall: false } applied
+                && BoundModule.SymbolOf(HirBinder.Unwrap(applied.Callee)) is BoundVariantSymbol) continue;
             var receiver = ReceiverRoot(node);
             if (receiverFollowsRefusedPattern is not null && receiverFollowsRefusedPattern(receiver)) continue;
             var scope = hir.ScopeAt(node);

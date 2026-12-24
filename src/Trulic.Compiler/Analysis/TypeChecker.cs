@@ -276,7 +276,8 @@ public sealed partial class TypeChecker
             return false;
         }
 
-        if (resolved is not null)
+        // A type parameter with the name of its declaration is refused at the parameter.
+        if (resolved is not null && !_typeParamsInScope.Contains(name))
         {
             var expectedArity = resolved.IsBuiltIn
                 ? SymbolTable.BuiltInGenericArityOf(resolved.Name)

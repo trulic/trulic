@@ -41,6 +41,9 @@ public sealed class AuthorMistakeTests
     private static string Returns(string type, string value) =>
         $"pure F(n: Integer): {type} {{\n  return {value}\n}}";
 
+    private static string Matches(string type, string pattern) =>
+        $"pure F(x: {type}): Integer {{\n  return match x {{\n    {pattern} => 1\n    _ => 2\n  }}\n}}";
+
     private static string Row(string expected) =>
         $"pure F(n: Integer): Box {{\n  return Stored(n)\n\n  verify \"row\" {{ (1) is {{ {expected} }} }}\n}}";
 
@@ -69,6 +72,31 @@ public sealed class AuthorMistakeTests
         { Returns("Held", "Held.Item"), DiagnosticCodes.TypeNotInferred, "the case that holds a `Item`" },
         { "shape Answer { Value: Result<Uuid, String> }\n" + Returns("Answer", "Answer { Value: Status.Open }"), DiagnosticCodes.DeclaredTypeMismatch, "`Result<Uuid, String>`" },
         { "shape Answer { Value: Result<Uuid, String> }\n" + Returns("Answer", "Answer { Value: [1] }"), DiagnosticCodes.ScalarSlotTypeMismatch, "`Result<Uuid, String>`" },
+        { "shape Answer { Fault: ExternFault }\n" + Returns("Answer", "Answer { Fault: n }"), DiagnosticCodes.DeclaredTypeMismatch, "`Integer` cannot fill the `ExternFault` slot" },
+        { "pure F(rs: List<Result<Integer, Problem>>): List<List<Result<Integer, Problem>>> {\n  return rs\n}", DiagnosticCodes.DeclaredTypeMismatch, "`List<Result<Integer, Problem>>` cannot fill" },
+        { "pure F(ns: List<Integer>): Boolean {\n  return ns.fold(true, (acc, n) => Color.Red)\n}", DiagnosticCodes.DeclaredTypeMismatch, "`Color` cannot fill the `Boolean` slot" },
+        { "pure F(items: List<Item>): List<Named> {\n  return items\n}", DiagnosticCodes.DeclaredTypeMismatch, "`List<Item>` cannot fill" },
+
+        // Equality between two types that do not convert to each other.
+        { "pure F(a: Result<Integer, Problem>, b: Result<Integer, Item>): Boolean {\n  return a == b\n}", DiagnosticCodes.DeclaredTypeMismatch, "is not an equality this language defines" },
+        { "pure F(a: List<Named>, b: List<Status>): Boolean {\n  return a == b\n}", DiagnosticCodes.DeclaredTypeMismatch, "is not an equality this language defines" },
+        { "pure F(fault: ExternFault, n: Integer): Boolean {\n  return fault != n\n}", DiagnosticCodes.DeclaredTypeMismatch, "`ExternFault != Integer` is not an equality" },
+
+        // Patterns over a type that declares no cases.
+        { Matches("Result<Integer, Problem>", "Low"), DiagnosticCodes.ForeignUnionVariantPattern, "declares no variants" },
+        { Matches("Result<Integer, Problem>", "Problem.Low"), DiagnosticCodes.QualifiedPatternOverNonUnion, "'Problem.Low'" },
+        { Matches("Result<Integer, Problem>", "1"), DiagnosticCodes.LiteralPatternTypeMismatch, "`Result<Integer, Problem>`" },
+        { Matches("Named", "Open"), DiagnosticCodes.ForeignUnionVariantPattern, "declares no variants" },
+        { Matches("Named", "Color.Red"), DiagnosticCodes.QualifiedPatternOverNonUnion, "'Color.Red'" },
+        { Matches("Option<Integer>", "Status.Open"), DiagnosticCodes.QualifiedPatternOverNonUnion, "whose type is an Option" },
+        { Matches("List<Integer>", "Status.Open"), DiagnosticCodes.QualifiedPatternOverNonUnion, "'Status.Open'" },
+
+        // One mistake that two rules read.
+        { "pure F(day: DayOfWeek): Boolean {\n  return day == DayOfWeek.Monday(1)\n}", DiagnosticCodes.PositionalVariantArity, "'DayOfWeek.Monday' has no payload" },
+        { "pure F(color: Color): Boolean {\n  return color == Color.Red(1)\n}", DiagnosticCodes.EnumMemberApplied, "'Color.Red' is a constant" },
+        { "shape Pair<Pair> { Left: Pair }", DiagnosticCodes.DuplicateDeclaration, "a type parameter with its own name" },
+        { Entity("init { Id: 1, Status: 1, Note: \"\" }\nGo: Open => Shut"), DiagnosticCodes.DeclaredTypeMismatch, "`Integer` cannot fill the `Status` slot" },
+
         { Generic("Go: Open => Shut\n with { Value: 1 }"), DiagnosticCodes.DeclaredTypeMismatch, "`T` is a type parameter" },
         { Generic("Go {\n Open => Shut when Value == 1\n Open => Paid(\"a\")\n}"), DiagnosticCodes.DeclaredTypeMismatch, "`T` is a type parameter" },
         { "pure F(m: Map<String, Integer>): List<Integer> {\n  return m.map(kv => kv)\n}", DiagnosticCodes.ScalarSlotTypeMismatch, "Read its `Key` or its `Value`" },
