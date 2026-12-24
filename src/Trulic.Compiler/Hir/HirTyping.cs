@@ -2196,8 +2196,12 @@ internal sealed partial class HirTyping
         }
         private readonly Dictionary<LambdaExpressionSyntax, BoundType> _lambdaResults = new();
 
-        /// <summary>Each callback of a collection operation whose parameter count differs from what the operation passes.</summary>
-        private readonly Dictionary<LambdaExpressionSyntax, CollectionOperationContract> _miscountedCallbacks = new();
+        /// <summary>Why each lambda is refused as a whole: its operation passes another number of values, or it is an
+        /// argument that no operation calls. Each is its own cause, whatever its body holds.</summary>
+        private readonly Dictionary<LambdaExpressionSyntax, string> _refusedCallbacks = new();
+
+        private bool IsRefusedCallback(SyntaxView node) =>
+            node is LambdaExpressionSyntax lambda && _refusedCallbacks.ContainsKey(lambda);
 
         private readonly Dictionary<SyntaxView, string> _unpinnedVariants = new();
 
@@ -2545,17 +2549,14 @@ internal sealed partial class HirTyping
         };
 
         public IEnumerable<(SyntaxView Node, bool Cascade)> Holes() =>
-            _holes.Select(hole => (hole.Node, hole.Message is null || !_countRefusals.Contains(hole.Node) && CausedBeneath(hole.Node)));
-
-        /// <summary>The callbacks with the wrong parameter count: each is its own cause, whatever its body holds.</summary>
-        private readonly HashSet<SyntaxView> _countRefusals = [];
+            _holes.Select(hole => (hole.Node, hole.Message is null || !IsRefusedCallback(hole.Node) && CausedBeneath(hole.Node)));
 
         public IEnumerable<(SyntaxView Node, string Message, string Code, bool BranchJoin, SourceLocation? At)> Causes()
         {
             foreach (var (node, message, code, branchJoin, at) in _holes)
             {
                 // A map a read gives its type has no join (§3.3.1).
-                if (message is null || !_countRefusals.Contains(node) && CausedBeneath(node) || _mapJoins.Contains(node) && _typed.IsReadMerge(node)) continue;
+                if (message is null || !IsRefusedCallback(node) && CausedBeneath(node) || _mapJoins.Contains(node) && _typed.IsReadMerge(node)) continue;
                 yield return (node, message, code, branchJoin, at);
                 if (code == DiagnosticCodes.DistinctAliasMixing && _moreSiblingRefusals.TryGetValue(node, out var more))
                     foreach (var other in more)
@@ -5037,8 +5038,10 @@ internal sealed partial class HirTyping
                         }
                     }
                     var seedIndex = intrinsic is { Name: "fold" } && call.Arguments.Count == 2 ? 0 : -1;
+                    var callbackOf = CallbackContract(intrinsic, call.Arguments.Count);
                     for (var i = 0; i < call.Arguments.Count; i++)
                     {
+                        var takesCallback = callbackOf?.CallbackArgumentIndex == i;
                         if (i == seedIndex + 1 && seedIndex >= 0 && call.Arguments[i] is LambdaExpressionSyntax seeded
                             && _typed.TypeOf(call.Arguments[seedIndex]) is null
                             && _typed.HasSiblingRefusalBelow(call.Arguments[seedIndex], _analysis))
@@ -5108,13 +5111,19 @@ internal sealed partial class HirTyping
                         }
                         if (i == seedIndex && !NumericNarrowingAnalyzer.SeedTakesTheSlot(call.Arguments[i]))
                             _typed.RecordOwnTypeSeed(call.Arguments[i]);
-                        if (call.Arguments[i] is LambdaExpressionSyntax counted && intrinsic is { Name: var counter, Receiver: { } countedReceiver }
-                            && IntrinsicCallSignatures.CollectionOperation(counter) is { CallbackArity: > 0 } countContract
-                            && countContract.CallbackArgumentIndex == i
-                            && IntrinsicCallSignatures.Accepts(countContract, call.Arguments.Count)
-                            && counted.Parameters.Count != countContract.CallbackArity
-                            && IntrinsicCallSignatures.ResolveCollectionReceiver(countContract, countedReceiver, _analysis) is not null)
-                            _miscountedCallbacks[counted] = countContract;
+                        if (call.Arguments[i] is LambdaExpressionSyntax passed)
+                        {
+                            if (takesCallback && passed.Parameters.Count != callbackOf!.CallbackArity)
+                                _refusedCallbacks[passed] = $"`{callbackOf.Name}` calls its callback with {callbackOf.CallbackArity} "
+                                    + (callbackOf.CallbackArity == 1 ? "value" : "values")
+                                    + $", and this lambda takes {passed.Parameters.Count}; write `{callbackOf.CallbackHead} => ...`";
+                            else if (!takesCallback && TakesValues(call, callTarget, intrinsic?.Name))
+                                _refusedCallbacks[passed] = "a lambda is the callback of a collection operation, such as "
+                                    + $"`xs.map(x => ...)`, and {CalleeName(callTarget)} takes a value here";
+                        }
+                        else if (takesCallback && NamedFunction(call.Arguments[i], env) is { } function)
+                            Hole(call.Arguments[i], CallbackRefusal(callbackOf!, $"`{function}` is a function",
+                                callbackOf!.CallbackArity == 1 ? $"x => {function}(x)" : null), DiagnosticCodes.IntrinsicCallTypeMismatch);
                         if (call.Arguments[i] is LambdaExpressionSyntax callback && intrinsic is { Name: var operation }
                             && IntrinsicCallSignatures.CollectionOperation(operation) is { } contract
                             && DeclaredCallReceiver(callTarget, env) is { } sourceDeclared)
@@ -5136,6 +5145,10 @@ internal sealed partial class HirTyping
                         var argument = call.Arguments[i] is FieldAssignmentSyntax && !_typed.CallInputs(call).IsEmpty
                             ? call.ArgumentValue(i) : call.Arguments[i];
                         Value(argument, env, slot, i == 0 ? alias?.AliasType : null);
+                        if (takesCallback && argument is not LambdaExpressionSyntax && !HoleBeneath(argument)
+                            && _typed.TypeOf(argument) is { } value)
+                            Hole(argument, CallbackRefusal(callbackOf!, $"this argument {MapEntry.TypeClause(value)}", null),
+                                DiagnosticCodes.IntrinsicCallTypeMismatch);
                     }
                     return;
                 }
@@ -5801,6 +5814,49 @@ internal sealed partial class HirTyping
             _ => null,
         };
 
+        /// <summary>The operation that calls one of its <paramref name="arguments"/> arguments, when the receiver has it.</summary>
+        private CollectionOperationContract? CallbackContract((string Name, BoundType? Receiver)? member, int arguments) =>
+            member is (var name, { } receiver)
+            && IntrinsicCallSignatures.CollectionOperation(name) is { CallbackArity: > 0 } contract
+            && IntrinsicCallSignatures.Accepts(contract, arguments)
+            && IntrinsicCallSignatures.ResolveCollectionReceiver(contract, receiver, _analysis) is not null
+                ? contract
+                : null;
+
+        /// <summary>Whether <paramref name="call"/> resolves to something that takes values; another rule reports a
+        /// target that names nothing.</summary>
+        private bool TakesValues(CallExpressionSyntax call, SyntaxView target, string? member) =>
+            member is not null ? IntrinsicMemberCalls.IsReserved(member)
+            : target is not (NameExpressionSyntax or QualifiedNameExpressionSyntax)
+                || CalledFunction(call) is not null
+                || _analysis.AliasCall(target, _current?.Binders) is not null
+                || _typed.SymbolOf(target) is Symbol.Variant;
+
+        private static string CalleeName(SyntaxView target) => target switch
+        {
+            NameExpressionSyntax { Name: { } name } => $"`{name}`",
+            QualifiedNameExpressionSyntax { Parts: { Count: > 0 } parts } => $"`{string.Join(".", parts)}`",
+            MemberAccessExpressionSyntax { MemberName: { } member } => $"`{member}`",
+            _ => "this call",
+        };
+
+        /// <summary>The name of the function that <paramref name="value"/> names without a call.</summary>
+        private string? NamedFunction(SyntaxView value, ImmutableDictionary<string, Symbol> env)
+        {
+            IReadOnlyList<string>? parts = value switch
+            {
+                NameExpressionSyntax { Name: { } name } => [name],
+                QualifiedNameExpressionSyntax { Parts: { Count: > 0 } path } => path,
+                _ => null,
+            };
+            return parts is not null && !ValueHead(parts, env, _current) && _analysis.NamesAFunction(parts)
+                ? string.Join(".", parts)
+                : null;
+        }
+
+        private static string CallbackRefusal(CollectionOperationContract contract, string given, string? write) =>
+            $"`{contract.Name}` takes a callback, and {given}; write `{write ?? $"{contract.CallbackHead} => ..."}`";
+
         private List<BoundType?>? IntrinsicSlots(string member, BoundType? receiver, CallExpressionSyntax call)
         {
             // A byte string's members count bytes (§10.1).
@@ -5888,22 +5944,16 @@ internal sealed partial class HirTyping
             }
             _typed.RecordLambdaParameters(lambda, [.. parameters]);
             var untypedAt = Array.IndexOf(parameters, null);
-            // A callback with the wrong parameter count still has its body typed, so the names it reads stay read.
-            // The holes that body leaves follow from the count, and do not hide it; a callback inside it with its
-            // own wrong count is still reported.
-            if (_miscountedCallbacks.TryGetValue(lambda, out var contract))
+            // A refused lambda still has its body typed, so the names it reads stay read. The holes that body leaves
+            // follow from the refusal, and do not hide it; a refused lambda inside it is still reported.
+            if (_refusedCallbacks.TryGetValue(lambda, out var refusal))
             {
                 var bodyHoles = _holes.Count;
                 LambdaBody(lambda, env);
                 for (var i = bodyHoles; i < _holes.Count; i++)
-                    if (!_countRefusals.Contains(_holes[i].Node))
+                    if (!IsRefusedCallback(_holes[i].Node))
                         _holes[i] = _holes[i] with { Message = null };
-                Hole(lambda,
-                    $"`{contract.Name}` calls its callback with {contract.CallbackArity} "
-                    + (contract.CallbackArity == 1 ? "value" : "values")
-                    + $", and this lambda takes {names.Count}; write `{contract.CallbackHead} => ...`",
-                    DiagnosticCodes.IntrinsicCallTypeMismatch);
-                _countRefusals.Add(lambda);
+                Hole(lambda, refusal, DiagnosticCodes.IntrinsicCallTypeMismatch);
                 return;
             }
             if (untypedAt >= 0)
