@@ -27,10 +27,10 @@ _Project: `examples`_
 
 ## Verification work
 
-- `Examples.Governance.ExtractEmailDomain` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 1, Boundary 11, Draw 11. Independent draws 1. Generator 4, seed 42.
-- `Examples.Governance.RedactEmail` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 1, Trace 1, Boundary 11, Draw 11. Independent draws 1. Generator 4, seed 42.
-- `Examples.Governance.RedactName` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 1, Trace 1, Boundary 3, Draw 17. Independent draws 1. Generator 4, seed 42.
-- `Examples.Governance.SanitizeForPublic` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 1, Boundary 17, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.Governance.ExtractEmailDomain` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Boundary 10, Draw 12. Independent draws 1. Generator 4, seed 42.
+- `Examples.Governance.RedactEmail` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Trace 1, Boundary 10, Draw 11. Independent draws 1. Generator 4, seed 42.
+- `Examples.Governance.RedactName` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Trace 1, Boundary 3, Draw 17. Independent draws 1. Generator 4, seed 42.
+- `Examples.Governance.SanitizeForPublic` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Boundary 17, Draw 1. Independent draws 1. Generator 4, seed 42.
 - Exploration · questions 4, failures 0, unresolved 4.
 - Inputs from the budget 72. Evaluator calls 72, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.

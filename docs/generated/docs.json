@@ -74065,7 +74065,7 @@
             "population": 1,
             "budget": 1,
             "spent": 1,
-            "independent": 1,
+            "independent": 0,
             "inputs": 1,
             "checked": 1,
             "excluded": 0,
@@ -74078,8 +74078,7 @@
             "sharedDefects": 0,
             "disagreements": 0,
             "sources": {
-              "Example": 1,
-              "Draw": 1
+              "Example": 1
             },
             "generator": 4,
             "seed": 42,
@@ -335937,8 +335936,8 @@
             "disagreements": 0,
             "sources": {
               "Example": 1,
-              "Boundary": 16,
-              "Draw": 1
+              "Boundary": 15,
+              "Draw": 2
             },
             "generator": 4,
             "seed": 42,
@@ -362007,9 +362006,8 @@
             "sharedDefects": 0,
             "disagreements": 0,
             "sources": {
-              "Example": 1,
-              "Boundary": 11,
-              "Draw": 11
+              "Boundary": 10,
+              "Draw": 12
             },
             "generator": 4,
             "seed": 42,
@@ -362040,9 +362038,8 @@
             "sharedDefects": 0,
             "disagreements": 0,
             "sources": {
-              "Example": 1,
               "Trace": 1,
-              "Boundary": 11,
+              "Boundary": 10,
               "Draw": 11
             },
             "generator": 4,
@@ -362074,7 +362071,6 @@
             "sharedDefects": 0,
             "disagreements": 0,
             "sources": {
-              "Example": 1,
               "Trace": 1,
               "Boundary": 3,
               "Draw": 17
@@ -362108,7 +362104,6 @@
             "sharedDefects": 0,
             "disagreements": 0,
             "sources": {
-              "Example": 1,
               "Boundary": 17,
               "Draw": 1
             },
