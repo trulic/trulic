@@ -664,9 +664,7 @@ public sealed partial class ConjectureSampler
     }
 
     private static string FormatAssignment(Dictionary<string, object> a) =>
-        string.Join(", ", a.Select(kv => kv.Value is RecordValue or System.Collections.IList
-            ? $"{kv.Key} = {Show(kv.Value)}"
-            : FormattableString.Invariant($"{kv.Key} = {kv.Value}")));
+        string.Join(", ", a.Select(kv => $"{kv.Key} = {Show(kv.Value)}"));
 
     private sealed record DrawnBinding(
         string Name, string TypeName, IReadOnlyList<BoundCheck> AliasChecks, ValueGen? Record = null);
@@ -865,6 +863,7 @@ public sealed partial class ConjectureSampler
     {
         RecordValue record => record.ToString(),
         string text => text,
+        _ when HostScalar.Of(value) is { } scalar => scalar.Literal(value!),
         System.Collections.IEnumerable items =>
             $"[{string.Join(", ", items.Cast<object?>().Select(Show))}]",
         _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "null",

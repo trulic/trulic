@@ -237,7 +237,7 @@ internal static class CheckSatisfiabilityGenerator
                 TargetFunction: target,
                 Claim: ModuleVcClaim.CheckSatisfiability,
                 Witness: new WitnessModel(WitnessKind.Shape, Fields: env.ToDictionary(pair => pair.Key,
-                    pair => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: Z3Values.Render(solver.Model.Eval(pair.Value))))),
+                    pair => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: encoder.Show(solver.Model, pair.Value)))),
                 Tier: tier),
             // UNSAT → uninhabited type. No witness (there is no value).
             Status.UNSATISFIABLE => new VerificationResult(

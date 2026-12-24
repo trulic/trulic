@@ -81,6 +81,8 @@ public sealed class AuthorMistakeTests
         { "pure F(a: Result<Integer, Problem>, b: Result<Integer, Item>): Boolean {\n  return a == b\n}", DiagnosticCodes.DeclaredTypeMismatch, "is not an equality this language defines" },
         { "pure F(a: List<Named>, b: List<Status>): Boolean {\n  return a == b\n}", DiagnosticCodes.DeclaredTypeMismatch, "is not an equality this language defines" },
         { "pure F(fault: ExternFault, n: Integer): Boolean {\n  return fault != n\n}", DiagnosticCodes.DeclaredTypeMismatch, "`ExternFault != Integer` is not an equality" },
+        { "pure F(held: Held, item: Item): Boolean {\n  return item == held\n}", DiagnosticCodes.DeclaredTypeMismatch, "`Item` fills the `Item` case of `Held`, and an equality converts neither operand" },
+        { "pure F(held: Held, item: Item): Boolean {\n  return held != item\n}", DiagnosticCodes.DeclaredTypeMismatch, "`Item` fills the `Item` case of `Held`, and an equality converts neither operand" },
 
         // Patterns over a type that declares no cases.
         { Matches("Result<Integer, Problem>", "Low"), DiagnosticCodes.ForeignUnionVariantPattern, "declares no variants" },

@@ -270,6 +270,7 @@ public static class ProofRefusalPredicate
 
         private Refusal? WalkCallTarget(BoundCall call)
         {
+            if (SmtTimeLiteral.Of(call) is not null) return null;
             var callee = HirBinder.Unwrap(call.Callee);
             if (callee is BoundPath { Parts.Length: 2 } spelling
                 && BuiltInConstructors.Named(spelling.Parts[0], spelling.Parts[1])

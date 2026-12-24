@@ -649,13 +649,16 @@ internal sealed partial class SmtEncoder : IDisposable
             detail + "; bound the input with a `where` clause on the claim or a `check` precondition so `Verified` can promise defect-freedom (ADR-0009)",
             VerificationFailureReason.DefectFreedomUnproven);
 
-    private static DischargeResult BuildFailure(
+    private DischargeResult BuildFailure(
         RemoteModel model, IReadOnlyList<BoolExpr> goals, BoundForall proof,
         IReadOnlyList<(string Param, IReadOnlyList<string> Path, Expr Value)> recordFields,
         IReadOnlyList<UnionInput> unionInputs, IReadOnlyList<RecordInput> recordInputs, Func<string, bool> minted,
         string? lead = null)
     {
-        var bindings = ExtractBindings(model, minted);
+        var types = proof.Bindings.ToDictionary(binding => binding.Name,
+            binding => _hir.RangeOf(binding) is { } type ? _hir.Analysis.BaseTypeName(type) : null, StringComparer.Ordinal);
+        var bindings = ExtractBindings(model, minted)
+            .ConvertAll(binding => (binding.Name, Value: SmtTimeLiteral.Show(types.GetValueOrDefault(binding.Name), binding.Value)));
         var cases = new Dictionary<string, WitnessModel>(StringComparer.Ordinal);
         foreach (var input in unionInputs)
         {
@@ -663,7 +666,7 @@ internal sealed partial class SmtEncoder : IDisposable
             var chosen = input.Recognisers
                 .FirstOrDefault(r => string.Equals(model.Eval(r.Test), "true", StringComparison.Ordinal));
             if (index < 0 || chosen.Variant is null) continue;
-            var (text, witness) = ShowCase(model, chosen.Variant, chosen.Readings);
+            var (text, witness) = ShowCase(_exprEncoder, model, chosen.Variant, chosen.Readings);
             bindings[index] = (input.Name, text);
             if (witness is not null) cases[input.Name] = witness;
         }
@@ -705,12 +708,12 @@ internal sealed partial class SmtEncoder : IDisposable
     }
 
     internal static (string Text, WitnessModel? Witness) ShowCase(
-        RemoteModel model, string variant, IReadOnlyList<(string? Field, Expr Value)> readings)
+        SmtExprEncoder encoder, RemoteModel model, string variant, IReadOnlyList<(string? Field, Expr Value)> readings)
     {
         var shown = new List<(string? Field, string Value)>();
         foreach (var (field, value) in readings)
         {
-            if (Readable(model.Eval(value)) is { } text)
+            if (Readable(model.Eval(value)) is not null && encoder.Show(model, value) is var text)
                 shown.Add((field, text));
         }
         if (shown.Count == 0)
@@ -738,7 +741,7 @@ internal sealed partial class SmtEncoder : IDisposable
 
     }
 
-    private static (string Text, WitnessModel Witness)? ShowRecord(
+    private (string Text, WitnessModel Witness)? ShowRecord(
         RemoteModel model, string type, IReadOnlyList<SmtExprEncoder.FieldRead> reads)
     {
         var parts = new List<string>();
@@ -754,7 +757,7 @@ internal sealed partial class SmtEncoder : IDisposable
                 }
                 continue;
             }
-            if (Readable(model.Eval(read.Value)) is { } value)
+            if (Readable(model.Eval(read.Value)) is not null && _exprEncoder.Show(model, read.Value) is var value)
             {
                 parts.Add($"{read.Name}: {value}");
                 fields[read.Name] = new WitnessModel(WitnessKind.Primitive, PrimitiveValue: value);
@@ -880,7 +883,7 @@ internal sealed partial class SmtEncoder : IDisposable
         }
     }
 
-    private static WitnessModel? WithRecordFields(
+    private WitnessModel? WithRecordFields(
         WitnessModel? witness, RemoteModel model,
         IReadOnlyList<(string Param, IReadOnlyList<string> Path, Expr Value)> recordFields)
     {
@@ -903,7 +906,7 @@ internal sealed partial class SmtEncoder : IDisposable
                     }
                     level = (Dictionary<string, object>)next;
                 }
-                level[path[^1]] = Z3Values.Render(model.Eval(value));
+                level[path[^1]] = _exprEncoder.Show(model, value);
             }
             fields[group.Key] = ToShape(root);
         }

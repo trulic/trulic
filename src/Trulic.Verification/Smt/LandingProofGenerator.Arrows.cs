@@ -415,12 +415,12 @@ internal static partial class LandingProofGenerator
                         .Where(input => read.Contains(input.Name) && fieldNames.Contains(input.Name)
                             || shownNodes!.Any(node => ReferencesName(node, input.Name)
                                 || (fieldNames.Contains(input.Name) && ReadsField(node, input.Name))))
-                        .Select(input => (input.Name, Value: Z3Values.Render(model.Eval(input.Term))))
+                        .Select(input => (input.Name, Value: _encoder.Show(model, input.Term)))
                         .Where(input => Z3Values.IsLiteral(input.Value))
                         .Select(input => $"{input.Name} = {input.Value}")
                         .ToList();
                     shownInputs.AddRange(fieldReads!
-                        .Select(read => (read.Spelled, Value: Z3Values.Render(model.Eval(read.Term))))
+                        .Select(read => (read.Spelled, Value: _encoder.Show(model, read.Term)))
                         .Where(read => Z3Values.IsLiteral(read.Value))
                         .Select(read => $"{read.Spelled} = {read.Value}"));
                     var rejection = RejectionForms.Spelling(check, host.Name);
@@ -431,11 +431,11 @@ internal static partial class LandingProofGenerator
                         + $"{found2} `{Written(check.Condition)}`"
                         + (rejection is null ? "." : $" ({rejection}).");
                     var witness = reading.Env.Where(pair => pair.Key != "self").ToDictionary(pair => pair.Key,
-                        pair => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: Z3Values.Render(model.Eval(pair.Value))));
+                        pair => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: _encoder.Show(model, pair.Value)));
                     witness["__state"] = new WitnessModel(WitnessKind.Shape, Fields: before.ToDictionary(pair => pair.Key,
-                        pair => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: Z3Values.Render(model.Eval(pair.Value)))));
+                        pair => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: _encoder.Show(model, pair.Value))));
                     witness["__after"] = new WitnessModel(WitnessKind.Shape, Fields: after.ToDictionary(pair => pair.Key,
-                        pair => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: Z3Values.Render(model.Eval(pair.Value)))));
+                        pair => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: _encoder.Show(model, pair.Value))));
                     witness["__condition"] = new WitnessModel(WitnessKind.Primitive, PrimitiveValue: model.Eval(holds));
                     return Unproven(arrow, check, message, VerificationState.Failed, VerificationFailureReason.ProofDisproven)
                         with { Witness = new WitnessModel(WitnessKind.Shape, Fields: witness) };

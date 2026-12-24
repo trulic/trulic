@@ -1197,7 +1197,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
     }
 
     [Fact]
-    public void ForallPredicate_WithoutAUnionGenerator_StaysUnconfirmed()
+    public void ForallPredicate_WithoutAUnionGenerator_RunsOnTheSolversInput()
     {
         WriteSource("union-binding.trulic", """
             module Test.UnionBinding
@@ -1222,8 +1222,105 @@ public class PropertyVerificationIntegrationTests : IDisposable
         Assert.Equal(2, run.Results.Count);
         Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
         var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Echo_under_open_state");
-        Assert.Equal(new CrossCheck(CrossCheckKind.NotRun,
-            "Z3's domain input holds a value the interpreter cannot build"), claim.CrossCheck);
+        Assert.Equal(CrossCheckKind.Confirmed, claim.CrossCheck?.Kind);
+    }
+
+    private static IReadOnlyList<VerificationResult> Claims(string source)
+    {
+        var (module, errors) = TrulicParser.TryParse(source);
+        Assert.Empty(errors);
+        var analysis = SemanticAnalyzer.Analyze([module!]);
+        Assert.DoesNotContain(analysis.Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification);
+        return ProofConjectureDispatcher.Run(analysis.Modules, ["claims.trulic"]).Results;
+    }
+
+    [Theory]
+    [InlineData("Date")]
+    [InlineData("Time")]
+    [InlineData("Instant")]
+    [InlineData("LocalDateTime")]
+    [InlineData("Duration")]
+    [InlineData("CalendarDuration")]
+    [InlineData("Zone")]
+    [InlineData("DayOfWeek")]
+    [InlineData("Uuid")]
+    [InlineData("Bytes")]
+    [InlineData("String")]
+    [InlineData("Option<Date>")]
+    [InlineData("List<Date>")]
+    [InlineData("Map<String, Integer>")]
+    [InlineData("Mark")]
+    [InlineData("Stay")]
+    public void AClaimOverAnyType_IsRunOnAnInput(string type)
+    {
+        var results = Claims($$"""
+            module Test.EveryType
+
+            union Mark { At(Day: Date), Between(From: Date, To: Date) }
+
+            shape Stay { Arrival: Date, Left: Option<Date>, Note: String }
+
+            pure Same(x: {{type}}, n: Integer): Integer
+            {
+              return n
+
+              verify "true" forall (x: {{type}}, n: Integer) { (x: x, n: n) == n }
+              verify "false" forall (x: {{type}}, n: Integer) { (x: x, n: n) > 0 }
+            }
+            """);
+
+        var proven = Assert.Single(results, r => r.EntryName == "forall_Same_true");
+        Assert.Equal((VerificationState.Verified, CrossCheckKind.Confirmed), (proven.State, proven.CrossCheck?.Kind));
+        var disproven = Assert.Single(results, r => r.EntryName == "forall_Same_false");
+        Assert.Equal((VerificationState.Failed, CrossCheckKind.Confirmed), (disproven.State, disproven.CrossCheck?.Kind));
+    }
+
+    [Theory]
+    [InlineData("Date", "2024-01-01", "2025-01-01")]
+    [InlineData("Time", "18:00:00", "19:00:00")]
+    [InlineData("Instant", "2024-01-01T00:00:00Z", "2025-01-01T00:00:00Z")]
+    [InlineData("Duration", "01:00:00", "02:00:00")]
+    public void ACounterexampleOverATimeType_ReadsAsTheAuthorWritesIt(string type, string value, string later)
+    {
+        WriteSource("time-type.trulic", $$"""
+            module Test.TimeType
+
+            shape Span { Start: {{type}} }
+
+            type Late: {{type}}
+              check value > "{{value}}" rejects "late"
+
+            pure Before(x: {{type}}): Boolean
+            {
+              return x < {{type}}("{{value}}")
+
+              verify "later" { ({{type}}("{{later}}")) == false }
+              verify "whole" forall (x: {{type}}) { (x) == (x <= "{{value}}") }
+            }
+
+            pure Starts(s: Span): Boolean
+            {
+              return s.Start < {{type}}("{{value}}")
+
+              verify "later" { (Span { Start: "{{later}}" }) == false }
+              verify "field" forall (s: Span) { (s) == (s.Start <= "{{value}}") }
+            }
+
+            pure Lands(x: {{type}}): Late
+            {
+              return Late(x)
+
+              verify "later" { ({{type}}("{{later}}")) == Late("{{later}}") }
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        string Message(string entry) => Assert.Single(run.Results, r => r.EntryName.StartsWith(entry, StringComparison.Ordinal)).Message!;
+        Assert.EndsWith($"counter-example: x = \"{value}\"", Message("forall_Before_whole"), StringComparison.Ordinal);
+        Assert.EndsWith($"counter-example: s = Span {{ Start: \"{value}\" }}", Message("forall_Starts_field"), StringComparison.Ordinal);
+        Assert.Matches("Z3 found it can be \"[^\"]+\", which fails", Message("vc.landing.Lands"));
     }
 
     [Theory]

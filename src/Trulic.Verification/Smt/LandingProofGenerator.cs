@@ -901,7 +901,7 @@ internal static partial class LandingProofGenerator
                     var check = failing.Check ?? landing.Checks[0];
                     var bindings = inputs!
                         .Where(input => ReferencesName(shown, input.Name))
-                        .Select(input => (input.Name, Value: Z3Values.Render(model.Eval(input.Term))))
+                        .Select(input => (input.Name, Value: _encoder.Show(model, input.Term)))
                         .Where(input => Z3Values.IsLiteral(input.Value))
                         .Select(input => $"{input.Name} = {input.Value}")
                         .ToList();
@@ -911,13 +911,13 @@ internal static partial class LandingProofGenerator
                         if (field.Name is { } fieldName && read.Contains(fieldName)
                             && keptReads!.TryGetValue(fieldName, out var reads))
                             foreach (var (spelled, readTerm) in reads)
-                                if (Z3Values.Render(model.Eval(readTerm)) is var shownValue && Z3Values.IsLiteral(shownValue)
+                                if (_encoder.Show(model, readTerm) is var shownValue && Z3Values.IsLiteral(shownValue)
                                     && !bindings.Contains($"{spelled} = {shownValue}"))
                                     bindings.Add($"{spelled} = {shownValue}");
-                    var counterexample = Counterexample(landing, shown, sourceFile, target, Z3Values.Render(model.Eval(term)), bindings, check);
+                    var counterexample = Counterexample(landing, shown, sourceFile, target, _encoder.Show(model, term), bindings, check);
                     var fields = inputs!.ToDictionary(input => input.Name,
-                        input => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: Z3Values.Render(model.Eval(input.Term))));
-                    fields["__value"] = new WitnessModel(WitnessKind.Primitive, PrimitiveValue: Z3Values.Render(model.Eval(term)));
+                        input => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: _encoder.Show(model, input.Term)));
+                    fields["__value"] = new WitnessModel(WitnessKind.Primitive, PrimitiveValue: _encoder.Show(model, term));
                     return counterexample with { Result = counterexample.Result with { Witness = new WitnessModel(WitnessKind.Shape, Fields: fields) } };
                 }
                 case Status.SATISFIABLE:
@@ -1804,7 +1804,7 @@ internal static partial class LandingProofGenerator
 internal static class Z3Values
 {
     public static bool IsLiteral(string rendered) =>
-        rendered is "true" or "false"
+        rendered is "true" or "false" || rendered.StartsWith('"')
         || (rendered.Length > 0 && rendered.All(c => char.IsDigit(c) || c is '-' or '.' or '/'));
 
     public static (BigInteger Num, BigInteger Den)? Rational(string z3)

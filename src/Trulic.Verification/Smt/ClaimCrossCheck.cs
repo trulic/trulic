@@ -17,8 +17,12 @@ internal static class ClaimCrossCheck
         BoundForall block, BoundFunctionDecl fn, BoundModule hir, WitnessModel? witness, string? unreadCheck = null)
     {
         using var workScope = VerificationWork.Current.Value?.Scope("counterexample");
-        if (Run(block, fn, hir, witness) is not { } run)
-            return (new(CrossCheckKind.NotRun, "Z3's counterexample holds a value the interpreter cannot build"), null, null);
+        var read = Run(block, fn, hir, witness);
+        var run = read
+            ?? (ConjectureSampler.CompleteInput(block, fn, hir, witness), false);
+        // A completed input is not the solver's own, so it can confirm the counterexample and nothing else.
+        if (read is null && run.Replay.Kind != ConjectureSampler.ReplayKind.Falsified)
+            return (new(CrossCheckKind.NotRun, "Z3's counterexample holds a value the interpreter cannot build"), run.Replay.Reason, null);
         return (OfCounterexample(run.Replay, run.Complete, unreadCheck), run.Replay.Reason,
             DefectAt(block, run.Replay.Defect, run.Replay.InFilter));
     }
@@ -110,11 +114,11 @@ internal static class ClaimCrossCheck
             || domain.Concrete && run?.Replay.Kind == ConjectureSampler.ReplayKind.Unknown)
             return (replay, run?.Replay.Reason);
 
-        var completion = ConjectureSampler.CompleteDomainInput(block, fn, hir, domain.Witness, index);
+        var completion = ConjectureSampler.CompleteInput(block, fn, hir, domain.Witness, index);
         return completion.Kind switch
         {
             ConjectureSampler.ReplayKind.Falsified => (new(CrossCheckKind.Disputed, completion.Detail), null),
-            ConjectureSampler.ReplayKind.Held => (replay, null),
+            ConjectureSampler.ReplayKind.Held => (new(CrossCheckKind.Confirmed, $"Z3's input holds when run: {completion.Detail}", Cases: 1), null),
             _ => (new(CrossCheckKind.NotRun, completion.Detail), completion.Reason ?? VerificationFailureReason.SolverIncomplete),
         };
     }

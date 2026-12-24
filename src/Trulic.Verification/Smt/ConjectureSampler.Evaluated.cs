@@ -160,7 +160,7 @@ public sealed partial class ConjectureSampler
 
         // An opaque model can omit a field or a payload. A completion counts only if the evaluator
         // admits every binding and the specific assertion actually runs.
-        public ReplayResult CompleteDomainInput(WitnessModel? witness, int assertion) =>
+        public ReplayResult CompleteInput(WitnessModel? witness, int? assertion) =>
             _run.Run(() => ReplayOf(JudgeCase(null, null, assertion, witness), "the completed input"));
 
         private object Complete(BoundType type, CoreProgramModule module, WitnessModel? witness, int depth)
@@ -174,23 +174,14 @@ public sealed partial class ConjectureSampler
                 return evaluator.Land(type, Complete(resolved.Base, module, witness, depth + 1), module, at)!;
             if (type.Identity is BoundTypeIdentity.BuiltIn builtin)
             {
-                var value = Mutation.EquivalenceWitness.Read(witness?.PrimitiveValue, builtin.Name) ?? builtin.Name switch
-                {
-                    "Integer" => 0L,
-                    "Decimal" => 0m,
-                    "Rational" => default(Rational),
-                    "Boolean" => false,
-                    "String" => "",
-                    "Instant" => DateTimeOffset.UnixEpoch,
-                    "Uuid" => Guid.Empty,
-                    "List" => Array.Empty<object>(),
-                    _ => throw new InvalidOperationException($"cannot complete {builtin.Name}"),
-                };
+                var value = Mutation.EquivalenceWitness.Read(witness?.PrimitiveValue, builtin.Name)
+                    ?? Mutation.EquivalenceWitness.Zero(builtin.Name, analysis)
+                    ?? throw new InvalidOperationException($"a `{builtin.Name}` has no plain value");
                 return SampleValues.ToEvaluator(evaluator, value, type, module, at)!;
             }
             if (analysis.EffectiveVariantsOf(type.Name.Head) is { Count: > 0 } variants)
             {
-                var variant = variants.FirstOrDefault(v => v.Name == (witness?.VariantName ?? witness?.PrimitiveValue) && (v.IsPayloadFree || v.Holds is not null))
+                var variant = variants.FirstOrDefault(v => v.Name == (witness?.VariantName ?? witness?.PrimitiveValue))
                     ?? variants.FirstOrDefault(v => v.IsPayloadFree) ?? variants[0];
                 if (variant.Holds is { } held)
                 {
@@ -198,8 +189,10 @@ public sealed partial class ConjectureSampler
                         witness?.Fields?.GetValueOrDefault("value") ?? witness, depth + 1);
                     return evaluator.TypeCase(value, type, module, at);
                 }
-                if (!variant.IsPayloadFree) throw new InvalidOperationException("the case needs a payload");
-                return evaluator.Member(type, variant.Name, module, at)!;
+                return variant.IsPayloadFree
+                    ? evaluator.Member(type, variant.Name, module, at)!
+                    : evaluator.PayloadCase(type, variant.Name, variant.PayloadFields.Count, (index, fieldType, owner) =>
+                        Complete(fieldType, owner, witness?.Fields?.GetValueOrDefault(variant.PayloadFields[index]), depth + 1), module, at);
             }
             return evaluator.Record(type, module, (name, fieldType, owner) =>
                 Complete(fieldType!, owner, witness?.Fields?.GetValueOrDefault(name), depth + 1), at);

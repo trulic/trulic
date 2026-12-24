@@ -30,10 +30,10 @@ public sealed partial class ConjectureSampler
         DefectKind? Defect = null,
         bool InFilter = false);
 
-    internal static ReplayResult CompleteDomainInput(
-        BoundForall block, BoundFunctionDecl fn, BoundModule hir, WitnessModel? witness, int assertion)
+    internal static ReplayResult CompleteInput(
+        BoundForall block, BoundFunctionDecl fn, BoundModule hir, WitnessModel? witness, int? assertion = null)
     {
-        try { return EvaluatedForall.Of(block, fn, hir).CompleteDomainInput(witness, assertion); }
+        try { return EvaluatedForall.Of(block, fn, hir).CompleteInput(witness, assertion); }
         catch (OperationCanceledException) { throw; }
         catch (Exception escaped)
         {
@@ -51,17 +51,19 @@ public sealed partial class ConjectureSampler
             return new(ReplayKind.Unknown, $"`{enclosingFunction.Name}` has no body to run");
         try
         {
-            var (bindings, refusal) = ResolveBindings(conjecture, hir, seed: 0);
-            if (refusal is { } refused) return new(ReplayKind.Unknown, refused.Detail);
             var judge = EvaluatedForall.Of(conjecture, enclosingFunction, hir);
             var env = new Dictionary<string, object>(StringComparer.Ordinal);
-            foreach (var binding in bindings)
+            foreach (var binding in conjecture.Bindings)
             {
                 if (!assignment.TryGetValue(binding.Name, out var value))
                     return new(ReplayKind.Unknown, $"binding `{binding.Name}` has no value");
-                if (binding.Record is { } record && !judge.Admits(record, value))
-                    return new(ReplayKind.OutsideDomain, $"{binding.Name} = {Show(value)} fails its type's checks");
                 env[binding.Name] = value;
+            }
+            // Only a type with a generator names the binding whose checks fail; the judge excludes the others.
+            foreach (var binding in ResolveBindings(conjecture, hir, seed: 0).Bindings)
+            {
+                if (binding.Record is { } record && !judge.Admits(record, env[binding.Name]))
+                    return new(ReplayKind.OutsideDomain, $"{binding.Name} = {Show(env[binding.Name])} fails its type's checks");
             }
             var verdict = judge.Judge(env, assertion);
             if (verdict.Kind == CaseKind.Escaped && verdict.Escape is OperationCanceledException)

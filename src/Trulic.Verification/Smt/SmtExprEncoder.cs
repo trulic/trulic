@@ -290,6 +290,10 @@ internal sealed class SmtExprEncoder
         return b;
     }
 
+    /// <summary>The value the model gives <paramref name="term"/>, as an author writes it.</summary>
+    internal string Show(RemoteModel model, Expr term) =>
+        SmtTimeLiteral.Show(BaseTypeOf(term), Z3Values.Render(model.Eval(term)));
+
     public string? BaseTypeOf(Expr e) =>
         _baseTypeName.TryGetValue(e, out var n) ? n : null;
 
@@ -740,6 +744,8 @@ internal sealed class SmtExprEncoder
             case BoundLiteral lit:
                 return EncodeLiteral(lit, expectedBaseType
                     ?? TableBase(lit));
+            case BoundCall spelled when SmtTimeLiteral.Of(spelled) is { } time:
+                return EncodeLiteral(time.Text, time.BaseTypeName);
             case BoundBinary b:
                 return EncodeBinary(b, env, expectedBaseType);
             case BoundUnary u:

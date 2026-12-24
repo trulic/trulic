@@ -543,12 +543,12 @@ internal static class TransitionChainGenerator
         {
             string? value = variants is not null
                 ? encoder.VariantInModel(model, term, typeName, variants)
-                : Z3Values.Render(model.Eval(term));
+                : encoder.Show(model, term);
             if (value is null || value.StartsWith("__", StringComparison.Ordinal) || value.Contains('!'))
                 continue;
             if (variants is not null)
             {
-                var (text, shown) = SmtEncoder.ShowCase(model, value, readings[name][value]);
+                var (text, shown) = SmtEncoder.ShowCase(encoder, model, value, readings[name][value]);
                 fields[name] = shown ?? new WitnessModel(WitnessKind.Variant, VariantName: value);
                 parts.Add($"{name} = {text}");
                 continue;

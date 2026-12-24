@@ -169,7 +169,7 @@ internal static class MatchExhaustivenessGenerator
                         Claim: ModuleVcClaim.MatchExhaustivenessUnderGuards,
                         Reason: VerificationFailureReason.MatchInputUncovered,
                         Witness: new WitnessModel(WitnessKind.Shape, Fields: env.ToDictionary(pair => pair.Key,
-                            pair => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: Z3Values.Render(solver.Model.Eval(pair.Value))))),
+                            pair => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: encoder.Show(solver.Model, pair.Value)))),
                         Tier: VcTier.Fast);
                     break;
                 default:

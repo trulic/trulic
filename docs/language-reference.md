@@ -3454,10 +3454,9 @@ arms hold the pair, inside or around those containers, where each other
 part compares from the shape's operand toward the trait's, as a `Card` arm
 does toward a `Choice` arm over `union Choice(Card, String)`.
 `Option<Result<Totalled, String>> == Option<Result<Bill, String>>` is
-refused at the left operand. Outside a container a union written before a value of one of its cases (`payment == card`) is
-**`TRULIC2147`**, as two declarations are, and so is a value written before a
-union it fills only through a trait case, or that converts to two of its
-cases. A slot whose type is an alias
+refused at the left operand. Outside a container a union and a value of one of its cases (`payment == card`,
+`card == payment`) are **`TRULIC2147`** in either order, as two declarations are:
+compare the union with `Payment.Card(card)`. A slot whose type is an alias
 over such a union, `type Pick: Payment`, is a slot of the alias: it takes
 a `Payment`, which the alias then checks, so `Payment.Card(card)` fills it
 and `card` alone is **`TRULIC2147`**.
@@ -9908,7 +9907,7 @@ After a proof refusal, a completed sample that misses an assertion gives `unveri
 
 Real UNSAT can establish permitted universal claims over Rational. A SAT answer needs complete exact Rational inputs and validation of refinements, path and observed outcome. Algebraic-only models provide no Rational witness. Unsupported Real quantifiers refuse honestly. Operational allocation, cancellation and solver failures grant no proof or domain outcome. The same evidence admission applies to inhabitation, alias landing, coverage, reachability, invariants, rejections and mutation comparisons.
 
-The proof tier uses whole numbers for the time types marked `Int` below (ADR-0029). A time LITERAL encodes to the whole number its unit gives, read by the runtime's own boundary parser, so a `where` clause can state a concrete bound. The literal carries no type of its own, so the count comes from the position — a parameter slot, a sibling operand, a call argument, or a declared return. A text the literal rule refuses (§3.3) reaches no count and the claim is refused; a literal of a name off the `Int` rows below reaches none either.
+The proof tier uses whole numbers for the time types marked `Int` below (ADR-0029). A time LITERAL encodes to the whole number its unit gives, read by the runtime's own boundary parser, so a `where` clause can state a concrete bound. The count comes from the type the literal names, as `Date("2026-01-01")` does, or from the position of a bare text — a parameter slot, a sibling operand, a call argument, or a declared return. A text the literal rule refuses (§3.3) reaches no count and the claim is refused; a literal of a name off the `Int` rows below reaches none either.
 
 Reading a civil COMPONENT off a time value refuses: `.Year`, `.Month`, `.Day`, `.DayOfWeek`, `.DayOfYear`, `.StartOfMonth`, `.EndOfMonth`, `.DaysInMonth`, `.Hour`, `.Minute`, `.Second`, `LocalDateTime.Date`, `LocalDateTime.Time`, `.StartOfDay` — every zero-argument member of the temporal table in §3.1. Civil conversion is not linear integer arithmetic, so no term over the count the value encodes as gives the component. `daysUntil` is a difference rather than a component and still discharges. A shape's own declared field of the same name is unaffected: the refusal is keyed on the receiver's declared type, not on the member's name.
 
@@ -10102,8 +10101,6 @@ A domain query or crosscheck stopped by operational resources leaves the claim `
 When the encoding guarantees a representable input but the run cannot replay it, the CLI prints `not cross-checked:` and the reason.
 The summary counts confirmed, disputed, unchecked and empty domains separately.
 The result records `CrossCheck` and the site of a confirmed filter defect (verification result schema 0.17).
-
-The probe corpus in `src/Trulic.Verification.Tests/Smt/CrossCheckProbes/` is a starting set of claims, and the run must confirm every one: `Integer` arithmetic, `Decimal` comparison, `Boolean` logic, checks and rejections, an alias domain, calls, exact division and `rounded`, and each rounding mode's tie. A change that teaches the encoder a construct adds a probe for it there.
 
 ### 6.9.8 Laws (`assert`)
 

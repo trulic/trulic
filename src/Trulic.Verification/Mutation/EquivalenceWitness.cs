@@ -157,7 +157,8 @@ internal static class EquivalenceWitness
         return shown.Length == 0 ? "<empty value>" : shown;
     }
 
-    private static object? Zero(string typeName, ModuleAnalysis analysis) =>
+    /// <summary>The plainest value of a built-in type, for an input that no solver value fixes.</summary>
+    internal static object? Zero(string typeName, ModuleAnalysis analysis) =>
         analysis.BaseTypeName(typeName) switch
         {
             var whole when WholeNumbers.Contains(whole) => BigInteger.Zero,
@@ -165,7 +166,10 @@ internal static class EquivalenceWitness
             "Rational" => default(Trulic.Runtime.Rational),
             "Boolean" => false,
             "String" => "",
-            _ => null,
+            "Option" => Option.None<object?>(),
+            "List" => Array.Empty<object>(),
+            "Map" => new ConjectureSampler.MapValue([]),
+            var name => HostScalar.Named(name)?.Values[0],
         };
 
     internal static object? Read(string? text, string baseType)
@@ -174,9 +178,13 @@ internal static class EquivalenceWitness
         if (baseType == "Boolean")
             return text.Trim() switch { "true" => true, "false" => false, _ => null };
         if (baseType == "String") return ReadString(text.Trim());
+        if (SmtTypeMapping.IsTimelineName(baseType) && text.StartsWith('"'))
+            return HostScalar.Named(baseType)!.TryRead(text.Trim('"'));
         if (!TryReadRational(text, out var numerator, out var denominator)) return null;
         if (WholeNumbers.Contains(baseType))
             return denominator.IsOne ? numerator : null;
+        if (SmtTypeMapping.IsTimelineName(baseType))
+            return denominator.IsOne ? SmtTimeLiteral.ValueOf(baseType, numerator) : null;
         if (baseType == "Rational") return new Trulic.Runtime.Rational(numerator, denominator);
         if (baseType != "Decimal") return null;
         return ToDecimal(numerator, denominator);
