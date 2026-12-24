@@ -143,6 +143,10 @@ internal static partial class ConversionLattice
     {
         DeclaredBesideBuiltIn,
 
+        /// <summary>A case of a built-in error, such as <c>DaylightSavingFault.SkippedByDaylightSaving</c>, at a slot
+        /// of any other type.</summary>
+        BuiltInError,
+
         NotAnOption,
     }
 
@@ -154,6 +158,9 @@ internal static partial class ConversionLattice
         {
             return null;
         }
+        if (valueBase.Identity is BoundTypeIdentity.BuiltIn { Name: var name } && VariantDomains.IsBuiltInErrorName(name)
+            && !ModuleAnalysis.SameType(valueBase, slotBase))
+            return Clash.BuiltInError;
         var valueDeclared = IsDeclaredKind(valueBase, analysis);
         var slotDeclared = IsDeclaredKind(slotBase, analysis);
         var valueBuiltIn = IsJudgedBuiltIn(valueBase);

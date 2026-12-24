@@ -2770,8 +2770,10 @@ public static class NumericNarrowingAnalyzer
                 UnwrapExpr(value).Location)
             : new Diagnostic(
                 DiagnosticCodes.DeclaredTypeMismatch,
-                lead + $"one is a declared type and the other is built in, and neither converts to the other. "
-                + $"Pass a value of type `{slotName}`, or declare the slot as `{valueName}`.",
+                lead + TypeProse.KindClash(clash)
+                + (clash == ConversionLattice.Clash.BuiltInError
+                    ? $"Pass a value of type `{slotName}`."
+                    : $"Pass a value of type `{slotName}`, or declare the slot as `{valueName}`."),
                 DiagnosticSeverity.Error,
                 UnwrapExpr(value).Location));
     }

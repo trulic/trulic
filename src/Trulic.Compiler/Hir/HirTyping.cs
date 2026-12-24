@@ -7004,7 +7004,7 @@ internal sealed partial class HirTyping
                             : DiagnosticCodes.ScalarSlotTypeMismatch,
                         lead + $"`{type.Name.Format()}` is not an option, and nothing wraps a value in `Some`. Write `Some(…)` around it.")
                     : (DiagnosticCodes.DeclaredTypeMismatch,
-                        lead + "one is a declared type and the other is built in, and neither converts to the other. "
+                        lead + TypeProse.KindClash(clash)
                         + $"Pass a value of type `{slot.Name.Format()}`.");
             if (_analysis.ResolveBaseType(type)?.Base is
                     { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Map" or "Set" }, TypeArguments.Count: > 0 } valueContainer
