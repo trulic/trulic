@@ -683,8 +683,6 @@ internal sealed partial class HirTyping
         }
         var rows = transitions.VerifyBlocks.SelectMany(block => block.Assertions)
             .Concat(transitions.ForallBlocks.SelectMany(block => block.Assertions));
-        var claimRows = new HashSet<VerifyRowSyntax>(
-            transitions.ForallBlocks.SelectMany(block => block.Assertions));
         CallExpressionSyntax? previous = null;
         foreach (var assertion in rows)
         {
@@ -714,10 +712,7 @@ internal sealed partial class HirTyping
                     && state.TypeArguments.All(a => a.Identity is BoundTypeIdentity.TypeParameter)
                     ? state
                     : null;
-                var bound = TransitionRowSlots(head, name, transitions, decoration);
-                var rowSlots = claimRows.Contains(assertion)
-                    ? bound.Select(entry => entry.Slot).Where(slot => slot.Declared is not null).ToList()
-                    : Row(assertion, bound);
+                var rowSlots = Row(assertion, TransitionRowSlots(head, name, transitions, decoration));
                 foreach (var slot in rowSlots)
                     Source(slot.Input, slot.SourceIn($"transition '{targetName}'"));
                 var slots = new Dictionary<SyntaxView, BoundType?>();
@@ -4995,6 +4990,18 @@ internal sealed partial class HirTyping
                         for (var i = 0; i < call.Arguments.Count; i++)
                             _functionArguments.Add(call.ArgumentValue(i));
                     var intrinsic = IntrinsicMember(callTarget);
+                    // The receiver of a dotted name is no node of its own, so the call reports the one that has no type.
+                    if (intrinsic is { Receiver: null, Name: var operated } && IntrinsicMemberCalls.IsReserved(operated)
+                        && callTarget is QualifiedNameExpressionSyntax dotted && !typer._rejectionTargets.Contains(dotted)
+                        && !ValueHead(dotted.Parts, env, _current))
+                    {
+                        var refusal = typer.CaseMemberRefusal(dotted);
+                        Hole(dotted, refusal is null
+                            ? $"the type of `{string.Join(".", dotted.Parts.Take(dotted.Parts.Count - 1))}` cannot be inferred here"
+                            : refusal.Value.Message);
+                        if (refusal?.Lacks is { } lacks)
+                            _typed.RecordCaseMemberLack(dotted.Location, lacks);
+                    }
                     if (callTarget is MemberAccessExpressionSyntax { Object: { } dependency } && HoleBeneath(dependency)
                         && _typed.HasSiblingRefusalBelow(dependency, _analysis))
                     {

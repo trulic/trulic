@@ -296,8 +296,12 @@ public static class IntrinsicReceivers
         }
         var spelled = BytesMembers.AsMemberPath(target, scope)
             ?? (target is QualifiedNameExpressionSyntax { Parts.Count: > 2 } path ? PathMembers(path).LastOrDefault() : null);
+        var receiver = DottedReceiverOf(target, analysis);
+        // A constant is no name of the scope, and the typing reads its value as the receiver.
+        if (spelled is null && receiver is not null && target is QualifiedNameExpressionSyntax { Parts.Count: 2 } constant)
+            spelled = BytesMembers.Segment(constant, 1);
         if (spelled is null) return;
-        RecordMember(node, spelled, called, scope, types, boundTypes, analysis, sites, DottedReceiverOf(target, analysis));
+        RecordMember(node, spelled, called, scope, types, boundTypes, analysis, sites, receiver);
     }
 
     /// <summary>The value the receiver of the dotted name <paramref name="target"/> holds as the typing reads it, such

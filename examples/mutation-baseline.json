@@ -1747,7 +1747,7 @@
     },
     "Examples.Core.DeletionError": {
       "Logic": "480918f1b8b784f7",
-      "Rows": "054aa351656832e8",
+      "Rows": "f6990154c896e64c",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -1764,7 +1764,7 @@
     },
     "Examples.Core.DeletionStatus": {
       "Logic": "cd420003869514e3",
-      "Rows": "8cdce51e99104cd5",
+      "Rows": "c9ee2916b4f97640",
       "Verdicts": {
         "Variants": 13,
         "ByRow": 13,
@@ -2055,7 +2055,7 @@
     },
     "Examples.Core.FailureReason": {
       "Logic": "8f042c59a002bc06",
-      "Rows": "054aa351656832e8",
+      "Rows": "f6990154c896e64c",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,

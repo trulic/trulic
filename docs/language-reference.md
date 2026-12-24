@@ -927,6 +927,8 @@ An example is a named fixture owned by its record for verification, the editor,
 and living documentation. Production functions, transitions, and record checks
 cannot reference an example (`TRULIC2199`), and emitted production assemblies
 omit example values and accessors in both Debug and Release builds (#1762).
+An example may read other examples, but not itself. Each example of a cycle
+gives `TRULIC2231`.
 
 An [attached example](#8-attached-examples) on a shape or an entity cannot
 use the names below. A reserved name gives `TRULIC2169` at the example.
@@ -940,6 +942,9 @@ use the names below. A reserved name gives `TRULIC2169` at the example.
 
 On a generic record, `example K` beside a field `K` compiles. An example can
 also share a transition's name. Two examples with the same name give `TRULIC2003`.
+
+A declaration names each field once. A second field of the same name in a shape,
+an entity, a trait, a tag or a case is `TRULIC2036`.
 
 A shape's or an entity's field, a case's payload field, and a transition
 parameter (a field of its `Command` record, named in PascalCase: `toString`
@@ -10972,7 +10977,7 @@ union AuditEvent {
 
 A tag can mark a declaration, a field, a parameter or a return. It is not a type, and no value has a tag as its type, so a tag in a type position (a field type, a parameter or return type, a type argument, an alias base, a `let` annotation or a construction) is `TRULIC2150`.
 
-An `@Tag` application that names no declared or imported tag is reported as `TRULIC2047` — a typo'd tag would otherwise silently disable tracking.
+An `@Tag` application that names no declared or imported tag is reported as `TRULIC2047` — a typo'd tag would otherwise silently disable tracking. The warning lets the module compile, and the generated C# has no attribute for that tag.
 
 A structured tag declares fields of type `String`, `Integer` or `Boolean`
 (`TRULIC2063`). Supply each field once by name. The compiler lists missing

@@ -3575,12 +3575,29 @@ internal sealed class ModuleAnalysis
         if (_typeParameters.TryGetValue(type.Node, out var typeParameter))
             return Remember(type, BoundType.Of(type, typeParameter, Array.Empty<BoundType>()));
 
-        if (type.Name is not { } name || ResolveTypeHead(name, scope, qualifiedFrom) is not { } head)
+        if (type.Name is not { } name || ResolveTypeHead(name, scope, qualifiedFrom) is not { } head
+            || !LeavesArgumentsOut(type) && !TakesArguments(head.Identity, type.TypeArgs.Count))
             return null;
         var arguments = BindTypeArguments(type.TypeArgs);
         if (arguments is null) return null;
         return Remember(type, BoundTypeOrigins.Record(BoundType.Of(type, head.Identity, arguments), head.Ownership));
     }
+
+    /// <summary>Whether a type of <paramref name="identity"/> takes <paramref name="count"/> arguments. A written type
+    /// with another count is TRULIC2019 and names no type, so a reader of a bound type finds each argument it has.</summary>
+    private bool TakesArguments(BoundTypeIdentity identity, int count) => identity switch
+    {
+        BoundTypeIdentity.BuiltIn builtIn => SymbolTable.BuiltInGenericArityOf(builtIn.Name) == count,
+        BoundTypeIdentity.Declared declared =>
+            TypeDeclarationIn(declared.ModuleName, declared.Name) is not { } declaration || declaration.Arity == count,
+        _ => true,
+    };
+
+    /// <summary>Whether <paramref name="type"/> is the head of a construction or a record pattern without arguments, which
+    /// takes them from its fields or its subject.</summary>
+    private static bool LeavesArgumentsOut(TypeReferenceSyntax type) =>
+        type.TypeArgs.Count == 0
+        && type.Node.Parent?.Kind is SyntaxKind.ConstructExpression or SyntaxKind.RecordPattern;
 
     private BoundType? BindType(WrittenType type, ParsedModule scope, ParsedModule? qualifiedFrom = null)
     {

@@ -588,7 +588,8 @@ internal sealed partial class CoreLowerer
         if (record.Items.IsEmpty)
             return lowered;
         if (lowered is not CoreCaseConstruct construct)
-            throw new InvalidOperationException("Only an expected event or rejection holds `is { … }` items.");
+            return new CoreUnresolved(
+                CoreOrigin.Of(record), record.Type, "`{ … }` items on what is no event or rejection", [lowered]);
         var outer = (_scope.Self, _scope.Subject);
         _scope.Self = origin => new CoreIt(origin, record.PayloadCase);
         _scope.Subject = record.PayloadCase;

@@ -133,6 +133,50 @@ public sealed class GovernanceAndIsolationTests
         Assert.Empty(Errors(lib, goodConsumer));
     }
 
+    [Fact]
+    public void AnExampleThatReadsItself_IsTRULIC2231_AtEachExampleOfTheCycle()
+    {
+        var errors = Errors("""
+            module Probe.Cycles
+
+            shape Node {
+              Id: Integer
+              Next: Option<Node>
+              check Id != 7 rejects "seven"
+
+              example Alone { Id: 1, Next: Some(Node.Alone) }
+              example First { Id: 2, Next: Some(Node.Second) }
+              example Second { Id: 3, Next: Some(Node.First) }
+              example Reads { Id: Node.Reads.Id, Next: None }
+              example Adds { Id: 1 + Node.Adds.Id, Next: Node.Adds.Next }
+              example Leaf { Id: 4, Next: None }
+              example Root { Id: Node.Leaf.Id, Next: Some(Node.Leaf) }
+              example Above { Id: 5, Next: Some(Node.Alone) }
+            }
+
+            pure IdOf(node: Node): Integer
+            {
+              return node.Id
+
+              verify "reads the examples" {
+                (Node.Alone) == 1
+                (Node.Above) == 5
+                (Node.Root) == 4
+              }
+            }
+            """);
+
+        Assert.Equal(
+            [
+                "TRULIC2231 8:3 Example 'Node.Alone' reads itself: Node.Alone → Node.Alone",
+                "TRULIC2231 9:3 Example 'Node.First' reads itself: Node.First → Node.Second → Node.First",
+                "TRULIC2231 10:3 Example 'Node.Second' reads itself: Node.Second → Node.First → Node.Second",
+                "TRULIC2231 11:3 Example 'Node.Reads' reads itself: Node.Reads → Node.Reads",
+                "TRULIC2231 12:3 Example 'Node.Adds' reads itself: Node.Adds → Node.Adds",
+            ],
+            errors.Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
+    }
+
     // ── #1763 Declared creation & whole-value transitions ────────────────────
 
     [Fact]

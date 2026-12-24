@@ -375,6 +375,9 @@ internal sealed class CommonEmitContext
             }
             parts.Add($"[{target}: {EmittedTypeNames.TrulicTagAttribute}({string.Join(", ", trulicArgs)})]");
 
+            // A tag that no module declares has no attribute class (TRULIC2047).
+            if (module is not null && resolved is null)
+                continue;
             var attrName = resolved is { } tag
                 ? EmittedTypeNames.ForTag(tag.Declaration.Name)
                 : CSharpSpelling.EscapeCSharpIdentifier(t.Name);

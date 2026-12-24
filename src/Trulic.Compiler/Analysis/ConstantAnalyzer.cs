@@ -142,36 +142,8 @@ internal static class ConstantAnalyzer
         };
 
         /// <summary>The shortest path from the constant back to itself, as names, or null when it reads no cycle.</summary>
-        public List<string>? CycleThrough(string module, string name)
-        {
-            var start = (true, module, name);
-            var previous = new Dictionary<(bool, string, string), (bool, string, string)>();
-            var queue = new Queue<(bool Constant, string Module, string Name)>();
-            queue.Enqueue(start);
-            var seen = new HashSet<(bool, string, string)> { start };
-            while (queue.Count > 0)
-            {
-                var current = queue.Dequeue();
-                foreach (var next in Edges(current))
-                {
-                    if (next == start)
-                    {
-                        var path = new List<string> { Spell(next, module) };
-                        for (var at = current; at != start; at = previous[at])
-                            path.Add(Spell(at, module));
-                        path.Add(Spell(start, module));
-                        path.Reverse();
-                        return path;
-                    }
-                    if (seen.Add(next))
-                    {
-                        previous[next] = current;
-                        queue.Enqueue(next);
-                    }
-                }
-            }
-            return null;
-        }
+        public List<string>? CycleThrough(string module, string name) =>
+            ReadCycles.Through((Constant: true, Module: module, Name: name), Edges)?.ConvertAll(node => Spell(node, module));
 
         /// <summary>Whether the constant, or a declaration it reads, is in a cycle, has a reason to have no value that
         /// the code shows, or already carries an error: the build then evaluates none of them, and each reports its own
