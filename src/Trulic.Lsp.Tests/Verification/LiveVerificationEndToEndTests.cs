@@ -752,6 +752,53 @@ public class LiveVerificationEndToEndTests
         ], failures.OrderBy(d => d.Location.Line).Select(d => d.Message));
     }
 
+    /// <summary>The Problems panel and the decorations show no value of a shape with a tag: an alias over it reads as
+    /// its name, and a redacting tag hides the input.</summary>
+    [Fact]
+    public async Task AFailedExampleOverATaggedShape_ShowsNoValue()
+    {
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher, configuredSeverities: null);
+        await coordinator.OnDocumentChangedAsync("alias.trulic", Parse("""
+            module Audit.Alias
+            tag PII
+            tag Secret redacts
+            @PII
+            shape Card { Pin: Integer }
+            type CardView: Card
+            @Secret
+            shape Key { Code: Integer }
+            shape Open { Pin: Integer }
+            type OpenView: Open
+            pure Read(card: CardView): Integer
+            {
+                return 1
+
+                verify "read" { (Card { Pin: 93847162 }) == 2 }
+            }
+            pure Turn(key: Key): Integer
+            {
+                return 1
+
+                verify "turn" { (Key { Code: 93847162 }) == 2 }
+            }
+            pure Show(open: OpenView): Integer
+            {
+                return 1
+
+                verify "show" { (Open { Pin: 24 }) == 2 }
+            }
+            """));
+        await coordinator.WorkIdle.WaitAsync(HangGuard.Bound);
+        var failures = VerifyDiagnosticsConverter.Convert(coordinator.States.SnapshotForFile("alias.trulic"));
+        Assert.Equal([
+            "Read \"read\" row 1 (card = <redacted CardView>): expected: 2 — actual:   1",
+            "Turn \"turn\" row 1 ([redacted]): expected: [redacted] — actual:   [redacted]",
+            "Show \"show\" row 1 (open = Open { Pin = 24 }): expected: 2 — actual:   1",
+        ], failures.OrderBy(d => d.Location.Line).Select(d => d.Message));
+        Assert.DoesNotContain("93847162", System.Text.Json.JsonSerializer.Serialize(publisher.Notifications), StringComparison.Ordinal);
+    }
+
     /// <summary>The Problems panel and the decorations keep a claim's failure and replay outcome, and leave out a
     /// counterexample that a protected value decides, across edits to the tag (#1944).</summary>
     [Fact]

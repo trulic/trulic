@@ -37,6 +37,15 @@ internal sealed class DocHiddenSource(IReadOnlyList<BoundModule> system)
         }
     }
 
+    /// <summary>The spelling of <paramref name="node"/> with each value that a page hides replaced.</summary>
+    public string Spell(ParsedModule module, BoundNode node)
+    {
+        var hidden = Of(module);
+        return hidden.Count == 0 ? SyntaxSpelling.Spell(node.Syntax)
+            : Hides(hidden, node.Syntax) ? DocRedaction.Placeholder
+            : DocBoundSpelling.Format(node, hidden);
+    }
+
     /// <summary>Whether a page hides <paramref name="node"/>, itself or as part of a hidden value.</summary>
     public static bool Hides(HashSet<SyntaxNode> hidden, SyntaxNode node)
     {

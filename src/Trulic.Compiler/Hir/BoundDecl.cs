@@ -49,6 +49,11 @@ internal abstract record BoundRecordDecl(
 {
     /// <summary>The record as a checked type, or null when it declares no check.</summary>
     public CheckedType? Checked => CheckedType.OfRecord(this);
+
+    /// <summary>The fields for a reader that hides the value of a tagged field. A tag of the record protects the value
+    /// of each field, so each field carries it here.</summary>
+    public ImmutableArray<BoundField> ProtectedFields() =>
+        Tags.IsEmpty ? Fields : [.. Fields.Select(held => held with { Tags = held.Tags.AddRange(Tags) })];
 }
 
 internal sealed record BoundShapeDecl(

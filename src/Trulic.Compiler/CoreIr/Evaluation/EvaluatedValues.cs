@@ -273,6 +273,13 @@ internal sealed class EvaluatedStringAlias(string declaration, string name, stri
     }
 }
 
+/// <summary>A value of an alias that holds a value with a redacting tag, whose text names only the alias.</summary>
+internal sealed class EvaluatedRedactedAlias(string declaration, string name, string fullName, object? value)
+    : EvaluatedAlias(declaration, name, fullName, value)
+{
+    public override string ToString() => $"<redacted {HostTypeName}>";
+}
+
 /// <summary>A value of a union with type cases: the case it holds and the value of that case.</summary>
 internal sealed class EvaluatedTypeUnion : EvaluatedObject
 {

@@ -17,7 +17,7 @@ namespace Trulic.Compiler.Analysis;
 /// fields alone, and writes no other field.</summary>
 internal static class EntityExpectationAnalyzer
 {
-    public static IEnumerable<Diagnostic> Analyze(BoundModule hir)
+    internal static IEnumerable<Diagnostic> Analyze(BoundModule hir, Docs.DocHiddenSource? hidden = null)
     {
         var analysis = hir.Analysis;
         foreach (var declaration in hir.Declarations)
@@ -27,7 +27,7 @@ internal static class EntityExpectationAnalyzer
             {
                 if (row.Synthesized)
                     continue;
-                foreach (var diagnostic in RowDiagnostics(row, subject ?? row.ObservationIn(hir), analysis))
+                foreach (var diagnostic in RowDiagnostics(row, subject ?? row.ObservationIn(hir), hir, hidden))
                     yield return diagnostic;
             }
         }
@@ -45,10 +45,12 @@ internal static class EntityExpectationAnalyzer
         public Site Contained() => this with { Reachable = false };
     }
 
-    private sealed record Ignored(SourceLocation At, int Length, string Entity, IReadOnlyList<string> Identity, IReadOnlyList<(string Field, string Value)> Fields, Site Site);
+    private sealed record Ignored(SourceLocation At, int Length, string Entity, IReadOnlyList<string> Identity, IReadOnlyList<(string Field, BoundExpr Value)> Fields, Site Site);
 
-    private static IEnumerable<Diagnostic> RowDiagnostics(BoundVerifyRow row, BoundFunctionDecl? subject, ModuleAnalysis analysis)
+    private static IEnumerable<Diagnostic> RowDiagnostics(
+        BoundVerifyRow row, BoundFunctionDecl? subject, BoundModule hir, Docs.DocHiddenSource? hidden)
     {
+        var analysis = hir.Analysis;
         var expected = row.Expectation;
         var found = new List<(Ignored Ignored, BoundExpr? Root)>();
         if (expected.Equality is { } equality)
@@ -74,7 +76,11 @@ internal static class EntityExpectationAnalyzer
                 found.Add((ignored, null));
 
         foreach (var (ignored, root) in found)
-            yield return Report(ignored, row, root, subject, analysis);
+        {
+            var value = ignored.Fields[0].Value;
+            var written = hidden?.Spell(hir.Syntax, value) ?? SyntaxSpelling.Spell(value.Syntax);
+            yield return Report(ignored, written, row, root, subject, analysis);
+        }
     }
 
     /// <summary>The path of a nested item <c>Line: { Invoice: … }</c>: the paths of the items that enclose it, then
@@ -139,7 +145,7 @@ internal static class EntityExpectationAnalyzer
                     if (ignoredFields.Count > 0)
                         yield return new Ignored(
                             ignoredFields[0].Location, ignoredFields[0].Syntax.Span.Length, entity.Name ?? "", identity,
-                            [.. ignoredFields.Select(field => (string.Join(".", field.Path), SyntaxSpelling.Spell(field.Value.Syntax)))],
+                            [.. ignoredFields.Select(field => (string.Join(".", field.Path), field.Value))],
                             site);
                     // An identity field compares by its own equality, which may again be an entity's.
                     written = [.. written.Where(field => field.Path.Length == 1 && identity.Contains(field.Path[0], StringComparer.Ordinal))];
@@ -166,7 +172,7 @@ internal static class EntityExpectationAnalyzer
                     if (IgnoredPath(with.Type, update.Path, analysis) is { } owner)
                         yield return new Ignored(
                             update.Location, update.Syntax.Span.Length, owner.Name ?? "", EntityIdentityAnalyzer.IdentityFieldsOf(owner),
-                            [(path, SyntaxSpelling.Spell(update.Value.Syntax))], site);
+                            [(path, update.Value)], site);
                     else
                         foreach (var inner in Walk(update.Value, site.Into(path), analysis, Below(overwritten, path)))
                             yield return inner;
@@ -255,20 +261,20 @@ internal static class EntityExpectationAnalyzer
     }
 
     private static Diagnostic Report(
-        Ignored ignored, BoundVerifyRow row, BoundExpr? root, BoundFunctionDecl? subject, ModuleAnalysis analysis)
+        Ignored ignored, string written, BoundVerifyRow row, BoundExpr? root, BoundFunctionDecl? subject, ModuleAnalysis analysis)
     {
         var names = ignored.Fields.Select(field => $"`{field.Field}`").ToList();
         var listed = names.Count == 1 ? names[0] : string.Join(", ", names.Take(names.Count - 1)) + " and " + names[^1];
         var identity = string.Join(", ", ignored.Identity.Select(field => $"`{field}`"));
         var site = ignored.Site;
-        var first = ignored.Fields[0];
+        var first = ignored.Fields[0].Field;
         var byIdentity = $"name an example of `{ignored.Entity}` to compare by identity alone";
         string help;
         if (site is { Payload: true, Reachable: true, Case: { } expectedCase })
-            help = $"check the field in the payload's braces, as in `{expectedCase} {{ {string.Join(".", site.Path.Append(first.Field))}: {first.Value} }}`; "
+            help = $"check the field in the payload's braces, as in `{expectedCase} {{ {string.Join(".", site.Path.Append(first))}: {written} }}`; "
                 + $"check only {identity} there, or {byIdentity}";
         else if (site.Reachable)
-            help = $"check the field with a pattern, as in `is {{ {string.Join(".", site.Path.Append(first.Field))}: {first.Value} }}`; "
+            help = $"check the field with a pattern, as in `is {{ {string.Join(".", site.Path.Append(first))}: {written} }}`; "
                 + $"check only {identity} in the pattern, or {byIdentity}";
         else
             help = "a pattern does not reach into a list, a map, an `Option` or a case; write a predicate in `is { … }` "

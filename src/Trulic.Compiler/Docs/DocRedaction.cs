@@ -531,7 +531,7 @@ internal sealed class DocRedaction
     {
         BoundFunctionDecl function => Results.Contains(function)
             || function.Parameters.Any(parameter => ShouldRedact(parameter.Tags, Tags)),
-        BoundRecordDecl record => record.Fields.Any(field => ShouldRedact(field.Tags, Tags)),
+        BoundRecordDecl record => record.ProtectedFields().Any(field => ShouldRedact(field.Tags, Tags)),
         _ => false,
     };
 
