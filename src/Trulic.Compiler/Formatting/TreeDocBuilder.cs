@@ -53,12 +53,23 @@ internal sealed partial class TreeDocBuilder
 
     private bool IsRedacted(SyntaxNode node) => _redacted is not null && _redacted.Contains(node);
 
-    /// <summary>The comments of the tree (or of <paramref name="within"/>) that the built doc does not
-    /// hold, in source order.</summary>
-    public IEnumerable<SyntaxTrivia> MissingComments(SourceSpan? within = null) =>
-        _tokens.SelectMany(t => t.LeadingTrivia.Concat(t.TrailingTrivia))
-            .Where(piece => piece.IsComment && !_emitted.Contains(piece.Position)
-                && (within is not { } span || span.Contains(piece.Position)));
+    /// <summary>The comments and the doc comments of the tree (or of <paramref name="within"/>) that the built doc
+    /// does not hold, in source order.</summary>
+    public IEnumerable<(string Text, int Position)> MissingComments(SourceSpan? within = null) =>
+        _tokens.SelectMany(CommentsAt)
+            .Where(comment => !_emitted.Contains(comment.Position)
+                && (within is not { } span || span.Contains(comment.Position)));
+
+    // A `//` or `/* */` comment is trivia of a token; a `///` comment is a token.
+    private static IEnumerable<(string Text, int Position)> CommentsAt(SyntaxToken token)
+    {
+        foreach (var piece in token.LeadingTrivia.Where(piece => piece.IsComment))
+            yield return (piece.Text, piece.Position);
+        if (token.Kind == TokenKind.DocComment)
+            yield return (token.Text, token.Span.Start);
+        foreach (var piece in token.TrailingTrivia.Where(piece => piece.IsComment))
+            yield return (piece.Text, piece.Position);
+    }
 
     /// <summary>The doc of the verify block <paramref name="block"/> from its <c>verify</c> keyword on, one level
     /// in. It takes the comments between the keyword and the last token of the block, and no comment outside

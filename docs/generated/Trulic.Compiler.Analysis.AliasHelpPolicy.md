@@ -23,7 +23,7 @@ _Project: `src/Trulic.Compiler`_
 - argument advice · `ArgumentAdvice` · verified
 - advice texts · `Text` · verified
 
-**Evidence in this build** · source `354a68acfc24`
+**Evidence in this build** · source `476fa377671d`
 
 - **Build:** passed
 - **Examples:** 33 passed ([SiblingAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/5369626c696e67416476696365) 6, [BaseAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/42617365416476696365) 4, [BuilderAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/4275696c646572416476696365) 4, [ArgumentAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/417267756d656e74416476696365) 4, [Text](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/54657874) 15)
@@ -34,13 +34,13 @@ _Project: `src/Trulic.Compiler`_
 
 ## Verification work
 
-- `Trulic.Compiler.Analysis.AliasHelpPolicy.Text` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
-- `Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 6, Enumeration 3, Draw 1. Independent draws 1. Generator 3, seed 42.
-- `Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 3, seed 42.
-- `Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 3, seed 42.
-- `Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.AliasHelpPolicy.Text` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 15, Boundary 3, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 6, Enumeration 3, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
 - Exploration · questions 5, failures 0, unresolved 1.
-- Inputs from the budget 20. Evaluator calls 20, emitted calls 0, reused observations 0.
+- Inputs from the budget 37. Evaluator calls 37, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

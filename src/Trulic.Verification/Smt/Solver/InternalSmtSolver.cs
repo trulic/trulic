@@ -619,6 +619,7 @@ internal static class InternalSmtSolver
         {
             if (a.Kind == ExprKind.Const && TryGetLiteralArith(b, out var valB))
             {
+                if (a.IsInt && !valB.IsInteger) return false;
                 _unitArith ??= new Dictionary<uint, BigRational>(4);
                 if (_unitArith.TryGetValue(a.Id, out var prev) && prev != valB) return false;
                 _unitArith[a.Id] = valB;
@@ -626,6 +627,7 @@ internal static class InternalSmtSolver
             }
             if (b.Kind == ExprKind.Const && TryGetLiteralArith(a, out var valA))
             {
+                if (b.IsInt && !valA.IsInteger) return false;
                 _unitArith ??= new Dictionary<uint, BigRational>(4);
                 if (_unitArith.TryGetValue(b.Id, out var prev) && prev != valA) return false;
                 _unitArith[b.Id] = valA;

@@ -1130,7 +1130,8 @@ internal sealed partial class CoreInterpreter
     /// the static member the emitted C# names, or null.</summary>
     private object? BuiltInCase(BoundType owner, string name, Frame frame)
     {
-        if (BuiltInNameOf(owner, frame.Analysis) is not { } builtIn || !VariantDomains.IsBuiltInUnionName(builtIn))
+        if (BuiltInNameOf(owner, frame.Analysis) is not { } builtIn
+            || !VariantDomains.IsBuiltInUnionName(builtIn) && !VariantDomains.IsBuiltInErrorName(builtIn))
             return null;
         var spelled = Naming.HostTypeMapping.MapType(builtIn);
         const string global = "global::";
@@ -1141,6 +1142,10 @@ internal sealed partial class CoreInterpreter
         var value = type.GetField(name, flags)?.GetValue(null) ?? type.GetProperty(name, flags)?.GetValue(null);
         return value is not null && type.IsInstanceOfType(value) ? value : null;
     }
+
+    /// <summary>The built-in union and the case of <paramref name="value"/>, which the runtime lays out, or null.</summary>
+    internal static (string Union, string Case)? BuiltInCaseOf(object? value) =>
+        value is IBuiltInVariant && value.GetType() is { BaseType: { } union } @case ? (union.Name, @case.Name) : null;
 
     // ── Examples ────────────────────────────────────────────────────────────────────────────────────────────────
 

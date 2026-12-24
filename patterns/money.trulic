@@ -243,9 +243,14 @@ pure Allocate(total: MoneyValue, weights: List<Decimal>): List<MoneyValue>
 }
 
 /// Even N-way split: allocation with equal weights.
+///
+/// DECISION (part limit): each part compares its remainder with every other
+/// part, so the work grows with the square of `parts`. Raise the limit only
+/// if your domain splits an amount more than a hundred ways.
 pure AllocateEvenly(total: MoneyValue, parts: Integer): List<MoneyValue>
   rejects AllocationError
   check parts > 0 rejects AllocationError.InvalidWeights("no parts")
+  check parts <= 100 rejects AllocationError.InvalidWeights("too many parts")
 {
   return Allocate(total, List.Repeat(1.0, parts))
 
@@ -257,6 +262,13 @@ pure AllocateEvenly(total: MoneyValue, parts: Integer): List<MoneyValue>
   }
   verify "zero parts reject" {
     (MoneyValue.TenUsd, 0) rejects AllocationError.InvalidWeights("no parts")
+  }
+  verify "a split stops at a hundred parts" {
+    (MoneyValue { Amount: 1.00, Currency: "USD" }, 100) == List.Repeat(MoneyValue {
+      Amount: 0.01
+      Currency: "USD"
+    }, 100)
+    (MoneyValue.TenUsd, 101) rejects AllocationError.InvalidWeights("too many parts")
   }
   verify "off-grid total rejects" {
     (MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, 1) rejects AllocationError.OffGridTotal

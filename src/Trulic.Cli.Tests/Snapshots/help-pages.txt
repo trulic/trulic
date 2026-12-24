@@ -37,7 +37,7 @@ OPTIONS:
         --docs-source <MODE>        Override docs.source for this build: none (default), links or embedded. Workspace member limits still apply
         --explore                   Show each exploration result
         --no-explore                Skip exploration for this build
-        --explore-rule <NAME>       Explore one pure rule or transition owner by full name
+        --explore-rule <NAME>       Explore one rule or transition owner by full name
         --explore-budget <COUNT>    Set the project limit from 1 to 100000 inputs (default 1000)
         --explore-seed <SEED>       Set a nonnegative 32-bit seed for exploration (default 42)
         --explore-engines <MODE>    Use evaluator (default) or both to compare with generated C#

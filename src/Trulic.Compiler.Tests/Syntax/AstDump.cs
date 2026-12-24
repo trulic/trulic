@@ -127,6 +127,7 @@ internal static class AstDump
         var unwrapped = Nullable.GetUnderlyingType(type) ?? type;
         return unwrapped == typeof(SyntaxToken)
             || unwrapped == typeof(IReadOnlyList<SyntaxToken>)
+            || unwrapped == typeof(IReadOnlyList<SyntaxNode>)
             || unwrapped == typeof(SourceLocation)
             || unwrapped == typeof(SourceSpan)
             || unwrapped == typeof(NameSpan)

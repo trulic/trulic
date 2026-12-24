@@ -287,9 +287,13 @@ internal sealed class CapturingRunContext
         }
     }
 
-    /// <summary>Compare pure calls before rendering. An entity's equality can ignore part of an argument.</summary>
     internal IReadOnlyList<object?> ArgumentsAt(int index) => _calls[index].Arguments;
 
+    /// <summary>The value the call held for the capability <paramref name="name"/>, or null when it held none.</summary>
+    internal object? CapabilityAt(int index, string name) =>
+        Array.IndexOf(_calls[index].CapabilityNames, name) is >= 0 and var at ? _calls[index].Capabilities[at] : null;
+
+    /// <summary>Compare calls before rendering. An entity's equality can ignore part of an argument.</summary>
     internal bool SameCalls(CapturingRunContext other, Func<object?, object?, bool> equal, Func<string, bool> sameSignature)
     {
         if (Subject() != other.Subject() || _calls.Count != other._calls.Count) return false;
@@ -302,10 +306,12 @@ internal sealed class CapturingRunContext
             if (a.Function != b.Function || a.CheckClause != b.CheckClause || a.Checks != b.Checks ||
                 a.Stage != b.Stage || a.Line != b.Line || a.Exit != b.Exit || a.Parent != b.Parent ||
                 a.PathFrom != b.PathFrom || a.PathTo != b.PathTo || a.Arguments.Length != b.Arguments.Length ||
-                a.Capabilities.Length != 0 || b.Capabilities.Length != 0 ||
+                !a.CapabilityNames.AsSpan().SequenceEqual(b.CapabilityNames) ||
                 (a.CheckClause is null && !sameSignature(a.Function)) || !equal(a.Result, b.Result)) return false;
             for (var j = 0; j < a.Arguments.Length; j++)
                 if (!equal(a.Arguments[j], b.Arguments[j])) return false;
+            for (var j = 0; j < a.Capabilities.Length; j++)
+                if (!equal(a.Capabilities[j], b.Capabilities[j])) return false;
         }
         return true;
     }

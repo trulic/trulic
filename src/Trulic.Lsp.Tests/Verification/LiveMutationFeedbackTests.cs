@@ -773,29 +773,33 @@ public sealed class LiveMutationFeedbackTests : IDisposable
     [Fact]
     public async Task PureScopeTheEvaluatorRefuses_CompilesItsBaseline_AndReachesCurrent()
     {
-        // The evaluator holds no Date, so it refuses the baseline rows of this pure scope, and the baseline compiles.
+        // The evaluator holds no case of a generic union, so it refuses the baseline rows of this pure scope, and the
+        // baseline compiles.
         const string sizeInitial = """
-            module Editor.Days
+            module Editor.Boxes
 
-            pure Size(day: Date): Integer
+            union Box<T> { Full(Item: T), Empty }
+
+            pure Size(n: Integer): Integer
             {
-              if (day.Day == 3) {
+              let box: Box<Integer> = Box.Full(n)
+              if (n == 3 && box != Box.Empty) {
                 return 3
               }
               return 2
 
               verify "size" {
-                ("2026-01-02") == 2
-                ("2026-01-03") == 3
+                (2) == 2
+                (3) == 3
               }
             }
             """;
-        var daysUri = WriteFile("Days.trulic", sizeInitial);
+        var boxesUri = WriteFile("Boxes.trulic", sizeInitial);
         var configPath = Path.Combine(_root, "trulic.json");
         var (config, _) = TrulicProjectConfigLoader.Load(configPath);
         var workspace = new TrulicWorkspace { WorkspaceFolder = _root, ProjectConfig = config };
         workspace.InitializeRoot(_root, config.Exclude, configPath);
-        workspace.OpenDocument(daysUri, sizeInitial.ReplaceLineEndings("\n"), version: 1);
+        workspace.OpenDocument(boxesUri, sizeInitial.ReplaceLineEndings("\n"), version: 1);
 
         var runs = new ConcurrentQueue<LiveMutationRunRecord>();
         using var mutation = new LiveMutationCoordinator(
@@ -803,16 +807,16 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             onBatchCompleted: runs.Enqueue);
         mutation.Initialize(workspace);
 
-        workspace.UpdateDocument(daysUri, sizeInitial.Replace("day.Day == 3", "day.Day >= 3", StringComparison.Ordinal).ReplaceLineEndings("\n"), version: 2);
-        mutation.OnWorkspaceChanged(workspace, daysUri);
+        workspace.UpdateDocument(boxesUri, sizeInitial.Replace("n == 3", "n >= 3", StringComparison.Ordinal).ReplaceLineEndings("\n"), version: 2);
+        mutation.OnWorkspaceChanged(workspace, boxesUri);
         await AdvanceAndWaitAsync(mutation);
 
-        var batch = Assert.Single(runs, r => r.Targets.Contains("Editor.Days.Size"));
+        var batch = Assert.Single(runs, r => r.Targets.Contains("Editor.Boxes.Size"));
         Assert.False(batch.EvaluatedBaseline);
-        Assert.Contains("Editor.Days.Size", batch.BaselineRefusal, StringComparison.Ordinal);
+        Assert.Contains("Editor.Boxes.Size", batch.BaselineRefusal, StringComparison.Ordinal);
         Assert.Equal(1, batch.BaselineLoadCount);
-        Assert.Contains("Editor.Days", batch.CompiledModules);
-        Assert.Equal(Policy.LiveEvidenceState.Current, mutation.GetLiveEvidence(workspace, "Editor.Days", "Size").State);
+        Assert.Contains("Editor.Boxes", batch.CompiledModules);
+        Assert.Equal(Policy.LiveEvidenceState.Current, mutation.GetLiveEvidence(workspace, "Editor.Boxes", "Size").State);
         // A compiled baseline is checked by emitted C#, so its variant outcomes go to the shared cache.
         Assert.NotEmpty(CachedOutcomes());
     }

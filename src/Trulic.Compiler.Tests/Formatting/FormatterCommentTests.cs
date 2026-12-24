@@ -55,6 +55,36 @@ public class FormatterCommentTests
         Assert.Equal(new SourceLocation(4, 22), diagnostic.Location);
     }
 
+    /// <summary>A doc comment stays above the declaration or the <c>transitions</c> block that it describes.</summary>
+    [Theory]
+    [InlineData("module M\n\n/// Seen by anyone.\ntag Public\n")]
+    [InlineData("module M\n\n/// Who answers for it.\n///\n/// One team.\ntag Owner {\n    /// The team.\n    Team: String\n}\n")]
+    [InlineData("module M\n\nunion Door {\n    /// Nobody can enter.\n    Closed\n    Open\n    /// A door opens once.\n    transitions {\n        init Closed\n        Unlock: Closed => Open\n    }\n}\n")]
+    public void ADocComment_StaysAboveWhatItDescribes(string source)
+    {
+        Assert.Equal(source, Formatter.FormatOrThrow(source), StringComparer.Ordinal);
+    }
+
+    /// <summary>A doc comment that describes nothing has no place in the output, so it stops the format as any
+    /// other comment does.</summary>
+    [Theory]
+    [InlineData("module M\n\nenum E {\n    A\n    /// later\n}\n", 5)]
+    [InlineData("module M\n\nunion U {\n    A\n    /// later\n}\n", 5)]
+    [InlineData("module M\n\nerror E {\n    A\n    /// later\n    /// or never\n}\n", 5)]
+    [InlineData("module M\n\n/// later\nrationale {\n    Why.\n}\n", 3)]
+    public void ADocCommentThatDescribesNothing_StopsTheFormat_AtThatComment(string source, int line)
+    {
+        Assert.Empty(SyntaxTree.Parse(source).Diagnostics);
+
+        var result = Formatter.Format(source);
+
+        Assert.Null(result.Output);
+        var diagnostic = Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.FormatterWouldDropComment, diagnostic.Code);
+        Assert.Equal("Formatter would drop a comment ('later'); refusing to write lossy output.", diagnostic.Message);
+        Assert.Equal(line, diagnostic.Location.Line);
+    }
+
     [Fact]
     public void CommentsBeforeAMemberAndAfterItsCode_StayWithThatMember()
     {

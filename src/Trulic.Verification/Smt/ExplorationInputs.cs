@@ -65,6 +65,8 @@ internal sealed class ExplorationInputs
                 values.Add(parameters[j].Name, value);
             }
             if (values.Count != parameters.Length) continue;
+            foreach (var slot in InputsOf(rule.Function).Where(slot => slot.Capability))
+                if (context.CapabilityAt(i, slot.Name) is { } held) values.Add(slot.Name, held);
             var key = Key(call.Function, values);
             if (_traces.ContainsKey(key)) continue;
             _traces.Add(key, true);
@@ -76,12 +78,29 @@ internal sealed class ExplorationInputs
     {
         if (depth > MaxRecordDepth) return null;
         if (value is long integer) return new BigInteger(integer);
-        if (value is bool or decimal or Rational or string) return value;
+        if (value is bool or decimal or Rational or string || HostScalar.Of(value) is not null) return value;
         if (value is null || module.Analysis.ResolveBaseType(type) is not { } resolved) return null;
         var basis = resolved.Base;
         if (value.GetType().IsValueType && value.GetType().GetProperty("Value") is { } wrapped
             && module.Analysis.DeclarationOf(type)?.Kind == TypeDeclarationKind.Alias)
             return Detached(wrapped.GetValue(value), basis, module, depth);
+        if (basis is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var optional] })
+        {
+            if (Equals(EngineValues.Read(value, "IsSome"), false)) return Option.None<object?>();
+            return Detached(EngineValues.Read(value, "Value"), optional, module, depth + 1) is { } some ? Option.Some<object?>(some) : null;
+        }
+        if (basis is { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments: [var keyType, var entryType] }
+            && value is System.Collections.IEnumerable pairs)
+        {
+            var entries = new List<KeyValuePair<object, object?>>();
+            foreach (var pair in pairs)
+            {
+                if (Detached(EngineValues.Read(pair, "Key"), keyType, module, depth + 1) is not { } key
+                    || Detached(EngineValues.Read(pair, "Value"), entryType, module, depth + 1) is not { } entry) return null;
+                entries.Add(new(key, entry));
+            }
+            return new MapValue(entries);
+        }
         if (basis.Identity is BoundTypeIdentity.BuiltIn { Name: "List" } && value is System.Collections.IEnumerable list)
         {
             var items = new List<object>();
@@ -161,7 +180,7 @@ internal sealed class ExplorationInputs
             else foreach (var row in claim.Rows)
             {
                 var names = ParameterSlots(claim, row, includeNamed: true);
-                if (names.Count == function.Parameters.Length)
+                if (function.Parameters.All(parameter => names.ContainsKey(parameter.Name)))
                     yield return new(InputSource.Witness, names.ToDictionary(p => p.Key, p => values[p.Value], StringComparer.Ordinal));
             }
         }

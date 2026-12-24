@@ -566,6 +566,58 @@ public sealed class InternalSmtSolverTests
         }
     }
 
+    /// <summary>A claim that compares an <c>Integer</c> with a <c>Decimal</c> gets the answer that Z3 gives. A
+    /// conditional with one branch of each type is a <c>Decimal</c>, and an <c>Integer</c> input takes integer
+    /// values only. The false claims fail at one value that sampling does not find.</summary>
+    [Theory]
+    [InlineData("(member ? fee : 0.5) == 0.5", "(true, 3) == false", "!member && fee > 0 && fee < 1000000", "== (fee + 11 != 4722)", "fee = 4711, member = false")]
+    [InlineData("(member ? 0.5 : fee) == 0.5", "(false, 3) == false", "member && fee > 0 && fee < 1000000", "== (fee + 11 != 4722)", "fee = 4711, member = true")]
+    [InlineData("(member ? fee : 0.5) / 2 == 0.25", "(true, 3) == false", "!member && fee > 0 && fee < 1000000", "== (fee + 11 != 4722)", "fee = 4711, member = false")]
+    [InlineData("(member ? fee : 0.5) == 0.5", "(true, 3) == false", "!member", "== true", null)]
+    [InlineData("fee", "(true, 3) == 3", "fee > 0", "!= 0.9999999999999999999999999999", null)]
+    [InlineData("fee", "(true, 3) == 3", "fee > 0", "!= 4711.0", "fee = 4711")]
+    public void AClaimOverIntegerAndDecimal_GetsTheAnswerOfZ3(
+        string value, string row, string domain, string claim, string? counterexample)
+    {
+        var source = $$"""
+            module Shop.Fee
+
+            pure Fee(member: Boolean, fee: Integer): {{(value == "fee" ? "Integer" : "Boolean")}} {
+                return {{value}}
+
+                verify "row" {
+                    {{row}}
+                }
+
+                verify "claim" forall (member, fee) where {{domain}} {
+                    (member, fee) {{claim}}
+                }
+            }
+            """;
+
+        foreach (var z3Only in new[] { true, false })
+        {
+            var result = Claim(source, z3Only);
+
+            Assert.Equal((counterexample is null ? VerificationState.Verified : VerificationState.Failed, z3Only), (result.State, z3Only));
+            if (counterexample is not null)
+                Assert.Contains(counterexample, result.Message, StringComparison.Ordinal);
+        }
+    }
+
+    // The one `forall` claim of the source, with the solver that a build uses or with Z3 alone.
+    private static VerificationResult Claim(string source, bool z3Only)
+    {
+        var (module, parseErrors) = Trulic.Compiler.Syntax.TrulicParser.TryParse(source);
+        Assert.Empty(parseErrors);
+        var analysis = SemanticAnalyzer.Analyze([module!]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+        using var solver = z3Only ? SolverBounds.UseInternalSolverDisabledForTests() : null;
+        return Assert.Single(ProofConjectureDispatcher.Run(analysis.Modules.ToList(), ["Claim.trulic"]).Results,
+            r => r.EntryName.Contains("claim", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void SameNameDifferentSortConstants_DoNotAliasToFalseUnsat()
     {

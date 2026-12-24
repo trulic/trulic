@@ -16,7 +16,7 @@ _Project: `examples`_
 - Swedish differs from ordinal · `SortNames` · verified
 - English differs from ordinal · `SortNames` · verified
 
-**Evidence in this build** · source `354a68acfc24`
+**Evidence in this build** · source `476fa377671d`
 
 - **Build:** passed
 - **Examples:** 3 passed ([SortNames](Examples.Collation.md#/declarations/function/536f72744e616d6573) 3)
@@ -24,6 +24,15 @@ _Project: `examples`_
 - **Outcomes:** no decision
 - **Mutations:** [1 variant](Examples.Collation.md#/evidence) · 1 detected
 - **Trust:** none
+
+## Verification work
+
+- `Examples.Collation.SortNames` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Boundary 7, Draw 18. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 1, failures 0, unresolved 1.
+- Inputs from the budget 18. Evaluator calls 18, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
 
 ## Functions
 

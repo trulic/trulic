@@ -52,11 +52,14 @@ internal sealed partial class TreeDocBuilder
     /// <summary>The name a declaration or member is given: the first name token after its keyword.</summary>
     private static string NameOf(SyntaxNode node) => node.ChildToken(TokenKind.TypeIdentifier)!.Value;
 
-    private static Doc DocCommentDoc(SyntaxNode doc)
+    private Doc DocCommentDoc(SyntaxNode doc)
     {
-        var parts = doc.ChildTokens(TokenKind.DocComment)
-            .Select(t => T(t.Value.Length == 0 ? "///" : "/// " + t.Value))
-            .ToList();
+        var parts = new List<Doc>();
+        foreach (var line in doc.ChildTokens(TokenKind.DocComment))
+        {
+            _emitted.Add(line.Span.Start);
+            parts.Add(T(line.Value.Length == 0 ? "///" : "/// " + line.Value));
+        }
         return Doc.Join(Doc.Hardline, parts);
     }
 
@@ -255,10 +258,8 @@ internal sealed partial class TreeDocBuilder
         var fields = tag.ChildNodes(SyntaxKind.FieldDeclaration)
             .Select(f => Member(f, () => BuildField(f)))
             .ToList();
-        if (fields.Count == 0)
-            return T(sb.ToString());
-
-        return BracedMembers(T(sb.ToString()), SelfLine(tag), fields, Closing(tag));
+        var header = T(sb.ToString());
+        return WithDocAndTags(tag, fields.Count == 0 ? header : BracedMembers(header, SelfLine(tag), fields, Closing(tag)));
     }
 
     private Doc BuildProjection(SyntaxNode p)

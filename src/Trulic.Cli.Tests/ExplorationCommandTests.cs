@@ -132,7 +132,7 @@ public sealed class ExplorationCommandTests : IDisposable
             }
             """);
         Assert.Equal([
-            "Explore Test.Id: Incomplete, 13 checked, 16 excluded, 1 lost, input evaluation failed.",
+            "Explore Test.Id: Incomplete, 29 checked, 0 excluded, 1 lost, input evaluation failed.",
             "Exploration: 30/30 inputs, seed 42, engines evaluator, 0 failures. 1 gap(s)."
         ], Compile(0, "--explore", "--explore-budget", "30"));
     }
@@ -237,7 +237,7 @@ public sealed class ExplorationCommandTests : IDisposable
         var work = root.GetProperty("modules")[0].GetProperty("work");
         var sources = budget == 4 ? """{"Example":3,"Enumeration":4,"Draw":1}""" : """{"Example":3,"Draw":1}""";
         Assert.Equal($$"""
-            {"target":"Test.Fees.Either","line":3,"column":1,"proofControl":false,"engines":"both","focus":"Routine","stop":"{{stop}}","population":4,"budget":{{budget}},"spent":{{budget}},"independent":1,"inputs":{{budget}},"checked":{{budget}},"excluded":0,"lost":0,"filterDefects":0,"evaluations":{{budget}},"emitted":{{budget}},"reused":0,"agreements":{{budget}},"sharedDefects":0,"disagreements":0,"sources":{{sources}},"generator":3,"seed":42,"withheld":false,"failed":false,"unresolved":{{(unresolved > 0 ? "true" : "false")}}}
+            {"target":"Test.Fees.Either","line":3,"column":1,"proofControl":false,"engines":"both","focus":"Routine","stop":"{{stop}}","population":4,"budget":{{budget}},"spent":{{budget}},"independent":1,"inputs":{{budget}},"checked":{{budget}},"excluded":0,"lost":0,"filterDefects":0,"evaluations":{{budget}},"emitted":{{budget}},"reused":0,"agreements":{{budget}},"sharedDefects":0,"disagreements":0,"sources":{{sources}},"generator":4,"seed":42,"withheld":false,"failed":false,"unresolved":{{(unresolved > 0 ? "true" : "false")}}}
             """, JsonSerializer.Serialize(Assert.Single(work.GetProperty("searches").EnumerateArray())));
         Assert.Equal(JsonSerializer.Serialize(work.GetProperty("totals")), JsonSerializer.Serialize(root.GetProperty("work")));
         var summary = $"""
@@ -247,7 +247,7 @@ public sealed class ExplorationCommandTests : IDisposable
             """;
         var line = $"`Test.Fees.Either` arguments · routine check · {limit}. Population 4 before admission. Distinct inputs {budget} of {budget}, checked {budget}, excluded 0, lost 0. "
             + $"Evaluator calls {budget}. Emitted calls {budget}, agreements {budget}, shared defects 0, disagreements 0. Sources Example 3, "
-            + (budget == 4 ? "Enumeration 4, " : "") + "Draw 1. Independent draws 1. Generator 3, seed 42.";
+            + (budget == 4 ? "Enumeration 4, " : "") + "Draw 1. Independent draws 1. Generator 4, seed 42.";
         Assert.Equal($"""
             - {line}
             {summary}
@@ -898,7 +898,7 @@ public sealed class ExplorationCommandTests : IDisposable
             "Explore Test.Fees.Either: Exhausted, 4 checked, 0 excluded, 0 lost, population 4.",
             "Exploration: 4/6 inputs, seed 1, engines both, 0 failures."
         ], Compile(0, "--explore", "--explore-budget", "6", "--explore-seed", "1", "--explore-engines", "both"));
-        Assert.Equal(["Exploration failed: no pure rule or transition owner matches the selected name in this project."],
+        Assert.Equal(["Exploration failed: no rule or transition owner matches the selected name in this project."],
             Compile(1, "--explore-rule", "Test.Fees.Unknown"));
     }
 
@@ -1032,16 +1032,19 @@ public sealed class ExplorationCommandTests : IDisposable
     public void AnUnavailableRuleDoesNotSpendTheNextRulesBudget()
     {
         Write(Either.Replace("pure Either", """
-            pure Count(name: String): Integer {
-                return name.Length
+            trait Named { Name: String }
+            shape Order : Named { Name: String }
 
-                verify "two" { ("ab") == 2 }
+            pure Count(named: Named): Integer {
+                return named.Name.Length
+
+                verify "two" { (Order { Name: "ab" }) == 2 }
             }
 
             pure Either
             """, StringComparison.Ordinal));
         Assert.Equal([
-            "Explore Test.Fees.Count: Unavailable, 0 checked, 0 excluded, 0 lost, no generator for String.",
+            "Explore Test.Fees.Count: Unavailable, 0 checked, 0 excluded, 0 lost, no generator for Named.",
             "Explore Test.Fees.Either: Exhausted, 4 checked, 0 excluded, 0 lost, population 4.",
             "Exploration: 4/4 inputs, seed 42, engines evaluator, 0 failures. 1 gap(s)."
         ], Compile(0, "--explore", "--explore-budget", "4"));

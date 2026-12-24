@@ -346,23 +346,91 @@ public sealed class ExplorationBudgetTests
         Assert.True(claim.Search.Checked >= 1000, $"Only {claim.Search.Checked} pairs reached the assertion.");
     }
 
-    [Fact]
-    public void RepeatedPercentagesDoNotEndTheSearchEarly()
+    [Theory]
+    [InlineData("value >= 0 && value <= 100", 101, 101)]
+    [InlineData("-1 < value && Limit > value", 101, 101)]
+    [InlineData("value >= Limit && value <= Most", 50, 50)]
+    [InlineData("value >= 0 && value <= 100 && value != 50", 101, 100)]
+    [InlineData("value >= 0 || value <= 100", 1000, 1000)]
+    [InlineData("value >= 0 && value <= 100000", 1000, 1000)]
+    public void AnIntegerBetweenTwoLimitsEndsAtItsLastValue(string condition, int inputs, int checkedInputs)
     {
-        var module = TrulicParser.Parse("""
+        var module = TrulicParser.Parse($$"""
             module Check.Rates
             error E { Invalid }
+            const Limit: Integer = 101
+            const Most: Integer = 150
             type Percent: Integer
-              check value >= 0 && value <= 100 rejects E.Invalid
-              verify "zero" { (0) == 0 }
+              check {{condition}} rejects E.Invalid
+              verify "one" { (1) == 1 }
             pure Keep(a: Percent): Integer {
-              return a + 0
+              return a
               verify "one" { (1) == 1 }
             }
             """);
         var run = new VerifyRun([], []) { Modules = [module], ModulePaths = ["Rates.trulic"] };
-        var check = Assert.Single(ProjectExploration.Run(run, new(Budget: 1000, Seed: 42), default));
-        Assert.Equal((SearchStop.Budget, 1000, 101, 899),
-            (check.Search.Stop, check.Spent, check.Search.Checked, check.Search.Excluded));
+        var search = Assert.Single(ProjectExploration.Run(run, new(Budget: 1000, Seed: 42), default)).Search;
+        Assert.Equal((inputs < 1000 ? SearchStop.Exhausted : SearchStop.Budget, inputs, checkedInputs),
+            (search.Stop, search.Trials.Count, search.Checked));
+        Assert.Equal(inputs < 1000 ? checkedInputs : 1000,
+            search.Trials.Where(t => !t.Excluded).Select(t => t.Input.Values["a"]).Distinct().Count());
+    }
+
+    /// <summary>The rule compares with 200, which the type excludes. Only the input at half the peak overflows the sum.</summary>
+    [Theory]
+    [InlineData("shape Line { X: Integer\n check X >= 10 && X <= 16 rejects E.Invalid }", "Line { X: 11 }", "a.X", 26, 7, 7)]
+    [InlineData("type Line: Integer\n check value >= 100 && value <= 130 && value * value >= 11025 && value * value < 16641 rejects E.Invalid",
+        "105", "a", 226, 31, 24)]
+    public void AFiniteSearchHoldsEveryValueBetweenTheLimits(string type, string example, string x, int peak, int inputs, int checkedInputs)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Check.Rates
+            error E { Invalid }
+            {{type}}
+            pure Fee(a: Line): Boolean {
+              return 9223372036854775807 + (1 - ({{x}} * 2 - {{peak}}) * ({{x}} * 2 - {{peak}})) < 0 || {{x}} == 200
+              verify "one" { ({{example}}) == false }
+            }
+            """);
+        var run = new VerifyRun([], []) { Modules = [module], ModulePaths = ["Rates.trulic"] };
+        for (var seed = 1; seed <= 20; seed++)
+        {
+            var check = Assert.Single(ProjectExploration.Run(run, new(Rule: "Check.Rates.Fee", Budget: 1000, Seed: seed), default));
+            Assert.Equal((SearchStop.Exhausted, inputs, checkedInputs, Finding.Defect),
+                (check.Search.Stop, check.Search.Trials.Count, check.Search.Checked, check.Finding));
+        }
+    }
+
+    [Fact]
+    public void ARecordLimitsItsOwnFieldsOnly()
+    {
+        var module = TrulicParser.Parse("""
+            module Check.Rates
+            error E { Invalid }
+            shape Rate { A: Integer, B: Integer }
+            shape Order {
+              A: Boolean
+              Rate: Rate
+              check Rate.A >= 0 && Rate.A <= 4 && Rate.B >= 0 && Rate.B < 3 rejects E.Invalid
+              check Rate.A + Rate.B != 6 rejects E.Invalid
+            }
+            shape Open {
+              Rate: Rate
+              B: Integer
+              check B >= 0 && B <= 4 rejects E.Invalid
+            }
+            pure Total(order: Order): Integer {
+              return order.A ? order.Rate.A : order.Rate.B
+              verify "one" { (Order { A: true, Rate: Rate { A: 1, B: 0 } }) == 1 }
+            }
+            pure Sum(open: Open): Boolean {
+              return open.Rate.B > open.B
+              verify "one" { (Open { Rate: Rate { A: 1, B: 0 }, B: 1 }) == false }
+            }
+            """);
+        var run = new VerifyRun([], []) { Modules = [module], ModulePaths = ["Rates.trulic"] };
+        var searches = ProjectExploration.Run(run, new(Budget: 1000, Seed: 42), default).Select(check => check.Search).ToArray();
+        Assert.Equal([(SearchStop.Exhausted, 30L, 28, 2), (SearchStop.Budget, null, 970, 0)],
+            searches.Select(s => (s.Stop, s.Population, s.Checked, s.Excluded)));
     }
 }

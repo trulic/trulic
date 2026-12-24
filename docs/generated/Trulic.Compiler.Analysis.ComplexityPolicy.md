@@ -13,7 +13,7 @@ _Project: `src/Trulic.Compiler`_
 
 - Strict ceiling · `Exceeds` · verified
 
-**Evidence in this build** · source `354a68acfc24`
+**Evidence in this build** · source `476fa377671d`
 
 - **Build:** passed
 - **Examples:** 6 passed ([Exceeds](Trulic.Compiler.Analysis.ComplexityPolicy.md#/declarations/function/45786365656473) 6)
@@ -24,9 +24,9 @@ _Project: `src/Trulic.Compiler`_
 
 ## Verification work
 
-- `Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds` arguments · routine check · reached the input budget. Distinct inputs 144 of 144, checked 144, excluded 0, lost 0. Evaluator calls 144. Evaluator only. Sources Example 6, Boundary 13, Draw 126. Independent draws 14. Generator 3, seed 42.
+- `Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 6, Boundary 10, Draw 1. Independent draws 1. Generator 4, seed 42.
 - Exploration · questions 1, failures 0, unresolved 1.
-- Inputs from the budget 144. Evaluator calls 144, emitted calls 0, reused observations 0.
+- Inputs from the budget 17. Evaluator calls 17, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

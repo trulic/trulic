@@ -41,6 +41,158 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
         Assert.Equal(5, comparison.Compared);
     }
 
+    /// <summary>Dates, times, zones and spans, with the rejections their members can give.</summary>
+    [Fact]
+    public void TemporalRowsAgreeWithTheEmittedCode()
+    {
+        const string source = """
+            module Test.Calendar
+
+            error Closed { Full }
+
+            type DueDate: Date
+              check value >= "2020-01-01" rejects Closed.Full
+              verify "first" {
+                ("2019-12-31") rejects Closed.Full
+                ("2020-01-01") == "2020-01-01"
+              }
+
+            pure PartsOf(d: Date): List<Integer> {
+              return [d.Year, d.Month, d.Day, d.DayOfYear, d.DaysInMonth, d.daysUntil(d.EndOfMonth), d.StartOfMonth.Day]
+              verify "leap day" { ("2024-02-29") == [2024, 2, 29, 60, 29, 0, 1] }
+            }
+
+            pure Weekend(d: Date): Boolean {
+              match d.DayOfWeek {
+                Saturday => return true
+                Sunday => return true
+                _ => return false
+              }
+              verify "days" {
+                ("2024-02-10") == true
+                ("2024-02-11") == true
+                ("2024-02-12") == false
+              }
+            }
+
+            pure NextDue(d: DueDate, months: Integer): Date rejects CalendarShiftFault {
+              let next = d.plus(CalendarDuration.Months(months))
+              return next.plusClamping(CalendarDuration.Days(1))
+              verify "month ends" {
+                ("2026-01-31", 1) rejects CalendarShiftFault.NoSuchDayInMonth
+                ("2026-01-30", 2) == "2026-03-31"
+              }
+            }
+
+            pure Shifted(d: Date, span: CalendarDuration): Date {
+              match d.plus(span) {
+                NoSuchDayInMonth => return d.EndOfMonth
+                next => return next
+              }
+              verify "handled" {
+                ("2026-01-31", CalendarDuration.Of(0, 1, 0)) == "2026-01-31"
+                ("2026-01-15", CalendarDuration.Of(1, 1, 1)) == "2027-02-16"
+              }
+            }
+
+            pure Span(a: Date, b: Date): CalendarDuration {
+              return a.calendarDurationUntil(b)
+              verify "months" { ("2026-01-01", "2026-02-03") == CalendarDuration.Of(0, 1, 2) }
+            }
+
+            pure Clock(t: Time, by: Duration): Integer {
+              let later = t.add(by)
+              return later.Hour * 3600 + later.Minute * 60 + later.Second
+              verify "past midnight" { ("23:00:01", "PT2H") == 3601 }
+            }
+
+            union Slot(Instant, LocalDateTime, Date, Time, Duration, CalendarDuration, Zone, DayOfWeek, Uuid, Bytes, Locale, String)
+
+            pure KindOf(slot: Slot): Integer {
+              return match slot {
+                Instant _s => 1
+                LocalDateTime _s => 2
+                Date _s => 3
+                Time _s => 4
+                Duration _s => 5
+                CalendarDuration _s => 6
+                Zone _s => 7
+                DayOfWeek _s => 8
+                Uuid _s => 9
+                Bytes _s => 10
+                Locale _s => 11
+                String _s => 12
+              }
+              verify "each type" {
+                (Slot.Instant("2026-01-01T00:00:00Z")) == 1
+                (Slot.LocalDateTime("2026-01-01T00:00:00")) == 2
+                (Slot.Date("2026-01-01")) == 3
+                (Slot.Time("09:30:00")) == 4
+                (Slot.Duration("PT1H")) == 5
+                (Slot.CalendarDuration(CalendarDuration.Of(0, 1, 0))) == 6
+                (Slot.Zone(Zone.Utc)) == 7
+                (Slot.DayOfWeek(DayOfWeek.Monday)) == 8
+                (Slot.Uuid("11111111-1111-1111-1111-111111111111")) == 9
+                (Slot.Bytes([0x01])) == 10
+                (Slot.Locale(Locale.Turkic)) == 11
+                ("2026-01-01") == 12
+              }
+            }
+
+            pure Late(t: Time): Boolean {
+              return t >= "17:00:00"
+              verify "close" {
+                ("17:00:00") == true
+                ("16:59:59") == false
+              }
+            }
+
+            pure Civil(at: Instant, zone: Zone): LocalDateTime {
+              let local = at.in(zone)
+              return local.Time < "12:00:00" ? local.StartOfDay : local.plusClamping(CalendarDuration.Days(1))
+              verify "zones" {
+                ("2026-06-01T23:30:00Z", Zone.Of("Europe/Stockholm")) == "2026-06-02T00:00:00"
+                ("2026-06-01T13:30:00Z", Zone.Utc) == "2026-06-02T13:30:00"
+              }
+            }
+
+            pure Booked(local: LocalDateTime, zone: Zone, seats: Integer): Instant rejects DaylightSavingFault | Closed {
+              if (seats <= 0) { reject Closed.Full }
+              return local.at(zone)
+              verify "clock changes" {
+                ("2026-03-29T02:30", Zone.Of("Europe/Stockholm"), 1) rejects DaylightSavingFault.SkippedByDaylightSaving
+                ("2026-10-25T02:30", Zone.Of("Europe/Stockholm"), 0) rejects Closed.Full
+                ("2026-10-25T02:30", Zone.Of("Europe/Stockholm"), 1) rejects DaylightSavingFault.AmbiguousByDaylightSaving
+                ("2026-01-25T02:30", Zone.FixedOffset(1, 0), 1) == "2026-01-25T01:30:00Z"
+              }
+            }
+
+            pure Overlap(local: LocalDateTime, zone: Zone): Duration {
+              return local.atLater(zone) - local.atEarlier(zone)
+              verify "one hour" { ("2026-10-25T02:30", Zone.Of("Europe/Stockholm")) == "PT1H" }
+            }
+
+            pure Fits(a: Instant, b: Instant, step: Duration, n: Integer): Boolean {
+              return a + step * n <= b - step || b - a > step + step
+              verify "steps" {
+                ("2026-01-01T00:00:00Z", "2026-01-02T00:00:00Z", "PT1H", 3) == true
+                ("2026-01-01T00:00:00Z", "2026-01-01T00:00:00Z", "PT1H", 3) == false
+              }
+            }
+
+            pure Shown(d: Date, t: Time, w: Duration, z: Zone): String {
+              return d.Text + " " + t.Text + " " + w.Text + " " + z.Text
+              verify "text" { ("2026-01-01", "09:30:00", "PT1H", Zone.Utc) == "2026-01-01 09:30:00 01:00:00 UTC" }
+            }
+            """;
+        var (modules, paths) = Analyze([("Calendar.trulic", source)]);
+        var comparison = CoreEvaluatorParity.Compare(modules, paths, config: null);
+        Assert.True(comparison.Ran, comparison.Report);
+        Assert.Empty(comparison.Refusals);
+        Assert.Empty(comparison.Mismatches);
+        Assert.Equal(36, comparison.Compared);
+    }
+
     /// <summary>The repository's own project: its examples, patterns and every dogfooded module.</summary>
     [Fact]
     public void RepositoryProject_EvaluatorEvidenceMatchesEmittedCSharp()

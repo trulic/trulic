@@ -305,21 +305,24 @@ public sealed class MutationExecutionTests : IDisposable
     [Fact]
     public void ARowTheEvaluatorRefuses_SendsItsVariantsToCompiledCSharp_AndTheRunSaysWhy()
     {
-        // The evaluator holds no Date (its host has none), so it refuses the scope's rows, and their variants run as
+        // The evaluator holds no case of a generic union, so it refuses the scope's rows, and their variants run as
         // compiled C#.
         const string lower = """
             module Probe.EvalLower
 
-            pure Size(day: Date): Integer
+            union Box<T> { Full(Item: T), Empty }
+
+            pure Size(n: Integer): Integer
             {
-              if (day.Day == 3) {
+              let box: Box<Integer> = Box.Full(n)
+              if (n == 3 && box != Box.Empty) {
                 return 3
               }
               return 2
 
               verify "size" {
-                ("2026-01-02") == 2
-                ("2026-01-03") == 3
+                (2) == 2
+                (3) == 3
               }
             }
             """;
@@ -342,17 +345,20 @@ public sealed class MutationExecutionTests : IDisposable
     [Fact]
     public void AVariantThatReachesWhatTheEvaluatorRefuses_FallsBackToCompiledCSharp_AndTheRunSaysWhich()
     {
-        // The baseline rows of Late never reach the Date, so the scope's rows run on the evaluator. The variant that
+        // The baseline rows of Late never reach the generic union, so the scope's rows run on the evaluator. The variant that
         // deletes the guard reaches it, the evaluator refuses that variant's run, and the variant runs as compiled C#.
         const string late = """
             module Probe.EvalFallback
 
-            pure DayOf(day: Date): Integer
-            {
-              return day.Day
+            union Box<T> { Full(Item: T), Empty }
 
-              verify "day" {
-                ("2026-01-03") == 3
+            pure Held(n: Integer): Integer
+            {
+              let box: Box<Integer> = Box.Full(n)
+              return box == Box.Empty ? 0 : n
+
+              verify "held" {
+                (3) == 3
               }
             }
 
@@ -361,7 +367,7 @@ public sealed class MutationExecutionTests : IDisposable
               if (n < 9) {
                 return 1
               }
-              return DayOf("2026-01-03")
+              return Held(3)
 
               verify "late" {
                 (1) == 1

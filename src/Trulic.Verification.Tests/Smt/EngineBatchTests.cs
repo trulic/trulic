@@ -221,7 +221,7 @@ public sealed class EngineBatchTests
             module Check.Items
             error E { Invalid }
             type Money: Integer
-              check value >= 0 rejects E.Invalid
+              check value >= 0 && value <= 20 && value != 13 rejects E.Invalid
               verify "valid" {
                 (10) == 10
                 (-1) rejects E.Invalid
@@ -236,9 +236,8 @@ public sealed class EngineBatchTests
             }
             """);
         using var batch = new EngineBatch(hir, ["Items.trulic", "App.trulic"]);
-        var result = batch.Run(fn, new(8, 42));
-        Assert.True(result.Excluded > 0);
-        Assert.Equal(8, result.Checked + result.Excluded);
+        var result = batch.Run(fn, new(21, 42));
+        Assert.Equal((SearchStop.Exhausted, 20, 1), (result.Stop, result.Checked, result.Excluded));
         Assert.Equal((result.Checked, result.Checked), (batch.Evaluations, batch.EmittedCalls));
         Assert.All(result.Trials.Where(t => !t.Excluded), trial => Assert.Equal(ComparisonState.Agreement, trial.Engines!.State));
     }

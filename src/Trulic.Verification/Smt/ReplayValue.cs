@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal.Verification;
 using static Trulic.Verification.Smt.ConjectureSampler;
 
 namespace Trulic.Verification.Smt;
@@ -22,7 +23,12 @@ internal sealed record ReplayValue(string Kind, string? Value = null, string? Ow
         string s => new("String", s),
         RecordValue record => new("Record", Owner: record.TypeName, Fields: Pack(record.Fields)),
         VariantValue variant => new("Case", variant.Variant, variant.Union, Items: variant.Payload?.Select(Pack).ToArray()),
+        Option<object?> option => new("Option", Items: option.IsSome ? [Pack(option.Value!)] : []),
+        MapValue map => new("Map", Items: map.Entries.SelectMany(pair => new[] { Pack(pair.Key), Pack(pair.Value!) }).ToArray()),
         IReadOnlyList<object> list => new("List", Items: list.Select(Pack).ToArray()),
+        // A search uses only the default collation, so the record needs no name for another one.
+        Collation collation when collation.Equals(CanonicalCapabilityDefaults.Collation) => new("Collation"),
+        _ when HostScalar.Of(value) is { } scalar => new(scalar.Name, scalar.Text(value)),
         _ => throw new JsonException(),
     };
 
@@ -42,6 +48,12 @@ internal sealed record ReplayValue(string Kind, string? Value = null, string? Ow
         { Kind: "Record", Owner: { } type, Fields: { } fields } => new RecordValue(type, Unpack(fields)),
         { Kind: "Case", Owner: { } owner, Value: { } member } => new VariantValue(owner, member, value.Items?.Select(Read).ToArray()),
         { Kind: "List", Items: { } items } => items.Select(Read).ToArray(),
+        { Kind: "Option", Items: [] } => Option.None<object?>(),
+        { Kind: "Option", Items: [var held] } => Option.Some<object?>(Read(held)),
+        { Kind: "Map", Items: { } items } when items.Length % 2 == 0 =>
+            new MapValue([.. items.Chunk(2).Select(pair => new KeyValuePair<object, object?>(Read(pair[0]), Read(pair[1])))]),
+        { Kind: "Collation" } => CanonicalCapabilityDefaults.Collation,
+        { Kind: { } kind, Value: { } text } when HostScalar.Named(kind) is { } scalar => scalar.TryRead(text) ?? throw new JsonException(),
         _ => throw new JsonException(),
     };
 
@@ -54,7 +66,10 @@ internal sealed record ReplayValue(string Kind, string? Value = null, string? Ow
         RecordValue record => record.TypeName + " { " + Display(record.Fields) + " }",
         VariantValue variant => variant.Union + "." + variant.Variant + (variant.Payload is { Count: > 0 } payload
             ? "(" + string.Join(", ", payload.Select(Text)) + ")" : ""),
+        Option<object?> option => option.IsSome ? "Some(" + Text(option.Value!) + ")" : "None",
+        MapValue map => "Map { " + string.Join(", ", map.Entries.Select(pair => Text(pair.Key) + ": " + Text(pair.Value!))) + " }",
         IReadOnlyList<object> items => "[" + string.Join(", ", items.Select(Text)) + "]",
-        _ => Show(value),
+        Collation => "the default collation",
+        _ => HostScalar.Of(value)?.Literal(value) ?? Show(value),
     };
 }

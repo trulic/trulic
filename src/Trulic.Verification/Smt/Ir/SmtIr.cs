@@ -595,7 +595,9 @@ internal sealed class Context : IDisposable
     public Expr MkITE(BoolExpr cond, Expr thenExpr, Expr elseExpr)
     {
         var features = cond.Features | thenExpr.Features | elseExpr.Features | TermFeatures.HasIte;
-        return Wrap(ExprKind.Ite, thenExpr.Sort, [cond, thenExpr, elseExpr], features);
+        // As in `MkAdd`, one Real operand makes the term Real: an Int term would drop each fraction of the other branch.
+        var sort = thenExpr.IsInt && elseExpr.IsReal ? RealSort : thenExpr.Sort;
+        return Wrap(ExprKind.Ite, sort, [cond, thenExpr, elseExpr], features);
     }
 
     public BoolExpr MkEq(Expr a, Expr b)

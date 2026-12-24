@@ -33,15 +33,16 @@ public static class Formatter
         // is in the source: no text of the output is changed after it is printed.
         var newline = DetectNewline(tree.Text);
         var printed = DocPrinter.Print(builder.BuildModule(), options, newline);
-        if (builder.MissingComments().FirstOrDefault() is { } missing)
+        var missing = builder.MissingComments().ToList();
+        if (missing.Count > 0)
         {
             return new FormatResult(null, new[]
             {
                 new Diagnostic(
                     DiagnosticCodes.FormatterWouldDropComment,
-                    $"Formatter would drop a comment ('{CommentBody(missing.Text).Trim()}'); refusing to write lossy output.",
+                    $"Formatter would drop a comment ('{CommentBody(missing[0].Text).Trim()}'); refusing to write lossy output.",
                     DiagnosticSeverity.Error,
-                    tree.GetLocation(missing.Position)),
+                    tree.GetLocation(missing[0].Position)),
             });
         }
 
@@ -122,7 +123,7 @@ public static class Formatter
     private static string CommentBody(string comment) =>
         comment.StartsWith("/*", System.StringComparison.Ordinal)
             ? comment.Substring(2, System.Math.Max(0, comment.Length - (comment.EndsWith("*/", System.StringComparison.Ordinal) ? 4 : 2)))
-            : comment.Substring(2);
+            : comment.TrimStart('/');
 
     public static string FormatOrThrow(string source, FormattingOptions? options = null)
     {

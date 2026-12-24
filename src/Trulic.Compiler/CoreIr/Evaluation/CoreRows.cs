@@ -824,7 +824,7 @@ internal sealed partial class CoreInterpreter
         {
             EvaluatedCase @case => @case.Owner == owner && @case.CaseName == variant,
             EvaluatedInlineRejection inline => inline.Owner == owner && inline.Variant == variant,
-            _ => false,
+            _ => BuiltInCaseOf(error) == (group.Name, variant),
         };
     }
 

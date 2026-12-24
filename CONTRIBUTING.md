@@ -183,7 +183,7 @@ The verification runtime tries its pure-C# internal SMT solver first for eligibl
 - `z3`: bypass the internal solver and send every query to Z3.
 - `cross-check` (or `crosscheck`): run Z3 alongside every query the internal solver answers and fail immediately on any `SAT`/`UNSAT` disagreement.
 
-`InternalSmtSolverTests` runs focused differential cross-checks on every PR and local run, and CI runs both `Verification Tests` and `Trulic dogfood gate` with `TRULIC_SMT_SOLVER=cross-check` on every `main` push and manual run.
+`InternalSmtSolverTests` and `GeneratedClaimTests` run differential cross-checks on every PR and local run, on fixed and on [random claims](docs/testing/verification-work.md#random-claims). CI runs both `Verification Tests` and `Trulic dogfood gate` with `TRULIC_SMT_SOLVER=cross-check` on every `main` push and manual run.
 
 ## Mutation Testing
 

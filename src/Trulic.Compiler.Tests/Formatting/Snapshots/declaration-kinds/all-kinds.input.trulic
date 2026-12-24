@@ -101,6 +101,15 @@ shape Page<T> : Billable {
 
 shape Empty { }
 
+shape Pair<A, B> {
+  First: A
+  Second: B
+}
+
+@Secret
+const FloorPrice: Money = 0.50
+
+@Public
 entity Product {
   ProductId: Uuid
   Name: String
