@@ -183,82 +183,54 @@ internal static class AliasDefaultClassifier
         return null;
     }
 
-    /// <summary>True when <paramref name="type"/> (or any field reachable through its base record/union/container,
-    /// including substituted generic type arguments and union type cases) carries a redacting tag.</summary>
+    /// <summary>True when <paramref name="type"/> or a value it can hold carries one of <paramref name="redactingTags"/>:
+    /// a type argument, the base of an alias, a field, a payload or a type case. The emitted C# and the evaluator both
+    /// ask it, so an alias hides the same values in both. <paramref name="bind"/> gives the typed IR of a module, for a
+    /// caller that holds it.</summary>
     internal static bool CarriesRedactedValue(
         BoundType type,
         ModuleAnalysis analysis,
         IReadOnlyCollection<string> redactingTags,
-        HashSet<string>? visiting = null)
+        Func<ParsedModule, BoundModule?>? bind = null)
     {
-        visiting ??= new HashSet<string>(StringComparer.Ordinal);
-        if (type.TypeArguments.Any(arg => CarriesRedactedValue(arg, analysis, redactingTags, visiting)))
-            return true;
-        if (type.Identity is BoundTypeIdentity.BuiltIn)
-            return false;
-        if (type.Identity is BoundTypeIdentity.Declared declared)
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        return Carries(type, analysis);
+
+        bool Tagged(IEnumerable<BoundTag> tags) => tags.Any(tag => redactingTags.Contains(tag.Name));
+
+        bool Carries(BoundType held, ModuleAnalysis scope)
         {
-            var key = $"{declared.ModuleName}.{declared.Name}<{string.Join(",", type.TypeArguments.Select(a => a.Name.Head))}>";
-            if (!visiting.Add(key))
+            if (held.TypeArguments.Any(argument => Carries(argument, scope)))
+                return true;
+            if (held.Identity is not BoundTypeIdentity.Declared declared
+                || !visited.Add($"{declared.ModuleName}.{declared.Name}<{string.Join(",", held.TypeArguments.Select(a => a.Name.Head))}>")
+                || scope.DeclarationOf(held) is not { } decl)
                 return false;
-            try
+            if (decl.Kind == TypeDeclarationKind.Alias)
+                return scope.AliasBaseOf(decl) is { } aliasBase && Carries(aliasBase, scope);
+
+            var declaring = scope.InModule(decl.Module);
+            var module = bind?.Invoke(decl.Module) ?? HirBinder.BindOver(decl.Module, declaring);
+            switch (decl.Kind)
             {
-                if (analysis.DeclarationOf(type) is not { } decl)
+                case TypeDeclarationKind.Shape or TypeDeclarationKind.Entity:
+                    return module.Declaration<BoundRecordDecl>(decl.Name) is { } record
+                        && (Tagged(record.Tags) || record.Fields.Any(field => Tagged(field.Tags)
+                            || (scope.MemberTypeOf(held, field.Name) ?? field.Type.Type) is { } type && Carries(type, declaring)));
+                case TypeDeclarationKind.Union:
+                    var cases = scope.VariantInjectionScope();
+                    return decl.TypeCaseNames.Any(name => scope.CaseTypeOf(held, name, cases) is { } type && Carries(type, declaring))
+                        || module.Declaration<BoundUnionDecl>(decl.Name) is { } union && Payloads(union.Variants);
+                case TypeDeclarationKind.Error:
+                    return module.Declaration<BoundErrorDecl>(decl.Name) is { } error && Payloads(error.Variants);
+                default:
                     return false;
-                if (decl.Kind == TypeDeclarationKind.Alias)
-                    return analysis.AliasBaseOf(decl) is { } aliasBase
-                        && CarriesRedactedValue(aliasBase, analysis, redactingTags, visiting);
-                var declAnalysis = analysis.InModule(decl.Module);
-                var boundModule = HirBinder.BindOver(decl.Module, declAnalysis);
-                if (decl.Kind is TypeDeclarationKind.Shape or TypeDeclarationKind.Entity)
-                {
-                    var record = boundModule.DeclarationsOf<BoundRecordDecl>()
-                        .FirstOrDefault(r => string.Equals(r.Name, decl.Name, StringComparison.Ordinal));
-                    if (record is null) return false;
-                    if (record.Tags.Any(t => redactingTags.Contains(t.Name))) return true;
-                    foreach (var field in record.Fields)
-                    {
-                        if (field.Tags.Any(t => redactingTags.Contains(t.Name))) return true;
-                        var ft = analysis.MemberTypeOf(type, field.Name) ?? field.Type.Type;
-                        if (ft is not null && CarriesRedactedValue(ft, declAnalysis, redactingTags, visiting))
-                            return true;
-                    }
-                    return false;
-                }
-                if (decl.Kind == TypeDeclarationKind.Union)
-                {
-                    var union = boundModule.DeclarationsOf<BoundUnionDecl>()
-                        .FirstOrDefault(u => string.Equals(u.Name, decl.Name, StringComparison.Ordinal));
-                    if (union is null) return false;
-                    var scope = analysis.VariantInjectionScope();
-                    foreach (var tag in decl.TypeCaseNames)
-                    {
-                        if (analysis.CaseTypeOf(type, tag, scope) is { } caseType
-                            && CarriesRedactedValue(caseType, declAnalysis, redactingTags, visiting))
-                            return true;
-                    }
-                    foreach (var variant in union.Variants)
-                    {
-                        foreach (var field in variant.Fields)
-                        {
-                            if (field.Tags.Any(t => redactingTags.Contains(t.Name))) return true;
-                            var declaredFieldType = analysis.CaseFieldTypeIn(decl, variant.Name, field.Name);
-                            var ft = declaredFieldType is not null
-                                ? analysis.Instantiated(declaredFieldType, type)
-                                : field.Type.Type;
-                            if (ft is not null && CarriesRedactedValue(ft, declAnalysis, redactingTags, visiting))
-                                return true;
-                        }
-                    }
-                    return false;
-                }
             }
-            finally
-            {
-                visiting.Remove(key);
-            }
+
+            bool Payloads(IEnumerable<BoundVariant> variants) => variants.Any(variant => variant.Fields.Any(field => Tagged(field.Tags)
+                || (scope.CaseFieldTypeIn(decl, variant.Name, field.Name) is { } written ? scope.Instantiated(written, held) : field.Type.Type)
+                    is { } type && Carries(type, declaring)));
         }
-        return false;
     }
 
     private static AliasDefaultClassification Compute(

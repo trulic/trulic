@@ -11078,6 +11078,15 @@ Use `tag Credential redacts` to hide sample values in generated documentation
 (§9.6). Add `propagates` before `redacts` if the tag must also follow data.
 Neither modifier restricts the destinations of a call.
 
+A redacting tag on a shape or an entity protects the value of each of its
+fields, as the same tag on each field does. `propagates` still follows data
+only from a field, parameter or return that declares the tag.
+
+A type alias hides a tagged value from its text. When the base of the alias
+holds a value with `@PII`, `@Secret` or a tag with `redacts`, the alias reads
+`<redacted Name>`, and the message of a failed check leaves the value out. The
+generated C# and the editor give the same text.
+
 Replace the entire `blocks [...]` clause with `redacts`. Keep `propagates` if
 present. The compiler rejects the old clause with `TRULIC1001` so a missed
 migration cannot expose a sample. Review any policy that relied on a
@@ -11219,8 +11228,9 @@ non-configurable policy:
   expected payload. In a payload the item keeps its path:
   `Bill.Token: != "…"` shows `Bill.Token: [redacted]`.
   The same rule applies to checks,
-  caller quotes, search and failed builds. The help of `TRULIC2067` and
-  `TRULIC6006` and the messages of `TRULIC2220` and `TRULIC2221` write a row or a
+  caller quotes, search and failed builds. The help of `TRULIC2067`,
+  `TRULIC2222` and `TRULIC6006` and the messages of `TRULIC2188`, `TRULIC2215`,
+  `TRULIC2216`, `TRULIC2220` and `TRULIC2221` write a row or a
   definition again. They show `[redacted]` for each value that the guide hides
   there, in the build output, the reports, the guide and the editor. Their fixes
   keep the source. See [ADR-0017](adr/0017-spec-honesty-cuts-and-rejections.md).

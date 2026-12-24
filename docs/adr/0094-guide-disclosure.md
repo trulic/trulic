@@ -14,6 +14,7 @@ This assumes a team reviews the guide before publication. A separate public form
 
 Use the [position of a tag](../language-reference.md#96-generated-documentation-governance-406) to identify what the author protects.
 A new modifier would duplicate the team’s vocabulary for protected data.
+A redacting tag on a shape or an entity protects the value of each field. An author who tags the whole type expects no less than a tag on every field gives.
 A rule with public inputs and results can still have a confidential implementation.
 Even examples can identify its threshold, so retain counts by result and omit the details.
 

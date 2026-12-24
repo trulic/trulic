@@ -996,4 +996,110 @@ public class DocSurfacingAndRedactionTests
         Assert.DoesNotContain("987654", md, StringComparison.Ordinal);
         Assert.DoesNotContain("987654", json, StringComparison.Ordinal);
     }
+
+    /// <summary>A tag on a shape or an entity protects the value of each field, so the guide shows the rows, the
+    /// examples and the constants that it shows with the tag on each field. A type without the tag stays visible.</summary>
+    [Theory]
+    [InlineData("@Vault", "")]
+    [InlineData("", "@Vault")]
+    public void ATagOnARecord_HidesEachFieldValue_AsATagOnTheFieldDoes(string onRecord, string onField)
+    {
+        var source = $$"""
+            module Test.WholeRecord
+            tag Vault redacts
+            {{onRecord}}
+            shape Card {
+              {{onField}} Pin: Integer
+              {{onField}} Limit: Integer
+
+              example Standard { Pin: 987654, Limit: 987655 }
+            }
+            {{onRecord}}
+            entity Account {
+              {{onField}} Id: Integer
+              {{onField}} Code: Integer
+
+              example Open { Id: 987656, Code: 987657 }
+            }
+            shape Holder {
+              Held: Card
+              Seen: Integer
+
+              example Main { Held: Card { Pin: 987654, Limit: 987655 }, Seen: 41 }
+            }
+            const Default: Card = Card { Pin: 987654, Limit: 987655 }
+            const Shown: Holder = Holder { Held: Default, Seen: 42 }
+            pure Read(card: Card, n: Integer): Integer {
+              return card.Pin + n
+
+              verify "read" { (Card { Pin: 987654, Limit: 987655 }, 43) == 987697 }
+            }
+            pure Keep(account: Account, holder: Holder): Holder {
+              return holder
+
+              verify "keep" {
+                (Account { Id: 987656, Code: 987657 }, Holder.Main) == Holder { Held: Card { Pin: 987654, Limit: 987655 }, Seen: 41 }
+              }
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+        var markdown = DocRender.Markdown(module).ReplaceLineEndings("\n");
+        var json = DocRender.Json([module], analysis);
+
+        Assert.DoesNotContain("9876", markdown, StringComparison.Ordinal);
+        Assert.DoesNotContain("9876", json, StringComparison.Ordinal);
+        Assert.Equal(
+            [
+                "  - `(Card { Pin: [redacted], Limit: [redacted] }, 43)` == [redacted]",
+                "  - `(Account { Id: [redacted], Code: [redacted] }, Holder.Main)` == Holder { Held: Card { Pin: [redacted], Limit: [redacted] }, Seen: 41 }",
+            ],
+            markdown.Split('\n').Where(l => l.StartsWith("  - `", StringComparison.Ordinal)).ToArray());
+        using var doc = JsonDocument.Parse(json);
+        var documented = doc.RootElement.GetProperty("modules")[0];
+        static string Shown(JsonElement value) =>
+            value.GetProperty("kind").GetString() == "redacted" ? "hidden" : value.GetProperty("text").GetString()!;
+        string[] Examples(string kind) => [.. documented.GetProperty(kind).EnumerateArray()
+            .SelectMany(type => type.GetProperty("examples").EnumerateArray())
+            .SelectMany(example => example.GetProperty("assignments").EnumerateArray())
+            .Select(field => field.GetProperty("path").GetString() + " = " + Shown(field.GetProperty("value")))];
+        Assert.Equal(["Pin = hidden", "Limit = hidden", "Held = Card { Pin: [redacted], Limit: [redacted] }", "Seen = 41"], Examples("shapes"));
+        Assert.Equal(["Id = hidden", "Code = hidden"], Examples("entities"));
+        Assert.Equal(
+            ["Default = Card { Pin: [redacted], Limit: [redacted] }", "Shown = Holder { Held: Default, Seen: 42 }"],
+            documented.GetProperty("constants").EnumerateArray()
+                .Select(constant => constant.GetProperty("name").GetString() + " = " + Shown(constant.GetProperty("definition"))));
+    }
+
+    /// <summary>A rule that quotes a row shows the placeholder where the guide does, and keeps the other values.</summary>
+    [Theory]
+    [InlineData("(Account.Open) == Account { Id: 1, Pin: 987654 }", "TRULIC2222", "as in `is { Pin: [redacted] }`")]
+    [InlineData("(Account { Id: 1, Pin: 987654 }) == it(Account { Id: 1, Pin: 987654 })", "TRULIC2188", "with `it(Account { Id: 1, Pin: [redacted] })`")]
+    [InlineData("(Account.Open) is { Account { Id: 1, Pin: 987654 } == Account.Open }", "TRULIC2215", "`Account { Id: 1, Pin: [redacted] } == Account.Open`")]
+    [InlineData("assert Account { Id: n, Pin: 987654 } == Account.Open", "TRULIC2216", "`Account { Id: n, Pin: [redacted] } == Account.Open`")]
+    [InlineData("assert it(Account { Id: n, Pin: 987654 }) == it(Account { Id: n, Pin: 987654 })", "TRULIC2188", "`it(Account { Id: n, Pin: [redacted] })`")]
+    public void ADiagnosticThatQuotesARow_HidesWhatTheGuideHides(string row, string code, string quoted)
+    {
+        var block = row.StartsWith("assert", StringComparison.Ordinal) ? "verify \"law\" forall (n: Integer)" : "verify \"row\"";
+        var module = TrulicParser.Parse($$"""
+            module Test.QuotedRow
+            tag Vault redacts
+            entity Account {
+              Id: Integer
+              @Vault
+              Pin: Integer
+
+              example Open { Id: 1, Pin: 987654 }
+            }
+            pure Same(account: Account): Account {
+              return account
+
+              {{block}} { {{row}} }
+            }
+            """);
+        var error = Assert.Single(SemanticAnalyzer.Analyze([module]).Diagnostics, d => d.Code == code);
+        Assert.Contains(quoted, error.Message + error.Help, StringComparison.Ordinal);
+        Assert.DoesNotContain("987654", error.Message + error.Label + error.Help, StringComparison.Ordinal);
+    }
 }

@@ -4,6 +4,7 @@ using System.Collections.Immutable;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime;
 using Trulic.Runtime.Internal.Verification;
@@ -292,6 +293,9 @@ internal sealed partial class CoreInterpreter
 
         public required bool StringAlias { get; init; }
 
+        /// <summary>Whether its text hides the value, as the text of its emitted type does.</summary>
+        public required bool Redacted { get; init; }
+
         public required IReadOnlyList<CheckFailureDescriptor> Failures { get; init; }
 
         public required IReadOnlyList<string> InlineVariants { get; init; }
@@ -335,6 +339,8 @@ internal sealed partial class CoreInterpreter
             FullName = Qualified(module, core.Name),
             CheckTarget = CheckOwners.CheckTarget(module.Name, core.Name),
             StringAlias = stringBase,
+            Redacted = !stringBase && typed.Base.Type is { } held && AliasDefaultClassifier.CarriesRedactedValue(
+                held, module.Analysis, module.Analysis.RedactingTags, declaring => _program.Module(declaring.Name)?.Core.Source),
             Failures = failures,
             InlineVariants = BoundChecks.InlineVariants(typed.Checks),
             FrameSize = CoreProgram.FrameSizeOf(core.Locals.Append(core.Value)),
@@ -381,6 +387,8 @@ internal sealed partial class CoreInterpreter
     private static EvaluatedAlias NewAlias(AliasInfo alias, object? value) =>
         alias.StringAlias
             ? new EvaluatedStringAlias(alias.Key, alias.Core.Name, alias.FullName, value)
+            : alias.Redacted
+            ? new EvaluatedRedactedAlias(alias.Key, alias.Core.Name, alias.FullName, value)
             : new EvaluatedAlias(alias.Key, alias.Core.Name, alias.FullName, value);
 
     internal bool TryCastToAlias(BoundType aliasType, object? value, CoreNode at, out object? landed)
@@ -467,7 +475,9 @@ internal sealed partial class CoreInterpreter
         var thrown = new AliasValidationException(
             new ValidationError("value", failure.Code, failure.Message),
             failure.RejectionKind, failure.Label, nameof(value),
-            $"Value '{EvaluatedText.Interpolated(value)}' is not a valid {alias.Core.Name}{said}",
+            alias.Redacted
+                ? $"Not a valid {alias.Core.Name}{said}"
+                : $"Value '{EvaluatedText.Interpolated(value)}' is not a valid {alias.Core.Name}{said}",
             rejection)
         {
             EvaluatedOwner = alias.Core.Name,

@@ -170,7 +170,7 @@ public static partial class TaintAnalyzer
             PopulateTags(hir, symbols);
 
             foreach (var record in hir.DeclarationsOf<BoundRecordDecl>())
-                _fieldTagsCache[record.Name] = CollectFieldTags(record.Fields);
+                _fieldTagsCache[record.Name] = CollectFieldTags(FieldsOf(record));
         }
 
         private TaintContext(
@@ -286,6 +286,11 @@ public static partial class TaintAnalyzer
                 : null;
         }
 
+        /// <summary>The fields of <paramref name="record"/> with the tags this analysis reads. A tag of the record
+        /// protects the value of each field and does not propagate from it.</summary>
+        public ImmutableArray<BoundField> FieldsOf(BoundRecordDecl record) =>
+            _protectedTags is null ? record.Fields : record.ProtectedFields();
+
         public Dictionary<string, HashSet<string>>? GetFieldTags(string typeName)
         {
             if (_fieldTagsCache.TryGetValue(typeName, out var cached))
@@ -337,7 +342,7 @@ public static partial class TaintAnalyzer
             DeclarationSyntax? declaration, string? declaringModule) =>
             PropagatingFieldTags(
                 declaration is RecordDeclarationSyntax record
-                    ? CollectFieldTags(record.Fields)
+                    ? CollectFieldTags(record.Fields, _protectedTags is null ? [] : record.Tags)
                     : new Dictionary<string, HashSet<string>>(),
                 declaringModule);
 
@@ -408,13 +413,13 @@ public static partial class TaintAnalyzer
         }
 
         private static Dictionary<string, HashSet<string>> CollectFieldTags(
-            IReadOnlyList<FieldDeclarationSyntax> fields)
+            IReadOnlyList<FieldDeclarationSyntax> fields, IReadOnlyList<TagApplicationSyntax> recordTags)
         {
             var fieldTags = new Dictionary<string, HashSet<string>>();
             foreach (var field in fields)
             {
-                if (field.Name is { } name && field.Tags.Count > 0)
-                    fieldTags[name] = new HashSet<string>(field.Tags.Select(t => t.Name).OfType<string>());
+                if (field.Name is { } name && field.Tags.Count + recordTags.Count > 0)
+                    fieldTags[name] = new HashSet<string>(field.Tags.Concat(recordTags).Select(t => t.Name).OfType<string>());
             }
             return fieldTags;
         }
@@ -439,7 +444,7 @@ public static partial class TaintAnalyzer
     {
         var locals = new LocalScope();
         if (record is not null)
-            foreach (var field in record.Fields)
+            foreach (var field in context.FieldsOf(record))
             {
                 var tags = new HashSet<string>(field.Tags.Select(tag => tag.Name).Where(context.IsPropagating));
                 if (carried?.Has(field.Name) == true)
@@ -1612,7 +1617,7 @@ public static partial class TaintAnalyzer
                 return ([], true);
 
             var domain = context.VariantDomainOf(union);
-            var fields = record?.Fields ?? [];
+            var fields = record?.ProtectedFields() ?? [];
             var current = new HashSet<string>();
             var state = ProtectedPayload(carried);
             if (carried?.Whole == true)

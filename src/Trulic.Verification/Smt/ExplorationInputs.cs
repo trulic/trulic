@@ -117,7 +117,7 @@ internal sealed class ExplorationInputs
         {
             case BoundRecordDecl record:
                 var fields = new Dictionary<string, object>(StringComparer.Ordinal);
-                foreach (var field in record.Fields)
+                foreach (var field in record.ProtectedFields())
                 {
                     if (DocRedaction.ShouldRedact(field.Tags, _secrets.RedactingTagNames)
                         || module.Analysis.MemberTypeOf(basis, field.Name) is not { } fieldType

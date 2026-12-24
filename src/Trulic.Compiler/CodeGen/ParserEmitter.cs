@@ -277,7 +277,7 @@ public static class ParserEmitter
     {
         var name = decl.Name;
         var typeParams = decl.TypeParameters;
-        var fields = decl.Fields;
+        var fields = decl.ProtectedFields();
         genericParameterNames ??= typeParams.ToDictionary(name => name, name => name, StringComparer.Ordinal);
         string? SubstituteTypeParameter(string source) =>
             GenericParameterEmission.Substitute(genericParameterNames, source);
