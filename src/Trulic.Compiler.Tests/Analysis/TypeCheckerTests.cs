@@ -1036,6 +1036,20 @@ public class TypeCheckerTests
         Assert.Equal(["TRULIC2036 " + expected], errors.Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
     }
 
+    [Theory]
+    [InlineData("shape Bill : Named, Priced, Named {\n  Id: Uuid\n  Total: Decimal\n}", "Shape 'Bill'")]
+    [InlineData("entity Bill : Named, Priced, Named {\n  Id: Uuid\n  Total: Decimal\n}", "Entity 'Bill'")]
+    public void ATraitListedTwice_ProducesTRULIC2003_AtTheSecondOne(string declaration, string owner)
+    {
+        var error = Assert.Single(
+            AnalyzeParsed("module Test.Module\ntrait Named { Id: Uuid }\ntrait Priced { Total: Decimal }\n" + declaration),
+            d => d.Severity == DiagnosticSeverity.Error);
+
+        Assert.Equal((DiagnosticCodes.DuplicateDeclaration, $"{owner} lists the trait 'Named' twice.", "Remove this one."),
+            (error.Code, error.Message, error.Help));
+        Assert.Equal((4, declaration.LastIndexOf("Named", StringComparison.Ordinal) + 1), (error.Location.Line, error.Location.Column));
+    }
+
     // =========================================================================
     // #463 — built-in generic arity & type args on non-generic types
     // =========================================================================

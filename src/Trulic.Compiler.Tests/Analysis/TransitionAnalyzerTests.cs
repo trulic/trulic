@@ -160,7 +160,6 @@ public class TransitionAnalyzerTests
 
     [Theory]
     [InlineData("Fill(Empty, 1) == Full(1)")]
-    [InlineData("Fill(Empty, 1) == Full(1)")]
     [InlineData("Fill(Box.Empty, 1) == Box.Full(1)")]
     [InlineData("Fill(Full(2), 1) rejects NotAllowed")]
     public void GenericUnionBlock_ARowWhoseValuesPinT_AnalysesClean(string row)
@@ -179,7 +178,6 @@ public class TransitionAnalyzerTests
     [InlineData("Make() rejects NotAllowed")]
     // The expectation alone does not pin the row: it is read at the
     // instantiation the inputs name (review C5 N4).
-    [InlineData("Make() == Full(1)")]
     [InlineData("Make() == Full(1)")]
     // A receiver whose variant carries no `T` pins nothing either, and the
     // refusal is the row's, not the receiver's (review C5 N1).
@@ -258,7 +256,6 @@ public class TransitionAnalyzerTests
     [Theory]
     [InlineData("Fill(Full(\"x\"), 1) rejects NotAllowed")]
     [InlineData("Fill(Full(2), \"x\") rejects NotAllowed")]
-    [InlineData("Fill(Empty, 1) == Full(\"x\")")]
     [InlineData("Fill(Empty, 1) == Full(\"x\")")]
     public void GenericUnionBlock_APayloadTheInstanceDoesNotHold_IsTRULIC2115(string row)
     {
