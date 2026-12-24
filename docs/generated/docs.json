@@ -41461,28 +41461,19 @@
         "sampling": {
           "seed": 1285,
           "requested": 1000,
-          "attempted": 1000,
-          "compared": 1000,
+          "attempted": 1,
+          "compared": 0,
           "excluded": 0,
-          "lost": 0,
-          "requiredBoundaryCases": 8,
-          "boundariesComplete": true,
-          "boundaryInputs": [
-            "answered = Verified, hasUnanswered = False",
-            "answered = Verified, hasUnanswered = False",
-            "answered = Failed, hasUnanswered = False",
-            "answered = Unverified, hasUnanswered = False",
-            "answered = Refused, hasUnanswered = False",
-            "answered = Verified, hasUnanswered = False",
-            "answered = Verified, hasUnanswered = False",
-            "answered = Verified, hasUnanswered = True"
-          ],
-          "inputDigest": "952635b7e1e8e45b72a3e416cc53c8fd04ca65fa0321ee8fbb1cf10238c936de",
+          "lost": 1,
+          "requiredBoundaryCases": 0,
+          "boundariesComplete": false,
+          "boundaryInputs": [],
+          "inputDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
           "parameterDomains": [
             "answered: VerificationState",
             "hasUnanswered: Boolean"
           ],
-          "limitation": null,
+          "limitation": "equivalence sampling stopped: UnreachableException: unsupported numeric type Boolean",
           "proverDiagnosticCode": null,
           "proverCause": null
         },
@@ -198503,28 +198494,19 @@
             "sampling": {
               "seed": 1285,
               "requested": 1000,
-              "attempted": 1000,
-              "compared": 1000,
+              "attempted": 1,
+              "compared": 0,
               "excluded": 0,
-              "lost": 0,
-              "requiredBoundaryCases": 8,
-              "boundariesComplete": true,
-              "boundaryInputs": [
-                "answered = Verified, hasUnanswered = False",
-                "answered = Verified, hasUnanswered = False",
-                "answered = Failed, hasUnanswered = False",
-                "answered = Unverified, hasUnanswered = False",
-                "answered = Refused, hasUnanswered = False",
-                "answered = Verified, hasUnanswered = False",
-                "answered = Verified, hasUnanswered = False",
-                "answered = Verified, hasUnanswered = True"
-              ],
-              "inputDigest": "952635b7e1e8e45b72a3e416cc53c8fd04ca65fa0321ee8fbb1cf10238c936de",
+              "lost": 1,
+              "requiredBoundaryCases": 0,
+              "boundariesComplete": false,
+              "boundaryInputs": [],
+              "inputDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
               "parameterDomains": [
                 "answered: VerificationState",
                 "hasUnanswered: Boolean"
               ],
-              "limitation": null,
+              "limitation": "equivalence sampling stopped: UnreachableException: unsupported numeric type Boolean",
               "proverDiagnosticCode": null,
               "proverCause": null
             },
@@ -202188,28 +202170,19 @@
                 "sampling": {
                   "seed": 1285,
                   "requested": 1000,
-                  "attempted": 1000,
-                  "compared": 1000,
+                  "attempted": 1,
+                  "compared": 0,
                   "excluded": 0,
-                  "lost": 0,
-                  "requiredBoundaryCases": 8,
-                  "boundariesComplete": true,
-                  "boundaryInputs": [
-                    "answered = Verified, hasUnanswered = False",
-                    "answered = Verified, hasUnanswered = False",
-                    "answered = Failed, hasUnanswered = False",
-                    "answered = Unverified, hasUnanswered = False",
-                    "answered = Refused, hasUnanswered = False",
-                    "answered = Verified, hasUnanswered = False",
-                    "answered = Verified, hasUnanswered = False",
-                    "answered = Verified, hasUnanswered = True"
-                  ],
-                  "inputDigest": "952635b7e1e8e45b72a3e416cc53c8fd04ca65fa0321ee8fbb1cf10238c936de",
+                  "lost": 1,
+                  "requiredBoundaryCases": 0,
+                  "boundariesComplete": false,
+                  "boundaryInputs": [],
+                  "inputDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
                   "parameterDomains": [
                     "answered: VerificationState",
                     "hasUnanswered: Boolean"
                   ],
-                  "limitation": null,
+                  "limitation": "equivalence sampling stopped: UnreachableException: unsupported numeric type Boolean",
                   "proverDiagnosticCode": null,
                   "proverCause": null
                 },
@@ -335904,8 +335877,8 @@
             "disagreements": 0,
             "sources": {
               "Example": 3,
-              "Boundary": 10,
-              "Draw": 11
+              "Boundary": 11,
+              "Draw": 10
             },
             "generator": 4,
             "seed": 42,
@@ -349035,8 +349008,8 @@
             "disagreements": 0,
             "sources": {
               "Example": 2,
-              "Boundary": 7,
-              "Draw": 11
+              "Boundary": 8,
+              "Draw": 10
             },
             "generator": 4,
             "seed": 42,
@@ -349134,8 +349107,8 @@
             "disagreements": 0,
             "sources": {
               "Example": 2,
-              "Boundary": 7,
-              "Draw": 11
+              "Boundary": 8,
+              "Draw": 10
             },
             "generator": 4,
             "seed": 42,
@@ -370090,8 +370063,8 @@
             "disagreements": 0,
             "sources": {
               "Example": 4,
-              "Boundary": 22,
-              "Draw": 3
+              "Boundary": 23,
+              "Draw": 2
             },
             "generator": 4,
             "seed": 42,
@@ -387643,8 +387616,8 @@
             "sources": {
               "Example": 1,
               "Trace": 1,
-              "Boundary": 2,
-              "Draw": 15
+              "Boundary": 7,
+              "Draw": 14
             },
             "generator": 4,
             "seed": 42,
@@ -387678,8 +387651,8 @@
             "sources": {
               "Example": 1,
               "Trace": 1,
-              "Boundary": 2,
-              "Draw": 15
+              "Boundary": 7,
+              "Draw": 14
             },
             "generator": 4,
             "seed": 42,

@@ -1118,28 +1118,19 @@
           "Sampling": {
             "Seed": 1285,
             "Requested": 1000,
-            "Attempted": 1000,
-            "Compared": 1000,
+            "Attempted": 1,
+            "Compared": 0,
             "Excluded": 0,
-            "Lost": 0,
-            "RequiredBoundaryCases": 8,
-            "BoundariesComplete": true,
-            "BoundaryInputs": [
-              "answered = Verified, hasUnanswered = False",
-              "answered = Verified, hasUnanswered = False",
-              "answered = Failed, hasUnanswered = False",
-              "answered = Unverified, hasUnanswered = False",
-              "answered = Refused, hasUnanswered = False",
-              "answered = Verified, hasUnanswered = False",
-              "answered = Verified, hasUnanswered = False",
-              "answered = Verified, hasUnanswered = True"
-            ],
-            "InputDigest": "952635b7e1e8e45b72a3e416cc53c8fd04ca65fa0321ee8fbb1cf10238c936de",
+            "Lost": 1,
+            "RequiredBoundaryCases": 0,
+            "BoundariesComplete": false,
+            "BoundaryInputs": [],
+            "InputDigest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
             "ParameterDomains": [
               "answered: VerificationState",
               "hasUnanswered: Boolean"
             ],
-            "Limitation": null,
+            "Limitation": "equivalence sampling stopped: UnreachableException: unsupported numeric type Boolean",
             "ProverDiagnosticCode": null,
             "ProverCause": null
           },

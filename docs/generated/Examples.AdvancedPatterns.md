@@ -31,7 +31,7 @@ _Project: `examples`_
 ## Verification work
 
 - `Examples.AdvancedPatterns.AttachmentSize` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 1, Boundary 6, Draw 16. Independent draws 1. Generator 4, seed 42.
-- `Examples.AdvancedPatterns.DiscountTier` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 3, Boundary 10, Draw 11. Independent draws 1. Generator 4, seed 42.
+- `Examples.AdvancedPatterns.DiscountTier` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 3, Boundary 11, Draw 10. Independent draws 1. Generator 4, seed 42.
 - `Examples.AdvancedPatterns.CreateAuditStamp` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 1, Boundary 16, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Examples.AdvancedPatterns.FirstPage` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 1, Boundary 16, Draw 6. Independent draws 1. Generator 4, seed 42.
 - Exploration · questions 4, failures 0, unresolved 4.
