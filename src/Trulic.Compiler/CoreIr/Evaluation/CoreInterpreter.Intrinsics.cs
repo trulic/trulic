@@ -114,10 +114,8 @@ internal sealed partial class CoreInterpreter
             {
                 if (arguments.Length != 1)
                     throw Refuse(call, "a split of other than one separator");
-                var separator = Eval(arguments[0], frame);
-                return separator is string text
-                    ? TrulicList.From<object?>(Text(value, call).Split(new[] { text }, StringSplitOptions.None))
-                    : throw Refuse(call, $"a split by a {Kind(separator)}");
+                var separator = Text(Eval(arguments[0], frame), call);
+                return TrulicList.From<object?>(Text(value, call).Split(new[] { separator }, StringSplitOptions.None));
             }
             case "contains" when owner == "String":
                 return Text(value, call).Contains(Text(Eval(arguments[0], frame), call));

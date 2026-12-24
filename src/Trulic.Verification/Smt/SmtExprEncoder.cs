@@ -907,11 +907,9 @@ internal sealed class SmtExprEncoder
             return TimeLiteralTerm(expectedBaseType!, count);
 
         throw new EncoderRefusalException(
-            expectedBaseType is null
-                ? $"the literal `\"{lit.Value}\"` is refused: nothing in this position "
-                  + "declares a type for it, and a bare `String` is an uninterpreted sort with "
-                  + "no term that names one element (ADR-0028)"
-                : $"the literal `\"{lit.Value}\"` is refused: it names no `{expectedBaseType}` "
+            expectedBaseType is null or "String"
+                ? $"a `String` literal is refused: `\"{lit.Value}\"` has no term this encoder can state (ADR-0028)"
+                : $"a `{expectedBaseType}` literal is refused: `\"{lit.Value}\"` names no `{expectedBaseType}` "
                   + "this encoder can state as a whole number (ADR-0029)",
             VerificationFailureReason.RefusedOperator);
     }

@@ -35,11 +35,12 @@ public sealed class BuildReportTests : IDisposable
 
     private void Write(string file, string body) => File.WriteAllText(Path.Combine(_root, file), body);
 
-    private void Compile(int expected, params string[] extra)
+    private string Compile(int expected, params string[] extra)
     {
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile",
             ["--report", "junit=cases.xml", "--report", "trx=cases.trx", .. extra]);
         Assert.True(exit == expected, output);
+        return output;
     }
 
     internal static void Check(string root, params (string Name, string Outcome)[] expected)
@@ -391,14 +392,23 @@ public sealed class BuildReportTests : IDisposable
 
               verify "secret" { (987654) == 987655 }
             }
+            pure Opens(code: @Secret String): Boolean
+            {
+              return code == "sesame"
+
+              verify "code" { ("sesame") == true }
+              verify "never" forall (code: String) { (code) == false }
+            }
             """);
-        Compile(1);
+        var output = Compile(1);
+        Assert.Contains("a `String` literal is refused: [redacted]", output);
+        Assert.DoesNotContain("sesame", output);
         foreach (var file in new[] { "cases.xml", "cases.trx" })
         {
             var xml = File.ReadAllText(Path.Combine(_root, file));
             Assert.Contains("TRULIC3017", xml);
             Assert.Contains("[redacted]", xml);
-            Assert.DoesNotMatch("987654|987655|1000001", xml);
+            Assert.DoesNotMatch("987654|987655|1000001|sesame", xml);
         }
     }
 }

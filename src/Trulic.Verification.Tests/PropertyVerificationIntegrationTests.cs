@@ -2352,8 +2352,8 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 else Assert.True(claim.SampledCases > 1);
                 Assert.Equal(
                     "Forall claim 'a retry returns to review' on `R.Del.DeletionStatus` is sampled, not proven: Z3 refused "
-                    + "to prove it: the literal `\"x\"` is refused: it names no `String` this encoder can state as a whole "
-                    + $"number (ADR-0029); it held on {claim.SampledCases} sampled case(s)",
+                    + "to prove it: a `String` literal is refused: `\"x\"` has no term this encoder can state "
+                    + $"(ADR-0028); it held on {claim.SampledCases} sampled case(s)",
                     Assert.Single(run.Diagnostics, d => d.Location.Line == 24).Message);
                 break;
             case "proven":
@@ -2366,8 +2366,8 @@ public class PropertyVerificationIntegrationTests : IDisposable
             case "no assertions were evaluated":
                 Assert.Equal(0, claim.SampledCases);
                 Assert.Equal(
-                    "the literal `\"x\"` is refused: it names no `String` this encoder can state as a whole number "
-                    + "(ADR-0029); the sampler did not answer either: no assertions were evaluated in 200 attempted samples, "
+                    "a `String` literal is refused: `\"x\"` has no term this encoder can state "
+                    + "(ADR-0028); the sampler did not answer either: no assertions were evaluated in 200 attempted samples, "
                     + "seed 0xA10E95210EA84877; samples per assertion (1: 0)",
                     claim.Message);
                 Assert.Equal(DiagnosticCodes.ProofUndischarged,

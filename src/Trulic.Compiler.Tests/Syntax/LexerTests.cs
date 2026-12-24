@@ -280,11 +280,13 @@ public class LexerTests
     /// <summary>
     /// The row blank `___` (#1276 Q2) is the one `__` word the lexer takes as
     /// a name, so a suggested row parses and formats; analysis reports it
-    /// (UndefinedReferenceAnalyzer). `____` is still reserved.
+    /// (UndefinedReferenceAnalyzer). `____` is still reserved, and so is `nameof`, a call in the generated C#.
     /// </summary>
     [Theory]
     [InlineData("___", false)]
     [InlineData("____", true)]
+    [InlineData("nameof", true)]
+    [InlineData("nameOf", false)]
     public void TheRowBlank_LexesAsAName_AndNoLongerWordIsReserved(string word, bool reserved)
     {
         var result = Lexer.Tokenize(word);

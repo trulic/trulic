@@ -822,6 +822,8 @@ An identifier starts with a letter or `_` and continues with letters, digits,
 `_`, or Unicode combining marks (categories Mn/Mc, per UAX #31). A mark is legal
 only in *continue* position — a leading mark has no base to attach to and is
 rejected (`TRULIC1006`), as is an enclosing mark (Me) anywhere.
+A name that starts with `__` is reserved for the generated C#, and so is
+`nameof` (`TRULIC1008`).
 
 **NFC normalization.** An identifier's *value* is NFC-normalized at lex time,
 exactly like a string literal's value (§3.1.2). `café` therefore names one
@@ -10052,6 +10054,7 @@ query, its Z3 proof log, and a check result for each proven claim. Only the
 [manifest for this build](usage-guide.md#checked-proof-artifacts) identifies
 the current proofs. This opt-in artifact covers the claim query. It does not cover the separate defect-freedom
 solve and does not strengthen the `Verified` verdict.
+A query states the rule with each literal it reads, also one that `@Secret` hides elsewhere, so keep the folder as private as the source.
 [ADR-0035](adr/0035-opt-in-z3-proof-artifacts.md) defines the format and trust
 boundary.
 

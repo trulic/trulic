@@ -324,8 +324,8 @@ internal sealed partial class ExpressionEmitSession
         }
         if (binary.Operator == CoreBinaryOperator.Multiply && (leftBase == "Duration" || rightBase == "Duration"))
             return leftBase == "Duration"
-                ? $"System.TimeSpan.FromTicks(checked(({ScalarValue(left)}).Ticks * ({ScalarValue(right)})))"
-                : $"System.TimeSpan.FromTicks(checked(({ScalarValue(right)}).Ticks * ({ScalarValue(left)})))";
+                ? $"{EmittedFrameworkTypeNames.TimeSpan}.FromTicks(checked(({ScalarValue(left)}).Ticks * ({ScalarValue(right)})))"
+                : $"{EmittedFrameworkTypeNames.TimeSpan}.FromTicks(checked(({ScalarValue(left)}) * ({ScalarValue(right)}).Ticks))";
         var resultBase = BuiltInNameOf(binary.Type);
         if (binary.Operator == CoreBinaryOperator.Divide || resultBase == "Rational" || binary.Mode == CoreNumericMode.Rational)
             return $"(((global::Trulic.Runtime.Rational)({ScalarValue(left)})) {op} ((global::Trulic.Runtime.Rational)({ScalarValue(right)})))";

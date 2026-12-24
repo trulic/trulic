@@ -601,6 +601,37 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
           }
         }
         """)]
+    [InlineData(6, """
+        // A member's receiver runs before its argument, an argument can be an alias, and a type can take a .NET name.
+        type Mark: String
+
+        shape System { Pause: Duration }
+
+        pure Doubled(s: System, times: Integer): Duration {
+          return s.Pause * times + times * s.Pause
+
+          verify "a time span scales" { (System { Pause: Duration("PT1H") }, 2) == Duration("PT4H") }
+        }
+
+        pure Parts(text: String, by: Mark): List<String> {
+          return text.split(by)
+
+          verify "an alias separates" {
+            ("a-b", Mark("-")) == ["a", "b"]
+            ("a", Mark("-")) == ["a"]
+          }
+        }
+
+        pure Between(a: Date, b: Date, swap: Boolean): Integer {
+          return (swap ? b : a).daysUntil(swap ? a : b)
+
+          verify "days in both directions" {
+            (Date("2024-02-28"), Date("2024-03-01"), false) == 2
+            (Date("2024-02-28"), Date("2024-03-01"), true) == -2
+            (Date("0001-01-01"), Date("9999-12-31"), false) == 3652058
+          }
+        }
+        """)]
     public void AModuleAnAuthorCanWrite_RunsAlikeInTheEditorAndTheCli(int rows, string source)
     {
         var (modules, paths) = Analyze([("Written.trulic", "module Test.Written\n" + source)]);

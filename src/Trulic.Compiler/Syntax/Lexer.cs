@@ -382,6 +382,18 @@ public static class Lexer
                     continue;
                 }
 
+                // C# reads `nameof(x)` as a call where any `nameof` is in scope, also one written `@nameof`.
+                if (word == "nameof")
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.DoubleUnderscoreIdentifier,
+                        "Identifier 'nameof' is reserved: the generated C# uses it",
+                        DiagnosticSeverity.Error,
+                        new SourceLocation(line, startCol))
+                    {
+                        Label = "`nameof` is reserved",
+                        Help = "use another name",
+                    });
+
                 if (Token.Keywords.TryGetValue(word, out var keyword))
                 {
                     tokens.Add(new Token(keyword, word, line, startCol, line, col) { Start = tokenStart, End = pos });
