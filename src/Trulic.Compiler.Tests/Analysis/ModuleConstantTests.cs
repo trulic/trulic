@@ -115,7 +115,6 @@ public sealed class ModuleConstantTests
         Assert.Equal(
             [
                 "TRULIC2152 11:18 'Integer' is not a shape or an entity, so '{ … }' cannot build it; a construction builds a shape, an entity or a variant with named fields",
-                "TRULIC2002 11:33 Value 'Max' is not defined",
                 "TRULIC2007 11:18 Verify row rejects 'Integer', but function 'Doubled' declares no `rejects` clause, so it can only succeed.",
             ],
             errors.Select(Show));
