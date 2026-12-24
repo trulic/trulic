@@ -216,7 +216,7 @@ internal static class EquivalenceWitness
                 || shape.Payload.Count != payload.Count) return null;
             var written = shape.Payload.Select((field, i) => (field.Member, Text: Literal(payload[i], field.Type, analysis))).ToArray();
             return written.Any(field => field.Text is null) ? null
-                : shape.TypeCase ? written[0].Text
+                : shape.TypeCase && SelectsCase(shape.Payload[0].Type, analysis) ? written[0].Text
                 : written is [var only] ? $"{union}.{@case.Variant}({only.Text})"
                 : $"{union}.{@case.Variant} {{ {string.Join(", ", written.Select(field => $"{field.Member}: {field.Text}"))} }}";
         }
@@ -239,6 +239,11 @@ internal static class EquivalenceWitness
             ? $"{recordType} {{ {string.Join(", ", fields)} }}"
             : null;
     }
+
+    // A bare number or text has a built-in type, so a case of another scalar type needs its name.
+    private static bool SelectsCase(BoundType type, ModuleAnalysis analysis) =>
+        type.Identity is BoundTypeIdentity.BuiltIn { Name: "Integer" or "String" or "Boolean" }
+        || type.Identity is not BoundTypeIdentity.BuiltIn && analysis.ResolveBaseType(type) is { AliasHops: 0 };
 
     private static string? TypeSpelling(BoundType type, ModuleAnalysis analysis)
     {

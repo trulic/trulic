@@ -91,6 +91,21 @@ internal sealed partial class CoreInterpreter
     private static bool IsTimeValue(object? value) =>
         value is DateTimeOffset or DateTime or TimeSpan || HostCalendar.IsCivil(value);
 
+    /// <summary>Whether <paramref name="value"/> is a value of the time type <paramref name="type"/>, or null when the
+    /// name is of no such type.</summary>
+    private static bool? IsTimeValueOf(string type, object? value) => type switch
+    {
+        "Instant" => value is DateTimeOffset,
+        "LocalDateTime" => value is DateTime,
+        "Date" => HostCalendar.StartOf(value) is not null,
+        "Time" => HostCalendar.ClockOf(value) is not null,
+        "Duration" => value is TimeSpan,
+        "CalendarDuration" => value is CalendarDuration,
+        "Zone" => value is Zone,
+        "DayOfWeek" => value is Trulic.Runtime.DayOfWeek,
+        _ => null,
+    };
+
     // This assembly targets netstandard2.0, which has no DateOnly and no TimeOnly. A host without them refuses the value.
     private static class HostCalendar
     {

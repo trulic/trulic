@@ -10,14 +10,25 @@ namespace Trulic.Verification.Smt;
 public sealed partial class ConjectureSampler
 {
     private const int AdmissionTries = 16;
+    private const int AdmissionProbes = 256;
 
     // No host can supply a value that breaks the checks of its own type, so a draw of one would only spend the budget. A
-    // listing keeps each value, and an axis with no admitted value stays as it is. The search counts what the checks exclude.
-    private static Axis Admitted(Axis axis, BoundType type, BoundModule hir)
+    // listing keeps each value. The search counts what the checks exclude.
+    private static Axis? Admitted(Axis axis, BoundType type, BoundModule hir)
     {
         if (axis.Admits is not null || !HasChecks(type, hir) || Admission.Of(type, hir) is not { } admission) return axis;
         var values = axis.Values.Where(admission.Admits).ToArray();
-        if (values.Length == 0) return axis;
+        var scalar = hir.Analysis.ResolveBaseType(type)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: var name } }
+            && (HostScalar.Named(name) is not null || Generators.ContainsKey(name)) ? name : null;
+        if (values.Length == 0 && scalar is not null)
+            values = Found(AliasesOf(type, hir).Concat<BoundNode>(hir.Declarations).SelectMany(node => Written(node, scalar, hir)));
+        if (values.Length == 0 && axis.Draw is { } probe)
+        {
+            var random = new Random(0);
+            values = Found(Enumerable.Range(0, AdmissionProbes).Select(_ => probe(random, false)));
+        }
+        // A type without a known value is a gap. The listing of a finite type shows by itself that the checks reject all of it.
+        if (values.Length == 0) return scalar is null || axis.All is not null ? axis : null;
         return axis with
         {
             Values = values,
@@ -29,6 +40,9 @@ public sealed partial class ConjectureSampler
                 return values[random.Next(values.Length)];
             },
         };
+
+        object[] Found(IEnumerable<object> candidates) =>
+            [.. candidates.Where(value => axis.Fits(value) && admission.Admits(value)).Distinct().Take(TextValueLimit)];
     }
 
     private static bool HasChecks(BoundType type, BoundModule hir) =>

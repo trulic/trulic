@@ -106,6 +106,39 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
               verify "past midnight" { ("23:00:01", "PT2H") == 3601 }
             }
 
+            union Slot(Instant, LocalDateTime, Date, Time, Duration, CalendarDuration, Zone, DayOfWeek, Uuid, Bytes, Locale, String)
+
+            pure KindOf(slot: Slot): Integer {
+              return match slot {
+                Instant _s => 1
+                LocalDateTime _s => 2
+                Date _s => 3
+                Time _s => 4
+                Duration _s => 5
+                CalendarDuration _s => 6
+                Zone _s => 7
+                DayOfWeek _s => 8
+                Uuid _s => 9
+                Bytes _s => 10
+                Locale _s => 11
+                String _s => 12
+              }
+              verify "each type" {
+                (Slot.Instant("2026-01-01T00:00:00Z")) == 1
+                (Slot.LocalDateTime("2026-01-01T00:00:00")) == 2
+                (Slot.Date("2026-01-01")) == 3
+                (Slot.Time("09:30:00")) == 4
+                (Slot.Duration("PT1H")) == 5
+                (Slot.CalendarDuration(CalendarDuration.Of(0, 1, 0))) == 6
+                (Slot.Zone(Zone.Utc)) == 7
+                (Slot.DayOfWeek(DayOfWeek.Monday)) == 8
+                (Slot.Uuid("11111111-1111-1111-1111-111111111111")) == 9
+                (Slot.Bytes([0x01])) == 10
+                (Slot.Locale(Locale.Turkic)) == 11
+                ("2026-01-01") == 12
+              }
+            }
+
             pure Late(t: Time): Boolean {
               return t >= "17:00:00"
               verify "close" {
@@ -157,7 +190,7 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
         Assert.True(comparison.Ran, comparison.Report);
         Assert.Empty(comparison.Refusals);
         Assert.Empty(comparison.Mismatches);
-        Assert.Equal(24, comparison.Compared);
+        Assert.Equal(36, comparison.Compared);
     }
 
     /// <summary>The repository's own project: its examples, patterns and every dogfooded module.</summary>

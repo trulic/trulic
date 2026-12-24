@@ -4,6 +4,7 @@ using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.ExplorationPolicy;
+using Trulic.Verification.Mutation;
 using Trulic.Verification.Smt;
 using Xunit;
 using static Trulic.Verification.Smt.ConjectureSampler;
@@ -149,6 +150,69 @@ public sealed class ExplorationTypeTests
         Assert.True(lines.Select(line => line.Fields["Sku"]).Distinct().Count() > 100);
         // Most real amounts have few decimals and exceed the coefficients of the drawn fractions.
         Assert.Contains(lines, line => line.Fields["Price"] is decimal and > 2000m and < 900_000m and { Scale: 1 or 2 });
+    }
+
+    /// <summary>No usual start value or draw passes these checks, so the values come from the declarations.</summary>
+    [Theory]
+    [InlineData("Date", "value == \"2026-03-05\"", "\"2026-03-05\"", "")]
+    [InlineData("Instant", "value > \"2150-01-01T00:00:00Z\"", "\"2150-01-02T00:00:00Z\"", "")]
+    [InlineData("Rational", "value == Rate", "Rate", "const Rate: Rational = 7.0 / 3.0")]
+    [InlineData("Decimal", "value * value == 2209.0", "47.0", "")]
+    [InlineData("Integer", "value >= 0 && value <= 3000000000 && value * value == 4096", "64", "")]
+    public void ANarrowTypeLeavesTheOtherInputsOpenToTheSearch(string type, string condition, string valid, string constant)
+    {
+        var check = Explore(Parse($$"""
+            {{constant}}
+            type Narrow: {{type}}
+              check {{condition}} rejects InvalidNarrow("no such value")
+              verify "known" { ({{valid}}) == {{valid}} }
+            pure Fee(_only: Narrow, quantity: Integer): Integer {
+              return quantity * 2
+              verify "one" { ({{valid}}, 1) == 2 }
+            }
+            """));
+        Assert.Equal(Finding.Defect, check.Finding);
+        Assert.Equal((1000, 0, 0), Counts(check.Search));
+    }
+
+    [Theory]
+    [InlineData("List<Tree>", "Tree([])")]
+    [InlineData("Map<String, Tree>", "Tree(Map<String, Tree> { })")]
+    public void AnAliasOfItselfEnds(string type, string leaf)
+    {
+        var check = Explore(Parse($$"""
+            type Tree: {{type}}
+            pure Fee(tree: Tree, quantity: Integer): Integer {
+              return quantity * 2
+              verify "leaf" { ({{leaf}}, 1) == 2 }
+            }
+            """));
+        Assert.Equal(Finding.Defect, check.Finding);
+        Assert.Equal((1000, 0, 0), Counts(check.Search));
+    }
+
+    [Fact]
+    public void ADraftNamesTheTypeCase()
+    {
+        var run = Parse("""
+            type UserId: Integer
+            union Owner(UserId, Integer, Date, String)
+            pure Fee(owner: Owner): Integer {
+              return match owner {
+                UserId _id => 1
+                Integer _id => 2
+                Date _id => 3
+                String _id => 4
+              }
+              verify "text" { ("a") == 4 }
+            }
+            """);
+        var module = EngineModules.Bind(run.Modules.Single());
+        var type = module.DeclarationsOf<BoundFunctionDecl>().Single().Parameters.Single().Type;
+        VariantValue[] owners = [new("Owner", "UserId", [BigInteger.Zero]), new("Owner", "Integer", [BigInteger.Zero]),
+            new("Owner", "Date", [new DateOnly(2026, 1, 1)]), new("Owner", "String", ["a"])];
+        Assert.Equal("Owner.UserId(0), 0, Owner.Date(\"2026-01-01\"), \"a\"",
+            string.Join(", ", owners.Select(owner => EquivalenceWitness.Literal(owner, type, module.Analysis))));
     }
 
     [Theory]

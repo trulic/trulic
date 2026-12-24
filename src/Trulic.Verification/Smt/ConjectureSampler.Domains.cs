@@ -6,6 +6,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Syntax;
 using Trulic.Runtime;
 using Trulic.Runtime.Internal.Verification;
 
@@ -220,6 +221,28 @@ public sealed partial class ConjectureSampler
         string slot, TargetSet? targets, IReadOnlyList<FieldCheck>? checks = null) =>
         AnyValue(type, hir, depth, seeds, slot, targets, checks) is { } axis ? Admitted(axis, type, hir) : null;
 
+    // The values that a declaration writes in the form of a built-in scalar, each with the values next to it.
+    private static IEnumerable<object> Written(BoundNode root, string type, BoundModule hir)
+    {
+        var scalar = HostScalar.Named(type);
+        foreach (var expression in HirWalk.DescendantsAndSelf(root).OfType<BoundExpr>())
+        {
+            if (expression is not (BoundLiteral or BoundUnary or BoundConstReference)) continue;
+            var value = scalar is not null && expression is BoundLiteral { Kind: LiteralKind.String } text
+                ? scalar.TryRead(text.Value) : Threshold(expression, hir, null);
+            if (value is null) continue;
+            if (scalar is not null)
+            {
+                if (!scalar.Holds(value)) continue;
+                yield return value;
+                foreach (var near in scalar.Near(value)) yield return near;
+            }
+            else if (IsExactNumber(value) && Generators.ContainsKey(type))
+                foreach (var step in new[] { 0, -1, 1 })
+                    if (NumberOf(type, ToRational(value) + step) is { } near) yield return near;
+        }
+    }
+
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness", Justification = "Verification inputs must reproduce from a seed.")]
     private static Axis? AnyValue(BoundType type, BoundModule hir, int depth, EquivalenceSeeds seeds,
         string slot, TargetSet? targets, IReadOnlyList<FieldCheck>? checks)
@@ -230,18 +253,19 @@ public sealed partial class ConjectureSampler
         // A recursive type needs an end. At the depth limit the search draws an empty container, or a case that it can still
         // build. An example can nest deeper, so the limit does not narrow what fits.
         var last = depth >= MaxRecordDepth;
+        Axis? Held(BoundType held) => depth > MaxRecordDepth ? null : Domain(held, hir, depth + 1, seeds, slot, null);
         switch (basis)
         {
             case { Identity: BoundTypeIdentity.BuiltIn { Name: "Boolean" } }:
                 return new Axis([false, true], Every.Of([false, true]), value => value is bool);
             case { Identity: BoundTypeIdentity.BuiltIn { Name: "List" }, TypeArguments: [var item] }:
-                return Domain(item, hir, depth + 1, seeds, slot, null) is { } element ? ListDomain(element)
+                return Held(item) is { } element ? ListDomain(element)
                     : last ? new Axis([Array.Empty<object>()], null, value => value is IReadOnlyList<object>) : null;
             case { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var held] }:
-                return Domain(held, hir, depth + 1, seeds, slot, null) is { } some ? OptionDomain(some)
+                return Held(held) is { } some ? OptionDomain(some)
                     : last ? new Axis([Option.None<object?>()], null, value => value is Option<object?>) : null;
             case { Identity: BoundTypeIdentity.BuiltIn { Name: "Map" }, TypeArguments: [var key, var entry] }:
-                return Domain(key, hir, depth + 1, seeds, slot, null) is { } keys && Domain(entry, hir, depth + 1, seeds, slot, null) is { } entries
+                return Held(key) is { } keys && Held(entry) is { } entries
                     ? MapDomain(keys, entries) : last ? new Axis([new MapValue([])], null, value => value is MapValue) : null;
         }
         if (basis.Identity is BoundTypeIdentity.BuiltIn builtin)
@@ -250,14 +274,15 @@ public sealed partial class ConjectureSampler
             {
                 IReadOnlyList<BoundCheck> constraints = checks is { Count: > 0 }
                     ? [.. scalar.AliasChecks, .. checks.Select(check => check.Check)] : scalar.AliasChecks;
-                var boundaries = checks is { Count: > 0 }
-                    ? EquivalenceBoundaries(scalar.BaseType, constraints, seeds) : scalar.Boundaries;
+                var boundaries = (checks is { Count: > 0 } ? EquivalenceBoundaries(scalar.BaseType, constraints, seeds) : scalar.Boundaries)
+                    .Concat(constraints.SelectMany(check => Written(check.Condition, scalar.BaseType, hir))).Distinct();
                 var draws = NumberDraws(scalar.BaseType, constraints, targets, slot, hir);
                 if (builtin.Name == "Integer" && RangeOf(slot, scalar.AliasChecks, checks ?? [], hir) is var (least, most))
                 {
                     bool Within(object value) => value is BigInteger n && n >= least && n <= most;
-                    // The boundaries come from literals, so they can miss a range that constants state.
-                    return new Axis([.. boundaries.Where(Within).Concat([new BigInteger(least), new BigInteger(most)]).Distinct()], new(most - least + 1, i => new BigInteger(least + i)), Within, draws);
+                    var all = new Every(most - least + 1, i => new BigInteger(least + i));
+                    return new Axis([.. boundaries.Where(Within).Concat([all.At(0), all.At(all.Size - 1)]).Distinct()], all, Within,
+                        (random, retry) => draws(random, retry) is var drawn && Within(drawn) ? drawn : all.At(random.NextInt64(all.Size)));
                 }
                 return new Axis([.. boundaries], null, value => builtin.Name switch
                 {
@@ -267,8 +292,15 @@ public sealed partial class ConjectureSampler
                     _ => false,
                 }, draws);
             }
-            return builtin.Name == "String" ? TextDomain(type, hir, seeds)
-                : HostScalar.Named(builtin.Name) is { } host ? HostDomain(host) : null;
+            if (builtin.Name == "String") return TextDomain(type, hir, seeds, checks);
+            if (HostScalar.Named(builtin.Name) is not { } host) return null;
+            var axis = HostDomain(host);
+            return axis.All is not null ? axis : axis with
+            {
+                Values = [.. axis.Values.Concat(AliasesOf(type, hir).SelectMany(alias => alias.Checks)
+                    .Concat((checks ?? []).Select(check => check.Check))
+                    .SelectMany(check => Written(check.Condition, builtin.Name, hir))).Distinct().Take(AxisLimit)],
+            };
         }
         if (depth > MaxRecordDepth || analysis.ResolvedDeclarationOf(basis) is not { } found) return null;
         var owner = hir.Declaring(found.Module);

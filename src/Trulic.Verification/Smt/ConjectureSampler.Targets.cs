@@ -242,7 +242,7 @@ public sealed partial class ConjectureSampler
                 if (MatchArmSubsumption.NextDecimal(d) is { } above) values.Add(above);
             }
         }
-        return [.. axis.Admits is { } admits ? values.Where(admits) : values, .. axis.Values];
+        return [.. values.Where(value => axis.Fits(value) && axis.Admits?.Invoke(value) != false), .. axis.Values];
     }
 
     private static IEnumerable<object[]> Neighbours(object[][] axes)

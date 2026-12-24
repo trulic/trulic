@@ -476,6 +476,8 @@ public sealed partial class ConjectureSampler
         void Visit(object[] tuple, InputSource source)
         {
             token.ThrowIfCancellationRequested();
+            // The search ends when it holds as many inputs as the population, so each one must belong to it.
+            if (search.Population is not null && !axes.Zip(tuple).All(pair => pair.First.Fits(pair.Second))) return;
             if (seen.TryGetValue(tuple, out var prior)) { prior.Input.Source |= source; return; }
             if (Full()) return;
             var arguments = new ParameterTupleDictionary(inputNames, tuple);

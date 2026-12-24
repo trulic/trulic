@@ -883,7 +883,10 @@ internal sealed partial class CoreInterpreter
                     "Rational" => value is Rational,
                     "String" => value is string,
                     "Boolean" => value is bool,
-                    _ => throw Refuse(at, $"a type test of the built-in {name}"),
+                    "Uuid" => value is Guid,
+                    "Bytes" => value is TrulicBytes,
+                    "Locale" => value is Locale,
+                    _ => IsTimeValueOf(name, value) ?? throw Refuse(at, $"a type test of the built-in {name}"),
                 };
             case BoundTypeIdentity.BuiltIn { Name: "List" }:
                 return value is TrulicList<object?>;

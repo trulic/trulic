@@ -39,9 +39,9 @@ public sealed partial class ConjectureSampler
 
     // The checks of an alias decide which texts exist. Guess from the texts and lengths that its declaration writes, then
     // let the evaluator admit each guess. A text that no guess reaches can still come from the module's own rows.
-    private static Axis? TextDomain(BoundType type, BoundModule hir, EquivalenceSeeds seeds)
+    private static Axis? TextDomain(BoundType type, BoundModule hir, EquivalenceSeeds seeds, IReadOnlyList<FieldCheck>? checks)
     {
-        var known = StringBoundaries(seeds);
+        object[] known = [.. StringBoundaries(seeds).Concat((checks ?? []).SelectMany(check => Texts(check.Check.Condition))).Distinct()];
         var aliases = AliasesOf(type, hir).ToArray();
         if (aliases.All(alias => alias.Checks.IsEmpty)) return RawText(known);
 

@@ -376,6 +376,31 @@ public sealed class ExplorationBudgetTests
             search.Trials.Where(t => !t.Excluded).Select(t => t.Input.Values["a"]).Distinct().Count());
     }
 
+    /// <summary>The rule compares with 200, which the type excludes. Only the input at half the peak overflows the sum.</summary>
+    [Theory]
+    [InlineData("shape Line { X: Integer\n check X >= 10 && X <= 16 rejects E.Invalid }", "Line { X: 11 }", "a.X", 26, 7, 7)]
+    [InlineData("type Line: Integer\n check value >= 100 && value <= 130 && value * value >= 11025 && value * value < 16641 rejects E.Invalid",
+        "105", "a", 226, 31, 24)]
+    public void AFiniteSearchHoldsEveryValueBetweenTheLimits(string type, string example, string x, int peak, int inputs, int checkedInputs)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Check.Rates
+            error E { Invalid }
+            {{type}}
+            pure Fee(a: Line): Boolean {
+              return 9223372036854775807 + (1 - ({{x}} * 2 - {{peak}}) * ({{x}} * 2 - {{peak}})) < 0 || {{x}} == 200
+              verify "one" { ({{example}}) == false }
+            }
+            """);
+        var run = new VerifyRun([], []) { Modules = [module], ModulePaths = ["Rates.trulic"] };
+        for (var seed = 1; seed <= 20; seed++)
+        {
+            var check = Assert.Single(ProjectExploration.Run(run, new(Rule: "Check.Rates.Fee", Budget: 1000, Seed: seed), default));
+            Assert.Equal((SearchStop.Exhausted, inputs, checkedInputs, Finding.Defect),
+                (check.Search.Stop, check.Search.Trials.Count, check.Search.Checked, check.Finding));
+        }
+    }
+
     [Fact]
     public void ARecordLimitsItsOwnFieldsOnly()
     {
