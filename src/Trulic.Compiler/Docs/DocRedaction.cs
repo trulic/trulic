@@ -456,6 +456,12 @@ internal sealed class DocRedaction
             if (!seen.Add(rule.Syntax)) return false;
             if (rule is BoundFunctionDecl && (Implementations.Contains(owner.Name + "." + rule.Name)
                 || ProtectsEvidence(owner, rule))) return true;
+            // A shape that decorates a union runs the guards and the checks of the union's transitions.
+            if (rule is BoundRecordDecl { Transitions.TargetField: { } state } record
+                && record.Fields.FirstOrDefault(field => field.Name == state)?.Type.Type is { } governed
+                && owner.Analysis.DeclarationOf(governed) is { } union
+                && owner.Declaring(union.Module) is var source && source.Node(union.Declaration) is BoundDecl machine
+                && Visit(source, machine)) return true;
             return Reads(owner, rule);
         }
 

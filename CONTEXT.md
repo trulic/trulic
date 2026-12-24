@@ -237,7 +237,7 @@ The adversarial instrument that measures a declaration's **distinguishing power*
 _Avoid_: mutation testing, anti-tautology engine (verify rows are not tests; the claim is a lower bound, not a proof).
 
 **Variant**:
-A program derived from the source by one deliberate semantic edit at an executable code root — an operator swap, a rounding-mode flip, a rejection-kind substitution, a guard deletion, an argument transposition. Carries a new Logic Hash by construction. Generated only from executable logic, never from specification expressions (verify rows, `example` values, tag arguments).
+A program derived from the source by one deliberate semantic edit at an executable code root — an operator swap, a rounding-mode flip, a rejection-kind substitution, a guard deletion, an argument transposition, a new order of two arms. Carries a new Logic Hash by construction. Generated only from executable logic, never from specification expressions (verify rows, `example` values, tag arguments).
 _Avoid_: mutant (reserve Stryker vocabulary for export seams).
 
 **Distinguished** / **indistinguishable** (variant):
@@ -253,7 +253,7 @@ The canonical interpreter of Trulic: it runs pure Trulic over the lowered Core I
 _Avoid_: interpreter (unqualified), simulator, schema (the retired mutant schemata).
 
 **Equivalent variant**:
-A variant judged equivalent by proof or exhaustive comparison, excluded from distinguishing-power measurement. The evidence kind remains explicit. [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md) defines shared-fault comparison, sampled evidence and refusal. A final refusal stays **indistinguishable** with its diagnostic code and cause.
+A variant judged equivalent by proof or exhaustive comparison, excluded from distinguishing-power measurement. The evidence kind remains explicit. [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md) defines shared-fault comparison, sampled evidence and refusal. A final refusal stays **indistinguishable** with its diagnostic code and cause. A new order of two arms or checks that no input is known to decide is not measured.
 _Avoid_: equivalent mutant.
 
 **Logic Hash**:

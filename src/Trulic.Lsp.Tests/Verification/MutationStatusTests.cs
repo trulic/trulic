@@ -52,7 +52,7 @@ public sealed class MutationStatusTests : IDisposable
     // The results file the build writes for WeakSource, as
     // MutationGateTests.TheBuildRecordsItsResults_ForTheEditor pins it.
     private static readonly string WeakResults =
-        "{\n  \"SchemaVersion\": \"4\",\n  \"Catalog\": 12,\n"
+        "{\n  \"SchemaVersion\": \"4\",\n  \"Catalog\": 13,\n"
         + $"  \"Toolchain\": \"{Trulic.Verification.TrulicVersion.ProofCacheKey}\",\n  \"Declarations\": {{\n"
         + "    \"Examples.MutationUnderConstrained.ParcelFee\": {\n"
         + $"      \"Logic\": \"{WeakLogic}\",\n"
@@ -668,9 +668,16 @@ public sealed class MutationStatusTests : IDisposable
 
         var file = Path.Combine(_root, ExplorationFeedback.RelativePath);
         var original = File.ReadAllText(file);
-        File.WriteAllText(file, original.Replace("(21)", "(12)", StringComparison.Ordinal));
+        var written = File.GetLastWriteTimeUtc(file);
+        // The editor reads the file again when its time or length changes, and Windows can give two quick writes one time.
+        void Rewrite(string text)
+        {
+            File.WriteAllText(file, text);
+            File.SetLastWriteTimeUtc(file, written = written.AddSeconds(1));
+        }
+        Rewrite(original.Replace("(21)", "(12)", StringComparison.Ordinal));
         Assert.Empty(await Drafts());
-        File.WriteAllText(file, original);
+        Rewrite(original);
         Assert.Single(await Drafts());
 
         var completed = draft.Replace("___", "15", StringComparison.Ordinal);
@@ -751,7 +758,7 @@ public sealed class MutationStatusTests : IDisposable
             {
               "SchemaVersion": "4",
               "Toolchain": "{{Trulic.Verification.TrulicVersion.ProofCacheKey}}",
-              "Catalog": 12,
+              "Catalog": 13,
               "Declarations": {
                 "{{target}}": {
                   "Logic": "{{hashes.Logic}}",

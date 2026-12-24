@@ -1,6 +1,6 @@
 {
   "SchemaVersion": "0.5",
-  "Catalog": 12,
+  "Catalog": 13,
   "Declarations": {
     "Trulic.Verification.CoveragePolicy.CountsInReport": {
       "Logic": "c4398f4652161295",
@@ -1150,24 +1150,20 @@
             "Compared": 1000,
             "Excluded": 0,
             "Lost": 0,
-            "RequiredBoundaryCases": 13,
+            "RequiredBoundaryCases": 9,
             "BoundariesComplete": true,
             "BoundaryInputs": [
               "reproduced = False, disagreement = False, proved = False, violation = False",
               "reproduced = False, disagreement = False, proved = False, violation = False",
-              "reproduced = False, disagreement = False, proved = False, violation = False",
               "reproduced = True, disagreement = False, proved = False, violation = False",
-              "reproduced = False, disagreement = False, proved = False, violation = False",
               "reproduced = False, disagreement = False, proved = False, violation = False",
               "reproduced = False, disagreement = True, proved = False, violation = False",
               "reproduced = False, disagreement = False, proved = False, violation = False",
-              "reproduced = False, disagreement = False, proved = False, violation = False",
               "reproduced = False, disagreement = False, proved = True, violation = False",
-              "reproduced = False, disagreement = False, proved = False, violation = False",
               "reproduced = False, disagreement = False, proved = False, violation = False",
               "reproduced = False, disagreement = False, proved = False, violation = True"
             ],
-            "InputDigest": "2e5cf911fe4842a676eaaa32098b1d8dd812035676039345245c79eb59707e7d",
+            "InputDigest": "395d81f498544a20e5a0d739a0cb5f7013571348f0cce5d68f190047d73388f2",
             "ParameterDomains": [
               "reproduced: Boolean",
               "disagreement: Boolean",
@@ -1605,7 +1601,7 @@
               "gain = 0, length = 0, bestGain = 0, bestLength = 10000000000",
               "gain = 0, length = 0, bestGain = 0, bestLength = -10000000000"
             ],
-            "InputDigest": "ea3811fa2c1ca2388161cd70d4f7b9201593b94b0c4aeae3dc19e796d1a0bb3d",
+            "InputDigest": "25a26a5d0da7e037ba462e74def9899f8caed5ad62e1adddf0aa39cb1c1b5f8c",
             "ParameterDomains": [
               "gain: Integer",
               "length: Integer",
@@ -2637,8 +2633,8 @@
       ]
     },
     "Trulic.Verification.MutationDisclosurePolicy.EditOperator": {
-      "Logic": "c38f26a528494a8f",
-      "Rows": "9ef1ba9bc3f12c69",
+      "Logic": "38c24be28273dad6",
+      "Rows": "e5b85881bb5e5faa",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2672,7 +2668,7 @@
     },
     "Trulic.Verification.MutationDisclosurePolicy.EditText": {
       "Logic": "67e3f48b16194ac4",
-      "Rows": "72d790dc823c09fe",
+      "Rows": "0fffb0817704aa60",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2748,11 +2744,11 @@
       ]
     },
     "Trulic.Verification.MutationDisclosurePolicy.TextOf": {
-      "Logic": "d3e367f7eea487e7",
-      "Rows": "b8139a53c18f86a9",
+      "Logic": "2eab47c1a8253c06",
+      "Rows": "d5278ff88e0a2b53",
       "Verdicts": {
-        "Variants": 9,
-        "ByRow": 9,
+        "Variants": 11,
+        "ByRow": 11,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -2778,7 +2774,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 23,
+          "OracleRows": 27,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
@@ -2799,7 +2795,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 23,
+          "OracleRows": 27,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
@@ -2820,7 +2816,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 23,
+          "OracleRows": 27,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
@@ -2841,7 +2837,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 23,
+          "OracleRows": 27,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
@@ -2862,7 +2858,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 23,
+          "OracleRows": 27,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
@@ -2883,7 +2879,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 23,
+          "OracleRows": 27,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
@@ -2904,7 +2900,7 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 23,
+          "OracleRows": 27,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
@@ -2925,7 +2921,49 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 23,
+          "OracleRows": 27,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+          "Owners": [
+            "Trulic.Verification.MutationDisclosurePolicy.TextOf"
+          ],
+          "Op": "TableCellFlip",
+          "Edit": "EditText.Guard -> EditText.Operator",
+          "Occurrence": 3,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 27,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.MutationDisclosurePolicy.TextOf",
+          "Owners": [
+            "Trulic.Verification.MutationDisclosurePolicy.TextOf"
+          ],
+          "Op": "TableCellFlip",
+          "Edit": "EditText.Guard -> EditText.Operator",
+          "Occurrence": 4,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 27,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
@@ -2946,9 +2984,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 23,
+          "OracleRows": 27,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 15,
+          "ExecutedRows": 17,
           "SiteReached": true,
           "InDenominator": true
         }
@@ -3480,7 +3518,7 @@
     },
     "Trulic.Verification.MutationPolicy.DistinguishedBy": {
       "Logic": "979c25031ab8a087",
-      "Rows": "3ce86e2f1fb23e1e",
+      "Rows": "dbec86890ac35aa7",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -3497,7 +3535,7 @@
     },
     "Trulic.Verification.MutationPolicy.EquivalenceEvidence": {
       "Logic": "c1cccf14914ffdac",
-      "Rows": "43617ded85337142",
+      "Rows": "b0e3d2bfae630308",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -3583,18 +3621,16 @@
             "Compared": 1000,
             "Excluded": 0,
             "Lost": 0,
-            "RequiredBoundaryCases": 7,
+            "RequiredBoundaryCases": 5,
             "BoundariesComplete": true,
             "BoundaryInputs": [
               "noOutcome = False, operationalFailure = False",
               "noOutcome = False, operationalFailure = False",
-              "noOutcome = False, operationalFailure = False",
               "noOutcome = True, operationalFailure = False",
-              "noOutcome = False, operationalFailure = False",
               "noOutcome = False, operationalFailure = False",
               "noOutcome = False, operationalFailure = True"
             ],
-            "InputDigest": "8c9b5386dc963e6f2010b64a37d7e3f0fc0bc5d2454ab007e4daa0d345b615b0",
+            "InputDigest": "dfcabfdb573750c2912a8b3ccb83f2e9b4894c5eeaf016f45343f04613d7f689",
             "ParameterDomains": [
               "noOutcome: Boolean",
               "operationalFailure: Boolean"
@@ -3853,6 +3889,108 @@
           "Row": null,
           "Sampling": null,
           "OracleRows": 7,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
+    "Trulic.Verification.MutationPolicy.MeasuresExchange": {
+      "Logic": "7e826b042399215b",
+      "Rows": "f27b73f9aeac2de8",
+      "Verdicts": {
+        "Variants": 4,
+        "ByRow": 4,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Verification.MutationPolicy.MeasuresExchange",
+          "Owners": [
+            "Trulic.Verification.MutationPolicy.MeasuresExchange"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(inputFound: Boolean, leftOpen: Boolean) -> (leftOpen: Boolean, inputFound: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.MutationPolicy.MeasuresExchange",
+          "Owners": [
+            "Trulic.Verification.MutationPolicy.MeasuresExchange"
+          ],
+          "Op": "BooleanConnectiveSwap",
+          "Edit": "|| -> &&",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 3,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.MutationPolicy.MeasuresExchange",
+          "Owners": [
+            "Trulic.Verification.MutationPolicy.MeasuresExchange"
+          ],
+          "Op": "NegationRemoval",
+          "Edit": "!leftOpen -> leftOpen",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 3,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Verification.MutationPolicy.MeasuresExchange",
+          "Owners": [
+            "Trulic.Verification.MutationPolicy.MeasuresExchange"
+          ],
+          "Op": "MatchArmResultStep",
+          "Edit": "true -> false",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 4,
           "DisqualifiedRows": 0,
           "ExecutedRows": 1,
           "SiteReached": true,
@@ -4170,7 +4308,7 @@
     },
     "Trulic.Verification.MutationPolicy.MutationOutcome": {
       "Logic": "76dadabe6f626d29",
-      "Rows": "43617ded85337142",
+      "Rows": "b0e3d2bfae630308",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -4684,24 +4822,20 @@
             "Compared": 1000,
             "Excluded": 0,
             "Lost": 0,
-            "RequiredBoundaryCases": 13,
+            "RequiredBoundaryCases": 9,
             "BoundariesComplete": true,
             "BoundaryInputs": [
               "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
               "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
               "catalogMatches = True, sourceMatches = False, currentMeasurement = False, complete = False",
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
               "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
               "catalogMatches = False, sourceMatches = True, currentMeasurement = False, complete = False",
               "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
               "catalogMatches = False, sourceMatches = False, currentMeasurement = True, complete = False",
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
               "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
               "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = True"
             ],
-            "InputDigest": "eb5a98ea41b82c17dfa038819a4b111631a3949b8b72f325f0ce71d262c36f46",
+            "InputDigest": "10e2056caa416f2d28c94e0fc954431e9d7cb0df4c86baa8794378c00154999a",
             "ParameterDomains": [
               "catalogMatches: Boolean",
               "sourceMatches: Boolean",
@@ -4739,24 +4873,20 @@
             "Compared": 1000,
             "Excluded": 0,
             "Lost": 0,
-            "RequiredBoundaryCases": 13,
+            "RequiredBoundaryCases": 9,
             "BoundariesComplete": true,
             "BoundaryInputs": [
               "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
               "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
               "catalogMatches = True, sourceMatches = False, currentMeasurement = False, complete = False",
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
               "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
               "catalogMatches = False, sourceMatches = True, currentMeasurement = False, complete = False",
               "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
               "catalogMatches = False, sourceMatches = False, currentMeasurement = True, complete = False",
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
               "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
               "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = True"
             ],
-            "InputDigest": "eb5a98ea41b82c17dfa038819a4b111631a3949b8b72f325f0ce71d262c36f46",
+            "InputDigest": "10e2056caa416f2d28c94e0fc954431e9d7cb0df4c86baa8794378c00154999a",
             "ParameterDomains": [
               "catalogMatches: Boolean",
               "sourceMatches: Boolean",
@@ -4794,24 +4924,20 @@
             "Compared": 1000,
             "Excluded": 0,
             "Lost": 0,
-            "RequiredBoundaryCases": 13,
+            "RequiredBoundaryCases": 9,
             "BoundariesComplete": true,
             "BoundaryInputs": [
               "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
               "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
               "catalogMatches = True, sourceMatches = False, currentMeasurement = False, complete = False",
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
               "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
               "catalogMatches = False, sourceMatches = True, currentMeasurement = False, complete = False",
               "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
               "catalogMatches = False, sourceMatches = False, currentMeasurement = True, complete = False",
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
               "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
               "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = True"
             ],
-            "InputDigest": "eb5a98ea41b82c17dfa038819a4b111631a3949b8b72f325f0ce71d262c36f46",
+            "InputDigest": "10e2056caa416f2d28c94e0fc954431e9d7cb0df4c86baa8794378c00154999a",
             "ParameterDomains": [
               "catalogMatches: Boolean",
               "sourceMatches: Boolean",
@@ -5181,21 +5307,18 @@
             "Compared": 1000,
             "Excluded": 0,
             "Lost": 0,
-            "RequiredBoundaryCases": 10,
+            "RequiredBoundaryCases": 7,
             "BoundariesComplete": true,
             "BoundaryInputs": [
               "algebraic = False, realQuantifier = False, completeQuery = False",
               "algebraic = False, realQuantifier = False, completeQuery = False",
-              "algebraic = False, realQuantifier = False, completeQuery = False",
               "algebraic = True, realQuantifier = False, completeQuery = False",
-              "algebraic = False, realQuantifier = False, completeQuery = False",
               "algebraic = False, realQuantifier = False, completeQuery = False",
               "algebraic = False, realQuantifier = True, completeQuery = False",
               "algebraic = False, realQuantifier = False, completeQuery = False",
-              "algebraic = False, realQuantifier = False, completeQuery = False",
               "algebraic = False, realQuantifier = False, completeQuery = True"
             ],
-            "InputDigest": "76fdebfba6556e9800dda2efe58f5a9cd3596c3294868c975da4a0dcc49928ef",
+            "InputDigest": "a01a0e33f4b388673db352a87bc5f5326a6841a79a293f893f7bb66aaf9918e9",
             "ParameterDomains": [
               "algebraic: Boolean",
               "realQuantifier: Boolean",
@@ -5394,18 +5517,16 @@
             "Compared": 1000,
             "Excluded": 0,
             "Lost": 0,
-            "RequiredBoundaryCases": 7,
+            "RequiredBoundaryCases": 5,
             "BoundariesComplete": true,
             "BoundaryInputs": [
               "unsatisfiable = False, hasOperations = False",
               "unsatisfiable = False, hasOperations = False",
-              "unsatisfiable = False, hasOperations = False",
               "unsatisfiable = True, hasOperations = False",
-              "unsatisfiable = False, hasOperations = False",
               "unsatisfiable = False, hasOperations = False",
               "unsatisfiable = False, hasOperations = True"
             ],
-            "InputDigest": "e64217619beb4a15495ecadc615b9a862299d5162ede401771cad75f95e0cc69",
+            "InputDigest": "9206aefb2c30c21ccb4cbe9406e7cb604115857bf20a39143eb6c12629b32153",
             "ParameterDomains": [
               "unsatisfiable: Boolean",
               "hasOperations: Boolean"

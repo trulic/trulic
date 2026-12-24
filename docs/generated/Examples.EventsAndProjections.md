@@ -21,17 +21,18 @@ _Project: `examples`_
 - 10% off a draft order · `DiscountedTotal` · verified
 - Submit emits OrderSubmitted · `SubmitOrder` · verified
 - Submitting an order that is not a draft is refused · `SubmitOrder` · verified
+- a submission counts as activity · `CustomerDashboard` · verified
 - counts submissions and accumulates payments · `CustomerDashboard` · verified
 - accumulates captures made after submission · `PaymentLedger` · verified
 - a capture before submission aborts the replay; the later submission never rescues it · `PaymentLedger` · verified
 
-**Evidence in this build** · source `476fa377671d`
+**Evidence in this build** · source `01db70536fcf`
 
 - **Build:** passed
-- **Examples:** 6 passed ([DiscountedTotal](Examples.EventsAndProjections.md#/declarations/function/446973636f756e746564546f74616c) 1, [SubmitOrder](Examples.EventsAndProjections.md#/declarations/function/5375626d69744f72646572) 2, [CustomerDashboard](Examples.EventsAndProjections.md#/declarations/shape/437573746f6d657244617368626f617264) 1, [PaymentLedger](Examples.EventsAndProjections.md#/declarations/shape/5061796d656e744c6564676572) 2)
+- **Examples:** 7 passed ([DiscountedTotal](Examples.EventsAndProjections.md#/declarations/function/446973636f756e746564546f74616c) 1, [SubmitOrder](Examples.EventsAndProjections.md#/declarations/function/5375626d69744f72646572) 2, [CustomerDashboard](Examples.EventsAndProjections.md#/declarations/shape/437573746f6d657244617368626f617264) 2, [PaymentLedger](Examples.EventsAndProjections.md#/declarations/shape/5061796d656e744c6564676572) 2)
 - **Forall claims:** none
 - **Outcomes:** 8 of 10 with passing evidence (8 by examples: [SubmitOrder](Examples.EventsAndProjections.md#/declarations/function/5375626d69744f72646572) 2, [CustomerDashboard](Examples.EventsAndProjections.md#/declarations/shape/437573746f6d657244617368626f617264) 2, [PaymentLedger](Examples.EventsAndProjections.md#/declarations/shape/5061796d656e744c6564676572) 4) · 2 plain, no example owed: [CustomerDashboard](Examples.EventsAndProjections.md#/declarations/shape/437573746f6d657244617368626f617264) 1, [PaymentLedger](Examples.EventsAndProjections.md#/declarations/shape/5061796d656e744c6564676572) 1
-- **Mutations:** [8 variants](Examples.EventsAndProjections.md#/evidence) · 8 detected
+- **Mutations:** [16 variants](Examples.EventsAndProjections.md#/evidence) · 16 detected
 - **Trust:** none
 
 ## Verification work
@@ -95,8 +96,9 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 2 variants · 1 by rows · 1 by analysis
+**Mutation:** 3 variants · 2 by rows · 1 by analysis
 
+- `Status: OrderStatus.Submitted -> (removed)` (occurrence 1) caught by `Examples.EventsAndProjections.SubmitOrder` ["Submit emits OrderSubmitted", row 1](Examples.EventsAndProjections.md#/functions/SubmitOrder/verify/1/row/1)
 - `OrderStatus.Submitted -> OrderStatus.Paid` (occurrence 1) caught by `Examples.EventsAndProjections.SubmitOrder` ["Submit emits OrderSubmitted", row 1](Examples.EventsAndProjections.md#/functions/SubmitOrder/verify/1/row/1)
 
 ## Unions
@@ -215,15 +217,23 @@ Total: 120.00
 
 **Verified transitions:**
 
+- **a submission counts as activity** _[verified]_ — listed examples checked
+  - <a id="/shapes/CustomerDashboard/verify/1/row/1"></a>`[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }]` is { LastActivityAt: Some("2026-01-01T00:00:00Z") } _(demonstrated sequence)_ _[verified]_ — execution unknown
+    - checks `result.LastActivityAt`
 - **counts submissions and accumulates payments** _[verified]_ — listed examples checked
-  - <a id="/shapes/CustomerDashboard/verify/1/row/1"></a>`[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 20.00, At: "2026-01-02T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 5.50, At: "2026-01-03T00:00:00Z" }]` is { OrdersSubmitted: 1, TotalPaid: 25.50 } _(demonstrated sequence)_ _[verified]_ — execution unknown
-    - checks `result.OrdersSubmitted`, `result.TotalPaid`
+  - <a id="/shapes/CustomerDashboard/verify/2/row/1"></a>`[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 20.00, At: "2026-01-02T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 5.50, At: "2026-01-03T00:00:00Z" }]` is { CustomerId: "22222222-2222-2222-2222-222222222222", OrdersSubmitted: 1, TotalPaid: 25.50, LastActivityAt: Some("2026-01-03T00:00:00Z") } _(demonstrated sequence)_ _[verified]_ — execution unknown
+    - checks `result.CustomerId`, `result.OrdersSubmitted`, `result.TotalPaid`, `result.LastActivityAt`
 
 **Evidence:**
 
-- `OrderEvent` facts: 3 outcomes · 2 by rows · 1 without evidence (1 plain; no row owed) · CC 1; mutation: 2 variants · 1 by rows · 1 by analysis
+- `OrderEvent` facts: 3 outcomes · 2 by rows · 1 without evidence (1 plain; no row owed) · CC 1; mutation: 7 variants · 6 by rows · 1 by analysis
 
-- `+ -> -` (occurrence 1) caught by `Examples.EventsAndProjections.CustomerDashboard` ["counts submissions and accumulates payments", row 1](Examples.EventsAndProjections.md#/shapes/CustomerDashboard/verify/1/row/1)
+- `CustomerId: evt.CustomerId -> (removed)` (occurrence 1) caught by `Examples.EventsAndProjections.CustomerDashboard` ["counts submissions and accumulates payments", row 1](Examples.EventsAndProjections.md#/shapes/CustomerDashboard/verify/2/row/1)
+- `OrdersSubmitted: OrdersSubmitted + 1 -> (removed)` (occurrence 1) caught by `Examples.EventsAndProjections.CustomerDashboard` ["counts submissions and accumulates payments", row 1](Examples.EventsAndProjections.md#/shapes/CustomerDashboard/verify/2/row/1)
+- `+ -> -` (occurrence 1) caught by `Examples.EventsAndProjections.CustomerDashboard` ["counts submissions and accumulates payments", row 1](Examples.EventsAndProjections.md#/shapes/CustomerDashboard/verify/2/row/1)
+- `LastActivityAt: Some(evt.At) -> (removed)` (occurrence 1) caught by `Examples.EventsAndProjections.CustomerDashboard` ["a submission counts as activity", row 1](Examples.EventsAndProjections.md#/shapes/CustomerDashboard/verify/1/row/1)
+- `TotalPaid: TotalPaid + evt.Amount -> (removed)` (occurrence 1) caught by `Examples.EventsAndProjections.CustomerDashboard` ["counts submissions and accumulates payments", row 1](Examples.EventsAndProjections.md#/shapes/CustomerDashboard/verify/2/row/1)
+- `LastActivityAt: Some(evt.At) -> (removed)` (occurrence 2) caught by `Examples.EventsAndProjections.CustomerDashboard` ["counts submissions and accumulates payments", row 1](Examples.EventsAndProjections.md#/shapes/CustomerDashboard/verify/2/row/1)
 
 <a id="/declarations/shape/5061796d656e744c6564676572"></a>
 
@@ -276,10 +286,12 @@ Total: 120.00
 
 **Evidence:**
 
-- `OrderEvent` facts: 5 outcomes · 4 by rows · 1 without evidence (1 plain; no row owed) · CC 2; mutation: 4 variants · 3 by rows · 1 by analysis
+- `OrderEvent` facts: 5 outcomes · 4 by rows · 1 without evidence (1 plain; no row owed) · CC 2; mutation: 6 variants · 5 by rows · 1 by analysis
 
 - `false -> true` (occurrence 1) caught by `Examples.EventsAndProjections.PaymentLedger` ["a capture before submission aborts the replay; the later submission never rescues it", row 1](Examples.EventsAndProjections.md#/shapes/PaymentLedger/verify/2/row/1)
+- `Submitted: true -> (removed)` (occurrence 1) caught by `Examples.EventsAndProjections.PaymentLedger` ["accumulates captures made after submission", row 1](Examples.EventsAndProjections.md#/shapes/PaymentLedger/verify/1/row/1)
 - `true -> false` (occurrence 1) caught by `Examples.EventsAndProjections.PaymentLedger` ["accumulates captures made after submission", row 1](Examples.EventsAndProjections.md#/shapes/PaymentLedger/verify/1/row/1)
+- `Received: Received + evt.Amount -> (removed)` (occurrence 1) caught by `Examples.EventsAndProjections.PaymentLedger` ["accumulates captures made after submission", row 1](Examples.EventsAndProjections.md#/shapes/PaymentLedger/verify/1/row/1)
 - `Submitted -> true` (occurrence 1) caught by `Examples.EventsAndProjections.PaymentLedger` ["a capture before submission aborts the replay; the later submission never rescues it", row 1](Examples.EventsAndProjections.md#/shapes/PaymentLedger/verify/2/row/1)
 
 <a id="/evidence"></a>
@@ -288,7 +300,7 @@ Total: 120.00
 
 **Evidence:** 10 outcomes · 8 by rows · 2 without evidence (2 plain; no row owed) · CC 6
 
-**Mutation:** 8 variants · 5 by rows · 3 by analysis
+**Mutation:** 16 variants · 13 by rows · 3 by analysis
 
 ## Trust
 

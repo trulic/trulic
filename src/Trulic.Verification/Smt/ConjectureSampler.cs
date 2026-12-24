@@ -741,12 +741,6 @@ public sealed partial class ConjectureSampler
         if (analysis.ResolveBaseType(type) is not { } resolved)
             return (null, "for which no generator exists yet");
         var baseName = resolved.Base.Identity is BoundTypeIdentity.BuiltIn builtIn ? builtIn.Name : null;
-        if (baseName == "String" && equivalenceSeeds is not null)
-            return (new FiniteGen(StringBoundaries(equivalenceSeeds), hir.Checks(analysis.AliasChecksOf(type)), FillStrings: true), null);
-        if (equivalenceSeeds is not null && baseName is null
-            && analysis.EffectiveVariantsOf(resolved.Base.Name.Head) is { Count: > 0 } variants
-            && variants.All(variant => variant.IsPayloadFree))
-            return (new FiniteGen(variants.Select(variant => (object)new VariantValue(resolved.Base.Name.Head, variant.Name)).ToArray(), hir.Checks(analysis.AliasChecksOf(type))), null);
         if (baseName == "String")
             return (null, "which is a raw `String`, not in the day-one generator set (#279)");
         if (baseName is not null && Generators.ContainsKey(baseName))
@@ -787,15 +781,6 @@ public sealed partial class ConjectureSampler
     {
         switch (gen)
         {
-            case FiniteGen finite:
-                while (budget > 0)
-                {
-                    var value = finite.FillStrings && rng.Next(0, 3) != 0
-                        ? RandomEquivalenceText(rng) : finite.Values[rng.Next(finite.Values.Count)];
-                    if (admits(finite, value)) return value;
-                    budget--;
-                }
-                return null;
             case ScalarGen scalar:
                 while (budget > 0)
                 {

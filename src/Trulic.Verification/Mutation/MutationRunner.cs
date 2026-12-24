@@ -594,9 +594,11 @@ internal sealed class MutationRunner : IMutationRunner
                     .Select(pair => $"{pair.Value} variant(s): {pair.Key}").ToList(),
             };
             progress?.EvaluatorUsed(evaluatorUse);
-            return new MutationRunReport(results, baseline.EffectiveOracleSize, baseline.RefusedVerifyRowCount)
+            var kept = MutationOutcomePolicy.Nearest(results).ToList();
+            return new MutationRunReport([.. kept.Where(result => result.Measured)], baseline.EffectiveOracleSize, baseline.RefusedVerifyRowCount)
             {
                 Catalog = catalog,
+                UnmeasuredExchanges = kept.Count(result => !result.Measured),
                 SkippedSubjects = oracle.FailedOwners,
                 CompiledModules = compiledModules.Keys.OrderBy(n => n, StringComparer.Ordinal).ToList(),
                 ExecutedRows = executedRows.Keys.OrderBy(n => n, StringComparer.Ordinal).ToList(),
@@ -1722,7 +1724,10 @@ internal sealed class MutationRunner : IMutationRunner
             executedRowCount,
             siteReached,
             MutationOutcomePolicy.CountsInDenominator(outcome),
-            equivalenceAssessment);
+            equivalenceAssessment)
+        {
+            Measured = MutationOutcomePolicy.Measures(variant, outcome, equivalenceAssessment),
+        };
     }
 
     internal static Trulic.Compiler.Config.TrulicProjectConfig? VariantAnalysisConfig(

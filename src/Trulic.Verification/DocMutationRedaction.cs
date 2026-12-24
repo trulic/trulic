@@ -246,6 +246,10 @@ internal sealed class DocMutationRedaction
         MutationOp.GuardDeletion => Policy.EditOperator.GuardDeletion,
         MutationOp.CheckOperandDrop => Policy.EditOperator.CheckOperandDrop,
         MutationOp.ConditionNegation => Policy.EditOperator.ConditionNegation,
+        MutationOp.ArmReorder => Policy.EditOperator.ArmReorder,
+        MutationOp.CheckReorder => Policy.EditOperator.CheckReorder,
+        MutationOp.UpdateDeletion => Policy.EditOperator.UpdateDeletion,
+        MutationOp.UpdateLiteralStep => Policy.EditOperator.UpdateLiteralStep,
         _ => throw new ArgumentOutOfRangeException(nameof(op), op, "unmapped mutation operator"),
     };
 }

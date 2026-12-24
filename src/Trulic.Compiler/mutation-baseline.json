@@ -1,6 +1,6 @@
 {
   "SchemaVersion": "0.5",
-  "Catalog": 12,
+  "Catalog": 13,
   "Declarations": {
     "Trulic.Compiler.Analysis.AliasHelpPolicy.AliasAdvice": {
       "Logic": "143da25864cf1b8d",
@@ -7702,18 +7702,16 @@
             "Compared": 1000,
             "Excluded": 0,
             "Lost": 0,
-            "RequiredBoundaryCases": 7,
+            "RequiredBoundaryCases": 5,
             "BoundariesComplete": true,
             "BoundaryInputs": [
               "isError = False, carriesEveryMember = False",
               "isError = False, carriesEveryMember = False",
-              "isError = False, carriesEveryMember = False",
               "isError = True, carriesEveryMember = False",
-              "isError = False, carriesEveryMember = False",
               "isError = False, carriesEveryMember = False",
               "isError = False, carriesEveryMember = True"
             ],
-            "InputDigest": "c0031981b849236b07e6aba2654ff1a4b5eeed792186bc4db91c29da920d606d",
+            "InputDigest": "0d1e235a2d74bf96edff98f52927c7db6cd612a747200c99311a385a864af66b",
             "ParameterDomains": [
               "isError: Boolean",
               "carriesEveryMember: Boolean"
@@ -7788,18 +7786,16 @@
             "Compared": 1000,
             "Excluded": 0,
             "Lost": 0,
-            "RequiredBoundaryCases": 7,
+            "RequiredBoundaryCases": 5,
             "BoundariesComplete": true,
             "BoundaryInputs": [
               "isMemberAccess = False, isBoundValuePath = False",
               "isMemberAccess = False, isBoundValuePath = False",
-              "isMemberAccess = False, isBoundValuePath = False",
               "isMemberAccess = True, isBoundValuePath = False",
-              "isMemberAccess = False, isBoundValuePath = False",
               "isMemberAccess = False, isBoundValuePath = False",
               "isMemberAccess = False, isBoundValuePath = True"
             ],
-            "InputDigest": "2d23f70da43402c96fd1baeda8f0ca10cb1fd70ea571e31b3bb6b26a820a9de7",
+            "InputDigest": "2e7df1866fa528cb3527d2609bd3d4016fda009d9fa0e592014500ca4ac3216a",
             "ParameterDomains": [
               "isMemberAccess: Boolean",
               "isBoundValuePath: Boolean"
@@ -8113,21 +8109,18 @@
             "Compared": 1000,
             "Excluded": 0,
             "Lost": 0,
-            "RequiredBoundaryCases": 10,
+            "RequiredBoundaryCases": 7,
             "BoundariesComplete": true,
             "BoundaryInputs": [
               "isFunction = False, isForeign = False, isOwned = False",
               "isFunction = False, isForeign = False, isOwned = False",
-              "isFunction = False, isForeign = False, isOwned = False",
               "isFunction = True, isForeign = False, isOwned = False",
-              "isFunction = False, isForeign = False, isOwned = False",
               "isFunction = False, isForeign = False, isOwned = False",
               "isFunction = False, isForeign = True, isOwned = False",
               "isFunction = False, isForeign = False, isOwned = False",
-              "isFunction = False, isForeign = False, isOwned = False",
               "isFunction = False, isForeign = False, isOwned = True"
             ],
-            "InputDigest": "65b34324f0d3980d4c3621679f1a56d4387b3273d278d02518aab16bade503e1",
+            "InputDigest": "6bbda0e6b069d09d4ce113265740fcc21a39153febe165da1d1ca422c5268ec7",
             "ParameterDomains": [
               "isFunction: Boolean",
               "isForeign: Boolean",
@@ -8164,21 +8157,18 @@
             "Compared": 1000,
             "Excluded": 0,
             "Lost": 0,
-            "RequiredBoundaryCases": 10,
+            "RequiredBoundaryCases": 7,
             "BoundariesComplete": true,
             "BoundaryInputs": [
               "isFunction = False, isForeign = False, isOwned = False",
               "isFunction = False, isForeign = False, isOwned = False",
-              "isFunction = False, isForeign = False, isOwned = False",
               "isFunction = True, isForeign = False, isOwned = False",
-              "isFunction = False, isForeign = False, isOwned = False",
               "isFunction = False, isForeign = False, isOwned = False",
               "isFunction = False, isForeign = True, isOwned = False",
               "isFunction = False, isForeign = False, isOwned = False",
-              "isFunction = False, isForeign = False, isOwned = False",
               "isFunction = False, isForeign = False, isOwned = True"
             ],
-            "InputDigest": "65b34324f0d3980d4c3621679f1a56d4387b3273d278d02518aab16bade503e1",
+            "InputDigest": "6bbda0e6b069d09d4ce113265740fcc21a39153febe165da1d1ca422c5268ec7",
             "ParameterDomains": [
               "isFunction: Boolean",
               "isForeign: Boolean",
@@ -9142,13 +9132,13 @@
       "Logic": "9ef3b2099c652353",
       "Rows": "3e4efb643401f7a3",
       "Verdicts": {
-        "Variants": 4,
+        "Variants": 5,
         "ByRow": 3,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
         "EquivalentZ3": 0,
-        "EquivalentExhaustive": 1,
+        "EquivalentExhaustive": 2,
         "Survivors": 0,
         "NoIndependentOracle": 0,
         "Unassessed": 0
@@ -9195,6 +9185,27 @@
           "ExecutedRows": 19,
           "SiteReached": true,
           "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult",
+          "Owners": [
+            "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult"
+          ],
+          "Op": "ArmReorder",
+          "Edit": "(\"*\", \"Duration\", _); (\"*\", _, \"Duration\") -> (\"*\", _, \"Duration\"); (\"*\", \"Duration\", _)",
+          "Occurrence": 1,
+          "Verdict": "EquivalentByExhaustion",
+          "Equivalence": "EquivalentByExhaustion",
+          "DiagnosticCode": null,
+          "Cause": "all 6859 combinations of literal names, fresh names and union cases agree",
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 19,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 19,
+          "SiteReached": true,
+          "InDenominator": false
         },
         {
           "Subject": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult",

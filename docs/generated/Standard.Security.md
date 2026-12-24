@@ -35,13 +35,13 @@ _Implemented by: `Security.impl.cs`_
 - RFC 1321 known-answer vectors · `Md5` · verified
 - known-answer vectors · `Sha1` · verified
 
-**Evidence in this build** · source `476fa377671d`
+**Evidence in this build** · source `01db70536fcf`
 
 - **Build:** passed
-- **Examples:** 21 passed ([Sha256](Standard.Security.md#/declarations/function/536861323536) 2, [Sha512](Standard.Security.md#/declarations/function/536861353132) 2, [HmacSha256](Standard.Security.md#/declarations/function/486d6163536861323536) 1, [HmacSha512](Standard.Security.md#/declarations/function/486d6163536861353132) 1, [Pbkdf2](Standard.Security.md#/declarations/function/50626b646632) 4, [Pbkdf2Bytes](Standard.Security.md#/declarations/function/50626b6466324279746573) 4, [VerifyPbkdf2Bytes](Standard.Security.md#/declarations/function/56657269667950626b6466324279746573) 2, [Crc32](Standard.Security.md#/declarations/function/4372633332) 1, [Md5](Standard.Security.md#/declarations/function/4d6435) 2, [Sha1](Standard.Security.md#/declarations/function/53686131) 2)
+- **Examples:** 23 passed ([Sha256](Standard.Security.md#/declarations/function/536861323536) 2, [Sha512](Standard.Security.md#/declarations/function/536861353132) 2, [HmacSha256](Standard.Security.md#/declarations/function/486d6163536861323536) 1, [HmacSha512](Standard.Security.md#/declarations/function/486d6163536861353132) 1, [Pbkdf2](Standard.Security.md#/declarations/function/50626b646632) 5, [Pbkdf2Bytes](Standard.Security.md#/declarations/function/50626b6466324279746573) 5, [VerifyPbkdf2Bytes](Standard.Security.md#/declarations/function/56657269667950626b6466324279746573) 2, [Crc32](Standard.Security.md#/declarations/function/4372633332) 1, [Md5](Standard.Security.md#/declarations/function/4d6435) 2, [Sha1](Standard.Security.md#/declarations/function/53686131) 2)
 - **Forall claims:** none
 - **Outcomes:** no decision
-- **Mutations:** [8 variants](Standard.Security.md#/evidence) · 8 detected
+- **Mutations:** [10 variants](Standard.Security.md#/evidence) · 10 detected
 - **Trust:** none
 
 ## Functions
@@ -142,12 +142,15 @@ derivations, not a recommendation; prefer current OWASP guidance
     - checks `rejection` (member), `rejection.ActualLength`, `rejection.MinimumLength`
   - <a id="/functions/Pbkdf2/verify/2/row/2"></a>`("password", Bytes.FromString("saltsalt"), 99999, HashAlgorithm.SHA256)` rejects SecurityError.WeakIterations { Actual: 99999, Minimum: 100000 } _[verified]_ — execution unknown
     - checks `rejection` (member), `rejection.Actual`, `rejection.Minimum`
+  - <a id="/functions/Pbkdf2/verify/2/row/3"></a>`("password", Bytes.FromString("salt"), 99999, HashAlgorithm.SHA256)` rejects SecurityError.WeakSalt { ActualLength: 4, MinimumLength: 8 } _[verified]_ — execution unknown
+    - checks `rejection` (member), `rejection.ActualLength`, `rejection.MinimumLength`
 
 **Evidence:** no decision · CC 1
 
-**Mutation:** 4 variants · 4 by rows
+**Mutation:** 5 variants · 5 by rows
 
-- `salt.Length >= 8 -> true` (occurrence 1) caught by `Standard.Security.Pbkdf2` ["parameter floors reject", row 1](Standard.Security.md#/functions/Pbkdf2/verify/2/row/1)
+- `check salt.Length >= 8; check iterations >= 100000 -> check iterations >= 100000; check salt.Length >= 8` (occurrence 1) caught by `Standard.Security.Pbkdf2` ["parameter floors reject", row 3](Standard.Security.md#/functions/Pbkdf2/verify/2/row/3)
+- `salt.Length >= 8 -> true` (occurrence 1) caught by `Standard.Security.Pbkdf2` ["parameter floors reject", row 1](Standard.Security.md#/functions/Pbkdf2/verify/2/row/1), `Standard.Security.Pbkdf2` ["parameter floors reject", row 3](Standard.Security.md#/functions/Pbkdf2/verify/2/row/3)
 - `>= -> >` (occurrence 1) caught by `Standard.Security.Pbkdf2` ["PBKDF2-HMAC, 100k iterations (floor boundary)", row 1](Standard.Security.md#/functions/Pbkdf2/verify/1/row/1), `Standard.Security.Pbkdf2` ["PBKDF2-HMAC, 100k iterations (floor boundary)", row 2](Standard.Security.md#/functions/Pbkdf2/verify/1/row/2), `Standard.Security.Pbkdf2` ["parameter floors reject", row 2](Standard.Security.md#/functions/Pbkdf2/verify/2/row/2)
 - `iterations >= 100000 -> true` (occurrence 1) caught by `Standard.Security.Pbkdf2` ["parameter floors reject", row 2](Standard.Security.md#/functions/Pbkdf2/verify/2/row/2)
 - `>= -> >` (occurrence 2) caught by `Standard.Security.Pbkdf2` ["PBKDF2-HMAC, 100k iterations (floor boundary)", row 1](Standard.Security.md#/functions/Pbkdf2/verify/1/row/1), `Standard.Security.Pbkdf2` ["PBKDF2-HMAC, 100k iterations (floor boundary)", row 2](Standard.Security.md#/functions/Pbkdf2/verify/1/row/2)
@@ -179,12 +182,15 @@ Same parameter floors as Pbkdf2: salt >= 8 bytes, iterations >= 100_000.
     - checks `rejection` (member), `rejection.ActualLength`, `rejection.MinimumLength`
   - <a id="/functions/Pbkdf2Bytes/verify/2/row/2"></a>`("password", Bytes.FromString("saltsalt"), 99999, HashAlgorithm.SHA256)` rejects SecurityError.WeakIterations { Actual: 99999, Minimum: 100000 } _[verified]_ — execution unknown
     - checks `rejection` (member), `rejection.Actual`, `rejection.Minimum`
+  - <a id="/functions/Pbkdf2Bytes/verify/2/row/3"></a>`("password", Bytes.FromString("salt"), 99999, HashAlgorithm.SHA256)` rejects SecurityError.WeakSalt { ActualLength: 4, MinimumLength: 8 } _[verified]_ — execution unknown
+    - checks `rejection` (member), `rejection.ActualLength`, `rejection.MinimumLength`
 
 **Evidence:** no decision · CC 1
 
-**Mutation:** 4 variants · 4 by rows
+**Mutation:** 5 variants · 5 by rows
 
-- `salt.Length >= 8 -> true` (occurrence 1) caught by `Standard.Security.Pbkdf2Bytes` ["parameter floors reject", row 1](Standard.Security.md#/functions/Pbkdf2Bytes/verify/2/row/1)
+- `check salt.Length >= 8; check iterations >= 100000 -> check iterations >= 100000; check salt.Length >= 8` (occurrence 1) caught by `Standard.Security.Pbkdf2Bytes` ["parameter floors reject", row 3](Standard.Security.md#/functions/Pbkdf2Bytes/verify/2/row/3)
+- `salt.Length >= 8 -> true` (occurrence 1) caught by `Standard.Security.Pbkdf2Bytes` ["parameter floors reject", row 1](Standard.Security.md#/functions/Pbkdf2Bytes/verify/2/row/1), `Standard.Security.Pbkdf2Bytes` ["parameter floors reject", row 3](Standard.Security.md#/functions/Pbkdf2Bytes/verify/2/row/3)
 - `>= -> >` (occurrence 1) caught by `Standard.Security.Pbkdf2Bytes` ["PBKDF2-HMAC, 100k iterations (floor boundary)", row 1](Standard.Security.md#/functions/Pbkdf2Bytes/verify/1/row/1), `Standard.Security.Pbkdf2Bytes` ["PBKDF2-HMAC, 100k iterations (floor boundary)", row 2](Standard.Security.md#/functions/Pbkdf2Bytes/verify/1/row/2), `Standard.Security.Pbkdf2Bytes` ["parameter floors reject", row 2](Standard.Security.md#/functions/Pbkdf2Bytes/verify/2/row/2)
 - `iterations >= 100000 -> true` (occurrence 1) caught by `Standard.Security.Pbkdf2Bytes` ["parameter floors reject", row 2](Standard.Security.md#/functions/Pbkdf2Bytes/verify/2/row/2)
 - `>= -> >` (occurrence 2) caught by `Standard.Security.Pbkdf2Bytes` ["PBKDF2-HMAC, 100k iterations (floor boundary)", row 1](Standard.Security.md#/functions/Pbkdf2Bytes/verify/1/row/1), `Standard.Security.Pbkdf2Bytes` ["PBKDF2-HMAC, 100k iterations (floor boundary)", row 2](Standard.Security.md#/functions/Pbkdf2Bytes/verify/1/row/2)
@@ -287,7 +293,7 @@ that prevent silently-broken derivations (#436).
 
 **Evidence:** no decision · CC 2
 
-**Mutation:** 8 variants · 8 by rows
+**Mutation:** 10 variants · 10 by rows
 
 ## Trust
 

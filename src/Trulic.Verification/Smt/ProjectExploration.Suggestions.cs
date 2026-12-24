@@ -127,13 +127,8 @@ internal static partial class ProjectExploration
             if (trial.Lost || trial.Excluded || trial.Result?.Kind is not (SubjectOutcomeKind.Returned or SubjectOutcomeKind.Rejected))
                 continue;
             if (trial.Hits.Count == 0 && edits.Length == 0) continue;
-            var arguments = fn.Parameters.Select(p => EquivalenceWitness.Literal(trial.Input.Values[p.Name], p.Type, module.Analysis)).ToList();
-            // A row supplies the default of a capability that it does not name.
-            foreach (var slot in InputsOf(fn).Where(slot => slot.Capability))
-                if (trial.Input.Values[slot.Name] is var held && !held.Equals(DefaultOf(slot)))
-                    arguments.Add(HostScalar.Of(held) is { } scalar ? $"{slot.Name}: {scalar.Literal(held)}" : null);
-            if (arguments.Contains(null)) continue;
-            drafts.Add((trial, $"({string.Join(", ", arguments)}) == {TrulicIdentifier.RowBlank}"));
+            if (RowInputs(fn, module.Analysis, trial.Input.Values) is not { } written) continue;
+            drafts.Add((trial, $"{written} == {TrulicIdentifier.RowBlank}"));
         }
 
         var ordered = drafts.OrderByDescending(d => d.Trial.Input.Source.HasFlag(InputSource.Mutation))

@@ -1,6 +1,6 @@
 {
   "SchemaVersion": "0.5",
-  "Catalog": 12,
+  "Catalog": 13,
   "Declarations": {
     "Standard.Digests.HmacSha256Tag": {
       "Logic": "9a9dc3eb01c87202",
@@ -500,7 +500,7 @@
     },
     "Standard.Security.HashAlgorithm": {
       "Logic": "68899a13c6030f7a",
-      "Rows": "69e8fbde85b0d82c",
+      "Rows": "de54017cdffddabe",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -568,10 +568,10 @@
     },
     "Standard.Security.Pbkdf2": {
       "Logic": "854643aa77021244",
-      "Rows": "23a373da217ba9ea",
+      "Rows": "73dfcf3cc84a23c1",
       "Verdicts": {
-        "Variants": 4,
-        "ByRow": 4,
+        "Variants": 5,
+        "ByRow": 5,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -587,6 +587,27 @@
           "Owners": [
             "Standard.Security.Pbkdf2"
           ],
+          "Op": "CheckReorder",
+          "Edit": "check salt.Length >= 8; check iterations >= 100000 -> check iterations >= 100000; check salt.Length >= 8",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 5,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 5,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Standard.Security.Pbkdf2",
+          "Owners": [
+            "Standard.Security.Pbkdf2"
+          ],
           "Op": "CheckOperandDrop",
           "Edit": "salt.Length >= 8 -> true",
           "Occurrence": 1,
@@ -597,9 +618,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 4,
+          "OracleRows": 5,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 4,
+          "ExecutedRows": 5,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -618,9 +639,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 4,
+          "OracleRows": 5,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 4,
+          "ExecutedRows": 5,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -639,9 +660,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 4,
+          "OracleRows": 5,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 4,
+          "ExecutedRows": 5,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -660,9 +681,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 4,
+          "OracleRows": 5,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 4,
+          "ExecutedRows": 5,
           "SiteReached": true,
           "InDenominator": true
         }
@@ -670,10 +691,10 @@
     },
     "Standard.Security.Pbkdf2Bytes": {
       "Logic": "4b36a2fbeb4b5448",
-      "Rows": "61abf27ebdca63d9",
+      "Rows": "1b8baecb4cf835e1",
       "Verdicts": {
-        "Variants": 4,
-        "ByRow": 4,
+        "Variants": 5,
+        "ByRow": 5,
         "ByDefect": 0,
         "ByAnalysis": 0,
         "ByProof": 0,
@@ -689,6 +710,27 @@
           "Owners": [
             "Standard.Security.Pbkdf2Bytes"
           ],
+          "Op": "CheckReorder",
+          "Edit": "check salt.Length >= 8; check iterations >= 100000 -> check iterations >= 100000; check salt.Length >= 8",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 5,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 5,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Standard.Security.Pbkdf2Bytes",
+          "Owners": [
+            "Standard.Security.Pbkdf2Bytes"
+          ],
           "Op": "CheckOperandDrop",
           "Edit": "salt.Length >= 8 -> true",
           "Occurrence": 1,
@@ -699,9 +741,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 4,
+          "OracleRows": 5,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 4,
+          "ExecutedRows": 5,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -720,9 +762,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 4,
+          "OracleRows": 5,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 4,
+          "ExecutedRows": 5,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -741,9 +783,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 4,
+          "OracleRows": 5,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 4,
+          "ExecutedRows": 5,
           "SiteReached": true,
           "InDenominator": true
         },
@@ -762,9 +804,9 @@
           "Witness": null,
           "Row": null,
           "Sampling": null,
-          "OracleRows": 4,
+          "OracleRows": 5,
           "DisqualifiedRows": 0,
-          "ExecutedRows": 4,
+          "ExecutedRows": 5,
           "SiteReached": true,
           "InDenominator": true
         }
@@ -772,7 +814,7 @@
     },
     "Standard.Security.SecurityError": {
       "Logic": "f646eba822285c26",
-      "Rows": "8ec24f8784efcbda",
+      "Rows": "26f9db4e18bd8b49",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,

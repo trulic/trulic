@@ -54,7 +54,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.DoesNotContain("verify row(s) failed or did not run", output, StringComparison.Ordinal);
     }
 
-    private const string EmptyBaseline = """{ "SchemaVersion": "0.5", "Catalog": 12, "Declarations": { } }""";
+    private const string EmptyBaseline = """{ "SchemaVersion": "0.5", "Catalog": 13, "Declarations": { } }""";
 
     private readonly string _dir;
 
@@ -248,12 +248,144 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, warm.ExitCode);
         Assert.Equal(
             "ERR TRULIC3017 Refused.trulic(11,7): Indistinguishable mutation variant of 'Examples.Refused.Cap': `>` -> `>=` — "
-            + "2 oracle row(s) ran and passed. The equivalence check refused: TRULIC3006 — Z3 did not prove it: the target function's body "
-            + "rejects; the equivalence check models its `check` preconditions, not a body's rejections; equivalence interpreter cannot "
+            + "2 oracle row(s) ran and passed. The equivalence check refused: TRULIC3006 — Z3 did not prove it: encoder could not "
+            + "translate construct: expression form `ListExpr` is not encoded; equivalence interpreter cannot "
             + "compare: the Text projection of a TrulicList`1 at line 10, column 15. Add a verify row that pins the intended outcome.",
             SurvivorDiagnostic(warm.Output, "Examples.Refused.Cap"));
         Assert.Contains("Mutation: 0 variant(s) from 0 changed declaration(s)", warm.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("accept it", warm.Output, StringComparison.Ordinal);
+    }
+
+    // No proof reads the arms of a lambda, and the two guards exclude each other.
+    [Fact]
+    public void AnExchangeThatNoInputDecides_IsLeftOut_AndAVerboseBuildCountsIt()
+    {
+        Write("Rank.trulic", """
+            module Probe.Rank
+
+            pure Rank(xs: List<Integer>, m: Integer): List<String> {
+              return xs.map(x => match x {
+                k when k > m => "big"
+                k when k == m => "mid"
+                _ => "low"
+              })
+
+              verify "ranks" {
+                ([11, 6, 1], 6) == ["big", "mid", "low"]
+                ([7, 5], 6) == ["big", "low"]
+              }
+            }
+            """);
+
+        var quiet = Compile("--update-baseline");
+        File.Delete(BaselinePath);
+        Directory.Delete(Path.Combine(_dir, ".trulic"), recursive: true);
+        var verbose = Compile("--update-baseline", "--verbose");
+
+        const string note = "Mutation: 1 exchange(s) of two arms or checks not measured; no input was found that the order decides.";
+        Assert.Equal((0, 0), (quiet.ExitCode, verbose.ExitCode));
+        Assert.DoesNotContain(note, Flat(quiet.Output), StringComparison.Ordinal);
+        Assert.Contains(note, Flat(verbose.Output), StringComparison.Ordinal);
+        Assert.DoesNotContain("ArmReorder", File.ReadAllText(BaselinePath), StringComparison.Ordinal);
+    }
+
+    // No run replays an arrow on its own, so the hint names the input and drafts no row.
+    [Theory]
+    [InlineData("", " An input decides the order (self = Vault { Code: 1 }, code = 0, on = False).")]
+    [InlineData("@Secret ", " An input decides the order, but the hint leaves it out, because a protected value decides it.")]
+    public void ChecksOfAnArrowInAnOrderThatNoRowStates_FailWithTheInput(string tag, string input)
+    {
+        Write("Vault.trulic", $$"""
+            module Probe.Vault
+
+            tag Secret redacts
+
+            error E { Wrong, Off }
+
+            shape Vault {
+              {{tag}}Code: Integer
+
+              transitions {
+                init { Code: 1 }
+
+                Open(code: Integer, on: Boolean) {
+                  _ => with { Code: 5 } when Code == 1 && code >= 0 && code <= 1
+                    check code == Code rejects E.Wrong
+                    check on rejects E.Off
+                  _ => unchanged
+                }
+
+                verify "opens" {
+                  Open(Vault { Code: 1 }, 1, true) is { Code: 5 }
+                  Open(Vault { Code: 1 }, 0, true) rejects E.Wrong
+                  Open(Vault { Code: 1 }, 1, false) rejects E.Off
+                  Open(Vault { Code: 2 }, 2, true) is { Code: 2 }
+                }
+              }
+            }
+            """);
+
+        var (_, output) = Compile();
+
+        Assert.Contains(input + " Add a verify row at such an input, and state the rejection that the rule requires.",
+            Flat(output), StringComparison.Ordinal);
+    }
+
+    // The shape runs the guard of the union that it decorates.
+    [Fact]
+    public void ChecksOfADecoratingShape_HideAnInputThatTheUnionsProtectedGuardDecides()
+    {
+        Write("Hall.trulic", """
+            module Probe.Hall
+
+            tag Vault redacts
+
+            @Vault
+            const Key: Integer = 782342
+
+            error E { Nope, Fails, Denied }
+
+            union Entry {
+              Outside
+              Inside
+
+              transitions {
+                init Outside
+                Enter(pin: Integer) {
+                  Outside => Inside when pin == Key
+                  otherwise rejects E.Denied
+                }
+
+                verify "enters" {
+                  Enter(Entry.Outside, Key) == Entry.Inside
+                  Enter(Entry.Outside, 0) rejects E.Denied
+                }
+              }
+            }
+
+            shape Hall {
+              Status: Entry
+
+              transitions on Status {
+                Enter(a: Boolean, b: Boolean)
+                  check a rejects E.Nope
+                  check b rejects E.Fails
+
+                verify "enters" {
+                  Enter(Hall { Status: Entry.Outside }, Key, true, true) is { Status: Entry.Inside }
+                  Enter(Hall { Status: Entry.Outside }, Key, true, false) rejects E.Fails
+                  Enter(Hall { Status: Entry.Outside }, Key, false, true) rejects E.Nope
+                }
+              }
+            }
+            """);
+
+        var (_, output) = Compile();
+
+        Assert.Contains(" An input decides the order, but the hint leaves it out", Flat(output), StringComparison.Ordinal);
+        Assert.DoesNotContain("782342", output, StringComparison.Ordinal);
+        foreach (var page in Directory.GetFiles(Path.Combine(_dir, "docs", "generated")))
+            Assert.DoesNotContain("782342", File.ReadAllText(page), StringComparison.Ordinal);
     }
 
     [Fact]
@@ -2223,7 +2355,8 @@ public sealed class MutationGateTests : IDisposable
     [InlineData(9, 1)]
     [InlineData(10, 1)]
     [InlineData(11, 1)]
-    [InlineData(12, 0)]
+    [InlineData(12, 1)]
+    [InlineData(13, 0)]
     public void ACommittedDisagreement_IsNotCurrentProducerEvidence(int catalog, int measured)
     {
         Write("Weak.trulic", WeakSource);

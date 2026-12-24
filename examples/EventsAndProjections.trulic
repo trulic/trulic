@@ -126,6 +126,13 @@ shape CustomerDashboard {
       InventoryReserved: _ => unchanged
     }
 
+    verify "a submission counts as activity" {
+      [OrderEvent.OrderSubmitted {
+        OrderId: "11111111-1111-1111-1111-111111111111"
+        CustomerId: "22222222-2222-2222-2222-222222222222"
+        At: "2026-01-01T00:00:00Z"
+      }] is { LastActivityAt: Some("2026-01-01T00:00:00Z") }
+    }
     verify "counts submissions and accumulates payments" {
       [
         OrderEvent.OrderSubmitted {
@@ -143,7 +150,12 @@ shape CustomerDashboard {
           Amount: 5.50
           At: "2026-01-03T00:00:00Z"
         },
-      ] is { OrdersSubmitted: 1, TotalPaid: 25.50 }
+      ] is {
+        CustomerId: "22222222-2222-2222-2222-222222222222"
+        OrdersSubmitted: 1
+        TotalPaid: 25.50
+        LastActivityAt: Some("2026-01-03T00:00:00Z")
+      }
     }
   }
 }

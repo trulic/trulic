@@ -74,6 +74,9 @@ internal static class NativePolicyMutationCatalog
         return source[..start] + edited + source[(start + fragment.Length)..];
     }
 
+    private const string MemberSourceArms =
+        "(\"none\", _) => \"none\"\n    (_, \"none\") => \"none\"\n    (\"links\", _) => \"links\"\n    (_, \"links\") => \"links\"";
+
     private static readonly NativeMutationSite[] CliSites =
     [
         new("NeedsCompileDefault", "ParameterTransposition",
@@ -101,6 +104,12 @@ internal static class NativePolicyMutationCatalog
             "pure MemberSource(requested: String, limit: String)", "requested: String, limit: String", "limit: String, requested: String",
             "(requested: String, limit: String)", "(limit: String, requested: String)",
             Body: new("return match (requested, limit)", "requested, limit", "limit, requested")),
+        new("MemberSource", "ArmReorder", MemberSourceArms, MemberSourceArms,
+            "(_, \"none\") => \"none\"\n    (\"links\", _) => \"links\"\n    (_, \"links\") => \"links\"\n    (\"none\", _) => \"none\"",
+            "(\"none\", _); (_, \"links\")", "(_, \"links\"); (\"none\", _)"),
+        new("MemberSource", "ArmReorder", MemberSourceArms, "(_, \"none\") => \"none\"\n    (\"links\", _) => \"links\"",
+            "(\"links\", _) => \"links\"\n    (_, \"none\") => \"none\"",
+            "(_, \"none\"); (\"links\", _)", "(\"links\", _); (_, \"none\")"),
     ];
 
     private static readonly NativeMutationSite[] LspSites =

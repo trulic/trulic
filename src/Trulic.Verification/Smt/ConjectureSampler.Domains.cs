@@ -301,7 +301,7 @@ public sealed partial class ConjectureSampler
             }
             if (builtin.Name == "String") return TextDomain(type, hir, seeds, checks);
             if (HostScalar.Named(builtin.Name) is not { } host) return null;
-            var axis = HostDomain(host);
+            var axis = HostDomain(host, seeds);
             return axis.All is not null ? axis : axis with
             {
                 Values = [.. axis.Values.Concat(AliasesOf(type, hir).SelectMany(alias => alias.Checks)
@@ -437,15 +437,16 @@ public sealed partial class ConjectureSampler
                 .Select(_ => new KeyValuePair<object, object?>(keys.Pick(random, retry), entries.Pick(random, retry)))));
     }
 
-    private static Axis HostDomain(HostScalar scalar) => new(scalar.Values, scalar.Finite ? Every.Of(scalar.Values) : null, scalar.Holds,
-        scalar.Draw is { } draw ? (random, _) => draw(random) : null);
+    private static Axis HostDomain(HostScalar scalar, EquivalenceSeeds seeds) => new(
+        scalar.Finite ? scalar.Values : [.. scalar.Values.Union(seeds.HostValues.Where(scalar.Holds))],
+        scalar.Finite ? Every.Of(scalar.Values) : null, scalar.Holds, scalar.Draw is { } draw ? (random, _) => draw(random) : null);
 
     // A rule reads its capabilities as inputs. A host supplies a collation by name, so the search uses only the default one
     // and cannot claim that it tried them all.
-    private static Axis? CapabilityDomain(string capability) => capability switch
+    private static Axis? CapabilityDomain(string capability, EquivalenceSeeds seeds) => capability switch
     {
-        "Moment" => HostDomain(HostScalar.Instant),
-        "CauseId" => HostDomain(HostScalar.Uuid),
+        "Moment" => HostDomain(HostScalar.Instant, seeds),
+        "CauseId" => HostDomain(HostScalar.Uuid, seeds),
         "Collation" => new Axis([CanonicalCapabilityDefaults.Collation], null, value => value.Equals(CanonicalCapabilityDefaults.Collation)),
         _ => null,
     };
@@ -462,7 +463,7 @@ public sealed partial class ConjectureSampler
             .. function.Capabilities.Select(name => new InputSlot(CoreInterpreter.CapabilityName(name), null, Capability: true))];
 
     /// <summary>The value a verify row gives to a capability it does not name.</summary>
-    internal static object? DefaultOf(InputSlot slot) => slot.Capability ? CapabilityDomain(slot.Name)?.Values[0] : null;
+    internal static object? DefaultOf(InputSlot slot) => slot.Capability ? CapabilityDomain(slot.Name, EquivalenceSeeds.None)?.Values[0] : null;
 
     /// <summary>The capabilities that <paramref name="tuple"/> holds after its parameters, or null when it holds none.</summary>
     internal static IReadOnlyDictionary<string, object?>? CapabilitiesOf(InputSlot[] inputs, object[]? tuple)
@@ -474,7 +475,7 @@ public sealed partial class ConjectureSampler
     }
 
     private static Axis? DomainOf(InputSlot slot, BoundModule hir, EquivalenceSeeds seeds, TargetSet? targets) =>
-        slot.Capability ? CapabilityDomain(slot.Name)
+        slot.Capability ? CapabilityDomain(slot.Name, seeds)
             : slot.Type is { } type ? Domain(type, hir, 0, seeds, slot.Name, targets) : null;
 
     // Equality of an entity can ignore fields. Reproduction needs every field, including decimal representation.

@@ -22,18 +22,14 @@ internal sealed record EquivalenceSeeds(IReadOnlyList<string> Texts, IReadOnlyLi
     /// no value that a row or an example states.</summary>
     internal IReadOnlyList<object>? RowValues { get; init; }
 
+    /// <summary>Each value of a <see cref="HostScalar"/> that a literal writes, with the values next to it.</summary>
+    internal IReadOnlyList<object> HostValues { get; init; } = [];
+
     internal static readonly EquivalenceSeeds None = new([], []);
 }
 
 public sealed partial class ConjectureSampler
 {
-    private sealed record FiniteGen(IReadOnlyList<object> Values, IReadOnlyList<BoundCheck> Checks, bool FillStrings = false) : ValueGen;
-
-    [SuppressMessage("Security", "CA5394:Do not use insecure randomness",
-        Justification = "Seeded equivalence samples are reproducible test inputs, not security values.")]
-    private static string RandomEquivalenceText(Random random) =>
-        new(Enumerable.Range(0, random.Next(1, 13)).Select(_ => (char)random.Next('a', 'z' + 1)).ToArray());
-
     private static string EquivalenceInputText(object? value) => value switch
     {
         string text => System.Text.Json.JsonSerializer.Serialize(text),
@@ -85,29 +81,6 @@ public sealed partial class ConjectureSampler
         catch (Exception inexact) when (inexact is InvalidOperationException or OverflowException) { return null; }
     }
 
-    private static IReadOnlyList<object> EquivalenceValues(ValueGen gen) => gen switch
-    {
-        ScalarGen scalar => scalar.Boundaries,
-        FiniteGen finite => finite.Values,
-        RecordGen record => RecordBoundaries(record),
-        _ => [],
-    };
-
-    private static List<object> RecordBoundaries(RecordGen record)
-    {
-        var axes = record.Fields.Select(field => EquivalenceValues(field.Gen)).ToArray();
-        if (axes.Any(axis => axis.Count == 0)) return [];
-        var values = new List<object>();
-        for (var field = 0; field < axes.Length; field++)
-        foreach (var value in axes[field])
-        {
-            var fields = record.Fields.Select((slot, index) => (slot.Name, Value: index == field ? value : axes[index][0]))
-                .ToDictionary(pair => pair.Name, pair => pair.Value, StringComparer.Ordinal);
-            values.Add(new RecordValue(record.TypeName, fields, record.EqualityFields));
-        }
-        return values;
-    }
-
     internal static EquivalenceAssessment SampleEquivalence(
         BoundFunctionDecl original, BoundFunctionDecl candidate, BoundModule originalHir, BoundModule candidateHir,
         EquivalenceSeeds seeds, ulong seed, int count, CancellationToken cancellationToken,
@@ -120,9 +93,11 @@ public sealed partial class ConjectureSampler
         var excluded = 0;
         var lost = 0;
         var required = 0;
+        string? untried = null;
         var sampleInputs = new List<string>(count);
         EquivalenceSamplingEvidence Evidence(string? detail = null) =>
-            new(seed, count, attempted, compared, excluded, lost, required, required > 0 && attempted >= required, detail,
+            new(seed, count, attempted, compared, excluded, lost, required,
+                untried is null && required > 0 && attempted >= required, detail ?? untried,
                 BoundaryInputs: sampleInputs.Take(required).ToArray(),
                 InputDigest: Convert.ToHexStringLower(System.Security.Cryptography.SHA256.HashData(
                     System.Text.Encoding.UTF8.GetBytes(System.Text.Json.JsonSerializer.Serialize(sampleInputs)))),
@@ -135,25 +110,26 @@ public sealed partial class ConjectureSampler
             if (attempted == classified && attempted < count) attempted++;
             if (attempted > classified) lost++;
         }
+        var inputs = InputsOf(original);
         try
         {
             sampleStarted?.Invoke();
             var sides = new EvaluatedSides(
                 original, candidate, originalHir, candidateHir, aliasOwner, cancellationToken, reuse,
                 originalProgram, candidateProgram, needBranchSites: false);
-            var generators = new List<ValueGen>();
-            foreach (var parameter in original.Parameters)
+            var axes = new Axis[inputs.Length];
+            for (var i = 0; i < inputs.Length; i++)
             {
-                var boundType = parameter.Type.Type ?? parameter.Type.Bind(originalHir.Analysis);
-                var built = boundType is { } type
-                    ? GenFor(type, originalHir, 0, seeds) : (Gen: null, WhyNot: "unresolved parameter type");
-                if (built.Gen is null) return Refused($"equivalence sampling cannot draw `{parameter.Name}`: {built.WhyNot}");
-                generators.Add(built.Gen);
+                if (DomainOf(inputs[i], originalHir, seeds, targets: null) is not { Values.Length: > 0 } axis)
+                    return Refused($"equivalence sampling cannot draw `{inputs[i].Name}`: no generator exists yet for a value of type `{inputs[i].Type?.Name.Format()}`");
+                axes[i] = axis;
             }
-            var boundaries = generators.Select(EquivalenceValues).ToArray();
-            if (boundaries.Any(axis => axis.Count == 0)) return Refused("equivalence sampling has an unsupported boundary domain");
-            // Every boundary appears in each position before the optional cross and random fill.
-            required = 1 + boundaries.Sum(axis => axis.Count);
+            // Every boundary appears in its position before the cross and the random fill. Half of the budget bounds them.
+            var share = Math.Max(1, (count / 2 - 1) / axes.Length);
+            var boundaries = axes.Select(axis => axis.Values.Take(share).ToArray()).ToArray();
+            required = 1 + boundaries.Sum(axis => axis.Length);
+            var written = 1 + axes.Sum(axis => axis.Values.Length);
+            if (written > required) untried = $"the {count}-case budget tries {required} of {written} boundary assignments";
             if (required > count) return Refused($"the {count}-case budget cannot cover {required} required boundary assignments");
             var schedule = new List<object[]> { boundaries.Select(axis => axis[0]).ToArray() };
             for (var axis = 0; axis < boundaries.Length; axis++)
@@ -164,7 +140,7 @@ public sealed partial class ConjectureSampler
                 schedule.Add(tuple);
             }
             long cross = 1;
-            foreach (var axis in boundaries) cross = Math.Min(count + 1L, cross * axis.Count);
+            foreach (var axis in boundaries) cross = Math.Min(count + 1L, cross * axis.Length);
             if (cross + schedule.Count <= count)
             {
                 for (var cell = 0; cell < cross; cell++)
@@ -173,43 +149,25 @@ public sealed partial class ConjectureSampler
                     var tuple = new object[boundaries.Length];
                     for (var axis = 0; axis < boundaries.Length; axis++)
                     {
-                        tuple[axis] = boundaries[axis][offset % boundaries[axis].Count];
-                        offset /= boundaries[axis].Count;
+                        tuple[axis] = boundaries[axis][offset % boundaries[axis].Length];
+                        offset /= boundaries[axis].Length;
                     }
                     schedule.Add(tuple);
                 }
             }
             var random = new Random(unchecked((int)(seed ^ (seed >> 32))));
             var observe = VerificationWork.Current.Value?.StartComparison();
-            var paramCount = original.Parameters.Length;
-            var paramNames = new string[paramCount];
-            for (var i = 0; i < paramCount; i++) paramNames[i] = original.Parameters[i].Name;
+            var paramCount = inputs.Length;
+            var paramNames = inputs.Select(input => input.Name).ToArray();
             var cachedText = new Dictionary<object, string>(ReferenceEqualityComparer.Instance);
-            for (var i = 0; i < paramCount; i++)
-            {
-                if (generators[i] is FiniteGen fg)
-                {
-                    foreach (var val in fg.Values)
-                        cachedText.TryAdd(val, EquivalenceInputText(val));
-                }
-            }
+            foreach (var axis in boundaries)
+                foreach (var value in axis)
+                    cachedText.TryAdd(value, EquivalenceInputText(value));
             var inputLine = new System.Text.StringBuilder(64);
-            var drawnTuple = new object?[paramCount];
             for (; attempted < count;)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var budget = RecordDrawBudget;
-                object?[] tuple;
-                if (attempted < schedule.Count)
-                {
-                    tuple = schedule[attempted];
-                }
-                else
-                {
-                    for (var i = 0; i < paramCount; i++)
-                        drawnTuple[i] = DrawValue(generators[i], random, sides.Admits, ref budget);
-                    tuple = drawnTuple;
-                }
+                var tuple = attempted < schedule.Count ? schedule[attempted] : DrawTuple(axes, random, retry: false);
                 attempted++;
                 inputLine.Clear();
                 for (var i = 0; i < paramCount; i++)
@@ -222,33 +180,20 @@ public sealed partial class ConjectureSampler
                     inputLine.Append(paramNames[i]).Append(" = ").Append(rendered);
                 }
                 sampleInputs.Add(inputLine.ToString());
-                var hasNull = false;
-                for (var i = 0; i < paramCount; i++)
-                {
-                    if (tuple[i] is null) { hasNull = true; break; }
-                }
-                if (hasNull) { lost++; continue; }
-                var admitted = true;
-                for (var i = 0; i < paramCount; i++)
-                {
-                    if (!sides.Admits(generators[i], tuple[i]!)) { admitted = false; break; }
-                }
-                if (!admitted)
+                if (!Admits(axes, tuple))
                 { excluded++; continue; }
-                var nonNullTuple = (object[])tuple;
-                observe?.Invoke(nonNullTuple);
-                var left = sides.Original(nonNullTuple, attempted);
-                var right = sides.Candidate(nonNullTuple, attempted);
+                observe?.Invoke(tuple);
+                var left = sides.Original(tuple, attempted);
+                var right = sides.Candidate(tuple, attempted);
                 if (left.Kind == SubjectOutcomeKind.Unknown || right.Kind == SubjectOutcomeKind.Unknown)
                 { lost++; return Refused(UnknownComparison(left, right)); }
                 compared++;
                 if (SameOutcome(left, right)) continue;
                 var arguments = new Dictionary<string, object>(paramCount, StringComparer.Ordinal);
                 for (var i = 0; i < paramCount; i++)
-                    arguments[paramNames[i]] = nonNullTuple[i];
-                var inputs = original.Parameters.Select(parameter =>
-                    EquivalenceWitness.Literal(arguments[parameter.Name], parameter.Type, originalHir.Analysis)).ToArray();
-                var witness = inputs.Any(input => input is null) ? FormatAssignment(arguments)
+                    arguments[paramNames[i]] = tuple[i];
+                var witness = original.Parameters.Any(parameter =>
+                    EquivalenceWitness.Literal(arguments[parameter.Name], parameter.Type, originalHir.Analysis) is null) ? FormatAssignment(arguments)
                     : EquivalenceWitness.Describe(original, originalHir.Analysis, arguments);
                 return EquivalenceAssessment.Disproved(witness) with
                 {
@@ -304,17 +249,17 @@ public sealed partial class ConjectureSampler
             var sides = new EvaluatedSides(
                 original, candidate, originalHir, candidateHir, aliasOwner, CancellationToken.None,
                 reuse: false, originalProgram, candidateProgram, needBranchSites: false);
-            foreach (var parameter in original.Parameters)
+            var inputs = InputsOf(original);
+            var tuple = new object[inputs.Length];
+            for (var i = 0; i < inputs.Length; i++)
             {
-                var paramType = parameter.Type.Type ?? parameter.Type.Bind(originalHir.Analysis);
-                if (!arguments.TryGetValue(parameter.Name, out var value)
-                    || paramType is not { } type)
-                    return new(ReplayKind.Unknown, $"no input for {parameter.Name}");
-                var generator = GenFor(type, originalHir, 0, EquivalenceSeeds.None);
-                if (generator.Gen is null)
-                    return new(ReplayKind.Unknown, $"cannot validate the input type of {parameter.Name}");
-                if (!sides.Admits(generator.Gen, value))
-                    return new(ReplayKind.OutsideDomain, $"{parameter.Name} fails its type's checks; {shown}");
+                if ((arguments.TryGetValue(inputs[i].Name, out var given) ? given : DefaultOf(inputs[i])) is not { } value)
+                    return new(ReplayKind.Unknown, $"no input for {inputs[i].Name}");
+                if (DomainOf(inputs[i], originalHir, EquivalenceSeeds.None, targets: null) is not { } axis)
+                    return new(ReplayKind.Unknown, $"cannot validate the input type of {inputs[i].Name}");
+                if (!Admits(axis, value))
+                    return new(ReplayKind.OutsideDomain, $"{inputs[i].Name} fails its type's checks; {shown}");
+                tuple[i] = value;
             }
             SubjectOutcome left, right;
             if (editedCheck is { } index)
@@ -327,8 +272,8 @@ public sealed partial class ConjectureSampler
             }
             else
             {
-                left = sides.Original(arguments);
-                right = sides.Candidate(arguments);
+                left = sides.Original(tuple);
+                right = sides.Candidate(tuple);
             }
             if (left.Kind == SubjectOutcomeKind.Unknown || right.Kind == SubjectOutcomeKind.Unknown)
                 return new(ReplayKind.Unknown, $"the interpreter cannot compare them at {shown}: {left.Value}; {right.Value}");
@@ -367,16 +312,26 @@ public sealed partial class ConjectureSampler
                 : null;
     }
 
+    /// <summary>The input of a row that states <paramref name="arguments"/>, or null when a value has no literal. A row
+    /// supplies the default of a capability that it does not name.</summary>
+    internal static string? RowInputs(
+        BoundFunctionDecl function, ModuleAnalysis analysis, IReadOnlyDictionary<string, object> arguments)
+    {
+        var inputs = function.Parameters.Select(parameter => arguments.TryGetValue(parameter.Name, out var value)
+            ? EquivalenceWitness.Literal(value, parameter.Type, analysis)
+            : null).ToList();
+        foreach (var slot in InputsOf(function).Where(slot => slot.Capability))
+            if (arguments.TryGetValue(slot.Name, out var held) && !held.Equals(DefaultOf(slot)))
+                inputs.Add(HostScalar.Of(held) is { } scalar ? $"{slot.Name}: {scalar.Literal(held)}" : null);
+        return inputs.Contains(null) ? null : $"({string.Join(", ", inputs)})";
+    }
+
     private static string? RenderEquivalenceRow(
         BoundFunctionDecl function, BoundModule hir, IReadOnlyDictionary<string, object> arguments,
         SubjectOutcome outcome, string? aliasOwner)
     {
         var analysis = hir.Analysis;
-        var inputs = function.Parameters.Select(parameter => arguments.TryGetValue(parameter.Name, out var value)
-            ? EquivalenceWitness.Literal(value, parameter.Type, analysis)
-            : null).ToArray();
-        if (inputs.Any(input => input is null)) return null;
-        var tuple = "(" + string.Join(", ", inputs) + ")";
+        if (RowInputs(function, analysis, arguments) is not { } tuple) return null;
         if (outcome is { Kind: SubjectOutcomeKind.Returned } returned
             && EquivalenceWitness.Literal(returned.Value, function.ReturnType, analysis) is { } expected)
             return $"{tuple} == {expected}";
@@ -613,16 +568,16 @@ public sealed partial class ConjectureSampler
     {
         var bound = type.Type ?? type.Bind(hir.Analysis);
         if (bound is null) return false;
-        var generator = GenFor(bound, hir, 0, EquivalenceSeeds.None);
-        if (generator.Gen is null) return false;
-        try
-        {
-            return new EvaluatedSides(context, context, hir, hir, aliasOwner: null, CancellationToken.None).Admits(generator.Gen, value);
-        }
-        catch (Exception exception) when (exception is not OperationCanceledException)
-        {
-            return false;
-        }
+        return Domain(bound, hir, 0, EquivalenceSeeds.None, context.Name, targets: null) is { } axis && Admits(axis, value);
+    }
+
+    private static bool Admits(Axis axis, object value) => axis.Fits(value) && axis.Admits?.Invoke(value) != false;
+
+    private static bool Admits(Axis[] axes, object[] tuple)
+    {
+        for (var i = 0; i < axes.Length; i++)
+            if (!Admits(axes[i], tuple[i])) return false;
+        return true;
     }
 
     internal enum SubjectOutcomeKind { Returned, Rejected, Faulted, Unknown }

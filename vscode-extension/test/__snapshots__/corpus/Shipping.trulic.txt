@@ -68,8 +68,8 @@
    | "    ("→meta.verify.attached.trulic  "Parcel"→entity.name.type.custom.trulic  "{"→punctuation.section.block.begin.trulic
 42 |       Status: ShipmentStatus.Cancelled("late")
    | "Status"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "ShipmentStatus"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "Cancelled"→variable.other.member.trulic  "("→meta.block.trulic  "\""→punctuation.definition.string.begin.trulic  "late"→string.quoted.double.trulic  "\""→punctuation.definition.string.end.trulic  ")"→meta.block.trulic
-43 |       Total: 20.00
-   | "Total"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "20.00"→constant.numeric.decimal.trulic
+43 |       Total: 120.00
+   | "Total"→entity.name.type.custom.trulic  ":"→punctuation.separator.keyvalue.trulic  "120.00"→constant.numeric.decimal.trulic
 44 |     }, 0.00) rejects ShippingError.NotShippable
    | "}"→punctuation.section.block.end.trulic  ", "→meta.verify.attached.trulic  "0.00"→constant.numeric.decimal.trulic  ") "→meta.verify.attached.trulic  "rejects"→keyword.control.trulic  "ShippingError"→entity.name.type.custom.trulic  "."→punctuation.accessor.trulic  "NotShippable"→variable.other.member.trulic
 45 |   }

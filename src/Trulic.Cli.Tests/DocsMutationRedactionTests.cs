@@ -67,6 +67,57 @@ public sealed class DocsMutationRedactionTests : IDisposable
             (6000003) == true
           }
         }
+
+        shape Card {
+          @Secret Pin: Integer
+          Uses: Integer
+        }
+
+        pure Reset(card: Card): Card
+        {
+          return card with { Pin: 121212, Uses: 343434 }
+
+          verify "resets" { (Card { Pin: 1, Uses: 2 }) == Card { Pin: 121212, Uses: 343434 } }
+        }
+
+        union Status {
+          Active
+          Ended
+        }
+
+        entity Key {
+          Id: Uuid
+          Status: Status
+          @Secret Code: Integer
+          Uses: Integer
+
+          transitions on Status {
+            init Active
+            Rotate: Active => unchanged
+              with { Code: 565656, Uses: 787878 }
+            End: Active => Ended
+
+            verify "rotates" {
+              Rotate(Key.A) is { Code: 565656, Uses: 787878 }
+              End(Key.A) is { Status: Status.Ended }
+              Rotate(Key.B) rejects NotAllowed
+            }
+          }
+
+          example A {
+            Id: "11111111-1111-1111-1111-111111111111"
+            Status: Status.Active
+            Code: 1
+            Uses: 1
+          }
+
+          example B {
+            Id: "11111111-1111-1111-1111-111111111112"
+            Status: Status.Ended
+            Code: 1
+            Uses: 1
+          }
+        }
         """;
 
     public DocsMutationRedactionTests()
@@ -85,15 +136,15 @@ public sealed class DocsMutationRedactionTests : IDisposable
         var generated = Path.Combine(_root, "docs", "generated");
         Assert.True(File.Exists(Path.Combine(generated, "docs.json")), output);
 
-        // The run made each text: the variant of the returned value, and a
-        // witness Z3 found for each surviving `>=` at the boundary.
+        // The run made each text: the variants of the returned value and of a field update, and a witness Z3 found for
+        // each surviving `>=` at the boundary.
         var baseline = File.ReadAllText(Path.Combine(_root, "mutation-baseline.json"));
-        foreach (var measured in new[] { "987654", "555111", "777333", "1000001", "2000002", "3000003" })
+        foreach (var measured in new[] { "987654", "555111", "777333", "1000001", "2000002", "3000003", "121212", "121213", "565656", "565657" })
             Assert.Contains(measured, baseline, StringComparison.Ordinal);
 
         var pages = Directory.GetFiles(generated).ToDictionary(path => Path.GetFileName(path), File.ReadAllText);
         foreach (var (name, text) in pages)
-            foreach (var secret in new[] { "987654", "555111", "1000001", "2000002" })
+            foreach (var secret in new[] { "987654", "555111", "1000001", "2000002", "121212", "121213", "565656", "565657" })
                 Assert.False(text.Contains(secret, StringComparison.Ordinal), $"{name} shows {secret}");
 
         var variants = JsonNode.Parse(pages["docs.json"])!["modules"]![0]!["evidence"]!["variants"]!.AsArray()
@@ -102,6 +153,8 @@ public sealed class DocsMutationRedactionTests : IDisposable
         // The control: a PII witness is shown.
         Assert.Contains(variants, v => v["subject"]!.GetValue<string>() == "Probe.MutationText.Mailed"
             && Text(v).Contains("mail = 3000003", StringComparison.Ordinal));
+        Assert.Contains(variants, v => v["subject"]!.GetValue<string>() == "Probe.MutationText.Reset"
+            && v["edit"]!.GetValue<string>() == "Uses: 343434 -> (removed)");
         // The redacted texts are the placeholder, not dropped.
         Assert.Contains(variants, v => v["subject"]!.GetValue<string>() == "Probe.MutationText.Gate"
             && v["witness"]?.GetValue<string>() == "[redacted]");

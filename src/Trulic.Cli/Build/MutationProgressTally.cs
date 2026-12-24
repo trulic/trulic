@@ -86,7 +86,7 @@ internal sealed class MutationProgressTally(TimeProvider time) : IMutationProgre
     public void Assessed(MutationVariantResult result, TimeSpan spent)
     {
         ArgumentNullException.ThrowIfNull(result);
-        var tally = MutationOutcomePolicy.ProgressTallyOf(result.Outcome);
+        var tally = result.Measured ? MutationOutcomePolicy.ProgressTallyOf(result.Outcome) : ProgressTally.Other;
         lock (_gate)
         {
             _assessed++;

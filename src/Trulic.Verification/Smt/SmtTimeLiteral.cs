@@ -40,4 +40,25 @@ internal static class SmtTimeLiteral
             return null;
         }
     }
+
+    /// <summary>The value for which <see cref="WholeNumberFor"/> gives <paramref name="number"/>, or null when the type
+    /// has none.</summary>
+    public static object? ValueOf(string baseTypeName, System.Numerics.BigInteger number)
+    {
+        try
+        {
+            return baseTypeName switch
+            {
+                "Instant" => new DateTimeOffset((long)(number + SmtTypeMapping.UnixEpochTicks), TimeSpan.Zero),
+                "Date" => DateOnly.FromDayNumber((int)(number + SmtTypeMapping.UnixEpochDayNumber)),
+                "Time" => new TimeOnly((long)number),
+                "Duration" => new TimeSpan((long)number),
+                _ => null,
+            };
+        }
+        catch (Exception outside) when (outside is OverflowException or ArgumentOutOfRangeException)
+        {
+            return null;
+        }
+    }
 }
