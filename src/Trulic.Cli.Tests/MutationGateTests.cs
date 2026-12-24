@@ -318,6 +318,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(["survived Probe.Pick.Pick: `true; _ when b` -> `_ when b; true` Pick.trulic(5,5)"],
             output.Split('\n').Select(line => line.Trim()).Where(line => line.StartsWith("survived", StringComparison.Ordinal)));
         Assert.Contains("1 survivor(s).", Flat(output), StringComparison.Ordinal);
+        Assert.Contains("Probe.Pick.Pick, 7 variant(s)", Flat(output), StringComparison.Ordinal);
     }
 
     // No run replays an arrow on its own, so the hint names the input and drafts no row.

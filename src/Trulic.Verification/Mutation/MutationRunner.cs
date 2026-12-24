@@ -170,9 +170,9 @@ internal sealed class MutationRunner : IMutationRunner
         var spent = new long[ordered.Count];
         progress?.Planned(ordered.Select(o => o.Variant).ToList());
         // The nearer moves of an arm decide whether the run keeps a farther one, so no move is reported before the last.
-        void Assessed(int index, MutationVariantResult result, bool kept = false)
+        void Assessed(int index, MutationVariantResult result, bool decided = false)
         {
-            if (kept || result.Variant.Op != MutationOp.ArmReorder)
+            if (decided || result.Variant.Op != MutationOp.ArmReorder)
                 progress?.Assessed(result, Stopwatch.GetElapsedTime(0, spent[index]));
         }
         var links = MutationScope.LinksOf(baseline.Modules, baseline.ModulePaths);
@@ -601,10 +601,10 @@ internal sealed class MutationRunner : IMutationRunner
             };
             progress?.EvaluatorUsed(evaluatorUse);
             var kept = MutationOutcomePolicy.Nearest(results).ToList();
-            var moves = kept.Where(result => result.Variant.Op == MutationOp.ArmReorder)
-                .ToHashSet<MutationVariantResult>(ReferenceEqualityComparer.Instance);
+            var known = kept.ToHashSet<MutationVariantResult>(ReferenceEqualityComparer.Instance);
             for (var i = 0; i < results.Length; i++)
-                if (moves.Contains(results[i])) Assessed(i, results[i], kept: true);
+                if (results[i].Variant.Op == MutationOp.ArmReorder)
+                    Assessed(i, known.Contains(results[i]) ? results[i] : results[i] with { Measured = false }, decided: true);
             return new MutationRunReport([.. kept.Where(result => result.Measured)], baseline.EffectiveOracleSize, baseline.RefusedVerifyRowCount)
             {
                 Catalog = catalog,

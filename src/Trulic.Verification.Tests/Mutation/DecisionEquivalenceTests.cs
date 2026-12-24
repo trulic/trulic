@@ -131,6 +131,8 @@ public sealed class DecisionEquivalenceTests : IDisposable
     {
         Assert.Equal("""
             >: Indistinguishable, Disproved at on = True, Moment = 2026-02-01T00:00:00Z: (true, Moment: "2026-02-01T00:00:00Z") == false
+            >=: Indistinguishable, Disproved at box = Box { Since: At(2026-03-04T00:00:00.123Z), Until: Some(2026-03-04T00:00:00.123Z) }: (Box { Since: Stamp.At("2026-03-04T00:00:00.123Z"), Until: Some("2026-03-04T00:00:00.123Z") }) == true
+            ==: DistinguishedByRowFailure
             """, Judged("""
             contextual Open(on: Boolean): Boolean
               using [Moment]
@@ -141,6 +143,30 @@ public sealed class DecisionEquivalenceTests : IDisposable
                 (true) == false
                 (true, Moment: "2026-03-01T00:00:00Z") == true
                 (false, Moment: "2026-03-01T00:00:00Z") == false
+              }
+            }
+
+            union Stamp {
+              Never
+              At(Time: Instant)
+            }
+
+            shape Box {
+              Since: Stamp
+              Until: Option<Instant>
+            }
+
+            pure Read(box: Box): Boolean {
+              return match box.Since {
+                Stamp.At(time) => time >= "2026-03-04T00:00:00.123Z" && box.Until == Some(time)
+                Stamp.Never => false
+              }
+
+              verify "all" {
+                (Box { Since: Stamp.Never, Until: None }) == false
+                (Box { Since: Stamp.At("2026-03-05T00:00:00Z"), Until: Some("2026-03-05T00:00:00Z") }) == true
+                (Box { Since: Stamp.At("2026-03-05T00:00:00Z"), Until: None }) == false
+                (Box { Since: Stamp.At("2026-03-03T00:00:00Z"), Until: Some("2026-03-03T00:00:00Z") }) == false
               }
             }
             """, MutationOp.RelationalSwap));
@@ -494,6 +520,8 @@ public sealed class DecisionEquivalenceTests : IDisposable
             Count: n: Indistinguishable, Disproved at item = Item { Id: 1, Count: 0 }, n = 1: (Item { Id: 1, Count: 0 }, 1) is { Id: 1, Count: 1 }
             Count: n: Indistinguishable, Disproved at item = Item { Id: 1, Count: 0 }, n = 1: (Item { Id: 1, Count: 0 }, 1) is { Piece.Id: 1, Piece.Count: 1, Sent: true }
             Count: item.Count: EquivalentProved
+            Count: order.Count: EquivalentProved
+            Count: n: Indistinguishable, Disproved at order = Order { Id: 1, Count: 1, Codes: [] }, n = 0: (Order { Id: 1, Count: 1, Codes: [] }, 0) is { Id: 1, Count: 0, Codes: [] }
             check a; check b: Indistinguishable, Disproved at item = Item { Id: 1, Count: 0 }, a = False, b = False: 
             Count: 1: DistinguishedByRowFailure
             Piece: Item { Id: Piece.Id, Count: n }: Indistinguishable, Refused (the interpreter cannot run this subject) at self = Box { Piece: Item { Id: 1, Count: 0 } }, n = 1: 
@@ -518,6 +546,13 @@ public sealed class DecisionEquivalenceTests : IDisposable
             entity Item {
               Id: Key
               Count: Bit
+            }
+
+            // A list has no equality that the proof tier expands.
+            entity Order {
+              Id: Key
+              Count: Bit
+              Codes: List<Bit>
             }
 
             shape Parcel {
@@ -558,6 +593,22 @@ public sealed class DecisionEquivalenceTests : IDisposable
 
               verify "all" {
                 (Item { Id: 1, Count: 0 }) is { Id: 1 }
+              }
+            }
+
+            pure KeepOrder(order: Order): Order {
+              return order with { Count: order.Count }
+
+              verify "all" {
+                (Order { Id: 1, Count: 0, Codes: [] }) is { Id: 1 }
+              }
+            }
+
+            pure WriteOrder(order: Order, n: Bit): Order {
+              return order with { Count: n }
+
+              verify "all" {
+                (Order { Id: 1, Count: 0, Codes: [] }, 0) is { Id: 1 }
               }
             }
 

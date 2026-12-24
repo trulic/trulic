@@ -827,7 +827,7 @@ public sealed partial class ConjectureSampler
     {
         public override string ToString() =>
             Payload is { Count: > 0 } payload
-                ? $"{Variant}({string.Join(", ", payload.Select(value => Convert.ToString(value, CultureInfo.InvariantCulture)))})"
+                ? $"{Variant}({string.Join(", ", payload.Select(Show))})"
                 : Variant;
     }
 
@@ -849,6 +849,7 @@ public sealed partial class ConjectureSampler
     {
         RecordValue record => record.ToString(),
         string text => text,
+        Trulic.Runtime.Option<object?> { IsSome: true } option => $"Some({Show(option.Value)})",
         System.Collections.IEnumerable items =>
             $"[{string.Join(", ", items.Cast<object?>().Select(Show))}]",
         _ when HostScalar.Of(value) is { } scalar => scalar.Literal(value!).Trim('"'),

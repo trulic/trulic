@@ -11,7 +11,6 @@ using Trulic.Compiler.Diagnostics;
 using Trulic.Verification.Coverage;
 using Trulic.Verification.Smt;
 using Trulic.Compiler.Syntax;
-using Trulic.Compiler.Syntax.Views;
 using Trulic.Compiler.Lowering;
 
 namespace Trulic.Verification.Mutation;
@@ -132,9 +131,8 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
             return CheckOrder(originalModule, allModules, variant, context) with { ComparesOrder = true };
         if (variant.SubjectKind == MutationSubjectKind.TypeAlias)
             return CheckAlias(originalModule, allModules, variant, context);
-        if (KindName(variant.SubjectKind) is not null && variant.Op == MutationOp.UpdateDeletion
-            && CheckRemovedUpdate(originalModule, allModules, variant, context) is { } update)
-            return update;
+        if (KindName(variant.SubjectKind) is not null && variant.Op == MutationOp.UpdateDeletion)
+            return CheckRemovedUpdate(originalModule, allModules, variant, context);
         if (KindName(variant.SubjectKind) is { } kind)
             return Refused($"the target `{variant.TargetFqn}` is {kind}, and the equivalence check decides functions and aliases only");
         var targetName = SimpleName(variant.TargetFqn);
@@ -291,8 +289,8 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
     }
 
     /// <summary>Whether an arrow gives each input that it accepts the same field without its update: the field holds the
-    /// written value already. Null when the comparison does not read the update.</summary>
-    private static EquivalenceAssessment? CheckRemovedUpdate(
+    /// written value already.</summary>
+    private static EquivalenceAssessment CheckRemovedUpdate(
         ParsedModule originalModule, IReadOnlyList<ParsedModule> allModules, MutationVariant variant, EquivalenceContext? context)
     {
         var hir = context?.OriginalHir ?? EngineModules.Bind(originalModule, allModules);
@@ -302,7 +300,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
                     Update: arrow.Updates.OfType<BoundFieldInit>().FirstOrDefault(update => update.Location == variant.Location)))
                 .Where(arrow => arrow.Update is not null))
             .Select(arrow => Kept(arrow.Projection, arrow.Site, arrow.Checks, arrow.Update!) ?? Refused(NoArrow)))
-            is { Verdict: not EquivalenceVerdict.Refused } answer ? answer : null;
+            ?? Refused(NoArrow);
 
         EquivalenceAssessment? Kept(
             TransitionOutcomeFunctions.Projection projection, SourceLocation site, ImmutableArray<BoundCheck> checks, BoundFieldInit update)
@@ -320,7 +318,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
                 if (held.Type is not { } owner || hir.Analysis.MemberTypeOf(owner, part) is not { } type) return null;
                 held = new BoundMemberAccess(Synthesis.NoSyntax, type, held, part, null) { Synthesized = true, SynthesizedAt = update.Location };
             }
-            if (Same(update.Value, held, held.Type, hir.Analysis, update.Location) is not { } same) return null;
+            var same = Same(update.Value, held, update.Location);
             BoundExpr? Accepted(int changed) => DecisionNumber.In(body, taken, checks.Reverse().Aggregate(
                 (BoundExpr)If(same, DecisionNumber.Of(0, update.Location), DecisionNumber.Of(changed, update.Location)),
                 (accepted, check) => If(check.Condition, accepted, DecisionNumber.Of(0, update.Location))), elsewhere: 0);
@@ -335,7 +333,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         new(Synthesis.NoSyntax, then.Type, condition, then, otherwise) { Synthesized = true, SynthesizedAt = condition.Location };
 
     private const string OpenPayload = "the two checks reject with one kind, and the comparison cannot read what each one reports";
-    private const string NoArrow = "the equivalence check cannot read the transition that holds the two checks";
+    private const string NoArrow = "the equivalence check cannot read the transition that holds the edit";
 
     /// <summary>Whether two rejections can be compared, and the condition <paramref name="equal"/> under which an author
     /// sees one rejection for both: null when their kinds differ. The kinds of a checked type hold
@@ -354,10 +352,8 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         if (messages && left.Owner is null) return true;
         if (Parts(first) is not { } ours || Parts(second) is not { } theirs || !ours.Select(part => part.Name).SequenceEqual(theirs.Select(part => part.Name)))
             return false;
-        if (ours.Count == 0) return true;
-        var same = ours.Zip(theirs, (a, b) => Same(a.Value, b.Value, a.Value.Type ?? b.Value.Type, hir.Analysis, first.Location)).ToList();
-        if (same.Contains(null)) return false;
-        equal = Conjoin([.. same.OfType<BoundExpr>()], first.Location);
+        if (ours.Count > 0)
+            equal = Conjoin([.. ours.Zip(theirs, (a, b) => (BoundExpr)Same(a.Value, b.Value, first.Location))], first.Location);
         return true;
 
         static List<(string Name, BoundExpr Value)>? Parts(BoundExpr rejection) => HirBinder.Unwrap(rejection) switch
@@ -369,34 +365,10 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         };
     }
 
-    /// <summary>Whether two values of <paramref name="type"/> agree in each field that a row can state. <c>==</c> reads
-    /// only the identity of an entity (§3.7.5), so a record that holds one is compared field by field. Null when a case or
-    /// a collection holds the entity.</summary>
-    private static BoundExpr? Same(BoundExpr left, BoundExpr right, BoundType? type, ModuleAnalysis analysis, SourceLocation at)
-    {
-        if (type is null || analysis.ResolveBaseType(type)?.Base is not { } written || !HoldsEntity(written, []))
-            return new BoundBinary(Synthesis.NoSyntax, BoundType.Made("Boolean", new BoundTypeIdentity.BuiltIn("Boolean"), [], at), left, "==", right)
-                { Synthesized = true, SynthesizedAt = at };
-        if (analysis.DeclarationOf(written)?.Declaration is not RecordDeclarationSyntax record) return null;
-        var fields = record.Fields.Select(field => analysis.MemberTypeOf(written, field.Name!) is { } held
-            ? Same(Read(left, field.Name!, held), Read(right, field.Name!, held), held, analysis, at) : null).ToList();
-        return fields.Contains(null) ? null : Conjoin([.. fields.OfType<BoundExpr>()], at);
-
-        BoundMemberAccess Read(BoundExpr value, string field, BoundType held) =>
-            new(Synthesis.NoSyntax, held, value, field, null) { Synthesized = true, SynthesizedAt = at };
-
-        bool HoldsEntity(BoundType value, HashSet<string> seen)
-        {
-            if (analysis.ResolveBaseType(value)?.Base is not { } resolved || !seen.Add(resolved.Identity + ":" + resolved.Name.Format())) return false;
-            return resolved.TypeArguments.Any(argument => HoldsEntity(argument, seen)) || analysis.DeclarationOf(resolved) is { } found && (found.Declaration switch
-            {
-                EntityDeclarationSyntax => true,
-                RecordDeclarationSyntax shape => shape.Fields.Any(field => analysis.MemberTypeOf(resolved, field.Name!) is { } held && HoldsEntity(held, seen)),
-                UnionDeclarationSyntax => CheckCarriers.CasesOf(resolved, found, analysis).Any(@case => @case.Payload.Any(part => HoldsEntity(part.Type, seen))),
-                _ => false,
-            });
-        }
-    }
+    /// <summary>Whether two values agree in each field that a row can state.</summary>
+    private static BoundBinary Same(BoundExpr left, BoundExpr right, SourceLocation at) =>
+        new(Synthesis.NoSyntax, BoundType.Made("Boolean", new BoundTypeIdentity.BuiltIn("Boolean"), [], at), left, SmtExprEncoder.SameInEachField, right)
+            { Synthesized = true, SynthesizedAt = at };
 
     /// <summary>Whether <paramref name="enclosing"/> and <paramref name="candidate"/> give each input that
     /// <paramref name="where"/> admits one result. A refusal reads <paramref name="refusedFor"/> when it is not the

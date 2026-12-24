@@ -210,7 +210,10 @@ internal sealed partial class SmtEncoder : IDisposable
 
         try
         {
-            return DischargeInternal(proof, collectProofEvidence, captureVerifiedQuery);
+            var discharge = DischargeInternal(proof, collectProofEvidence, captureVerifiedQuery);
+            return discharge.Status == DischargeStatus.Failed && _exprEncoder.OpenComparison is { } open
+                ? new DischargeResult(DischargeStatus.Refused, open, VerificationFailureReason.EqualityInexpressible)
+                : discharge;
         }
         catch (SlotObligationRefusalException ex)
         {
