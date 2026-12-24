@@ -145,15 +145,24 @@ It must spend all 10,000 inputs on pull requests and 100,000 each night. A gap f
 
 ## Independent compiler controls
 
-The verification suite checks four inputs for each of four tariffs and four malformed modules with seed 2032.
-The nightly job uses the run number as the seed, eight tariffs with four inputs each and 64 malformed modules.
-Its limit is ten minutes and 1 GiB of managed heap per process.
+A pull request runs a small set with seed 2032. The nightly job runs a larger set with its run number as the seed.
+
+| Control | Pull request | Nightly |
+| --- | --- | --- |
+| Tariffs, four inputs each | 4 | 8 |
+| Malformed modules | 4 | 64 |
+| Random claims | 500 | 5,000 |
+| Changed modules to format | 1,500 | 20,000 |
+
+The nightly limit is twenty minutes and 1 GiB of managed heap per process.
 To repeat a nightly run after a Release build, replace 44 with its seed.
 
 ```sh
 TRULIC_CONTROL_SEED=44 TRULIC_VERIFICATION_REUSE=off DOTNET_GCHeapHardLimit=0x40000000 \
   bash .github/ci/test-suite.sh Trulic.Verification.Tests \
-  --filter 'FullyQualifiedName~GeneratedProgramTests|FullyQualifiedName~RefundHistoryTests'
+  --filter 'FullyQualifiedName~GeneratedProgramTests|FullyQualifiedName~GeneratedClaimTests|FullyQualifiedName~RefundHistoryTests'
+TRULIC_CONTROL_SEED=44 DOTNET_GCHeapHardLimit=0x40000000 \
+  bash .github/ci/test-suite.sh Trulic.Compiler.Tests --filter 'FullyQualifiedName~GeneratedFormatTests'
 ```
 
 A tariff rejects a negative input. At a selected nonnegative input, an independent calculation gives the fee.
@@ -163,6 +172,22 @@ The test output identifies the seed, source, input and results. For a wrong fee,
 the match and smaller inputs. Keep the same expected fee and the same observations.
 With a limit of 20, a deliberate change from 7 to 8 reduces to input 21.
 The control detects the change in one engine or in both.
+
+### Random claims
+
+A random rule reads two `Integer` inputs, a `Decimal` and a `Boolean`. One claim in four repeats its rule and is true.
+The internal solver and Z3 must agree on each query, and a run of the rule must confirm the answer.
+A conditional with an `Integer` branch and a `Decimal` branch once made the internal solver prove false claims.
+The control finds that error with both sets.
+The rules have no shapes, text, lists or calls, and their numbers stay far from the `Integer` limits.
+
+### Changed modules
+
+Each module comes from the repository and has one to three changes. A change adds a `//`, `/* */` or `///` comment,
+or replaces a node with another of the same kind. Each kind of node has the same chance.
+The formatted module must keep its tree and each comment. Otherwise the format must stop with `TRULIC9002` at a comment.
+A failure prints the module without the declarations that it does not need.
+This control does not analyze or run the changed modules.
 
 ### Refunds after capture
 

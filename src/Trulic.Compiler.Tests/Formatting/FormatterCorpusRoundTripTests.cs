@@ -53,14 +53,15 @@ public partial class FormatterCorpusRoundTripTests
         var twice = Formatter.FormatOrThrow(once, options);
         Assert.Equal(once, twice, StringComparer.Ordinal);
 
-        var before = FormatterCorpus.Parse(source, $"{relativeInput} (input)");
-        var after = FormatterCorpus.Parse(once, $"{relativeInput} (formatted at width {width}, {style})");
-
         Assert.Equal(
-            LayoutNeutral(AstDump.Render(before, includeSpans: false, canonicalizeImports: true)),
-            LayoutNeutral(AstDump.Render(after, includeSpans: false, canonicalizeImports: true)),
+            Meaning(source, $"{relativeInput} (input)"),
+            Meaning(once, $"{relativeInput} (formatted at width {width}, {style})"),
             StringComparer.Ordinal);
     }
+
+    /// <summary>The tree of <paramref name="source"/> as text, without spans, import order and layout hints.</summary>
+    internal static string Meaning(string source, string what = "a module") =>
+        LayoutNeutral(AstDump.Render(FormatterCorpus.Parse(source, what), includeSpans: false, canonicalizeImports: true));
 
     /// <summary>
     /// Drops the trailing-comma flags, which are layout HINTS the tree carries
@@ -70,11 +71,12 @@ public partial class FormatterCorpusRoundTripTests
     /// by the <c>trailing-comma-forces-break</c> golden and by every
     /// whole-output snapshot, so removing them here costs no coverage. The
     /// match is on the naming convention, applied to both sides, so a new flag
-    /// is neutralised the same way.
+    /// is neutralised the same way. <c>EmptyParens</c> and <c>EmptyWith</c> mark a
+    /// retired transition spelling, which the formatter leaves out.
     /// </summary>
     private static string LayoutNeutral(string dump) =>
-        string.Join('\n', dump.Split('\n').Where(line => !TrailingCommaFlag().IsMatch(line)));
+        string.Join('\n', dump.Split('\n').Where(line => !LayoutFlag().IsMatch(line)));
 
-    [System.Text.RegularExpressions.GeneratedRegex(@"^\s*\w*TrailingComma: (true|false)$")]
-    private static partial System.Text.RegularExpressions.Regex TrailingCommaFlag();
+    [System.Text.RegularExpressions.GeneratedRegex(@"^\s*(\w*TrailingComma|EmptyParens|EmptyWith): (true|false)$")]
+    private static partial System.Text.RegularExpressions.Regex LayoutFlag();
 }
