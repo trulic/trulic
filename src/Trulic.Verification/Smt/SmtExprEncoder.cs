@@ -1137,7 +1137,7 @@ internal sealed class SmtExprEncoder
                 + "and the resulting formula would be reported as a solver timeout rather than a result",
                 VerificationFailureReason.EqualityInexpressible);
         }
-        if (!SortsMeet(left, right) && (IsTierDecline(left) || IsTierDecline(right)))
+        if (!SortsMeet(left, right))
         {
             throw MismatchedSorts("an equality compares", left, right,
                 VerificationFailureReason.EqualityInexpressible);
