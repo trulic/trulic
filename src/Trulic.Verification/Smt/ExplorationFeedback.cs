@@ -20,6 +20,8 @@ internal static class ExplorationFeedback
 
     internal static readonly string RelativePath = Path.Combine(".trulic", "exploration.json");
     private static readonly ConditionalWeakTable<IReadOnlyList<ParsedModule>, string> Revisions = new();
+    private sealed record CachedFile(string Path, DateTime WrittenUtc, long Length, FileData Data, bool DigestValid);
+    private static CachedFile? _lastRead;
 
     internal static Draft Describe(DraftChoice choice, DocMutationRedaction redaction)
     {
@@ -66,15 +68,32 @@ internal static class ExplorationFeedback
     internal static Report? Read(string root, IReadOnlyList<ParsedModule> modules, TrulicProjectConfig? config)
     {
         var path = Path.Combine(root, RelativePath);
-        if (!File.Exists(path)) return null;
+        var before = new FileInfo(path);
+        if (!before.Exists) return null;
         try
         {
-            var file = JsonSerializer.Deserialize<FileData>(File.ReadAllText(path));
-            if (file is not { Report: { Questions: not null, Drafts: not null } }
+            var cached = _lastRead;
+            FileData? file;
+            bool digestValid;
+            if (cached is not null && cached.Path == path && cached.WrittenUtc == before.LastWriteTimeUtc && cached.Length == before.Length)
+            {
+                file = cached.Data;
+                digestValid = cached.DigestValid;
+            }
+            else
+            {
+                file = JsonSerializer.Deserialize<FileData>(File.ReadAllText(path));
+                if (file is not { Report: { Questions: not null, Drafts: not null } })
+                    return null;
+                digestValid = file.Digest == ReplayRecord.Digest(file.Report);
+                var after = new FileInfo(path);
+                if (after.Exists && after.LastWriteTimeUtc == before.LastWriteTimeUtc && after.Length == before.Length)
+                    _lastRead = new CachedFile(path, after.LastWriteTimeUtc, after.Length, file, digestValid);
+            }
+            if (!digestValid
                 || file.Toolchain != TrulicVersion.ProofCacheKey || file.Runtime != ReplayRecord.RuntimeVersion
                 || file.Configuration != ReplayRecord.Settings(config)
-                || file.Revision != Revisions.GetValue(modules, DocSystemBuilder.SourceDigest)
-                || file.Digest != ReplayRecord.Digest(file.Report)) return null;
+                || file.Revision != Revisions.GetValue(modules, DocSystemBuilder.SourceDigest)) return null;
             return file.Report;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { return null; }

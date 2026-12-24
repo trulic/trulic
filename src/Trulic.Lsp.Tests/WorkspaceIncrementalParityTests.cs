@@ -133,6 +133,191 @@ public sealed class WorkspaceIncrementalParityTests
         AssertParity(incremental, (RootUri, rootExpanded), (LeafUri, leaf));
     }
 
+    [Fact]
+    public void VerifyRowEdit_AndDuplicateLabelCollision_MatchFreshWorkspace()
+    {
+        const string rootInitial = """
+            module Bench.Root
+
+            pure First(n: Integer): Integer {
+              return n + 1
+
+              verify "basic" {
+                (1) == 2
+              }
+            }
+
+            pure Second(n: Integer): Integer {
+              return n * 2
+
+              verify "other" {
+                (2) == 4
+              }
+            }
+            """;
+        const string leaf = """
+            module Bench.Leaf
+
+            import Bench.Root { First }
+
+            pure Use(n: Integer): Integer {
+              return First(n)
+
+              verify "uses" {
+                (1) == 2
+              }
+            }
+            """;
+
+        var incremental = new TrulicWorkspace();
+        incremental.OpenDocument(RootUri, rootInitial);
+        incremental.OpenDocument(LeafUri, leaf);
+
+        // 1. Valid verify row edit.
+        var editedRow = rootInitial.Replace("(1) == 2", "(2) == 3", StringComparison.Ordinal);
+        incremental.UpdateDocument(RootUri, editedRow);
+        AssertParity(incremental, (RootUri, editedRow), (LeafUri, leaf));
+
+        // 2. Type error introduced inside a verify row.
+        var brokenRow = rootInitial.Replace("(1) == 2", "(1) == \"bad\"", StringComparison.Ordinal);
+        incremental.UpdateDocument(RootUri, brokenRow);
+        AssertParity(incremental, (RootUri, brokenRow), (LeafUri, leaf));
+        Assert.Contains(incremental.GetDiagnostics(RootUri), d => d.Severity == DiagnosticSeverity.Error);
+
+        // 3. Duplicate verify label on same function.
+        var duplicateLabel = rootInitial.Replace(
+            "verify \"basic\" {\n    (1) == 2\n  }",
+            "verify \"basic\" {\n    (1) == 2\n  }\n  verify \"basic\" {\n    (2) == 3\n  }",
+            StringComparison.Ordinal);
+        incremental.UpdateDocument(RootUri, duplicateLabel);
+        AssertParity(incremental, (RootUri, duplicateLabel), (LeafUri, leaf));
+        Assert.Contains(incremental.GetDiagnostics(RootUri), d => d.Code == DiagnosticCodes.DuplicateVerifyLabel);
+    }
+
+    [Fact]
+    public void CommentEditShiftingLines_UpdatesCrossModuleDefinitionAndSingleModuleParity()
+    {
+        const string root = """
+            module Bench.Root
+
+            type Money: Integer
+
+            pure Shared(n: Money): Money {
+              return n + 1
+
+              verify "one" { (1) == 2 }
+            }
+            """;
+        const string leaf = """
+            module Bench.Leaf
+
+            import Bench.Root { Money, Shared }
+
+            pure Use(n: Money): Money {
+              return Shared(n)
+
+              verify "use" { (1) == 2 }
+            }
+            """;
+
+        var incremental = new TrulicWorkspace();
+        incremental.OpenDocument(RootUri, root);
+        incremental.OpenDocument(LeafUri, leaf);
+
+        var shifted = "// comment line 1\n// comment line 2\n" + root;
+        incremental.UpdateDocument(RootUri, shifted);
+        AssertParity(incremental, (RootUri, shifted), (LeafUri, leaf));
+
+        // Cross-module definition from Leaf into shifted Root must land on the shifted line (5, not 3).
+        var def = DefinitionResolver.Resolve(incremental, LeafUri, 5, 13);
+        Assert.NotNull(def);
+        Assert.Equal(RootUri, def.Uri);
+        Assert.Equal(5, def.Line);
+
+        // Local parameter definition and hover after edit must resolve accurately.
+        var paramDef = DefinitionResolver.Resolve(incremental, RootUri, 8, 10);
+        Assert.NotNull(paramDef);
+        Assert.Equal(RootUri, paramDef.Uri);
+        Assert.Equal(7, paramDef.Line);
+        Assert.Contains("Money", HoverProvider.GetHover(incremental, RootUri, 8, 10)?.Markdown ?? "", StringComparison.Ordinal);
+
+        // Single-module workspace incremental body + comment edits.
+        var single = new TrulicWorkspace();
+        single.OpenDocument(RootUri, root);
+        var singleEdited = root.Replace("return n + 1", "return n + 2", StringComparison.Ordinal);
+        single.UpdateDocument(RootUri, singleEdited);
+        AssertParity(single, (RootUri, singleEdited));
+    }
+
+    [Fact]
+    public void MultiProjectWorkspace_ReferenceErrorAndRecovery_MatchFreshWorkspace()
+    {
+        var tempRoot = Path.Combine(Path.GetTempPath(), "trulic-mp-parity-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tempRoot);
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(tempRoot, "Lib"));
+            Directory.CreateDirectory(Path.Combine(tempRoot, "App"));
+            File.WriteAllText(Path.Combine(tempRoot, "trulic.json"), """{ "projects": ["Lib", "App"] }""");
+            File.WriteAllText(Path.Combine(tempRoot, "Lib", "trulic.json"), "{}");
+            File.WriteAllText(Path.Combine(tempRoot, "App", "trulic.json"), """{ "references": ["../Lib"] }""");
+
+            const string libClean = """
+                module Lib.Math
+
+                pure Inc(n: Integer): Integer {
+                  return n + 1
+
+                  verify "inc" { (1) == 2 }
+                }
+                """;
+            const string appClean = """
+                module App.Main
+
+                import Lib.Math { Inc }
+
+                pure Run(n: Integer): Integer {
+                  return Inc(n)
+
+                  verify "run" { (1) == 2 }
+                }
+                """;
+            var libPath = Path.Combine(tempRoot, "Lib", "Math.trulic");
+            var appPath = Path.Combine(tempRoot, "App", "Main.trulic");
+            File.WriteAllText(libPath, libClean);
+            File.WriteAllText(appPath, appClean);
+
+            var libUri = TrulicWorkspace.PathToUri(libPath);
+            var appUri = TrulicWorkspace.PathToUri(appPath);
+
+            var ws = new TrulicWorkspace { WorkspaceFolder = tempRoot };
+            TrulicLanguageServer.OpenFolder(ws, tempRoot);
+            ws.OpenDocument(libUri, libClean, version: 1);
+            ws.OpenDocument(appUri, appClean, version: 1);
+            Assert.Empty(ws.GetDiagnostics(appUri).Where(d => d.Severity == DiagnosticSeverity.Error));
+
+            // 1. Semantic error in Lib must propagate TRULIC4018 to App.
+            var libSemanticErr = libClean.Replace("return n + 1", "return \"nope\"", StringComparison.Ordinal);
+            ws.UpdateDocument(libUri, libSemanticErr, version: 2);
+            Assert.Contains(ws.GetDiagnostics(appUri), d => d.Code == DiagnosticCodes.ReferenceDoesNotAnalyze);
+
+            // 2. Syntax error in Lib (leaving Lib with 0 parsed modules) must still report TRULIC4018 on App.
+            var libSyntaxErr = libClean.Replace("return n + 1", "return ", StringComparison.Ordinal);
+            ws.UpdateDocument(libUri, libSyntaxErr, version: 3);
+            Assert.Contains(ws.GetDiagnostics(appUri), d => d.Code == DiagnosticCodes.ReferenceDoesNotAnalyze);
+
+            // 3. Recovery in Lib clears TRULIC4018 on App.
+            ws.UpdateDocument(libUri, libClean, version: 4);
+            Assert.DoesNotContain(ws.GetDiagnostics(appUri), d => d.Code == DiagnosticCodes.ReferenceDoesNotAnalyze);
+            Assert.Empty(ws.GetDiagnostics(libUri).Where(d => d.Severity == DiagnosticSeverity.Error));
+        }
+        finally
+        {
+            try { Directory.Delete(tempRoot, recursive: true); }
+            catch (IOException) { }
+        }
+    }
+
     private static void AssertParity(TrulicWorkspace actual, params (string Uri, string Text)[] docs)
     {
         var fresh = new TrulicWorkspace();

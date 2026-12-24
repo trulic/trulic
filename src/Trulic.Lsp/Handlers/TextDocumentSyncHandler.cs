@@ -15,7 +15,7 @@ namespace Trulic.Lsp;
 [ExcludeFromCodeCoverage(Justification = "LSP framework glue; pure logic in DefinitionResolver / HoverProvider / etc. is tested directly, the wrappers are exercised by the VS Code extension smoke test.")]
 internal sealed class TextDocumentSyncHandler : TextDocumentSyncHandlerBase, IDisposable
 {
-    private const int DebounceDelayMs = 150;
+    private const int DebounceDelayMs = 75;
 
     private readonly TrulicWorkspace _workspace;
     private readonly ILanguageServerFacade _server;

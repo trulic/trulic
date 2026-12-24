@@ -69,6 +69,11 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
                 {
                     GlobPattern = new GlobPattern("**/.trulic/mutation-progress.json"),
                     Kind = WatchKind.Create | WatchKind.Change | WatchKind.Delete,
+                },
+                new OmniSharp.Extensions.LanguageServer.Protocol.Models.FileSystemWatcher
+                {
+                    GlobPattern = new GlobPattern("**/.trulic/exploration.json"),
+                    Kind = WatchKind.Create | WatchKind.Change | WatchKind.Delete,
                 }),
         };
 
@@ -88,6 +93,10 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
             Path.GetFullPath(path),
             Path.GetFullPath(Path.Combine(root, MutationProgressFile.RelativePath)),
             PathComparison.ForPaths);
+
+    internal static bool IsExplorationPath(string path) =>
+        string.Equals(Path.GetFileName(path), "exploration.json", PathComparison.ForPaths)
+        && string.Equals(Path.GetFileName(Path.GetDirectoryName(path)), ".trulic", PathComparison.ForPaths);
 
     public override async Task<Unit> Handle(DidChangeWatchedFilesParams request, CancellationToken cancellationToken)
     {
@@ -129,6 +138,12 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
             if (IsMutationProgressPath(path, _workspace.RootPath))
             {
                 _progressMonitor()?.Refresh();
+                continue;
+            }
+
+            if (IsExplorationPath(path))
+            {
+                resultsChanged = true;
                 continue;
             }
 

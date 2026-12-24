@@ -46,7 +46,9 @@ internal sealed class LiveMutationCoordinator : IDisposable
     private readonly SemaphoreSlim _workerPool;
     private readonly Func<LiveMutationPublishCheck, bool> _publishGuard;
     private readonly Action<LiveMutationRunRecord>? _onBatchCompleted;
+    private readonly IMutationProgressSink? _progressSink;
     private readonly object _gate = new();
+    private bool _progressActive;
     private readonly CancellationTokenSource _disposeCts = new();
 
     private readonly Dictionary<string, DeclarationEvidence> _evidence = new(StringComparer.Ordinal);
@@ -96,7 +98,8 @@ internal sealed class LiveMutationCoordinator : IDisposable
         TimeSpan? idleDelay = null,
         int? maxWorkers = null,
         Action<LiveMutationRunRecord>? onBatchCompleted = null,
-        Func<LiveMutationPublishCheck, bool>? publishGuard = null)
+        Func<LiveMutationPublishCheck, bool>? publishGuard = null,
+        IMutationProgressSink? progressSink = null)
     {
         _executor = executor ?? throw new ArgumentNullException(nameof(executor));
         _time = timeProvider ?? TimeProvider.System;
@@ -109,6 +112,7 @@ internal sealed class LiveMutationCoordinator : IDisposable
         _workerPool = new SemaphoreSlim(_maxWorkers, _maxWorkers);
         _onBatchCompleted = onBatchCompleted;
         _publishGuard = publishGuard ?? DefaultPublishGuard;
+        _progressSink = progressSink;
     }
 
     internal static bool DefaultPublishGuard(LiveMutationPublishCheck check) =>
@@ -1038,6 +1042,7 @@ internal sealed class LiveMutationCoordinator : IDisposable
                 batchCts = CancellationTokenSource.CreateLinkedTokenSource(_disposeCts.Token);
                 inFlight = new InFlightBatch(batchCts, targetSet, runModuleNames);
                 _inFlight.Add(inFlight);
+                UpdateProgressLocked();
             }
 
             await _workerPool.WaitAsync(batchCts.Token).ConfigureAwait(false);
@@ -1264,9 +1269,38 @@ internal sealed class LiveMutationCoordinator : IDisposable
                 lock (_gate)
                 {
                     _inFlight.Remove(inFlight);
+                    UpdateProgressLocked();
                 }
             }
             batchCts?.Dispose();
+        }
+    }
+
+    private void UpdateProgressLocked()
+    {
+        if (_progressSink is null)
+            return;
+        if (_disposed != 0 || _inFlight.Count == 0)
+        {
+            if (_progressActive)
+            {
+                _progressActive = false;
+                _progressSink.End();
+            }
+            return;
+        }
+        var targetCount = _inFlight.Sum(b => b.Targets.Count);
+        var message = targetCount == 1
+            ? "checking 1 declaration (rows only)"
+            : $"checking {targetCount} declarations (rows only)";
+        if (!_progressActive)
+        {
+            _progressActive = true;
+            _progressSink.Begin(message);
+        }
+        else
+        {
+            _progressSink.Report(message);
         }
     }
 
@@ -1301,6 +1335,11 @@ internal sealed class LiveMutationCoordinator : IDisposable
             drained = _activeTasks.Count == 0
                 ? Task.CompletedTask
                 : Task.WhenAll(_activeTasks.ToArray());
+            if (_progressActive)
+            {
+                _progressActive = false;
+                _progressSink?.End();
+            }
         }
 
         SafeCancel(_disposeCts);

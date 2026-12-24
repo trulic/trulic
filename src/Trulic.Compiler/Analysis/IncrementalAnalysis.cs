@@ -17,6 +17,8 @@ internal sealed class IncrementalAnalysis
 {
     private readonly IReadOnlyList<ParsedModule> _written;
     private readonly Config.TrulicProjectConfig? _config;
+    private readonly IReadOnlyList<string>? _modulePaths;
+    private readonly ProjectBoundaries? _projects;
     private readonly AnalysisResult _baseline;
     private readonly ProgramFacts _program;
     private readonly Lazy<CallGraph> _calls;
@@ -27,6 +29,9 @@ internal sealed class IncrementalAnalysis
     private readonly Lazy<System.Collections.Immutable.ImmutableArray<Hir.BoundDecl>>[] _strippedBaselineDecls;
     private readonly Lazy<ScopeFeatureFlags> _scopeFeatures;
     private readonly Lazy<HashSet<string>> _governedSymbolNames;
+    private readonly Lazy<HashSet<string>> _tagAffectedModules;
+    private readonly Lazy<HashSet<string>> _tagCalledFunctions;
+    private readonly Lazy<HashSet<string>> _emitAffectedModules;
 
     [Flags]
     internal enum ScopeFeatureFlags
@@ -142,26 +147,118 @@ internal sealed class IncrementalAnalysis
     internal bool CanPatchFunction(int moduleIndex, string fnName)
     {
         if (Unavailable is not null) return false;
-        if ((ScopeFeatures & ScopeFeatureFlags.HasTransitions) == 0) return true;
         if ((uint)moduleIndex >= (uint)_written.Count) return false;
-        var syntax = VariantDomains.TryModuleSyntax(_written[moduleIndex]);
+        var module = _written[moduleIndex];
+        if ((ScopeFeatures & ScopeFeatureFlags.HasTag) != 0
+            && (_tagAffectedModules.Value.Contains(module.Name)
+                || _tagCalledFunctions.Value.Contains($"{module.Name}.{fnName}")))
+            return false;
+        if (_emitAffectedModules.Value.Contains(module.Name))
+            return false;
+        var syntax = VariantDomains.TryModuleSyntax(module);
         if (syntax is null) return false;
-        var governed = _governedSymbolNames.Value;
+        var checkGoverned = (ScopeFeatures & ScopeFeatureFlags.HasTransitions) != 0;
+        var governed = checkGoverned ? _governedSymbolNames.Value : null;
         foreach (var decl in syntax.Declarations)
         {
             if (decl is FunctionDeclarationSyntax fn && string.Equals(fn.Name, fnName, StringComparison.Ordinal))
-                return !GreenTouchesGoverned(fn.Node.Green, governed);
+            {
+                if (ContainsKind(fn.Node.Green, SyntaxKind.EmitStatement))
+                    return false;
+                if (governed is not null && GreenTouchesGoverned(fn.Node.Green, governed))
+                    return false;
+                return true;
+            }
         }
         return false;
+    }
+
+    private static HashSet<string> ComputeTagAffectedModules(IReadOnlyList<ParsedModule> modules)
+    {
+        var affected = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var module in modules)
+        {
+            if (VariantDomains.TryModuleSyntax(module) is not { } syntax)
+                continue;
+            if (syntax.Declarations.Any(d => d is TagDeclarationSyntax)
+                || ContainsKind(syntax.Node.Green, SyntaxKind.TagApplication))
+                affected.Add(module.Name);
+        }
+        if (affected.Count == 0)
+            return affected;
+        return CloseOverImporters(modules, affected);
+    }
+
+    private static HashSet<string> ComputeTagCalledFunctions(CallGraph calls, HashSet<string> tagAffectedModules)
+    {
+        var reachable = new HashSet<string>(StringComparer.Ordinal);
+        if (tagAffectedModules.Count == 0)
+            return reachable;
+        var queue = new Queue<string>();
+        foreach (var pair in calls.Modules)
+        {
+            if (tagAffectedModules.Contains(pair.Value) && reachable.Add(pair.Key))
+                queue.Enqueue(pair.Key);
+        }
+        while (queue.Count > 0)
+        {
+            var current = queue.Dequeue();
+            if (!calls.Edges.TryGetValue(current, out var callees))
+                continue;
+            foreach (var callee in callees)
+                if (reachable.Add(callee))
+                    queue.Enqueue(callee);
+        }
+        return reachable;
+    }
+
+    private static HashSet<string> ComputeEmitAffectedModules(IReadOnlyList<ParsedModule> modules)
+    {
+        var affected = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var module in modules)
+        {
+            if (IntentInferrer.HasDirectFunctionEmits(module))
+                affected.Add(module.Name);
+        }
+        if (affected.Count == 0)
+            return affected;
+        return CloseOverImporters(modules, affected);
+    }
+
+    private static HashSet<string> CloseOverImporters(IReadOnlyList<ParsedModule> modules, HashSet<string> seed)
+    {
+        var changed = true;
+        while (changed)
+        {
+            changed = false;
+            foreach (var module in modules)
+            {
+                if (seed.Contains(module.Name) || VariantDomains.TryModuleSyntax(module) is not { } syntax)
+                    continue;
+                foreach (var import in syntax.Imports)
+                {
+                    if (import.ModulePath is { } path && seed.Contains(path))
+                    {
+                        seed.Add(module.Name);
+                        changed = true;
+                        break;
+                    }
+                }
+            }
+        }
+        return seed;
     }
 
     private sealed record StrippedModuleCache(GreenElement[] StrippedChildren, int[] DeclarationChildSlots);
 
     private IncrementalAnalysis(
-        IReadOnlyList<ParsedModule> written, Config.TrulicProjectConfig? config, AnalysisResult baseline, string? unavailable)
+        IReadOnlyList<ParsedModule> written, Config.TrulicProjectConfig? config, AnalysisResult baseline, string? unavailable,
+        IReadOnlyList<string>? modulePaths = null, ProjectBoundaries? projects = null)
     {
         _written = written;
         _config = config;
+        _modulePaths = modulePaths;
+        _projects = projects;
         _baseline = baseline;
         _program = baseline.Program ?? new ProgramFacts(new Dictionary<string, SymbolTable>(), [], [], true);
         Unavailable = unavailable;
@@ -175,6 +272,9 @@ internal sealed class IncrementalAnalysis
             () => BuildStrippedBaselineDecls(i, baseline)))];
         _scopeFeatures = new Lazy<ScopeFeatureFlags>(() => ComputeScopeFeatures(baseline.Modules));
         _governedSymbolNames = new Lazy<HashSet<string>>(() => ComputeGovernedSymbolNames(baseline.Modules));
+        _tagAffectedModules = new Lazy<HashSet<string>>(() => ComputeTagAffectedModules(baseline.Modules));
+        _tagCalledFunctions = new Lazy<HashSet<string>>(() => ComputeTagCalledFunctions(_calls.Value, _tagAffectedModules.Value));
+        _emitAffectedModules = new Lazy<HashSet<string>>(() => ComputeEmitAffectedModules(baseline.Modules));
     }
 
     internal System.Collections.Immutable.ImmutableArray<Hir.BoundDecl> StrippedBaselineDeclarationsOf(int moduleIndex) =>
@@ -270,8 +370,10 @@ internal sealed class IncrementalAnalysis
     internal static IncrementalAnalysis FromBaseline(
         IReadOnlyList<ParsedModule> modules,
         Config.TrulicProjectConfig? config,
-        AnalysisResult baseline) =>
-        new(modules, config, baseline, UnavailableFor(modules, baseline, config));
+        AnalysisResult baseline,
+        IReadOnlyList<string>? modulePaths = null,
+        ProjectBoundaries? projects = null) =>
+        new(modules, config, baseline, UnavailableFor(modules, baseline, config), modulePaths, projects);
 
     /// <summary>Analyzes <paramref name="modules"/> in full, as <see cref="SemanticAnalyzer"/>'s mutation analysis
     /// does, and keeps what a change to one function body is analyzed against.</summary>
@@ -302,10 +404,8 @@ internal sealed class IncrementalAnalysis
                 return $"{module.Name} has no syntax tree";
             foreach (var declaration in syntax.Declarations)
             {
-                if (declaration is ProjectionDeclarationSyntax or TagDeclarationSyntax)
-                    return $"{module.Name} declares a projection or a tag";
-                if (ContainsKind(declaration.Node.Green, SyntaxKind.EmitStatement))
-                    return $"{module.Name} emits events";
+                if (declaration is ProjectionDeclarationSyntax)
+                    return $"{module.Name} declares a projection";
             }
         }
         return null;
@@ -328,6 +428,7 @@ internal sealed class IncrementalAnalysis
     {
         public IReadOnlyList<Diagnostic> Diagnostics { get; } = [.. ModuleDiagnostics.Select(report => report.Diagnostic)];
         internal int ChangedDeclarationIndex { get; init; } = -1;
+        internal bool LocationsShifted { get; init; }
         internal IReadOnlyList<IReadOnlyList<PreconditionRewrite>>? PreconditionRewrites { get; init; }
         internal Hir.BoundModule? SkeletonHir { get; init; }
         internal Hir.BoundFunctionDecl? ChangedBoundFunction { get; init; }
@@ -356,7 +457,28 @@ internal sealed class IncrementalAnalysis
             return null;
         }
 
-        var declarationIndex = ChangedFunction(written, writtenSyntax, changed, changedSyntax, out fullBecause);
+        var declarationIndex = ChangedFunction(
+            written, writtenSyntax, changed, changedSyntax,
+            out var verifyChanged, out var locationsShifted, out var triviaOnly, out fullBecause);
+        if (triviaOnly)
+        {
+            if (locationsShifted && HasBaselineDiagnosticsOrRewrites(changed.Name, moduleIndex))
+            {
+                fullBecause = "trivia edit shifted diagnostics or precondition rewrites";
+                return null;
+            }
+            var triviaModules = _baseline.Modules.ToArray();
+            triviaModules[moduleIndex] = changed;
+            var triviaTyped = ModuleAnalysisSet.Compose(
+                triviaModules,
+                triviaModules.Where((_, k) => k != moduleIndex).Select(module => (module, _baseline.Analyses!.For(module))));
+            return new Result(_baseline.ModuleDiagnostics, triviaModules, triviaTyped)
+            {
+                ChangedDeclarationIndex = -1,
+                PreconditionRewrites = _baseline.PreconditionRewrites,
+                LocationsShifted = locationsShifted,
+            };
+        }
         if (declarationIndex < 0)
             return null;
         var changedFn = (FunctionDeclarationSyntax)changedSyntax.Declarations[declarationIndex];
@@ -370,15 +492,38 @@ internal sealed class IncrementalAnalysis
                 return null;
             }
         }
+        if ((ScopeFeatures & ScopeFeatureFlags.HasTag) != 0)
+        {
+            if (_tagAffectedModules.Value.Contains(changed.Name))
+            {
+                fullBecause = $"{changed.Name} uses tags";
+                return null;
+            }
+            if (_tagCalledFunctions.Value.Contains($"{changed.Name}.{changedFn.Name}"))
+            {
+                fullBecause = $"{changed.Name}.{changedFn.Name} is called by a tagged module";
+                return null;
+            }
+        }
+        if (ContainsKind(changedFn.Node.Green, SyntaxKind.TagApplication))
+        {
+            fullBecause = "the change applies a tag";
+            return null;
+        }
         if (_entryRaising[moduleIndex].Value is { } raising)
         {
             fullBecause = $"{changed.Name}.{raising} raises a kind at its entry";
             return null;
         }
-        if (ContainsKind(changedFn.Node.Green, SyntaxKind.EmitStatement))
+        if (ContainsKind(writtenFn.Node.Green, SyntaxKind.EmitStatement)
+            || ContainsKind(changedFn.Node.Green, SyntaxKind.EmitStatement))
         {
-            // The program's event unions and emitting functions come from the baseline, where no module emits.
             fullBecause = "the change emits events";
+            return null;
+        }
+        if (_emitAffectedModules.Value.Contains(changed.Name))
+        {
+            fullBecause = $"{changed.Name} can call an emitting function";
             return null;
         }
         if (_calls.Value.IntroducesCycle(changed.Name, changedFn))
@@ -393,16 +538,36 @@ internal sealed class IncrementalAnalysis
         bool InWritten(ModuleDiagnostic report) =>
             string.Equals(report.ModuleName, changed.Name, StringComparison.Ordinal)
             && TransitionDecoration.Within(report.Diagnostic.Location, writtenSpan);
+        if (locationsShifted && HasBaselineDiagnosticsOrRewritesOutside(changed.Name, moduleIndex, writtenSpan))
+        {
+            fullBecause = "the edit shifted diagnostics or precondition rewrites in other declarations";
+            return null;
+        }
+        if (verifyChanged)
+        {
+            // Cross-declaration duplicate verify labels are reported on both declarations; fall back if one sits outside the edited function.
+            foreach (var labelDiag in VerifyLabelAnalyzer.Analyze(changedSyntax))
+            {
+                if (!TransitionDecoration.Within(labelDiag.Location, span))
+                {
+                    fullBecause = "the verify edit collides with a verify label on another declaration";
+                    return null;
+                }
+            }
+        }
         // Strip the kept function's unchanged verify/forall blocks when the baseline had no diagnostics in that
         // function and the unstripped function keeps its verification blocks after the body.
-        var stripKeptVerify = !_baseline.ModuleDiagnostics.Any(InWritten)
+        var stripKeptVerify = !verifyChanged
+            && !_baseline.ModuleDiagnostics.Any(InWritten)
             && changedFn.VerificationBeforeBody.Count == 0;
 
         var skeletonTree = BuildSkeletonTreeCached(moduleIndex, changed.SyntaxTree, declarationIndex, stripKeptVerify);
         var skeleton = changed with { SyntaxTree = skeletonTree };
         var program = _baseline.Modules.ToArray();
         program[moduleIndex] = skeleton;
-        var analysis = SemanticAnalyzer.AnalyzeChange(program, _config, new Change(this, moduleIndex, declarationIndex, stripKeptVerify), preconditionAdvice);
+        var analysis = SemanticAnalyzer.AnalyzeChange(
+            program, _config, new Change(this, moduleIndex, declarationIndex, stripKeptVerify),
+            preconditionAdvice, _modulePaths, _projects);
 
         bool InChange(ModuleDiagnostic report) =>
             string.Equals(report.ModuleName, changed.Name, StringComparison.Ordinal)
@@ -450,6 +615,7 @@ internal sealed class IncrementalAnalysis
         return new Result(diagnostics, modules, typed)
         {
             ChangedDeclarationIndex = declarationIndex,
+            LocationsShifted = locationsShifted,
             PreconditionRewrites = mergedRewrites,
             SkeletonHir = skeletonHir,
             ChangedBoundFunction = changedBoundFn,
@@ -491,24 +657,58 @@ internal sealed class IncrementalAnalysis
             program.Select((module, k) => (module, k == change.ModuleIndex ? analysis : _baseline.Analyses.For(module))));
     }
 
+    private bool HasBaselineDiagnosticsOrRewrites(string moduleName, int moduleIndex)
+    {
+        foreach (var d in _baseline.ModuleDiagnostics)
+            if (string.Equals(d.ModuleName, moduleName, StringComparison.Ordinal))
+                return true;
+        return _baseline.PreconditionRewrites is { } rewrites
+            && moduleIndex < rewrites.Count
+            && rewrites[moduleIndex].Count > 0;
+    }
+
+    private bool HasBaselineDiagnosticsOrRewritesOutside(
+        string moduleName, int moduleIndex, IReadOnlyList<(SourceLocation Start, SourceLocation End)> writtenSpan)
+    {
+        foreach (var d in _baseline.ModuleDiagnostics)
+            if (string.Equals(d.ModuleName, moduleName, StringComparison.Ordinal)
+                && !TransitionDecoration.Within(d.Diagnostic.Location, writtenSpan))
+                return true;
+        if (_baseline.PreconditionRewrites is { } rewrites && moduleIndex < rewrites.Count)
+        {
+            foreach (var r in rewrites[moduleIndex])
+                if (!TransitionDecoration.Within(r.Guard.Location, writtenSpan))
+                    return true;
+        }
+        return false;
+    }
+
     private static int ChangedFunction(
         ParsedModule written, ModuleSyntax writtenSyntax, ParsedModule changed, ModuleSyntax changedSyntax,
-        out string? fullBecause)
+        out bool verifyChanged, out bool locationsShifted, out bool triviaOnly, out string? fullBecause)
     {
+        verifyChanged = false;
+        locationsShifted = false;
+        triviaOnly = false;
         fullBecause = null;
         if (!string.Equals(written.Name, changed.Name, StringComparison.Ordinal)
             || writtenSyntax.IsExtern != changedSyntax.IsExtern
-            || !ImportsEqual(writtenSyntax.Imports, changedSyntax.Imports)
+            || !ImportsTextEqual(writtenSyntax.Imports, changedSyntax.Imports, out var importsShifted)
             || !written.ImplPaths.SequenceEqual(changed.ImplPaths, StringComparer.Ordinal)
             || writtenSyntax.Declarations.Count != changedSyntax.Declarations.Count)
         {
             fullBecause = "the change reaches the module's header or declaration list";
             return -1;
         }
+        locationsShifted = importsShifted || !Equals(writtenSyntax.Location, changedSyntax.Location);
         var index = -1;
         for (var k = 0; k < writtenSyntax.Declarations.Count; k++)
         {
-            if (SyntaxViewEqual(writtenSyntax.Declarations[k], changedSyntax.Declarations[k]))
+            var left = writtenSyntax.Declarations[k];
+            var right = changedSyntax.Declarations[k];
+            if (!Equals(left.Location, right.Location) || !Equals(left.End, right.End))
+                locationsShifted = true;
+            if (SyntaxTextOnlyEqual(left, right))
                 continue;
             if (index >= 0)
             {
@@ -519,7 +719,7 @@ internal sealed class IncrementalAnalysis
         }
         if (index < 0)
         {
-            fullBecause = "the change leaves every declaration as it was";
+            triviaOnly = true;
             return -1;
         }
         if (writtenSyntax.Declarations[index] is not FunctionDeclarationSyntax before
@@ -531,25 +731,26 @@ internal sealed class IncrementalAnalysis
         if (!string.Equals(before.Name, after.Name, StringComparison.Ordinal)
             || before.FunctionKind != after.FunctionKind
             || before.Visibility != after.Visibility
-            || !SyntaxViewEqual(before.ReturnType, after.ReturnType)
-            || !SyntaxListEqual(before.RejectsChannels, after.RejectsChannels)
-            || !SyntaxListEqual(before.Params, after.Params)
+            || !SyntaxTextOnlyEqual(before.ReturnType, after.ReturnType)
+            || !SyntaxTextListEqual(before.RejectsChannels, after.RejectsChannels)
+            || !SyntaxTextListEqual(before.Params, after.Params)
             || !before.Capabilities.SequenceEqual(after.Capabilities, StringComparer.Ordinal)
-            || !SyntaxListEqual(before.Tags, after.Tags)
-            || !SyntaxListEqual(before.ReturnTags, after.ReturnTags)
+            || !SyntaxTextListEqual(before.Tags, after.Tags)
+            || !SyntaxTextListEqual(before.ReturnTags, after.ReturnTags)
             || !before.Fulfills.SequenceEqual(after.Fulfills, StringComparer.Ordinal)
-            || !string.Equals(before.Because, after.Because, StringComparison.Ordinal)
-            || !SyntaxTextEqual(before.VerifyBlocks, after.VerifyBlocks)
-            || !SyntaxTextEqual(before.ForallBlocks, after.ForallBlocks))
+            || !string.Equals(before.Because, after.Because, StringComparison.Ordinal))
         {
-            fullBecause = "the change reaches the function's signature or its verify blocks";
+            fullBecause = "the change reaches the function's signature";
             return -1;
         }
+        verifyChanged = !SyntaxTextEqual(before.VerifyBlocks, after.VerifyBlocks)
+            || !SyntaxTextEqual(before.ForallBlocks, after.ForallBlocks);
         return index;
     }
 
-    private static bool ImportsEqual(IReadOnlyList<ImportSyntax> left, IReadOnlyList<ImportSyntax> right)
+    private static bool ImportsTextEqual(IReadOnlyList<ImportSyntax> left, IReadOnlyList<ImportSyntax> right, out bool shifted)
     {
+        shifted = false;
         if (left.Count != right.Count)
             return false;
         for (var i = 0; i < left.Count; i++)
@@ -558,36 +759,35 @@ internal sealed class IncrementalAnalysis
             var b = right[i];
             if (!string.Equals(a.ModulePath, b.ModulePath, StringComparison.Ordinal)
                 || !string.Equals(a.Alias, b.Alias, StringComparison.Ordinal)
-                || !a.TypeList.SequenceEqual(b.TypeList, StringComparer.Ordinal)
-                || !Equals(a.Location, b.Location))
+                || !a.TypeList.SequenceEqual(b.TypeList, StringComparer.Ordinal))
                 return false;
+            if (!Equals(a.Location, b.Location))
+                shifted = true;
         }
         return true;
     }
 
-    private static bool SyntaxViewEqual(SyntaxView? left, SyntaxView? right) =>
+    private static bool SyntaxTextOnlyEqual(SyntaxView? left, SyntaxView? right) =>
         (left is null && right is null)
         || (left is not null && right is not null
-            && Equals(left.Location, right.Location)
-            && Equals(left.End, right.End)
             && (ReferenceEquals(left.Node.Green, right.Node.Green)
                 || string.Equals(left.Node.ToString(), right.Node.ToString(), StringComparison.Ordinal)));
+
+    private static bool SyntaxTextListEqual<T>(IReadOnlyList<T> left, IReadOnlyList<T> right) where T : SyntaxView
+    {
+        if (left.Count != right.Count)
+            return false;
+        for (var i = 0; i < left.Count; i++)
+            if (!SyntaxTextOnlyEqual(left[i], right[i]))
+                return false;
+        return true;
+    }
 
     /// <summary>Whether the views read alike wherever they sit. A function's verification follows its statements, so a
     /// body change that adds a line moves it; the new run reports everything inside the changed function.</summary>
     private static bool SyntaxTextEqual<T>(IReadOnlyList<T> left, IReadOnlyList<T> right) where T : SyntaxView =>
         left.Count == right.Count
         && left.Select((view, i) => string.Equals(view.Node.ToString(), right[i].Node.ToString(), StringComparison.Ordinal)).All(same => same);
-
-    private static bool SyntaxListEqual<T>(IReadOnlyList<T> left, IReadOnlyList<T> right) where T : SyntaxView
-    {
-        if (left.Count != right.Count)
-            return false;
-        for (var i = 0; i < left.Count; i++)
-            if (!SyntaxViewEqual(left[i], right[i]))
-                return false;
-        return true;
-    }
 
     /// <summary>Builds a skeleton syntax tree that keeps only the declaration at <paramref name="keptDeclarationIndex"/>
     /// intact and strips sibling function bodies/checks/verify blocks and sibling alias verify blocks while preserving
