@@ -4,6 +4,7 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Hir;
+using Trulic.Runtime;
 
 namespace Trulic.Verification.Smt;
 
@@ -56,11 +57,12 @@ public sealed partial class ConjectureSampler
             .Select(hop => hir.Analysis.DeclarationOf(hop) is { } found ? hir.Declaring(found.Module).Node(found.Declaration) : null)
             .OfType<BoundTypeAliasDecl>();
 
-    // The author's examples satisfy checks that relate several fields, which independent draws seldom do.
-    private static Axis WithExamples(Axis axis, BoundRecordDecl record, BoundType type, BoundModule hir, Axis[] fields)
+    // The author's examples and rows satisfy checks that relate several fields, which independent draws seldom do.
+    private static Axis WithExamples(Axis axis, BoundRecordDecl record, BoundType type, BoundModule hir, Axis[] fields, IReadOnlyList<RecordValue> rows)
     {
-        if (axis.All is { Size: <= AxisLimit } || record.Examples.IsEmpty || Admission.Of(type, hir) is not { } admission) return axis;
-        var examples = record.Examples.Select(example => admission.Example(example.Name)).OfType<RecordValue>().Where(example => axis.Fits(example)).ToArray();
+        if (axis.All is { Size: <= AxisLimit } || record.Examples.IsEmpty && record.Checks.IsEmpty || Admission.Of(type, hir) is not { } admission) return axis;
+        var written = record.Examples.Select(example => admission.Example(example.Name)).OfType<RecordValue>();
+        RecordValue[] examples = [.. written.Concat(record.Checks.IsEmpty ? [] : rows).Where(value => axis.Fits(value)).Take(TextValueLimit)];
         if (examples.Length == 0) return axis;
         var independent = axis.Draw!;
         return axis with
@@ -80,6 +82,16 @@ public sealed partial class ConjectureSampler
             },
         };
     }
+
+    private static IEnumerable<RecordValue> RecordsIn(object? value) => value switch
+    {
+        RecordValue record => record.Fields.Values.SelectMany(RecordsIn).Prepend(record),
+        VariantValue variant => (variant.Payload ?? []).SelectMany(RecordsIn),
+        Option<object?> { IsSome: true } option => RecordsIn(option.Value),
+        MapValue map => map.Entries.SelectMany(entry => RecordsIn(entry.Key).Concat(RecordsIn(entry.Value))),
+        IReadOnlyList<object> list => list.SelectMany(RecordsIn),
+        _ => [],
+    };
 
     // An axis can outlive its search and serve another thread. The evaluator runs one value at a time.
     private sealed class Admission(SampleRun run, BoundType type, CoreProgramModule module, CoreNode at)

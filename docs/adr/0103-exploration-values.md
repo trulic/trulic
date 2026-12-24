@@ -21,8 +21,8 @@ A host cannot supply a value that its type rejects, so a rejected draw only spen
 In a list of order lines with three constrained fields, 918 of 1,000 inputs failed a check of their own type.
 Reject only on a failed check. A defect inside a check must still reach the search, or the search would hide it.
 If no value of a scalar type passes, name a gap. A search of rejected values looks complete and tests nothing.
-Checks that relate several fields defeat independent draws, so change one or two fields of an attached example.
-We assume that an author who writes such a check also writes an example that passes it.
+Checks that relate several fields defeat independent draws, so change one or two fields of a record from a row or an attached example.
+We assume that an author who writes such a check also writes a record that passes it.
 
 Treat an `Integer` between two limits as finite. Without this rule, a percentage would end as an incomplete search after its 101 values.
 Read a limit only from a condition that must hold. A limit read from one side of an `||` would hide valid values.

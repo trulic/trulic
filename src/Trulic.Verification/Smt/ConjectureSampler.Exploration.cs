@@ -412,6 +412,7 @@ public sealed partial class ConjectureSampler
             search.Reason = options.Comparison?.DiagnosticCode ?? (search.Withheld ? null : options.Comparison?.Cause);
         }
 
+        var subject = new EquivalenceSide(function, hir, null, token);
         Axis[] axes;
         TargetSet? targets = null;
         var canCacheDomains = claim is null && options.Variant is null && !search.Withheld;
@@ -444,6 +445,8 @@ public sealed partial class ConjectureSampler
             var seeds = assertion.Length == 0
                 ? DirectSeedsCache.GetValue(function, _ => EquivalenceChecker.SeedsFor(hir, function, assertion))
                 : EquivalenceChecker.SeedsFor(hir, function, assertion);
+            if (options.Guided)
+                seeds = seeds with { Records = [.. subject.Examples(TextValueLimit).SelectMany(row => row.Values).SelectMany(RecordsIn)] };
             axes = new Axis[inputs.Length];
             for (var i = 0; i < inputs.Length; i++)
             {
@@ -462,7 +465,6 @@ public sealed partial class ConjectureSampler
 
         var inputNames = new string[inputs.Length];
         for (var i = 0; i < inputs.Length; i++) inputNames[i] = inputs[i].Name;
-        var subject = new EquivalenceSide(function, hir, null, token);
         var takenIndex = options.Observe is null && claim is null ? subject.BuildTakenIndex() : SampleRun.TakenSiteIndex.Empty;
         var judge = claim is null ? null : EvaluatedForall.Of(claim, function, hir, cancellationToken: token);
         var initialCap = Math.Min(search.Budget, 4096);

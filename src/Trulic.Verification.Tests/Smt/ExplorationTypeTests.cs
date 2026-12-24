@@ -216,10 +216,11 @@ public sealed class ExplorationTypeTests
             string.Join(", ", owners.Select(owner => EquivalenceWitness.Literal(owner, type, module.Analysis))));
     }
 
+    /// <summary>The record comes from an attached example, or from a row of the rule.</summary>
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void AnExampleSuppliesFieldsThatDependOnEachOther(bool written)
+    [InlineData("example Short { From: \"ARN\", To: \"GOT\", Code: \"leg:ARN:GOT\", Price: 5 }", "[]")]
+    [InlineData("", "[Leg { From: \"A\", To: \"B\", Code: \"leg:A:B\", Price: 1 }]")]
+    public void AWrittenRecordSuppliesFieldsThatDependOnEachOther(string example, string row)
     {
         var check = Explore(Parse($$"""
             shape Leg {
@@ -228,15 +229,15 @@ public sealed class ExplorationTypeTests
               Code: String
               Price: Integer
               check Code == "leg:" + From + ":" + To rejects InvalidLeg("the code names other stops")
-              {{(written ? "example Short { From: \"ARN\", To: \"GOT\", Code: \"leg:ARN:GOT\", Price: 5 }" : "")}}
+              {{example}}
             }
-            pure Fee(leg: Leg): Integer {
-              return leg.Price * 2
-              verify "one" { (Leg { From: "A", To: "B", Code: "leg:A:B", Price: 1 }) == 2 }
+            pure Fee(legs: List<Leg>): Integer {
+              return legs.sum(leg => leg.Price * 2)
+              verify "row" { ({{row}}) == {{(row == "[]" ? 0 : 2)}} }
             }
             """));
-        Assert.Equal(written ? Finding.Defect : null, check.Finding);
-        Assert.Equal(written, check.Search.Checked > 100);
+        Assert.Equal(Finding.Defect, check.Finding);
+        Assert.True(check.Search.Checked > 500, $"Only {check.Search.Checked} inputs passed the check.");
     }
 
     [Fact]

@@ -433,7 +433,7 @@ trulic compile --explore-rule Examples.MutationStrengthened.ParcelFee --explore-
 ```
 
 The search builds orders, texts, dates and a `Moment` from the [types of the rule](language-reference.md#input-values).
-When a check relates several fields of a shape, add an `example` to it. The search then starts from an order that passes the check.
+When a check relates several fields of a shape, the search starts from the orders in the rows of the rule. Add an `example` to the shape if no row holds one.
 
 The two engines can agree on a wrong fee. Keep an example for the exact threshold or a claim that states the expected price.
 To run the same search on every build, set `verify.explore` in the project’s `trulic.json`.
