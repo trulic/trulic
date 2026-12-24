@@ -333,7 +333,7 @@ public sealed partial class ConjectureSampler
                     names.Zip(tuple).ToDictionary(p => p.First, p => p.Second, StringComparer.Ordinal), equality),
                     value => value is RecordValue r && r.TypeName == record.Name && r.Fields.Count == fields.Count
                         && names.Select((name, i) => r.Fields.TryGetValue(name, out var item) && fields[i].Fits(item)).All(ok => ok));
-                return ReferenceEquals(seeds, EquivalenceSeeds.None) ? product : WithExamples(product, record, owner, basis, hir, [.. fields], seeds.RowValues);
+                return seeds.RowValues is { } rows ? WithExamples(product, record, basis, hir, [.. fields], rows) : product;
             }
             case BoundEnumDecl enumeration:
             {

@@ -10245,7 +10245,7 @@ For any other constrained scalar, it adds the literals and constants in the chec
 A scalar type leaves a gap if the search finds no value that passes its checks. Add a row to the rule to give the search a value.
 When checks relate several fields, the search starts from the records in the rows of the rule and changes one or two fields at a time.
 It uses each attached [`example`](#8-attached-examples) in the same way. Write one if no row of the rule holds the shape or entity.
-The search does not start from a row or an example that reads a protected value.
+If the module or its imports use a redacting tag ([§9.6](#96-generated-documentation-governance-406)), a search that shows its inputs takes no value from a row or an example.
 An `Integer` with a lower and an upper limit in its checks is finite. The search visits every value if the budget allows it.
 
 A contextual rule reads `Moment` as an `Instant` and `CauseId` as a `Uuid`. The search uses only the default `Collation`.

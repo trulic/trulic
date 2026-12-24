@@ -487,40 +487,6 @@ internal sealed class DocRedaction
         }
     }
 
-    /// <summary>Whether a value written as <paramref name="written"/>, such as a row input or an example, can state a
-    /// protected value. The value can come from a constant, a called function or an example.</summary>
-    public bool ProtectsValue(BoundModule module, BoundNode written)
-    {
-        if (Results.IsEmpty) return false;
-        var seen = new HashSet<SyntaxNode>(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
-        return States(module, written);
-
-        bool States(BoundModule owner, BoundNode? root) => root is not null && seen.Add(root.Syntax)
-            && (ReadsHidden(owner, root, []) || HirWalk.DescendantsAndSelf(root).Any(node =>
-                Sources(owner, node).Any(source => States(source.Owner, source.Value))));
-
-        static IEnumerable<(BoundModule Owner, BoundNode? Value)> Sources(BoundModule owner, BoundNode node)
-        {
-            var symbol = BoundModule.SymbolOf(node)
-                ?? (node is BoundPath path && owner.PathValueRootOf(path) is { } root ? root.Symbol : null);
-            if (symbol is BoundDeclarationSymbol named && owner.Analysis.ModuleNamed(named.Module) is { } home)
-            {
-                var source = owner.Declaring(home);
-                yield return (source, source.Declaration<BoundConstDecl>(named.Name)?.Value ?? source.Declaration<BoundFunctionDecl>(named.Name)?.Body);
-            }
-            var type = symbol switch
-            {
-                BoundExampleSymbol example => example.Owner,
-                BoundMemberSymbol member => member.ExampleOwner,
-                _ => null,
-            };
-            if (type is null || owner.Analysis.DeclarationOf(type) is not { } found) yield break;
-            var declaring = owner.Declaring(found.Module);
-            foreach (var example in declaring.Node(found.Declaration) is BoundRecordDecl record ? record.Examples : [])
-                yield return (declaring, example);
-        }
-    }
-
     private readonly Dictionary<SyntaxNode, bool> _decides = new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
 
     /// <summary>Whether a protected value decides an outcome of <paramref name="declaration"/>: a decision reads it,

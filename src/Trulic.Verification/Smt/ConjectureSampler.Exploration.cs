@@ -413,6 +413,8 @@ public sealed partial class ConjectureSampler
         }
 
         var subject = new EquivalenceSide(function, hir, null, token);
+        // A row or an example can state a protected value, and a report shows the inputs of the search.
+        var authored = options.Guided && (search.Withheld || !UsesRedactingTag(hir));
         Axis[] axes;
         TargetSet? targets = null;
         var canCacheDomains = claim is null && options.Variant is null && !search.Withheld;
@@ -445,9 +447,8 @@ public sealed partial class ConjectureSampler
             var seeds = assertion.Length == 0
                 ? DirectSeedsCache.GetValue(function, _ => EquivalenceChecker.SeedsFor(hir, function, assertion))
                 : EquivalenceChecker.SeedsFor(hir, function, assertion);
-            if (options.Guided)
-                seeds = seeds with { RowValues = [.. subject.Examples(TextValueLimit, disclosure)
-                    .SelectMany(row => row.Values).SelectMany(ValuesIn)] };
+            if (authored)
+                seeds = seeds with { RowValues = [.. subject.Examples(TextValueLimit).SelectMany(row => row.Values).SelectMany(ValuesIn)] };
             axes = new Axis[inputs.Length];
             for (var i = 0; i < inputs.Length; i++)
             {
@@ -582,7 +583,7 @@ public sealed partial class ConjectureSampler
         }
         if (options.Guided && search.Budget > 0)
         {
-            if (!options.PriorOnly)
+            if (!options.PriorOnly && authored)
             {
                 foreach (var example in subject.Examples(search.Budget)) Propose(example, InputSource.Example);
                 if (judge is not null)

@@ -49,7 +49,7 @@ public sealed partial class ConjectureSampler
         if (Admission.Of(type, hir) is not { } admission) return null;
         var values = Admitted([.. TypeRows(type, hir, seeds).Concat<BoundNode>(checks).SelectMany(node => Texts(node, hir)),
             .. known.Cast<string>(), .. Guesses(checks, hir)]);
-        if (values.Length == 0) values = Admitted(seeds.RowValues.OfType<string>());
+        if (values.Length == 0) values = Admitted((seeds.RowValues ?? []).OfType<string>());
         return new Axis([.. values], null, value => value is string, values.Length == 0 ? null : (random, _) =>
         {
             var text = values[random.Next(values.Length)];

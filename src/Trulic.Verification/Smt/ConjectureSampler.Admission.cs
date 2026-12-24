@@ -21,7 +21,7 @@ public sealed partial class ConjectureSampler
         if (axis.Admits is not null || axis.Values.Length == 0 || !HasChecks(type, hir) || Admission.Of(type, hir) is not { } admission) return axis;
         var basis = hir.Analysis.BaseTypeName(type) ?? "";
         var values = axis.Values.Where(admission.Admits).ToArray();
-        if (values.Length == 0) values = Found(TypeRows(type, hir, seeds).SelectMany(rows => Written(rows, basis, hir)).Concat(seeds.RowValues));
+        if (values.Length == 0) values = Found(TypeRows(type, hir, seeds).SelectMany(rows => Written(rows, basis, hir)).Concat(seeds.RowValues ?? []));
         if (values.Length == 0 && axis.All is { Size: <= AxisLimit } all)
         {
             values = Found(Enumerable.Range(0, (int)all.Size).Select(i => all.At(i)));
@@ -52,9 +52,8 @@ public sealed partial class ConjectureSampler
             [.. candidates.Where(value => axis.Fits(value) && admission.Admits(value)).Distinct().Take(TextValueLimit)];
     }
 
-    // The rows of an alias are examples, which the independent sample leaves out.
     private static IEnumerable<BoundVerify> TypeRows(BoundType type, BoundModule hir, EquivalenceSeeds seeds) =>
-        ReferenceEquals(seeds, EquivalenceSeeds.None) ? [] : AliasesOf(type, hir).SelectMany(alias => alias.Verify);
+        seeds.RowValues is null ? [] : AliasesOf(type, hir).SelectMany(alias => alias.Verify);
 
     private static bool HasChecks(BoundType type, BoundModule hir) =>
         AliasesOf(type, hir).Any(alias => !alias.Checks.IsEmpty)
@@ -67,12 +66,10 @@ public sealed partial class ConjectureSampler
             .OfType<BoundTypeAliasDecl>();
 
     // The author's examples and rows satisfy checks that relate several fields, which independent draws seldom do.
-    private static Axis WithExamples(Axis axis, BoundRecordDecl record, BoundModule owner, BoundType type, BoundModule hir,
-        Axis[] fields, IReadOnlyList<object> rows)
+    private static Axis WithExamples(Axis axis, BoundRecordDecl record, BoundType type, BoundModule hir, Axis[] fields, IReadOnlyList<object> rows)
     {
         if (axis.All is { Size: <= AxisLimit } || record.Examples.IsEmpty && record.Checks.IsEmpty || Admission.Of(type, hir) is not { } admission) return axis;
-        var written = record.Examples.Where(example => !Disclosure(hir).ProtectsValue(owner, example))
-            .Select(example => admission.Example(example.Name)).OfType<RecordValue>();
+        var written = record.Examples.Select(example => admission.Example(example.Name)).OfType<RecordValue>();
         RecordValue[] examples = [.. written.Concat(record.Checks.IsEmpty ? [] : rows.OfType<RecordValue>()).Where(value => axis.Fits(value)).Take(TextValueLimit)];
         if (examples.Length == 0) return axis;
         var open = Enumerable.Range(0, fields.Length).Where(i => fields[i].Values.Length > 0).ToArray();

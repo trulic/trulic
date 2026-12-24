@@ -177,16 +177,15 @@ public sealed class ExplorationTypeTests
         Assert.Equal((1000, 0, 0), Counts(check.Search));
     }
 
-    /// <summary>The rows of another rule can hold protected values. A message is no value of the type.</summary>
+    /// <summary>A message or a row of another rule says nothing about the values of the type.</summary>
     [Fact]
     public void AStartValueComesFromTheChecksOrTheRowsOfTheRule()
     {
         var check = Explore(Parse("""
-            tag Secret redacts
             type Stamp: LocalDateTime
               check value.Date.Year >= 2200 && value.Date.Day == 1 rejects InvalidStamp("2222-01-01T05:30:00Z")
               verify "year" { ("2100-01-01T00:00:00") rejects InvalidStamp }
-            pure Accept(_at: @Secret LocalDateTime): Boolean {
+            pure Accept(_at: LocalDateTime): Boolean {
               return true
               verify "valid" { ("2233-01-01T00:00:00") == true }
             }
@@ -199,41 +198,51 @@ public sealed class ExplorationTypeTests
         Assert.Equal(0, check.Search.Independent);
     }
 
-    /// <summary>A report shows the inputs of the search, and a protected value next to a new input states a new fact.</summary>
+    /// <summary>A report shows the inputs of the search, and a row or an example can state a protected value.</summary>
     [Theory]
-    [InlineData("{ Pin: Master }")]
-    [InlineData("{ Pin: Hidden() }")]
-    [InlineData("Card.Main")]
-    [InlineData("{ Pin: Card.Main.Pin }")]
-    [InlineData("{ Pin: 50000 + 3111 }")]
-    public void AProtectedValueInARowOrAnExampleIsNoStartValue(string card)
-    {
-        var check = Explore(Parse($$"""
-            tag Secret redacts
-            @Secret
-            const Master: Integer = 53951
-            pure Hidden(): Integer {
-              return Master
-              verify "value" { () == Master }
+    [InlineData("Master", "(0) rejects InvalidNarrow", "Pin: 50000 + 3101")]
+    [InlineData("50000 + 3101", "(Mask(53951)) rejects InvalidNarrow", "Pin: 50000 + 3101")]
+    [InlineData("50000 + 3101", "(0) rejects InvalidNarrow", "Pin: 53951")]
+    public void AModuleWithARedactingTagSuppliesNoRowOrExample(string pin, string typeRow, string example) =>
+        OnlyAModuleWithoutARedactingTagShows(new BigInteger(53951), $$"""
+            pure Mask(_pin: @Internal Integer): Integer {
+              return 0
+              verify "none" { (0) == 0 }
             }
+            type Narrow: Integer
+              check value / 100 > 530 && value / 100 < 540 && value.mod(10) == 1 rejects InvalidNarrow("invalid")
+              verify "ok" { {{typeRow}} }
             shape Card {
-              Pin: Integer
-              check Pin / 100 > 530 && Pin / 100 < 540 && Pin.mod(10) == 1 rejects InvalidCard("invalid")
-              example Main { Pin: Master }
+              @Internal Pin: Narrow
+              Name: String
+              check Name != "none" rejects InvalidCard("no name")
+              example Main { {{example}}, Name: "A" }
             }
-            pure Fee(card: Card, quantity: Integer): Integer {
-              return card.Pin * 0 + quantity
-              verify "one" {
-                ({ Pin: 50000 + 3101 }, 1) == 1
-                ({{card}}, 2) == 2
-              }
+            pure Fee(_pin: Narrow, _card: Card): Integer {
+              return 0
+              verify "one" { ({{pin}}, Card.Main) == 0 }
             }
-            """));
-        var pins = check.Search.Trials.Where(t => t.Input.Source != InputSource.Example)
-            .Select(t => ((RecordValue)t.Input.Values["card"]).Fields["Pin"]).ToHashSet();
-        Assert.Contains(new BigInteger(53101), pins);
-        Assert.DoesNotContain(new BigInteger(53951), pins);
-        Assert.Equal(card.Contains("3111"), pins.Contains(new BigInteger(53111)));
+            """);
+
+    [Fact]
+    public void AClaimInAModuleWithARedactingTagTakesNoRowOfTheRule() =>
+        OnlyAModuleWithoutARedactingTagShows(new BigInteger(53951), """
+            pure Fee(pin: Integer, _text: String): Integer {
+              return pin
+              verify "one" { (Master, "rare") == Master }
+              verify "none" forall (p: Integer, t: String) where t.startsWith("rare") { (p, t) == 0 }
+            }
+            """);
+
+    private static void OnlyAModuleWithoutARedactingTagShows(object hidden, string source)
+    {
+        Assert.False(Shows(" redacts"));
+        Assert.True(Shows(""));
+
+        bool Shows(string redacts) => ProjectExploration.Run(
+                Parse($"tag Internal{redacts}\n@Internal\nconst Master: Integer = 53951\n{source}"), new(Rule: "Test.Fee.Fee"), default)
+            .Where(check => !check.Search.Withheld).SelectMany(check => check.Search.Trials).SelectMany(trial => trial.Input.Values.Values)
+            .Any(value => hidden.Equals(value is RecordValue card ? card.Fields["Pin"] : value));
     }
 
     [Fact]

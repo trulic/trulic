@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Hir;
@@ -7,9 +8,15 @@ namespace Trulic.Verification.Smt;
 
 public sealed partial class ConjectureSampler
 {
-    internal static bool ProtectedHistory(BoundModule module)
+    private static readonly ConditionalWeakTable<BoundModule, StrongBox<bool>> TaggedCache = new();
+
+    /// <summary>Whether the module or its imports use a redacting tag.</summary>
+    internal static bool UsesRedactingTag(BoundModule module) => TaggedCache.GetValue(module, static m => new(FindRedactingTag(m))).Value;
+
+    private static bool FindRedactingTag(BoundModule module)
     {
         var tags = Disclosure(module).Tags;
+        if (tags.Count == 0) return false;
         var modules = SampleProgram.ModulesFor(module).ToArray();
         var index = Array.FindIndex(modules, m => m.Name == module.Name);
         return ModuleLinks.Of(modules).WithImports([index]).Select(i => module.Declaring(modules[i]))
