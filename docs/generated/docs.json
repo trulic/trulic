@@ -363625,7 +363625,7 @@
           "docs": "A key's running total, or zero when the key is not yet present.\n\n`get` returns an `Option`, consumed by `match` (§3.9.6).",
           "kind": "pure",
           "visibility": "public",
-          "returns": "Integer",
+          "returns": "Rational",
           "obligations": {
             "summary": "",
             "happyPaths": 1,
@@ -363636,7 +363636,7 @@
           "params": [
             {
               "name": "totals",
-              "type": "Map<String, Integer>"
+              "type": "Map<String, Rational>"
             },
             {
               "name": "key",
@@ -363698,8 +363698,8 @@
                     {
                       "value": {
                         "kind": "shown",
-                        "text": "Map<String, Integer> {}",
-                        "type": "Map<String, Integer>"
+                        "text": "Map<String, Rational> {}",
+                        "type": "Map<String, Rational>"
                       }
                     },
                     {
@@ -363711,7 +363711,7 @@
                     }
                   ],
                   "inputTypes": [
-                    "Map<String, Integer>",
+                    "Map<String, Rational>",
                     "String"
                   ],
                   "expected": {
@@ -363720,7 +363720,7 @@
                     "value": {
                       "kind": "shown",
                       "text": "0",
-                      "type": "Integer"
+                      "type": "Rational"
                     }
                   },
                   "taken": [
@@ -363743,11 +363743,7 @@
                     "result": {
                       "kind": "verified"
                     },
-                    "execution": "returned",
-                    "observed": {
-                      "kind": "shown",
-                      "text": "0"
-                    }
+                    "execution": "returned"
                   },
                   "checks": [
                     {
@@ -363769,8 +363765,8 @@
                     {
                       "value": {
                         "kind": "shown",
-                        "text": "Map<String, Integer> { \"a\": 7 }",
-                        "type": "Map<String, Integer>"
+                        "text": "Map<String, Rational> { \"a\": 7 }",
+                        "type": "Map<String, Rational>"
                       }
                     },
                     {
@@ -363782,7 +363778,7 @@
                     }
                   ],
                   "inputTypes": [
-                    "Map<String, Integer>",
+                    "Map<String, Rational>",
                     "String"
                   ],
                   "expected": {
@@ -363791,7 +363787,7 @@
                     "value": {
                       "kind": "shown",
                       "text": "7",
-                      "type": "Integer"
+                      "type": "Rational"
                     }
                   },
                   "taken": [
@@ -363829,10 +363825,10 @@
         },
         {
           "name": "Accumulate",
-          "docs": "One row folded into the running totals.",
+          "docs": "One row folded into the running totals. The totals are Rational because an\nInteger total can overflow after enough large rows.",
           "kind": "pure",
           "visibility": "public",
-          "returns": "Map<String, Integer>",
+          "returns": "Map<String, Rational>",
           "obligations": {
             "summary": "",
             "happyPaths": 1,
@@ -363843,7 +363839,7 @@
           "params": [
             {
               "name": "acc",
-              "type": "Map<String, Integer>"
+              "type": "Map<String, Rational>"
             },
             {
               "name": "row",
@@ -363869,8 +363865,8 @@
                     {
                       "value": {
                         "kind": "shown",
-                        "text": "Map<String, Integer> { \"a\": 1 }",
-                        "type": "Map<String, Integer>"
+                        "text": "Map<String, Rational> { \"a\": 1 }",
+                        "type": "Map<String, Rational>"
                       }
                     },
                     {
@@ -363882,7 +363878,7 @@
                     }
                   ],
                   "inputTypes": [
-                    "Map<String, Integer>",
+                    "Map<String, Rational>",
                     "MediaImpression"
                   ],
                   "expected": {
@@ -363890,8 +363886,8 @@
                     "op": "==",
                     "value": {
                       "kind": "shown",
-                      "text": "Map<String, Integer> { \"a\": 5 }",
-                      "type": "Map<String, Integer>"
+                      "text": "Map<String, Rational> { \"a\": 5 }",
+                      "type": "Map<String, Rational>"
                     }
                   },
                   "inferred": [
@@ -363915,7 +363911,7 @@
                       "entry": "Accumulate_adds_to_the_keys_running_total",
                       "kind": "row"
                     },
-                    "line": 81,
+                    "line": 82,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -363938,7 +363934,7 @@
           "docs": "Impressions summed per grouping key.\n\nThe fold seeds an empty map and reads it back through `keys`. `entries` is\nabsent because an entry is a key beside a value and Trulic has no tuple\ntype, so the two projections are read separately and stay aligned by\nsharing one key order.",
           "kind": "pure",
           "visibility": "public",
-          "returns": "Map<String, Integer>",
+          "returns": "Map<String, Rational>",
           "obligations": {
             "summary": "",
             "happyPaths": 1,
@@ -363956,7 +363952,7 @@
             "kind": "formula",
             "text": {
               "kind": "shown",
-              "text": "counting.fold(Map<String, Integer> { }, (acc, r) => Accumulate(acc, r))"
+              "text": "counting.fold(Map<String, Rational> { }, (acc, r) => Accumulate(acc, r))"
             },
             "steps": [
               {
@@ -363993,8 +363989,8 @@
                     "op": "==",
                     "value": {
                       "kind": "shown",
-                      "text": "Map<String, Integer> { \"aftonbladet.se\": 100 }",
-                      "type": "Map<String, Integer>"
+                      "text": "Map<String, Rational> { \"aftonbladet.se\": 100 }",
+                      "type": "Map<String, Rational>"
                     }
                   },
                   "inferred": [
@@ -364025,7 +364021,7 @@
                       "entry": "Totals_sums_the_two_spellings_into_one_entry",
                       "kind": "row"
                     },
-                    "line": 96,
+                    "line": 97,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -364065,8 +364061,8 @@
                     "op": "==",
                     "value": {
                       "kind": "shown",
-                      "text": "Map<String, Integer> {}",
-                      "type": "Map<String, Integer>"
+                      "text": "Map<String, Rational> {}",
+                      "type": "Map<String, Rational>"
                     }
                   },
                   "inferred": [
@@ -364082,7 +364078,7 @@
                       "entry": "Totals_drops_the_rows_that_do_not_count",
                       "kind": "row"
                     },
-                    "line": 101,
+                    "line": 102,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -364102,7 +364098,7 @@
         },
         {
           "name": "TopMedia",
-          "docs": "The top `n` media keys by impressions, best first.\n\n`sort` is ascending, and `reverse` exists because there is no descending\nflag — a negated key would only work for a numeric one. The key here is\n`TotalFor`, an Integer. Text order enters through `keys` alone, which is\nascending by code point (§3.1.2) and is what makes a tie between two media\ndeterministic rather than arbitrary. `take` is total, so a request for more\nthan there are yields everything rather than a defect.",
+          "docs": "The top `n` media keys by impressions, best first.\n\n`sort` is ascending, and `reverse` exists because there is no descending\nflag — a negated key would only work for a numeric one. The key here is\n`TotalFor`, a Rational. Text order enters through `keys` alone, which is\nascending by code point (§3.1.2) and is what makes a tie between two media\ndeterministic rather than arbitrary. `take` is total, so a request for more\nthan there are yields everything rather than a defect.",
           "kind": "pure",
           "visibility": "public",
           "returns": "List<String>",
@@ -364204,7 +364200,7 @@
                       "entry": "TopMedia_ranks_descending_and_cuts_to_the_top_n",
                       "kind": "row"
                     },
-                    "line": 118,
+                    "line": 119,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -364277,7 +364273,7 @@
                       "entry": "TopMedia_a_cut_past_the_end_keeps_everything",
                       "kind": "row"
                     },
-                    "line": 120,
+                    "line": 121,
                     "column": 50,
                     "result": {
                       "kind": "verified"
@@ -364354,7 +364350,7 @@
                       "entry": "TopMedia_a_cut_at_zero_keeps_nothing",
                       "kind": "row"
                     },
-                    "line": 121,
+                    "line": 122,
                     "column": 42,
                     "result": {
                       "kind": "verified"
@@ -364780,8 +364776,8 @@
             "sources": {
               "Example": 2,
               "Trace": 1,
-              "Boundary": 11,
-              "Draw": 5
+              "Boundary": 14,
+              "Draw": 1
             },
             "generator": 4,
             "seed": 42,
@@ -364791,7 +364787,7 @@
           },
           {
             "target": "Examples.GroupAndRank.Accumulate",
-            "line": 77,
+            "line": 78,
             "column": 1,
             "proofControl": false,
             "engines": "evaluator",
@@ -364825,7 +364821,7 @@
           },
           {
             "target": "Examples.GroupAndRank.Totals",
-            "line": 91,
+            "line": 92,
             "column": 1,
             "proofControl": false,
             "engines": "evaluator",
@@ -364859,7 +364855,7 @@
           },
           {
             "target": "Examples.GroupAndRank.TopMedia",
-            "line": 113,
+            "line": 114,
             "column": 1,
             "proofControl": false,
             "engines": "evaluator",
@@ -364973,7 +364969,7 @@
           ],
           "types": [
             {
-              "text": "Map<String, Integer>",
+              "text": "Map<String, Rational>",
               "parts": [
                 {
                   "text": "Map"
@@ -364988,7 +364984,7 @@
                   "text": ", "
                 },
                 {
-                  "text": "Integer"
+                  "text": "Rational"
                 },
                 {
                   "text": ">"
@@ -365262,15 +365258,7 @@
           ],
           "types": [
             {
-              "text": "Integer",
-              "parts": [
-                {
-                  "text": "Integer"
-                }
-              ]
-            },
-            {
-              "text": "Map<String, Integer>",
+              "text": "Map<String, Rational>",
               "parts": [
                 {
                   "text": "Map"
@@ -365285,10 +365273,18 @@
                   "text": ", "
                 },
                 {
-                  "text": "Integer"
+                  "text": "Rational"
                 },
                 {
                   "text": ">"
+                }
+              ]
+            },
+            {
+              "text": "Rational",
+              "parts": [
+                {
+                  "text": "Rational"
                 }
               ]
             },
@@ -365358,7 +365354,7 @@
               ]
             },
             {
-              "text": "Map<String, Integer>",
+              "text": "Map<String, Rational>",
               "parts": [
                 {
                   "text": "Map"
@@ -365373,7 +365369,7 @@
                   "text": ", "
                 },
                 {
-                  "text": "Integer"
+                  "text": "Rational"
                 },
                 {
                   "text": ">"
@@ -388637,9 +388633,9 @@
     "outcome": "passed"
   },
   "revision": {
-    "sourceDigest": "7298d580821774ef91eafc9927ac356e3372c7781ebde0ee013dca90244a7648",
-    "logicDigest": "1f08b9ad60239545f1eb292e7be835356300517a496a2b05615750f12d431006",
+    "sourceDigest": "476fa377671d6b89937901b158a93bbeeb26506b4c6518c44d17b547bbe4b101",
+    "logicDigest": "46b4d043d8d8aede07fc081e52449250888d12d444ef6d08d75a1b086b87c4b1",
     "toolchain": "1.0.0.0",
-    "evidenceRevision": "7298d580821774ef91eafc9927ac356e3372c7781ebde0ee013dca90244a7648"
+    "evidenceRevision": "476fa377671d6b89937901b158a93bbeeb26506b4c6518c44d17b547bbe4b101"
   }
 }

@@ -37,7 +37,7 @@ _Project: `examples`_
 - two of three free · `MostlyFree` · verified
 - exactly half is not more than half · `MostlyFree` · verified
 
-**Evidence in this build** · source `7298d5808217`
+**Evidence in this build** · source `476fa377671d`
 
 - **Build:** passed
 - **Examples:** 23 passed ([Nearest](Examples.CourierDispatch.md#/declarations/function/4e656172657374) 5, [FirstInQueue](Examples.CourierDispatch.md#/declarations/function/4669727374496e5175657565) 3, [ByDistance](Examples.CourierDispatch.md#/declarations/function/427944697374616e6365) 1, [RoomLeftKg](Examples.CourierDispatch.md#/declarations/function/526f6f6d4c6566744b67) 8, [Staffed](Examples.CourierDispatch.md#/declarations/function/53746166666564) 4, [MostlyFree](Examples.CourierDispatch.md#/declarations/function/4d6f73746c7946726565) 2)

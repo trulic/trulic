@@ -35,7 +35,7 @@ _Project: `examples`_
 - a cut past the end keeps everything · `TopMedia` · verified
 - a cut at zero keeps nothing · `TopMedia` · verified
 
-**Evidence in this build** · source `7298d5808217`
+**Evidence in this build** · source `476fa377671d`
 
 - **Build:** passed
 - **Examples:** 14 passed ([Row](Examples.GroupAndRank.md#/declarations/function/526f77) 1, [GroupingKey](Examples.GroupAndRank.md#/declarations/function/47726f7570696e674b6579) 2, [Counts](Examples.GroupAndRank.md#/declarations/function/436f756e7473) 3, [TotalFor](Examples.GroupAndRank.md#/declarations/function/546f74616c466f72) 2, [Accumulate](Examples.GroupAndRank.md#/declarations/function/416363756d756c617465) 1, [Totals](Examples.GroupAndRank.md#/declarations/function/546f74616c73) 2, [TopMedia](Examples.GroupAndRank.md#/declarations/function/546f704d65646961) 3)
@@ -49,7 +49,7 @@ _Project: `examples`_
 - `Examples.GroupAndRank.Row` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 1, Boundary 8, Draw 9. Independent draws 1. Generator 4, seed 42.
 - `Examples.GroupAndRank.GroupingKey` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 2, Trace 1, Boundary 14, Draw 2. Independent draws 1. Generator 4, seed 42.
 - `Examples.GroupAndRank.Counts` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 3, Trace 1, Boundary 13, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Examples.GroupAndRank.TotalFor` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 2, Trace 1, Boundary 11, Draw 5. Independent draws 1. Generator 4, seed 42.
+- `Examples.GroupAndRank.TotalFor` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 2, Trace 1, Boundary 14, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Examples.GroupAndRank.Accumulate` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 1, Trace 1, Boundary 15, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Examples.GroupAndRank.Totals` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 2, Trace 1, Boundary 14, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Examples.GroupAndRank.TopMedia` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 3, Boundary 14, Draw 1. Independent draws 1. Generator 4, seed 42.
@@ -138,7 +138,7 @@ must not be the placeholder.
 
 <a id="/declarations/function/546f74616c466f72"></a>
 
-### `pure TotalFor`(totals: `Map<String, Integer>`, key: `String`): `Integer`
+### `pure TotalFor`(totals: `Map<String, Rational>`, key: `String`): `Rational`
 
 A key's running total, or zero when the key is not yet present.
 
@@ -156,9 +156,9 @@ A key's running total, or zero when the key is not yet present.
 **Verified behaviors:**
 
 - **an absent key totals zero** _[verified]_ — listed examples checked
-  - <a id="/functions/TotalFor/verify/1/row/1"></a>`(Map<String, Integer> {}, "a")` == 0 _[verified]_ — returned `0`
+  - <a id="/functions/TotalFor/verify/1/row/1"></a>`(Map<String, Rational> {}, "a")` == 0 _[verified]_ — returned a value
 - **a present key reads its total** _[verified]_ — listed examples checked
-  - <a id="/functions/TotalFor/verify/2/row/1"></a>`(Map<String, Integer> { "a": 7 }, "a")` == 7 _[verified]_ — returned a value
+  - <a id="/functions/TotalFor/verify/2/row/1"></a>`(Map<String, Rational> { "a": 7 }, "a")` == 7 _[verified]_ — returned a value
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
@@ -166,9 +166,10 @@ A key's running total, or zero when the key is not yet present.
 
 <a id="/declarations/function/416363756d756c617465"></a>
 
-### `pure Accumulate`(acc: `Map<String, Integer>`, row: [MediaImpression](Examples.GroupAndRank.md#/declarations/shape/4d65646961496d7072657373696f6e)): `Map<String, Integer>`
+### `pure Accumulate`(acc: `Map<String, Rational>`, row: [MediaImpression](Examples.GroupAndRank.md#/declarations/shape/4d65646961496d7072657373696f6e)): `Map<String, Rational>`
 
-One row folded into the running totals.
+One row folded into the running totals. The totals are Rational because an
+Integer total can overflow after enough large rows.
 
 **Rule:** `acc.set(GroupingKey(row), TotalFor(acc, GroupingKey(row)) + row.Impressions)`
 
@@ -179,7 +180,7 @@ One row folded into the running totals.
 **Verified behaviors:**
 
 - **adds to the key's running total** _[verified]_ — listed examples checked
-  - <a id="/functions/Accumulate/verify/1/row/1"></a>`(Map<String, Integer> { "a": 1 }, Row("A", 4))` == Map<String, Integer> { "a": 5 } — inferred: `Row("A", 4): MediaImpression` _[verified]_ — returned a value
+  - <a id="/functions/Accumulate/verify/1/row/1"></a>`(Map<String, Rational> { "a": 1 }, Row("A", 4))` == Map<String, Rational> { "a": 5 } — inferred: `Row("A", 4): MediaImpression` _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -189,7 +190,7 @@ One row folded into the running totals.
 
 <a id="/declarations/function/546f74616c73"></a>
 
-### `pure Totals`(rows: List\<[MediaImpression](Examples.GroupAndRank.md#/declarations/shape/4d65646961496d7072657373696f6e)\>): `Map<String, Integer>`
+### `pure Totals`(rows: List\<[MediaImpression](Examples.GroupAndRank.md#/declarations/shape/4d65646961496d7072657373696f6e)\>): `Map<String, Rational>`
 
 Impressions summed per grouping key.
 
@@ -202,7 +203,7 @@ sharing one key order.
 
 - `counting` = `rows.filter(r => Counts(r))`
 
-**Rule:** `counting.fold(Map<String, Integer> { }, (acc, r) => Accumulate(acc, r))`
+**Rule:** `counting.fold(Map<String, Rational> { }, (acc, r) => Accumulate(acc, r))`
 
 **Calls:** [Examples.GroupAndRank.Accumulate](Examples.GroupAndRank.md#/declarations/function/416363756d756c617465), [Examples.GroupAndRank.Counts](Examples.GroupAndRank.md#/declarations/function/436f756e7473)
 
@@ -211,9 +212,9 @@ sharing one key order.
 **Verified behaviors:**
 
 - **sums the two spellings into one entry** _[verified]_ — listed examples checked
-  - <a id="/functions/Totals/verify/1/row/1"></a>`[Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]` == Map<String, Integer> { "aftonbladet.se": 100 } — inferred: `[Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]: List<MediaImpression>` _[verified]_ — returned a value
+  - <a id="/functions/Totals/verify/1/row/1"></a>`[Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]` == Map<String, Rational> { "aftonbladet.se": 100 } — inferred: `[Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]: List<MediaImpression>` _[verified]_ — returned a value
 - **drops the rows that do not count** _[verified]_ — listed examples checked
-  - <a id="/functions/Totals/verify/2/row/1"></a>`[Row("expressen.se", 0), Row("long tail", 500)]` == Map<String, Integer> {} — inferred: `[Row("expressen.se", 0), Row("long tail", 500)]: List<MediaImpression>` _[verified]_ — returned a value
+  - <a id="/functions/Totals/verify/2/row/1"></a>`[Row("expressen.se", 0), Row("long tail", 500)]` == Map<String, Rational> {} — inferred: `[Row("expressen.se", 0), Row("long tail", 500)]: List<MediaImpression>` _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -227,7 +228,7 @@ The top `n` media keys by impressions, best first.
 
 `sort` is ascending, and `reverse` exists because there is no descending
 flag — a negated key would only work for a numeric one. The key here is
-`TotalFor`, an Integer. Text order enters through `keys` alone, which is
+`TotalFor`, a Rational. Text order enters through `keys` alone, which is
 ascending by code point (§3.1.2) and is what makes a tie between two media
 deterministic rather than arbitrary. `take` is total, so a request for more
 than there are yields everything rather than a defect.
