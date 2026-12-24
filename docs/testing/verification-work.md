@@ -153,8 +153,9 @@ A pull request runs a small set with seed 2032. The nightly job runs a larger se
 | Malformed modules | 4 | 64 |
 | Random claims | 500 | 5,000 |
 | Changed modules to format | 1,500 | 20,000 |
+| Changed modules to compile | 1,000 | 50,000 |
 
-The nightly limit is twenty minutes and 1 GiB of managed heap per process.
+The nightly limit is forty minutes and 1 GiB of managed heap per process.
 To repeat a nightly run after a Release build, replace 44 with its seed.
 
 ```sh
@@ -163,6 +164,8 @@ TRULIC_CONTROL_SEED=44 TRULIC_VERIFICATION_REUSE=off DOTNET_GCHeapHardLimit=0x40
   --filter 'FullyQualifiedName~GeneratedProgramTests|FullyQualifiedName~GeneratedClaimTests|FullyQualifiedName~RefundHistoryTests'
 TRULIC_CONTROL_SEED=44 DOTNET_GCHeapHardLimit=0x40000000 \
   bash .github/ci/test-suite.sh Trulic.Compiler.Tests --filter 'FullyQualifiedName~GeneratedFormatTests'
+TRULIC_CONTROL_SEED=44 DOTNET_GCHeapHardLimit=0x40000000 \
+  bash .github/ci/test-suite.sh Trulic.Compiler.Tests.E2E --filter 'FullyQualifiedName~GeneratedModuleTests'
 ```
 
 A tariff rejects a negative input. At a selected nonnegative input, an independent calculation gives the fee.
@@ -181,13 +184,23 @@ A conditional with an `Integer` branch and a `Decimal` branch once made the inte
 The control finds that error with both sets.
 The rules have no shapes, text, lists or calls, and their numbers stay far from the `Integer` limits.
 
-### Changed modules
+### Changed modules to format
 
 Each module comes from the repository and has one to three changes. A change adds a `//`, `/* */` or `///` comment,
 or replaces a node with another of the same kind. Each kind of node has the same chance.
 The formatted module must keep its tree and each comment. Otherwise the format must stop with `TRULIC9002` at a comment.
 A failure prints the module without the declarations that it does not need.
 This control does not analyze or run the changed modules.
+
+### Changed modules to compile
+
+Each module comes from the documentation or the examples and has one to three changes. A change replaces a node with another
+of the same kind, most often one of the same module, or replaces or deletes a token.
+A wrong module must get a diagnostic. A module without an error goes through the generated C#, the documentation, the rows and
+the proofs. No stage may throw, and each module has two minutes.
+A stack overflow ends the test process. The module is then in the temporary folder, in `trulic-changed-module-*.trulic`.
+The control does not compile the generated C#. It does not tell whether a diagnostic is the right one.
+The pull request set is a smoke test. A rare crash needs the nightly set.
 
 ### Refunds after capture
 

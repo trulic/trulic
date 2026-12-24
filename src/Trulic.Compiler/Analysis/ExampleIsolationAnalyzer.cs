@@ -18,13 +18,10 @@ internal static class ExampleIsolationAnalyzer
         {
             foreach (var node in HirWalk.DescendantsAndSelf(root))
             {
-                var (owner, name) = ExampleReferenceOf(hir, node);
-                if (name is null)
-                    continue;
-                if (!reported.Add(node.Location))
+                if (ExampleReadBy(node, hir) is not var (owner, name) || !reported.Add(node.Location))
                     continue;
 
-                var qualified = owner is null ? name : $"{owner}.{name}";
+                var qualified = OwnerName(owner) is { } ownerName ? $"{ownerName}.{name}" : name;
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.ExampleReferencedInProduction,
                     $"Example '{qualified}' is only available in 'example', 'verify', and 'forall' blocks and cannot be referenced in production code",
@@ -39,26 +36,23 @@ internal static class ExampleIsolationAnalyzer
         return diagnostics;
     }
 
-    private static (string? Owner, string? Name) ExampleReferenceOf(BoundModule hir, BoundNode node)
+    /// <summary>The example <paramref name="node"/> names, or reads a field of, with the record that owns it.</summary>
+    internal static (BoundType? Owner, string Name)? ExampleReadBy(BoundNode node, BoundModule hir)
     {
-        if (node is BoundExampleReference exampleRef)
-        {
-            var owner = exampleRef.Symbol is BoundExampleSymbol sym ? OwnerName(sym.Owner) : null;
-            return (owner, exampleRef.Name);
-        }
+        if (node is BoundExampleReference reference)
+            return ((reference.Symbol as BoundExampleSymbol)?.Owner, reference.Name);
 
         if (node is BoundPath { Symbol: BoundMemberSymbol { ExampleOwner: { } pathOwner } } path)
         {
             var root = hir.Analysis.ExampleRoot(path.Parts)?.Length ?? 2;
-            var exampleName = root - 1 >= 0 && root - 1 < path.Parts.Length ? path.Parts[root - 1] : path.Parts[^1];
-            return (OwnerName(pathOwner), exampleName);
+            return (pathOwner, root - 1 >= 0 && root - 1 < path.Parts.Length ? path.Parts[root - 1] : path.Parts[^1]);
         }
 
         return BoundModule.SymbolOf(node) switch
         {
-            BoundExampleSymbol example => (OwnerName(example.Owner), example.Name),
-            BoundMemberSymbol { ExampleOwner: { } exampleOwner } member => (OwnerName(exampleOwner), member.Name),
-            _ => (null, null),
+            BoundExampleSymbol example => (example.Owner, example.Name),
+            BoundMemberSymbol { ExampleOwner: { } exampleOwner } member => (exampleOwner, member.Name),
+            _ => null,
         };
     }
 

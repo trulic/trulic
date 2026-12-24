@@ -94,6 +94,34 @@ public sealed class ModuleConstantTests
     }
 
     [Fact]
+    public void A_constant_has_its_value_beside_a_row_that_rejects_what_is_no_error()
+    {
+        var errors = Errors("""
+            module Demo.Limits
+
+            const Limit: Integer = 10
+
+            pure Doubled(n: Integer): Integer
+            {
+              return n * 2
+
+              verify "doubles" {
+                (11) == 22
+                (12) rejects Integer { Max: >= 10 }
+              }
+            }
+            """);
+
+        Assert.Equal(
+            [
+                "TRULIC2152 11:18 'Integer' is not a shape or an entity, so '{ … }' cannot build it; a construction builds a shape, an entity or a variant with named fields",
+                "TRULIC2002 11:33 Value 'Max' is not defined",
+                "TRULIC2007 11:18 Verify row rejects 'Integer', but function 'Doubled' declares no `rejects` clause, so it can only succeed.",
+            ],
+            errors.Select(Show));
+    }
+
+    [Fact]
     public void A_value_the_build_cannot_compute_is_TRULIC2211_and_names_no_value()
     {
         var errors = Errors("""

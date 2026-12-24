@@ -1168,6 +1168,8 @@ internal sealed partial class CoreInterpreter
 
     private Dictionary<string, object?>? _examples;
 
+    private readonly HashSet<string> _evaluatingExamples = new(StringComparer.Ordinal);
+
     private object? ExampleValue(BoundType? owner, string name, CoreNode at, Frame frame)
     {
         if (owner is null)
@@ -1184,21 +1186,30 @@ internal sealed partial class CoreInterpreter
                 or CoreAliasCreate { Failure: not (CoreCheckFailure.None or CoreCheckFailure.Throws) }
                 or CoreRecord { Recheck.Failure: not (CoreCheckFailure.None or CoreCheckFailure.Throws) }))
             throw Refuse(at, $"the example {key} needs a function's context when it is first read");
-        var exampleFrame = new Frame(info.Module, 1);
-        var values = new object?[info.FieldNames.Count];
-        var given = new bool[values.Length];
-        foreach (var field in example.Fields)
+        if (!_evaluatingExamples.Add(key))
+            throw Refuse(at, $"the example {key} reads itself");
+        try
         {
-            var index = field.Field is not null && info.FieldIndices.TryGetValue(field.Field, out var foundIdx) ? foundIdx : -1;
-            if (index < 0)
-                throw Refuse(field, $"the example {key} names no field {field.Field}");
-            values[index] = Settle(Eval(field.Value, exampleFrame), info.Core.Fields[index].Type, info.Module.Analysis);
-            given[index] = true;
+            var exampleFrame = new Frame(info.Module, 1);
+            var values = new object?[info.FieldNames.Count];
+            var given = new bool[values.Length];
+            foreach (var field in example.Fields)
+            {
+                var index = field.Field is not null && info.FieldIndices.TryGetValue(field.Field, out var foundIdx) ? foundIdx : -1;
+                if (index < 0)
+                    throw Refuse(field, $"the example {key} names no field {field.Field}");
+                values[index] = Settle(Eval(field.Value, exampleFrame), info.Core.Fields[index].Type, info.Module.Analysis);
+                given[index] = true;
+            }
+            if (given.Any(set => !set))
+                throw Refuse(at, $"the example {key} leaves a field to its default");
+            var built = Construct(info, values);
+            (_examples ??= new Dictionary<string, object?>(StringComparer.Ordinal))[key] = built;
+            return built;
         }
-        if (given.Any(set => !set))
-            throw Refuse(at, $"the example {key} leaves a field to its default");
-        var built = Construct(info, values);
-        (_examples ??= new Dictionary<string, object?>(StringComparer.Ordinal))[key] = built;
-        return built;
+        finally
+        {
+            _evaluatingExamples.Remove(key);
+        }
     }
 }

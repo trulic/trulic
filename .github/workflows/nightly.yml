@@ -15,7 +15,7 @@ jobs:
   compiler-controls:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
@@ -25,6 +25,7 @@ jobs:
           dotnet-version: '11.0.x'
       - run: dotnet build src/Trulic.Verification.Tests -c Release
       - run: dotnet build src/Trulic.Compiler.Tests -c Release
+      - run: dotnet build src/Trulic.Compiler.Tests.E2E -c Release
       - name: Check generated modules, claims and payment histories
         env:
           TRULIC_CONTROL_SEED: ${{ github.run_number }}
@@ -41,6 +42,14 @@ jobs:
         run: >-
           bash .github/ci/test-suite.sh Trulic.Compiler.Tests
           --filter 'FullyQualifiedName~GeneratedFormatTests'
+      - name: Compile changed modules
+        if: ${{ !cancelled() }}
+        env:
+          TRULIC_CONTROL_SEED: ${{ github.run_number }}
+          DOTNET_GCHeapHardLimit: '0x40000000'
+        run: >-
+          bash .github/ci/test-suite.sh Trulic.Compiler.Tests.E2E
+          --filter 'FullyQualifiedName~GeneratedModuleTests'
 
   explore:
     if: github.ref == 'refs/heads/main'

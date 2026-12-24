@@ -79,49 +79,51 @@ public static class NumericNarrowingAnalyzer
                 : transitions.TargetField is { } governed
                     ? fields.FirstOrDefault(f => f.Name == governed)?.Type.AsScopeType
                     : ScopeType.Of(WrittenType.Simple(declName));
-            foreach (var block in transitions.Verify)
+            var claimRowCtx = ctx with { Surface = Surface.Forall };
+            foreach (var (rows, rowCtx) in transitions.Verify.Select(block => (block.Rows, ctx))
+                         .Concat(transitions.Forall.Select(block => (block.Rows, claimRowCtx))))
             {
-                foreach (var row in block.Rows)
+                foreach (var row in rows)
                 {
                     if (row.ObservationIn(hir) is { } query)
                     {
-                        CheckFunctionExamples([row], query, ctx);
+                        CheckFunctionExamples([row], query, rowCtx);
                         continue;
                     }
-                    var unions = TransitionFacts.UnionsIn(ctx.Analysis);
+                    var unions = TransitionFacts.UnionsIn(rowCtx.Analysis);
                     if (TransitionFacts.SequenceOf(row) is { } sequenceExpr
-                        && TransitionFacts.GroupOf(transitions, sequenceExpr, ctx.Analysis, unions) is { } group
+                        && TransitionFacts.GroupOf(transitions, sequenceExpr, rowCtx.Analysis, unions) is { } group
                         && unions(group.Union.Head) is { TypeCases.Count: > 0 }
-                        && (group.Union.Bind(ctx.Analysis) ?? ctx.Analysis.BindTypeNamed(group.Union.Head, group.Union.Location)) is { } unionBound)
+                        && (group.Union.Bind(rowCtx.Analysis) ?? rowCtx.Analysis.BindTypeNamed(group.Union.Head, group.Union.Location)) is { } unionBound)
                         TargetExpectedLists(
                             sequenceExpr,
                             ScopeType.Of(BoundType.Made("List", new BoundTypeIdentity.BuiltIn("List"), [unionBound], sequenceExpr.Location)),
-                            ctx);
+                            rowCtx);
                     if (TransitionFacts.FromStateOf(row) is { } fromExpr
                         && fromStateType is not null)
-                        CheckValue(fromExpr, fromStateType, ctx, TransitionFacts.FromStatePosition(declName));
+                        CheckValue(fromExpr, fromStateType, rowCtx, TransitionFacts.FromStatePosition(declName));
                     var entryName = row.CalledTransition;
                     if ((row.IsFactSequence || entryName is not null)
                         && TransitionFacts.ExpectedValueType(declName, typeParams) is { } result)
                     {
                         if (row.Expectation.Equality is { } expected)
-                            CheckValue(expected, result, ctx, TransitionFacts.ExpectedValuePosition(declName));
-                        var resultFields = ctx.Analysis.ConstructFieldSlots(result);
+                            CheckValue(expected, result, rowCtx, TransitionFacts.ExpectedValuePosition(declName));
+                        var resultFields = rowCtx.Analysis.ConstructFieldSlots(result);
                         if (row.Expectation.PatternItems is { } items)
                         {
                             foreach (var item in items)
                                 if (item.Field is { Path.Length: 1 } field
                                     && resultFields?.FirstOrDefault(f => f.Field.Name == field.Path[0]).Type is { } declared)
-                                    CheckValue(field.Value, declared, ctx,
+                                    CheckValue(field.Value, declared, rowCtx,
                                         $"field '{field.Path[0]}' of {TransitionFacts.ExpectedValuePosition(declName)}");
                         }
                     }
                     if (entryName is null)
                         continue;
                     if (row.Inputs.Length > 0)
-                        ctx.NotCalls.Add(UnwrapExpr(row.Inputs[0].Value));
-                    foreach (var slot in DeclaredRowSlots(row, ctx))
-                        CheckValue(slot.Value, slot.Declared, ctx,
+                        rowCtx.NotCalls.Add(UnwrapExpr(row.Inputs[0].Value));
+                    foreach (var slot in DeclaredRowSlots(row, rowCtx))
+                        CheckValue(slot.Value, slot.Declared, rowCtx,
                             slot.Slot.SourceIn($"transition '{entryName}'"));
                 }
             }
