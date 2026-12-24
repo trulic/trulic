@@ -43,7 +43,7 @@ public static class ScalarEqualityAnalyzer
                     var before = diagnostics.Count;
                     CheckBinary(binary.Left, binary.Operator, binary.Right, binary.Location, hir, diagnostics);
                     if (diagnostics.Count == before)
-                        CheckAggregate(binary, hir, diagnostics);
+                        CheckAggregate(binary.Left, binary.Operator, binary.Right, binary.Location, hir, diagnostics);
                 }
             }
         }
@@ -93,10 +93,13 @@ public static class ScalarEqualityAnalyzer
                 Synthesized = true,
                 SynthesizedAt = row.Location,
             };
+            var before = diagnostics.Count;
             CheckBinary(
                 leftExpr, expected.Comparison, equality, row.Location, hir, diagnostics,
                 checkAliasOwner: DispatchesAliasOwner(equality, hir.Analysis),
                 landing: !forall, row: true);
+            if (diagnostics.Count == before)
+                CheckAggregate(leftExpr, expected.Comparison, equality, row.Location, hir, diagnostics);
         }
     }
 
@@ -958,10 +961,10 @@ public static class ScalarEqualityAnalyzer
             return;
         }
         var constant = IsComparisonConstant(leftExpr) != IsComparisonConstant(rightExpr);
-        if (constant && (row || left is null || right is null))
+        if (constant && (left is null || right is null || HasRefusedLiteral(leftExpr, hir) || HasRefusedLiteral(rightExpr, hir)))
             return;
         var mismatch = left is not null && right is not null
-            ? ContainerMismatch(left, right, analysis, kindsOnly: constant)
+            ? ContainerMismatch(left, right, analysis, literals: constant)
             : SyntacticMismatch(leftExpr, rightExpr, hir, position: null);
         if (mismatch is null)
             return;
@@ -994,6 +997,9 @@ public static class ScalarEqualityAnalyzer
                 location));
         }
     }
+
+    private static bool HasRefusedLiteral(BoundExpr value, BoundModule hir) =>
+        HirWalk.DescendantsAndSelf(value).Any(node => !node.Synthesized && hir.Facts.HoleAt(node.Syntax) is not null);
 
     private static ContainerTypeMismatch? SyntacticMismatch(
         BoundExpr left,
@@ -1119,7 +1125,7 @@ public static class ScalarEqualityAnalyzer
 
     private static ContainerTypeMismatch? ContainerMismatch(
         BoundType left, BoundType right, ModuleAnalysis analysis, string? position = null,
-        List<(BoundType Left, BoundType Right)>? seen = null, bool kindsOnly = false)
+        List<(BoundType Left, BoundType Right)>? seen = null, bool literals = false)
     {
         if (ModuleAnalysis.SameType(left, right))
             return null;
@@ -1139,7 +1145,7 @@ public static class ScalarEqualityAnalyzer
             if (leftName == rightName && l.TypeArguments.Count == r.TypeArguments.Count)
             {
                 ContainerTypeMismatch? At(int argument, string part) => ContainerMismatch(
-                    l.TypeArguments[argument], r.TypeArguments[argument], analysis, position ?? part, seen, kindsOnly);
+                    l.TypeArguments[argument], r.TypeArguments[argument], analysis, position ?? part, seen, literals);
                 return (leftName, l.TypeArguments.Count) switch
                 {
                     ("List", 1) => At(0, "element"),
@@ -1151,7 +1157,7 @@ public static class ScalarEqualityAnalyzer
             }
             var kinds = leftName is "List" or "Option" or "Map" or "Result"
                 && rightName is "List" or "Option" or "Map" or "Result";
-            if (kindsOnly && !kinds)
+            if (literals && !kinds && (position is null || LiteralSpells(leftName, rightName) || LiteralSpells(rightName, leftName)))
                 return null;
             if (ConversionLattice.Governs(leftName, rightName))
                 return ConversionLattice.EqualityAccepts(leftName, rightName)
@@ -1164,6 +1170,12 @@ public static class ScalarEqualityAnalyzer
         }
         return null;
     }
+
+    /// <summary>Whether a literal of type <paramref name="literal"/> can take the type <paramref name="slot"/>. What
+    /// another analyzer says about its value stays there.</summary>
+    private static bool LiteralSpells(string literal, string slot) =>
+        ConversionLattice.IsNumeric(literal) && ConversionLattice.IsNumeric(slot)
+        || literal == "String" && ScalarLiteralConstructors.Names.Contains(slot);
 
     private readonly record struct ContainerTypeMismatch(string Left, string Right, string? Position, bool Kinds = false);
 
@@ -1194,10 +1206,11 @@ public static class ScalarEqualityAnalyzer
     }
 
     private static void CheckAggregate(
-        BoundBinary node, BoundModule hir, List<Diagnostic> diagnostics)
+        BoundExpr leftExpr, string op, BoundExpr rightExpr, SourceLocation location, BoundModule hir,
+        List<Diagnostic> diagnostics)
     {
-        var leftExpr = UnwrapExpr(node.Left);
-        var rightExpr = UnwrapExpr(node.Right);
+        leftExpr = UnwrapExpr(leftExpr);
+        rightExpr = UnwrapExpr(rightExpr);
         if (IsArithmetic(leftExpr) || IsArithmetic(rightExpr)) return;
         var left = Operand(leftExpr);
         var right = Operand(rightExpr);
@@ -1211,10 +1224,10 @@ public static class ScalarEqualityAnalyzer
         right = AliasName(rightExpr) ?? right;
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.MismatchedScalarEquality,
-            $"{TypeProse.Operation(node.Operator, left, right)} is not an equality this language "
+            $"{TypeProse.Operation(op, left, right)} is not an equality this language "
             + "defines. " + TypeProse.Capitalised(TypeProse.EqualityRemedy(left, right)) + ".",
             DiagnosticSeverity.Error,
-            node.Location));
+            location));
 
         string? AliasName(BoundExpr operand) =>
             OperandType(operand, hir) is { Identity: BoundTypeIdentity.Declared } bound

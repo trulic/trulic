@@ -20,6 +20,19 @@ internal static class CoreWalk
         }
     }
 
+    /// <summary>The id under which a run records the value of each parameter and each <c>let</c> of
+    /// <paramref name="function"/>, inside a lambda too. The emitted C# and the evaluator both number them here.</summary>
+    public static IReadOnlyDictionary<CoreLocal, int> BindingIdsOf(CoreFunction function)
+    {
+        var ids = new Dictionary<CoreLocal, int>(Analysis.RejectionSites.ReferenceComparer<CoreLocal>.Instance);
+        foreach (var parameter in function.Parameters)
+            ids[parameter] = ids.Count;
+        if (function.Body is { } body)
+            foreach (var let in DescendantsAndSelf(body).OfType<CoreLet>())
+                ids[let.Local] = ids.Count;
+        return ids;
+    }
+
     public static IEnumerable<CoreNode> DescendantsAndSelf(CoreModule module) =>
         module.Declarations.SelectMany(DescendantsAndSelf);
 

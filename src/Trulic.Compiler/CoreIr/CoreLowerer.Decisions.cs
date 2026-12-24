@@ -39,9 +39,29 @@ internal sealed partial class CoreLowerer
             };
         }).ToImmutableArray();
         return new CoreDecision(
-            origin, match.Type, CoreDecisionKind.Match, [new CoreScrutinee(CoreOrigin.Of(match.Subject), scrutinee, subject)],
+            origin, GivenType(match.Type, branches), CoreDecisionKind.Match, [new CoreScrutinee(CoreOrigin.Of(match.Subject), scrutinee, subject)],
             branches, handling);
     }
+
+    private static BoundType? GivenType(BoundType? joined, ImmutableArray<CoreBranch> branches) =>
+        GivenType(joined, [.. branches.Where(branch => !branch.Shadowed && branch.Rejection() is null).Select(branch => branch.Body)]);
+
+    /// <summary>The type a branching node gives. Each branch can convert to the slot on its own, so a node whose
+    /// branches all do gives the slot's type, not the type its branches join at.</summary>
+    private static BoundType? GivenType(BoundType? joined, ImmutableArray<CoreExpr> values) =>
+        values.Length > 0 && Converted(values[0]) is { } slot
+        && values.All(value => Converted(value) is { } type && ModuleAnalysis.SameType(type, slot))
+            ? slot
+            : joined;
+
+    private static BoundType? Converted(CoreExpr value) => value switch
+    {
+        CoreConversion or CoreLanding => value.Type,
+        CoreBlock { Result: { } result } => Converted(result),
+        CoreConditional conditional => GivenType(null, [conditional.Then, conditional.Else]),
+        CoreDecision decision => GivenType(null, decision.Branches),
+        _ => null,
+    };
 
     private CoreHandling HandlingOf(RejectionHandling handling) => new(
         handling.SuccessType(_analysis),
@@ -115,7 +135,7 @@ internal sealed partial class CoreLowerer
                 Shadowed = live is not null && !live.Contains(index),
             };
         }).ToImmutableArray();
-        return new CoreDecision(origin, table.Type, CoreDecisionKind.Table, scrutinees, branches, null);
+        return new CoreDecision(origin, GivenType(table.Type, branches), CoreDecisionKind.Table, scrutinees, branches, null);
     }
 
     private (CoreTest Test, ImmutableArray<CoreBinding> Bindings) Test(BoundPattern pattern, CoreExpr value)

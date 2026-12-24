@@ -177,33 +177,8 @@ internal static class SurfaceRulesAnalyzer
 
         foreach (var binary in binaries)
         {
-            var left = HirBinder.Unwrap(binary.Left);
-            var right = HirBinder.Unwrap(binary.Right);
-            if (left is BoundLiteral { Kind: LiteralKind.String } leftStr
-                && right is not BoundLiteral { Kind: LiteralKind.String })
-            {
-                if (ScalarBaseOf(binary.Right.Type ?? right.Type, analysis) is { } typeName)
-                    RefuseLiteral(diagnostics, seen, typeName, leftStr, $"the `{typeName}` it is compared with");
-                continue;
-            }
-            if (right is BoundLiteral { Kind: LiteralKind.String } rightStr
-                && left is not BoundLiteral { Kind: LiteralKind.String })
-            {
-                if (ScalarBaseOf(binary.Left.Type ?? left.Type, analysis) is { } typeName)
-                    RefuseLiteral(diagnostics, seen, typeName, rightStr, $"the `{typeName}` it is compared with");
-                continue;
-            }
-            if (SomeStringPayload(left) is { } leftSome && SomeStringPayload(right) is null)
-            {
-                if (OptionScalarBaseOf(binary.Right.Type ?? right.Type, leftSome.Depth, analysis) is { } typeName)
-                    RefuseLiteral(diagnostics, seen, typeName, leftSome.Literal, $"the `{typeName}` it is compared with");
-                continue;
-            }
-            if (SomeStringPayload(right) is { } rightSome && SomeStringPayload(left) is null)
-            {
-                if (OptionScalarBaseOf(binary.Left.Type ?? left.Type, rightSome.Depth, analysis) is { } typeName)
-                    RefuseLiteral(diagnostics, seen, typeName, rightSome.Literal, $"the `{typeName}` it is compared with");
-            }
+            RefuseTexts(binary.Left, binary.Right.Type ?? HirBinder.Unwrap(binary.Right).Type);
+            RefuseTexts(binary.Right, binary.Left.Type ?? HirBinder.Unwrap(binary.Left).Type);
         }
         return diagnostics;
 
@@ -214,42 +189,23 @@ internal static class SurfaceRulesAnalyzer
                 diagnostics.Add(refusal);
         }
 
-        static string? ScalarBaseOf(BoundType? type, ModuleAnalysis analysis) =>
-            type is not null
-            && analysis.ResolveBaseType(type)?.Base.Name.Head is { } baseName
-            && ScalarLiteralConstructors.Names.Contains(baseName)
-                ? baseName
-                : null;
-
-        static (BoundLiteral Literal, int Depth)? SomeStringPayload(BoundExpr expr)
+        void RefuseTexts(BoundExpr value, BoundType? compared)
         {
-            var depth = 0;
-            var current = expr;
-            while (current is BoundSome some)
+            if (compared is null || analysis.ResolveBaseType(compared)?.Base is not { } slot)
+                return;
+            switch (HirBinder.Unwrap(value))
             {
-                depth++;
-                current = HirBinder.Unwrap(some.Value);
+                case BoundLiteral { Kind: LiteralKind.String } literal when ScalarLiteralConstructors.Names.Contains(slot.Name.Head):
+                    RefuseLiteral(diagnostics, seen, slot.Name.Head, literal, $"the `{slot.Name.Head}` it is compared with");
+                    break;
+                case BoundSome some when slot is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var payload] }:
+                    RefuseTexts(some.Value, payload);
+                    break;
+                case BoundList list when slot is { Identity: BoundTypeIdentity.BuiltIn { Name: "List" }, TypeArguments: [var element] }:
+                    foreach (var item in list.Elements)
+                        RefuseTexts(item, element);
+                    break;
             }
-            return depth > 0 && current is BoundLiteral { Kind: LiteralKind.String } lit
-                ? (lit, depth)
-                : null;
-        }
-
-        static string? OptionScalarBaseOf(BoundType? type, int depth, ModuleAnalysis analysis)
-        {
-            if (type is null) return null;
-            var element = type;
-            for (var layer = 0; layer < depth; layer++)
-            {
-                if (analysis.ResolveBaseType(element)?.Base is not
-                    {
-                        Identity: BoundTypeIdentity.BuiltIn { Name: "Option" },
-                        TypeArguments.Count: 1,
-                    } option)
-                    return null;
-                element = option.TypeArguments[0];
-            }
-            return ScalarBaseOf(element, analysis);
         }
     }
 

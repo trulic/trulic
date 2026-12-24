@@ -306,8 +306,7 @@ public static class FunctionEmitter
         if (trackBranches && !session.Expressions.BranchIdSessionActive)
             session.Expressions.ResetBranchCounter();
         var trackBindings = trackBranches && decl.Verify.Length > 0;
-        session.Expressions.SetBindingTrackingEnabled(trackBindings);
-        if (trackBindings) session.Expressions.ResetBindingCounter();
+        session.Expressions.SetBindingTracking(trackBindings ? CoreWalk.BindingIdsOf(core) : null);
         session.Expressions.SetSourceFile(sourceFile);
 
         session.Expressions.SetRejectsSourceName(decl.RejectsName);
@@ -342,20 +341,21 @@ public static class FunctionEmitter
         finally
         {
             session.Expressions.SetBranchTrackingEnabled(false);
-            session.Expressions.SetBindingTrackingEnabled(false);
+            session.Expressions.SetBindingTracking(null);
             session.Expressions.SetSourceFile(null);
             session.Expressions.SetRejectsSourceName(null);
         }
     }
 
-    private static void EmitParameterBindings(CodeGenSession session, IndentedCodeWriter writer, BoundFunctionDecl decl, EmitContext? context)
+    private static void EmitParameterBindings(
+        CodeGenSession session, IndentedCodeWriter writer, BoundFunctionDecl decl, CoreFunction core, EmitContext? context)
     {
-        foreach (var p in decl.Parameters)
+        foreach (var (p, local) in decl.Parameters.Zip(core.Parameters, (declared, local) => (declared, local)))
         {
             var csharpName = CSharpSpelling.EscapeCSharpIdentifier(p.Name);
             var pii = p.Tags.Any(t => string.Equals(t.Name, "PII", StringComparison.Ordinal));
             writer.WriteRendered(session.Expressions.EmitBindingRecord(
-                csharpName, session.Common.ResolveType(p.Type, context), p.Name, pii, writer.CurrentIndent));
+                local, csharpName, session.Common.ResolveType(p.Type, context), pii, writer.CurrentIndent));
         }
     }
 
@@ -410,7 +410,7 @@ public static class FunctionEmitter
         // A frame that records the call has normalized the parameters already.
         if (!recordsCall)
             EmitParameterNormalization(writer, decl);
-        EmitParameterBindings(session, writer, decl, context);
+        EmitParameterBindings(session, writer, decl, core, context);
 
         if (emitsType is not null)
             writer.WriteLine($"{EmittedFrameworkTypeNames.List}<{EmittedTypeNames.IDomainIntent}> __intents = new {EmittedFrameworkTypeNames.List}<{EmittedTypeNames.IDomainIntent}>();");

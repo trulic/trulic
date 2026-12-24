@@ -337,7 +337,7 @@ internal sealed partial class ExpressionEmitSession
         {
             writer.WriteRenderedLine($"{type} {name} = {Value(let.Value)};");
         }
-        writer.WriteRendered(EmitBindingRecord(name, type, let.Local.SourceName, pii: false, writer.CurrentIndent));
+        writer.WriteRendered(EmitBindingRecord(let.Local, name, type, pii: false, writer.CurrentIndent));
     }
 
     private void WriteCoreReturn(IndentedCodeWriter writer, CoreExpr value, StatementFrame frame, bool direct)
