@@ -81,6 +81,8 @@ public static class ScalarEqualityAnalyzer
         foreach (var row in rows)
         {
             var expected = row.Expectation;
+            if (subjectType is not null)
+                CheckExpectedFields(expected, subjectType, forall, hir, diagnostics);
             if (!Operators.Contains(expected.Comparison))
                 continue;
             if (expected.Equality is not { } equality)
@@ -100,6 +102,22 @@ public static class ScalarEqualityAnalyzer
                 landing: !forall, row: true);
             if (diagnostics.Count == before)
                 CheckAggregate(leftExpr, expected.Comparison, equality, row.Location, hir, diagnostics);
+        }
+    }
+
+    /// <summary>Judges each <c>Field: value</c> of an <c>is { … }</c> row as the equality it runs. The typing already
+    /// reported a value that has a hole.</summary>
+    private static void CheckExpectedFields(
+        BoundExpectation expected, BoundType subject, bool forall, BoundModule hir, List<Diagnostic> diagnostics)
+    {
+        foreach (var item in expected.PatternItems ?? [])
+        {
+            if (item.Field is not { Path.Length: > 0 } field
+                || hir.Facts.HoleAt(UnwrapExpr(field.Value).Syntax) is not null
+                || HirTyping.ExpectedFieldType(subject, field.Path, field.Location, hir.Analysis) is not { } type)
+                continue;
+            var member = new BoundIt(Synthesis.NoSyntax, type, null) { Synthesized = true, SynthesizedAt = field.Location };
+            CheckBinary(member, "==", field.Value, field.Value.Location, hir, diagnostics, landing: !forall, row: true);
         }
     }
 

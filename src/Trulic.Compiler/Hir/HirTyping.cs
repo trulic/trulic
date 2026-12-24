@@ -3825,13 +3825,7 @@ internal sealed partial class HirTyping
         {
             if (EnclosingFieldPath(node) is not { } full || typer._predicateSubjectType is not { } fieldType)
                 return null;
-            for (var i = 0; i < full.Count && fieldType is not null; i++)
-            {
-                fieldType = _analysis.MemberTypeOf(fieldType, full[i])
-                    ?? HirReader.AliasValue(fieldType, full[i], _analysis)
-                    ?? (i == 0 ? ScalarMemberPatterns.MemberTypeOf(fieldType, full[i], node.Location, _analysis) : null);
-            }
-            return fieldType;
+            return ExpectedFieldType(fieldType, full, node.Location, _analysis);
         }
 
         private BoundType? Synthesize(SyntaxView node, BoundType? expected)
@@ -5632,6 +5626,15 @@ internal sealed partial class HirTyping
             }
             if (callTarget is QualifiedNameExpressionSyntax { Parts: ["List", "Repeat"] } && call.Arguments.Count == 2)
                 return [Argument(expected, "List", 0, 1), _analysis.BuiltInType("Integer", call.Location)];
+            // `Zone.Of` reads literal text; every other built-in constructor counts in whole numbers.
+            if (callTarget is QualifiedNameExpressionSyntax { Parts: [var built, var constructor] }
+                && (built, constructor) is not ("Zone", "Of")
+                && BuiltInConstructors.Named(built, constructor) is { IsValue: false }
+                && _current?.Binders.Contains(built) != true)
+            {
+                Sources(call, i => $"argument {i + 1} of `{built}.{constructor}`");
+                return [.. call.Arguments.Select(_ => _analysis.BuiltInType("Integer", call.Location))];
+            }
             if (ListBuilders.AddedTo(call) is { Receiver: var addedReceiver }
                 && Argument(expected, "List", 0, 1) is { } addedElement
                 && _typed.TypeOf(addedReceiver) is { } receiverType
@@ -7350,6 +7353,20 @@ internal sealed partial class HirTyping
         CasePatternSyntax path => path.HeadTypeArguments.Any(argument => _analysis.BindType(argument) is null),
         _ => false,
     };
+
+    /// <summary>The type of the member that <paramref name="path"/> reads off a value of <paramref name="type"/> in an
+    /// <c>is { … }</c> expectation; null when a segment names no member.</summary>
+    internal static BoundType? ExpectedFieldType(
+        BoundType type, IReadOnlyList<string> path, SourceLocation location, ModuleAnalysis analysis)
+    {
+        BoundType? member = type;
+        for (var i = 0; i < path.Count && member is not null; i++)
+            member = analysis.MemberTypeOf(member, path[i])
+                ?? HirReader.AliasValue(member, path[i], analysis)
+                ?? (i == 0 ? ScalarMemberPatterns.MemberTypeOf(member, path[i], location, analysis) : null)
+                ?? (IntrinsicMemberCalls.UniversalProjection(path[i]) ? analysis.BuiltInType("String", location) : null);
+        return member;
+    }
 
     private static bool ValueHead(IReadOnlyList<string> parts, ImmutableDictionary<string, Symbol> env, BoundSite? site) =>
         parts.Count > 0 && (env.ContainsKey(parts[0]) || site is { } here

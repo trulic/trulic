@@ -170,8 +170,9 @@ internal static partial class ConversionLattice
     private static string BaseName(BoundType type, ModuleAnalysis analysis) =>
         analysis.ResolveBaseType(type)?.Base.Name.Head ?? type.Name.Head;
 
+    // `Locale` keeps its name in C#, so the host mapping does not list it.
     private static readonly HashSet<string> Scalars =
-        new(HostTypeMapping.HostMappedScalarNames, StringComparer.Ordinal);
+        new(HostTypeMapping.HostMappedScalarNames, StringComparer.Ordinal) { "Locale" };
 
     public static IReadOnlyCollection<string> ScalarNames => Scalars;
 
