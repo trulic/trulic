@@ -187,11 +187,16 @@ internal sealed class CoreProgram
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
         foreach (var declaration in module.Core.Declarations)
         {
-            // A type and a function can share a name, so the two live in tables of their own.
+            // A type and a function can share a name, so the two live in tables of their own. A name declared twice is
+            // an error the analysis reports, and the first declaration is the one it reads.
+            var name = $"{module.Name}.{declaration.Name}";
             if (declaration is not CoreFunction function)
-                _declarations[$"{module.Name}.{declaration.Name}"] = (module, declaration);
-            else if (functionsByName.TryGetValue(function.Name, out var syntaxDecl))
-                _functions[$"{module.Name}.{function.Name}"] = Describe(module, function, syntaxDecl);
+            {
+                if (!_declarations.ContainsKey(name))
+                    _declarations[name] = (module, declaration);
+            }
+            else if (!_functions.ContainsKey(name) && functionsByName.TryGetValue(function.Name, out var syntaxDecl))
+                _functions[name] = Describe(module, function, syntaxDecl);
         }
     }
 
