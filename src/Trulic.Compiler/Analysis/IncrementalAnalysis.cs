@@ -528,12 +528,6 @@ internal sealed class IncrementalAnalysis
             fullBecause = "the change closes a call cycle";
             return null;
         }
-        // Only the whole analysis sees that the changed body lands a value in the type that calls it.
-        if (_checkCalledFunctions.Value.Contains($"{changed.Name}.{changedFn.Name}"))
-        {
-            fullBecause = $"a check calls {changed.Name}.{changedFn.Name}";
-            return null;
-        }
         var changedStart = changedFn.Location;
         var changedEnd = changedFn.End;
         IReadOnlyList<(SourceLocation Start, SourceLocation End)> span = [(changedStart, changedEnd)];
@@ -615,6 +609,13 @@ internal sealed class IncrementalAnalysis
         var changedBoundFn = skeletonHir is not null && declarationIndex < skeletonHir.Declarations.Length
             ? skeletonHir.Declarations[declarationIndex] as Hir.BoundFunctionDecl
             : null;
+        if (changedBoundFn is not null && _checkCalledFunctions.Value.Contains($"{changed.Name}.{changedFn.Name}")
+            && RecursionAnalyzer.TypesEntered(changedBoundFn)
+                .Any(type => !_calls.Value.Edges.ContainsKey(type.Substring(CallGraph.CheckNodePrefix.Length))))
+        {
+            fullBecause = $"a check calls {changed.Name}.{changedFn.Name}, which can now run a check";
+            return null;
+        }
         return new Result(diagnostics, modules, typed)
         {
             ChangedDeclarationIndex = declarationIndex,

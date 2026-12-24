@@ -60,18 +60,11 @@ public static class RecursionAnalyzer
         {
             foreach (var declaration in module.Declarations)
             {
-                (string From, IEnumerable<BoundNode> Runs) owner = declaration switch
-                {
-                    BoundFunctionDecl function => (module.Name + "." + function.Name,
-                        function.Body is { } body ? [body, .. Guards(function.Checks)] : []),
-                    BoundTypeAliasDecl alias => (CallGraph.CheckNodeKey(module.Name, alias.Name), Guards(alias.Checks)),
-                    BoundRecordDecl record => (CallGraph.CheckNodeKey(module.Name, record.Name), Guards(record.Checks)),
-                    _ => ("", []),
-                };
-                if (!graph.TryGetValue(owner.From, out var edges))
-                    continue;
-                foreach (var node in owner.Runs.SelectMany(HirWalk.EvaluatedDescendantsAndSelf))
-                    foreach (var entered in Entered(node))
+                var from = declaration is BoundFunctionDecl
+                    ? module.Name + "." + declaration.Name
+                    : CallGraph.CheckNodeKey(module.Name, declaration.Name);
+                if (graph.TryGetValue(from, out var edges))
+                    foreach (var entered in TypesEntered(declaration))
                         AddChecks(edges, entered);
             }
         }
@@ -89,9 +82,21 @@ public static class RecursionAnalyzer
                 key = CallGraph.CheckNodeKey(next.ModuleName, next.Name);
             }
         }
+    }
 
-        static IEnumerable<BoundNode> Guards(IEnumerable<BoundCheck> checks) =>
-            checks.SelectMany(check => new BoundNode[] { check.Condition, check.Rejects });
+    /// <summary>The key of each type that a value enters when the body or a check of <paramref name="declaration"/>
+    /// runs. A call gives the key of its target, which is a type's only for a construction such as <c>Kg(1)</c>.</summary>
+    internal static IEnumerable<string> TypesEntered(BoundDecl declaration)
+    {
+        var (body, checks) = declaration switch
+        {
+            BoundFunctionDecl { Body: { } block } function => (block, function.Checks),
+            BoundTypeAliasDecl alias => (null, alias.Checks),
+            BoundRecordDecl record => (null, record.Checks),
+            _ => ((BoundBlock?)null, System.Collections.Immutable.ImmutableArray<BoundCheck>.Empty),
+        };
+        IEnumerable<BoundNode> runs = checks.SelectMany(check => new BoundNode[] { check.Condition, check.Rejects });
+        return (body is null ? runs : runs.Prepend(body)).SelectMany(HirWalk.EvaluatedDescendantsAndSelf).SelectMany(Entered);
 
         static IEnumerable<string> Entered(BoundNode node) => node switch
         {
