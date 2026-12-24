@@ -339,8 +339,10 @@ public sealed class CallGraph
         }
     }
 
+    internal const string CheckNodePrefix = "check:";
+
     internal static string CheckNodeKey(string module, string typeName) =>
-        "check:" + module + "." + typeName;
+        CheckNodePrefix + module + "." + typeName;
 
     private static void CollectConstructionEdges(
         SyntaxView node,

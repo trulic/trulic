@@ -261,6 +261,7 @@ internal sealed partial class CoreInterpreter
     /// <summary>Runs clause <paramref name="index"/> of a check owner: its call record, then its condition.</summary>
     private bool RunCheck(string ownerTarget, int index, CoreCheck check, Frame frame)
     {
+        _budget.Enter();
         var call = VerificationContext.IsActive ? VerificationContext.EnterCheckCall(ownerTarget, index) : -1;
         var origin = check.Condition.Origin;
         try
@@ -272,6 +273,10 @@ internal sealed partial class CoreInterpreter
         {
             VerificationContext.Threw(call, 0, origin.Location.Line, thrown);
             throw;
+        }
+        finally
+        {
+            _budget.Exit();
         }
     }
 

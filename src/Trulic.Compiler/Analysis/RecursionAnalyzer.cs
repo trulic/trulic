@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
 
@@ -29,7 +30,9 @@ public static class RecursionAnalyzer
         public static Claimant Of(ImportSyntax import, string modulePath) => new(modulePath, [import]);
     }
 
-    public static IEnumerable<ModuleDiagnostic> Analyze(IReadOnlyList<ParsedModule> modules)
+    /// <summary>The cycles of <paramref name="modules"/>. <paramref name="bound"/> adds the checks that a value runs
+    /// where it lands in a type, which no spelling shows.</summary>
+    internal static IEnumerable<ModuleDiagnostic> Analyze(IReadOnlyList<ParsedModule> modules, IReadOnlyList<BoundModule> bound)
     {
         var syntaxes = new List<ModuleSyntax>(modules.Count);
         foreach (var module in modules)
@@ -37,17 +40,67 @@ public static class RecursionAnalyzer
             if (module.SyntaxTree is not { } tree || ModuleSyntax.Of(tree) is not { } syntax)
             {
                 var cg = CallGraph.Build(modules);
+                AddLandingEdges(cg.Edges, bound);
                 return FindCycles(cg.Edges, cg.Locations, cg.DisplayNames, cg.Modules);
             }
             syntaxes.Add(syntax);
         }
-        return Analyze(syntaxes);
+        var (edges, locations, displayNames, nodeModules) = BuildGraph(syntaxes);
+        AddLandingEdges(edges, bound);
+        return FindCycles(edges, locations, displayNames, nodeModules);
     }
 
-    internal static IEnumerable<ModuleDiagnostic> Analyze(IReadOnlyList<ModuleSyntax> modules)
+    private static void AddLandingEdges(IReadOnlyDictionary<string, HashSet<string>> graph, IReadOnlyList<BoundModule> modules)
     {
-        var (edges, locations, displayNames, nodeModules) = BuildGraph(modules);
-        return FindCycles(edges, locations, displayNames, nodeModules);
+        var bases = modules
+            .SelectMany(module => module.Declarations.OfType<BoundTypeAliasDecl>(), (module, alias) => (Module: module.Name, Alias: alias))
+            .GroupBy(pair => CallGraph.CheckNodeKey(pair.Module, pair.Alias.Name), StringComparer.Ordinal)
+            .ToDictionary(group => group.Key, group => group.First().Alias.Base.Type, StringComparer.Ordinal);
+        foreach (var module in modules)
+        {
+            foreach (var declaration in module.Declarations)
+            {
+                (string From, IEnumerable<BoundNode> Runs) owner = declaration switch
+                {
+                    BoundFunctionDecl function => (module.Name + "." + function.Name,
+                        function.Body is { } body ? [body, .. Guards(function.Checks)] : []),
+                    BoundTypeAliasDecl alias => (CallGraph.CheckNodeKey(module.Name, alias.Name), Guards(alias.Checks)),
+                    BoundRecordDecl record => (CallGraph.CheckNodeKey(module.Name, record.Name), Guards(record.Checks)),
+                    _ => ("", []),
+                };
+                if (!graph.TryGetValue(owner.From, out var edges))
+                    continue;
+                foreach (var node in owner.Runs.SelectMany(HirWalk.EvaluatedDescendantsAndSelf))
+                    foreach (var entered in Entered(node))
+                        AddChecks(edges, entered);
+            }
+        }
+
+        // A value enters each alias below the one it lands in first.
+        void AddChecks(HashSet<string> edges, string entered)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            for (var key = entered; seen.Add(key);)
+            {
+                if (graph.ContainsKey(key))
+                    edges.Add(key);
+                if (!bases.TryGetValue(key, out var below) || below?.Identity is not BoundTypeIdentity.Declared next)
+                    return;
+                key = CallGraph.CheckNodeKey(next.ModuleName, next.Name);
+            }
+        }
+
+        static IEnumerable<BoundNode> Guards(IEnumerable<BoundCheck> checks) =>
+            checks.SelectMany(check => new BoundNode[] { check.Condition, check.Rejects });
+
+        static IEnumerable<string> Entered(BoundNode node) => node switch
+        {
+            BoundLanding landing => landing.Aliases.Select(alias => CallGraph.CheckNodeKey(alias.Module, alias.Alias)),
+            BoundCall { Target: BoundDeclarationSymbol target } => [CallGraph.CheckNodeKey(target.Module, target.Name)],
+            BoundRecord or BoundWith when ((BoundExpr)node).Type?.Identity is BoundTypeIdentity.Declared type =>
+                [CallGraph.CheckNodeKey(type.ModuleName, type.Name)],
+            _ => [],
+        };
     }
 
     private static (
@@ -377,6 +430,7 @@ public static class RecursionAnalyzer
             if (!ImportGraphAnalyzer.TryFindCycle(start, start, graph, sccSet, cyclePath, visited, sortOutgoing: false))
                 cyclePath = component;
 
+            var ownCheck = component.Count == 1 && start.StartsWith(CallGraph.CheckNodePrefix, StringComparison.Ordinal);
             var pathDisplay = string.Join(" → ", cyclePath.Select(n => displayNames[n])) + " → " + displayNames[cyclePath[0]];
 
             foreach (var name in component.OrderBy(n => (locations[n].Line, locations[n].Column, n), Comparer<(int, int, string)>.Default))
@@ -385,10 +439,12 @@ public static class RecursionAnalyzer
                     modules.TryGetValue(name, out var module) ? module : null,
                     new Diagnostic(
                         DiagnosticCodes.RecursiveCallGraph,
-                        $"Recursion detected in `{displayNames[name]}` (cycle: {pathDisplay}); " +
-                        "Trulic functions must terminate by construction. Use a bounded " +
+                        $"Recursion detected in `{displayNames[name]}` (cycle: {pathDisplay}); " + (ownCheck
+                        ? "a check runs for each value of its type, so it cannot make one. Read the value or its fields, " +
+                        "and give a function that the check calls a parameter of the base type."
+                        : "Trulic functions must terminate by construction. Use a bounded " +
                         "collection operation (`.map`, `.filter`, `.fold`) or push traversal " +
-                        "to the host.",
+                        "to the host."),
                         DiagnosticSeverity.Error,
                         locations[name]));
             }

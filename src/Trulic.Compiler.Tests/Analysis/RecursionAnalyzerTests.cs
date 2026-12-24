@@ -165,7 +165,8 @@ public class RecursionAnalyzerTests
             """,
         }.Select(TrulicParser.Parse).ToList();
 
-        var diags = RecursionAnalyzer.Analyze(modules).ToList();
+        var diags = SemanticAnalyzer.Analyze(modules).ModuleDiagnostics
+            .Where(d => d.Diagnostic.Code == DiagnosticCodes.RecursiveCallGraph).ToList();
 
         Assert.Equal(2, diags.Count);
         var callB = Assert.Single(diags, d => d.Diagnostic.Message.Contains("`CallB`"));
@@ -674,6 +675,24 @@ public class RecursionAnalyzerTests
             """);
 
         Assert.NotEmpty(diags);
+    }
+
+    /// <summary>A check that makes a value of its own type runs again for that value, however the value is written. The
+    /// analysis also evaluates the check of a constant, which must end.</summary>
+    [Theory]
+    [InlineData("Kg (check)", "type Kg: Integer\n  check Kg(value) > 0 rejects E")]
+    [InlineData("Kg (check)", "type Kg: Integer\n  check Heavy(value) rejects E\npure Heavy(kg: Kg): Boolean { return kg > 0 }")]
+    [InlineData("Kg (check), Heavy", "type Kg: Integer\n  check Heavy(value) rejects E\npure Heavy(n: Integer): Boolean {\n  let kg: Kg = n\n  return kg > 0\n}")]
+    [InlineData("Kg (check), Heavy", "type Kg: Integer\n  check Heavy(value) rejects E\ntype Load: Kg\npure Heavy(n: Integer): Boolean { return Load(n) > 0 }")]
+    [InlineData("Box (check)", "shape Box {\n  Count: Integer\n  check Box { Count: 1 }.Count > 0 rejects E\n}")]
+    [InlineData("Box (check), Fits", "shape Box {\n  Count: Integer\n  check Fits(Count) rejects E\n}\npure Fits(n: Integer): Boolean {\n  let box: Box = { Count: n }\n  return box.Count > 0\n}")]
+    [InlineData("", "type Kg: Integer\n  check value > 0 rejects E\ntype Load: Kg\n  check Light(value) rejects E\npure Light(kg: Kg): Boolean { return kg < 9 }")]
+    public void ACheckThatMakesItsOwnType_IsRejected(string cycle, string declarations)
+    {
+        var reported = AnalyzeSources("module Test.Rec\npure Constant(): Integer { return 5 }\n" + declarations)
+            .Select(d => d.Message.Split('`')[1]);
+
+        Assert.Equal(cycle, string.Join(", ", reported));
     }
 
     [Fact]
