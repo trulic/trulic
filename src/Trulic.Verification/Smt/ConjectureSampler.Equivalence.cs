@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Globalization;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
@@ -68,7 +67,7 @@ public sealed partial class ConjectureSampler
         return values;
     }
 
-    /// <summary>The value of a numeric type that equals <paramref name="number"/>, or null when the type has none.</summary>
+    /// <summary>The value of a built-in type that equals <paramref name="number"/>, or null when the type has none.</summary>
     private static object? NumberOf(string type, Trulic.Runtime.Rational number)
     {
         if (Generators[type].Domain is { } domain && (number < domain.Min || number > domain.Max)) return null;
@@ -79,7 +78,7 @@ public sealed partial class ConjectureSampler
                 "Integer" => new BigInteger(number.ToIntegerExact()),
                 "Decimal" => number.ToDecimalExact(),
                 "Rational" => number,
-                _ => throw new UnreachableException("unsupported numeric type " + type),
+                _ => null,
             };
         }
         catch (Exception inexact) when (inexact is InvalidOperationException or OverflowException) { return null; }
