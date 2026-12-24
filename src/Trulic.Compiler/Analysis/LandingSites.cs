@@ -20,7 +20,10 @@ internal static class LandingSites
     {
         var landings = new List<Landing>();
         foreach (var check in fn.Checks)
+        {
             landings.AddRange(In(check.Condition, analysis));
+            landings.AddRange(In(check.RejectsExpr, analysis));
+        }
         landings.AddRange(In(fn.Body, analysis));
         return landings;
     }

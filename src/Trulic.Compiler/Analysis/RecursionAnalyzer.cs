@@ -445,8 +445,8 @@ public static class RecursionAnalyzer
                     new Diagnostic(
                         DiagnosticCodes.RecursiveCallGraph,
                         $"Recursion detected in `{displayNames[name]}` (cycle: {pathDisplay}); " + (ownCheck
-                        ? "a check runs for each value of its type, so it cannot make one. Read the value or its fields, " +
-                        "and give a function that the check calls a parameter of the base type."
+                        ? "a check runs for each value of its type, so it cannot make one. Read the value or its fields. " +
+                        "A function that the check calls, and a case that it rejects with, take the base type."
                         : "Trulic functions must terminate by construction. Use a bounded " +
                         "collection operation (`.map`, `.filter`, `.fold`) or push traversal " +
                         "to the host."),

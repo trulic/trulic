@@ -104,6 +104,67 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
         Assert.Equal(9, comparison.Compared);
     }
 
+    /// <summary>A value in the rejection of a check lands in the type of its field, as one in a <c>reject</c> does, so
+    /// the checks of that type run on it.</summary>
+    [Fact]
+    public void TheRejectionOfACheck_LandsItsValuesInTheTypesOfItsFields()
+    {
+        const string source = """
+            module Test.Sizes
+
+            error Code { Short }
+            error Size {
+              Wrong(Got: Token)
+              Seen(Got: Option<Token>, Length: Decimal)
+            }
+
+            type Token: String
+              check value.Length > 3 rejects Code.Short
+              verify "token" {
+                ("abcd") == "abcd"
+                ("abc") rejects Code.Short
+              }
+
+            type Label: String
+              check value.Length > 5 rejects Size.Seen { Got: Some(value), Length: value.Length }
+              verify "label" {
+                ("abcdef") == "abcdef"
+                ("abcd") rejects Size.Seen
+              }
+
+            shape Tag {
+              Text: String
+              check Text.Length > 5 rejects Size.Seen { Got: Some(Text), Length: Text.Length }
+            }
+
+            pure Tagged(raw: String): Integer rejects Size.Seen {
+              return Tag { Text: raw }.Text.Length
+              verify "tag" {
+                ("abcdef") == 6
+                ("abcd") rejects Size.Seen { Got: Some("abcd"), Length: 4 }
+              }
+            }
+
+            pure Measured(raw: String): Integer
+              rejects Size.Wrong | Code.Short
+              check raw.Length > 5 rejects Size.Wrong(raw)
+            {
+              return raw.Length
+              verify "measured" {
+                ("abcdef") == 6
+                ("abcd") rejects Size.Wrong("abcd")
+                ("abc") rejects Code.Short
+              }
+            }
+            """;
+        var (modules, paths) = Analyze([("Sizes.trulic", source)]);
+        var comparison = CoreEvaluatorParity.Compare(modules, paths, config: null);
+        Assert.True(comparison.Ran, comparison.Report);
+        Assert.Empty(comparison.Refusals);
+        Assert.Empty(comparison.Mismatches);
+        Assert.Equal(9, comparison.Compared);
+    }
+
     /// <summary>Dates, times, zones and spans, with the rejections their members can give.</summary>
     [Fact]
     public void TemporalRowsAgreeWithTheEmittedCode()
