@@ -1527,7 +1527,15 @@ public sealed partial class Parser
         _ = ParseMemberSepTrailing(() =>
         {
             total++;
-            if (isMap)
+            if (_armPatternDepth > 0 && IsMapEntryKey(Kind))
+            {
+                throw Error(
+                    "a pattern reads the fields of a value, not the entries of a map",
+                    Current,
+                    label: "a field name goes here",
+                    help: "bind the map and read the entry in a guard: `m when m.containsKey(…) => …`");
+            }
+            if (isMap && _armPatternDepth == 0)
             {
                 ParseMapEntry();
                 mapEntries++;
