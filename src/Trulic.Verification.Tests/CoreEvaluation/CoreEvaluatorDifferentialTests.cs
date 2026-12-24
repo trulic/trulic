@@ -502,6 +502,57 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
           }
         }
         """)]
+    [InlineData(10, """
+        shape Span {
+          Lo: Integer
+          Hi: Integer
+
+          check Lo <= Hi rejects "ordered"
+        }
+
+        type Pos: Integer
+          check value > 0 rejects "positive"
+
+        shape Trip { Leg: Span, Size: Pos }
+
+        pure Wider(s: Span, by: Pos): Span {
+          return s with { Hi: s.Hi + by.Value }
+
+          verify "a checked record is expected" {
+            (Span { Lo: 0, Hi: 9 }, Pos(1)) == Span { Lo: 0, Hi: 10 }
+            (Span { Lo: 0, Hi: 9 }, Pos(1)) != Span { Lo: 1, Hi: 10 }
+            (Span { Lo: 0, Hi: 9 }, Pos(1)) == (Span { Lo: 0, Hi: 9 } with { Hi: 10 })
+          }
+        }
+
+        pure Size(n: Integer): Pos {
+          return n > 0 ? Pos(n) : Pos(1)
+
+          verify "a checked number is expected" {
+            (3) == Pos(3)
+            (3) == 3
+            (0) != Pos(3)
+          }
+        }
+
+        pure Plan(s: Span): Trip {
+          return Trip { Leg: s, Size: Pos(2) }
+
+          verify "a checked value is held" {
+            (Span { Lo: 0, Hi: 9 }) == Trip { Leg: Span { Lo: 0, Hi: 9 }, Size: Pos(2) }
+            (Span { Lo: 0, Hi: 9 }) is { Leg: Span { Lo: 0, Hi: 9 }, Size: Pos(2) }
+          }
+        }
+
+        pure Legs(s: Span): List<Span> {
+          return [s, Span { Lo: 0, Hi: 1 }]
+
+          verify "a list of checked values" {
+            (Span { Lo: 0, Hi: 9 }) == [Span { Lo: 0, Hi: 9 }, Span { Lo: 0, Hi: 1 }]
+            (Span { Lo: 0, Hi: 9 }) != [Span { Lo: 0, Hi: 9 }]
+          }
+        }
+        """)]
     public void AModuleAnAuthorCanWrite_RunsAlikeInTheEditorAndTheCli(int rows, string source)
     {
         var (modules, paths) = Analyze([("Written.trulic", "module Test.Written\n" + source)]);
