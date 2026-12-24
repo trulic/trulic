@@ -375,7 +375,7 @@ internal sealed partial class TreeDocBuilder
             }
         }
         var items = members.OrderBy(m => m.TopLine).ThenBy(m => m.Group).Select(m => m.Item).ToList();
-        return BracedMembers(header, LineOf(keyword), items, Closing(t));
+        return WithDocAndTags(t, BracedMembers(header, LineOf(keyword), items, Closing(t)));
     }
 
     private Doc BuildTransitionEntry(SyntaxNode e)
