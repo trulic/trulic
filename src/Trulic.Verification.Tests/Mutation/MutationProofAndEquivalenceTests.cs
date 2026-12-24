@@ -1686,7 +1686,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
     }
 
     [Fact]
-    public void EquivalenceProver_RefusesABodyThatRejects_AndAChangedRejection()
+    public void EquivalenceProver_ComparesABodyThatRejects_AndRefusesAChangedCheckRejection()
     {
         var baseline = Baseline("""
             module Probe.MutationRejecting
@@ -1735,8 +1735,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
                 "check n >= 0 rejects PickError.TooBig",
                 StringComparison.Ordinal));
         var rejection = prover.Check(module, baseline.Modules, Variant(swapped, pick), default);
-        // A body with a `reject` statement is a partiality the encoder does
-        // not model.
+        // One body, one rejection on the same inputs.
         var body = prover.Check(module, baseline.Modules, Variant(module, cap), default);
 
         Assert.Equal(
@@ -1744,11 +1743,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
                 "TRULIC3006",
                 "the variant changes the error a check rejects with; the equivalence check decides where a check passes, not which error it names"),
             rejection);
-        Assert.Equal(
-            EquivalenceAssessment.Refused(
-                "TRULIC3006",
-                "the target function's body rejects; the equivalence check models its `check` preconditions, not a body's rejections"),
-            body);
+        Assert.Equal(EquivalenceAssessment.Proved(), body);
     }
 
     private static MutationVariant Variant(

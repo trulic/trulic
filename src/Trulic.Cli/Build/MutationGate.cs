@@ -145,6 +145,8 @@ internal static class MutationGate
         AnsiConsole.MarkupLine(
             $"Mutation: {outcome.MeasuredVariants} variant(s) from {outcome.MeasuredDeclarations} changed declaration(s) with variants{comparison}, "
             + $"{all.Count(variant => variant.Verdict == DocMutationVerdict.Indistinguishable)} survivor(s){skipped}.");
+        if (verbose && outcome.UnmeasuredExchanges > 0)
+            AnsiConsole.MarkupLine($"Mutation: {outcome.UnmeasuredExchanges} exchange(s) of two arms or checks not measured; no input was found that the order decides.");
 
         github?.AppendStepSummary(StepSummary(
             all,

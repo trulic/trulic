@@ -259,6 +259,7 @@ public sealed class DecisionResultProofTests : IDisposable
 
         Assert.Equal(
             [
+                "(_ <= 20, _); (_ >= 20, _) -> (_ >= 20, _); (_ <= 20, _): Indistinguishable Disproved witness kg = 20, row (20) == 5",
                 "<= -> <: Indistinguishable Disproved witness kg = 20, row (20) == 5",
                 ">= -> >: EquivalentProved Proved",
             ],
@@ -266,12 +267,13 @@ public sealed class DecisionResultProofTests : IDisposable
     }
 
     [Fact]
-    public void ARowAtTheOverlap_CatchesTheEditToTheFirstRow()
+    public void ARowAtTheOverlap_CatchesTheEditToTheFirstRow_AndTheOtherOrder()
     {
         var verdicts = Mutants(Band("    (19) == 5\n    (20) == 5\n    (21) == 12"));
 
         Assert.Equal(
             [
+                "(_ <= 20, _); (_ >= 20, _) -> (_ >= 20, _); (_ <= 20, _): DistinguishedByRowFailure",
                 "<= -> <: DistinguishedByRowFailure",
                 ">= -> >: EquivalentProved Proved",
             ],

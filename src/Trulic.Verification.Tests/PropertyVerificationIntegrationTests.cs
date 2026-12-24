@@ -1598,6 +1598,79 @@ public class PropertyVerificationIntegrationTests : IDisposable
             diag.Message);
     }
 
+    // A lookup by name can read the parameter `T` as the declaration `T`. A union of one case then makes each two
+    // values equal, and a shape gives inputs that no module holds.
+    [Theory]
+    [InlineData("union", "{ Solo }")]
+    [InlineData("shape", "{ Name: Integer }")]
+    public void ADeclarationNamedLikeATypeParameter_ChangesNoVerdict(string kind, string body)
+    {
+        (string Entry, VerificationState State, string? Message)[] Verdicts(string name)
+        {
+            WriteSource("test.trulic", $$"""
+                module Test.TP
+
+                {{kind}} {{name}} {{body}}
+
+                error E { Equal }
+
+                shape Pair<T> {
+                  Left: T
+                  Right: T
+                }
+
+                shape Apart<T> {
+                  Left: T
+                  Right: T
+                  check Left != Right rejects E.Equal
+                }
+
+                union Switch<T> {
+                  Start
+                  Same
+                  Other
+                  transitions {
+                    Compare(a: T, b: T) {
+                      Start => Same when a == b
+                      Start => Other when a != b
+                      Start => Start
+                    }
+                  }
+                }
+
+                pure Same(p: Pair<Integer>): Boolean {
+                  return p.Left == p.Right
+
+                  verify "same" {
+                    (Pair<Integer> { Left: 1, Right: 1 }) == true
+                    (Pair<Integer> { Left: 1, Right: 2 }) == false
+                  }
+
+                  verify "always" forall (p) {
+                    (p) == true
+                  }
+                }
+                """);
+            return [.. VerifyRunner.Run(_tempDir).Results.Select(r => (r.EntryName, r.State, r.Message))];
+        }
+
+        var verdicts = Verdicts("Unrelated");
+        Assert.Equal(verdicts, Verdicts("T"));
+        Assert.Equal(
+            [
+                ("Same_same_Case1", VerificationState.Verified),
+                ("Same_same_Case2", VerificationState.Verified),
+                ("forall_Same_always", VerificationState.Failed),
+                ("vc.arrow.Switch.Compare.Start.0", VerificationState.Refused),
+                ("vc.arrow.Switch.Compare.Start.1", VerificationState.Refused),
+                ("vc.arrow.Switch.Compare.Start.2", VerificationState.Refused),
+                ("vc.check.Apart", VerificationState.Refused),
+            ],
+            verdicts.Select(v => (v.Entry, v.State)).OrderBy(v => v.Entry, StringComparer.Ordinal));
+        Assert.Equal("counter-example at case 1: p = Pair { Left: 1, Right: 2 }",
+            verdicts.Single(v => v.State == VerificationState.Failed).Message);
+    }
+
     /// <summary>
     /// Only a claim Z3 proved enters the index of proven claims both drivers
     /// pass to the module VCs (ADR-0003). A sampled claim is Verified too, but

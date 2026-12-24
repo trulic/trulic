@@ -48,9 +48,7 @@ internal sealed class MatchVariantModel
         analysis.EffectiveVariantsOf(union) is null ? declaredType : union;
 
     public string? PayloadBaseType(string unionName, string variantName, string fieldName) =>
-        _analysis.VariantNamedFieldTypeRef(unionName, variantName, fieldName) is { } declared
-            ? _analysis.BaseTypeName(declared)
-            : null;
+        _analysis.VariantFieldBaseTypeName(unionName, variantName, fieldName);
 
     public string? PayloadReadRefusal(string unionName, string variantName, string fieldName) =>
         _analysis.VariantNamedFieldTypeRef(unionName, variantName, fieldName) is { } declared

@@ -13,13 +13,13 @@ _Project: `examples`_
 
 - the fee follows the amount due · `ShippingFee` · verified
 
-**Evidence in this build** · source `476fa377671d`
+**Evidence in this build** · source `01db70536fcf`
 
 - **Build:** passed
 - **Examples:** 4 passed ([ShippingFee](Commerce.Shipping.md#/declarations/function/5368697070696e67466565) 4)
 - **Forall claims:** none
 - **Outcomes:** 3 of 3 with passing evidence (3 by examples: [ShippingFee](Commerce.Shipping.md#/declarations/function/5368697070696e67466565) 3)
-- **Mutations:** [3 variants](Commerce.Shipping.md#/evidence) · 3 detected
+- **Mutations:** [4 variants](Commerce.Shipping.md#/evidence) · 4 detected
 - **Trust:** none
 
 ## Verification work
@@ -62,14 +62,15 @@ The fee to ship a parcel: a cancelled parcel does not ship, and an amount due at
   - <a id="/functions/ShippingFee/verify/1/row/1"></a>`(Parcel { Status: ShipmentStatus.Open, Total: 110.00 }, 0.10)` == 4.90 _[verified]_ — returned a value
   - <a id="/functions/ShippingFee/verify/1/row/2"></a>`(Parcel { Status: ShipmentStatus.Open, Total: 100.00 }, 0.00)` == 0.00 _[verified]_ — returned a value
   - <a id="/functions/ShippingFee/verify/1/row/3"></a>`(Parcel { Status: ShipmentStatus.Open, Total: 120.00 }, 0.10)` == 0.00 _[verified]_ — returned a value
-  - <a id="/functions/ShippingFee/verify/1/row/4"></a>`(Parcel { Status: ShipmentStatus.Cancelled("late"), Total: 20.00 }, 0.00)` rejects ShippingError.NotShippable _[verified]_ — rejected
+  - <a id="/functions/ShippingFee/verify/1/row/4"></a>`(Parcel { Status: ShipmentStatus.Cancelled("late"), Total: 120.00 }, 0.00)` rejects ShippingError.NotShippable _[verified]_ — rejected
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
-**Mutation:** 3 variants · 2 by rows · 1 by analysis
+**Mutation:** 4 variants · 3 by rows · 1 by analysis
 
 - `- -> +` (occurrence 1) caught by `Commerce.Shipping.ShippingFee` ["the fee follows the amount due", row 1](Commerce.Shipping.md#/functions/ShippingFee/verify/1/row/1)
 - `>= -> >` (occurrence 1) caught by `Commerce.Shipping.ShippingFee` ["the fee follows the amount due", row 2](Commerce.Shipping.md#/functions/ShippingFee/verify/1/row/2)
+- `(Cancelled(_), _); (_, true) -> (_, true); (Cancelled(_), _)` (occurrence 1) caught by `Commerce.Shipping.ShippingFee` ["the fee follows the amount due", row 4](Commerce.Shipping.md#/functions/ShippingFee/verify/1/row/4)
 
 ## Constants
 
@@ -119,7 +120,7 @@ The amount due from which shipping is free.
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
-**Mutation:** 3 variants · 2 by rows · 1 by analysis
+**Mutation:** 4 variants · 3 by rows · 1 by analysis
 
 ## Trust
 

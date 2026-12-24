@@ -32,7 +32,7 @@ internal static class TransitionChainGenerator
             foreach (var entry in block.Entries)
             {
                 if (!entry.Arrows.Any(arrow => arrow.Guard is not null) || entry.Arrows.Any(arrow => arrow.Inherited)) continue;
-                var inputs = Inputs(fields, entry);
+                var inputs = Inputs(hir.Analysis, fields, entry);
                 var shadowed = entry.Parameters.Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
                 var invariants = checks
                     .Where(check => !Names(check.Condition).Any(shadowed.Contains))
@@ -162,7 +162,7 @@ internal static class TransitionChainGenerator
                 var bindings = headBindingsOf.Values.SelectMany(own => own).SelectMany(own => own.Names)
                     .ToHashSet(StringComparer.Ordinal);
                 var inputs = new Dictionary<string, string>(StringComparer.Ordinal);
-                foreach (var f in fields) inputs[f.Name] = f.Type.Head;
+                foreach (var f in fields) inputs[f.Name] = f.Type.LookupName(hir.Analysis);
                 if (bindings.Count > 0) inputs[FactInput] = group.Union.Head;
                 var inputList = inputs.Select(pair => (Name: pair.Key, TypeName: pair.Value)).ToList();
                 var invariants = checks
@@ -225,11 +225,11 @@ internal static class TransitionChainGenerator
     }
 
     private static List<(string Name, string TypeName)> Inputs(
-        ImmutableArray<BoundField> fields, BoundTransitionEntry entry)
+        ModuleAnalysis analysis, ImmutableArray<BoundField> fields, BoundTransitionEntry entry)
     {
         var inputs = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var field in fields) inputs[field.Name] = field.Type.Head;
-        foreach (var parameter in entry.Parameters) inputs[parameter.Name] = parameter.Type.Head;
+        foreach (var field in fields) inputs[field.Name] = field.Type.LookupName(analysis);
+        foreach (var parameter in entry.Parameters) inputs[parameter.Name] = parameter.Type.LookupName(analysis);
         return inputs.Select(pair => (Name: pair.Key, TypeName: pair.Value)).ToList();
     }
 
@@ -299,7 +299,7 @@ internal static class TransitionChainGenerator
         static IReadOnlyList<CaseBinding> None(BoundTransitionArrow arrow) => [];
         if (written.Count == 0)
             return ([.. inputs], None, []);
-        var stateType = unionHost ?? (block.TargetField is { } field ? fields.FirstOrDefault(f => f.Name == field)?.Type.Head : null);
+        var stateType = unionHost ?? (block.TargetField is { } field ? fields.FirstOrDefault(f => f.Name == field)?.Type.LookupName(hir.Analysis) : null);
         var baseName = unionHost is not null ? SourceInput : governed;
         if (stateType is null || baseName is null)
             return ([.. inputs], None, []);

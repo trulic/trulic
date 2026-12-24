@@ -443,12 +443,9 @@ internal static class DecisionTableGenerator
                 (declaringType, member) =>
                 {
                     var parts = declaringType.Split('.');
-                    if (parts.Length >= 3 && parts[parts.Length - 2] == "Variants")
-                    {
-                        var vt = hir.Analysis.VariantNamedFieldTypeName(parts[parts.Length - 3], parts[parts.Length - 1], member);
-                        return vt is null ? null : (hir.Analysis.BaseTypeName(vt) ?? vt);
-                    }
-                    return hir.Analysis.MemberBaseTypeName(declaringType, member);
+                    return parts.Length >= 3 && parts[parts.Length - 2] == "Variants"
+                        ? hir.Analysis.VariantFieldBaseTypeName(parts[parts.Length - 3], parts[parts.Length - 1], member)
+                        : hir.Analysis.MemberBaseTypeName(declaringType, member);
                 },
                 withMemberChecks: false);
         }

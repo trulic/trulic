@@ -45,4 +45,12 @@ internal enum MutationOp
     GuardDeletion,
 
     ConditionNegation,
+
+    ArmReorder,
+
+    CheckReorder,
+
+    UpdateDeletion,
+
+    UpdateLiteralStep,
 }

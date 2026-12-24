@@ -164,6 +164,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.Verify.Limit",
         "docs/language-reference.md#Docs.Verify.Max",
         "docs/language-reference.md#Docs.Wrapping",
+        "docs/language-reference.md#Examples.DecisionOrder",
         "docs/language-reference.md#Shop.Shipping",
         "docs/usage-guide.md#Guide.SafeDivide",
         "docs/usage-guide.md#Risk.Policy",
@@ -448,6 +449,7 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Docs.Verify.Limit", 2),
         ("docs/language-reference.md#Docs.Verify.Max", 4),
         ("docs/language-reference.md#Docs.Wrapping", 2),
+        ("docs/language-reference.md#Examples.DecisionOrder", 4),
         ("docs/language-reference.md#Shop.Shipping", 4),
         ("docs/usage-guide.md#Guide.SafeDivide", 4),
         ("docs/usage-guide.md#Risk.Policy", 2),
@@ -625,8 +627,8 @@ public class DocsSnippetsCompilationTests
             .ToList();
         Assert.Equal(ExpectedRefusedClaims.OrderBy(x => x, StringComparer.Ordinal), refused);
 
-        Assert.Equal(36, claims.Count(x => x.Result.State == VerificationState.Verified));
-        Assert.Equal(37, claims.Count);
+        Assert.Equal(38, claims.Count(x => x.Result.State == VerificationState.Verified));
+        Assert.Equal(39, claims.Count);
     }
 
     [Fact]

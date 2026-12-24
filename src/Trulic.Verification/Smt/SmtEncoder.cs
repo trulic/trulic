@@ -32,6 +32,14 @@ internal sealed partial class SmtEncoder : IDisposable
     private readonly BoundModule _hir;
 
     private List<(BoolExpr When, string? Kind)>? _rejectionArms;
+
+    /// <summary>One way a compared body rejects: its path, and the kind and the payload values it leaves with. Without
+    /// a kind the tier cannot compare it.</summary>
+    private sealed record BodyRejection(
+        BoolExpr When, RejectionKind? Kind, IReadOnlyList<BoundExpr> Payload, Environment Frame);
+
+    // The rejections of the body that a comparison of two calls encodes, in the order they run; null otherwise.
+    private List<BodyRejection>? _bodyRejections;
     // Each payload part the tier could not read: where an input reaches it, why, and whether that place is outside
     // the rows' assumptions, as the rejection of a failed check is.
     private readonly List<(BoolExpr Reached, string Reason, bool OutsideRows)> _unreadPayloads = [];
@@ -202,7 +210,10 @@ internal sealed partial class SmtEncoder : IDisposable
 
         try
         {
-            return DischargeInternal(proof, collectProofEvidence, captureVerifiedQuery);
+            var discharge = DischargeInternal(proof, collectProofEvidence, captureVerifiedQuery);
+            return discharge.Status == DischargeStatus.Failed && _exprEncoder.OpenComparison is { } open
+                ? new DischargeResult(DischargeStatus.Refused, open, VerificationFailureReason.EqualityInexpressible)
+                : discharge;
         }
         catch (SlotObligationRefusalException ex)
         {
@@ -861,7 +872,8 @@ internal sealed partial class SmtEncoder : IDisposable
         {
             var access = SynthesizedField(receiver, name);
             IReadOnlyList<string> fieldPath = [.. path, name];
-            if (_analysis.AggregateEqualityFor(type) is not null)
+            var ofParameter = _analysis.MemberDeclaredTypeRef(typeName, name) is { } written && _analysis.IsTypeParameter(written);
+            if (!ofParameter && _analysis.AggregateEqualityFor(type) is not null)
             {
                 CollectRecordFields(param, access, type, fieldPath, env, fields);
                 continue;
@@ -1215,6 +1227,9 @@ internal sealed partial class SmtEncoder : IDisposable
         var bodyStart = _exprEncoder.OverflowObligations.Count;
         var rejecting = Rejecting(Function);
         if (!_claimingRejection) _rejectionArms = rejecting ? [] : null;
+        var compares = CompareCalleeRejections && rejecting;
+        var ownRejections = new List<BodyRejection>();
+        if (compares) _bodyRejections = ownRejections;
         _modelledLandings.Clear();
         Expr lhsValue;
         List<(BoolExpr When, string? Kind)> arms;
@@ -1228,6 +1243,7 @@ internal sealed partial class SmtEncoder : IDisposable
         {
             _claimingRejection = false;
             _rejectionArms = null;
+            _bodyRejections = null;
             _rowPassedChecks = null;
         }
         BoolExpr? eventsHold = null;
@@ -1252,9 +1268,6 @@ internal sealed partial class SmtEncoder : IDisposable
                 landingPreconditions,
                 trackedLandingPreconditions,
                 regions);
-        if (arms.Count > 0 && CompareCalleeRejections)
-            throw new EncoderUnknownException(
-                "the function rejects through its body, which a comparison of two calls does not model");
         Expr? rhsValue = null;
         BoolExpr? patternComparison = null;
         if (expectation.PatternItems is { Length: > 0 } items && !CompareCalleeRejections)
@@ -1284,6 +1297,12 @@ internal sealed partial class SmtEncoder : IDisposable
             var rhsStart = _exprEncoder.OverflowObligations.Count;
             // A row's expected value runs after its inputs, on an input where the function returns.
             _rowPassedChecks = passedRowChecks;
+            var candidateRejections = new List<BodyRejection>();
+            if (compares)
+            {
+                _rejectionArms = [];
+                _bodyRejections = candidateRejections;
+            }
             try
             {
                 rhsValue = Encode(
@@ -1293,6 +1312,8 @@ internal sealed partial class SmtEncoder : IDisposable
             finally
             {
                 _rowPassedChecks = null;
+                if (compares) _rejectionArms = null;
+                _bodyRejections = null;
             }
             regions.Add(new DefectRegion(
                 rhsStart, _exprEncoder.OverflowObligations.Count, passedRowChecks, CalleeChecksSince(calleeMark)));
@@ -1300,7 +1321,7 @@ internal sealed partial class SmtEncoder : IDisposable
             if (CompareCalleeRejections)
                 return CompareCalls(
                     assertion, calleeMark, bodyCalleeEnd, lhsValue, rhsValue,
-                    rowPreconditions, trackedRowPreconditions, regions);
+                    rowPreconditions, trackedRowPreconditions, regions, ownRejections, candidateRejections);
         }
 
         if (_calleeCheckAssumptions.Count > calleeMark)
@@ -1573,7 +1594,9 @@ internal sealed partial class SmtEncoder : IDisposable
         Expr rhsValue,
         List<BoolExpr> ownChecks,
         List<UnsatCoreAssumption> trackedOwnChecks,
-        List<DefectRegion> regions)
+        List<DefectRegion> regions,
+        List<BodyRejection> leftRejections,
+        List<BodyRejection> rightRejections)
     {
         var end = _calleeCheckAssumptions.Count;
         var leftChecks = _calleeCheckAssumptions.GetRange(calleeMark, bodyCalleeEnd - calleeMark);
@@ -1599,7 +1622,7 @@ internal sealed partial class SmtEncoder : IDisposable
                 "the two sides inline different callee checks, so their rejections cannot be compared");
         }
 
-        var comparison = BuildComparison(lhsValue, rhsValue, assertion.Expectation.Comparison);
+        var comparison = BuildComparison(lhsValue, rhsValue, assertion.Expectation.Comparison, everyField: true);
         BoolExpr rightPassed = Conjoin(rightChecks.GetRange(0, own));
         var conjuncts = new List<BoolExpr> { rightPassed };
         BoolExpr leftPassed = _ctx.MkTrue();
@@ -1624,6 +1647,15 @@ internal sealed partial class SmtEncoder : IDisposable
             if (SamePayload(rejections[members[0]].Kind, leftPayloads, rightPayloads) is { } samePayload)
                 conjuncts.Add(_ctx.MkImplies(_ctx.MkAnd(leftFails, rightFails), samePayload));
         }
+        if (leftRejections.Count > 0 || rightRejections.Count > 0)
+        {
+            if (leftChecks.Count > 0)
+                throw new EncoderUnknownException(
+                    "the body rejects and calls a function with checks, and a comparison of two calls does not order the two");
+            conjuncts.AddRange(SameRejections(leftRejections, rightRejections));
+            leftPassed = _ctx.MkNot(Disjoin(leftRejections.Select(rejection => rejection.When)));
+            rightPassed = _ctx.MkNot(Disjoin(rightRejections.Select(rejection => rejection.When)));
+        }
         conjuncts.Add(_ctx.MkImplies(_ctx.MkAnd(leftPassed, rightPassed), comparison));
         var agree = Conjoin(conjuncts);
         var leftRegion = regions[^2];
@@ -1646,6 +1678,43 @@ internal sealed partial class SmtEncoder : IDisposable
             assertion.Location.Line,
             assertion.Location.Column,
             regions);
+    }
+
+    /// <summary>What two bodies agree on when they leave with the same rejections: each kind on the same inputs, with
+    /// equal payload values.</summary>
+    private IEnumerable<BoolExpr> SameRejections(List<BodyRejection> left, List<BodyRejection> right)
+    {
+        if (left.Concat(right).Any(rejection => rejection.Kind is null))
+            throw new EncoderUnknownException("a rejection has a computed kind this tier cannot identify");
+        var leftFirst = First(left);
+        var rightFirst = First(right);
+        foreach (var kind in left.Concat(right).Select(rejection => rejection.Kind!)
+            .GroupBy(kind => kind.Identity, StringComparer.Ordinal).Select(group => group.First()))
+        {
+            var (ofLeft, ofRight) = (Of(leftFirst), Of(rightFirst));
+            var leftFails = Disjoin(ofLeft.Select(failure => failure.First));
+            var rightFails = Disjoin(ofRight.Select(failure => failure.First));
+            yield return _ctx.MkIff(leftFails, rightFails);
+            if (ofLeft.Count > 0 && ofRight.Count > 0 && SamePayload(kind, ofLeft, ofRight) is { } samePayload)
+                yield return _ctx.MkImplies(_ctx.MkAnd(leftFails, rightFails), samePayload);
+
+            List<(BoolExpr First, IReadOnlyList<BoundExpr> Payload, Environment Frame)> Of(
+                List<(BoolExpr First, BodyRejection Rejection)> rejections) =>
+                [.. rejections.Where(entry => entry.Rejection.Kind!.Identity == kind.Identity)
+                    .Select(entry => (entry.First, entry.Rejection.Payload, entry.Rejection.Frame))];
+        }
+
+        List<(BoolExpr First, BodyRejection Rejection)> First(List<BodyRejection> rejections)
+        {
+            BoolExpr earlier = _ctx.MkFalse();
+            var first = new List<(BoolExpr, BodyRejection)>();
+            foreach (var rejection in rejections)
+            {
+                first.Add((_ctx.MkAnd(_ctx.MkNot(earlier), rejection.When), rejection));
+                earlier = _ctx.MkOr(earlier, rejection.When);
+            }
+            return first;
+        }
     }
 
     private BoolExpr Faults(DefectRegion region)
@@ -1707,7 +1776,7 @@ internal sealed partial class SmtEncoder : IDisposable
             equalities.Add(_exprEncoder.Equate(
                 FirstFailurePayload(left, leftValues, field, Widened),
                 FirstFailurePayload(right, rightValues, field, Widened),
-                declared));
+                declared, everyField: true));
         }
         return Conjoin(equalities);
     }
@@ -1769,11 +1838,11 @@ internal sealed partial class SmtEncoder : IDisposable
 
     }
 
-    private BoolExpr BuildComparison(Expr lhs, Expr rhs, string op)
+    private BoolExpr BuildComparison(Expr lhs, Expr rhs, string op, bool everyField = false)
     {
         var rowType = BaseTypeNameOf(Function.ReturnType);
         SmtExprEncoder.SharedBaseType(op, rowType, _exprEncoder.BaseTypeOf(rhs));
-        if (op == "==") return _exprEncoder.Equate(lhs, rhs, rowType);
+        if (op == "==") return _exprEncoder.Equate(lhs, rhs, rowType, everyField);
         if (op == "!=") return _ctx.MkNot(_exprEncoder.Equate(lhs, rhs, rowType));
 
         var (la, ra) = _exprEncoder.OrderableOperands(op, lhs, rhs);
@@ -1842,6 +1911,18 @@ internal sealed partial class SmtEncoder : IDisposable
             return null;
         var (channels, scope) = _channelFrames[^1];
         return KindIn(channels, form, scope)?.Identity;
+    }
+
+    private BodyRejection BodyRejectionOf(BoundExpr error, Environment env)
+    {
+        var when = _exprEncoder.CurrentPathGuard() ?? _ctx.MkTrue();
+        if (error.Synthesized || RejectionForms.Resolve(error) is not { } form)
+            return new(when, Kind: null, [], env);
+        var (channels, scope) = _channelFrames[^1];
+        return KindIn(channels, form, scope) is { } kind && RejectionForms.PayloadOf(form, kind) is { } payload
+            ? new(when, kind, [.. payload.Select(value => HirWalk.DescendantsAndSelf(error).OfType<BoundExpr>()
+                .First(node => !node.Synthesized && ReferenceEquals(node.Syntax, value.Node)))], env.Fork())
+            : new(when, Kind: null, [], env);
     }
 
     private static RejectionKind? KindIn(ChannelSet channels, RejectionForm form, RejectionScope scope) =>
@@ -1918,6 +1999,7 @@ internal sealed partial class SmtEncoder : IDisposable
                 {
                     var fails = _ctx.MkAnd(passed, _ctx.MkNot(holds));
                     _rejectionArms.Add((guard is null ? fails : _ctx.MkAnd(guard, fails), carried.Identity));
+                    _bodyRejections?.Add(new(fails, Kind: null, [], checkEnv));
                     _rejectionArmLines?.Add((_inlinedCallees.Count == 0 ? null : _inlinedCallees[^1], value.Location.Line));
                 }
                 passed = _ctx.MkAnd(passed, holds);
@@ -1955,6 +2037,7 @@ internal sealed partial class SmtEncoder : IDisposable
                     EncodePayload(reject.Error, localEnv);
                     _rejectionArms.Add((_exprEncoder.CurrentPathGuard() ?? _ctx.MkTrue(), KindIdentity(reject.Error)));
                     _rejectionArmLines?.Add((_inlinedCallees.Count == 0 ? null : _inlinedCallees[^1], reject.Location.Line));
+                    _bodyRejections?.Add(BodyRejectionOf(reject.Error, localEnv));
                     return null;
                 case BoundIf ifs:
                     var cond = _exprEncoder.EncodeCondition(ifs.Condition, localEnv.Table);

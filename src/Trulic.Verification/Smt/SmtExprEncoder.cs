@@ -942,9 +942,9 @@ internal sealed class SmtExprEncoder
             return EncodeShortCircuit(b, env);
         }
 
-        if (b.Operator is "==" or "!=" && TryEncodeVariantTest(b, env) is { } test)
+        if (b.Operator is "==" or "!=" or SameInEachField && TryEncodeVariantTest(b, env) is { } test)
         {
-            return b.Operator == "==" ? test : _ctx.MkNot(test);
+            return b.Operator == "!=" ? _ctx.MkNot(test) : test;
         }
 
         var (left, right) = EncodeOperands(b, env, b.Operator is "+" or "-" or "*" or "/" ? null : expectedBaseType);
@@ -960,6 +960,7 @@ internal sealed class SmtExprEncoder
             "*" => TrackArithmetic(_ctx.MkMul(ToArith(left), ToArith(right)), width, temporal),
             "/" => Divide(left, right),
             "==" => Equate(left, right, SharedBaseType("==", BaseTypeOf(left), BaseTypeOf(right))),
+            SameInEachField => Equate(left, right, SharedBaseType("==", BaseTypeOf(left), BaseTypeOf(right)), everyField: true),
             "!=" => _ctx.MkNot(
                 Equate(left, right, SharedBaseType("!=", BaseTypeOf(left), BaseTypeOf(right)))),
             "<" => Compare("<", left, right, _ctx.MkLt),
@@ -1015,19 +1016,29 @@ internal sealed class SmtExprEncoder
             ? new EncoderOrderingRefusalException(message)
             : new EncoderRefusalException(message, VerificationFailureReason.EqualityInexpressible);
 
-    public BoolExpr Equate(Expr left, Expr right, string? declaredTypeName = null)
+    /// <summary>The operator of a comparison that the equivalence check builds. <c>==</c> reads only the identity of an
+    /// entity (§3.7.5), and a row's <c>is { … }</c> reads each field.</summary>
+    internal const string SameInEachField = "≡";
+
+    /// <summary>Why a <see cref="SameInEachField"/> comparison stays open where two terms differ: their type has no
+    /// equality that the encoder can expand. One term still means one value.</summary>
+    internal string? OpenComparison { get; private set; }
+
+    /// <summary>Whether two values are equal. <paramref name="everyField"/> compares as <see cref="SameInEachField"/>
+    /// does.</summary>
+    public BoolExpr Equate(Expr left, Expr right, string? declaredTypeName = null, bool everyField = false)
     {
         ArgumentNullException.ThrowIfNull(left);
         ArgumentNullException.ThrowIfNull(right);
         var budget = MaxEqualityConjuncts;
-        return Equate(left, right, path: null, visiting: null, budget: ref budget, declaredTypeName);
+        return Equate(left, right, path: null, visiting: null, budget: ref budget, declaredTypeName, everyField);
     }
 
     private const int MaxEqualityConjuncts = 4096;
 
     private BoolExpr Equate(
         Expr left, Expr right, string? path, HashSet<string>? visiting, ref int budget,
-        string? declaredTypeName = null)
+        string? declaredTypeName, bool everyField)
     {
         var typeName = declaredTypeName
             ?? (IsOpaque(left.Sort) ? SmtTypeMapping.TypeNameForOpaqueSort(left.Sort) : null);
@@ -1045,7 +1056,7 @@ internal sealed class SmtExprEncoder
                 VerificationFailureReason.EqualityInexpressible);
         }
 
-        if (VariantEquality(left, right, typeName, path, visiting, ref budget) is { } sameVariant)
+        if (VariantEquality(left, right, typeName, path, visiting, ref budget, everyField) is { } sameVariant)
         {
             return sameVariant;
         }
@@ -1057,25 +1068,24 @@ internal sealed class SmtExprEncoder
         }
         if (plan.EqualityKind == DeclaredEqualityModel.Kind.Inexpressible)
         {
-            throw new EncoderRefusalException(
+            return OneTerm(left, right, path, ref budget, everyField,
                 $"equality at `{path}` is refused: type `{typeName}` has no declared equality the SMT "
-                + $"encoder can expand (§3.7.5) — {plan.Note}, so the obligation is not discharged",
-                VerificationFailureReason.EqualityInexpressible);
+                + $"encoder can expand (§3.7.5) — {plan.Note}, so the obligation is not discharged");
         }
 
         visiting ??= new HashSet<string>(StringComparer.Ordinal);
         if (!visiting.Add(typeName))
         {
-            throw new EncoderRefusalException(
+            return OneTerm(left, right, path, ref budget, everyField,
                 $"equality at `{path}` is refused: type `{typeName}` transitively contains itself, and "
-                + "the encoder's single-uninterpreted-sort model cannot unfold a recursive envelope",
-                VerificationFailureReason.EqualityInexpressible);
+                + "the encoder's single-uninterpreted-sort model cannot unfold a recursive envelope");
         }
 
         try
         {
-            var conjuncts = new List<BoolExpr>(plan.Fields.Count);
-            foreach (var field in plan.Fields)
+            var fields = everyField ? _equality.DeclaredFieldsOf(typeName) ?? plan.Fields : plan.Fields;
+            var conjuncts = new List<BoolExpr>(fields.Count);
+            foreach (var field in fields)
             {
                 var fieldType = _equality.FieldBaseType(typeName, field);
                 if (fieldType is null)
@@ -1091,7 +1101,8 @@ internal sealed class SmtExprEncoder
                     $"{path}.{field}",
                     visiting,
                     ref budget,
-                    fieldType));
+                    fieldType,
+                    everyField));
             }
 
             return conjuncts.Count switch
@@ -1106,6 +1117,13 @@ internal sealed class SmtExprEncoder
         {
             visiting.Remove(typeName);
         }
+    }
+
+    private BoolExpr OneTerm(Expr left, Expr right, string? path, ref int budget, bool everyField, string refusal)
+    {
+        if (!everyField) throw new EncoderRefusalException(refusal, VerificationFailureReason.EqualityInexpressible);
+        OpenComparison ??= refusal;
+        return Leaf(left, right, path, ref budget);
     }
 
     // One comparison the expansion actually emits, charged against the budget.
@@ -2600,7 +2618,7 @@ internal sealed class SmtExprEncoder
     }
 
     private BoolExpr? VariantEquality(
-        Expr left, Expr right, string union, string? path, HashSet<string>? visiting, ref int budget)
+        Expr left, Expr right, string union, string? path, HashSet<string>? visiting, ref int budget, bool everyField)
     {
         if (_variants?.VariantsOf(union) is not { Count: > 0 } variants)
         {
@@ -2631,10 +2649,9 @@ internal sealed class SmtExprEncoder
         var holds = variants.Any(v => v.Holds is not null || v.PayloadFields.Count > 0);
         if (holds && !visiting.Add(union))
         {
-            throw new EncoderRefusalException(
+            return OneTerm(left, right, path, ref budget, everyField,
                 $"equality at `{path}` is refused: type `{union}` transitively contains itself, and "
-                + "the encoder's single-uninterpreted-sort model cannot unfold a recursive envelope",
-                VerificationFailureReason.EqualityInexpressible);
+                + "the encoder's single-uninterpreted-sort model cannot unfold a recursive envelope");
         }
         try
         {
@@ -2660,7 +2677,8 @@ internal sealed class SmtExprEncoder
                         $"{path}.{v.Name}",
                         visiting,
                         ref budget,
-                        caseBase));
+                        caseBase,
+                        everyField));
                 }
                 foreach (var field in v.PayloadFields)
                 {
@@ -2678,7 +2696,8 @@ internal sealed class SmtExprEncoder
                         $"{path}.{v.Name}.{field}",
                         visiting,
                         ref budget,
-                        fieldBase));
+                        fieldBase,
+                        everyField));
                 }
                 same[i] = both;
             }

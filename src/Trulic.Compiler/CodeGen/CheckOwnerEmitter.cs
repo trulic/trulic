@@ -62,11 +62,14 @@ internal sealed class CheckOwnerEmitter
     }
 
     /// <summary>The C# condition of <paramref name="check"/>: a call of its <c>__Check{i}</c> member in a module, else
-    /// the condition itself.</summary>
-    public string Condition(OwnedCheck check) =>
+    /// the condition itself. With <paramref name="onlyReads"/> the call names no parameter that the check does not read,
+    /// for a place where the other fields are not declared yet.</summary>
+    public string Condition(OwnedCheck check, bool onlyReads = false) =>
         _session.Expressions.EmittingModuleName is null
             ? Written(() => _session.Expressions.Value(check.Core.Condition))
-            : $"__Check{check.Index}({string.Join(", ", ParametersOf(check).Select(p => CSharpSpelling.EscapeCSharpIdentifier(p.Name)))})";
+            : $"__Check{check.Index}({string.Join(", ", ParametersOf(check).Select(p => onlyReads && !IsRead(check, p.Name) ? "default!" : CSharpSpelling.EscapeCSharpIdentifier(p.Name)))})";
+
+    private static bool IsRead(OwnedCheck check, string parameter) => check.Reads.Contains(parameter.TrimStart('@'));
 
     /// <summary>The value <paramref name="check"/> rejects with, from its core IR.</summary>
     public string Rejection(OwnedCheck check) => Written(() => _session.Expressions.Value(check.Core.Rejects));
@@ -88,7 +91,7 @@ internal sealed class CheckOwnerEmitter
     public IEnumerable<(string Name, string Type)> ParametersOf(OwnedCheck check) =>
         _session.KeepAllCheckParameters
             ? Parameters
-            : Parameters.Where(p => check.Reads.Contains(p.Name.TrimStart('@')));
+            : Parameters.Where(p => IsRead(check, p.Name));
 
     /// <summary>Writes the <c>__Check{i}</c> member of each check when a module is emitted. A verification emit records
     /// each condition's branches and the check call around it.</summary>

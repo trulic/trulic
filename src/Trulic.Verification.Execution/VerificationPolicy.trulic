@@ -500,6 +500,30 @@ pure DiagnosticFor(
       Severity: DiagnosticSeverity.Error
     }
   }
+  verify "Precedence where two rows apply" {
+    (ClaimKind.Forall, VerificationState.Verified, externTaint: false, transient: false, defectReachable: true, assumptionEvidence: false, sampled: true, crossCheck: CrossCheckFinding.Disputed) == DiagnosticChoice.Emit {
+      Code: "TRULIC3024"
+      Severity: DiagnosticSeverity.Error
+    }
+    (ClaimKind.Forall, VerificationState.Unverified, externTaint: true, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.EmptyDomain) == DiagnosticChoice.Emit {
+      Code: "TRULIC3025"
+      Severity: DiagnosticSeverity.Error
+    }
+    (ClaimKind.Forall, VerificationState.Verified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: true, sampled: true, crossCheck: CrossCheckFinding.NoFinding) == DiagnosticChoice.Emit {
+      Code: "TRULIC3006"
+      Severity: DiagnosticSeverity.Warning
+    }
+    (ClaimKind.Verify, VerificationState.Verified, externTaint: false, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding) == DiagnosticChoice.NoDiagnostic
+    (ClaimKind.ModuleVc, VerificationState.Unverified, externTaint: true, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding) == DiagnosticChoice.NoDiagnostic
+    (ClaimKind.Verify, VerificationState.Unverified, externTaint: true, transient: false, defectReachable: false, assumptionEvidence: false, sampled: false, crossCheck: CrossCheckFinding.NoFinding) == DiagnosticChoice.Emit {
+      Code: "TRULIC3010"
+      Severity: DiagnosticSeverity.Error
+    }
+    (ClaimKind.Forall, VerificationState.Refused, externTaint: false, transient: false, defectReachable: true, assumptionEvidence: false, sampled: true, crossCheck: CrossCheckFinding.NoFinding) == DiagnosticChoice.Emit {
+      Code: "TRULIC3008"
+      Severity: DiagnosticSeverity.Warning
+    }
+  }
 }
 
 /// Symbolic producibility of a declared rejection variant (ADR-0010, tier 2):
@@ -553,6 +577,7 @@ pure RejectionVerdict(
     (hasWitness: true, hasSite: false, handedOn: false, prod: Producibility.Dead) == RejectionDischarge.Witnessed
     (hasWitness: true, hasSite: false, handedOn: true, prod: Producibility.Dead) == RejectionDischarge.Witnessed
     (hasWitness: false, hasSite: false, handedOn: false, prod: Producibility.Dead) == RejectionDischarge.DeadNoSite
+    (hasWitness: false, hasSite: false, handedOn: false, prod: Producibility.Producible) == RejectionDischarge.DeadNoSite
     (hasWitness: false, hasSite: false, handedOn: true, prod: Producibility.Dead) == RejectionDischarge.HandedOnUnwitnessed
     (hasWitness: false, hasSite: true, handedOn: false, prod: Producibility.Producible) == RejectionDischarge.SymbolicLive
     (hasWitness: false, hasSite: true, handedOn: true, prod: Producibility.Producible) == RejectionDischarge.SymbolicLive

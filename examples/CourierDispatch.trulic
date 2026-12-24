@@ -96,6 +96,7 @@ pure RoomLeftKg(capacityKg: Integer, parcelsKg: List<Integer>): Integer
     (-1, []) rejects LoadError.NegativeCapacity
     (0, [0]) == 0
     (10, [2, -1]) rejects LoadError.NegativeWeight
+    (-1, [-1]) rejects LoadError.NegativeCapacity
     (0, [-9223372036854775808]) rejects LoadError.NegativeWeight
   }
   verify "every parcel fits" { (10, [3, 4]) == 3 }

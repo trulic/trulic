@@ -31,7 +31,7 @@ internal static class EquivalenceWitness
             if (!fields.TryGetValue(name, out var field))
             {
                 if (truncated) return (null, false);
-                var zero = Zero(type.Head, analysis);
+                var zero = Zero(analysis.BaseTypeName(type));
                 if (zero is null) return (null, false);
                 values[name] = zero;
                 complete = false;
@@ -91,9 +91,54 @@ internal static class EquivalenceWitness
     internal static string Describe(BoundFunctionDecl function, ModuleAnalysis analysis, IReadOnlyDictionary<string, object> arguments) =>
         string.Join(", ", NamedValues(function, analysis, arguments).Select(value => $"{value.Name} = {value.Display}"));
 
+    /// <summary>Whether each <c>Decimal</c> and <c>Rational</c> that <paramref name="witness"/> names is a value of its
+    /// type: Z3 solves over the real numbers, and an input between two decimals shows nothing.</summary>
+    internal static bool ReadsFractions(BoundFunctionDecl function, ModuleAnalysis analysis, WitnessModel? witness)
+    {
+        return witness?.Fields is { } fields && !fields.ContainsKey("…") && function.Parameters.All(parameter =>
+            Reads(ScopeType.Of(parameter.Type).Bind(analysis), fields.GetValueOrDefault(parameter.Name)));
+
+        bool Reads(BoundType? type, WitnessModel? value)
+        {
+            if (value is null) return true;
+            if (type is null || analysis.ResolveBaseType(type) is not { } resolved) return false;
+            if (resolved.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "Decimal" or "Rational" } fraction)
+                return value.Kind == WitnessKind.Primitive && Read(value.PrimitiveValue, fraction.Name) is not null;
+            if (analysis.DeclarationOf(resolved.Base) is { Declaration: RecordDeclarationSyntax record })
+                return record.Fields.All(field => field.Name is { } name
+                    && Reads(analysis.MemberTypeOf(resolved.Base, name), value.Fields?.GetValueOrDefault(name)));
+            return !ConjectureSampler.UsesFractional(ScopeType.Of(type), analysis);
+        }
+    }
+
+    /// <summary>The parts of <paramref name="witness"/> that Z3 names a value for, where no run can build the whole
+    /// input. Null when it names none.</summary>
+    internal static string? Describe(BoundFunctionDecl function, ModuleAnalysis analysis, WitnessModel? witness)
+    {
+        var parts = function.Parameters
+            .Select(parameter => (parameter.Name, Text: witness?.Fields?.TryGetValue(parameter.Name, out var value) == true
+                ? Text(ScopeType.Of(parameter.Type).Bind(analysis), value) : null))
+            .Where(part => part.Text is not null)
+            .Select(part => $"{(part.Name == "__fact" ? "fact" : part.Name)} = {part.Text}").ToList();
+        return parts.Count == 0 ? null : string.Join(", ", parts);
+
+        string? Text(BoundType? type, WitnessModel value)
+        {
+            var written = type is null ? null : analysis.ResolveBaseType(type)?.Base;
+            if (value.Kind == WitnessKind.Primitive)
+                return written?.Identity is BoundTypeIdentity.BuiltIn builtIn && Read(value.PrimitiveValue, builtIn.Name) is { } read
+                    ? Display(read) : SmtEncoder.Readable(value.PrimitiveValue);
+            var fields = (value.Fields ?? new Dictionary<string, WitnessModel>())
+                .Select(field => (field.Key, Text: Text(written is null ? null : analysis.MemberTypeOf(written, field.Key), field.Value))).Where(field => field.Text is not null)
+                .Select(field => $"{field.Key}: {field.Text}").ToList();
+            return fields.Count == 0 ? value.VariantName : $"{value.VariantName} {{ {string.Join(", ", fields)} }}".TrimStart();
+        }
+    }
+
     internal static IReadOnlyList<EquivalenceNamedValue> NamedValues(
         BoundFunctionDecl function, ModuleAnalysis analysis, IReadOnlyDictionary<string, object> arguments) =>
-        NamedValues(function.Parameters.Select(parameter => parameter.Name), arguments);
+        NamedValues(ConjectureSampler.InputsOf(function).Where(input => !input.Capability || arguments.ContainsKey(input.Name))
+            .Select(input => input.Name), arguments);
 
     private static EquivalenceNamedValue[] NamedValues(
         IEnumerable<string> parameterNames, IReadOnlyDictionary<string, object> arguments) =>
@@ -157,15 +202,15 @@ internal static class EquivalenceWitness
         return shown.Length == 0 ? "<empty value>" : shown;
     }
 
-    private static object? Zero(string typeName, ModuleAnalysis analysis) =>
-        analysis.BaseTypeName(typeName) switch
+    private static object? Zero(string baseType) =>
+        baseType switch
         {
             var whole when WholeNumbers.Contains(whole) => BigInteger.Zero,
             "Decimal" => 0m,
             "Rational" => default(Trulic.Runtime.Rational),
             "Boolean" => false,
             "String" => "",
-            _ => null,
+            var temporal => SmtTimeLiteral.ValueOf(temporal, BigInteger.Zero),
         };
 
     internal static object? Read(string? text, string baseType)
@@ -178,8 +223,8 @@ internal static class EquivalenceWitness
         if (WholeNumbers.Contains(baseType))
             return denominator.IsOne ? numerator : null;
         if (baseType == "Rational") return new Trulic.Runtime.Rational(numerator, denominator);
-        if (baseType != "Decimal") return null;
-        return ToDecimal(numerator, denominator);
+        if (baseType == "Decimal") return ToDecimal(numerator, denominator);
+        return denominator.IsOne ? SmtTimeLiteral.ValueOf(baseType, numerator) : null;
     }
 
     internal static string? Literal(object value, BoundTypeRef type, ModuleAnalysis analysis) =>
@@ -238,6 +283,27 @@ internal static class EquivalenceWitness
         return SourceTypeSpelling(resolved.Base, analysis) is { } recordType
             ? $"{recordType} {{ {string.Join(", ", fields)} }}"
             : null;
+    }
+
+    /// <summary>The <c>{ … }</c> that states each field of a record that holds an entity, for a row's <c>is</c>: a row's
+    /// <c>==</c> reads only the identity of an entity (§3.7.5). Null for another value.</summary>
+    internal static string? Pattern(object value, BoundType? type, ModuleAnalysis analysis)
+    {
+        if (value is not ConjectureSampler.RecordValue record || !LeavesOut(record)) return null;
+        var items = Items(record, type, "").ToList();
+        return items.Contains(null) ? null : $"{{ {string.Join(", ", items)} }}";
+
+        IEnumerable<string?> Items(ConjectureSampler.RecordValue record, BoundType? type, string path) =>
+            type is null || analysis.ResolveBaseType(type) is not { } resolved ? [null] : record.Fields.SelectMany(field =>
+            {
+                var held = analysis.MemberTypeOf(resolved.Base, field.Key);
+                return field.Value is ConjectureSampler.RecordValue inner && LeavesOut(inner) ? Items(inner, held, $"{path}{field.Key}.")
+                    : [Literal(field.Value, held, analysis) is { } text ? $"{path}{field.Key}: {text}" : null];
+            });
+
+        static bool LeavesOut(ConjectureSampler.RecordValue record) =>
+            record.EqualityFields?.Count < record.Fields.Count
+            || record.Fields.Values.OfType<ConjectureSampler.RecordValue>().Any(LeavesOut);
     }
 
     // A bare number or text has a built-in type, so a case of another scalar type needs its name.

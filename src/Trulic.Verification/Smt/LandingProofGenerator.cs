@@ -1382,7 +1382,7 @@ internal static partial class LandingProofGenerator
             site.BoundTypes.TryGetValue(name, out var bound) ? bound : null;
 
         private string BaseTypeName(BoundTypeRef type) =>
-            type.AsScopeType is { } scope ? BaseTypeName(scope) : BaseTypeName(type.Head);
+            type.AsScopeType is { } scope ? BaseTypeName(scope) : BaseTypeName(type.LookupName(_hir.Analysis));
 
         private string BaseTypeName(InputType type, BoundType? bound) =>
             bound is not null && _hir.Analysis.ResolveBaseType(bound)?.Base.Identity is { } identity

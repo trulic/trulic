@@ -136,10 +136,10 @@ public sealed class MutationRatchetTests
     public void TheCatalogVersion_MovesWithTheOperatorSet()
     {
         Assert.Equal(
-            (12, "ArgumentTransposition ArithmeticSwap ArrowGuardEdit ArrowReorder ArrowTargetSwap "
-                + "BooleanConnectiveSwap CheckOperandDrop CollationCapabilityElision ConditionNegation EventDeletion EventReorder GuardDeletion IntrinsicCallReplacement "
+            (13, "ArgumentTransposition ArithmeticSwap ArmReorder ArrowGuardEdit ArrowReorder ArrowTargetSwap "
+                + "BooleanConnectiveSwap CheckOperandDrop CheckReorder CollationCapabilityElision ConditionNegation EventDeletion EventReorder GuardDeletion IntrinsicCallReplacement "
                 + "MatchArmResultStep NegationRemoval ParameterTransposition RejectionKindSwap RelationalSwap "
-                + "RoundingDigitStep RoundingModeFlip TableCellFlip VariantValueStep"),
+                + "RoundingDigitStep RoundingModeFlip TableCellFlip UpdateDeletion UpdateLiteralStep VariantValueStep"),
             (MutationRatchet.CatalogVersion,
                 string.Join(" ", Enum.GetNames<MutationOp>().Order(StringComparer.Ordinal))));
     }

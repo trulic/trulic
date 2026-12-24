@@ -40,7 +40,7 @@ pure ShippingFee(parcel: Parcel, discount: Decimal): Decimal
     (Parcel { Status: ShipmentStatus.Open, Total: 120.00 }, 0.10) == 0.00
     (Parcel {
       Status: ShipmentStatus.Cancelled("late")
-      Total: 20.00
+      Total: 120.00
     }, 0.00) rejects ShippingError.NotShippable
   }
 }
