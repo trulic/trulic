@@ -19,13 +19,13 @@ _Project: `src/Trulic.Cli`_
 - Artifact result mapping · `ProofArtifactIsChecked` · verified
 - each source mode and member limit · `MemberSource` · verified
 
-**Evidence in this build** · source `476fa377671d`
+**Evidence in this build** · source `01db70536fcf`
 
 - **Build:** passed
 - **Examples:** 29 passed ([NeedsCompileDefault](Trulic.Cli.CliPolicy.md#/declarations/function/4e65656473436f6d70696c6544656661756c74) 8, [ReportKindOf](Trulic.Cli.CliPolicy.md#/declarations/function/5265706f72744b696e644f66) 6, [ProofArtifactIsChecked](Trulic.Cli.CliPolicy.md#/declarations/function/50726f6f6641727469666163744973436865636b6564) 6, [MemberSource](Trulic.Cli.CliPolicy.md#/declarations/function/4d656d626572536f75726365) 9)
 - **Forall claims:** none
 - **Outcomes:** 12 of 12 with passing evidence (12 by examples: [ReportKindOf](Trulic.Cli.CliPolicy.md#/declarations/function/5265706f72744b696e644f66) 5, [ProofArtifactIsChecked](Trulic.Cli.CliPolicy.md#/declarations/function/50726f6f6641727469666163744973436865636b6564) 2, [MemberSource](Trulic.Cli.CliPolicy.md#/declarations/function/4d656d626572536f75726365) 5)
-- **Mutations:** [13 variants](Trulic.Cli.CliPolicy.md#/evidence) · 12 detected · 1 equivalent
+- **Mutations:** [15 variants](Trulic.Cli.CliPolicy.md#/evidence) · 14 detected · 1 equivalent
 - **Trust:** none
 
 ## Verification work
@@ -170,7 +170,10 @@ A workspace request can narrow a member's explicit source limit.
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
-**Mutation:** 1 variants · 1 equivalent (exhaustive)
+**Mutation:** 3 variants · 2 by rows · 1 equivalent (exhaustive)
+
+- `("none", _); (_, "links") -> (_, "links"); ("none", _)` (occurrence 1) caught by `Trulic.Cli.CliPolicy.MemberSource` ["each source mode and member limit", row 2](Trulic.Cli.CliPolicy.md#/functions/MemberSource/verify/1/row/2)
+- `(_, "none"); ("links", _) -> ("links", _); (_, "none")` (occurrence 1) caught by `Trulic.Cli.CliPolicy.MemberSource` ["each source mode and member limit", row 4](Trulic.Cli.CliPolicy.md#/functions/MemberSource/verify/1/row/4)
 
 ## Unions
 
@@ -205,7 +208,7 @@ The result of a requested proof artifact operation.
 
 **Evidence:** 12 outcomes · 12 by rows · CC 13
 
-**Mutation:** 13 variants · 12 by rows · 1 equivalent (exhaustive)
+**Mutation:** 15 variants · 14 by rows · 1 equivalent (exhaustive)
 
 ## Trust
 

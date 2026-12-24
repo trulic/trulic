@@ -382,31 +382,32 @@ public sealed partial class ConjectureSampler
 
     internal readonly record struct CaseVerdict(CaseKind Kind, bool Counted, Exception? Escape = null, string? Rejection = null);
 
-    private static bool ValueEquals(object a, object b)
+    // Declared equality (§3.7.5) reads an entity's identity. A row's `is { … }` reads each field, which `everyField` compares.
+    private static bool ValueEquals(object a, object b, bool everyField = false)
     {
         if (a is bool ab && b is bool bb) return ab == bb;
         if (a is VariantValue av && b is VariantValue bv)
             return av.Union == bv.Union && av.Variant == bv.Variant
                 && (av.Payload ?? []).Count == (bv.Payload ?? []).Count
-                && (av.Payload ?? []).Zip(bv.Payload ?? [], ValueEquals).All(same => same);
+                && (av.Payload ?? []).Zip(bv.Payload ?? [], (x, y) => ValueEquals(x, y, everyField)).All(same => same);
         if (a is RecordValue ar && b is RecordValue br)
             return ar.TypeName == br.TypeName
-                && (ar.EqualityFields ?? [.. ar.Fields.Keys]).All(field =>
+                && ((everyField ? null : ar.EqualityFields) ?? [.. ar.Fields.Keys]).All(field =>
                     ar.Fields.TryGetValue(field, out var left) && br.Fields.TryGetValue(field, out var right)
-                    && ValueEquals(left, right));
+                    && ValueEquals(left, right, everyField));
         if (a is string ats && b is string bts) return string.Equals(ats, bts, StringComparison.Ordinal);
         if (a is Trulic.Runtime.Option<object?> ao && b is Trulic.Runtime.Option<object?> bo)
-            return ao.IsSome == bo.IsSome && (!ao.IsSome || NullableEquals(ao.Value, bo.Value));
+            return ao.IsSome == bo.IsSome && (!ao.IsSome || NullableEquals(ao.Value, bo.Value, everyField));
         if (a is MapValue am && b is MapValue bm)
             return am.Entries.Count == bm.Entries.Count
                 && am.Entries.All(left => bm.Entries.Any(right =>
-                    ValueEquals(left.Key, right.Key) && NullableEquals(left.Value, right.Value)));
+                    ValueEquals(left.Key, right.Key, everyField) && NullableEquals(left.Value, right.Value, everyField)));
         if (a is System.Collections.IEnumerable ae && b is System.Collections.IEnumerable be
             && a is not string && b is not string)
         {
             var left = ae.Cast<object?>().ToList();
             var right = be.Cast<object?>().ToList();
-            return left.Count == right.Count && left.Zip(right, NullableEquals).All(x => x);
+            return left.Count == right.Count && left.Zip(right, (x, y) => NullableEquals(x, y, everyField)).All(x => x);
         }
         if (IsExactNumber(a) && IsExactNumber(b))
             return ValueCompare(a, b) == 0;
@@ -414,7 +415,7 @@ public sealed partial class ConjectureSampler
         return Equals(a, b);
     }
 
-    private static bool NullableEquals(object? a, object? b) => a is null ? b is null : b is not null && ValueEquals(a, b);
+    private static bool NullableEquals(object? a, object? b, bool everyField) => a is null ? b is null : b is not null && ValueEquals(a, b, everyField);
 
     private static bool IsExactNumber(object value) => value is Trulic.Runtime.Rational or BigInteger or decimal or long or int;
 
@@ -739,12 +740,6 @@ public sealed partial class ConjectureSampler
         if (analysis.ResolveBaseType(type) is not { } resolved)
             return (null, "for which no generator exists yet");
         var baseName = resolved.Base.Identity is BoundTypeIdentity.BuiltIn builtIn ? builtIn.Name : null;
-        if (baseName == "String" && equivalenceSeeds is not null)
-            return (new FiniteGen(StringBoundaries(equivalenceSeeds), hir.Checks(analysis.AliasChecksOf(type)), FillStrings: true), null);
-        if (equivalenceSeeds is not null && baseName is null
-            && analysis.EffectiveVariantsOf(resolved.Base.Name.Head) is { Count: > 0 } variants
-            && variants.All(variant => variant.IsPayloadFree))
-            return (new FiniteGen(variants.Select(variant => (object)new VariantValue(resolved.Base.Name.Head, variant.Name)).ToArray(), hir.Checks(analysis.AliasChecksOf(type))), null);
         if (baseName == "String")
             return (null, "which is a raw `String`, not in the day-one generator set (#279)");
         if (baseName is not null && Generators.ContainsKey(baseName))
@@ -785,15 +780,6 @@ public sealed partial class ConjectureSampler
     {
         switch (gen)
         {
-            case FiniteGen finite:
-                while (budget > 0)
-                {
-                    var value = finite.FillStrings && rng.Next(0, 3) != 0
-                        ? RandomEquivalenceText(rng) : finite.Values[rng.Next(finite.Values.Count)];
-                    if (admits(finite, value)) return value;
-                    budget--;
-                }
-                return null;
             case ScalarGen scalar:
                 while (budget > 0)
                 {
@@ -841,7 +827,7 @@ public sealed partial class ConjectureSampler
     {
         public override string ToString() =>
             Payload is { Count: > 0 } payload
-                ? $"{Variant}({string.Join(", ", payload.Select(value => Convert.ToString(value, CultureInfo.InvariantCulture)))})"
+                ? $"{Variant}({string.Join(", ", payload.Select(Show))})"
                 : Variant;
     }
 
@@ -863,7 +849,8 @@ public sealed partial class ConjectureSampler
     {
         RecordValue record => record.ToString(),
         string text => text,
-        _ when HostScalar.Of(value) is { } scalar => scalar.Literal(value!),
+        Trulic.Runtime.Option<object?> { IsSome: true } option => $"Some({Show(option.Value)})",
+        _ when HostScalar.Of(value) is { } scalar => scalar.Literal(value!).Trim('"'),
         System.Collections.IEnumerable items =>
             $"[{string.Join(", ", items.Cast<object?>().Select(Show))}]",
         _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "null",

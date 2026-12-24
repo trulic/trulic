@@ -514,7 +514,7 @@ public class SampledEquivalenceTests
     }
 
     [Fact]
-    public void InsufficientBoundaryBudget_RefusesBeforeAnyComparison()
+    public void MoreBoundariesThanTheBudget_AreSampledAndReportedAsIncomplete()
     {
         const string source = """
             module Probe.SampledBudget
@@ -527,27 +527,30 @@ public class SampledEquivalenceTests
             """;
         var body = "return match name { " + string.Join("\n", Enumerable.Range(0, 1000).Select(index => $"\"name{index}\" => 0")) + "\n _ => 0 };";
         var result = Check(source, body, body, new RefusingProver());
-        Assert.Equal(EquivalenceVerdict.Refused, result.Verdict);
-        Assert.Equal(2005, result.Sampling!.RequiredBoundaryCases);
-        Assert.Equal(0, result.Sampling.Attempted);
-        Assert.Equal(0, result.Sampling.Compared);
-        Assert.False(result.Sampling.BoundariesComplete);
+        Assert.Equal((EquivalenceVerdict.Refused, 499, 1000, 1000, false),
+            (result.Verdict, result.Sampling!.RequiredBoundaryCases, result.Sampling.Attempted, result.Sampling.Compared,
+                result.Sampling.BoundariesComplete));
+        Assert.Matches(@"^the 1000-case budget tries 499 of \d{4} boundary assignments$", result.Sampling.Limitation);
     }
 
+    // The sampler draws no value of a generic union.
     [Fact]
     public void UnsupportedInputDomain_CannotBecomeEquivalent()
     {
         var source = """
             module Probe.SampledUnsupported
-            pure Compute(values: List<Integer>): Integer
+            union Held<T> { Full(Value: T), Empty }
+            pure Compute(held: Held<Integer>, n: Integer): Integer
             {
               BODY
 
-              verify "one" { ([1]) == 1 }
+              verify "one" { (Held<Integer>.Empty, 1) == 1 }
             }
             """;
-        var result = Check(source, "return values.Length;", "return values.Length;", new RefusingProver());
+        var result = Check(source, "return n;", "return n;", new RefusingProver());
         Assert.Equal(EquivalenceVerdict.Refused, result.Verdict);
+        Assert.Equal("Z3 did not prove it: solver unknown; equivalence sampling cannot draw `held`: no generator exists yet for a value "
+            + "of type `Held<Integer>`", result.Cause);
         Assert.Equal(0, result.Sampling!.Compared);
         Assert.False(result.Sampling.BoundariesComplete);
     }

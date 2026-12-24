@@ -37,19 +37,19 @@ _Project: `examples`_
 - retries · `DeletionStatus` · verified
 - lifecycle transitions · `Order` · verified
 
-**Evidence in this build** · source `476fa377671d`
+**Evidence in this build** · source `01db70536fcf`
 
 - **Build:** passed
 - **Examples:** 37 passed ([ChannelLabel](Examples.Core.md#/declarations/function/4368616e6e656c4c6162656c) 3, [ApplyDiscount](Examples.Core.md#/declarations/function/4170706c79446973636f756e74) 1, [SplitEvenly](Examples.Core.md#/declarations/function/53706c69744576656e6c79) 2, [CompletionRatio](Examples.Core.md#/declarations/function/436f6d706c6574696f6e526174696f) 2, [PageCount](Examples.Core.md#/declarations/function/50616765436f756e74) 3, [SplitBill](Examples.Core.md#/declarations/function/53706c697442696c6c) 2, [ShippingFee](Examples.Core.md#/declarations/function/5368697070696e67466565) 5, [DeletionStatus](Examples.Core.md#/declarations/union/44656c6574696f6e537461747573) 10, [Order](Examples.Core.md#/declarations/entity/4f72646572) 9)
 - **Forall claims:** 2 proven: [DeletionStatus “a permanent failure needs a person”](Examples.Core.md#/unions/DeletionStatus/forall/1) `forall (state, attempts)`, [DeletionStatus “a retry returns to review”](Examples.Core.md#/unions/DeletionStatus/forall/2) `forall (state, attempts)`
 - **Outcomes:** 33 of 33 with passing evidence (33 by examples: [ChannelLabel](Examples.Core.md#/declarations/function/4368616e6e656c4c6162656c) 3, [CompletionRatio](Examples.Core.md#/declarations/function/436f6d706c6574696f6e526174696f) 2, [PageCount](Examples.Core.md#/declarations/function/50616765436f756e74) 2, [ShippingFee](Examples.Core.md#/declarations/function/5368697070696e67466565) 4, [Order](Examples.Core.md#/declarations/entity/4f72646572) 10, [DeletionStatus](Examples.Core.md#/declarations/union/44656c6574696f6e537461747573) 12)
-- **Mutations:** [38 variants](Examples.Core.md#/evidence) · 38 detected
+- **Mutations:** [44 variants](Examples.Core.md#/evidence) · 44 detected
 - **Trust:** none
 
 ## Verification work
 
-- `Examples.Core.DeletionStatus` at 270:5 · proven. Independent check could not confirm an input. Z3's domain input holds a value the interpreter cannot build.
-- `Examples.Core.DeletionStatus` at 273:5 · proven. Independent check could not confirm an input. Z3's domain input holds a value the interpreter cannot build.
+- `Examples.Core.DeletionStatus` at 277:5 · proven. Independent check could not confirm an input. Z3's domain input holds a value the interpreter cannot build.
+- `Examples.Core.DeletionStatus` at 280:5 · proven. Independent check could not confirm an input. Z3's domain input holds a value the interpreter cannot build.
 - `Examples.Core.Order` arguments · search unavailable. Reason · unsupported capabilities. Distinct inputs 0 of 17, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 4, seed 42.
 - `Examples.Core.DeletionStatus` arguments · multi-step history · reached the input budget. Reason · depth 4 of 4, 49 steps, 17 rejections, 6 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 49. Evaluator only. Sources Boundary 17. Independent draws 0. Generator 4, seed 42.
 - `Examples.Core.ApplyDiscount` arguments · search unavailable. Reason · no generator for Billable. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 4, seed 42.
@@ -362,10 +362,10 @@ flowchart LR
 **Forall claims:**
 
 - <a id="/unions/DeletionStatus/forall/1"></a>**a permanent failure needs a person** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (state, attempts)`
-  - Row 1 excludes inputs that `Examples.Core.DeletionStatus.Fail` rejects (line 271, column 7).
+  - Row 1 excludes inputs that `Examples.Core.DeletionStatus.Fail` rejects (line 278, column 7).
   - `Fail(state, FailureReason.Permanent, attempts)` == NeedsManualDeletion — inferred: `Fail(state, FailureReason.Permanent, attempts): DeletionStatus`, `NeedsManualDeletion: DeletionStatus`
 - <a id="/unions/DeletionStatus/forall/2"></a>**a retry returns to review** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (state, attempts)`
-  - Row 1 excludes inputs that `Examples.Core.DeletionStatus.Retry` rejects (line 274, column 7).
+  - Row 1 excludes inputs that `Examples.Core.DeletionStatus.Retry` rejects (line 281, column 7).
   - `Retry(state, attempts)` == DeletionCandidate — inferred: `Retry(state, attempts): DeletionStatus`, `DeletionCandidate: DeletionStatus`
 
 **Evidence:**
@@ -628,32 +628,38 @@ flowchart LR
     - checks `result.Flags.Priority`, `result.Flags.GiftWrap`
   - <a id="/entities/Order/verify/1/row/4"></a>`Confirm(Order.Draft)` is { Status: OrderStatus.Confirmed } — inferred: `Confirm(Order.Draft): Order` _(starts in `init`)_ _[verified]_ — returned a value
     - checks `result.Status`
-  - <a id="/entities/Order/verify/1/row/5"></a>`Pay(Order.Confirmed, 20.00)` is { Status: OrderStatus.Paid } — inferred: `Pay(Order.Confirmed, 20.00): Order` _(assumed start)_ _[verified]_ — returned a value
-    - checks `result.Status`
+  - <a id="/entities/Order/verify/1/row/5"></a>`Pay(Order.Confirmed, 20.00, Moment: "2026-01-20T12:00:00Z")` is { Status: OrderStatus.Paid, Audit.UpdatedAt: Some("2026-01-20T12:00:00Z") } — inferred: `Pay(Order.Confirmed, 20.00, Moment: "2026-01-20T12:00:00Z"): Order` _(assumed start)_ _[verified]_ — returned a value
+    - checks `result.Status`, `result.Audit.UpdatedAt`
   - <a id="/entities/Order/verify/1/row/6"></a>`Pay(Order.Confirmed, 19.99)` rejects OrderError.InvalidPayment — inferred: `Pay(Order.Confirmed, 19.99): Order` _(assumed start)_ _[verified]_ — rejected
-  - <a id="/entities/Order/verify/1/row/7"></a>`Ship(Order.Paid)` is { Status: OrderStatus.Shipped } — inferred: `Ship(Order.Paid): Order` _(assumed start)_ _[verified]_ — returned a value
-    - checks `result.Status`
+  - <a id="/entities/Order/verify/1/row/7"></a>`Ship(Order.Paid, Moment: "2026-01-21T12:00:00Z")` is { Status: OrderStatus.Shipped, Audit.UpdatedAt: Some("2026-01-21T12:00:00Z") } — inferred: `Ship(Order.Paid, Moment: "2026-01-21T12:00:00Z"): Order` _(assumed start)_ _[verified]_ — returned a value
+    - checks `result.Status`, `result.Audit.UpdatedAt`
   - `Ship(Order.Draft)` is not allowed on `Order.Draft` _(starts in `init`)_ _[verified]_ — rejected
-  - <a id="/entities/Order/verify/1/row/9"></a>`Cancel(Order.Draft, "customer request")` is { Status: OrderStatus.Cancelled("customer request") } — inferred: `Cancel(Order.Draft, "customer request"): Order` _(starts in `init`)_ _[verified]_ — returned a value
-    - checks `result.Status`
+  - <a id="/entities/Order/verify/1/row/9"></a>`Cancel(Order.Draft, "customer request", Moment: "2026-01-22T12:00:00Z")` is { Status: OrderStatus.Cancelled("customer request"), Audit.UpdatedAt: Some("2026-01-22T12:00:00Z") } — inferred: `Cancel(Order.Draft, "customer request", Moment: "2026-01-22T12:00:00Z"): Order` _(starts in `init`)_ _[verified]_ — returned a value
+    - checks `result.Status`, `result.Audit.UpdatedAt`
 
 **Evidence:**
 
-- `AddItem`: 3 outcomes · 3 by rows · CC 2; mutation: 5 variants · 3 by rows · 2 by analysis
-- `MarkPriority`: 1 outcomes · 1 by rows · CC 1; mutation: 1 variants · 1 by rows
+- `AddItem`: 3 outcomes · 3 by rows · CC 2; mutation: 7 variants · 5 by rows · 2 by analysis
+- `MarkPriority`: 1 outcomes · 1 by rows · CC 1; mutation: 2 variants · 2 by rows
 - `Confirm`: 1 outcomes · 1 by rows · CC 1; mutation: no variants
-- `Pay`: 3 outcomes · 3 by rows · CC 2; mutation: 3 variants · 3 by rows
-- `Ship`: 1 outcomes · 1 by rows · CC 1; mutation: 1 variants · 1 by rows
-- `Cancel`: 1 outcomes · 1 by rows · CC 1; mutation: no variants
+- `Pay`: 3 outcomes · 3 by rows · CC 2; mutation: 4 variants · 4 by rows
+- `Ship`: 1 outcomes · 1 by rows · CC 1; mutation: 2 variants · 2 by rows
+- `Cancel`: 1 outcomes · 1 by rows · CC 1; mutation: 1 variants · 1 by rows
 
 - `Items.Length < 10 -> true` (occurrence 1) caught by `Examples.Core.Order` ["lifecycle transitions", row 2](Examples.Core.md#/entities/Order/verify/1/row/2)
 - `< -> <=` (occurrence 1) caught by `Examples.Core.Order` ["lifecycle transitions", row 2](Examples.Core.md#/entities/Order/verify/1/row/2)
 - `+ -> -` (occurrence 1) caught by `Examples.Core.Order` ["lifecycle transitions", row 2](Examples.Core.md#/entities/Order/verify/1/row/2)
+- `Items: Items.add(item) -> (removed)` (occurrence 1) caught by `Examples.Core.Order` ["lifecycle transitions", row 1](Examples.Core.md#/entities/Order/verify/1/row/1)
+- `Total: Total + item.UnitPrice * item.Quantity -> (removed)` (occurrence 1) caught by `Examples.Core.Order` ["lifecycle transitions", row 1](Examples.Core.md#/entities/Order/verify/1/row/1)
+- `Flags.Priority: true -> (removed)` (occurrence 1) caught by `Examples.Core.Order` ["lifecycle transitions", row 3](Examples.Core.md#/entities/Order/verify/1/row/3)
 - `true -> false` (occurrence 1) caught by `Examples.Core.Order` ["lifecycle transitions", row 3](Examples.Core.md#/entities/Order/verify/1/row/3)
 - `Confirmed => Paid -> Confirmed => Shipped` (occurrence 1) caught by `Examples.Core.Order` ["lifecycle transitions", row 5](Examples.Core.md#/entities/Order/verify/1/row/5)
 - `amount == Total -> true` (occurrence 1) caught by `Examples.Core.Order` ["lifecycle transitions", row 6](Examples.Core.md#/entities/Order/verify/1/row/6)
 - `== -> !=` (occurrence 1) caught by `Examples.Core.Order` ["lifecycle transitions", row 5](Examples.Core.md#/entities/Order/verify/1/row/5), `Examples.Core.Order` ["lifecycle transitions", row 6](Examples.Core.md#/entities/Order/verify/1/row/6)
+- `Audit.UpdatedAt: Some(Moment) -> (removed)` (occurrence 1) caught by `Examples.Core.Order` ["lifecycle transitions", row 5](Examples.Core.md#/entities/Order/verify/1/row/5)
 - `Paid => Shipped -> Paid => Draft` (occurrence 1) caught by `Examples.Core.Order` ["lifecycle transitions", row 7](Examples.Core.md#/entities/Order/verify/1/row/7)
+- `Audit.UpdatedAt: Some(Moment) -> (removed)` (occurrence 2) caught by `Examples.Core.Order` ["lifecycle transitions", row 7](Examples.Core.md#/entities/Order/verify/1/row/7)
+- `Audit.UpdatedAt: Some(Moment) -> (removed)` (occurrence 3) caught by `Examples.Core.Order` ["lifecycle transitions", row 9](Examples.Core.md#/entities/Order/verify/1/row/9)
 
 <a id="/evidence"></a>
 
@@ -661,7 +667,7 @@ flowchart LR
 
 **Evidence:** 33 outcomes · 33 by rows · CC 30
 
-**Mutation:** 38 variants · 29 by rows · 1 by defect · 8 by analysis
+**Mutation:** 44 variants · 35 by rows · 1 by defect · 8 by analysis
 
 ## Trust
 

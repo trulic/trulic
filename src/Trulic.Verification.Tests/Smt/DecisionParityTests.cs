@@ -80,7 +80,8 @@ public class DecisionParityTests
     public void BothBoundaryEditsReachTheWrittenSource(bool table, string first, string edit)
     {
         var source = Rates(table, first + " 20", ">= 20");
-        var variants = MutationVariantGenerator.Generate(source.Module, [source.Module], source);
+        var variants = MutationVariantGenerator.Generate(source.Module, [source.Module], source)
+            .Where(variant => variant.Op == MutationOp.RelationalSwap).ToList();
         Assert.Equal(new[] { (first, edit), (">=", ">") },
             variants.Select(v => (v.Original, v.Replacement)));
         Assert.All(variants, v => Assert.Equal(source.Text.Replace(v.Original + " 20", v.Replacement + " 20"), v.Edit!.Text));

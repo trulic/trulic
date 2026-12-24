@@ -182,14 +182,14 @@ public sealed class HistoryStepsTests : IDisposable
               Count: Integer
               Tag: Integer
               transitions {
-                init { Count: Pin, Tag: 1 }
+                init { Count: Pin, Tag: 0 }
                 Keep(ok: Boolean): _ => with { Tag: 1 }
                   check ok rejects E.Stop
                 Event {
                   Kept: _ => with { Tag: 1 }
                 }
                 verify "secret" {
-                  Keep(Log { Count: 0, Tag: 1 }, true) is { Tag: 1 }
+                  Keep(Log { Count: 0, Tag: 0 }, true) is { Tag: 1 }
                   Keep(Log { Count: 0, Tag: 1 }, false) rejects E.Stop
                   [Event.Kept] is { Tag: 1 }
                   {{step}}

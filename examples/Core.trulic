@@ -167,12 +167,19 @@ entity Order : Billable {
         Flags.GiftWrap: false
       }
       Confirm(Order.Draft) is { Status: OrderStatus.Confirmed }
-      Pay(Order.Confirmed, 20.00) is { Status: OrderStatus.Paid }
+      Pay(Order.Confirmed, 20.00, Moment: "2026-01-20T12:00:00Z") is {
+        Status: OrderStatus.Paid
+        Audit.UpdatedAt: Some("2026-01-20T12:00:00Z")
+      }
       Pay(Order.Confirmed, 19.99) rejects OrderError.InvalidPayment
-      Ship(Order.Paid) is { Status: OrderStatus.Shipped }
+      Ship(Order.Paid, Moment: "2026-01-21T12:00:00Z") is {
+        Status: OrderStatus.Shipped
+        Audit.UpdatedAt: Some("2026-01-21T12:00:00Z")
+      }
       Ship(Order.Draft) rejects NotAllowed
-      Cancel(Order.Draft, "customer request") is {
+      Cancel(Order.Draft, "customer request", Moment: "2026-01-22T12:00:00Z") is {
         Status: OrderStatus.Cancelled("customer request")
+        Audit.UpdatedAt: Some("2026-01-22T12:00:00Z")
       }
     }
   }

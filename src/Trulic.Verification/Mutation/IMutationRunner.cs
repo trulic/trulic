@@ -47,6 +47,9 @@ internal sealed record MutationVariantResult(
     EquivalenceAssessment? EquivalenceAssessment)
 {
     public IReadOnlyList<(string Target, string Entry)> FailedRows { get; init; } = [];
+
+    /// <summary>Whether the report keeps the variant (<see cref="MutationOutcomePolicy.Measures"/>).</summary>
+    public bool Measured { get; init; } = true;
 }
 
 internal readonly record struct MutationSubject(string Target, MutationSubjectKind Kind);
@@ -67,6 +70,9 @@ internal sealed record MutationRunReport(
     public IReadOnlyList<string> CompiledModules { get; init; } = [];
 
     public IReadOnlyList<string> ExecutedRows { get; init; } = [];
+
+    /// <summary>The exchanges of two arms or checks that the run did not measure.</summary>
+    public int UnmeasuredExchanges { get; init; }
 
     /// <summary>How the run used the Core-IR evaluator.</summary>
     public MutationEvaluatorUse Evaluator { get; init; } = MutationEvaluatorUse.None;

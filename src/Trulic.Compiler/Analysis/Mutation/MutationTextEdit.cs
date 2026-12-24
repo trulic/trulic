@@ -189,7 +189,7 @@ internal sealed class MutationTextEdit
     }
 }
 
-/// <summary>The part of a declaration that a text edit changes: a function's body, one of the declaration's own
+/// <summary>The part of a declaration that a text edit changes: a function's body, one or all of the declaration's own
 /// <c>check</c> clauses, or the declaration's <c>transitions</c> block (<see cref="Transitions"/>).</summary>
 internal abstract record MutationEditedPart
 {
@@ -209,21 +209,33 @@ internal abstract record MutationEditedPart
 
     public sealed record Check(int Index) : MutationEditedPart
     {
-        public override BoundNode? Bind(DeclarationSyntax declaration)
-        {
-            IReadOnlyList<CheckClauseSyntax>? checks = declaration switch
-            {
-                FunctionDeclarationSyntax function => function.Checks,
-                TypeAliasDeclarationSyntax alias => alias.Checks,
-                ShapeDeclarationSyntax shape => shape.Checks,
-                EntityDeclarationSyntax entity => entity.Checks,
-                _ => null,
-            };
-            return checks is not null && Index >= 0 && Index < checks.Count
+        public override BoundNode? Bind(DeclarationSyntax declaration) =>
+            ChecksOf(declaration) is { } checks && Index >= 0 && Index < checks.Count
                 ? StructuralHir.Check(checks[Index])
                 : null;
-        }
     }
+
+    /// <summary>Every <c>check</c> clause of the declaration, for an edit of their order.</summary>
+    public sealed record Checks : MutationEditedPart
+    {
+        public override BoundNode? Bind(DeclarationSyntax declaration) =>
+            ChecksOf(declaration) is { } checks
+                ? new BoundErrorExpr(Synthesis.NoSyntax, null, [.. checks.SelectMany(clause =>
+                {
+                    var check = StructuralHir.Check(clause);
+                    return new[] { check.Condition, check.Rejects };
+                })]) { Synthesized = true }
+                : null;
+    }
+
+    private static IReadOnlyList<CheckClauseSyntax>? ChecksOf(DeclarationSyntax declaration) => declaration switch
+    {
+        FunctionDeclarationSyntax function => function.Checks,
+        TypeAliasDeclarationSyntax alias => alias.Checks,
+        ShapeDeclarationSyntax shape => shape.Checks,
+        EntityDeclarationSyntax entity => entity.Checks,
+        _ => null,
+    };
 
     /// <summary>The <c>transitions</c> block of a shape, entity or union.</summary>
     public sealed record Transitions : MutationEditedPart
@@ -1261,6 +1273,39 @@ internal sealed class MutationSource
             (a, b) = (b, a);
         if (a.Span.End > b.Span.Start) return null;
         return [new TextChange(a.Span, firstIsReceiver ? Receiver(b, plainName) : Text(b)), new TextChange(b.Span, Text(a))];
+    }
+
+    /// <summary>The edit that moves the first of <paramref name="nodes"/> after the last. Each node writes over the
+    /// place of the one before it, so the separators and comments between them stay.</summary>
+    public IReadOnlyList<TextChange>? MoveFirstToLast(IReadOnlyList<BoundNode> nodes)
+    {
+        var written = nodes.Select(Node).ToArray();
+        if (written.Any(node => node is null)) return null;
+        return [.. written.Select((node, index) => new TextChange(node!.Span, Text(written[(index + 1) % written.Length]!)))];
+    }
+
+    /// <summary>The edit that removes <paramref name="update"/> from the braces that list it with the updates
+    /// <paramref name="all"/>, with the comma that separates it from the next or the previous one.</summary>
+    public IReadOnlyList<TextChange>? RemoveListed(BoundNode update, IReadOnlyList<BoundNode> all)
+    {
+        var index = all.TakeWhile(other => !ReferenceEquals(other, update)).Count();
+        if (Node(update) is not { } written || all.Count < 2) return null;
+        if (index + 1 < all.Count)
+            return Node(all[index + 1]) is { } next
+                ? [new TextChange(new SourceSpan(written.Span.Start, next.Span.Start - written.Span.Start), "")]
+                : null;
+        return Node(all[index - 1]) is { } previous
+            ? [new TextChange(new SourceSpan(previous.Span.End, written.Span.End - previous.Span.End), "")]
+            : null;
+    }
+
+    /// <summary>The edit that removes the only update of <paramref name="arrow"/>. An arrow that names no target then
+    /// keeps the state, and a clause list that would be empty keeps a <c>fulfills</c> clause, which does nothing.</summary>
+    public IReadOnlyList<TextChange>? RemoveUpdates(BoundTransitionArrow arrow, bool onlyClause)
+    {
+        if (Node(arrow) is not { } written || written.ChildNode(SyntaxKind.ArrowWithClause) is not { } with) return null;
+        var text = new TransitionArrowSyntax(written).TargetOmitted ? "unchanged" : onlyClause ? "fulfills(\"\")" : "";
+        return [new TextChange(with.Span, text)];
     }
 
     /// <summary>The text of <paramref name="node"/> moved to the place of a receiver, before a <c>.Member</c>: in

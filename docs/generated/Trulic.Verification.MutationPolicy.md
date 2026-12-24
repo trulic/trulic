@@ -29,21 +29,22 @@ _Project: `src/Trulic.Verification`_
 - Denominator membership · `CountsInDenominator` · verified
 - all executed row loss states · `ExecutedRowReason` · verified
 - all reuse states · `ReuseEvidence` · verified
+- only an open exchange without an input is left out · `MeasuresExchange` · verified
 - every outcome's column · `ProgressTallyOf` · verified
 - Each check needs an open question and permission to run · `Plan` · verified
 
-**Evidence in this build** · source `476fa377671d`
+**Evidence in this build** · source `01db70536fcf`
 
 - **Build:** passed
-- **Examples:** 115 passed ([SignalOf](Trulic.Verification.MutationPolicy.md#/declarations/function/5369676e616c4f66) 12, [CombineSignals](Trulic.Verification.MutationPolicy.md#/declarations/function/436f6d62696e655369676e616c73) 9, [Classify](Trulic.Verification.MutationPolicy.md#/declarations/function/436c617373696679) 7, [ProofFlipDistinguishes](Trulic.Verification.MutationPolicy.md#/declarations/function/50726f6f66466c697044697374696e67756973686573) 4, [ApplyProofTier](Trulic.Verification.MutationPolicy.md#/declarations/function/4170706c7950726f6f6654696572) 5, [GuidanceForComparison](Trulic.Verification.MutationPolicy.md#/declarations/function/47756964616e6365466f72436f6d70617269736f6e) 7, [ApplyEquivalence](Trulic.Verification.MutationPolicy.md#/declarations/function/4170706c794571756976616c656e6365) 6, [ChannelCountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/4368616e6e656c436f756e7473496e44656e6f6d696e61746f72) 4, [MutateMeasurementLoss](Trulic.Verification.MutationPolicy.md#/declarations/function/4d75746174654d6561737572656d656e744c6f7373) 7, [SurfacesContractDiagnostic](Trulic.Verification.MutationPolicy.md#/declarations/function/5375726661636573436f6e7472616374446961676e6f73746963) 7, [CountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/436f756e7473496e44656e6f6d696e61746f72) 8, [ExecutedRowReason](Trulic.Verification.MutationPolicy.md#/declarations/function/4578656375746564526f77526561736f6e) 4, [ReuseEvidence](Trulic.Verification.MutationPolicy.md#/declarations/function/526575736545766964656e6365) 16, [ProgressTallyOf](Trulic.Verification.MutationPolicy.md#/declarations/function/50726f677265737354616c6c794f66) 9, [Plan](Trulic.Verification.MutationPolicy.md#/declarations/function/506c616e) 10)
+- **Examples:** 119 passed ([SignalOf](Trulic.Verification.MutationPolicy.md#/declarations/function/5369676e616c4f66) 12, [CombineSignals](Trulic.Verification.MutationPolicy.md#/declarations/function/436f6d62696e655369676e616c73) 9, [Classify](Trulic.Verification.MutationPolicy.md#/declarations/function/436c617373696679) 7, [ProofFlipDistinguishes](Trulic.Verification.MutationPolicy.md#/declarations/function/50726f6f66466c697044697374696e67756973686573) 4, [ApplyProofTier](Trulic.Verification.MutationPolicy.md#/declarations/function/4170706c7950726f6f6654696572) 5, [GuidanceForComparison](Trulic.Verification.MutationPolicy.md#/declarations/function/47756964616e6365466f72436f6d70617269736f6e) 7, [ApplyEquivalence](Trulic.Verification.MutationPolicy.md#/declarations/function/4170706c794571756976616c656e6365) 6, [ChannelCountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/4368616e6e656c436f756e7473496e44656e6f6d696e61746f72) 4, [MutateMeasurementLoss](Trulic.Verification.MutationPolicy.md#/declarations/function/4d75746174654d6561737572656d656e744c6f7373) 7, [SurfacesContractDiagnostic](Trulic.Verification.MutationPolicy.md#/declarations/function/5375726661636573436f6e7472616374446961676e6f73746963) 7, [CountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/436f756e7473496e44656e6f6d696e61746f72) 8, [ExecutedRowReason](Trulic.Verification.MutationPolicy.md#/declarations/function/4578656375746564526f77526561736f6e) 4, [ReuseEvidence](Trulic.Verification.MutationPolicy.md#/declarations/function/526575736545766964656e6365) 16, [MeasuresExchange](Trulic.Verification.MutationPolicy.md#/declarations/function/4d6561737572657345786368616e6765) 4, [ProgressTallyOf](Trulic.Verification.MutationPolicy.md#/declarations/function/50726f677265737354616c6c794f66) 9, [Plan](Trulic.Verification.MutationPolicy.md#/declarations/function/506c616e) 10)
 - **Forall claims:** none
-- **Outcomes:** 75 of 75 with passing evidence (75 by examples: [SignalOf](Trulic.Verification.MutationPolicy.md#/declarations/function/5369676e616c4f66) 5, [CombineSignals](Trulic.Verification.MutationPolicy.md#/declarations/function/436f6d62696e655369676e616c73) 5, [Classify](Trulic.Verification.MutationPolicy.md#/declarations/function/436c617373696679) 7, [ProofFlipDistinguishes](Trulic.Verification.MutationPolicy.md#/declarations/function/50726f6f66466c697044697374696e67756973686573) 2, [ApplyProofTier](Trulic.Verification.MutationPolicy.md#/declarations/function/4170706c7950726f6f6654696572) 4, [GuidanceForComparison](Trulic.Verification.MutationPolicy.md#/declarations/function/47756964616e6365466f72436f6d70617269736f6e) 9, [ApplyEquivalence](Trulic.Verification.MutationPolicy.md#/declarations/function/4170706c794571756976616c656e6365) 5, [ChannelCountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/4368616e6e656c436f756e7473496e44656e6f6d696e61746f72) 2, [MutateMeasurementLoss](Trulic.Verification.MutationPolicy.md#/declarations/function/4d75746174654d6561737572656d656e744c6f7373) 10, [SurfacesContractDiagnostic](Trulic.Verification.MutationPolicy.md#/declarations/function/5375726661636573436f6e7472616374446961676e6f73746963) 2, [CountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/436f756e7473496e44656e6f6d696e61746f72) 3, [ExecutedRowReason](Trulic.Verification.MutationPolicy.md#/declarations/function/4578656375746564526f77526561736f6e) 6, [ProgressTallyOf](Trulic.Verification.MutationPolicy.md#/declarations/function/50726f677265737354616c6c794f66) 6, [Plan](Trulic.Verification.MutationPolicy.md#/declarations/function/506c616e) 9)
-- **Mutations:** [74 variants](Trulic.Verification.MutationPolicy.md#/evidence) · 70 detected · 4 equivalent
+- **Outcomes:** 77 of 77 with passing evidence (77 by examples: [SignalOf](Trulic.Verification.MutationPolicy.md#/declarations/function/5369676e616c4f66) 5, [CombineSignals](Trulic.Verification.MutationPolicy.md#/declarations/function/436f6d62696e655369676e616c73) 5, [Classify](Trulic.Verification.MutationPolicy.md#/declarations/function/436c617373696679) 7, [ProofFlipDistinguishes](Trulic.Verification.MutationPolicy.md#/declarations/function/50726f6f66466c697044697374696e67756973686573) 2, [ApplyProofTier](Trulic.Verification.MutationPolicy.md#/declarations/function/4170706c7950726f6f6654696572) 4, [GuidanceForComparison](Trulic.Verification.MutationPolicy.md#/declarations/function/47756964616e6365466f72436f6d70617269736f6e) 9, [ApplyEquivalence](Trulic.Verification.MutationPolicy.md#/declarations/function/4170706c794571756976616c656e6365) 5, [ChannelCountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/4368616e6e656c436f756e7473496e44656e6f6d696e61746f72) 2, [MutateMeasurementLoss](Trulic.Verification.MutationPolicy.md#/declarations/function/4d75746174654d6561737572656d656e744c6f7373) 10, [SurfacesContractDiagnostic](Trulic.Verification.MutationPolicy.md#/declarations/function/5375726661636573436f6e7472616374446961676e6f73746963) 2, [CountsInDenominator](Trulic.Verification.MutationPolicy.md#/declarations/function/436f756e7473496e44656e6f6d696e61746f72) 3, [ExecutedRowReason](Trulic.Verification.MutationPolicy.md#/declarations/function/4578656375746564526f77526561736f6e) 6, [MeasuresExchange](Trulic.Verification.MutationPolicy.md#/declarations/function/4d6561737572657345786368616e6765) 2, [ProgressTallyOf](Trulic.Verification.MutationPolicy.md#/declarations/function/50726f677265737354616c6c794f66) 6, [Plan](Trulic.Verification.MutationPolicy.md#/declarations/function/506c616e) 9)
+- **Mutations:** [78 variants](Trulic.Verification.MutationPolicy.md#/evidence) · 74 detected · 4 equivalent
 - **Trust:** none
 
 ## Verification work
 
-- `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` arguments · routine check · reached the input budget. Distinct inputs 59 of 59, checked 59, excluded 0, lost 0. Evaluator calls 59. Evaluator only. Sources Example 7, Boundary 25, Draw 27. Independent draws 5. Generator 4, seed 42.
+- `Trulic.Verification.MutationPolicy.MutateMeasurementLoss` arguments · routine check · reached the input budget. Distinct inputs 54 of 54, checked 54, excluded 0, lost 0. Evaluator calls 54. Evaluator only. Sources Example 7, Boundary 25, Draw 22. Independent draws 5. Generator 4, seed 42.
 - `Trulic.Verification.MutationPolicy.SignalOf` arguments · routine check · checked the full admitted domain. Population 12 before admission. Distinct inputs 12 of 12, checked 12, excluded 0, lost 0. Evaluator calls 12. Evaluator only. Sources Example 12, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Trulic.Verification.MutationPolicy.CombineSignals` arguments · routine check · checked the full admitted domain. Population 36 before admission. Distinct inputs 36 of 36, checked 36, excluded 0, lost 0. Evaluator calls 36. Evaluator only. Sources Example 9, Enumeration 34, Draw 3. Independent draws 3. Generator 4, seed 42.
 - `Trulic.Verification.MutationPolicy.Classify` arguments · routine check · checked the full admitted domain. Population 24 before admission. Distinct inputs 24 of 24, checked 24, excluded 0, lost 0. Evaluator calls 24. Evaluator only. Sources Example 7, Enumeration 20, Draw 2. Independent draws 2. Generator 4, seed 42.
@@ -56,10 +57,11 @@ _Project: `src/Trulic.Verification`_
 - `Trulic.Verification.MutationPolicy.CountsInDenominator` arguments · routine check · checked the full admitted domain. Population 9 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0. Evaluator calls 9. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Trulic.Verification.MutationPolicy.ExecutedRowReason` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Trulic.Verification.MutationPolicy.ReuseEvidence` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 16, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Verification.MutationPolicy.MeasuresExchange` arguments · routine check · checked the full admitted domain. Population 36 before admission. Distinct inputs 36 of 36, checked 36, excluded 0, lost 0. Evaluator calls 36. Evaluator only. Sources Example 4, Enumeration 36, Draw 3. Independent draws 3. Generator 4, seed 42.
 - `Trulic.Verification.MutationPolicy.ProgressTallyOf` arguments · routine check · checked the full admitted domain. Population 9 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0. Evaluator calls 9. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Trulic.Verification.MutationPolicy.Plan` arguments · routine check · checked the full admitted domain. Population 36 before admission. Distinct inputs 36 of 36, checked 36, excluded 0, lost 0. Evaluator calls 36. Evaluator only. Sources Example 10, Enumeration 36, Draw 3. Independent draws 3. Generator 4, seed 42.
-- Exploration · questions 15, failures 0, unresolved 1.
-- Inputs from the budget 317. Evaluator calls 317, emitted calls 0, reused observations 0.
+- Exploration · questions 16, failures 0, unresolved 1.
+- Inputs from the budget 348. Evaluator calls 348, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
@@ -577,6 +579,40 @@ Reuse requires current producer evidence, matching source and a complete assessm
 - `&& -> ||` (occurrence 2) caught by `Trulic.Verification.MutationPolicy.ReuseEvidence` ["all reuse states", row 12](Trulic.Verification.MutationPolicy.md#/functions/ReuseEvidence/verify/1/row/12), `Trulic.Verification.MutationPolicy.ReuseEvidence` ["all reuse states", row 14](Trulic.Verification.MutationPolicy.md#/functions/ReuseEvidence/verify/1/row/14), `Trulic.Verification.MutationPolicy.ReuseEvidence` ["all reuse states", row 4](Trulic.Verification.MutationPolicy.md#/functions/ReuseEvidence/verify/1/row/4), `Trulic.Verification.MutationPolicy.ReuseEvidence` ["all reuse states", row 8](Trulic.Verification.MutationPolicy.md#/functions/ReuseEvidence/verify/1/row/8)
 - `&& -> ||` (occurrence 3) caught by `Trulic.Verification.MutationPolicy.ReuseEvidence` ["all reuse states", row 12](Trulic.Verification.MutationPolicy.md#/functions/ReuseEvidence/verify/1/row/12), `Trulic.Verification.MutationPolicy.ReuseEvidence` ["all reuse states", row 8](Trulic.Verification.MutationPolicy.md#/functions/ReuseEvidence/verify/1/row/8)
 
+<a id="/declarations/function/4d6561737572657345786368616e6765"></a>
+
+### `pure MeasuresExchange`(outcome: [MutationOutcome](Trulic.Verification.MutationPolicy.md#/declarations/union/4d75746174696f6e4f7574636f6d65), inputFound: `Boolean`, leftOpen: `Boolean`): `Boolean`
+
+Whether a build measures the exchange of two arms or two checks. An order
+decides nothing unless one input takes both, and authors often write
+conditions that exclude each other. An exchange that the comparison leaves
+open, without an input that shows a difference, can be one that no row
+catches.
+
+**Rule:** cases of `outcome`
+
+| case | result | shown by |
+|---|---|---|
+| `Indistinguishable` | `inputFound \|\| !leftOpen` | ["only an open exchange without an input is left out", row 1](Trulic.Verification.MutationPolicy.md#/functions/MeasuresExchange/verify/1/row/1), ["only an open exchange without an input is left out", row 2](Trulic.Verification.MutationPolicy.md#/functions/MeasuresExchange/verify/1/row/2), ["only an open exchange without an input is left out", row 3](Trulic.Verification.MutationPolicy.md#/functions/MeasuresExchange/verify/1/row/3) |
+| `_` | `true` | ["only an open exchange without an input is left out", row 4](Trulic.Verification.MutationPolicy.md#/functions/MeasuresExchange/verify/1/row/4) |
+
+**Verified behaviors:**
+
+- **only an open exchange without an input is left out** _[verified]_ — listed examples checked
+  - <a id="/functions/MeasuresExchange/verify/1/row/1"></a>`(MutationOutcome.Indistinguishable, inputFound: false, leftOpen: true)` == false _[verified]_ — returned a value
+  - <a id="/functions/MeasuresExchange/verify/1/row/2"></a>`(MutationOutcome.Indistinguishable, inputFound: true, leftOpen: true)` == true _[verified]_ — returned `true`
+  - <a id="/functions/MeasuresExchange/verify/1/row/3"></a>`(MutationOutcome.Indistinguishable, inputFound: false, leftOpen: false)` == true _[verified]_ — returned `true`
+  - <a id="/functions/MeasuresExchange/verify/1/row/4"></a>`(MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), inputFound: false, leftOpen: true)` == true _[verified]_ — returned `true`
+
+**Evidence:** 2 outcomes · 2 by rows · CC 2
+
+**Mutation:** 4 variants · 4 by rows
+
+- `(inputFound: Boolean, leftOpen: Boolean) -> (leftOpen: Boolean, inputFound: Boolean)` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.MeasuresExchange` ["only an open exchange without an input is left out", row 1](Trulic.Verification.MutationPolicy.md#/functions/MeasuresExchange/verify/1/row/1)
+- `|| -> &&` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.MeasuresExchange` ["only an open exchange without an input is left out", row 2](Trulic.Verification.MutationPolicy.md#/functions/MeasuresExchange/verify/1/row/2), `Trulic.Verification.MutationPolicy.MeasuresExchange` ["only an open exchange without an input is left out", row 3](Trulic.Verification.MutationPolicy.md#/functions/MeasuresExchange/verify/1/row/3)
+- `!leftOpen -> leftOpen` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.MeasuresExchange` ["only an open exchange without an input is left out", row 1](Trulic.Verification.MutationPolicy.md#/functions/MeasuresExchange/verify/1/row/1), `Trulic.Verification.MutationPolicy.MeasuresExchange` ["only an open exchange without an input is left out", row 3](Trulic.Verification.MutationPolicy.md#/functions/MeasuresExchange/verify/1/row/3)
+- `true -> false` (occurrence 1) caught by `Trulic.Verification.MutationPolicy.MeasuresExchange` ["only an open exchange without an input is left out", row 4](Trulic.Verification.MutationPolicy.md#/functions/MeasuresExchange/verify/1/row/4)
+
 <a id="/declarations/function/50726f677265737354616c6c794f66"></a>
 
 ### `pure ProgressTallyOf`(outcome: [MutationOutcome](Trulic.Verification.MutationPolicy.md#/declarations/union/4d75746174696f6e4f7574636f6d65)): [ProgressTally](Trulic.Verification.MutationPolicy.md#/declarations/union/50726f677265737354616c6c79)
@@ -830,9 +866,9 @@ Fixed equivalence sampling constants; no project configuration overrides them.
 
 ## Module evidence
 
-**Evidence:** 75 outcomes · 75 by rows · CC 58
+**Evidence:** 77 outcomes · 77 by rows · CC 60
 
-**Mutation:** 74 variants · 70 by rows · 4 equivalent (Z3)
+**Mutation:** 78 variants · 74 by rows · 4 equivalent (Z3)
 
 ## Trust
 

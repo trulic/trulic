@@ -26,7 +26,8 @@ public static class ProofRefusalPredicate
         IReadOnlyList<BoundVerifyRow> proofAssertions,
         BoundFunctionDecl enclosingFunction,
         BoundModule hir,
-        ExternTaintAnalyzer? externTaint = null)
+        ExternTaintAnalyzer? externTaint = null,
+        IReadOnlyList<BoundFunctionDecl>? extraFunctions = null)
     {
         ArgumentNullException.ThrowIfNull(proofAssertions);
         ArgumentNullException.ThrowIfNull(enclosingFunction);
@@ -35,6 +36,8 @@ public static class ProofRefusalPredicate
 
         var buildsCase = BuildsPayloadCase(hir);
         var byName = FunctionsByName(hir);
+        foreach (var extra in extraFunctions ?? [])
+            byName.TryAdd(extra.Name, extra);
         var taintWalker = new Walker(
             hir, byName, externTaint, module.Name, buildsCase, taintOnly: true);
         var taintRefusal = Walk(taintWalker, proofWhere, proofAssertions, enclosingFunction);

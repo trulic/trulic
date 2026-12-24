@@ -99,7 +99,7 @@ internal static class OutcomeReachability
         {
             var baseType = param.Type.Type is { } boundType
                 ? hir.Analysis.BaseTypeName(boundType)
-                : hir.Analysis.BaseTypeName(param.Type.Head);
+                : hir.Analysis.BaseTypeName(param.Type.LookupName(hir.Analysis));
             if (MatchVariantModel.DecisionVariants(hir.Analysis, baseType, param.Type.Type) is { Count: > 0 } variants)
                 unions[param.Name] = (baseType, variants);
             else if (baseType == "String")

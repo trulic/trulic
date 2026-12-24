@@ -333,12 +333,13 @@ public sealed class EvidencePersistenceTests : IDisposable
         Assert.Equal(new[]
         {
             ("false -> true", "Indistinguishable", ""),
+            ("Paid: true -> (removed)", "DistinguishedByRowFailure", "Shop.Cmd.Ledger.Settle"),
             ("true -> false", "DistinguishedByRowFailure", "Shop.Cmd.Ledger.Settle"),
             ("- -> +", "DistinguishedByRowFailure", "Shop.Cmd.Ledger"),
         }, variants.Select(v => (v.GetProperty("edit").GetString()!, v.GetProperty("verdict").GetString()!,
             string.Join(",", v.GetProperty("owners").EnumerateArray().Select(owner => owner.GetString())))));
         var page = File.ReadAllLines(Path.Combine(_root, "docs/generated/Shop.Cmd.md"));
-        Assert.Equal(new[] { "**Mutation:** 1 variants · 1 by rows", "**Mutation:** 3 variants · 2 by rows · 1 survivors" },
+        Assert.Equal(new[] { "**Mutation:** 1 variants · 1 by rows", "**Mutation:** 4 variants · 3 by rows · 1 survivors" },
             page.Where(line => line.StartsWith("**Mutation:**", StringComparison.Ordinal)));
         Assert.Equal(1, Compile().ExitCode);
         Assert.Equal(first, File.ReadAllText(path));
@@ -384,6 +385,7 @@ public sealed class EvidencePersistenceTests : IDisposable
         Assert.Equal(new[]
         {
             """- `false -> true` (occurrence 1) caught by `Shop.Facts.Ledger` ["receipts", row 1](Shop.Facts.md#/shapes/Ledger/verify/1/row/1)""",
+            """- `Paid: true -> (removed)` (occurrence 1) caught by `Shop.Facts.Ledger` ["receipts", row 2](Shop.Facts.md#/shapes/Ledger/verify/1/row/2)""",
             """- `true -> false` (occurrence 1) caught by `Shop.Facts.Ledger` ["receipts", row 2](Shop.Facts.md#/shapes/Ledger/verify/1/row/2)""",
         }, page.Skip(shape).Where(line => line.Contains("caught by", StringComparison.Ordinal)));
         using var docs = JsonDocument.Parse(File.ReadAllText(Path.Combine(_root, "docs/generated/docs.json")));
@@ -394,7 +396,7 @@ public sealed class EvidencePersistenceTests : IDisposable
         {
             var target = owner.GetProperty("target").GetString();
             var edits = owner.GetProperty("evidence").GetProperty("variants").EnumerateArray();
-            Assert.Equal(target == "Shop.Facts.Ledger" ? ["- -> +"] : new[] { "false -> true", "true -> false" },
+            Assert.Equal(target == "Shop.Facts.Ledger" ? ["- -> +"] : new[] { "false -> true", "Paid: true -> (removed)", "true -> false" },
                 edits.Select(edit => edit.GetProperty("edit").GetString()));
         }
     }

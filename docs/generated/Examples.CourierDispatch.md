@@ -37,13 +37,13 @@ _Project: `examples`_
 - two of three free · `MostlyFree` · verified
 - exactly half is not more than half · `MostlyFree` · verified
 
-**Evidence in this build** · source `476fa377671d`
+**Evidence in this build** · source `01db70536fcf`
 
 - **Build:** passed
-- **Examples:** 23 passed ([Nearest](Examples.CourierDispatch.md#/declarations/function/4e656172657374) 5, [FirstInQueue](Examples.CourierDispatch.md#/declarations/function/4669727374496e5175657565) 3, [ByDistance](Examples.CourierDispatch.md#/declarations/function/427944697374616e6365) 1, [RoomLeftKg](Examples.CourierDispatch.md#/declarations/function/526f6f6d4c6566744b67) 8, [Staffed](Examples.CourierDispatch.md#/declarations/function/53746166666564) 4, [MostlyFree](Examples.CourierDispatch.md#/declarations/function/4d6f73746c7946726565) 2)
+- **Examples:** 24 passed ([Nearest](Examples.CourierDispatch.md#/declarations/function/4e656172657374) 5, [FirstInQueue](Examples.CourierDispatch.md#/declarations/function/4669727374496e5175657565) 3, [ByDistance](Examples.CourierDispatch.md#/declarations/function/427944697374616e6365) 1, [RoomLeftKg](Examples.CourierDispatch.md#/declarations/function/526f6f6d4c6566744b67) 9, [Staffed](Examples.CourierDispatch.md#/declarations/function/53746166666564) 4, [MostlyFree](Examples.CourierDispatch.md#/declarations/function/4d6f73746c7946726565) 2)
 - **Forall claims:** none
 - **Outcomes:** 10 of 10 with passing evidence (10 by examples: [Nearest](Examples.CourierDispatch.md#/declarations/function/4e656172657374) 2, [FirstInQueue](Examples.CourierDispatch.md#/declarations/function/4669727374496e5175657565) 2, [RoomLeftKg](Examples.CourierDispatch.md#/declarations/function/526f6f6d4c6566744b67) 6)
-- **Mutations:** [15 variants](Examples.CourierDispatch.md#/evidence) · 15 detected
+- **Mutations:** [16 variants](Examples.CourierDispatch.md#/evidence) · 16 detected
 - **Trust:** none
 
 ## Verification work
@@ -52,7 +52,7 @@ _Project: `examples`_
 - `Examples.CourierDispatch.Nearest` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 5, Boundary 12, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Examples.CourierDispatch.FirstInQueue` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 3, Boundary 14, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Examples.CourierDispatch.ByDistance` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 1, Boundary 16, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Examples.CourierDispatch.RoomLeftKg` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 8, Boundary 11, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.CourierDispatch.RoomLeftKg` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 9, Boundary 10, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Examples.CourierDispatch.Staffed` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 4, Boundary 13, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Examples.CourierDispatch.MostlyFree` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 2, Boundary 15, Draw 1. Independent draws 1. Generator 4, seed 42.
 - Exploration · questions 7, failures 0, unresolved 7.
@@ -169,7 +169,8 @@ the next.
   - <a id="/functions/RoomLeftKg/verify/1/row/1"></a>`(-1, [])` rejects LoadError.NegativeCapacity — inferred: `[]: List<Integer>` _[verified]_ — rejected
   - <a id="/functions/RoomLeftKg/verify/1/row/2"></a>`(0, [0])` == 0 _[verified]_ — returned a value
   - <a id="/functions/RoomLeftKg/verify/1/row/3"></a>`(10, [2, -1])` rejects LoadError.NegativeWeight _[verified]_ — rejected
-  - <a id="/functions/RoomLeftKg/verify/1/row/4"></a>`(0, [-9223372036854775808])` rejects LoadError.NegativeWeight _[verified]_ — rejected
+  - <a id="/functions/RoomLeftKg/verify/1/row/4"></a>`(-1, [-1])` rejects LoadError.NegativeCapacity _[verified]_ — rejected
+  - <a id="/functions/RoomLeftKg/verify/1/row/5"></a>`(0, [-9223372036854775808])` rejects LoadError.NegativeWeight _[verified]_ — rejected
 - **every parcel fits** _[verified]_ — listed examples checked
   - <a id="/functions/RoomLeftKg/verify/2/row/1"></a>`(10, [3, 4])` == 3 _[verified]_ — returned a value
 - **a parcel too heavy for the room left stays behind** _[verified]_ — listed examples checked
@@ -181,10 +182,11 @@ the next.
 
 **Evidence:** 6 outcomes · 6 by rows · CC 4
 
-**Mutation:** 8 variants · 6 by rows · 2 by analysis
+**Mutation:** 9 variants · 7 by rows · 2 by analysis
 
-- `capacityKg >= 0 -> true` (occurrence 1) caught by `Examples.CourierDispatch.RoomLeftKg` ["capacity and weights cannot be negative", row 1](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/1/row/1)
-- `>= -> >` (occurrence 1) caught by `Examples.CourierDispatch.RoomLeftKg` ["capacity and weights cannot be negative", row 2](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/1/row/2), `Examples.CourierDispatch.RoomLeftKg` ["capacity and weights cannot be negative", row 4](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/1/row/4)
+- `check capacityKg >= 0; check parcelsKg.all(kg => kg >= 0) -> check parcelsKg.all(kg => kg >= 0); check capacityKg >= 0` (occurrence 1) caught by `Examples.CourierDispatch.RoomLeftKg` ["capacity and weights cannot be negative", row 4](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/1/row/4)
+- `capacityKg >= 0 -> true` (occurrence 1) caught by `Examples.CourierDispatch.RoomLeftKg` ["capacity and weights cannot be negative", row 1](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/1/row/1), `Examples.CourierDispatch.RoomLeftKg` ["capacity and weights cannot be negative", row 4](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/1/row/4)
+- `>= -> >` (occurrence 1) caught by `Examples.CourierDispatch.RoomLeftKg` ["capacity and weights cannot be negative", row 2](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/1/row/2), `Examples.CourierDispatch.RoomLeftKg` ["capacity and weights cannot be negative", row 5](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/1/row/5)
 - `parcelsKg.all(kg => kg >= 0) -> true` (occurrence 1) caught by `Examples.CourierDispatch.RoomLeftKg` ["capacity and weights cannot be negative", row 3](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/1/row/3)
 - `>= -> >` (occurrence 2) caught by `Examples.CourierDispatch.RoomLeftKg` ["capacity and weights cannot be negative", row 2](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/1/row/2)
 - `<= -> <` (occurrence 1) caught by `Examples.CourierDispatch.RoomLeftKg` ["a parcel that fills the room exactly fits", row 1](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/4/row/1), `Examples.CourierDispatch.RoomLeftKg` ["a parcel too heavy for the room left stays behind", row 1](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/3/row/1)
@@ -295,7 +297,7 @@ A courier at a distance from the pickup, free or busy.
 
 **Evidence:** 10 outcomes · 10 by rows · CC 12
 
-**Mutation:** 15 variants · 13 by rows · 2 by analysis
+**Mutation:** 16 variants · 14 by rows · 2 by analysis
 
 ## Trust
 

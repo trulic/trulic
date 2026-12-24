@@ -255,6 +255,13 @@ internal sealed record BoundTypeRef(SyntaxNode Syntax, BoundType? Type) : BoundN
     /// <summary>The name the type is written with, without its type arguments.</summary>
     public string Head => WrittenSyntax is { } syntax ? syntax.Name ?? "" : Type?.Name.Head ?? "";
 
+    /// <summary>The name that a lookup by name takes for this type: <see cref="Head"/>, or
+    /// <see cref="ModuleAnalysis.ParameterTypeName"/> for a type parameter.</summary>
+    public string LookupName(ModuleAnalysis analysis) =>
+        (WrittenSyntax is { } syntax ? analysis.IsTypeParameter(syntax) : Type?.Identity is BoundTypeIdentity.TypeParameter)
+            ? ModuleAnalysis.ParameterTypeName(Head)
+            : Head;
+
     /// <summary>The number of type arguments the type is written with.</summary>
     public int Arity => WrittenSyntax is { } syntax ? syntax.TypeArgs.Count : Type?.TypeArguments.Count ?? 0;
 

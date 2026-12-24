@@ -47,6 +47,8 @@ internal sealed record MutationGateOutcome(
     Func<DocMutationVariant, (MutationVariant Site, string? SourceFile, string Edit)>? LocateSite = null)
 {
     internal Dictionary<MutationVariant, IReadOnlyDictionary<string, object>> Comparisons { get; init; } = [];
+
+    public int UnmeasuredExchanges { get; init; }
 }
 
 /// <param name="Edit">A variant's edit as a build hint prints it.</param>
@@ -369,6 +371,7 @@ internal static class MutationGateRunner
             LocateSite: variant => survivorSites[(variant.Subject, variant.Op, variant.Edit, variant.Occurrence)])
         {
             Comparisons = comparisons,
+            UnmeasuredExchanges = report.UnmeasuredExchanges,
         };
     }
 
@@ -388,6 +391,14 @@ internal static class MutationGateRunner
 
     private static string Guidance(DocMutationVariant variant, MutationVariant site)
     {
+        // No run replays a shape or an arrow on its own, so the input comes without a row.
+        if (variant is { Equivalence: DocEquivalenceVerdict.Refused, Witness: { } input }
+            && site.SubjectKind is not (MutationSubjectKind.Function or MutationSubjectKind.TypeAlias))
+        {
+            var (tells, requires) = site.Op == MutationOp.CheckReorder ? ("decides the order", "rejection") : ("tells it apart", "result");
+            return (Hidden(input) ? $" An input {tells}, but the hint leaves it out, because a protected value decides it."
+                : $" An input {tells} ({input}).") + $" Add a verify row at such an input, and state the {requires} that the rule requires.";
+        }
         if (variant.Comparison is { } comparison)
         {
             if (variant.OriginalOutcome is null || variant.VariantOutcome is not { } variantOutcome)

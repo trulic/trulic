@@ -34,6 +34,25 @@ If every operation respects a rename that preserves literals, only the equality 
 Include the literals of both programs and enough distinct fresh names for all parameters.
 An unsupported operation in any callee or an incomplete comparison invalidates that argument.
 
+A contextual rule reads the time or another capability that the host supplies.
+Compare it over every value that the host can supply, as over its other inputs.
+
+## Order
+
+The first `match` arm that takes an input decides it, and the first failed `check` rejects it.
+An author who swaps two of them changes the rule only for an input that both take.
+Most neighbours share no such input: `paid > total` and `paid == total` exclude each other in either order.
+
+Leave out a pair when constants, cases or an earlier arm show that no input takes both.
+Ask the equivalence check about the rest. It finds an input, or it proves that the order decides nothing.
+
+An exchange can stay open, for example inside a lambda.
+No row can catch a harmless exchange, and a baseline grants no exemption.
+Measure an exchange only when a row notices it, or when the check finds an input that the order decides. Count the others in the verbose output.
+Two conditions that seem to share an input are not enough: a guard, an earlier arrow or a type's own check can exclude it.
+The other edits stay measured when they stay open. Each one changes a value or a condition, so a row can normally catch it.
+This accepts that the build can miss an order that matters. The alternative blocks an author on a correct rule.
+
 ## What the build can reuse
 
 A caller can route an unchanged example away from a boundary. A named example can change without an edit to the rule.

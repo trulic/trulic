@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Linq;
+using System.Numerics;
 using System.Runtime.CompilerServices;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Hir;
@@ -92,6 +94,7 @@ internal static class MutationVariantGenerator
                 ctx.Part = function.Body is null ? null : new MutationEditedPart.Body();
                 AddParameterTranspositions(ctx, function);
             }
+            AddDeclarationCheckReorders(ctx, declaration);
             ctx.Part = null;
             AddArrowEdits(ctx, declaration);
         }
@@ -441,7 +444,7 @@ internal static class MutationVariantGenerator
     private static bool IsCandidate(Context ctx, BoundNode node) => node switch
     {
         BoundBinary or BoundUnary or BoundRounded or BoundTable or BoundMatch
-            or BoundReject or BoundRecord or BoundConditional or BoundComparisonPattern => true,
+            or BoundReject or BoundRecord or BoundConditional or BoundComparisonPattern or BoundWith => true,
         BoundBlock { Form: BoundBlockForm.Block } => true,
         BoundIf { Else: not null } => true,
         BoundLiteral { Kind: LiteralKind.Boolean } => true,
@@ -584,10 +587,24 @@ internal static class MutationVariantGenerator
                 break;
             case BoundTable table:
                 AddTableCellFlips(ctx, table, targetFqn);
+                AddReorders(ctx, table, table.Rows, ctx.Regions.Rows(table), targetFqn,
+                    row => string.Join(", ", row.Patterns.Select(AstShape.Format)) is var cells && row.Patterns.Length > 1 ? $"({cells})" : cells,
+                    row => row.Result,
+                    rows => table with { Syntax = Synthesis.NoSyntax, Synthesized = true, Rows = rows });
                 break;
             case BoundMatch match:
                 AddMatchArmResultSteps(ctx, match, targetFqn);
                 AddArmGuardDeletions(ctx, match, targetFqn);
+                AddReorders(ctx, match, match.Arms, ctx.Regions.Arms(match), targetFqn,
+                    arm => AstShape.Format(arm.Pattern) + (arm.Guard is { } guard ? $" when {AstShape.Format(HirBinder.Unwrap(guard))}" : ""),
+                    arm => arm.Body,
+                    arms => match with { Syntax = Synthesis.NoSyntax, Synthesized = true, Arms = arms });
+                break;
+            case BoundWith with:
+                AddUpdateEdits(ctx, with, with.Updates, targetFqn, (update, updates) => updates.IsEmpty
+                    ? (HirBinder.Unwrap(with.Base), source => source.ReplaceWith(with, HirBinder.Unwrap(with.Base)))
+                    : (with with { Syntax = Synthesis.NoSyntax, Synthesized = true, Updates = updates },
+                        source => source.RemoveListed(update, with.Updates)));
                 break;
             case BoundReject reject:
             {
@@ -1183,6 +1200,136 @@ internal static class MutationVariantGenerator
         }
     }
 
+    // ---- Order of decisions ----------------------------------------------------
+
+    /// <summary>For each arm or row, the edits that move it after a later one that can take an input from it, the nearest
+    /// first. Constants cannot rule out each pair, so the run keeps the nearest one that the comparison does not rule out
+    /// (<c>MutationOutcomePolicy.Nearest</c>). An input decides between two only when both match it and no earlier unguarded one does. A later one that takes
+    /// every input of this one is no candidate: a row that reaches this one tells that order apart
+    /// (<c>TRULIC3005</c>).</summary>
+    private static void AddReorders<T>(
+        Context ctx, BoundExpr owner, ImmutableArray<T> entries, ImmutableArray<(DecisionRegion Region, bool Exact)> regions,
+        string targetFqn, Func<T, string> head, Func<T, BoundExpr> result, Func<ImmutableArray<T>, BoundExpr> reordered)
+        where T : BoundNode
+    {
+        for (var i = 0; i + 1 < entries.Length; i++)
+        {
+            for (var j = i + 1; j < entries.Length; j++)
+            {
+                if (regions[j].Exact && DecisionRegion.Covers(regions[j].Region, regions[i].Region)) break;
+                if (DecisionRegion.Meet(regions[i].Region, regions[j].Region) is not { } both
+                    || regions.Take(i).Any(earlier => earlier.Exact && DecisionRegion.Covers(earlier.Region, both))
+                    || SameResult(result(entries[i]), result(entries[j])))
+                    continue;
+                var (first, second) = (head(entries[i]), head(entries[j]));
+                var moved = entries.Skip(i).Take(j - i + 1).Cast<BoundNode>().ToArray();
+                Emit(ctx, owner, reordered(entries.RemoveAt(i).Insert(j, entries[i])), MutationOp.ArmReorder, targetFqn,
+                    $"{first}; {second}", $"{second}; {first}", entries[i].Location, entries[j].End,
+                    edit: source => source.MoveFirstToLast(moved));
+            }
+        }
+    }
+
+    // Two results that read no name have one value wherever they stand.
+    private static bool SameResult(BoundExpr a, BoundExpr b) =>
+        AstShape.BoundDifference(a, b) is null
+        && !HirWalk.DescendantsAndSelf(a).Any(node => node is BoundReference and not BoundConstReference);
+
+    /// <summary>The edits that exchange two adjacent checks whose rejections differ: an input that fails both then
+    /// gets the other rejection.</summary>
+    private static void AddCheckReorders(
+        Context ctx, ImmutableArray<BoundCheck> checks, Action<int, Func<MutationSource, IReadOnlyList<TextChange>?>> emit)
+    {
+        var failing = checks.Select(check => ctx.Regions.Failing(check.Condition)).ToArray();
+        for (var i = 0; i + 1 < checks.Length; i++)
+        {
+            var (first, second) = (checks[i], checks[i + 1]);
+            if (AstShape.BoundDifference(first.Rejects, second.Rejects) is null
+                || DecisionRegion.Meet(failing[i].Region, failing[i + 1].Region) is not { } both
+                || failing.Take(i).Any(earlier => earlier.Exact && DecisionRegion.Covers(earlier.Region, both)))
+                continue;
+            emit(i, source => source.Swap(first, second));
+        }
+    }
+
+    private static string CheckText(BoundCheck check) => $"check {AstShape.Format(HirBinder.Unwrap(check.Condition))}";
+
+    private static void AddDeclarationCheckReorders(Context ctx, BoundDecl declaration)
+    {
+        var checks = declaration switch
+        {
+            BoundFunctionDecl function => function.Checks,
+            BoundRecordDecl record => record.Checks,
+            BoundTypeAliasDecl alias => alias.Checks,
+            _ => [],
+        };
+        var target = $"{ctx.ModuleName}.{declaration.Name}";
+        ctx.Part = new MutationEditedPart.Checks();
+        AddCheckReorders(ctx, checks, (i, edit) =>
+        {
+            var (first, second) = (checks[i], checks[i + 1]);
+            Emit(ctx, [
+                    (HirBinder.Unwrap(first.Condition), HirBinder.Unwrap(second.Condition)),
+                    (HirBinder.Unwrap(first.Rejects), HirBinder.Unwrap(second.Rejects)),
+                    (HirBinder.Unwrap(second.Condition), HirBinder.Unwrap(first.Condition)),
+                    (HirBinder.Unwrap(second.Rejects), HirBinder.Unwrap(first.Rejects)),
+                ], MutationOp.CheckReorder, target,
+                $"{CheckText(first)}; {CheckText(second)}", $"{CheckText(second)}; {CheckText(first)}", first.Location, second.End, edit);
+        });
+    }
+
+    // ---- Field updates ---------------------------------------------------------
+
+    /// <summary>For each update of a <c>with</c>, the edit that drops it, and the edit that changes the number or the
+    /// text it writes.</summary>
+    private static void AddUpdateEdits(
+        Context ctx, BoundNode owner, ImmutableArray<BoundExpr> updates, string targetFqn,
+        Func<BoundExpr, ImmutableArray<BoundExpr>, (BoundNode Intended, Func<MutationSource, IReadOnlyList<TextChange>?> Edit)> without)
+    {
+        for (var i = 0; i < updates.Length; i++)
+        {
+            var update = updates[i];
+            var text = AstShape.Format(update);
+            var (intended, edit) = without(update, updates.RemoveAt(i));
+            Emit(ctx, owner, intended, MutationOp.UpdateDeletion, targetFqn, text, "(removed)", update.Location, update.End, edit);
+
+            var value = HirBinder.Unwrap(update switch
+            {
+                BoundFieldInit field => field.Value,
+                BoundIndexedFieldUpdate indexed => indexed.Value,
+                _ => update,
+            });
+            if (SteppedLiteral(ctx, value) is not var (stepped, written)) continue;
+            Emit(ctx, value, stepped, MutationOp.UpdateLiteralStep, targetFqn, text,
+                text.Substring(0, text.Length - AstShape.Format(value).Length) + written,
+                edit: source => source.Replace(value, written));
+        }
+    }
+
+    /// <summary>The literal that stands in for the number or the text <paramref name="value"/>: one more, or the empty
+    /// text. A text that spells another type, such as a date, has no substitute that spells that type.</summary>
+    private static (BoundExpr Intended, string Text)? SteppedLiteral(Context ctx, BoundExpr value)
+    {
+        var negative = value is BoundUnary { Operator: "-" };
+        if ((negative ? HirBinder.Unwrap(((BoundUnary)value).Operand) : value) is not BoundLiteral literal) return null;
+        if (literal.Kind is LiteralKind.Integer or LiteralKind.Decimal)
+        {
+            // The exact sum: the literal can hold more digits than any host number.
+            var point = literal.Value.IndexOf('.');
+            var decimals = point < 0 ? 0 : literal.Value.Length - point - 1;
+            if (!BigInteger.TryParse(literal.Value.Replace(".", ""), NumberStyles.None, CultureInfo.InvariantCulture, out var number)) return null;
+            var next = (negative ? -number : number) + BigInteger.Pow(10, decimals);
+            var digits = BigInteger.Abs(next).ToString(CultureInfo.InvariantCulture).PadLeft(decimals + 1, '0');
+            var written = (next.Sign < 0 ? "-" : "") + (point < 0 ? digits : digits.Insert(digits.Length - decimals, "."));
+            var magnitude = literal with { Syntax = Synthesis.NoSyntax, Synthesized = true, Value = written.TrimStart('-') };
+            return (next.Sign < 0 ? new BoundUnary(Synthesis.NoSyntax, null, "-", magnitude) { Synthesized = true } : magnitude, written);
+        }
+        if (literal.Kind != LiteralKind.String || literal.Value.Length == 0
+            || literal.Type is not { } type || ctx.Analysis.BaseTypeName(type) != "String")
+            return null;
+        return (literal with { Syntax = Synthesis.NoSyntax, Synthesized = true, Value = "" }, "\"\"");
+    }
+
     // ---- Argument and parameter transposition ----------------------------------
 
     private static void AddArgumentTranspositions(Context ctx, BoundCall call, string targetFqn)
@@ -1747,6 +1894,7 @@ internal static class MutationVariantGenerator
             if (entry.Arrows.Any(arrow => arrow.Inherited)) continue;
             foreach (var arm in entry.Clauses is { } clauses ? [clauses] : entry.Arrows)
             {
+                AddClauseEdits(ctx, arm, onlyClause: entry.Clauses is { Updates.Length: 1, Events.IsEmpty: true, Checks.IsEmpty: true, Fulfills.IsEmpty: true }, targetFqn);
                 if (arm.Events.IsEmpty) continue;
                 if (entry.Clauses is { Events.Length: 1, Checks.IsEmpty: true, Updates.IsEmpty: true, Fulfills.IsEmpty: true }
                     && transitions.WrittenSyntax is { } block)
@@ -1813,6 +1961,21 @@ internal static class MutationVariantGenerator
                 }
             }
         }
+    }
+
+    private static void AddClauseEdits(Context ctx, BoundTransitionArrow arm, bool onlyClause, string targetFqn)
+    {
+        BoundTransitionArrow Made(BoundTransitionArrow edited) => edited with { Syntax = Synthesis.NoSyntax, Synthesized = true };
+        AddCheckReorders(ctx, arm.Checks, (i, edit) =>
+        {
+            var (first, second) = (arm.Checks[i], arm.Checks[i + 1]);
+            Emit(ctx, arm, Made(arm with { Checks = arm.Checks.SetItem(i, second).SetItem(i + 1, first) }), MutationOp.CheckReorder, targetFqn,
+                $"{CheckText(first)}; {CheckText(second)}", $"{CheckText(second)}; {CheckText(first)}", first.Location, second.End, edit);
+        });
+        AddUpdateEdits(ctx, arm, [.. arm.Updates], targetFqn, (update, updates) =>
+            (Made(arm with { Updates = [.. updates.Cast<BoundFieldInit>()] }), source => updates.IsEmpty
+                ? source.RemoveUpdates(arm, onlyClause)
+                : source.RemoveListed(update, arm.Updates)));
     }
 
     private static bool ShareASource(BoundTransitionArrow a, BoundTransitionArrow b) =>
@@ -1890,6 +2053,13 @@ internal static class MutationVariantGenerator
         Context ctx, BoundNode target, BoundNode intended, MutationOp op, string targetFqn,
         string original, string replacementText, SourceLocation location, SourceLocation? end,
         Func<MutationSource, IReadOnlyList<TextChange>?> edit,
+        string? removedOperand = null, string? removedConnective = null) =>
+        Emit(ctx, [(target, intended)], op, targetFqn, original, replacementText, location, end, edit, removedOperand, removedConnective);
+
+    private static void Emit(
+        Context ctx, IReadOnlyList<(BoundNode Target, BoundNode Intended)> edited, MutationOp op, string targetFqn,
+        string original, string replacementText, SourceLocation location, SourceLocation? end,
+        Func<MutationSource, IReadOnlyList<TextChange>?> edit,
         string? removedOperand = null, string? removedConnective = null)
     {
         if (ctx.Source is not { } source)
@@ -1898,10 +2068,10 @@ internal static class MutationVariantGenerator
                 targetFqn, op, location, end, original, replacementText, ctx.SubjectKind, removedOperand, removedConnective));
             return;
         }
-        if (edit(source) is not { } changes || PartOf(ctx, source, target, changes) is not { } part)
+        if (edit(source) is not { } changes || PartOf(ctx, source, edited[0].Target, changes) is not { } part)
             return;
         ctx.Results.Add(MutationVariant.Edited(
-            new MutationTextEdit(source, ctx.WrittenModule, ctx.WrittenDeclaration, part, changes, [(target, intended)]),
+            new MutationTextEdit(source, ctx.WrittenModule, ctx.WrittenDeclaration, part, changes, edited),
             targetFqn, op, location, end, original, replacementText, ctx.SubjectKind, removedOperand, removedConnective));
     }
 
@@ -2003,6 +2173,7 @@ internal static class MutationVariantGenerator
             BoundNames = boundNames;
             VisibleFunctionNames = visibleFunctionNames;
             Source = source;
+            Regions = new DecisionRegion.Reader(boundModule);
             foreach (var domain in domains.Domains)
                 foreach (var variant in domain.EffectiveVariants)
                     VariantNames.Add(variant.Name);
@@ -2019,6 +2190,7 @@ internal static class MutationVariantGenerator
 
         public VariantDomainIndex Domains { get; }
         public ISet<string> BoundNames { get; }
+        public DecisionRegion.Reader Regions { get; }
         public HashSet<string> VisibleFunctionNames { get; }
 
         public HashSet<string> VariantNames { get; } = new(StringComparer.Ordinal);

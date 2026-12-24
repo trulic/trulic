@@ -475,6 +475,25 @@ union ProgressTally {
   Other
 }
 
+/// Whether a build measures the exchange of two arms or two checks. An order
+/// decides nothing unless one input takes both, and authors often write
+/// conditions that exclude each other. An exchange that the comparison leaves
+/// open, without an input that shows a difference, can be one that no row
+/// catches.
+pure MeasuresExchange(outcome: MutationOutcome, inputFound: Boolean, leftOpen: Boolean): Boolean {
+  return match outcome {
+    Indistinguishable => inputFound || !leftOpen
+    _ => true
+  }
+
+  verify "only an open exchange without an input is left out" {
+    (MutationOutcome.Indistinguishable, inputFound: false, leftOpen: true) == false
+    (MutationOutcome.Indistinguishable, inputFound: true, leftOpen: true) == true
+    (MutationOutcome.Indistinguishable, inputFound: false, leftOpen: false) == true
+    (MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), inputFound: false, leftOpen: true) == true
+  }
+}
+
 /// The tally column of a variant's result, for the progress a build shows.
 pure ProgressTallyOf(outcome: MutationOutcome): ProgressTally {
   return match outcome {

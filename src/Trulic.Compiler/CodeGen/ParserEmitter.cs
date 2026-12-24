@@ -349,7 +349,7 @@ public static class ParserEmitter
                 var draftGuard = deferInDraft ? "!draft && " : "";
                 foreach (var check in fchecks)
                 {
-                    var condition = owner.Condition(check);
+                    var condition = owner.Condition(check, onlyReads: true);
                     var failure = check.Declared.Failure(null, fieldTypes[field.Name], allowInference: true);
                     var message = fieldRedact || failure.Message is null ? "" : $", {Quote(failure.Message)}";
                     sb.AppendLine($"        if ({draftGuard}{OkVar(field.Name)} && !({condition})) errors.Add(new {EmittedTypeNames.ParseError}({CombineExpr("path", fieldWire)}, {Quote(failure.Code)}{message}));");

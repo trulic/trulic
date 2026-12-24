@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using Trulic.Compiler.Analysis.Mutation;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Internal;
@@ -101,6 +103,33 @@ internal static class MutationOutcomePolicy
     public static Policy.MutationOutcome ApplyEquivalence(
         Policy.MutationOutcome rowOutcome, EquivalenceVerdict verdict) =>
         Policy.MutationPolicyFunctions.ApplyEquivalence(rowOutcome, ToPolicy(verdict));
+
+    /// <summary>The results without each move of an arm that goes farther than it needs to. A move past two arms that
+    /// both share an input asks two questions, so a farther move counts only when the comparison rules each nearer one
+    /// out or leaves it open.</summary>
+    public static IEnumerable<MutationVariantResult> Nearest(IEnumerable<MutationVariantResult> results)
+    {
+        var moved = new HashSet<(string, SourceLocation)>();
+        foreach (var result in results)
+        {
+            var arm = (result.Variant.TargetFqn, result.Variant.Location);
+            if (result.Variant.Op == MutationOp.ArmReorder && moved.Contains(arm)) continue;
+            if (result.Variant.Op == MutationOp.ArmReorder && result.Measured && result.Outcome is not
+                (MutationVariantOutcome.EquivalentProved or MutationVariantOutcome.EquivalentByExhaustion or MutationVariantOutcome.DistinguishedByAnalysis))
+                moved.Add(arm);
+            yield return result;
+        }
+    }
+
+    /// <summary>Whether the run keeps <paramref name="variant"/>: an exchange of two arms or checks stays out when the
+    /// comparison is open and found no input that the order decides.</summary>
+    public static bool Measures(MutationVariant variant, Policy.MutationOutcome outcome, EquivalenceAssessment? assessment) =>
+        variant.Op is not (MutationOp.ArmReorder or MutationOp.CheckReorder)
+        || Policy.MutationPolicyFunctions.MeasuresExchange(
+            outcome,
+            inputFound: assessment is { FoundOrder: true },
+            leftOpen: assessment is { Verdict: EquivalenceVerdict.Refused, Reason: null }
+                && assessment.DiagnosticCode != DiagnosticCodes.ToolchainDisagreement);
 
     public static bool CountsInDenominator(Policy.MutationOutcome outcome) =>
         Policy.MutationPolicyFunctions.CountsInDenominator(outcome);

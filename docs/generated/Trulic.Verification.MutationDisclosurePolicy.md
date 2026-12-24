@@ -8,8 +8,8 @@ _Project: `src/Trulic.Verification`_
 
 > Which mutation variant edits a generated doc page shows (ADR-0017, #406,
 > #1392). An edit prints source: an operator, a rounding mode, a precision
-> or parameter names; an expression with the values it writes; or a
-> guard's condition. An expression in a value position of a function whose
+> or parameter names; an expression with the values it writes; or the
+> conditions and patterns that choose. An expression in a value position of a function whose
 > return carries a redacting tag can state the returned value, so the page
 > shows the placeholder. A condition and a rejection state no returned
 > value. The C# adapter finds the edited node and its position in the
@@ -21,21 +21,21 @@ _Project: `src/Trulic.Verification`_
 - Text per operator · `TextOf` · verified
 - Shown unless it can state a protected result · `ShowsEdit` · verified
 
-**Evidence in this build** · source `476fa377671d`
+**Evidence in this build** · source `01db70536fcf`
 
 - **Build:** passed
-- **Examples:** 29 passed ([TextOf](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/546578744f66) 23, [ShowsEdit](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/53686f777345646974) 6)
+- **Examples:** 33 passed ([TextOf](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/546578744f66) 27, [ShowsEdit](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/53686f777345646974) 6)
 - **Forall claims:** none
-- **Outcomes:** 11 of 11 with passing evidence (11 by examples: [TextOf](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/546578744f66) 9, [ShowsEdit](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/53686f777345646974) 2)
-- **Mutations:** [11 variants](Trulic.Verification.MutationDisclosurePolicy.md#/evidence) · 11 detected
+- **Outcomes:** 13 of 13 with passing evidence (13 by examples: [TextOf](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/546578744f66) 11, [ShowsEdit](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/53686f777345646974) 2)
+- **Mutations:** [13 variants](Trulic.Verification.MutationDisclosurePolicy.md#/evidence) · 13 detected
 - **Trust:** none
 
 ## Verification work
 
-- `Trulic.Verification.MutationDisclosurePolicy.TextOf` arguments · routine check · checked the full admitted domain. Population 44 before admission. Distinct inputs 44 of 44, checked 44, excluded 0, lost 0. Evaluator calls 44. Evaluator only. Sources Example 23, Enumeration 42, Draw 4. Independent draws 4. Generator 4, seed 42.
+- `Trulic.Verification.MutationDisclosurePolicy.TextOf` arguments · routine check · checked the full admitted domain. Population 52 before admission. Distinct inputs 52 of 52, checked 52, excluded 0, lost 0. Evaluator calls 52. Evaluator only. Sources Example 27, Enumeration 50, Draw 5. Independent draws 5. Generator 4, seed 42.
 - `Trulic.Verification.MutationDisclosurePolicy.ShowsEdit` arguments · routine check · checked the full admitted domain. Population 18 before admission. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 6, Enumeration 18, Draw 1. Independent draws 1. Generator 4, seed 42.
 - Exploration · questions 2, failures 0, unresolved 0.
-- Inputs from the budget 62. Evaluator calls 62, emitted calls 0, reused observations 0.
+- Inputs from the budget 70. Evaluator calls 70, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
@@ -61,7 +61,9 @@ increment literal of a rounding `by` one.
 | `RoundingDigitStep` | `false` | `EditText.Operator` | ["Text per operator", row 18](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/18) |
 | `GuardDeletion` | `_` | `EditText.Guard` | ["Text per operator", row 21](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/21) |
 | `ConditionNegation` | `_` | `EditText.Guard` | ["Text per operator", row 23](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/23) |
-| `_` | `_` | `EditText.Expression` | ["Text per operator", row 10](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/10), ["Text per operator", row 11](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/11), ["Text per operator", row 12](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/12), ["Text per operator", row 13](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/13), ["Text per operator", row 14](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/14), ["Text per operator", row 15](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/15), ["Text per operator", row 16](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/16), ["Text per operator", row 19](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/19), ["Text per operator", row 20](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/20), ["Text per operator", row 22](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/22), ["Text per operator", row 4](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/4), ["Text per operator", row 6](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/6), ["Text per operator", row 7](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/7), ["Text per operator", row 8](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/8), ["Text per operator", row 9](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/9) |
+| `ArmReorder` | `_` | `EditText.Guard` | ["Text per operator", row 24](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/24) |
+| `CheckReorder` | `_` | `EditText.Guard` | ["Text per operator", row 25](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/25) |
+| `_` | `_` | `EditText.Expression` | ["Text per operator", row 10](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/10), ["Text per operator", row 11](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/11), ["Text per operator", row 12](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/12), ["Text per operator", row 13](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/13), ["Text per operator", row 14](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/14), ["Text per operator", row 15](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/15), ["Text per operator", row 16](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/16), ["Text per operator", row 19](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/19), ["Text per operator", row 20](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/20), ["Text per operator", row 22](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/22), ["Text per operator", row 26](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/26), ["Text per operator", row 27](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/27), ["Text per operator", row 4](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/4), ["Text per operator", row 6](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/6), ["Text per operator", row 7](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/7), ["Text per operator", row 8](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/8), ["Text per operator", row 9](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/9) |
 
 **Verified behaviors:**
 
@@ -89,10 +91,14 @@ increment literal of a rounding `by` one.
   - <a id="/functions/TextOf/verify/1/row/21"></a>`(EditOperator.GuardDeletion, false)` == EditText.Guard _[verified]_ — returned a value
   - <a id="/functions/TextOf/verify/1/row/22"></a>`(EditOperator.CheckOperandDrop, false)` == EditText.Expression _[verified]_ — returned a value
   - <a id="/functions/TextOf/verify/1/row/23"></a>`(EditOperator.ConditionNegation, false)` == EditText.Guard _[verified]_ — returned a value
+  - <a id="/functions/TextOf/verify/1/row/24"></a>`(EditOperator.ArmReorder, false)` == EditText.Guard _[verified]_ — returned a value
+  - <a id="/functions/TextOf/verify/1/row/25"></a>`(EditOperator.CheckReorder, false)` == EditText.Guard _[verified]_ — returned a value
+  - <a id="/functions/TextOf/verify/1/row/26"></a>`(EditOperator.UpdateDeletion, false)` == EditText.Expression _[verified]_ — returned a value
+  - <a id="/functions/TextOf/verify/1/row/27"></a>`(EditOperator.UpdateLiteralStep, false)` == EditText.Expression _[verified]_ — returned a value
 
-**Evidence:** 9 outcomes · 9 by rows · CC 9
+**Evidence:** 11 outcomes · 11 by rows · CC 11
 
-**Mutation:** 9 variants · 9 by rows
+**Mutation:** 11 variants · 11 by rows
 
 - `EditText.Operator -> EditText.Expression` (occurrence 1) caught by `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 1](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/1)
 - `EditText.Operator -> EditText.Expression` (occurrence 2) caught by `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 2](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/2)
@@ -102,7 +108,9 @@ increment literal of a rounding `by` one.
 - `EditText.Operator -> EditText.Expression` (occurrence 6) caught by `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 18](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/18)
 - `EditText.Guard -> EditText.Operator` (occurrence 1) caught by `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 21](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/21)
 - `EditText.Guard -> EditText.Operator` (occurrence 2) caught by `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 23](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/23)
-- `EditText.Expression -> EditText.Guard` (occurrence 1) caught by `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 10](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/10), `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 11](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/11), `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 12](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/12), `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 13](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/13), `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 14](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/14), `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 15](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/15), `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 16](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/16), `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 19](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/19), `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 20](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/20), `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 22](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/22), `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 4](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/4), `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 6](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/6), `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 7](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/7), `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 8](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/8), `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 9](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/9)
+- `EditText.Guard -> EditText.Operator` (occurrence 3) caught by `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 24](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/24)
+- `EditText.Guard -> EditText.Operator` (occurrence 4) caught by `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 25](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/25)
+- `EditText.Expression -> EditText.Guard` (occurrence 1) caught by `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 10](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/10), `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 11](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/11), `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 12](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/12), `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 13](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/13), `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 14](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/14), `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 15](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/15), `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 16](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/16), `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 19](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/19), `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 20](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/20), `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 22](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/22), `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 26](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/26), `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 27](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/27), `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 4](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/4), `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 6](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/6), `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 7](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/7), `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 8](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/8), `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 9](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/9)
 
 <a id="/declarations/function/53686f777345646974"></a>
 
@@ -166,6 +174,10 @@ The operator of a mutation variant, as the variant generator names it.
 - **`GuardDeletion`**
 - **`CheckOperandDrop`**
 - **`ConditionNegation`**
+- **`ArmReorder`**
+- **`CheckReorder`**
+- **`UpdateDeletion`**
+- **`UpdateLiteralStep`**
 
 <a id="/declarations/union/4564697454657874"></a>
 
@@ -175,7 +187,7 @@ What an edit's text prints.
 
 - **`Operator`** — An operator, a rounding mode, a precision or parameter names: no value.
 - **`Expression`** — Source with the values it writes.
-- **`Guard`** — A guard's condition.
+- **`Guard`** — A guard's condition, a check's condition or an arm's pattern.
 
 <a id="/declarations/union/45646974506f736974696f6e"></a>
 
@@ -191,9 +203,9 @@ Where the edited source stands in its declaration.
 
 ## Module evidence
 
-**Evidence:** 11 outcomes · 11 by rows · CC 11
+**Evidence:** 13 outcomes · 13 by rows · CC 13
 
-**Mutation:** 11 variants · 11 by rows
+**Mutation:** 13 variants · 13 by rows
 
 ## Trust
 

@@ -155,14 +155,21 @@ internal sealed class EquivalenceChecker(
         IReadOnlyList<ParsedModule> allModules, MutationVariant variant, EquivalenceContext? context, CancellationToken cancellationToken)
     {
         var (pair, _) = Prepare(originalModule, allModules, variant, context);
+        var ordered = assessment.ComparesOrder;
+        var decides = $"the order of the {(variant.Op == MutationOp.CheckReorder ? "checks" : "arms")} decides an input";
         if (pair is null) return EquivalenceAssessment.Refused(DiagnosticCodes.ProofRefusedNonExactOperation,
-            "the interpreter cannot run this subject") with { Witness = assessment.Witness };
+            ordered ? decides : "the interpreter cannot run this subject") with
+            {
+                Witness = assessment.Witness,
+                FoundOrder = ordered && variant.Op == MutationOp.CheckReorder,
+            };
         if (assessment.Arguments is not { } arguments)
             return SampleAfterProverOutcome(
                 EquivalenceAssessment.Refused(DiagnosticCodes.ProofRefusedNonExactOperation,
                     "Z3's input holds a value the interpreter cannot build") with { Witness = assessment.Witness },
                 pair, SamplingPremise.Disproof, cancellationToken);
-        var edited = SmtEquivalenceProver.EditedCheck(pair.Original, pair.Candidate)?.Index;
+        // A new order edits no condition, so only the whole subject can replay it.
+        var edited = ordered ? null : SmtEquivalenceProver.EditedCheck(pair.Original, pair.Candidate)?.Index;
         if (edited is { } index)
         {
             var predicate = ConjectureSampler.ReplayEquivalence(pair.Original, pair.Candidate, pair.OriginalHir,
@@ -197,7 +204,7 @@ internal sealed class EquivalenceChecker(
                 {
                     Witness = assessment.Witness,
                 };
-        if (edited is null && whole.Kind == ConjectureSampler.ReplayKind.Held)
+        if (edited is null && !ordered && whole.Kind == ConjectureSampler.ReplayKind.Held)
             return EquivalenceAssessment.Refused(DiagnosticCodes.ToolchainDisagreement,
                 $"Z3 found an input that tells the variant apart, and the run gives the same result for both there: {whole.Detail}") with
                 {
@@ -209,6 +216,7 @@ internal sealed class EquivalenceChecker(
                 ? $"the full exact Rational witness could not be validated: {whole.Detail}"
                 : $"not cross-checked: {whole.Detail}"), pair, SamplingPremise.Disproof, cancellationToken);
 
+        var differs = ordered ? "T" + decides[1..] : "The edited predicates differ";
         var sampled = Sample(pair, cancellationToken);
         if (sampled.Reason == VerificationFailureReason.OperationalResourceFailure)
             return sampled with
@@ -234,12 +242,12 @@ internal sealed class EquivalenceChecker(
                     Observation = assessment.Observation,
                 }
                 : Inconclusive(assessment,
-                    "The edited predicates differ, and whole-subject sampling found no distinguishing input.", sampled.Sampling)
+                    $"{differs}, and whole-subject sampling found no distinguishing input.", sampled.Sampling)
             : Inconclusive(assessment,
                 variant.Op == MutationOp.CheckOperandDrop
                     ? "The solver input is masked by a later step, and whole-subject sampling could not decide equivalence: "
                         + sampled.Cause
-                    : "The edited predicates differ, and whole-subject sampling could not decide equivalence: " + sampled.Cause,
+                    : $"{differs}, and whole-subject sampling could not decide equivalence: " + sampled.Cause,
                 sampled.Sampling);
     }
 
@@ -409,8 +417,8 @@ internal sealed class EquivalenceChecker(
         }
         var left = originalHir.Declaration<BoundFunctionDecl>(name);
         var right = candidateHir.Declaration<BoundFunctionDecl>(name);
-        if (left is null || right is null || left.Kind != FunctionKind.Pure || right.Kind != FunctionKind.Pure
-            || left.Body is null || right.Body is null || left.Parameters.Length == 0) return (null, false);
+        if (left is null || right is null || left.Kind == FunctionKind.Extern || right.Kind == FunctionKind.Extern
+            || left.Body is null || right.Body is null || ConjectureSampler.InputsOf(left).Length == 0) return (null, false);
         var seeds = Seeds(Reached(originalHir, originalScope, variant.TargetFqn, context?.OriginalCallGraph)
             .Concat(Reached(candidateHir, candidateScope, variant.TargetFqn,
                 context?.CandidateHir is not null ? context.OriginalCallGraph : null,
@@ -565,18 +573,30 @@ internal sealed class EquivalenceChecker(
     {
         var texts = new List<string>();
         var numbers = new List<Rational>();
+        var hosts = new List<object>();
+        void AddHost(object? value)
+        {
+            if (value is EvaluatedAlias alias) AddHost(alias.Value);
+            else if (HostScalar.Of(value) is { } scalar) hosts.AddRange([value!, .. scalar.Near(value!)]);
+        }
         foreach (var (hir, root, protects) in roots)
         foreach (var node in HirWalk.DescendantsAndSelf(root))
         {
             if (node is BoundLiteral { Kind: LiteralKind.String } text)
+            {
                 texts.Add(text.Value);
+                if (text.Type is { } type) AddHost(HostScalar.Named(hir.Analysis.BaseTypeName(type))?.TryRead(text.Value));
+            }
             else if (node is BoundLiteral { Kind: LiteralKind.Integer or LiteralKind.Decimal } literal)
                 numbers.Add(Rational.ParseExact(literal.Value));
             else if (node is BoundConstReference { Symbol: BoundDeclarationSymbol constant } && !protects(constant)
-                     && hir.TryConstantValue(constant, out var value) && Number(value) is { } number)
-                numbers.Add(number);
+                     && hir.TryConstantValue(constant, out var held))
+            {
+                if (Number(held) is { } number) numbers.Add(number);
+                else AddHost(held);
+            }
         }
-        return new EquivalenceSeeds(texts, numbers.Distinct().ToArray());
+        return new EquivalenceSeeds(texts, numbers.Distinct().ToArray()) { HostValues = hosts };
     }
 
     private static Rational? Number(object? value) => value switch

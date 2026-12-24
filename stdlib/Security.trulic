@@ -103,6 +103,10 @@ public extern Pbkdf2(
       Actual: 99999
       Minimum: 100000
     }
+    ("password", Bytes.FromString("salt"), 99999, HashAlgorithm.SHA256) rejects SecurityError.WeakSalt {
+      ActualLength: 4
+      MinimumLength: 8
+    }
   }
 
 /// Derives a password hash using PBKDF2 returning raw bytes.
@@ -131,6 +135,10 @@ public extern Pbkdf2Bytes(
     ("password", Bytes.FromString("saltsalt"), 99999, HashAlgorithm.SHA256) rejects SecurityError.WeakIterations {
       Actual: 99999
       Minimum: 100000
+    }
+    ("password", Bytes.FromString("salt"), 99999, HashAlgorithm.SHA256) rejects SecurityError.WeakSalt {
+      ActualLength: 4
+      MinimumLength: 8
     }
   }
 

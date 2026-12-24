@@ -302,6 +302,43 @@ public sealed class MutationExecutionTests : IDisposable
         Assert.Contains(expected, line => line.Contains("|DistinguishedByRowFailure|", StringComparison.Ordinal));
     }
 
+    // The parser runs the check of the first field before it reads the second.
+    [Fact]
+    public void ACheckOfTheFirstField_CompilesInARunThatKeepsEveryCheckParameter()
+    {
+        var baseline = Baseline("""
+            module Probe.EvalWindow
+
+            error WindowError { Reversed, Late }
+
+            shape Window {
+              From: Integer
+              To: Integer
+              check From >= 0 rejects WindowError.Reversed
+              check To <= 90 rejects WindowError.Late
+            }
+
+            pure Make(from: Integer, to: Integer): Window
+              rejects WindowError
+            {
+              return Window { From: from, To: to }
+
+              verify "all" {
+                (1, 2) == Window { From: 1, To: 2 }
+                (-3, 2) rejects WindowError.Reversed
+                (3, 200) rejects WindowError.Late
+              }
+            }
+            """);
+
+        using var compiled = new MutationRunner();
+        var expected = Render(compiled.Run(baseline, Options() with { UseEvaluator = false }));
+        using var evaluated = new MutationRunner();
+
+        Assert.Equal(Render(evaluated.Run(baseline, Options())), expected);
+        Assert.Contains(expected, line => line.Contains("|DistinguishedByRowFailure|", StringComparison.Ordinal));
+    }
+
     [Fact]
     public void ARowTheEvaluatorRefuses_SendsItsVariantsToCompiledCSharp_AndTheRunSaysWhy()
     {

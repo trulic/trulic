@@ -235,6 +235,7 @@ pure Allocate(total: MoneyValue, weights: List<Decimal>): List<MoneyValue>
   verify "off-grid total rejects" {
     (MoneyValue { Amount: 1.0 / 3.0, Currency: "USD" }, [1.0]) rejects AllocationError.OffGridTotal
     (MoneyValue { Amount: 0.015, Currency: "USD" }, [1.0]) rejects AllocationError.OffGridTotal
+    (MoneyValue { Amount: 0.015, Currency: "USD" }, [-1.0]) rejects AllocationError.OffGridTotal
     (MoneyValue { Amount: 0.01, Currency: "USD" }, [1.0]) == [MoneyValue {
       Amount: 0.01
       Currency: "USD"

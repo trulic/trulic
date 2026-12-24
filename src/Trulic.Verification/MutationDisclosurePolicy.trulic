@@ -3,8 +3,8 @@ module Trulic.Verification.MutationDisclosurePolicy
 rationale {
   Which mutation variant edits a generated doc page shows (ADR-0017, #406,
   #1392). An edit prints source: an operator, a rounding mode, a precision
-  or parameter names; an expression with the values it writes; or a
-  guard's condition. An expression in a value position of a function whose
+  or parameter names; an expression with the values it writes; or the
+  conditions and patterns that choose. An expression in a value position of a function whose
   return carries a redacting tag can state the returned value, so the page
   shows the placeholder. A condition and a rejection state no returned
   value. The C# adapter finds the edited node and its position in the
@@ -36,6 +36,10 @@ union EditOperator {
   GuardDeletion
   CheckOperandDrop
   ConditionNegation
+  ArmReorder
+  CheckReorder
+  UpdateDeletion
+  UpdateLiteralStep
 }
 
 /// What an edit's text prints.
@@ -44,7 +48,7 @@ union EditText {
   Operator
   /// Source with the values it writes.
   Expression
-  /// A guard's condition.
+  /// A guard's condition, a check's condition or an arm's pattern.
   Guard
 }
 
@@ -70,6 +74,8 @@ pure TextOf(op: EditOperator, byIncrement: Boolean): EditText {
     (RoundingDigitStep, false) => EditText.Operator
     (GuardDeletion, _) => EditText.Guard
     (ConditionNegation, _) => EditText.Guard
+    (ArmReorder, _) => EditText.Guard
+    (CheckReorder, _) => EditText.Guard
     (_, _) => EditText.Expression
   }
 
@@ -97,6 +103,10 @@ pure TextOf(op: EditOperator, byIncrement: Boolean): EditText {
     (EditOperator.GuardDeletion, false) == EditText.Guard
     (EditOperator.CheckOperandDrop, false) == EditText.Expression
     (EditOperator.ConditionNegation, false) == EditText.Guard
+    (EditOperator.ArmReorder, false) == EditText.Guard
+    (EditOperator.CheckReorder, false) == EditText.Guard
+    (EditOperator.UpdateDeletion, false) == EditText.Expression
+    (EditOperator.UpdateLiteralStep, false) == EditText.Expression
   }
 }
 

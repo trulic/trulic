@@ -80,7 +80,7 @@ public static class ProofDischargeEngine
             ? StripExtraCallRows(proof.Rows, extraFunctions)
             : proof.Rows;
         var refusal = ProofRefusalPredicate.Check(
-            proof.Where, checkedRows, enclosingFunction, hir, externTaint);
+            proof.Where, checkedRows, enclosingFunction, hir, externTaint, extraFunctions);
         if (refusal is not null)
         {
             var outcome = VerificationDischargePolicy.FromPolicy(refusal.RefusalKind.ToPolicy().RefusalOutcome());

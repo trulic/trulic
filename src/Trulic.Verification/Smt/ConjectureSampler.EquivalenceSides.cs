@@ -27,15 +27,7 @@ public sealed partial class ConjectureSampler
             _candidate = new Lazy<EquivalenceSide>(() => new EquivalenceSide(candidate, candidateHir, aliasOwner, cancellationToken, reuse, candidateProgram, needBranchSites));
         }
 
-        /// <summary>Whether <paramref name="value"/>, drawn by <paramref name="gen"/>, passes every check of the type
-        /// <paramref name="gen"/> draws, at every level.</summary>
-        public bool Admits(ValueGen gen, object value) => _original.Admits(gen, value);
-
-        public SubjectOutcome Original(IReadOnlyDictionary<string, object> arguments, int draw = 0) => _original.Observe(arguments, draw);
-
         public SubjectOutcome Original(object[] tuple, int draw = 0) => _original.Observe(tuple, draw);
-
-        public SubjectOutcome Candidate(IReadOnlyDictionary<string, object> arguments, int draw = 0) => _candidate.Value.Observe(arguments, draw);
 
         public SubjectOutcome Candidate(object[] tuple, int draw = 0) => _candidate.Value.Observe(tuple, draw);
 
@@ -126,26 +118,6 @@ public sealed partial class ConjectureSampler
 
         internal SampleRun.TakenSiteIndex BuildTakenIndex() =>
             SampleRun.TakenSiteIndex.For(_function, _program.Sites.Tables, _core.Target);
-
-        public bool Admits(ValueGen gen, object value)
-        {
-            if (gen.Type is not { } type)
-                return false;
-            if (gen is FiniteGen { Checks.Count: 0 } && value is VariantValue { Payload: null or { Count: 0 } })
-                return true;
-            if (gen is ScalarGen
-                && type.Identity is BoundTypeIdentity.BuiltIn { Name: var builtIn })
-            {
-                if (builtIn == "Integer")
-                    return value is System.Numerics.BigInteger bi && bi >= long.MinValue && bi <= long.MaxValue;
-                if (builtIn is "Boolean" or "String" or "Decimal" or "Rational")
-                    return true;
-            }
-            _run.ResetForNextObservation();
-            var previous = _run.BeginDirectRun();
-            try { return Converts(_run, value, type, _core.Module, _core.Core); }
-            finally { _run.EndDirectRun(previous); }
-        }
 
         private object?[] Arguments(SampleRun run, IReadOnlyDictionary<string, object> arguments)
         {

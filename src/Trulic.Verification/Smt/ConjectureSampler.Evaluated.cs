@@ -175,7 +175,7 @@ public sealed partial class ConjectureSampler
             if (type.Identity is BoundTypeIdentity.BuiltIn builtin)
             {
                 var value = Mutation.EquivalenceWitness.Read(witness?.PrimitiveValue, builtin.Name)
-                    ?? Mutation.EquivalenceWitness.Zero(builtin.Name, analysis)
+                    ?? Mutation.EquivalenceWitness.Zero(builtin.Name)
                     ?? throw new InvalidOperationException($"a `{builtin.Name}` has no plain value");
                 return SampleValues.ToEvaluator(evaluator, value, type, module, at)!;
             }
