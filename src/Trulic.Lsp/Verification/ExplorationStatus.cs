@@ -91,7 +91,7 @@ internal static class ExplorationStatus
 
         var scopeModules = workspace.GetAnalyzedScope(parsed.Name);
         var bound = EngineModules.Bind(parsed.Module, scopeModules);
-        if (bound.Declaration<BoundFunctionDecl>(fnName) is not { Kind: FunctionKind.Pure } fn)
+        if (bound.Declaration<BoundFunctionDecl>(fnName) is not { Kind: FunctionKind.Pure or FunctionKind.Contextual } fn)
             return null;
 
         var target = parsed.Name + "." + fnName;
