@@ -446,12 +446,24 @@ internal sealed class SmtExprEncoder
     private int _recordDepth;
     private const int MaxRecordDepth = 3;
 
+    /// <summary>A check that this encoding leaves out, or null. A proof holds without it, but a counterexample can break
+    /// it.</summary>
+    internal string? UnreadCheck { get; set; }
+
+    internal void LeaveOutCheck(string owner, string why) => UnreadCheck ??= $"a check of `{owner}` ({why})";
+
     internal void AssumeRecordChecks(Expr record, Trulic.Compiler.Analysis.CheckedType? recordType)
     {
         if (recordType is not { IsRecord: true, Checks.Count: > 0 } type
             || Hir is not { } hir
-            || !IsInput(record) || _recordDepth >= MaxRecordDepth
-            || !_domainAxiomSeen.Add(("record", record)))
+            || !IsInput(record))
+            return;
+        if (_recordDepth >= MaxRecordDepth)
+        {
+            LeaveOutCheck(type.Name, "it is nested deeper than this tier reads");
+            return;
+        }
+        if (!_domainAxiomSeen.Add(("record", record)))
             return;
         var outerPath = _pathStack.ToList();
         _pathStack.Clear();
@@ -472,7 +484,7 @@ internal sealed class SmtExprEncoder
                         if (field.Name is { } fieldName && read.Contains(fieldName))
                             env[fieldName] = EncodeProjection(record, fieldName);
                     if (Encode(boundCheck.Condition, env) is not BoolExpr holds)
-                        continue;
+                        throw new EncoderUnknownException("the condition does not encode as a Boolean");
                     axioms.Add(holds);
                     for (int i = mark; i < _overflowObligations.Count; i++)
                         axioms.Add(InRange(_overflowObligations[i]));
@@ -481,7 +493,7 @@ internal sealed class SmtExprEncoder
                 }
                 catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
                 {
-                    // A check Z3 does not read is no fact about the record.
+                    LeaveOutCheck(type.Name, ex.Message);
                 }
                 finally
                 {

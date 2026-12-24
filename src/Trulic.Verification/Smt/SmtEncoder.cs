@@ -180,7 +180,8 @@ internal sealed partial class SmtEncoder : IDisposable
         WitnessModel? Witness = null,
         ProofEvidenceReport? ProofEvidence = null,
         DefectCounterexample? Defect = null,
-        bool ConcreteDomain = false);
+        bool ConcreteDomain = false,
+        string? UnreadCheck = null);
 
     public readonly record struct DefectCounterexample(DefectKind Kind, string Detail, WitnessModel? Witness);
 
@@ -202,7 +203,9 @@ internal sealed partial class SmtEncoder : IDisposable
 
         try
         {
-            return DischargeInternal(proof, collectProofEvidence, captureVerifiedQuery);
+            _exprEncoder.UnreadCheck = null;
+            return DischargeInternal(proof, collectProofEvidence, captureVerifiedQuery)
+                with { UnreadCheck = _exprEncoder.UnreadCheck };
         }
         catch (SlotObligationRefusalException ex)
         {
@@ -1027,6 +1030,7 @@ internal sealed partial class SmtEncoder : IDisposable
             }
             catch (Exception ex) when (tolerateUnknownChecks && ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
             {
+                _exprEncoder.LeaveOutCheck(bound.Name.Format(), ex.Message);
                 _exprEncoder.DropObligationsSince(mark);
                 continue;
             }
@@ -1057,6 +1061,7 @@ internal sealed partial class SmtEncoder : IDisposable
         }
         catch (Exception ex) when (tolerateUnknownChecks && ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
         {
+            _exprEncoder.LeaveOutCheck(bound.Name.Format(), ex.Message);
             _exprEncoder.DropObligationsSince(recordMark);
             recordChecks.Clear();
         }

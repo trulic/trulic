@@ -631,6 +631,31 @@ public sealed class MutationStatusTests : IDisposable
         return source[..start] + edit.NewText + source[Offset(edit.Range.End)..];
     }
 
+    private readonly System.DateTime _clockTick = System.DateTime.UtcNow.AddHours(1);
+
+    private void WriteInOneClockTick(string file, string text)
+    {
+        File.WriteAllText(file, text);
+        File.SetLastWriteTimeUtc(file, _clockTick);
+    }
+
+    [Fact]
+    public void TwoBuildsInOneClockTick_ShowTheSecondResult()
+    {
+        var workspace = Load();
+        var file = Path.Combine(_root, ".trulic", "mutation-results.json");
+        (int ByRow, int Survivors) Shown() =>
+            MutationStatus.Find(workspace, "Examples.MutationUnderConstrained", "ParcelFee")?.Verdicts is { } shown
+                ? (shown.ByRow, shown.Survivors) : default;
+
+        WriteInOneClockTick(file, WeakResults);
+        Assert.Equal((0, 1), Shown());
+        WriteInOneClockTick(file, WeakResults
+            .Replace("\"ByRow\": 0", "\"ByRow\": 1", StringComparison.Ordinal)
+            .Replace("\"Survivors\": 1", "\"Survivors\": 0", StringComparison.Ordinal));
+        Assert.Equal((1, 0), Shown());
+    }
+
     [Fact]
     public async Task AnExplorationDraftNeedsTheAuthorsResultAndCurrentSources()
     {
@@ -668,9 +693,9 @@ public sealed class MutationStatusTests : IDisposable
 
         var file = Path.Combine(_root, ExplorationFeedback.RelativePath);
         var original = File.ReadAllText(file);
-        File.WriteAllText(file, original.Replace("(21)", "(12)", StringComparison.Ordinal));
+        WriteInOneClockTick(file, original.Replace("(21)", "(12)", StringComparison.Ordinal));
         Assert.Empty(await Drafts());
-        File.WriteAllText(file, original);
+        WriteInOneClockTick(file, original);
         Assert.Single(await Drafts());
 
         var completed = draft.Replace("___", "15", StringComparison.Ordinal);

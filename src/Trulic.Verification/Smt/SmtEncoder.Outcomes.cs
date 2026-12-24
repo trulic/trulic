@@ -326,7 +326,7 @@ internal sealed partial class SmtEncoder
                 }
                 catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
                 {
-                    // A row landing check Z3 does not read contributes no fact.
+                    _exprEncoder.LeaveOutCheck(name, ex.Message);
                     _exprEncoder.DropObligationsSince(mark);
                 }
             }

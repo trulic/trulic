@@ -288,6 +288,39 @@ public class PropertyVerificationIntegrationTests : IDisposable
         Assert.All(claims, claim => Assert.Equal(sampled, claim.SampledCases is not null));
     }
 
+    [Theory]
+    [InlineData("check Count >= 0 rejects E.Negative", false)]
+    [InlineData("check [Count].all(x => x >= 0) rejects E.Negative", true)]
+    public void ATrueClaim_ThatRestsOnACheckTheSolverCannotRead_IsSampledAndNotDisputed(string check, bool sampled)
+    {
+        WriteSource("Test.trulic", $$"""
+            module Test
+            error E { Negative }
+            shape Bag {
+              Count: Integer
+              {{check}}
+            }
+            pure Size(q: Bag): Integer
+            {
+              return q.Count
+              verify "row" { (Bag { Count: 1 }) == 1 }
+              verify "true of a constructed value" forall (n: Integer) where n < 9 { (Bag { Count: n }) >= 0 }
+              verify "true of an input" forall (q) { (q) >= 0 }
+              verify "false" forall (q) { (q) >= 1 }
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ToolchainDisagreement);
+        var claims = run.Results.Where(r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal)).ToList();
+        Assert.Equal([
+            (VerificationState.Verified, sampled),
+            (VerificationState.Verified, sampled),
+            (VerificationState.Failed, false),
+        ], claims.Select(r => (r.State, r.SampledCases is > 0)));
+    }
+
     [Fact]
     public void ACarriedRecordRejectionIsAnOutcomeOfTheSubject()
     {

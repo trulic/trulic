@@ -4,6 +4,7 @@ using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax.Views;
+using Trulic.Verification.Internal;
 using Trulic.Verification.Mutation;
 using Policy = Trulic.Lsp.MutationFeedbackPolicy;
 using Trulic.Compiler.Syntax;
@@ -17,7 +18,7 @@ internal static class MutationStatus
 
     private static readonly ConditionalWeakTable<IReadOnlyList<ParsedModule>, ConcurrentDictionary<string, Lazy<IReadOnlyDictionary<(string Target, string Op, string Edit, int Occurrence), (SourceLocation Location, MutationSubjectKind SubjectKind)>>>> Sites = new();
 
-    private sealed record ReadFile(string Path, System.DateTime Written, long Length, MutationResults.ResultsFile Results);
+    private sealed record ReadFile(FileStamp Stamp, MutationResults.ResultsFile Results);
 
     // A reference, so a request on another thread sees one whole read or the next.
     private static ReadFile? _lastRead;
@@ -25,27 +26,21 @@ internal static class MutationStatus
     private static MutationResults.ResultsFile? Results(string root)
     {
         var path = Path.Combine(root, MutationResults.RelativePath);
-        var before = new FileInfo(path);
-        if (!before.Exists) return null;
-        var last = _lastRead;
-        if (last is not null && last.Path == path && last.Written == before.LastWriteTimeUtc && last.Length == before.Length)
-            return last.Results;
+        if (FileStamp.Of(path) is not { } stamp) return null;
+        if (_lastRead is { } last && last.Stamp == stamp) return last.Results;
+        var settled = stamp.IsSettled;
         if (!MutationResults.TryRead(root, out var results))
             return null;
-        var after = new FileInfo(path);
-        if (after.Exists && after.LastWriteTimeUtc == before.LastWriteTimeUtc && after.Length == before.Length)
-            _lastRead = new ReadFile(path, after.LastWriteTimeUtc, after.Length, results);
+        if (settled && FileStamp.Of(path) == stamp)
+            _lastRead = new ReadFile(stamp, results);
         return results;
     }
 
     internal sealed record Measured(DocMutationCounts? Verdicts, bool Current, bool Skipped = false);
 
-    internal static (System.DateTime WrittenUtc, long Length)? BuildResultsFileStamp(string? rootPath)
-    {
-        if (string.IsNullOrEmpty(rootPath)) return null;
-        var info = new FileInfo(Path.Combine(rootPath, MutationResults.RelativePath));
-        return info.Exists ? (info.LastWriteTimeUtc, info.Length) : null;
-    }
+    internal static (System.DateTime WrittenUtc, long Length)? BuildResultsFileStamp(string? rootPath) =>
+        !string.IsNullOrEmpty(rootPath) && FileStamp.Of(Path.Combine(rootPath, MutationResults.RelativePath)) is { } stamp
+            ? (stamp.WrittenUtc, stamp.Length) : null;
 
     public static Measured? Find(TrulicWorkspace workspace, string moduleName, string declarationName,
         MutationSubjectKind kind = MutationSubjectKind.Unknown)

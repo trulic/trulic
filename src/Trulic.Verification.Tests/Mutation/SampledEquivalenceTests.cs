@@ -322,6 +322,32 @@ public class SampledEquivalenceTests
         Assert.Equal(0, result.Sampling!.Lost);
     }
 
+    [Fact]
+    public void AnInputThatOnlyAnUnreadCheckRejects_IsNoDisagreement()
+    {
+        const string source = """
+            module Probe.SampledUnread
+            error E { Negative }
+            shape Bag {
+              Count: Integer
+              check [Count].all(x => x >= 0) rejects E.Negative
+            }
+            pure Compute(q: Bag): Integer
+            {
+              BODY
+
+              verify "one" { (Bag { Count: 1 }) == 1 }
+            }
+            """;
+
+        var same = Check(source, "return q.Count;", "return q.Count < 0 ? 7 : q.Count;");
+        Assert.Equal(EquivalenceVerdict.Refused, same.Verdict);
+        Assert.NotEqual(DiagnosticCodes.ToolchainDisagreement, same.DiagnosticCode);
+        Assert.True(same.Sampling!.Compared > 0);
+
+        Assert.Equal(EquivalenceVerdict.Disproved, Check(source, "return q.Count;", "return q.Count + 1;").Verdict);
+    }
+
     private sealed class ResourceProver : IEquivalenceProver
     {
         public EquivalenceAssessment Check(ParsedModule module, IReadOnlyList<ParsedModule> modules,

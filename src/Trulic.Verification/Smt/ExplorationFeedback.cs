@@ -4,6 +4,7 @@ using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
+using Trulic.Verification.Internal;
 using Trulic.Verification.Mutation;
 
 namespace Trulic.Verification.Smt;
@@ -20,7 +21,7 @@ internal static class ExplorationFeedback
 
     internal static readonly string RelativePath = Path.Combine(".trulic", "exploration.json");
     private static readonly ConditionalWeakTable<IReadOnlyList<ParsedModule>, string> Revisions = new();
-    private sealed record CachedFile(string Path, DateTime WrittenUtc, long Length, FileData Data, bool DigestValid);
+    private sealed record CachedFile(FileStamp Stamp, FileData Data, bool DigestValid);
     private static CachedFile? _lastRead;
 
     internal static Draft Describe(DraftChoice choice, DocMutationRedaction redaction)
@@ -68,27 +69,25 @@ internal static class ExplorationFeedback
     internal static Report? Read(string root, IReadOnlyList<ParsedModule> modules, TrulicProjectConfig? config)
     {
         var path = Path.Combine(root, RelativePath);
-        var before = new FileInfo(path);
-        if (!before.Exists) return null;
+        if (FileStamp.Of(path) is not { } stamp) return null;
         try
         {
-            var cached = _lastRead;
             FileData? file;
             bool digestValid;
-            if (cached is not null && cached.Path == path && cached.WrittenUtc == before.LastWriteTimeUtc && cached.Length == before.Length)
+            if (_lastRead is { } cached && cached.Stamp == stamp)
             {
                 file = cached.Data;
                 digestValid = cached.DigestValid;
             }
             else
             {
+                var settled = stamp.IsSettled;
                 file = JsonSerializer.Deserialize<FileData>(File.ReadAllText(path));
                 if (file is not { Report: { Questions: not null, Drafts: not null } })
                     return null;
                 digestValid = file.Digest == ReplayRecord.Digest(file.Report);
-                var after = new FileInfo(path);
-                if (after.Exists && after.LastWriteTimeUtc == before.LastWriteTimeUtc && after.Length == before.Length)
-                    _lastRead = new CachedFile(path, after.LastWriteTimeUtc, after.Length, file, digestValid);
+                if (settled && FileStamp.Of(path) == stamp)
+                    _lastRead = new CachedFile(stamp, file, digestValid);
             }
             if (!digestValid
                 || file.Toolchain != TrulicVersion.ProofCacheKey || file.Runtime != ReplayRecord.RuntimeVersion
