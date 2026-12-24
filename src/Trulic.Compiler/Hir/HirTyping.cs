@@ -7407,7 +7407,7 @@ internal sealed partial class HirTyping
             member = analysis.MemberTypeOf(member, path[i])
                 ?? HirReader.AliasValue(member, path[i], analysis)
                 ?? (i == 0 ? ScalarMemberPatterns.MemberTypeOf(member, path[i], location, analysis) : null)
-                ?? (IntrinsicMemberCalls.UniversalProjection(path[i]) ? analysis.BuiltInType("String", location) : null);
+                ?? (IntrinsicMemberCalls.UniversalProjection(path[i]) && !analysis.IsRecord(member) ? analysis.BuiltInType("String", location) : null);
         return member;
     }
 
