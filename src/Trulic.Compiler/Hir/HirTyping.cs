@@ -337,9 +337,9 @@ internal sealed partial class HirTyping
         {
             foreach (var item in items)
             {
+                _typed.RecordFieldOwner(item.Node, subject);
                 if (item.Value is { } itemValue)
                 {
-                    _typed.RecordFieldOwner(item.Node, subject);
                     _variantTests.Add(itemValue);
                     Own(item);
                 }
@@ -6864,7 +6864,9 @@ internal sealed partial class HirTyping
                     ? !rowChecksScalarPair || numeric && numericSlot
                     : numeric && !rowChecksScalarPair))
                 return null;
-            if (rowChecksScalarPair && typer._rowSlots.Contains(node) && !(numeric && numericSlot))
+            // The row rule reports two built-in types.
+            if (rowChecksScalarPair && typer._rowSlots.Contains(node) && !(numeric && numericSlot)
+                && type.Identity is BoundTypeIdentity.BuiltIn && slot.Identity is BoundTypeIdentity.BuiltIn)
                 return null;
             var spelled = SyntaxSpelling.Spell(node);
             if (ConversionLattice.Between(valueBase, slotBase, _analysis) is not null)

@@ -1909,23 +1909,26 @@ public class NumericNarrowingAnalyzerTests
             """));
     }
 
-    /// <summary>
-    /// A BARE variant construction names no owner, and the bare-variant key is
-    /// poisoned across unions by design, so the payload door declines. That
-    /// decline is what keeps two unions sharing a variant name from typing each
-    /// other's payload — silent rather than wrong (#763).
-    /// </summary>
+    /// <summary>The slot of a case written without its union types the case, so each union gives its own
+    /// payload.</summary>
     [Fact]
-    public void ABareVariantConstruction_Declines_RatherThanGuessingAnOwner()
+    public void ABareVariantConstruction_ReadsThePayloadOfTheUnionAtItsSlot()
     {
-        Assert.Empty(Analyze("""
+        var narrowed = Assert.Single(Analyze("""
             module Test.Narrow
             union Signal {
               Idle
               Ready(Amount: Integer)
             }
+            union Reading {
+              Ready(Amount: Rational)
+              Lost
+            }
             pure F(a: Integer): Signal { return Ready(a / 2) }
+            pure G(a: Integer): Reading { return Ready(a / 2) }
             """));
+
+        Assert.Equal((DiagnosticCodes.DivisionResultRequiresExactConversion, 10), (narrowed.Code, narrowed.Location.Line));
     }
 
     /// <summary>

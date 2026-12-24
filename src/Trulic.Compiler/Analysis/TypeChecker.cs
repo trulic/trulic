@@ -143,6 +143,9 @@ public sealed partial class TypeChecker
                 case BoundTagDecl t:
                     CheckTag(t);
                     break;
+                case BoundConstDecl constant:
+                    CheckTypeRef(constant.Type);
+                    break;
                 case BoundTraitDecl t:
                     CheckRepeatedFields($"Trait '{t.Name}'", t.Fields);
                     foreach (var field in t.Fields)

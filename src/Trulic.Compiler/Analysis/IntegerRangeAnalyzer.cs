@@ -146,6 +146,12 @@ public static class IntegerRangeAnalyzer
             }
         }
 
+        // The slot rule reads the expected value of an alias row and of a transition row.
+        foreach (var row in hir.TargetDeclarations.OfType<BoundFunctionDecl>().SelectMany(function => function.VerificationRows()))
+            foreach (var value in ExpectedValues(row.Expectation))
+                if ((hir.Facts.SlotAt(value.Syntax) ?? hir.Facts.MisfitSlotAt(value.Syntax)) is { } slot)
+                    CheckSlotLiterals(value, slot, hir.Analysis, diagnostics);
+
         foreach (var (root, _, _) in Roots(hir, includeForall: true))
         {
             var literals = new List<BoundExpr>();
@@ -181,6 +187,20 @@ public static class IntegerRangeAnalyzer
         }
 
         return diagnostics;
+    }
+
+    /// <summary>The values that a row compares with a result or a field. The comparison of an <c>Option</c> reads the
+    /// payload of a <c>Some</c> itself.</summary>
+    private static IEnumerable<BoundExpr> ExpectedValues(BoundExpectation expected)
+    {
+        if (expected.Equality is { } equality && HirBinder.Unwrap(equality) is not BoundSome)
+            yield return equality;
+        if (expected.Law is { } law)
+            yield return law;
+        if (expected.PatternItems is { IsDefaultOrEmpty: false } items)
+            foreach (var item in items)
+                if (item.Field is { } field)
+                    yield return field.Value;
     }
 
     private static void CheckStandaloneIntegerLiteral(

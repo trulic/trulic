@@ -676,6 +676,11 @@ public static class NumericNarrowingAnalyzer
                 && ListSlotOf(slot, ctx)?.Identity is BoundTypeIdentity.BuiltIn { Name: "List" or "Map" or "Option" or "Result" }:
                 ReportIfStoredElementMismatch(result, slot, ctx, null);
                 return;
+            // The comparison reports a list of one type; a list of several has no type to compare.
+            case var result when held
+                && !(ValueType(result, ctx) is { } given && ConversionLattice.EqualityAccepts(given, slot.Head)):
+                ReportIfSlotMismatch(result, slot, ctx, null);
+                return;
         }
     }
 
@@ -1521,21 +1526,7 @@ public static class NumericNarrowingAnalyzer
             if (arrow.Inherited || arrow.Target is null || UnwrapExpr(arrow.Target) is not BoundCall call)
                 continue;
             var callee = UnwrapExpr(call.Callee);
-            List<(WrittenType Declared, bool MeansTheSame)?>? slots = null;
-            if (callee.WrittenName is not null
-                && (BoundModule.SymbolOf(callee) ?? call.Target) is BoundVariantSymbol variant
-                && analysis.VariantDomainOf(variant.Owner, analysis.VariantInjectionScope())?.PayloadOf(variant.Name)
-                    is { } payload
-                && payload.Count == call.Arguments.Length)
-            {
-                slots = [.. payload.Select(field => ((WrittenType, bool)?)(field.Type,
-                    ctx.TypeScope.MemberTypeMeansTheSame(variant.Owner.Name.Head, field.Type.Head)))];
-            }
-            else if (callee.WrittenPath is { Count: >= 2 })
-            {
-                slots = VariantPayloadSlots(call, ctx);
-            }
-            if (slots is null)
+            if (VariantPayloadSlots(call, ctx) is not { } slots)
                 continue;
             ctx.NotCalls.Add(call);
             ctx.BuiltTargets.Add(call);
@@ -2327,6 +2318,13 @@ public static class NumericNarrowingAnalyzer
     {
         var analysis = ctx.Analysis;
         var callee = UnwrapExpr(call.Callee);
+        if (callee.WrittenName is not null)
+            return (BoundModule.SymbolOf(callee) ?? call.Target) is BoundVariantSymbol named
+                && analysis.VariantDomainOf(named.Owner, analysis.VariantInjectionScope())?.PayloadOf(named.Name) is { } payload
+                && payload.Count == call.Arguments.Length
+                    ? [.. payload.Select(field => ((WrittenType, bool)?)(field.Type,
+                        ctx.TypeScope.MemberTypeMeansTheSame(named.Owner.Name.Head, field.Type.Head)))]
+                    : null;
         if (callee.WrittenPath is not { Count: >= 2 } parts)
             return null;
         if (OwnerSpellingOf(parts, analysis) is not { } owner)
@@ -2820,7 +2818,7 @@ public static class NumericNarrowingAnalyzer
         }
         var unwrapped = UnwrapExpr(value);
         var where = source is null ? "here" : $"here by {source}";
-        if (ctx.Analysis.ResolveBaseType(slotType)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "List" or "Map" } container
+        if (ctx.Analysis.ResolveBaseType(slotType)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "List" or "Map" or "Result" } container
             && ctx.Analysis.ResolveBaseType(valueType)?.Base is
                 { Identity: BoundTypeIdentity.BuiltIn { Name: var scalar }, TypeArguments.Count: 0 }
             && ConversionLattice.Governs(scalar, scalar))

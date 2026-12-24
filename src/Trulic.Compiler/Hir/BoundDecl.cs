@@ -511,6 +511,10 @@ internal sealed record BoundExpectation(
             .OfType<BoundRecord>()
             .Where(record => !record.Items.IsEmpty);
 
+    /// <summary>The items of the pattern the row expects and of each payload it expects.</summary>
+    public IEnumerable<BoundExpectationItem> ExpectedItems =>
+        (PatternItems ?? []).Concat(ExpectedPayloads.SelectMany(payload => payload.Items));
+
     /// <summary>The rejection a <c>rejects</c> expectation names, or null when it names none.</summary>
     public RejectionForm? RejectsForm => Rejects is { } rejects ? RejectionForms.Resolve(rejects) : null;
 

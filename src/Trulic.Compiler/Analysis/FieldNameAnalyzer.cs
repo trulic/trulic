@@ -19,8 +19,9 @@ internal static class FieldNameAnalyzer
         var analysis = hir.Analysis;
         foreach (var list in Lists(hir))
         {
-            foreach (var repeat in Repeats(list))
-                yield return repeat;
+            if (list.Repeats)
+                foreach (var repeat in Repeats(list))
+                    yield return repeat;
             foreach (var name in list.Names)
             {
                 if (list.Builds && name.Path.Count > 1)
@@ -36,7 +37,7 @@ internal static class FieldNameAnalyzer
 
     private sealed record FieldList(
         string Where, IReadOnlyList<Written> Names, bool Paths, bool Reads = false,
-        bool Builds = false, IReadOnlyList<BoundField>? Heads = null, BoundType? Case = null);
+        bool Builds = false, IReadOnlyList<BoundField>? Heads = null, BoundType? Case = null, bool Repeats = true);
 
     private sealed record Written(SourceLocation Location, IReadOnlyList<Segment> Path, Owner? Owner, bool Condition = false);
 
@@ -128,6 +129,9 @@ internal static class FieldNameAnalyzer
             }
             foreach (var row in declaration.VerificationRows())
             {
+                foreach (var item in row.Expectation.ExpectedItems)
+                    if (NestedReads(item, typed) is { Count: > 0 } reads)
+                        yield return new FieldList("this `is { … }`", reads, Paths: false, Reads: true, Repeats: false);
                 if (row.Expectation.PatternItems is { IsDefaultOrEmpty: false } items)
                     yield return new FieldList(
                         "this `is { … }`", [.. items.Select(item => Expectation(item, typed)).OfType<Written>()],
@@ -226,6 +230,15 @@ internal static class FieldNameAnalyzer
             ? new Written(item.Location, [.. path.Select(name => new Segment(name, null))], null, Condition: true)
             : null;
     }
+
+    /// <summary>The path of each comparison in a nested pattern such as <c>In: { X: 1 }</c>, read from the value the
+    /// row expects.</summary>
+    private static List<Written> NestedReads(BoundExpectationItem item, BoundFacts typed) =>
+        item.Predicate is { } predicate && typed.TryGetFieldOwner(item.Syntax, out var owner) && owner is not null
+            ? [.. HirWalk.DescendantsAndSelf(predicate).OfType<BoundPath>()
+                .Where(path => path.Synthesized && path.Parts.Length > 1)
+                .Select(path => new Written(path.Location, [.. path.Parts.Select(name => new Segment(name, null))], new Owner(owner)))]
+            : [];
 
     private static FieldList TagList(BoundTag tag, BoundModule hir)
     {
