@@ -432,6 +432,9 @@ Run this command from the repository root to focus the search on the parcel fee 
 trulic compile --explore-rule Examples.MutationStrengthened.ParcelFee --explore-budget 50 --explore-engines both
 ```
 
+The search builds orders, texts, dates and a `Moment` from the [types of the rule](language-reference.md#input-values).
+When a check relates several fields of a shape, the search starts from the records in the rows of the rule. Add an `example` to the shape if no row holds one.
+
 The two engines can agree on a wrong fee. Keep an example for the exact threshold or a claim that states the expected price.
 To run the same search on every build, set `verify.explore` in the project’s `trulic.json`.
 

@@ -80,12 +80,17 @@ internal sealed partial class CoreEvaluator
     /// its evidence on the active run, if any.</summary>
     /// <exception cref="CoreEvaluationRefusal">The call runs a construct the evaluator does not run, or exceeds the
     /// budget.</exception>
-    public object? Call(string module, string function, object?[] arguments, CancellationToken cancellationToken = default)
+    public object? Call(string module, string function, object?[] arguments, CancellationToken cancellationToken = default) =>
+        Call(module, function, arguments, capabilities: null, cancellationToken);
+
+    /// <summary>Calls a <c>contextual</c> function with the <paramref name="capabilities"/> it takes, by name.</summary>
+    public object? Call(string module, string function, object?[] arguments, IReadOnlyDictionary<string, object?>? capabilities,
+        CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
         var target = Program.Function(module, function)
             ?? throw new CoreEvaluationRefusal($"the function {module}.{function} has no core IR");
         BeginRun(cancellationToken);
-        return _interpreter.InvokeEntry(target, arguments, caller: null);
+        return _interpreter.InvokeEntry(target, arguments, caller: null, capabilities);
     }
 }

@@ -22,7 +22,7 @@ _Project: `src/Trulic.Compiler`_
 - Override effect · `ApplyOverride` · verified
 - Override bands · `IsOverridable` · verified
 
-**Evidence in this build** · source `354a68acfc24`
+**Evidence in this build** · source `476fa377671d`
 
 - **Build:** passed
 - **Examples:** 53 passed ([ParseSeverityToken](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/50617273655365766572697479546f6b656e) 5, [RenderSeverity](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/52656e6465725365766572697479) 4, [ApplyOverride](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/4170706c794f76657272696465) 4, [IsOverridable](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/49734f76657272696461626c65) 40)
@@ -33,12 +33,12 @@ _Project: `src/Trulic.Compiler`_
 
 ## Verification work
 
-- `Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
-- `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
-- `Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Trace 1, Draw 1. Independent draws 1. Generator 3, seed 42.
-- `Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 3, seed 42.
+- `Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Boundary 6, Draw 15. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Trace 1, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
 - Exploration · questions 4, failures 0, unresolved 2.
-- Inputs from the budget 8. Evaluator calls 8, emitted calls 0, reused observations 0.
+- Inputs from the budget 40. Evaluator calls 40, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

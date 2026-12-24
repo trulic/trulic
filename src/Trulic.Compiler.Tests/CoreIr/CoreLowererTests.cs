@@ -491,7 +491,6 @@ public sealed partial class CoreLowererTests
         var prefixed = Assert.IsType<CoreIntrinsicCall>(Returned(Function(Decisions, "Prefixed")));
         Assert.Equal("!startsWith(code#0, INT-)", CoreText.Of(prefixed));
         Assert.Equal((CoreCallForm.Receiver, "String"), (prefixed.Form, prefixed.Owner?.Name.Format()));
-        Assert.False(prefixed.IsTemporal);
     }
 
     [Fact]

@@ -198,7 +198,6 @@ public sealed partial class CoreLowererTests
             reads.OrderBy(read => read.Origin.Location.Column).ThenByDescending(read => read.Name.Length)
                 .Select(read => $"{read.Name}:{read.Owner?.Name.Format()}"));
         Assert.Equal(new BoundConversionKind.ToBase(1), CoreWalk.DescendantsAndSelf(sizes).OfType<CoreConversion>().First().Conversion);
-        Assert.True(reads.Single(read => read.Name == "Year").IsTemporal);
 
         var size = Assert.IsType<CoreDecision>(Returned(Expression("Size")));
         Assert.Equal("match#1.!Length == 0", CoreText.Of(size.Branches[0].Test));

@@ -22,7 +22,7 @@ namespace Trulic.Verification.Smt;
 internal sealed record EngineComparison(ComparisonState State, IReadOnlyList<string> Differences,
     string? EvaluatedFailure = null, string? EmittedFailure = null, string? Reason = null);
 
-/// <summary>One pure program, configuration and evaluator budget. Only the public entries share observations.</summary>
+/// <summary>One program, configuration and evaluator budget. Only the public entries share observations.</summary>
 internal sealed partial class EngineBatch : IDisposable
 {
     private readonly record struct Observation(object? Value, CapturingRunContext Evidence)
@@ -183,6 +183,7 @@ internal sealed partial class EngineBatch : IDisposable
             }
             evalArgBuf = new object?[cp.Length];
         }
+        var inputs = InputsOf(function);
         var proxy = new BatchRunProxy();
         using var session = CapturingRunContext.OpenSession(proxy);
         _activeProxy = proxy;
@@ -190,7 +191,7 @@ internal sealed partial class EngineBatch : IDisposable
         {
             return Explore(function, _hir, options with
             {
-                Observe = trial => Observe(function, target, evaluator, core, paramKinds, evalArgBuf, takenIndex, trial, compare, reuse, gaps),
+                Observe = trial => Observe(inputs, target, evaluator, core, paramKinds, evalArgBuf, takenIndex, trial, compare, reuse, gaps),
             }, _token);
         }
         finally
@@ -233,7 +234,7 @@ internal sealed partial class EngineBatch : IDisposable
     }
 
     private void Observe(
-        BoundFunctionDecl function,
+        InputSlot[] inputs,
         string target,
         CoreEvaluator evaluator,
         CoreProgramFunction? core,
@@ -252,9 +253,9 @@ internal sealed partial class EngineBatch : IDisposable
         }
         else
         {
-            tuple = new object[function.Parameters.Length];
+            tuple = new object[inputs.Length];
             for (var i = 0; i < tuple.Length; i++)
-                tuple[i] = trial.Input.Values[function.Parameters[i].Name];
+                tuple[i] = trial.Input.Values[inputs[i].Name];
         }
         CacheKey? key = reuse && !trial.Input.Source.HasFlag(InputSource.Draw)
             ? new CacheKey(target, tuple)
@@ -284,7 +285,7 @@ internal sealed partial class EngineBatch : IDisposable
                     };
                 }
                 Evaluations++;
-                left = CaptureDirectEval(target, evaluator, core, args, reusable: !key.HasValue);
+                left = CaptureDirectEval(target, evaluator, core, args, CapabilitiesOf(inputs, tuple), reusable: !key.HasValue);
                 if (key.HasValue && left.Failure is null)
                     _evaluated.Add(key.Value, left);
             }
@@ -384,8 +385,8 @@ internal sealed partial class EngineBatch : IDisposable
             return Expression.Call(ToLongMethod, elem);
         if (pt == typeof(bool) || pt == typeof(decimal) || pt == typeof(string) || pt == typeof(Rational))
             return Expression.Convert(elem, pt);
-        if (pt.IsValueType && pt.GetConstructors() is [var ctor] && ctor.GetParameters() is [var inner] && inner.ParameterType != pt)
-            return Expression.New(ctor, BuildArgExpr(inner.ParameterType, elem));
+        if (EngineValues.WrapperOf(pt) is { } wrapper)
+            return Expression.New(wrapper, BuildArgExpr(wrapper.GetParameters()[0].ParameterType, elem));
         return Expression.Convert(Expression.Call(EngineArgMethod, Expression.Constant(pt), elem), pt);
     }
 
@@ -436,10 +437,11 @@ internal sealed partial class EngineBatch : IDisposable
         if (core.Rejects && returned.IsGenericType && returned.GetGenericTypeDefinition() == typeof(Result<,>))
             returned = returned.GenericTypeArguments[0];
         var parameters = method.GetParameters();
-        if (parameters.Length != core.Core.Parameters.Length) throw new CoreEvaluationRefusal("emitted parameter count differs");
-        var same = parameters.Zip(core.Core.Parameters)
-            .All(pair => pair.Second.Type is { } bound
-                && EngineValues.Matches(bound, pair.First.ParameterType, core.Module.Analysis, _config));
+        var inputs = InputsOf(core.Declared);
+        if (parameters.Length != inputs.Length) throw new CoreEvaluationRefusal("emitted parameter count differs");
+        var same = parameters.Zip(inputs).All(pair => pair.Second.Capability
+            ? pair.First.ParameterType.IsInstanceOfType(DefaultOf(pair.Second))
+            : pair.Second.Type is { } bound && EngineValues.Matches(bound, pair.First.ParameterType, core.Module.Analysis, _config));
         var allPlain = true;
         for (var i = 0; i < parameters.Length; i++)
         {
@@ -505,7 +507,8 @@ internal sealed partial class EngineBatch : IDisposable
             CapabilityDefaults.Seed, _token, collation: CapabilityDefaults.Collation, computeTraceHash: false) { Evaluator = evaluator };
     }
 
-    private Observation CaptureDirectEval(string target, CoreEvaluator evaluator, CoreProgramFunction core, object?[] args, bool reusable)
+    private Observation CaptureDirectEval(string target, CoreEvaluator evaluator, CoreProgramFunction core, object?[] args,
+        IReadOnlyDictionary<string, object?>? capabilities, bool reusable)
     {
         var context = AcquireContext(evaluator: true, reusable);
         var proxy = _activeProxy;
@@ -518,8 +521,8 @@ internal sealed partial class EngineBatch : IDisposable
                 try
                 {
                     var value = core.EntryChecked
-                        ? evaluator.Call(_hir.Name, core.Core.Name, args, _token)
-                        : evaluator.CallBody(core, args);
+                        ? evaluator.Call(_hir.Name, core.Core.Name, args, capabilities, _token)
+                        : evaluator.CallBody(core, args, capabilities);
                     _token.ThrowIfCancellationRequested();
                     return new(value, context);
                 }
@@ -537,7 +540,7 @@ internal sealed partial class EngineBatch : IDisposable
                 proxy.Target = null;
             }
         }
-        return Capture(target, evaluator: true, () => evaluator.Call(_hir.Name, core.Core.Name, args, _token), reusable: reusable);
+        return Capture(target, evaluator: true, () => evaluator.Call(_hir.Name, core.Core.Name, args, capabilities, _token), reusable: reusable);
     }
 
     private Observation CaptureDirectEmitArray(string target, Func<object?[], object?> invoker, object?[] args, bool reusable)

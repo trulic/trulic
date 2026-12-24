@@ -698,12 +698,19 @@ internal static class SampleValues
             case ConjectureSampler.VariantValue { Payload: null or { Count: 0 } } variant:
                 return evaluator.Member(type, variant.Variant, module, at);
             case ConjectureSampler.VariantValue { Payload: { } payload } variant:
+                if (TypeCaseOf(type, variant.Variant, module) is { } caseType)
+                    return evaluator.TypeCase(ToEvaluator(evaluator, payload[0], caseType, module, at)!, type, module, at);
                 return evaluator.PayloadCase(type, variant.Variant, payload.Count, (index, fieldType, owner) =>
                     ToEvaluator(evaluator, payload[index], fieldType, owner, at), module, at);
             case string or bool:
                 return value;
             case IList items when type.Identity is BoundTypeIdentity.BuiltIn { Name: "List" } && type.TypeArguments.Count == 1:
                 return TrulicList.Of([.. items.Cast<object?>().Select(item => ToEvaluator(evaluator, item, type.TypeArguments[0], module, at))]);
+            case Option<object?> option when type.TypeArguments is [var held]:
+                return option.IsSome ? Option.Some(ToEvaluator(evaluator, option.Value, held, module, at)) : value;
+            case ConjectureSampler.MapValue map when type.TypeArguments is [var keyType, var entryType]:
+                return map.Entries.Aggregate(TrulicMap.Empty<object, object?>(), (built, entry) => built.Set(
+                    ToEvaluator(evaluator, entry.Key, keyType, module, at)!, ToEvaluator(evaluator, entry.Value, entryType, module, at)));
             case BigInteger integer:
                 if (type.Identity is BoundTypeIdentity.BuiltIn { Name: "Integer" })
                     return (long)integer;
@@ -755,6 +762,12 @@ internal static class SampleValues
                 result = evaluator.Member(type, variant.Variant, module, at);
                 return true;
             case ConjectureSampler.VariantValue { Payload: { } payload } variant:
+                if (TypeCaseOf(type, variant.Variant, module) is { } caseType)
+                {
+                    var held = TryToEvaluator(evaluator, payload[0], caseType, module, at, out var inner);
+                    result = held ? evaluator.TypeCase(inner!, type, module, at) : null;
+                    return held;
+                }
                 var convertedPayload = new object?[payload.Count];
                 var ok = true;
                 var payloadVal = evaluator.PayloadCase(type, variant.Variant, payload.Count, (index, fieldType, owner) =>
@@ -791,6 +804,23 @@ internal static class SampleValues
                 }
                 result = TrulicList.Of(list);
                 return true;
+            case Option<object?> option when type.TypeArguments is [var optional]:
+                result = value;
+                if (option.IsNone) return true;
+                if (!TryToEvaluator(evaluator, option.Value, optional, module, at, out var some)) return false;
+                result = Option.Some(some);
+                return true;
+            case ConjectureSampler.MapValue map when type.TypeArguments is [var keyType, var entryType]:
+                var entries = TrulicMap.Empty<object, object?>();
+                result = null;
+                foreach (var entry in map.Entries)
+                {
+                    if (!TryToEvaluator(evaluator, entry.Key, keyType, module, at, out var key)
+                        || !TryToEvaluator(evaluator, entry.Value, entryType, module, at, out var mapped)) return false;
+                    entries = entries.Set(key!, mapped);
+                }
+                result = entries;
+                return true;
             case BigInteger integer:
                 if (integer < long.MinValue || integer > long.MaxValue)
                 {
@@ -811,6 +841,11 @@ internal static class SampleValues
                 return evaluator.TryLand(type, value, module, at, out result);
         }
     }
+
+    // The sampler names a type case by its spelling in the union and holds its value as the only payload.
+    private static BoundType? TypeCaseOf(BoundType union, string name, CoreProgramModule module) =>
+        module.Analysis.DeclarationOf(union) is { TypeCaseNames: { Count: > 0 } names } && names.Contains(name)
+            ? module.Analysis.CaseTypeOf(union, name, module.Analysis.VariantInjectionScope()) : null;
 
     /// <summary>The sampler value of the evaluator value <paramref name="value"/>, as the sampler shows and compares
     /// it.</summary>

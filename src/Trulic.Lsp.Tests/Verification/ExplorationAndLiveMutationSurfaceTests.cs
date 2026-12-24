@@ -291,6 +291,35 @@ public sealed class ExplorationAndLiveMutationSurfaceTests : IDisposable
     }
 
     [Fact]
+    public void ExploreRuleAt_RunsAContextualRule()
+    {
+        const string source = """
+            module Probe.Clock
+
+            contextual NextMonth(due: Date): Integer
+              using [Moment]
+            {
+              return Moment.in(Zone.Utc).Date > due ? 9223372036854775807 + due.Month : 0
+
+              verify "before the due date" {
+                ("2026-01-31", Moment: "2026-01-01T00:00:00Z") == 0
+              }
+            }
+            """;
+        var path = Path.Combine(_root, "Clock.trulic");
+        File.WriteAllText(path, source);
+        var uri = TrulicWorkspace.PathToUri(path);
+        var workspace = new TrulicWorkspace();
+        workspace.InitializeRoot(_root, configPath: Path.Combine(_root, "trulic.json"));
+        workspace.OpenDocument(uri, source, version: 1);
+
+        var response = ExplorationStatus.ExploreRuleAt(workspace, uri, line: 6, column: 3, budget: 24, CancellationToken.None);
+
+        Assert.Equal(("Probe.Clock.NextMonth", "ArithmeticOverflow"), (response?.Target, response?.Defect));
+        Assert.Contains("Moment = ", response!.SampleInput, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task TrulicExploreRequest_ReturnsCamelCaseWirePayloadOverJsonRpc()
     {
         const string source = """

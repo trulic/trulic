@@ -63,22 +63,23 @@ pure Counts(row: MediaImpression): Boolean {
 /// A key's running total, or zero when the key is not yet present.
 ///
 /// `get` returns an `Option`, consumed by `match` (§3.9.6).
-pure TotalFor(totals: Map<String, Integer>, key: String): Integer {
+pure TotalFor(totals: Map<String, Rational>, key: String): Rational {
   return match totals.get(key) {
     Some(total) => total
     None => 0
   }
 
-  verify "an absent key totals zero" { (Map<String, Integer> { }, "a") == 0 }
-  verify "a present key reads its total" { (Map<String, Integer> { "a": 7 }, "a") == 7 }
+  verify "an absent key totals zero" { (Map<String, Rational> { }, "a") == 0 }
+  verify "a present key reads its total" { (Map<String, Rational> { "a": 7 }, "a") == 7 }
 }
 
-/// One row folded into the running totals.
-pure Accumulate(acc: Map<String, Integer>, row: MediaImpression): Map<String, Integer> {
+/// One row folded into the running totals. The totals are Rational because an
+/// Integer total can overflow after enough large rows.
+pure Accumulate(acc: Map<String, Rational>, row: MediaImpression): Map<String, Rational> {
   return acc.set(GroupingKey(row), TotalFor(acc, GroupingKey(row)) + row.Impressions)
 
   verify "adds to the key's running total" {
-    (Map<String, Integer> { "a": 1 }, Row("A", 4)) == Map<String, Integer> { "a": 5 }
+    (Map<String, Rational> { "a": 1 }, Row("A", 4)) == Map<String, Rational> { "a": 5 }
   }
 }
 
@@ -88,17 +89,17 @@ pure Accumulate(acc: Map<String, Integer>, row: MediaImpression): Map<String, In
 /// absent because an entry is a key beside a value and Trulic has no tuple
 /// type, so the two projections are read separately and stay aligned by
 /// sharing one key order.
-pure Totals(rows: List<MediaImpression>): Map<String, Integer> {
+pure Totals(rows: List<MediaImpression>): Map<String, Rational> {
   let counting = rows.filter(r => Counts(r))
-  return counting.fold(Map<String, Integer> { }, (acc, r) => Accumulate(acc, r))
+  return counting.fold(Map<String, Rational> { }, (acc, r) => Accumulate(acc, r))
 
   verify "sums the two spellings into one entry" {
-    ([Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]) == Map<String, Integer> {
+    ([Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]) == Map<String, Rational> {
       "aftonbladet.se": 100
     }
   }
   verify "drops the rows that do not count" {
-    ([Row("expressen.se", 0), Row("long tail", 500)]) == Map<String, Integer> { }
+    ([Row("expressen.se", 0), Row("long tail", 500)]) == Map<String, Rational> { }
   }
 }
 
@@ -106,7 +107,7 @@ pure Totals(rows: List<MediaImpression>): Map<String, Integer> {
 ///
 /// `sort` is ascending, and `reverse` exists because there is no descending
 /// flag — a negated key would only work for a numeric one. The key here is
-/// `TotalFor`, an Integer. Text order enters through `keys` alone, which is
+/// `TotalFor`, a Rational. Text order enters through `keys` alone, which is
 /// ascending by code point (§3.1.2) and is what makes a tie between two media
 /// deterministic rather than arbitrary. `take` is total, so a request for more
 /// than there are yields everything rather than a defect.

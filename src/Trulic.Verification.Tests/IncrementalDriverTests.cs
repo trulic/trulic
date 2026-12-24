@@ -442,18 +442,23 @@ public class IncrementalDriverTests : IDisposable
     [Fact]
     public void ExecuteEntries_RowTheEvaluatorRefuses_CompilesTheClosure_AndSaysWhy()
     {
-        // The evaluator holds no Date, so it refuses the row, and the whole load compiles: one load never mixes the
-        // evidence of two branch tables.
+        // The evaluator holds no case of a generic union, so it refuses the row, and the whole load compiles: one load
+        // never mixes the evidence of two branch tables.
         var module = Parse("""
-            module Test.Days
+            module Test.Boxes
 
-            pure Size(day: Date): Integer
+            union Box<T> { Full(Item: T), Empty }
+
+            pure Size(n: Integer): Integer
             {
-              if (day.Day == 3) { return 3 }
-              return 2
+              let box: Box<Integer> = Box.Full(n)
+              return match box {
+                Box.Full(item) => item
+                Box.Empty => 0
+              }
 
               verify "size" {
-                ("2026-01-03") == 3
+                (3) == 3
               }
             }
 
@@ -467,11 +472,11 @@ public class IncrementalDriverTests : IDisposable
             }
             """);
 
-        using var driver = IncrementalDriver.Create(new[] { ("days.trulic", module) }, configuredSeverities: null);
+        using var driver = IncrementalDriver.Create(new[] { ("boxes.trulic", module) }, configuredSeverities: null);
         var run = driver.ExecuteEntries(driver.ListEntries().Where(e => e.Kind == EntryKind.Verify));
 
         Assert.False(driver.RowsOnEvaluator);
-        Assert.Contains("Test.Days.Size", driver.EvaluatorRefusal, StringComparison.Ordinal);
+        Assert.Contains("Test.Boxes.Size", driver.EvaluatorRefusal, StringComparison.Ordinal);
         Assert.Equal(2, run.Results.Count);
         Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
     }
@@ -1662,16 +1667,19 @@ public class IncrementalDriverTests : IDisposable
     [Fact]
     public void Dispose_UnloadsTheAssemblyLoadContext()
     {
-        // The evaluator refuses the Date row, so the closure compiles and loads an ALC.
+        // The evaluator refuses a row over a generic union, so the closure compiles and loads an ALC.
         var module = Parse("""
             module Test.Disp
 
-            pure J(day: Date): Integer
+            union Box<T> { Full(Item: T), Empty }
+
+            pure J(n: Integer): Boolean
             {
-              return day.Day
+              let box: Box<Integer> = Box.Full(n)
+              return box != Box.Empty
 
               verify "J basic" {
-                ("2026-01-03") == 3
+                (3) == true
               }
             }
             """);

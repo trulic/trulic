@@ -138,7 +138,7 @@ The nightly run uses its run number as the seed and up to 10,000 inputs per memb
 
 A confirmed defect, claim violation or engine disagreement fails the build.
 The check also fails if the whole workspace tries no inputs.
-Read the gaps in the log. For example, a rule with no generator for a parameter can remain unchecked.
+Read the gaps in the log. For example, a rule over a trait can remain unchecked.
 
 The [separate control](../../.github/ci/explore.sh) checks the strengthened parcel rule, the shared rules and weighted settlement.
 It must spend all 10,000 inputs on pull requests and 100,000 each night. A gap fails this control.

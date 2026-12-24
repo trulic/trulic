@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Hir;
@@ -7,9 +8,15 @@ namespace Trulic.Verification.Smt;
 
 public sealed partial class ConjectureSampler
 {
-    internal static bool ProtectedHistory(BoundModule module)
+    private static readonly ConditionalWeakTable<BoundModule, StrongBox<bool>> TaggedCache = new();
+
+    /// <summary>Whether the module or its imports use a redacting tag.</summary>
+    internal static bool UsesRedactingTag(BoundModule module) => TaggedCache.GetValue(module, static m => new(FindRedactingTag(m))).Value;
+
+    private static bool FindRedactingTag(BoundModule module)
     {
         var tags = Disclosure(module).Tags;
+        if (tags.Count == 0) return false;
         var modules = SampleProgram.ModulesFor(module).ToArray();
         var index = Array.FindIndex(modules, m => m.Name == module.Name);
         return ModuleLinks.Of(modules).WithImports([index]).Select(i => module.Declaring(modules[i]))
@@ -17,7 +24,7 @@ public sealed partial class ConjectureSampler
             .Any(tag => tags.Contains(tag.Name));
     }
 
-    // A reached state can contain options and maps that no input generator constructs.
+    // A reached state can contain a value that no input generator constructs.
     private sealed record ReachedCall(string? Binder, object? State, Dictionary<string, object> FixedInputs)
     {
         internal CaseVerdict? CheckInputs(CoreForallCase bound, int index)
@@ -69,11 +76,7 @@ public sealed partial class ConjectureSampler
     }
 
     internal static bool FitsHistory(BoundModule module, BoundType type, object value) =>
-        HistoryDomain(type, module, "", null)?.Fits(value) == true;
-
-    private static Axis? HistoryDomain(BoundType type, BoundModule module, string slot, TargetSet? targets) =>
-        Domain(type, module, 0, EquivalenceSeeds.None, slot, targets)
-            ?? (module.Analysis.BaseTypeName(type) == "String" ? TextDomain([], EquivalenceSeeds.None) : null);
+        Domain(type, module, 0, EquivalenceSeeds.None, "", null)?.Fits(value) == true;
 
     internal static IEnumerable<object[]> HistoryArguments(BoundModule module, EngineBatch.Move move, BoundTransitions block, object? state)
     {
@@ -85,7 +88,7 @@ public sealed partial class ConjectureSampler
         {
             var name = command?.Parameters[i].Name ?? "";
             var type = move.Types[i];
-            if (HistoryDomain(type, module, name, targets) is not { Values.Length: > 0 } axis) yield break;
+            if (Domain(type, module, 0, EquivalenceSeeds.None, name, targets) is not { Values.Length: > 0 } axis) yield break;
             axes[i] = Targets(name, type, module, targets, axis).Where(axis.Fits).Distinct().Take(12).ToArray();
             if (axes[i].Length == 0) yield break;
         }

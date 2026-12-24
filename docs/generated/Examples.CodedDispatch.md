@@ -22,7 +22,7 @@ _Project: `examples`_
 - removes a destination immutably · `WithoutDestination` · verified
 - an absent destination is total · `WithoutDestination` · verified
 
-**Evidence in this build** · source `354a68acfc24`
+**Evidence in this build** · source `476fa377671d`
 
 - **Build:** passed
 - **Examples:** 9 passed ([IsInternalSwedish](Examples.CodedDispatch.md#/declarations/function/4973496e7465726e616c53776564697368) 2, [CountryField](Examples.CodedDispatch.md#/declarations/function/436f756e7472794669656c64) 1, [FinalTag](Examples.CodedDispatch.md#/declarations/function/46696e616c546167) 2, [UniqueTags](Examples.CodedDispatch.md#/declarations/function/556e6971756554616773) 1, [AllTags](Examples.CodedDispatch.md#/declarations/function/416c6c54616773) 1, [WithoutDestination](Examples.CodedDispatch.md#/declarations/function/576974686f757444657374696e6174696f6e) 2)
@@ -33,14 +33,14 @@ _Project: `examples`_
 
 ## Verification work
 
-- `Examples.CodedDispatch.IsInternalSwedish` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
-- `Examples.CodedDispatch.CountryField` arguments · search unavailable. Reason · no generator for String. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
-- `Examples.CodedDispatch.FinalTag` arguments · search unavailable. Reason · no generator for List. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
-- `Examples.CodedDispatch.UniqueTags` arguments · search unavailable. Reason · no generator for List. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
-- `Examples.CodedDispatch.AllTags` arguments · search unavailable. Reason · no generator for List. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
-- `Examples.CodedDispatch.WithoutDestination` arguments · search unavailable. Reason · no generator for Map. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
+- `Examples.CodedDispatch.IsInternalSwedish` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 2, Boundary 4, Draw 16. Independent draws 1. Generator 4, seed 42.
+- `Examples.CodedDispatch.CountryField` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 1, Boundary 2, Draw 17. Independent draws 1. Generator 4, seed 42.
+- `Examples.CodedDispatch.FinalTag` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 2, Boundary 7, Draw 17. Independent draws 1. Generator 4, seed 42.
+- `Examples.CodedDispatch.UniqueTags` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 1, Boundary 7, Draw 17. Independent draws 1. Generator 4, seed 42.
+- `Examples.CodedDispatch.AllTags` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 1, Boundary 16, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.CodedDispatch.WithoutDestination` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 2, Boundary 11, Draw 6. Independent draws 1. Generator 4, seed 42.
 - Exploration · questions 6, failures 0, unresolved 6.
-- Inputs from the budget 0. Evaluator calls 0, emitted calls 0, reused observations 0.
+- Inputs from the budget 108. Evaluator calls 108, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

@@ -21,7 +21,7 @@ _Project: `examples`_
 - a rate is a share of the whole · `Rate` · verified
 - lifecycle · `Order` · verified
 
-**Evidence in this build** · source `354a68acfc24`
+**Evidence in this build** · source `476fa377671d`
 
 - **Build:** passed
 - **Examples:** 19 passed ([AmountDue](Commerce.Orders.md#/declarations/function/416d6f756e74447565) 2, [IsOverdue](Commerce.Orders.md#/declarations/function/49734f766572647565) 4, [Money](Commerce.Orders.md#/declarations/alias/4d6f6e6579) 2, [Rate](Commerce.Orders.md#/declarations/alias/52617465) 3, [Order](Commerce.Orders.md#/declarations/entity/4f72646572) 8)
@@ -33,11 +33,12 @@ _Project: `examples`_
 ## Verification work
 
 - `Commerce.Orders.AmountDue` at 82:3 · proven. Independent check could not confirm an input. Z3's domain input holds a value the interpreter cannot build.
-- `Commerce.Orders.Order` arguments · multi-step history · reached the input budget. Reason · depth 4 of 4, 104 steps, 48 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 40 of 40, checked 40, excluded 0, lost 0. Evaluator calls 104. Evaluator only. Sources Boundary 40. Independent draws 0. Generator 3, seed 42.
-- `Commerce.Orders.AmountDue` arguments · search unavailable. Reason · no generator for Order. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
-- `Commerce.Orders.AmountDue` claim at 82:3, assertion 1 bindings · proof control on prior inputs only · search unavailable. Reason · no inputs from the rule. No assertion check completed. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 3, seed 42.
-- Exploration · questions 3, failures 0, unresolved 3.
-- Inputs from the budget 40. Evaluator calls 104, emitted calls 0, reused observations 0.
+- `Commerce.Orders.Order` arguments · multi-step history · reached the input budget. Reason · depth 3 of 4, 33 steps, 13 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 33. Evaluator only. Sources Boundary 17. Independent draws 0. Generator 4, seed 42.
+- `Commerce.Orders.AmountDue` arguments · multi-step history · reached the input budget. Distinct inputs 29 of 29, checked 29, excluded 0, lost 0. Evaluator calls 29. Evaluator only. Sources Example 2, Boundary 23, Draw 5. Independent draws 2. Generator 4, seed 42.
+- `Commerce.Orders.IsOverdue` arguments · multi-step history · reached the input budget. Distinct inputs 29 of 29, checked 29, excluded 0, lost 0. Evaluator calls 29. Evaluator only. Sources Example 4, Boundary 23, Draw 2. Independent draws 2. Generator 4, seed 42.
+- `Commerce.Orders.AmountDue` claim at 82:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 22 of 29, checked 22, excluded 0, lost 0. Evaluator calls 22. Evaluator only. Sources Example 1, Boundary 19, Draw 5. Independent draws 0. Generator 4, seed 42.
+- Exploration · questions 4, failures 0, unresolved 3.
+- Inputs from the budget 75. Evaluator calls 113, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

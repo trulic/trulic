@@ -23,7 +23,7 @@ public sealed partial class ConjectureSampler
                 try
                 {
                     foreach (var (slot, raw) in _run.Run(() => _run.Evaluator.RowInputs(_hir.Name, row)))
-                        if (slot.Kind == BoundRowSlotKind.Parameter &&
+                        if (slot.Kind is BoundRowSlotKind.Parameter or BoundRowSlotKind.Capability &&
                             SampleValues.FromEvaluator(raw, _run.Program.Program) is { } value)
                             values.Add(slot.Name, value);
                 }
@@ -31,17 +31,18 @@ public sealed partial class ConjectureSampler
                 {
                     continue;
                 }
-                if (values.Count == _function.Parameters.Length) yield return values;
+                if (_function.Parameters.All(parameter => values.ContainsKey(parameter.Name))) yield return values;
             }
         }
 
         public bool Admits(object[] tuple)
         {
-            if (tuple.Length != _paramTypes.Length)
+            // The capabilities follow the parameters, and no check limits them.
+            if (tuple.Length < _paramTypes.Length)
                 return false;
             if (_allParamsScalar)
             {
-                for (var i = 0; i < tuple.Length; i++)
+                for (var i = 0; i < _paramTypes.Length; i++)
                 {
                     var val = tuple[i];
                     if (val is null) return false;
@@ -61,7 +62,7 @@ public sealed partial class ConjectureSampler
                 previous = _run.BeginDirectRun();
             try
             {
-                for (var i = 0; i < tuple.Length; i++)
+                for (var i = 0; i < _paramTypes.Length; i++)
                 {
                     if (!SampleValues.TryToEvaluator(_run.Evaluator, tuple[i], _paramTypes[i], _core.Module, _core.Core, out _))
                         return false;
@@ -137,6 +138,7 @@ public sealed partial class ConjectureSampler
     {
         BoundPath { Head: BoundParameterSymbol or BoundForallBinderSymbol } path => string.Join(".", path.Parts),
         BoundMemberAccess member when Slot(member.Object) is { } owner => owner + "." + member.Member,
+        BoundCapabilityReference capability => capability.Name,
         _ => Binder(expression),
     };
 
@@ -169,10 +171,17 @@ public sealed partial class ConjectureSampler
         return (HirBinder.Unwrap(reverse ? test.Left : test.Right), reverse);
     }
 
-    private static object[] Targets(string slot, BoundType type, BoundModule hir, TargetSet? targets, Axis axis)
+    private static object[] Targets(InputSlot input, BoundModule hir, TargetSet? targets, Axis axis) => input.Type is { } type
+        ? Targets(input.Name, type, hir, targets, axis)
+        : Targets(input.Name, HostScalar.Of(axis.Values[0])?.Name, hir, targets, axis);
+
+    private static object[] Targets(string slot, BoundType type, BoundModule hir, TargetSet? targets, Axis axis) =>
+        Targets(slot, hir.Analysis.BaseTypeName(type), hir, targets, axis);
+
+    private static object[] Targets(string slot, string? name, BoundModule hir, TargetSet? targets, Axis axis)
     {
         if (targets is null) return axis.Values;
-        var name = hir.Analysis.BaseTypeName(type);
+        var scalar = name is null ? null : HostScalar.Named(name);
         var values = new List<object>();
         foreach (var node in targets.Nodes)
         {
@@ -190,8 +199,21 @@ public sealed partial class ConjectureSampler
             }
             var lower = reverse ? test.Operator == ">" : test.Operator == "<";
             var upper = reverse ? test.Operator == "<" : test.Operator == ">";
-            var constant = Threshold(bound, hir, targets);
+            var constant = scalar is not null && bound is BoundLiteral { Kind: LiteralKind.String } written
+                ? scalar.TryRead(written.Value) : Threshold(bound, hir, targets);
             if (constant is null) continue;
+            if (scalar is not null && scalar.Holds(constant))
+            {
+                var near = scalar.Near(constant);
+                if (near is [var below, var above] && (lower || upper)) values.Add(lower ? below : above);
+                values.AddRange([constant, .. near]);
+                continue;
+            }
+            if (name == "String" && constant is string)
+            {
+                values.Add(constant);
+                continue;
+            }
             if (name == "Boolean" && constant is bool flag)
             {
                 values.Add(test.Operator == "!=" ? !flag : flag);
@@ -220,7 +242,7 @@ public sealed partial class ConjectureSampler
                 if (MatchArmSubsumption.NextDecimal(d) is { } above) values.Add(above);
             }
         }
-        return [.. values, .. axis.Values];
+        return [.. values.Where(value => axis.Fits(value) && axis.Admits?.Invoke(value) != false), .. axis.Values];
     }
 
     private static IEnumerable<object[]> Neighbours(object[][] axes)

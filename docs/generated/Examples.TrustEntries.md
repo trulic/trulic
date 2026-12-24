@@ -17,7 +17,7 @@ _Project: `examples`_
 - against the run's clock · `IsPastDeadline` · verified
 - the deadline itself is not past · `IsPastDeadline` · verified
 
-**Evidence in this build** · source `354a68acfc24`
+**Evidence in this build** · source `476fa377671d`
 
 - **Build:** passed
 - **Examples:** 2 passed ([IsPastDeadline](Examples.TrustEntries.md#/declarations/function/497350617374446561646c696e65) 2)
@@ -25,6 +25,15 @@ _Project: `examples`_
 - **Outcomes:** no decision
 - **Mutations:** [1 variant](Examples.TrustEntries.md#/evidence) · 1 detected
 - **Trust:** [1 contextual default](Examples.TrustEntries.md#/trust)
+
+## Verification work
+
+- `Examples.TrustEntries.IsPastDeadline` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Boundary 11, Draw 4. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 1, failures 0, unresolved 1.
+- Inputs from the budget 17. Evaluator calls 17, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
 
 ## Functions
 

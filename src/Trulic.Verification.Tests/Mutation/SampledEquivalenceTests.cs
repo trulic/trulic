@@ -142,6 +142,22 @@ public class SampledEquivalenceTests
         Assert.Equal(EquivalenceVerdict.Disproved, result.Verdict);
     }
 
+    [Fact]
+    public void ANumberInTheRule_DoesNotStopTheSampleOfABoolean()
+    {
+        const string source = """
+            module Probe.SampledFlag
+            pure Compute(flag: Boolean, n: Integer): Boolean
+            {
+              BODY
+
+              verify "one" { (true, 1) == false }
+            }
+            """;
+        var result = Check(source, "return flag && n > 10;", "return flag && n >= 10;", new RefusingProver());
+        Assert.Equal((EquivalenceVerdict.Disproved, 0), (result.Verdict, result.Sampling!.Lost));
+    }
+
     // Two variants that return the same value but emit different events are
     // not equivalent.
     [Fact]
