@@ -186,7 +186,8 @@ internal static class FieldNameAnalyzer
             : null;
 
     private static BoundType? RecordOf(BoundRecord construct, ModuleAnalysis analysis) =>
-        (construct.Written.Type ?? analysis.ConstructType(construct.Written.WrittenType)) is var type && analysis.IsRecord(type)
+        (construct.Bare ? construct.Type : construct.Written.Type ?? analysis.ConstructType(construct.Written.WrittenType)) is var type
+        && analysis.IsRecord(type)
             ? type
             : null;
 

@@ -339,11 +339,17 @@ public sealed partial class TypeChecker
                 case BoundWith update:
                     CheckWithExpr(update);
                     break;
+                // The slot of a `{ … }` types it; the typing pass reports one that no slot types.
+                case BoundRecord { Bare: true } bare:
+                    if (!inPattern && bare.Type is { } slot
+                        && hir.Analysis.DeclarationOf(slot)?.Declaration is RecordDeclarationSyntax built)
+                        CheckEveryFieldIsAssigned(built, slot.Name.Format(), bare.Fields, bare.Location);
+                    break;
                 case BoundRecord record when !handledKinds.Contains(record):
-                    CheckConstruction(hir, record.Written, record.Bare, record.Fields, record.Location, inPattern);
+                    CheckConstruction(hir, record.Written, record.Fields, record.Location, inPattern);
                     break;
                 case BoundRecordPattern { Head: { } head } pattern when !handledKinds.Contains(pattern):
-                    CheckConstruction(hir, head, bare: false, assignments: default, pattern.Location, inPattern: true);
+                    CheckConstruction(hir, head, assignments: default, pattern.Location, inPattern: true);
                     break;
                 case BoundMatch { Handled: { } handling } match:
                     foreach (var arm in match.Arms)
@@ -406,15 +412,11 @@ public sealed partial class TypeChecker
     private void CheckConstruction(
         BoundModule hir,
         BoundTypeRef written,
-        bool bare,
         ImmutableArray<BoundFieldInit> assignments,
         SourceLocation location,
         bool inPattern)
     {
         var typeName = written.Head;
-        // A `{ … }` no slot types names no type; the typing pass reports it.
-        if (bare && typeName.Length == 0)
-            return;
         var module = hir.Analysis.Module;
         var resolvedEntry = _symbols.ResolveType(typeName, includeErrorTypes: true);
         var resolved = resolvedEntry?.Syntax;
@@ -439,31 +441,9 @@ public sealed partial class TypeChecker
         if (inPattern || IsCollectionLiteral(written, assignments, resolvedEntry))
             return;
 
-        var fields = resolved is RecordDeclarationSyntax recordDecl ? recordDecl.Fields : null;
-        if (fields is not null)
+        if (resolved is RecordDeclarationSyntax built)
         {
-            var autoInitField = resolved is RecordDeclarationSyntax
-            {
-                Transitions: { WholeRecord: false, InitRecord: null, InitState: not null, TargetField: { } tf }
-            }
-                ? tf
-                : null;
-            var assigned = new HashSet<string>(
-                assignments.Where(a => a.Path.Length > 0).Select(a => a.Path[0]), StringComparer.Ordinal);
-            var missing = fields
-                .Where(f => f.Name is { } fieldName
-                    && !assigned.Contains(fieldName)
-                    && !string.Equals(fieldName, autoInitField, StringComparison.Ordinal))
-                .Select(f => $"'{f.Name}'")
-                .ToList();
-            if (missing.Count > 0)
-                _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.ConstructionMissingField,
-                    $"Construction of '{typeName}' does not assign "
-                        + $"field{(missing.Count == 1 ? "" : "s")} {string.Join(", ", missing)}; a construction "
-                        + "builds the full record, so every field must be assigned",
-                    DiagnosticSeverity.Error,
-                    location));
+            CheckEveryFieldIsAssigned(built, typeName, assignments, location);
             return;
         }
 
@@ -482,6 +462,30 @@ public sealed partial class TypeChecker
                 + "a construction builds a shape, an entity or a variant with named fields",
             DiagnosticSeverity.Error,
             written.Location));
+    }
+
+    private void CheckEveryFieldIsAssigned(
+        RecordDeclarationSyntax built, string typeName, ImmutableArray<BoundFieldInit> assignments, SourceLocation location)
+    {
+        var autoInitField = built is { Transitions: { WholeRecord: false, InitRecord: null, InitState: not null, TargetField: { } target } }
+            ? target
+            : null;
+        var assigned = new HashSet<string>(
+            assignments.Where(a => a.Path.Length > 0).Select(a => a.Path[0]), StringComparer.Ordinal);
+        var missing = built.Fields
+            .Where(f => f.Name is { } fieldName
+                && !assigned.Contains(fieldName)
+                && !string.Equals(fieldName, autoInitField, StringComparison.Ordinal))
+            .Select(f => $"'{f.Name}'")
+            .ToList();
+        if (missing.Count > 0)
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.ConstructionMissingField,
+                $"Construction of '{typeName}' does not assign "
+                    + $"field{(missing.Count == 1 ? "" : "s")} {string.Join(", ", missing)}; a construction "
+                    + "builds the full record, so every field must be assigned",
+                DiagnosticSeverity.Error,
+                location));
     }
 
     private static bool IsCollectionLiteral(
