@@ -662,7 +662,8 @@ public sealed class MutationStatusTests : IDisposable
         var (uri, edits) = Assert.Single(action.Edit!.DocumentEdits());
         Assert.Equal(_uri, uri.ToString());
         var draft = Apply(source, Assert.Single(edits));
-        Assert.Equal(source.Replace("(10) == 5", "(10) == 5\n    (21) == ___", StringComparison.Ordinal), draft);
+        var newline = source.Contains("\r\n", StringComparison.Ordinal) ? "\r\n" : "\n";
+        Assert.Equal(source.Replace("(10) == 5", $"(10) == 5{newline}    (21) == ___", StringComparison.Ordinal), draft);
         Assert.Equal(source, File.ReadAllText(path));
 
         var file = Path.Combine(_root, ExplorationFeedback.RelativePath);

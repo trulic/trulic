@@ -431,6 +431,51 @@ public class TimeTypeSetTests
             hit.Location.Column);
     }
 
+    [Theory]
+    [InlineData("Instant", "2026-01-01T23:30:00Z", "2026-01-02T00:30:00Z", "2026-01-02T01:30:00Z")]
+    [InlineData("LocalDateTime", "2026-01-01T23:30:00", "2026-01-02T00:30:00", "2026-01-02T01:30:00")]
+    [InlineData("Time", "09:30:00", "10:30:00", "11:30:00")]
+    [InlineData("Duration", "PT30M", "PT1H30M", "PT2H30M")]
+    public void ADurationLiteral_FillsTheArgumentOfAdd(string type, string from, string oneLater, string twoLater)
+    {
+        var rows = RunnableRows($$"""
+            module Test.Later
+
+            pure Later(at: {{type}}, one: Boolean): {{type}}
+            {
+              return one ? at.add("PT1H") : at.add(one ? "PT1H" : "PT2H")
+
+              verify "adds the written duration" {
+                ("{{from}}", true) == "{{oneLater}}"
+                ("{{from}}", false) == "{{twoLater}}"
+              }
+            }
+            """);
+
+        Assert.Equal(2, rows.Count);
+        foreach (var row in rows)
+        {
+            var ctx = new RecordingRunContext();
+            row.Run(ctx);
+            Assert.True(ctx.Outcome == VerifyOutcome.Pass, $"actual={ctx.Actual}, expected={ctx.Expected}, message={ctx.Message}");
+        }
+    }
+
+    [Theory]
+    [InlineData("\"P1M\"", "Literal \"P1M\" cannot be a `Duration`")]
+    [InlineData("\"PT\" + \"1H\"", "`\"PT\" + \"1H\"` has type `String`")]
+    [InlineData("text", "`text` has type `String`")]
+    public void AnArgumentOfAddThatIsNoDuration_IsRefused(string argument, string reason)
+    {
+        var source = $$"""
+            module Test.Later
+            pure Later(at: Instant, text: String): Instant { return at.add({{argument}}) }
+            """;
+
+        var refusal = Assert.Single(Diagnostics(source), found => found.Code == DiagnosticCodes.IntrinsicArgumentType);
+        Assert.Contains(reason, refusal.Message, StringComparison.Ordinal);
+    }
+
     // -------------------------------------------------------------------------
     // Silence corpus. TRULIC2109 is a non-overridable band-2 error, so an
     // over-fire refuses a legal program with no way to suppress it.
