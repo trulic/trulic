@@ -1598,6 +1598,46 @@ public class PropertyVerificationIntegrationTests : IDisposable
             diag.Message);
     }
 
+    // Read as the declaration, the `T` of a pair has one value, or a value that no pair here holds.
+    [Theory]
+    [InlineData("")]
+    [InlineData("union T { Solo }")]
+    [InlineData("shape T { Name: Integer }")]
+    public void ADeclarationNamedLikeATypeParameter_ChangesNoVerdict(string declaration)
+    {
+        WriteSource("test.trulic", $$"""
+            module Test.TP
+
+            {{declaration}}
+
+            shape Pair<T> {
+              Left: T
+              Right: T
+            }
+
+            pure Same(p: Pair<Integer>): Boolean {
+              return p.Left == p.Right
+
+              verify "same" {
+                (Pair<Integer> { Left: 1, Right: 1 }) == true
+                (Pair<Integer> { Left: 1, Right: 2 }) == false
+              }
+
+              verify "always" forall (p) {
+                (p) == true
+              }
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var claim = run.Results.Single(r => r.EntryName.Contains("always", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Failed, claim.State);
+        Assert.Equal("counter-example at case 1: p = Pair { Left: 1, Right: 2 }", claim.Message);
+        Assert.DoesNotContain(run.Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+    }
+
     /// <summary>
     /// Only a claim Z3 proved enters the index of proven claims both drivers
     /// pass to the module VCs (ADR-0003). A sampled claim is Verified too, but

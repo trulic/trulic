@@ -398,7 +398,7 @@ public class RefusalReasonTests : IDisposable
                 // 9 -> 10: a payload field whose type does not resolve, in a
                 // union's equality (#744).
                 ("DefectFreedomUnproven", 2),
-                ("EqualityInexpressible", 10),
+                ("EqualityInexpressible", 8),
                 ("RefusedOperator", 23),
             },
             byReason.OrderBy(kv => kv.Key, StringComparer.Ordinal)

@@ -645,6 +645,40 @@ public sealed class DecisionEquivalenceTests : IDisposable
             """, MutationOp.UpdateDeletion, MutationOp.CheckReorder));
     }
 
+    // The `T` of a pair is an Integer here. Read as the union, it has one value, and each update of it is harmless.
+    [Fact]
+    public void A_type_parameter_is_not_the_declaration_that_has_its_name()
+    {
+        Assert.Equal("""
+            Left: p.Right: Indistinguishable, Disproved at p = Pair { Left: 1, Right: 0, Codes: [] }: 
+            """, Judged("""
+            type Bit: Integer
+              check value >= 0 && value <= 1 rejects NotABit("zero or one")
+              verify "all" {
+                (0) == 0
+                (1) == 1
+                (-1) rejects NotABit
+                (2) rejects NotABit
+              }
+
+            union T { Solo }
+
+            shape Pair<T> {
+              Left: T
+              Right: T
+              Codes: List<Bit>
+            }
+
+            pure Copy(p: Pair<Bit>): Pair<Bit> {
+              return p with { Left: p.Right }
+
+              verify "all" {
+                (Pair<Bit> { Left: 0, Right: 1, Codes: [] }) is { Right: 1 }
+              }
+            }
+            """, MutationOp.UpdateDeletion));
+    }
+
     // No proof reads a lambda's arms, and no sampled input takes both of them.
     [Fact]
     public void An_exchange_without_an_input_that_takes_both_is_counted_and_not_measured()
