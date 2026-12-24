@@ -2269,7 +2269,9 @@ fields. A union, an enum, a trait or an alias over one of them there is
 `TRULIC2152`. The same holds for an `error` declaration, and for a built-in
 other than `List<T> { }` and a `Map<K, V> { … }` literal: `Integer { }` and
 `Option<Integer> { }` are `TRULIC2152`. A field with no value
-in the braces is `TRULIC2153`. A pattern names only the fields it tests, so neither rule judges a pattern.
+in the braces is `TRULIC2153`, also in a construction without a name (`{ Count: n }` at a slot of the shape)
+and in an entity that a row lists after `given` or `expect`. A pattern names only the fields it tests, so
+neither rule judges a pattern.
 A field named twice is `TRULIC2036`, in a construction and in a pattern, and a
 name a shape or an entity does not declare is `TRULIC2010`, with the declared
 fields (§5.6 states both rules for every list of field names).
@@ -2645,6 +2647,11 @@ generated type keeps its value behind a reference, because the .NET runtime
 does not load a value type whose field holds such an instantiation of itself.
 It is still a value: `Equals`, `GetHashCode`, `Value` and `default` read as
 for any alias.
+
+A shape or an entity whose every value holds another value of the
+same type has no finite value, so it is TRULIC2129 as well:
+`shape Node { Next: Node }`. The message shows the cycle. Put the field that
+holds it in an `Option`, a `List` or a `Map`.
 
 An alias over a union also renames its variant values. If `type SA: Status`,
 then `SA.Draft` denotes the same nullary value as `Status.Draft`. The compiler
@@ -3320,7 +3327,8 @@ enum Channel {
   constant, so applying it as a call or a record, `Channel.Web()` or
   `Channel.Web {}`, is `TRULIC2138`; the value is written `Channel.Web`.
 - **Not self-named.** A member with the enum's own name is `TRULIC2061`, as a
-  union variant named after its union is.
+  union variant named after its union is, and a union that lists itself as a
+  type case (`union Loop(Item, Loop)`).
 - **No `Variants` holder.** A member written through one, `Channel.Variants.Web`,
   is `TRULIC2002`; write `Channel.Web`. A member may be named `Variants`: it is
   then a value, and `Channel.Variants.Web` reads a member `Web` of that value,
@@ -4133,11 +4141,11 @@ union DeletionStatus {
 **Key Semantics:**
 
 1. **One-line and block forms**: `Name(params): From => To` is one arrow, and the clauses (`when`, `because`, `check`, `with`, `emits`, `fulfills`) follow on the next lines. `Name(params) { … }` holds several arrows. A transition with no parameters omits the parentheses: `Ship: Paid => Shipped`, never `Ship()`.
-2. **Source lists**: `[Draft, Submitted] => Paid` allows the arrow from each listed state.
+2. **Source lists**: `[Draft, Submitted] => Paid` allows the arrow from each listed state. A state listed twice is `TRULIC2003`.
 3. **`unchanged`**: `From => unchanged` accepts the command and keeps the state. On a field machine its `with { … }` updates still apply. The arrow adds no edge to the graph.
-4. **`init`**: the entry and creation rule. Declare it as a value (`init Draft`), or use it as the source of creation arrows (`Write: init => Draft`), never both in one block (`TRULIC2161`). A creation transition takes no state, so it lists no other source, and it has one arrow, `init => State`, or a guarded chain of them (see **Guarded arrows**); a creation chain that an unguarded arrow closes before its last arrow, so that the arrows after it are never taken, and `init => unchanged`, which keeps nothing, are `TRULIC2163`. Only a union can create its state from nothing; on a field machine the record is built by construction, so `init =>` is `TRULIC2163` there too. When a governed record declares `init State`, omitting the governed field in a record literal supplies `State`, an explicit `State` is accepted, and any other, null, or dynamic value is refused (`TRULIC2200`). When a governed record or standalone union declares no `init` (and no creation arrows on a union), direct public construction is refused (`TRULIC2201`). Direct construction of a non-initial state on a governed union is also `TRULIC2200`. `init` gives the diagram its start node and reachability its entry. Without `init`, a state is unreachable when it is neither a source nor a target of an arrow.
+4. **`init`**: the entry and creation rule. Declare it as a value (`init Draft`), a state without a payload (`TRULIC2006`), or use it as the source of creation arrows (`Write: init => Draft`), never both in one block (`TRULIC2161`). A creation transition takes no state, so it lists no other source, and it has one arrow, `init => State`, or a guarded chain of them (see **Guarded arrows**); a creation chain that an unguarded arrow closes before its last arrow, so that the arrows after it are never taken, and `init => unchanged`, which keeps nothing, are `TRULIC2163`. Only a union can create its state from nothing; on a field machine the record is built by construction, so `init =>` is `TRULIC2163` there too. When a governed record declares `init State`, omitting the governed field in a record literal supplies `State`, an explicit `State` is accepted, and any other, null, or dynamic value is refused (`TRULIC2200`). When a governed record or standalone union declares no `init` (and no creation arrows on a union), direct public construction is refused (`TRULIC2201`). Direct construction of a non-initial state on a governed union is also `TRULIC2200`. `init` gives the diagram its start node and reachability its entry. Without `init`, a state is unreachable when it is neither a source nor a target of an arrow.
 5. **Capabilities**: `using [...]` lets the arrows read capabilities (such as `Moment` or `CauseId`) without host arguments in the domain signature.
-6. **Updates**: on a field machine, `with { … }` lists the other fields the arrow updates. An empty `with { }` is refused; leave the clause out. A union's own block has no fields, so a `with` there is `TRULIC2010`; put the data in the target state's payload.
+6. **Updates**: on a field machine, `with { … }` lists the other fields the arrow updates. An empty `with { }` is refused; leave the clause out. The target sets the governed field, so that field in the `with` is `TRULIC2010`. A union's own block has no fields, so a `with` there is `TRULIC2010`; put the data in the target state's payload.
 7. **Validation**: `check … rejects` adds a business rule to an arrow. The rejection type must be a declared `error` union (`TRULIC2103`; a built-in error is `TRULIC2059`), and one block rejects with one union (`TRULIC2056`). A `check` or an `otherwise` that rejects with a value, such as a field's member, rejects with the value's type ("Qualified names"): a value of another type is `TRULIC2103` at the rejection, and the value's error counts toward the one union, in a decorating block's clause and in the union's block a decorating block takes over. A target whose union names nothing in scope is `TRULIC2001`. An `error` cannot declare type parameters, so the channel is free of them.
 8. **The channel**: each block owns its rejection channel, `TransitionRejection<State, E>`. It has two members: `NotAllowed(State, Command)`, the refusal of a state the transition lists no arrow from, and `Rejected(E)`, the member a `check … rejects` clause or an `otherwise rejects` names. `E` is the author's error union, unchanged: nothing is added to it. A block with neither a `check … rejects` clause nor an `otherwise rejects` has `E = NoRejection`, so it refuses only with `NotAllowed`. A verify row asserts the refusal by name, `Approve(Draft) rejects NotAllowed`, and the docs read "`Approve` is not allowed while `Draft`". A row that names a member of an `error` the block does not reject with is `TRULIC3004`. The name `NotAllowed` is the block's, so an `E` that declares a member of that name declares it twice (`TRULIC2003`).
 9. **Verify blocks**: a block declares any number of named `verify` blocks. On a union machine the row subject is a bare state of that union (`Submit(Draft)`), and a bare state on the right of `==` names a state of the same union. On a field machine the subject is an example of the record. A row passes the state (none for a creation transition), one argument for each parameter, then optional labelled capabilities (§6.1.2). A wrong argument count gives `TRULIC2128`. For an overloaded transition, the state and parameters select the overload. For migration, an exact positional count takes precedence over a match with trailing capabilities. An ambiguous count selects neither overload. A verify row of a generic union's block runs the instantiation its values pin, by the inference a construction has (§3.15): in `Fill(Empty, 1) == Full(1)` over `union Box<T>` the `1` passed at `v: T` makes `T` an `Integer`, so the state and the expected value are `Box<Integer>`, and the host calls `BoxTransitions.Fill<long>(…)`. A value at a slot built over `T` pins it as well (`[1]` at `xs: List<T>`), a creation transition's argument does (`MakeWith(1) == Full(1)` calls `BoxTransitions.MakeWith<long>(1)`), and so does a state whose payload holds a value (`Fill(Full(3), 4)`, `Reset(Full { V: 2 })`). A payload the pinned instance does not hold (`Fill(Empty, 1) == Full("x")`) is `TRULIC2115`. A row that nothing pins, such as `Make() == Empty` for a creation transition with no parameter or `Reset(Empty) == Empty` from a state with no payload, is `TRULIC2145` at the row, naming each parameter still unpinned, and a bare state that only the row could pin adds nothing beside it; pass a value of that parameter to fix it.
@@ -4674,7 +4682,7 @@ shape Invoice : Taxable {
 
 A shape implementing a trait must contain every field the trait requires, with matching names and types. Failure to satisfy the contract is a compile-time error at the shape definition site.
 
-Only a `trait` can follow `:`. Any other type there is `TRULIC2151`, a tag is `TRULIC2150`, and a trait listed twice is `TRULIC2003`.
+Only a `trait` can follow `:`. Any other type there is `TRULIC2151`, a tag is `TRULIC2150`, and a trait listed twice is `TRULIC2003`. A tag written twice on one field is `TRULIC2003` too.
 
 A shape can implement multiple traits:
 
@@ -4701,7 +4709,9 @@ shape Order : Taxable {
 }
 ```
 
-Aliasing supports dot-path expressions for nested access. Without an `implement` block, field matching is by name and type.
+A path can read a field of a nested record, as `ShipTo.Country` does. It reads fields only: a member of a built-in value, such as `Label.Length`, is not one. Without an `implement` block, field matching is by name and type.
+
+`TRULIC2015` refuses a path that reads no field, a mapping for a field that the trait does not declare, a second block for one trait, and a block for a trait that the shape does not list after `:`.
 
 ### 3.8.4 Usage in Functions
 
@@ -4924,6 +4934,8 @@ use the same source name as one of its declaration's type parameters, as in
 `shape Box<T> { T: T }`. The field remains `T`; the generated host uses a
 collision-free spelling for the type parameter throughout its members and
 boundary parser. Documentation continues to show the source type parameter.
+A type parameter with the name of its declaration (`shape Pair<Pair>`), or with
+the name of a variant of its union, is `TRULIC2003`.
 
 **Semantic rules for generic envelopes.** Because a generic envelope is data, not logic, a type parameter `T` is *opaque* — the envelope is defined for every instantiation, so it may not assume any capability a particular `T` might have:
 
@@ -5660,7 +5672,9 @@ names one parameter bare, `x => …`, or several in parentheses,
 `x => …`. `fold` and `reduce` pass the accumulator and an element, so their
 callback takes two parameters. Every other operation passes one element. A
 callback with another count is **`TRULIC2120`**, and the message names the head
-to write. `_` names a parameter that the body does not read, and it can repeat;
+to write. Any other value there is **`TRULIC2120`** too: the name of a function
+is not a callback, so write `x => Twice(x)` for `Twice`. A lambda where a value
+goes, such as the argument of a function, is the same error. `_` names a parameter that the body does not read, and it can repeat;
 a body that reads `_` from a head that repeats it is **`TRULIC1001`**. Another
 name written twice in one head is **`TRULIC1001`**. A lambda cannot
 return another lambda: the curried `acc => x => …` is `TRULIC1001`, and its
@@ -7635,6 +7649,8 @@ match o {                      // o: Option<Status>
 
 Over a call that can reject and does not emit, a lowercase name at the top of an arm binds the success value (the handling form, §4.2). A case there names a kind of the callee's error union, unqualified or qualified by the union's name, or a case of the success value. A PascalCase name that is neither, such as the success type's own name, is refused at the pattern. A lowercase name that spells a kind, ignoring case (`empty =>` over a callee that rejects `Fault.Empty`), still binds the success value, and is `TRULIC2190` because it spells the kind; the kind comes before a case of the success value of the same spelling.
 
+**A record pattern reads fields.** The braces of a pattern hold field names, not the entries of a map: `Map { "c": 3 }` in an arm is a parse error. Bind the map and read the entry in a guard, `m when m.containsKey("c") => …`.
+
 **Field patterns over a built-in scalar.** A field pattern over a built-in scalar, `Scalar { Member: pattern }`, reads the scalar's members that take no argument and say something about it: the time components and calendar members of §3.1 (`Date { Year: y }`, `Time { Hour: 12 }`, `Date { DaysInMonth: 31 }`), the `Length` of a `String` or a `Bytes` (`String { Length: 0 }`), and `Text`, which every value carries (`Integer { Text: "5" }`) (#1249). `TRULIC2123` names the members a pattern over a given scalar reads. Each field reads its member exactly as `s.Member` does in an expression, with the same type and the same meaning, and its sub-pattern is checked against that type (§3.15.12). The head may spell the position's declared type or any type in that type's base chain. For `type Name: String` and `type Name2: Name`, a `Name2` position accepts `Name2`, `Name`, and `String` heads. It refuses a sibling alias and an alias narrower than the position with `TRULIC2147`, consistent with nominal isolation (§3.3.1). A pattern with no head, `{ Length: n }`, is typed as its position, so it reads the same members and closes a `match` as the base-spelled head does.
 
 - A member the scalar does not carry, or a host member the language does not declare (`Uuid { Variant: 1 }`), is `TRULIC2123` at the field. A member that takes an argument (`Date { daysUntil: 1 }`) is `TRULIC2120`; read it in a guard.
@@ -8627,9 +8643,8 @@ and does not parse. A name the record does not
 declare is **`TRULIC2010`** at the name, and in a `with` or an `is { … }` at each segment of a path, and the
 help lists the declared fields with a "did you mean" when one is close. The
 record is the base's type in a `with`, the shape or the entity a construction
-names, the result (or the record a transition row runs on) in a value item of
-an `is { … }` (a chain item's name is read as a value: `TRULIC2002`, §6.3.1),
-and the record the block governs in an arrow's `with`. An `is { … }` reads its
+names, the result (or the record a transition row runs on) in an item of
+an `is { … }`, and the record the block governs in an arrow's `with`. An `is { … }` reads its
 path, so a member of a value that is not a record (`Items.Length`, and its
 `Text`) is not a field name, and a shape, an entity or a trait has no
 implicit `Text` (§6.3.1); a member the value does not have
@@ -8723,19 +8738,25 @@ match order.Discount {
 }
 ```
 
-**Union Variants:**
-Deep paths work with union payload fields:
+**Unions and Traits:**
+A path sets the fields of a record. It does not go through a union, whose value may be another case, or through a trait, whose fields can only be read. Each is `TRULIC2010` at the path. Bind the case and copy it:
 
-```trulic ignore
-union OrderStatus {
-  Draft
-  Confirmed(At: Instant, By: UserId)
-}
+```trulic emit
+module Docs.CopyACase
 
-// ✅ Allowed when Status is Confirmed variant
-match order.Status {
-  Confirmed(_, _) => order with { Status.By: newUserId }
-  _ => order
+shape Order { Id: Integer, Status: OrderStatus }
+union OrderStatus { Draft, Confirmed(At: Integer, By: String) }
+
+pure Reassign(order: Order, by: String): Order {
+  return match order.Status {
+    Confirmed c => order with { Status: c with { By: by } }
+    _ => order
+  }
+
+  verify "sets the payload of the case" {
+    (Order { Id: 1, Status: Confirmed { At: 7, By: "Ann" } }, "Bo") is { Status: Confirmed { At: 7, By: "Bo" } }
+    (Order { Id: 1, Status: Draft }, "Bo") is { Status: Draft }
+  }
 }
 ```
 
@@ -9225,9 +9246,12 @@ inside containers.
 The rule in one sentence: *about one field → colon; about the subject as a whole
 → a bare boolean expression* (e.g. Items.contains(x)).
 Name each field once. Two items on one field are TRULIC2036; write a range as one chain (Total: > 30.00 && < 100.00). A value item
-(`Total: 35.0`) on a name the subject does not declare is `TRULIC2010`, at
-each segment of a dotted item, with a "did you mean" (§5.6); a chain item
-(`Totl: > 30.00`) reads its name as a value, so there it is `TRULIC2002`.
+(`Total: 35.0`) or a chain item (`Total: > 30.00`) on a name the subject does
+not declare is `TRULIC2010`, at each segment of a dotted item, with a
+"did you mean" (§5.6). A whole-subject item is a `Boolean`; another value there
+(`is { Total }`) is `TRULIC2004`. A case that carries a payload is not a value
+without it, so `Status: Paid` for a case `Paid(By: String)` is `TRULIC2157`:
+write the payload.
 An item reads the subject's members as a record's fields, everywhere in the
 item: on either side of a comparison, under `!`, and as a call's receiver
 (#1353). A bare name resolves in this order: a name an inner binder takes (a
