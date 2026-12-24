@@ -1,5 +1,6 @@
 using System.Diagnostics.CodeAnalysis;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Hir;
@@ -19,9 +20,9 @@ public sealed partial class ConjectureSampler
         if (axis.Admits is not null || !HasChecks(type, hir) || Admission.Of(type, hir) is not { } admission) return axis;
         var values = axis.Values.Where(admission.Admits).ToArray();
         var scalar = hir.Analysis.ResolveBaseType(type)?.Base is { Identity: BoundTypeIdentity.BuiltIn { Name: var name } }
-            && (HostScalar.Named(name) is not null || Generators.ContainsKey(name)) ? name : null;
+            && (HostScalar.Named(name) is not null || ConversionLattice.IsNumeric(name)) ? name : null;
         if (values.Length == 0 && scalar is not null)
-            values = Found(AliasesOf(type, hir).Concat<BoundNode>(hir.Declarations).SelectMany(node => Written(node, scalar, hir)));
+            values = Found(AliasesOf(type, hir).Concat(DeclarationsWithoutConstants(hir)).SelectMany(node => Written(node, scalar, hir)));
         if (values.Length == 0 && axis.Draw is { } probe)
         {
             var random = new Random(0);

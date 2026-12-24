@@ -159,6 +159,7 @@ public sealed class ExplorationTypeTests
     [InlineData("Rational", "value == Rate", "Rate", "const Rate: Rational = 7.0 / 3.0")]
     [InlineData("Decimal", "value * value == 2209.0", "47.0", "")]
     [InlineData("Integer", "value >= 0 && value <= 3000000000 && value * value == 4096", "64", "")]
+    [InlineData("String", "value.Length == Size && value.startsWith(Prefix)", "Prefix + \"-0001\"", "const Prefix: String = \"SE\"\nconst Size: Integer = 7")]
     public void ANarrowTypeLeavesTheOtherInputsOpenToTheSearch(string type, string condition, string valid, string constant)
     {
         var check = Explore(Parse($$"""

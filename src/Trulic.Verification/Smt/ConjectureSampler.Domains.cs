@@ -221,6 +221,10 @@ public sealed partial class ConjectureSampler
         string slot, TargetSet? targets, IReadOnlyList<FieldCheck>? checks = null) =>
         AnyValue(type, hir, depth, seeds, slot, targets, checks) is { } axis ? Admitted(axis, type, hir) : null;
 
+    // The declaration of a constant can hold a protected value, and a reference to that constant yields none.
+    private static IEnumerable<BoundNode> DeclarationsWithoutConstants(BoundModule hir) =>
+        hir.Declarations.Where(declaration => declaration is not BoundConstDecl);
+
     // The values that a declaration writes in the form of a built-in scalar, each with the values next to it.
     private static IEnumerable<object> Written(BoundNode root, string type, BoundModule hir)
     {
@@ -237,7 +241,7 @@ public sealed partial class ConjectureSampler
                 yield return value;
                 foreach (var near in scalar.Near(value)) yield return near;
             }
-            else if (IsExactNumber(value) && Generators.ContainsKey(type))
+            else if (IsExactNumber(value) && ConversionLattice.IsNumeric(type))
                 foreach (var step in new[] { 0, -1, 1 })
                     if (NumberOf(type, ToRational(value) + step) is { } near) yield return near;
         }

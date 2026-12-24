@@ -1,4 +1,5 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Numerics;
 using System.Text;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Hir;
@@ -41,13 +42,13 @@ public sealed partial class ConjectureSampler
     // let the evaluator admit each guess. A text that no guess reaches can still come from the module's own rows.
     private static Axis? TextDomain(BoundType type, BoundModule hir, EquivalenceSeeds seeds, IReadOnlyList<FieldCheck>? checks)
     {
-        object[] known = [.. StringBoundaries(seeds).Concat((checks ?? []).SelectMany(check => Texts(check.Check.Condition))).Distinct()];
+        object[] known = [.. StringBoundaries(seeds).Concat((checks ?? []).SelectMany(check => Texts(check.Check.Condition, hir))).Distinct()];
         var aliases = AliasesOf(type, hir).ToArray();
         if (aliases.All(alias => alias.Checks.IsEmpty)) return RawText(known);
 
         if (Admission.Of(type, hir) is not { } admission) return null;
-        var values = Admitted([.. aliases.SelectMany(Texts), .. known.Cast<string>(), .. Guesses(aliases)]);
-        if (values.Length == 0) values = Admitted(hir.Declarations.SelectMany(Texts));
+        var values = Admitted([.. aliases.SelectMany(alias => Texts(alias, hir)), .. known.Cast<string>(), .. Guesses(aliases, hir)]);
+        if (values.Length == 0) values = Admitted(DeclarationsWithoutConstants(hir).SelectMany(declaration => Texts(declaration, hir)));
         return values.Length == 0 ? null : new Axis([.. values], null, value => value is string, (random, _) =>
         {
             var text = values[random.Next(values.Length)];
@@ -60,17 +61,20 @@ public sealed partial class ConjectureSampler
             [.. texts.Distinct(StringComparer.Ordinal).Take(TextCandidateLimit).Where(admission.Admits).Take(TextValueLimit)];
     }
 
-    private static IEnumerable<string> Texts(BoundNode root) => HirWalk.DescendantsAndSelf(root)
-        .OfType<BoundLiteral>().Where(literal => literal.Kind == LiteralKind.String).Select(literal => literal.Value);
+    private static IEnumerable<string> Texts(BoundNode root, BoundModule hir) => HirWalk.DescendantsAndSelf(root).Select(node => node switch
+    {
+        BoundLiteral { Kind: LiteralKind.String } literal => literal.Value,
+        BoundConstReference constant => Threshold(constant, hir, null) as string,
+        _ => null,
+    }).OfType<string>();
 
     // A check can state a required part, a length, or both.
-    private static IEnumerable<string> Guesses(IReadOnlyList<BoundTypeAliasDecl> aliases)
+    private static IEnumerable<string> Guesses(IReadOnlyList<BoundTypeAliasDecl> aliases, BoundModule hir)
     {
         var checks = aliases.SelectMany(alias => alias.Checks).Select(check => check.Condition).ToArray();
-        var parts = checks.SelectMany(Texts).Append("").Distinct(StringComparer.Ordinal).Take(6).ToArray();
-        var lengths = checks.SelectMany(HirWalk.DescendantsAndSelf).OfType<BoundLiteral>().Select(Numeral)
-            .Where(n => n is >= 0 and <= AxisLimit && n == decimal.Truncate(n.Value))
-            .SelectMany(n => new[] { (int)n! - 1, (int)n, (int)n + 1 }).Append(8).Where(n => n >= 0).Distinct().ToArray();
+        var parts = checks.SelectMany(check => Texts(check, hir)).Append("").Distinct(StringComparer.Ordinal).Take(6).ToArray();
+        var lengths = checks.SelectMany(check => Written(check, "Integer", hir)).Cast<BigInteger>()
+            .Where(n => n >= 0 && n <= AxisLimit).Select(n => (int)n).Append(8).Distinct().ToArray();
         foreach (var first in parts)
             foreach (var last in parts)
                 foreach (var length in lengths)
