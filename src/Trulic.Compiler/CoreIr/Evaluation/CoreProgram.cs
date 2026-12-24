@@ -125,6 +125,7 @@ internal sealed class CoreProgram
     private readonly Dictionary<string, CoreProgramModule> _modules = new(StringComparer.Ordinal);
     private readonly Dictionary<string, CoreProgramFunction> _functions = new(StringComparer.Ordinal);
     private readonly Dictionary<string, (CoreProgramModule Module, CoreDecl Decl)> _declarations = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (CoreProgramModule Module, CoreConstant Decl)> _constants = new(StringComparer.Ordinal);
 
     private readonly CoreProgram? _parent;
     private readonly CoreProgramFunction? _overrideFunction;
@@ -187,16 +188,24 @@ internal sealed class CoreProgram
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
         foreach (var declaration in module.Core.Declarations)
         {
-            // A type and a function can share a name, so the two live in tables of their own. A name declared twice is
-            // an error the analysis reports, and the first declaration is the one it reads.
+            // A type, a function and a constant can share a name, so each kind has a table of its own. A name declared
+            // twice in one kind is an error the analysis reports, and it reads the first declaration.
             var name = $"{module.Name}.{declaration.Name}";
-            if (declaration is not CoreFunction function)
+            switch (declaration)
             {
-                if (!_declarations.ContainsKey(name))
-                    _declarations[name] = (module, declaration);
+                case CoreFunction function:
+                    if (!_functions.ContainsKey(name) && functionsByName.TryGetValue(function.Name, out var syntaxDecl))
+                        _functions[name] = Describe(module, function, syntaxDecl);
+                    break;
+                case CoreConstant constant:
+                    if (!_constants.ContainsKey(name))
+                        _constants[name] = (module, constant);
+                    break;
+                default:
+                    if (!_declarations.ContainsKey(name))
+                        _declarations[name] = (module, declaration);
+                    break;
             }
-            else if (!_functions.ContainsKey(name) && functionsByName.TryGetValue(function.Name, out var syntaxDecl))
-                _functions[name] = Describe(module, function, syntaxDecl);
         }
     }
 
@@ -436,17 +445,23 @@ internal sealed class CoreProgram
     }
 
     /// <summary>The type declaration <paramref name="module"/> names <paramref name="name"/>; functions are under
-    /// <see cref="Function"/>.</summary>
-    public (CoreProgramModule Module, CoreDecl Decl)? Declaration(string module, string name)
+    /// <see cref="Function"/>, constants under <see cref="Constant"/>.</summary>
+    public (CoreProgramModule Module, CoreDecl Decl)? Declaration(string module, string name) =>
+        Named(program => program._declarations, module, name);
+
+    public (CoreProgramModule Module, CoreConstant Decl)? Constant(string module, string name) =>
+        Named(program => program._constants, module, name);
+
+    private T? Named<T>(Func<CoreProgram, Dictionary<string, T>> table, string module, string name) where T : struct
     {
         if (_parent is not null)
         {
             if (_overrideFunction is null && _overrideModule is not null
                 && string.Equals(_overrideModule.Name, module, StringComparison.Ordinal))
-                return _declarations.TryGetValue($"{module}.{name}", out var replaced) ? replaced : null;
-            return _parent.Declaration(module, name);
+                return table(this).TryGetValue($"{module}.{name}", out var replaced) ? replaced : null;
+            return _parent.Named(table, module, name);
         }
-        return Lowered(module) is not null && _declarations.TryGetValue($"{module}.{name}", out var found) ? found : null;
+        return Lowered(module) is not null && table(this).TryGetValue($"{module}.{name}", out var found) ? found : null;
     }
 
     public T? Declaration<T>(string module, string name) where T : CoreDecl =>

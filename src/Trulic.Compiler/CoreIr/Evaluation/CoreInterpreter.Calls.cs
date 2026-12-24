@@ -1124,7 +1124,7 @@ internal sealed partial class CoreInterpreter
         var key = $"{module}.{name}";
         if (_constants.TryGetValue(key, out var known))
             return known;
-        if (_program.Declaration(module, name) is not ({ } owner, CoreConstant constant))
+        if (_program.Constant(module, name) is not var (owner, constant))
             throw at is null
                 ? new InvalidOperationException($"the constant {key} has no core IR")
                 : Refuse(at, $"the constant {key} has no core IR");
