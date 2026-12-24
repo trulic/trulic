@@ -2688,9 +2688,9 @@ the type system keeps aliases apart even when they share a base.
   `xs == o` over a `List<Integer>` and an `Option<Integer>` is TRULIC2116, and
   so is `Result<List<Integer>, String> == Result<Option<Integer>, String>`
   (#1440); a constant builder of another kind counts too (`xs == Some(1)`),
-  except as a row's expected value, which is not judged: the row compares
-  unequal when it runs, so `() == Some(1)` fails and `() != Some(1)` passes
-  in a `List<Integer>` function. Two
+  and so does a literal of another type inside one (`xs == ["x"]`). A row's
+  expected value is judged the same way: `() == Some(1)` in a `List<Integer>`
+  function is TRULIC2116. Two
   `Result` payloads of built-in types with no equality are TRULIC2116 in either
   arm: `List<Result<Integer, String>> == List<Result<String, String>>` (#1455).
   An alias over a container compared with a

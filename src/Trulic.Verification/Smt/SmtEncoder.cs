@@ -418,9 +418,18 @@ internal sealed partial class SmtEncoder : IDisposable
             }
         }
 
+        var inWidth = _ctx.MkAnd([.. _inputWidthBounds]);
         using var solver = SolverBounds.NewSolver(_ctx, coreFallback: CompareCalleeRejections);
         solver.Assert(_ctx.MkNot(fullGoal));
-        var status = solver.Check(evaluations);
+        var status = solver.Check([.. evaluations, inWidth]);
+        // Most claims hold for every mathematical integer, and the bounds make a query harder. A claim that fails only
+        // for a number that no `Integer` holds needs them.
+        if (status == Status.SATISFIABLE && solver.Model.Eval(inWidth) == "false")
+        {
+            assumptions.AddRange(_inputWidthBounds);
+            solver.Assert(inWidth);
+            status = solver.Check(evaluations);
+        }
         var primaryQuery = status == Status.UNSATISFIABLE && captureVerifiedQuery is not null
             ? solver.ToString()
             : null;

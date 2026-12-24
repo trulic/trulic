@@ -69,8 +69,7 @@ public sealed class GeneratedClaimTests(ITestOutputHelper output)
         private static readonly string[] Integers = ["0", "1", "2", "3", "7", "10", "100", "250", "-1", "-5"];
         private static readonly string[] Decimals =
             ["0.5", "0.1", "1.5", "2.0", "0.25", "99.99", "3.0", "0.01", "-0.5", "0.9999999999999999999999999999"];
-        // A divisor next to one gives counterexamples outside the `Integer` range, which no run can confirm.
-        private static readonly string[] Divisors = ["2", "0.5", "0.25", "3.0", "-4.0"];
+        private static readonly string[] Divisors = ["2", "0.5", "0.25", "3.0", "-4.0", "1.0000001", "-0.9999999"];
         private static readonly string[] Comparisons = ["==", "!=", "<", "<=", ">", ">="];
 
         // A random claim is mostly false, so one in four repeats the rule. The analyzer needs a row; nothing runs it.

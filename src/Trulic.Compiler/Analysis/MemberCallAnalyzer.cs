@@ -267,14 +267,14 @@ internal static class MemberCallAnalyzer
             if (!TemporalMembers.CallNames.Contains(memberName)) return null;
             var receiverExpr = HirBinder.Unwrap(obj);
             var receiverType = call.ReceiverType ?? ReadType(receiverExpr, scope, analysis);
-            return (receiverType, receiverExpr.Syntax, receiverExpr.Location, HirReader.DescribeInput(receiverExpr.Syntax), memberName);
+            return (receiverType, receiverExpr.Syntax, receiverExpr.Location, HirReader.DescribeInput(receiverExpr), memberName);
         }
         if (callee is BoundMemberAccess member)
         {
             if (!TemporalMembers.CallNames.Contains(member.Member)) return null;
             var receiverExpr = HirBinder.Unwrap(member.Object);
             var receiverType = call.ReceiverType ?? ReadType(receiverExpr, scope, analysis);
-            return (receiverType, receiverExpr.Syntax, receiverExpr.Location, HirReader.DescribeInput(receiverExpr.Syntax), member.Member);
+            return (receiverType, receiverExpr.Syntax, receiverExpr.Location, HirReader.DescribeInput(receiverExpr), member.Member);
         }
         if (callee is BoundPath { Parts.Length: >= 2 } path)
         {
@@ -346,7 +346,7 @@ internal static class MemberCallAnalyzer
         if (given is null || given == member.Argument) return;
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.TemporalMemberArgument,
-            $"`.{name}` takes {TypeProse.Describe(member.Argument)}, and `{HirReader.DescribeInput(argExpr.Syntax)}` is {TypeProse.Describe(given)}.",
+            $"`.{name}` takes {TypeProse.Describe(member.Argument)}, and `{HirReader.DescribeInput(argExpr)}` is {TypeProse.Describe(given)}.",
             DiagnosticSeverity.Error, call.Location));
     }
 
