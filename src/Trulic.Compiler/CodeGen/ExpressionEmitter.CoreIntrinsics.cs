@@ -210,21 +210,25 @@ internal sealed partial class ExpressionEmitSession
             || BaseOf(type)?.Identity is BoundTypeIdentity.Declared same && same == owner);
 
     /// <summary>A value entering a case of a union: a type case wraps it, and a variant already is a value of its
-    /// union. A literal is cast to its own type where another case is an alias of a built-in type, so the case's
-    /// constructor is the one C# picks.</summary>
-    private string ToCaseValue(CoreExpr operand, BoundConversionKind.ToCase toCase)
+    /// union.</summary>
+    private string ToCaseValue(CoreExpr operand, BoundConversionKind.ToCase toCase) =>
+        TypeCaseHolding(toCase.Union, toCase.Case) is null || IsValueOf(operand.Type, toCase.Union)
+            ? Value(operand)
+            : ToCaseValue(TypeCaseOperand(operand, toCase.Union), toCase.Union, toCase.Case);
+
+    /// <summary>The value a type case of <paramref name="union"/> holds. A built-in value is cast to its own type where
+    /// another case is an alias of a built-in type: C# types a whole number as <c>int</c>, which converts to both.</summary>
+    private string TypeCaseOperand(CoreExpr operand, BoundType union)
     {
-        if (TypeCaseHolding(toCase.Union, toCase.Case) is null || IsValueOf(operand.Type, toCase.Union))
-            return Value(operand);
         var value = Value(operand);
-        if (operand is CoreLiteral or CoreUnary { Operand: CoreLiteral } && operand.Type is { Identity: BoundTypeIdentity.BuiltIn } own
+        return operand.Type is { Identity: BoundTypeIdentity.BuiltIn } own
             && _typeAnalysis is { } analysis
-            && ConversionLattice.TypeCaseFit(own, toCase.Union, analysis) is { } fit
+            && ConversionLattice.TypeCaseFit(own, union, analysis) is { } fit
             && fit.Cases.Any(candidate => !ModuleAnalysis.SameType(candidate.Type, own)
                 && candidate.Type.Identity is BoundTypeIdentity.Declared
-                && analysis.ResolveBaseType(candidate.Type)?.Base.Identity is BoundTypeIdentity.BuiltIn))
-            value = $"({Common.ResolveType(own)})({value})";
-        return ToCaseValue(value, toCase.Union, toCase.Case);
+                && analysis.ResolveBaseType(candidate.Type)?.Base.Identity is BoundTypeIdentity.BuiltIn)
+                ? $"({Common.ResolveType(own)})({value})"
+                : value;
     }
 
     /// <summary>A stored container, rebuilt with each value it holds at the type the slot gives it.</summary>
