@@ -4328,17 +4328,32 @@ internal sealed partial class HirTyping
 
         private void OpaqueRejection(SyntaxView form, ImmutableDictionary<string, Symbol> env)
         {
+            var payload = DeclaredPayload(form);
             switch (form)
             {
                 case CallExpressionSyntax call:
-                    foreach (var argument in call.Arguments) Value(argument, env, null);
+                    for (var i = 0; i < call.Arguments.Count; i++)
+                        Value(call.Arguments[i], env, i < payload.Count ? payload[i].Type : null);
                     break;
                 case ConstructExpressionSyntax construct:
                     foreach (var assignment in construct.Assignments)
-                        if (assignment.Value is { } val) Value(val, env, null);
+                        if (assignment.Value is { } val)
+                            Value(val, env, assignment.Path is [var name] ? payload.FirstOrDefault(field => field.Name == name).Type : null);
                     break;
             }
             OpaqueRejectionHead(form);
+        }
+
+        /// <summary>The payload fields of the case a check rejects with, as the error that its qualifier names declares
+        /// them; empty when no error does.</summary>
+        private IReadOnlyList<(string Name, BoundType? Type)> DeclaredPayload(SyntaxView form)
+        {
+            if (RejectionForms.Resolve(form) is not { } written) return [];
+            var opaque = new BoundVariantSymbol(_analysis.BuiltInType("ValidationError", form.Location), written.Variant);
+            return HirBinder.WrittenErrorOwner(opaque, form, _analysis) is { } owner
+                && _analysis.ResolvedDeclarationOf(owner) is { } error
+                    ? _analysis.CaseFieldsOf(error, written.Variant) ?? []
+                    : [];
         }
 
         private void OpaqueRejectionHead(SyntaxView form)

@@ -1,5 +1,6 @@
 using System.Collections.ObjectModel;
 using System.Text;
+using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Naming;
 using Trulic.Compiler.Syntax;
@@ -87,15 +88,10 @@ internal sealed partial class ExpressionEmitSession
             ? $"{ResetLineMapping(indent)}{indent}{EmittedTypeNames.VerificationContext}.RecordBranch({branchId}, {outcomeId});\n"
             : string.Empty;
 
-    private bool _emitBindingTracking;
+    private IReadOnlyDictionary<CoreLocal, int>? _bindingIds;
 
-    private int _bindingIdCounter;
-
-    public void SetBindingTrackingEnabled(bool enabled) => _emitBindingTracking = enabled;
-
-    public void ResetBindingCounter() => _bindingIdCounter = 0;
-
-    private int NextBindingId() => _bindingIdCounter++;
+    /// <summary>Records each local that <paramref name="ids"/> numbers, or none when it is null.</summary>
+    public void SetBindingTracking(IReadOnlyDictionary<CoreLocal, int>? ids) => _bindingIds = ids;
 
     private Analysis.ModuleAnalysis? _typeAnalysis;
 
@@ -233,15 +229,14 @@ internal sealed partial class ExpressionEmitSession
     private string NextMatchTemp(string role) =>
         $"@__trulic_match_{role}{_matchTempCounter++}";
 
-    public string EmitBindingRecord(string csharpName, string csharpType, string sourceName, bool pii, string indent)
+    public string EmitBindingRecord(CoreLocal local, string csharpName, string csharpType, bool pii, string indent)
     {
-        if (!_emitBindingTracking) return string.Empty;
-        var id = NextBindingId();
+        if (_bindingIds is null || !_bindingIds.TryGetValue(local, out var id)) return string.Empty;
         var method = pii ? "RecordBindingPii" : "RecordBinding";
         // A fragment with no typed table leaves the record's type to the host too.
         var typeArgument = csharpType == UntypedFragment ? "" : $"<{csharpType}>";
         return $"{ResetLineMapping(indent)}{indent}{EmittedTypeNames.VerificationContext}.{method}{typeArgument}"
-            + $"({id}, \"{CSharpSpelling.EscapeStringLiteral(sourceName)}\", {csharpName});\n";
+            + $"({id}, \"{CSharpSpelling.EscapeStringLiteral(local.SourceName)}\", {csharpName});\n";
     }
 
     private string? NumericPayloadConversion(

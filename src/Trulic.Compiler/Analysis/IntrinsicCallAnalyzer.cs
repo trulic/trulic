@@ -372,7 +372,7 @@ public static class IntrinsicCallAnalyzer
             {
                 var receiverExpr = HirBinder.Unwrap(obj);
                 var receiver = call.ReceiverType ?? MemberCallAnalyzer.ReadType(receiverExpr, scope, analysis);
-                return (memberName, HirReader.DescribeInput(receiverExpr.Syntax), receiver, call.Arguments, true);
+                return (memberName, HirReader.DescribeInput(receiverExpr), receiver, call.Arguments, true);
             }
             if (callee is BoundMemberAccess ma)
             {
@@ -381,7 +381,7 @@ public static class IntrinsicCallAnalyzer
                     ?? (ma.Symbol is BoundMemberSymbol { Owner: { } owner } ? owner : null)
                     ?? MemberCallAnalyzer.ReadType(receiverExpr, scope, analysis);
                 if (receiver is null) return null;
-                return (ma.Member, HirReader.DescribeInput(receiverExpr.Syntax), receiver, call.Arguments, true);
+                return (ma.Member, HirReader.DescribeInput(receiverExpr), receiver, call.Arguments, true);
             }
             if (call.WrittenCallPath is { Count: >= 2 } parts)
             {
@@ -402,7 +402,7 @@ public static class IntrinsicCallAnalyzer
         {
             var receiverExpr = HirBinder.Unwrap(accessObj);
             var receiver = MemberCallAnalyzer.ReadType(receiverExpr, scope, analysis);
-            return (accessName, HirReader.DescribeInput(receiverExpr.Syntax), receiver, ImmutableArray<BoundExpr>.Empty, false);
+            return (accessName, HirReader.DescribeInput(receiverExpr), receiver, ImmutableArray<BoundExpr>.Empty, false);
         }
         if (node.WrittenPath is { Count: >= 2 } pathParts)
         {
@@ -605,7 +605,7 @@ public static class IntrinsicCallAnalyzer
                 _ => $"{TypeProse.Describe(slot.Name.Head)} argument{position}",
             };
             var written = argExpr is BoundConditional or BoundMatch or BoundTable
-                ? HirReader.DescribeInput(argExpr.Syntax)
+                ? HirReader.DescribeInput(argExpr)
                 : argExpr.Spelling;
             var end = argExpr.End;
             var start = argExpr.Location;

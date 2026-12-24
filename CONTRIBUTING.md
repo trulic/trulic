@@ -199,7 +199,8 @@ than the percentage.
 Stryker is pinned as a local `dotnet tool`; restore it once, then run from the
 repo root. [`stryker-config.json`](stryker-config.json) covers `Trulic.Compiler`.
 [`stryker-runtime-config.json`](stryker-runtime-config.json) covers `Trulic.Runtime`.
-Both configurations use the fast unit suite:
+Both configurations use the fast unit suite in a Release build. In a Debug
+build the deep-expression tests overflow the stack of the instrumented code:
 
 ```bash
 dotnet tool restore
@@ -217,6 +218,10 @@ dotnet stryker --config-file stryker-runtime-config.json
 A plain `dotnet stryker` mutates all of `Trulic.Compiler`: about 76,000
 mutants, which did not finish in 40 minutes on an 18-core machine. Stryker
 writes its reports only when a run ends, so limit the run with `--mutate`.
+
+`Initial test run could not be completed` can mean that a theory has two equal
+rows. xUnit runs one of them, and Stryker waits for both. Run with `--diag` and
+search the log for `duplicate ID`.
 
 The unit suite does not reach every line. Code that only the end-to-end or
 verification suites exercise reports as `NoCoverage`. To judge such an area,

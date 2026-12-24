@@ -41,6 +41,163 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
         Assert.Equal(5, comparison.Compared);
     }
 
+    /// <summary>The bindings and the branches that the evidence of a row lists: a <c>let</c> in the block of a callback,
+    /// and a <c>match</c> and a conditional whose results convert to one type.</summary>
+    [Fact]
+    public void BindingsInACallback_AndResultsThatConvert_GiveOneEvidence()
+    {
+        const string source = """
+            module Test.Parcel
+
+            error Refused { TooLight }
+
+            type Kg: Integer
+              check value >= -2 rejects Refused.TooLight
+              verify "limit" {
+                (-3) rejects Refused.TooLight
+                (-2) == -2
+              }
+
+            pure Labels(xs: List<Integer>, cut: Integer): List<String> {
+              return xs.map(x => {
+                let size = x < cut ? "small" : "large"
+                return size
+              })
+              verify "each" { ([1, 5], 4) == ["small", "large"] }
+            }
+
+            pure Widened(kg: Kg, flag: Boolean): Integer {
+              let chosen: Integer = flag ? kg : kg
+              let looked: Integer = match (kg, flag) {
+                (< 0, _) => kg
+                (_, true) => kg
+                (_, _) => kg
+              }
+              return match kg {
+                < -1 => kg
+                _ => chosen + looked
+              }
+              verify "arms" {
+                (kg: -2, flag: true) == -2
+                (kg: 1, flag: true) == 2
+                (kg: -1, flag: false) == -2
+              }
+            }
+
+            pure Narrowed(n: Integer): Kg rejects Refused {
+              return match n {
+                1 => 5
+                _ => n
+              }
+              verify "lands" {
+                (1) == 5
+                (3) == 3
+                (-9) rejects Refused.TooLight
+              }
+            }
+            """;
+        var (modules, paths) = Analyze([("Parcel.trulic", source)]);
+        var comparison = CoreEvaluatorParity.Compare(modules, paths, config: null);
+        Assert.True(comparison.Ran, comparison.Report);
+        Assert.Empty(comparison.Refusals);
+        Assert.Empty(comparison.Mismatches);
+        Assert.Equal(9, comparison.Compared);
+    }
+
+    /// <summary>A value in the rejection of a check lands in the type of its field, as one in a <c>reject</c> does, so
+    /// the checks of that type run on it.</summary>
+    [Fact]
+    public void TheRejectionOfACheck_LandsItsValuesInTheTypesOfItsFields()
+    {
+        const string source = """
+            module Test.Sizes
+
+            error Code { Short }
+            error Size {
+              Wrong(Got: Token)
+              Seen(Got: Option<Token>, Length: Decimal)
+            }
+
+            type Token: String
+              check value.Length > 3 rejects Code.Short
+              verify "token" {
+                ("abcd") == "abcd"
+                ("abc") rejects Code.Short
+              }
+
+            type Label: String
+              check value.Length > 5 rejects Size.Seen { Got: Some(value), Length: value.Length }
+              verify "label" {
+                ("abcdef") == "abcdef"
+                ("abcd") rejects Size.Seen
+              }
+
+            shape Tag {
+              Text: String
+              check Text.Length > 5 rejects Size.Seen { Got: Some(Text), Length: Text.Length }
+            }
+
+            pure Tagged(raw: String): Integer rejects Size.Seen {
+              return Tag { Text: raw }.Text.Length
+              verify "tag" {
+                ("abcdef") == 6
+                ("abcd") rejects Size.Seen { Got: Some("abcd"), Length: 4 }
+              }
+            }
+
+            pure Measured(raw: String): Integer
+              rejects Size.Wrong | Code.Short
+              check raw.Length > 5 rejects Size.Wrong(raw)
+            {
+              return raw.Length
+              verify "measured" {
+                ("abcdef") == 6
+                ("abcd") rejects Size.Wrong("abcd")
+                ("abc") rejects Code.Short
+              }
+            }
+            """;
+        var (modules, paths) = Analyze([("Sizes.trulic", source)]);
+        var comparison = CoreEvaluatorParity.Compare(modules, paths, config: null);
+        Assert.True(comparison.Ran, comparison.Report);
+        Assert.Empty(comparison.Refusals);
+        Assert.Empty(comparison.Mismatches);
+        Assert.Equal(9, comparison.Compared);
+    }
+
+    [Fact]
+    public void AConstantAndATypeOfOneName_AreEachReadAsThemselves()
+    {
+        const string source = """
+            module Test.Limits
+
+            error Bad { Low }
+
+            type Limit: Integer
+              check value > 0 rejects Bad.Low
+              verify "limit" {
+                (1) == 1
+                (0) rejects Bad.Low
+              }
+
+            const Limit: Integer = 20
+
+            pure Above(limit: Limit): Boolean {
+              return limit.Value > Limit
+              verify "above" {
+                (21) == true
+                (20) == false
+              }
+            }
+            """;
+        var (modules, paths) = Analyze([("Limits.trulic", source)]);
+        var comparison = CoreEvaluatorParity.Compare(modules, paths, config: null);
+        Assert.True(comparison.Ran, comparison.Report);
+        Assert.Empty(comparison.Refusals);
+        Assert.Empty(comparison.Mismatches);
+        Assert.Equal(4, comparison.Compared);
+    }
+
     /// <summary>Dates, times, zones and spans, with the rejections their members can give.</summary>
     [Fact]
     public void TemporalRowsAgreeWithTheEmittedCode()

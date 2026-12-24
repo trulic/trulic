@@ -63,49 +63,7 @@ internal sealed partial class CoreInterpreter
     {
         if (_bindingIds is not null && _bindingIds.TryGetValue(function, out var known))
             return known;
-        Dictionary<CoreLocal, int>? ids = null;
-        if (function.Core.Verify.Length > 0 && function.Core.Body is { } body)
-        {
-            ids = new Dictionary<CoreLocal, int>(ReferenceComparer<CoreLocal>.Instance);
-            foreach (var parameter in function.Core.Parameters)
-                ids[parameter] = ids.Count;
-            void Walk(CoreBlock block)
-            {
-                foreach (var statement in block.Statements)
-                    WalkStatement(statement);
-                if (block.Result is { } result)
-                    WalkArm(result);
-            }
-            void WalkStatement(CoreStmt statement)
-            {
-                switch (statement)
-                {
-                    case CoreLet let:
-                        ids[let.Local] = ids.Count;
-                        break;
-                    case CoreIf @if:
-                        Walk(@if.Then);
-                        if (@if.Else is { } otherwise)
-                            Walk(otherwise);
-                        break;
-                    case CoreExprStatement { Expression: var expression }:
-                        WalkArm(expression);
-                        break;
-                }
-            }
-            void WalkArm(CoreExpr expression)
-            {
-                if (Stripped(expression) is not CoreDecision { Kind: CoreDecisionKind.Match } match)
-                    return;
-                foreach (var branch in match.Branches.Where(branch => !branch.Shadowed))
-                {
-                    var lowered = Stripped(branch.Body);
-                    if (lowered is CoreBlock block)
-                        Walk(block);
-                }
-            }
-            Walk(body.Block);
-        }
+        var ids = function.Core is { Verify.Length: > 0, Body: not null } ? CoreWalk.BindingIdsOf(function.Core) : null;
         (_bindingIds ??= new Dictionary<CoreProgramFunction, IReadOnlyDictionary<CoreLocal, int>?>(ReferenceComparer<CoreProgramFunction>.Instance))[function] = ids;
         return ids;
     }
@@ -303,6 +261,7 @@ internal sealed partial class CoreInterpreter
     /// <summary>Runs clause <paramref name="index"/> of a check owner: its call record, then its condition.</summary>
     private bool RunCheck(string ownerTarget, int index, CoreCheck check, Frame frame)
     {
+        _budget.Enter();
         var call = VerificationContext.IsActive ? VerificationContext.EnterCheckCall(ownerTarget, index) : -1;
         var origin = check.Condition.Origin;
         try
@@ -314,6 +273,10 @@ internal sealed partial class CoreInterpreter
         {
             VerificationContext.Threw(call, 0, origin.Location.Line, thrown);
             throw;
+        }
+        finally
+        {
+            _budget.Exit();
         }
     }
 
@@ -1161,7 +1124,7 @@ internal sealed partial class CoreInterpreter
         var key = $"{module}.{name}";
         if (_constants.TryGetValue(key, out var known))
             return known;
-        if (_program.Declaration(module, name) is not ({ } owner, CoreConstant constant))
+        if (_program.Constant(module, name) is not var (owner, constant))
             throw at is null
                 ? new InvalidOperationException($"the constant {key} has no core IR")
                 : Refuse(at, $"the constant {key} has no core IR");

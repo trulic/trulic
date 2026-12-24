@@ -172,6 +172,28 @@ public sealed class IntrinsicCallAnalyzerTests
             (diagnostic.Code, diagnostic.Message));
     }
 
+    /// <summary>The message shows a receiver as it is written, and a union's case as its name.</summary>
+    [Theory]
+    [InlineData("Color.Wide", "Color.Wide", "Color")]
+    [InlineData("p.Shade", "p.Shade", "Color")]
+    [InlineData("(p with { A: 2 })", "p with { A: 2 }", "Paint")]
+    [InlineData("Paint { A: 1, Shade: Color.Red }", "Paint { A: 1, Shade: Color.Red }", "Paint")]
+    public void AReceiverThatIsNoCollection_IsNamedAsWritten(string receiver, string described, string type)
+    {
+        var diagnostic = Assert.Single(ReceiverErrors($$"""
+            module Probe.Paint
+            union Color { Red, Wide }
+            shape Paint { A: Integer, Shade: Color }
+            pure F(p: Paint): Integer {
+              return {{receiver}}.fold(0, (sum, x) => sum + x)
+
+              verify "v" { (Paint { A: 1, Shade: Color.Red }) == 1 }
+            }
+            """));
+
+        Assert.Equal($"`fold` requires a `List<T>`, `Map<K, V>` or `String` receiver, and `{described}` has type `{type}`.", diagnostic.Message);
+    }
+
     /// <summary>A collection operation on a declared type that is not a collection names the receivers it takes, as
     /// `FirstOrNone` does; before, `map` reached the emitted C# untyped.</summary>
     [Theory]

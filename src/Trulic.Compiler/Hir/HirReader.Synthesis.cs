@@ -2322,10 +2322,14 @@ internal sealed partial class HirReader
         TernaryExpressionSyntax => "… ? … : …",
         MatchExpressionSyntax => "match …",
         TableExpressionSyntax => "match (…)",
-        _ => "column",
+        { } other => SyntaxSpelling.Spell(other),
+        null => "column",
     };
 
     public static string DescribeInput(SyntaxNode? input) => DescribeInput(SyntaxView.Of(input));
+
+    /// <summary>A value the binder made, such as the head of <c>Color.Wide.fold(…)</c>, has no syntax to describe.</summary>
+    public static string DescribeInput(BoundExpr input) => input.Synthesized ? input.Spelling : DescribeInput(input.Syntax);
 
     // A conditional receiver keeps its parentheses, so the member reads as applied to the whole conditional.
     private static string DescribeReceiver(SyntaxView? receiver) =>

@@ -739,4 +739,25 @@ pure Bump(s: Counter): Counter
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
     }
+
+    /// <summary>The first claim fails only for an <c>a</c> above the largest <c>Integer</c>, so it holds. The second
+    /// fails for the largest.</summary>
+    [Theory]
+    [InlineData("100000000000000.0", ProofDischargeEngine.Outcome.Verified)]
+    [InlineData("900000000000.0", ProofDischargeEngine.Outcome.Failed)]
+    public void AClaim_IsAskedForEachIntegerAndForNoOtherNumber(string distance, ProofDischargeEngine.Outcome expected)
+    {
+        var r = Discharge($$"""
+            module T
+
+            pure Ratio(a: Integer): Rational {
+              return a / 1.0000001
+
+              verify "near" forall (a) where a > 0 { (a) > a - {{distance}} }
+            }
+            """);
+
+        Assert.True(r.Outcome == expected, $"{r.Outcome}: {r.Detail}");
+        Assert.NotEqual(CrossCheckKind.Disputed, r.CrossCheck?.Kind);
+    }
 }

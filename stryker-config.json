@@ -5,6 +5,7 @@
       "src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj"
     ],
     "solution": "src/Trulic.sln",
+    "configuration": "Release",
     "reporters": [
       "html",
       "json",

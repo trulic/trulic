@@ -2688,9 +2688,9 @@ the type system keeps aliases apart even when they share a base.
   `xs == o` over a `List<Integer>` and an `Option<Integer>` is TRULIC2116, and
   so is `Result<List<Integer>, String> == Result<Option<Integer>, String>`
   (#1440); a constant builder of another kind counts too (`xs == Some(1)`),
-  except as a row's expected value, which is not judged: the row compares
-  unequal when it runs, so `() == Some(1)` fails and `() != Some(1)` passes
-  in a `List<Integer>` function. Two
+  and so does a literal of another type inside one (`xs == ["x"]`). A row's
+  expected value is judged the same way: `() == Some(1)` in a `List<Integer>`
+  function is TRULIC2116. Two
   `Result` payloads of built-in types with no equality are TRULIC2116 in either
   arm: `List<Result<Integer, String>> == List<Result<String, String>>` (#1455).
   An alias over a container compared with a
@@ -4674,7 +4674,7 @@ shape Invoice : Taxable {
 
 A shape implementing a trait must contain every field the trait requires, with matching names and types. Failure to satisfy the contract is a compile-time error at the shape definition site.
 
-Only a `trait` can follow `:`. Any other type there is `TRULIC2151`, and a tag is `TRULIC2150`.
+Only a `trait` can follow `:`. Any other type there is `TRULIC2151`, a tag is `TRULIC2150`, and a trait listed twice is `TRULIC2003`.
 
 A shape can implement multiple traits:
 
@@ -6595,7 +6595,7 @@ Trulic functions are pure or contextual, transparent, and translated by tooling.
 
 **Termination guarantee:** every Trulic function provably terminates. No function — `pure`, `contextual`, or `extern` — may call itself directly or transitively. The compiler rejects recursive call graphs with `TRULIC2038`. Iteration is reserved for built-in bounded operations: collection ops (`.map`, `.filter`, `.fold`, `.reduce` — see §3.12) terminate by collection length; `transitions`, a read model's fold among them, are compiler-controlled bounded folds. Recursive *type* definitions are allowed (you may declare a self-referential `union`), but walking them is a host concern.
 
-The call graph the rule reads is the one a call can follow at run time: a function body, a `check` clause, and the checks a constrained type re-runs when the function constructs it. A `verify` row (§6.1) asserts a claim ABOUT the function and is not a call site inside it: the row evaluates its call once against those bodies, so a row may name the function it verifies — the idempotence claim `(F(4)) == 4` — and two rows may call across each other. A pattern head is a binder, so `pure Ready` may match on `Ready(a)`: the head names the subject's variant, not the function that shares its spelling ([ADR-0030](adr/0030-a-call-head-is-a-spelling-not-a-call.md)).
+The call graph the rule reads is the one a call can follow at run time: a function body, a `check` clause, and the checks of each type that a value enters there, by a construction, at a slot, or in the case that a check rejects with. So `check Kg(value) > 0` on `type Kg` is `TRULIC2038`: the check would run itself again. A `verify` row (§6.1) asserts a claim ABOUT the function and is not a call site inside it: the row evaluates its call once against those bodies, so a row may name the function it verifies — the idempotence claim `(F(4)) == 4` — and two rows may call across each other. A pattern head is a binder, so `pure Ready` may match on `Ready(a)`: the head names the subject's variant, not the function that shares its spelling ([ADR-0030](adr/0030-a-call-head-is-a-spelling-not-a-call.md)).
 
 ## 4.1 Function Kinds
 
@@ -7588,6 +7588,10 @@ pattern := _ | literal | > v | name | Case [name] [payload] | { path: pattern }
 literal := unsigned-literal | - numeric-literal
 path    := Field | Field . path
 ```
+
+A pattern binds a name once, at any depth and over any number of inputs:
+`(Some(x), Some(x)) => x` is `TRULIC2003` at the second `x`. Write `_` for a
+value that nothing reads.
 
 A field of a record pattern may be a path. `Box { In.A: 3 }` reads the field
 at the end of the path, as the nested destructure `Box { In: { A: 3 } }`
@@ -9821,7 +9825,7 @@ verify "<label>" [ fulfills("<req>", ...) ] [ because "<reason>" ] forall (<bind
 - The enclosing function is implicit; each row's `(args)` tuple is the call site, exactly as in `verify`.
 - An `assert` row is a **law**: a `Boolean` condition that must hold for every input. It has no call site of its own, so the condition applies the function with `it(…)` as often as the claim needs (§6.9.8).
 - A binding that writes a type uses it, even when its name matches a parameter. A binding without a written type inherits a same-named parameter's type or, with no match, takes its type from its uses. Write a type to state it explicitly (`x: Bytes`).
-- A claim reads only the names its `forall` list binds. Reading an omitted enclosing parameter in a row or `where` clause is **`TRULIC2184`**; `trulic compile fix` and the editor's quick fix append every missing name in parameter order. A listed binding may shadow or retype a parameter.
+- A claim reads only the names its `forall` list binds. Reading an omitted enclosing parameter in a row or `where` clause is **`TRULIC2184`**; `trulic compile fix` and the editor's quick fix append every missing name in parameter order. A listed binding may shadow or retype a parameter. A name listed twice is **`TRULIC2003`**.
 - The optional `where` clause restricts the domain to inputs satisfying the predicate.
 - Comparison rows use the syntax and semantics in §6.1.1.
 - The optional `fulfills(...)` clause links the claim to one or more external requirement IDs; references surface in the Requirements Coverage view (§6.8) under `kind: "verification"`, as a `verify` block's do.
@@ -9894,7 +9898,7 @@ Reading a civil COMPONENT off a time value refuses: `.Year`, `.Month`, `.Day`, `
 
 Each timeline input is assumed inside its host range, on both sides of the discharge (ADR-0029).
 
-- **On the input side**, the range restricts the quantified domain. A difference of two dates then cannot overflow, and a claim true of every `Date` does not fail on a day number the type excludes. The range is a fact about the host type's REPRESENTATION: no `DateOnly`, `TimeOnly`, `System.DateTime` or `DateTimeOffset` value lies outside it, and that fact alone carries the bound. Every emitted member also normalises an `Instant` parameter with `ToUniversalTime()` on entry (ADR-0022), so the encoded ticks are UTC ticks. ADR-0008 still keeps `Integer` over ℤ, and that is a different question: an out-of-width `Integer` throws, so it is a reachable defect, while an out-of-range `Date` is a value the host cannot represent. The range is asserted on a value that ENTERS the claim — a parameter, a `forall` binding, and a field projection through the bullet below — never on a derived arithmetic term, whose bound is the obligation side's question instead. A `forall` binding takes the range of its written type. Only an untyped binding inherits the range of a same-named parameter; an untyped binding with no match takes the type inferred from its uses. The binding's type must agree with the SLOT the row fills. The test there is the timeline NAME rather than the range, because two timeline names may share a range and still differ in the arithmetic table: a row filling a timeline slot with a different timeline name is refused, as is one the encoder cannot type. A comparison and a `?:` whose branches disagree take the same test, with no exception. A `?:` whose branches have NO common sort refuses as well, naming both types rather than letting the solver report incompatible sorts — but two arithmetic branches always have one, so an `Integer` beside a `Decimal` still discharges: Z3 coerces the `Int` to a `Real` exactly, and the emitted C# widens the `long` to a `decimal` exactly.
+- **On the input side**, the range restricts the quantified domain. A difference of two dates then cannot overflow, and a claim true of every `Date` does not fail on a day number the type excludes. The range is a fact about the host type's REPRESENTATION: no `DateOnly`, `TimeOnly`, `System.DateTime` or `DateTimeOffset` value lies outside it, and that fact alone carries the bound. Every emitted member also normalises an `Instant` parameter with `ToUniversalTime()` on entry (ADR-0022), so the encoded ticks are UTC ticks. An `Integer` input is held to its range as well, so a claim that fails only for a number that no `Integer` holds is true. A computed `Integer` outside the range is a different question: it throws, so it is a reachable defect (ADR-0008). The range is asserted on a value that ENTERS the claim — a parameter, a `forall` binding, and a field projection through the bullet below — never on a derived arithmetic term, whose bound is the obligation side's question instead. A `forall` binding takes the range of its written type. Only an untyped binding inherits the range of a same-named parameter; an untyped binding with no match takes the type inferred from its uses. The binding's type must agree with the SLOT the row fills. The test there is the timeline NAME rather than the range, because two timeline names may share a range and still differ in the arithmetic table: a row filling a timeline slot with a different timeline name is refused, as is one the encoder cannot type. A comparison and a `?:` whose branches disagree take the same test, with no exception. A `?:` whose branches have NO common sort refuses as well, naming both types rather than letting the solver report incompatible sorts — but two arithmetic branches always have one, so an `Integer` beside a `Decimal` still discharges: Z3 coerces the `Int` to a `Real` exactly, and the emitted C# widens the `long` to a `decimal` exactly.
 - **On the obligation side**, the range is what a timeline result is checked against. `Instant + Duration` is checked against the `Instant` range, not against the 64-bit `Integer` range: an `Instant` holds far less than an `Integer`, and `checked` does not catch a shift past the end of it. The obligation reads the **result** type, so `Instant - Instant` keeps the whole 64-bit tick range — a `Duration` really does span it. The timeline travels with the encoded term, so an instant that reaches the operator through a `?:` — or through a callee whose body is an `if`, which inlines to the same conditional — is checked against the same range as a direct one.
 - **A timeline FIELD carries the range too.** A field read is an uninterpreted projection rather than a quantified input, so its bound is asserted as a domain axiom beside the one that makes `.Length` non-negative.
 - **A field of refined-alias type carries its `check` clauses the same way.** Every clause along the alias chain of the field's declared type is asserted against the projection, so a claim over `order.Total` with `Total: Money` and `type Money: Decimal check value >= 0.0` is not answered with a negative total. A `forall` binding of an alias type carries them already; the projection is the other place a value of the type enters a proof.

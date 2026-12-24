@@ -408,6 +408,41 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
         }
     }
 
+    /// <summary>A change that lands a value in the type whose check calls the changed function closes a cycle, which
+    /// only a full analysis reports.</summary>
+    [Theory]
+    [InlineData("n > 0", "Positive(n)", true)]
+    [InlineData("n > 0", "Kg(n) > 0", false)]
+    public void AChangeToAFunctionThatACheckCalls_IsAnalyzedAloneUnlessItMakesTheType(string find, string replace, bool alone)
+    {
+        const string source = """
+            module Probe.Weight
+
+            type Kg: Integer
+              check Heavy(value) rejects "too light"
+
+            pure Heavy(n: Integer): Boolean {
+              return n > 0
+
+              verify "limit" { (1) == true }
+            }
+
+            pure Positive(n: Integer): Boolean {
+              return n > 1
+
+              verify "limit" { (2) == true }
+            }
+            """;
+        var modules = SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Modules.ToList();
+        var variant = TrulicParser.Parse(source.Replace(find, replace, StringComparison.Ordinal));
+
+        var changed = IncrementalAnalysis.Of(modules, null, null, null).Analyze(0, variant, out var because);
+
+        Assert.Equal(alone ? null : "a check calls Probe.Weight.Heavy, which can now run a check", because);
+        Assert.Equal(alone, changed is not null);
+        Assert.Equal(alone ? 0 : 2, SemanticAnalyzer.Analyze([variant]).Diagnostics.Count(d => d.Code == DiagnosticCodes.RecursiveCallGraph));
+    }
+
     private static Parity CompareFixture(string config, params (string Name, string Source)[] files)
     {
         var directory = Directory.CreateTempSubdirectory("trulic-incremental-parity-");

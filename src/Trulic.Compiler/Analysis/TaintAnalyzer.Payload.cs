@@ -55,15 +55,9 @@ public static partial class TaintAnalyzer
             ? union + "|" + (type!.Identity is BoundTypeIdentity.Case written ? written.CaseName : caseName)
             : null;
 
-    /// <summary>The case a record such as <c>Block.Refused { … }</c> builds. The typing gives a case of a check's
-    /// rejection to the built-in <c>ValidationError</c>; its written qualifier names the error.</summary>
+    /// <summary>The case a record such as <c>Block.Refused { … }</c> builds.</summary>
     internal static string? PayloadCaseKey(BoundRecord record, string caseName, ModuleAnalysis analysis) =>
-        PayloadCaseKey(
-            record.Type is { Identity: BoundTypeIdentity.BuiltIn { Name: "ValidationError" } } validation
-                && HirBinder.WrittenErrorOwner(new BoundVariantSymbol(validation, caseName), record.Syntax, analysis) is { } owner
-                ? owner
-                : record.Type,
-            caseName);
+        PayloadCaseKey(HirBinder.CaseOwner(record, record.Type, analysis), caseName);
 
     /// <summary>The rejection group <paramref name="group"/>; null when its module is unknown.</summary>
     internal static string? PayloadUnionKey(VariantDomain group) => group.DeclaringModule switch

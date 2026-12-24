@@ -5,6 +5,7 @@ using System.Text;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
@@ -12,6 +13,9 @@ namespace Trulic.Compiler.Analysis;
 public readonly record struct ValueNameSite(string Kind, string Name, SourceLocation Location)
 {
     public SourceLocation? NameEnd { get; init; }
+
+    /// <summary>The pattern, arm or <c>forall</c> that binds the name beside others, or null for a name bound alone.</summary>
+    internal SyntaxNode? Head { get; init; }
 }
 
 public static class ValueNameCase

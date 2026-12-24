@@ -599,7 +599,19 @@ public sealed partial class TypeChecker
             CheckTypeRef(traitRef);
             var implementedEntry = _symbols.ResolveType(traitRef.Head);
             if (implementedEntry?.Syntax is TraitDeclarationSyntax trait)
-                resolvedTraits.Add(trait);
+            {
+                if (resolvedTraits.Any(listed => ReferenceEquals(listed.Node, trait.Node)))
+                    _diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.DuplicateDeclaration,
+                        $"{capitalizedKind} '{name}' lists the trait '{traitRef.Head}' twice.",
+                        DiagnosticSeverity.Error,
+                        traitRef.Location)
+                    {
+                        Help = "Remove this one.",
+                    });
+                else
+                    resolvedTraits.Add(trait);
+            }
             else if (implementedEntry is not null && implementedEntry.Syntax is not TagDeclarationSyntax)
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.ImplementsNonTrait,

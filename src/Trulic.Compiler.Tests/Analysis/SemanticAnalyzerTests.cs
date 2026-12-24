@@ -623,6 +623,27 @@ public class SemanticAnalyzerTests
     }
 
     [Theory]
+    [InlineData("type Positive: Positive check value < 100 rejects E.Bad")]
+    [InlineData("type Low: Positive\ntype Positive: Low check value < 100 rejects E.Bad")]
+    public void ATypeDeclaredTwice_IsReadAsItsFirstDeclaration(string second)
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([ParseModule($$"""
+            module Test.Twice
+            error E { Bad }
+            type Positive: Integer check value > 0 rejects E.Bad
+            {{second}}
+            pure Five(): Positive {
+              return 5
+              verify "five" { () == 5 }
+            }
+            """)]).Diagnostics;
+
+        Assert.Equal(
+            "Duplicate type declaration 'Positive'",
+            Assert.Single(diagnostics, diagnostic => diagnostic.Severity == DiagnosticSeverity.Error).Message);
+    }
+
+    [Theory]
     [MemberData(nameof(ImportedTypeDeclarationRoutes))]
     public void OrdinaryDeclaration_RemainsLegalAcrossImportRoutes(
         string declaration, string import, string reference)

@@ -371,7 +371,10 @@ public sealed class ContractValidator
     {
         var landings = new List<LandingSites.Landing>();
         foreach (var check in func.Checks)
+        {
             landings.AddRange(LandingSites.In(check.Condition.Syntax, analysis));
+            landings.AddRange(LandingSites.In(check.Rejects.Syntax, analysis));
+        }
         if (func.Body is { } body)
             landings.AddRange(LandingSites.In(body.Syntax, analysis));
         return landings;

@@ -31,6 +31,7 @@ internal sealed class IncrementalAnalysis
     private readonly Lazy<HashSet<string>> _governedSymbolNames;
     private readonly Lazy<HashSet<string>> _tagAffectedModules;
     private readonly Lazy<HashSet<string>> _tagCalledFunctions;
+    private readonly Lazy<HashSet<string>> _checkCalledFunctions;
     private readonly Lazy<HashSet<string>> _emitAffectedModules;
 
     [Flags]
@@ -189,17 +190,10 @@ internal sealed class IncrementalAnalysis
         return CloseOverImporters(modules, affected);
     }
 
-    private static HashSet<string> ComputeTagCalledFunctions(CallGraph calls, HashSet<string> tagAffectedModules)
+    private static HashSet<string> ReachableFrom(CallGraph calls, IEnumerable<string> start)
     {
-        var reachable = new HashSet<string>(StringComparer.Ordinal);
-        if (tagAffectedModules.Count == 0)
-            return reachable;
-        var queue = new Queue<string>();
-        foreach (var pair in calls.Modules)
-        {
-            if (tagAffectedModules.Contains(pair.Value) && reachable.Add(pair.Key))
-                queue.Enqueue(pair.Key);
-        }
+        var reachable = new HashSet<string>(start, StringComparer.Ordinal);
+        var queue = new Queue<string>(reachable);
         while (queue.Count > 0)
         {
             var current = queue.Dequeue();
@@ -273,7 +267,10 @@ internal sealed class IncrementalAnalysis
         _scopeFeatures = new Lazy<ScopeFeatureFlags>(() => ComputeScopeFeatures(baseline.Modules));
         _governedSymbolNames = new Lazy<HashSet<string>>(() => ComputeGovernedSymbolNames(baseline.Modules));
         _tagAffectedModules = new Lazy<HashSet<string>>(() => ComputeTagAffectedModules(baseline.Modules));
-        _tagCalledFunctions = new Lazy<HashSet<string>>(() => ComputeTagCalledFunctions(_calls.Value, _tagAffectedModules.Value));
+        _tagCalledFunctions = new Lazy<HashSet<string>>(() => ReachableFrom(
+            _calls.Value, _calls.Value.Modules.Where(node => _tagAffectedModules.Value.Contains(node.Value)).Select(node => node.Key)));
+        _checkCalledFunctions = new Lazy<HashSet<string>>(() => ReachableFrom(
+            _calls.Value, _calls.Value.Edges.Keys.Where(key => key.StartsWith(CallGraph.CheckNodePrefix, StringComparison.Ordinal))));
         _emitAffectedModules = new Lazy<HashSet<string>>(() => ComputeEmitAffectedModules(baseline.Modules));
     }
 
@@ -612,6 +609,13 @@ internal sealed class IncrementalAnalysis
         var changedBoundFn = skeletonHir is not null && declarationIndex < skeletonHir.Declarations.Length
             ? skeletonHir.Declarations[declarationIndex] as Hir.BoundFunctionDecl
             : null;
+        if (changedBoundFn is not null && _checkCalledFunctions.Value.Contains($"{changed.Name}.{changedFn.Name}")
+            && RecursionAnalyzer.TypesEntered(changedBoundFn)
+                .Any(type => !_calls.Value.Edges.ContainsKey(type.Substring(CallGraph.CheckNodePrefix.Length))))
+        {
+            fullBecause = $"a check calls {changed.Name}.{changedFn.Name}, which can now run a check";
+            return null;
+        }
         return new Result(diagnostics, modules, typed)
         {
             ChangedDeclarationIndex = declarationIndex,
