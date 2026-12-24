@@ -1671,6 +1671,61 @@ public class PropertyVerificationIntegrationTests : IDisposable
             verdicts.Single(v => v.State == VerificationState.Failed).Message);
     }
 
+    // The value of a generic case has no sort in common with an Integer. An equation of the two is no formula: Z3
+    // stopped the build on the guards, and gave a counterexample to a claim that always holds.
+    [Fact]
+    public void AComparisonOfAGenericCaseWithAnInteger_IsRefused_AndTheRowsRun()
+    {
+        WriteSource("test.trulic", """
+            module Test.GC
+
+            union Box<T> {
+              Full(Item: T)
+              Empty
+            }
+
+            pure Sort(p: Box<Integer>, n: Integer): Integer {
+              return match p {
+                Full(x) when x == n => 1
+                Full(x) when x != n => 2
+                Full(_) => 3
+                Empty => 4
+              }
+
+              verify "sort" {
+                (Box<Integer>.Full(1), 1) == 1
+                (Box<Integer>.Full(1), 2) == 2
+                (Box<Integer>.Empty, 0) == 4
+              }
+            }
+
+            pure Either(p: Box<Integer>, n: Integer): Boolean {
+              return match p {
+                Full(x) => x == n || x != n
+                Empty => true
+              }
+
+              verify "either" {
+                (Box<Integer>.Full(1), 1) == true
+                (Box<Integer>.Full(1), 2) == true
+              }
+
+              verify "always" forall (p, n) {
+                (p, n) == true
+              }
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.Equal(5, run.Results.Count(r => r.State == VerificationState.Verified));
+        var claim = Assert.Single(run.Results, r => r.State != VerificationState.Verified);
+        Assert.Equal(("forall_Either_always", VerificationState.Refused), (claim.EntryName, claim.State));
+        Assert.StartsWith(
+            "an equality compares `<T>` on one side and `Integer` on the other, and this tier encodes no common sort for the two",
+            claim.Message, StringComparison.Ordinal);
+    }
+
     /// <summary>
     /// Only a claim Z3 proved enters the index of proven claims both drivers
     /// pass to the module VCs (ADR-0003). A sampled claim is Verified too, but
