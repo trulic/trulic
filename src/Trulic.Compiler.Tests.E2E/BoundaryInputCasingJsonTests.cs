@@ -214,6 +214,61 @@ public sealed class BoundaryInputCasingJsonTests
         Assert.Equal("ok", runner.GetMethod("Run")!.Invoke(null, null));
     }
 
+    /// <summary>A parse error leaves the value of a tagged field out. A tag on the shape protects each field, so it
+    /// gives the same errors as the tag on the fields; without a tag the errors name the value.</summary>
+    [Theory]
+    [InlineData("", "", """Pins["key-9150"] InvalidFormat 9151x""")]
+    [InlineData("", "@Vault", "Pins InvalidFormat ")]
+    [InlineData("@Vault", "", "Pins InvalidFormat ")]
+    public void ATagOnAShape_KeepsItsValuesOutOfParseErrors(string onShape, string onField, string error)
+    {
+        var assembly = Compile($$"""
+            module Probe.Whole
+            tag Vault redacts
+            {{onShape}}
+            shape Card {
+              {{onField}} Pins: Map<String, Integer>
+            }
+            """, config: null, extraHostSources: """
+            using System;
+            using System.Collections.Generic;
+            using System.Linq;
+            using System.Text.Json;
+            using Probe.Whole;
+
+            public static class Runner
+            {
+                private static string Json()
+                {
+                    try
+                    {
+                        JsonSerializer.Deserialize<Card>("{\"Pins\":{\"key-9150\":\"9151x\"}}");
+                        return "parsed";
+                    }
+                    catch (JsonException ex)
+                    {
+                        return ex.Path + " " + ex.Message;
+                    }
+                }
+
+                public static string[] Run()
+                {
+                    var parsed = Card.Parse(new Dictionary<string, object?>
+                    {
+                        ["Pins"] = new Dictionary<string, object?> { ["key-9150"] = "9151x" },
+                    });
+                    return [
+                        string.Join(" | ", parsed.Errors.Select(e => $"{e.Path} {e.Code} {string.Join(",", e.Meta?.Values ?? [])}")),
+                        Json(),
+                    ];
+                }
+            }
+            """);
+        var errors = (string[])assembly.GetType("Runner")!.GetMethod("Run")!.Invoke(null, null)!;
+        var path = error[..error.IndexOf(' ', StringComparison.Ordinal)];
+        Assert.Equal([error, $"$.{path} not a Card at '{path}': InvalidFormat"], errors);
+    }
+
     [Fact]
     public void BoundaryCasingConfig_ParsesValidatesAndInherits()
     {
@@ -511,6 +566,11 @@ public sealed class BoundaryInputCasingJsonTests
             shape CheckedListLine {
               Items: List<Integer>
               check Items.Length > 0 rejects EmptyItems("items required")
+            }
+
+            @Secret
+            shape WholeSecretDirHolder {
+              Guard: Dir
             }
 
             shape SecretDirHolder {
@@ -824,15 +884,18 @@ public sealed class BoundaryInputCasingJsonTests
 
                     // Round-2 F4: unstructured host converter error under redacting tag never leaks dotted keys
                     var dottedOpts = new JsonSerializerOptions { Converters = { new DottedPathThrowingDirConverter() } };
-                    try
+                    foreach (var holder in new[] { typeof(SecretDirHolder), typeof(WholeSecretDirHolder) })
                     {
-                        JsonSerializer.Deserialize<SecretDirHolder>("{\"Guard\":\"X\"}", dottedOpts);
-                        throw new Exception("Expected JsonException for SecretDirHolder");
-                    }
-                    catch (JsonException ex)
-                    {
-                        if (ex.Path != "$.Guard" || ex.Message.Contains("opaque-dotted-key", StringComparison.Ordinal))
-                            throw new Exception($"Unstructured host converter error leaked path/key: path={ex.Path} msg={ex.Message}");
+                        try
+                        {
+                            JsonSerializer.Deserialize("{\"Guard\":\"X\"}", holder, dottedOpts);
+                            throw new Exception("Expected JsonException for " + holder.Name);
+                        }
+                        catch (JsonException ex)
+                        {
+                            if (ex.Path != "$.Guard" || ex.Message.Contains("opaque-dotted-key", StringComparison.Ordinal))
+                                throw new Exception($"Unstructured host converter error leaked path/key: path={ex.Path} msg={ex.Message}");
+                        }
                     }
 
                     // Round-2 F6: nested array rebasing Box<List<List<CheckedLine>>> + ReadDirectRecord inside host DTO

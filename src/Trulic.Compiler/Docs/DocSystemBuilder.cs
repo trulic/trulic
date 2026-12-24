@@ -623,7 +623,7 @@ public static partial class DocSystemBuilder
             [.. shape.Fields.Select(field => Field(scope, field))],
             Checks(scope, shape.Checks, "/shapes/" + shape.Name, shape.Name),
             ImplementBlocks(shape.Implementations),
-            [.. shape.Examples.Select(example => Example(scope, example, shape.Fields))],
+            [.. shape.Examples.Select(example => Example(scope, example, shape.ProtectedFields()))],
             graph,
             coverage)
         {
@@ -647,7 +647,7 @@ public static partial class DocSystemBuilder
             [.. entity.Fields.Select(field => Field(scope, field))],
             Checks(scope, entity.Checks, "/entities/" + entity.Name, entity.Name),
             ImplementBlocks(entity.Implementations),
-            [.. entity.Examples.Select(example => Example(scope, example, entity.Fields))],
+            [.. entity.Examples.Select(example => Example(scope, example, entity.ProtectedFields()))],
             graph,
             coverage)
         {

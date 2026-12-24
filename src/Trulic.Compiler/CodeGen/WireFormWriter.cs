@@ -54,7 +54,7 @@ internal static class WireFormWriter
             writers,
             extraMembers: sb =>
             {
-                EmitHostOptionsFieldsRead(sb, decl.Fields, self, $"{self}.ParseAt", $"{self}.__RestoreAt", argParsers, registry, Substitute, isCaseParser: false);
+                EmitHostOptionsFieldsRead(sb, decl.ProtectedFields(), self, $"{self}.ParseAt", $"{self}.__RestoreAt", argParsers, registry, Substitute, isCaseParser: false);
                 sb.Append(hostWrite);
             },
             guardAliasWrite: true);

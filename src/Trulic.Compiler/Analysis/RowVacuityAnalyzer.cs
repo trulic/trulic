@@ -16,8 +16,10 @@ namespace Trulic.Compiler.Analysis;
 /// reads how the row is written; none of them decides what a predicate can prove.</summary>
 internal static class RowVacuityAnalyzer
 {
-    public static IEnumerable<Diagnostic> Analyze(BoundModule hir)
+    /// <param name="hidden">The values a page hides; a message quotes the row with each of them replaced.</param>
+    internal static IEnumerable<Diagnostic> Analyze(BoundModule hir, Docs.DocHiddenSource? hidden = null)
     {
+        string Spell(BoundNode node) => hidden?.Spell(hir.Syntax, node) ?? SyntaxSpelling.Spell(node.Syntax);
         foreach (var function in hir.Declarations.OfType<BoundFunctionDecl>())
         {
             if (function.Synthesized)
@@ -29,7 +31,7 @@ internal static class RowVacuityAnalyzer
                     continue;
                 if (LeadingSubject(row) is { } leading)
                     yield return leading;
-                foreach (var diagnostic in RowDiagnostics(row, function, subject))
+                foreach (var diagnostic in RowDiagnostics(row, function, subject, Spell))
                     yield return diagnostic;
             }
         }
@@ -56,7 +58,8 @@ internal static class RowVacuityAnalyzer
         };
     }
 
-    private static IEnumerable<Diagnostic> RowDiagnostics(BoundVerifyRow row, BoundFunctionDecl function, BoundDeclarationSymbol subject)
+    private static IEnumerable<Diagnostic> RowDiagnostics(
+        BoundVerifyRow row, BoundFunctionDecl function, BoundDeclarationSymbol subject, Func<BoundNode, string> spell)
     {
         var expected = row.Expectation;
         if (expected.Law is { } law)
@@ -64,7 +67,7 @@ internal static class RowVacuityAnalyzer
             if (!HirWalk.DescendantsAndSelf(law).Any(node => node is BoundIt || AppliesByName(node, subject)))
                 yield return new Diagnostic(
                     DiagnosticCodes.LawWithoutSubject,
-                    $"the law `{SyntaxSpelling.Spell(law.Syntax)}` does not apply `{function.Name}` itself, with `it(…)` "
+                    $"the law `{spell(law)}` does not apply `{function.Name}` itself, with `it(…)` "
                     + "or by its name",
                     DiagnosticSeverity.Error,
                     law.Location)
@@ -73,7 +76,7 @@ internal static class RowVacuityAnalyzer
                     Help = "apply the function with `it(…)` in the law, as in `assert it(a, b) == it(b, a)`; a law that "
                     + "calls a helper which applies it states the helper's claim, so inline the helper's condition",
                 };
-            if (SelfComparison(law, function, subject) is { } self)
+            if (SelfComparison(law, function, subject, spell) is { } self)
                 yield return self;
             yield break;
         }
@@ -85,7 +88,7 @@ internal static class RowVacuityAnalyzer
             var op = expected.Comparison;
             yield return new Diagnostic(
                 DiagnosticCodes.SelfComparison,
-                $"`{op}` compares the row's call of `{function.Name}` with `{SyntaxSpelling.Spell(equality.Syntax)}`, the "
+                $"`{op}` compares the row's call of `{function.Name}` with `{spell(equality)}`, the "
                 + "same call on the same inputs, so the row holds or fails whatever the function does",
                 DiagnosticSeverity.Error,
                 equality.Location)
@@ -101,7 +104,7 @@ internal static class RowVacuityAnalyzer
                     && !ReadsPayload(predicate))
                     yield return new Diagnostic(
                         DiagnosticCodes.PatternChecksNothing,
-                        $"the predicate `{SyntaxSpelling.Spell(predicate.Syntax)}` reads no field of `{payload.Written.Spelling}`, "
+                        $"the predicate `{spell(predicate)}` reads no field of `{payload.Written.Spelling}`, "
                         + "so it checks nothing about it",
                         DiagnosticSeverity.Error,
                         predicate.Location)
@@ -132,7 +135,7 @@ internal static class RowVacuityAnalyzer
                 && !ReadsResult(predicate, subject))
                 yield return new Diagnostic(
                     DiagnosticCodes.PatternChecksNothing,
-                    $"the predicate `{SyntaxSpelling.Spell(predicate.Syntax)}` reads no field of the result and does not "
+                    $"the predicate `{spell(predicate)}` reads no field of the result and does not "
                     + $"apply `{function.Name}`, so it checks nothing about the result",
                     DiagnosticSeverity.Error,
                     predicate.Location)
@@ -140,12 +143,13 @@ internal static class RowVacuityAnalyzer
                     Label = "reads nothing of the result",
                     Help = "name a field of the result, as in `Total: > 0`, or state the claim as an `assert` law",
                 };
-            else if (SelfComparison(predicate, function, subject, row) is { } self)
+            else if (SelfComparison(predicate, function, subject, spell, row) is { } self)
                 yield return self;
         }
     }
 
-    private static Diagnostic? SelfComparison(BoundExpr condition, BoundFunctionDecl function, BoundDeclarationSymbol subject, BoundVerifyRow? row = null)
+    private static Diagnostic? SelfComparison(
+        BoundExpr condition, BoundFunctionDecl function, BoundDeclarationSymbol subject, Func<BoundNode, string> spell, BoundVerifyRow? row = null)
     {
         if (HirBinder.Unwrap(condition) is not BoundBinary { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" } comparison
             || Application(comparison.Left, function, subject) is not { } left
@@ -154,7 +158,7 @@ internal static class RowVacuityAnalyzer
             return null;
         return new Diagnostic(
             DiagnosticCodes.SelfComparison,
-            $"`{comparison.Operator}` compares `{SyntaxSpelling.Spell(comparison.Left.Syntax)}` with the same call on the same "
+            $"`{comparison.Operator}` compares `{spell(comparison.Left)}` with the same call on the same "
             + "inputs, so the claim holds or fails whatever the function does",
             DiagnosticSeverity.Error,
             comparison.Location)

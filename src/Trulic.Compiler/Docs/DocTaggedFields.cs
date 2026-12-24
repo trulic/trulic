@@ -24,7 +24,7 @@ internal sealed class DocTaggedFields
         if (owner is null || module.Analysis.ResolvedDeclarationOf(owner)?.Declaration is not RecordDeclarationSyntax record)
             return true;
         var field = record.Fields.FirstOrDefault(f => f.Name == name);
-        return field is null || field.Tags.Any(t => t.Name is null || _redacting.Contains(t.Name));
+        return field is null || field.Tags.Concat(record.Tags).Any(t => t.Name is null || _redacting.Contains(t.Name));
     }
 
     public bool Protects(BoundModule module, BoundPath path)
@@ -60,7 +60,7 @@ internal sealed class DocTaggedFields
                 switch (declaration)
                 {
                     case BoundRecordDecl record:
-                        fields.Add(null, record.Fields, redacting);
+                        fields.Add(null, record.ProtectedFields(), redacting);
                         break;
                     case BoundUnionDecl union:
                         foreach (var variant in union.Variants)
