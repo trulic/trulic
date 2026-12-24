@@ -553,6 +553,54 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
           }
         }
         """)]
+    [InlineData(7, """
+        // A name holds the value below the alias, not the alias.
+        type Pos: Integer
+          check value > 0 rejects "positive"
+
+        type Money: Decimal
+
+        shape Line { Count: Pos, Price: Money }
+
+        pure Next(p: Pos): Integer {
+          let n = p.Value
+          return n + 1
+
+          verify "below an alias" {
+            (Pos(3)) == 4
+            (Pos(1)) == 2
+          }
+        }
+
+        pure Same(p: Pos): Pos {
+          let n = p.Value
+          return n
+
+          verify "back into the alias" { (Pos(3)) == Pos(3) }
+        }
+
+        pure Total(line: Line): Rational {
+          let price = line.Price.Value
+          return line.Count > 1 ? price * line.Count.Value : price
+
+          verify "below a field" {
+            (Line { Count: Pos(2), Price: Money(1.5) }) == 3.0
+            (Line { Count: Pos(1), Price: Money(1.5) }) == 1.5
+          }
+        }
+
+        pure Up(xs: List<Integer>, by: Pos): List<Integer> {
+          return xs.map(x => {
+            let step = by.Value
+            return x + step
+          })
+
+          verify "in a lambda" {
+            ([1, 2], Pos(2)) == [3, 4]
+            ([], Pos(2)) == []
+          }
+        }
+        """)]
     public void AModuleAnAuthorCanWrite_RunsAlikeInTheEditorAndTheCli(int rows, string source)
     {
         var (modules, paths) = Analyze([("Written.trulic", "module Test.Written\n" + source)]);
