@@ -425,6 +425,9 @@ internal static class FieldNameAnalyzer
                 : type is not null && FieldsOf(type, analysis) is { } declared
                     ? ((string?)type.Name.Format(), (IReadOnlyList<string>?)declared)
                     : ((string?)null, (IReadOnlyList<string>?)null);
+            if (!reads && i > 0 && type is not null
+                && analysis.ResolveBaseType(type) is { } viewed && analysis.DeclarationOf(viewed.Base)?.Declaration is TraitDeclarationSyntax)
+                return NoFieldToSet(name, i, type, $"the fields of the trait '{type.Name.Format()}' can only be read");
             if (fields is null)
             {
                 // An `is { … }` reads `Text` on every value (#1249).
@@ -437,6 +440,8 @@ internal static class FieldNameAnalyzer
                     type = segment.Index is null ? held : ItemOf(held, analysis);
                     continue;
                 }
+                if (!reads && i > 0 && type is not null && WholeCases(type, analysis) is not null)
+                    return NoFieldToSet(name, i, type, $"a '{type.Name.Format()}' value is one of its cases");
                 if (BuiltInOf(type, analysis) is not { } builtIn || i == 0 && !reads) return null;
                 if (reads && ScalarMemberPatterns.MemberTypeOf(type!, segment.Name, name.Location, analysis) is { } member)
                 {
@@ -522,10 +527,11 @@ internal static class FieldNameAnalyzer
     private static Diagnostic NoMember(
         Written name, int at, BoundType type, BoundType builtIn, bool reads, ModuleAnalysis analysis)
     {
+        if (!reads) return NoFieldToSet(name, at, type, "a built-in value has no fields");
         var segment = name.Path[at];
         var owner = type.Name.Format();
         var receiver = ((BoundTypeIdentity.BuiltIn)builtIn.Identity).Name;
-        if (reads && segment.Location is { } location
+        if (segment.Location is { } location
             && MemberSpellings.CollectionReplacement(segment.Name) is { } replacement
             && IntrinsicMemberCalls.ZeroArgument(replacement) && IntrinsicReceivers.Carries(receiver, replacement))
             return MemberSpellings.OldSpelling(segment.Name, location);
@@ -535,21 +541,26 @@ internal static class FieldNameAnalyzer
         var closest = Suggestions.ClosestKeyword(segment.Name, members);
         return new Diagnostic(
             DiagnosticCodes.InvalidFieldAccess,
-            reads
-                ? $"'{owner}' has no member '{segment.Name}'."
-                : $"'{owner}' has no field '{segment.Name}' to set.",
+            $"'{owner}' has no member '{segment.Name}'.",
             DiagnosticSeverity.Error,
             name.Location)
         {
-            Help = !reads
-                ? $"a built-in value has no fields: set it whole, `{Spelled(name.Path.Take(at))}: …`"
-                : closest is not null
-                    ? $"did you mean `{closest}`?"
-                    : members.Count == 0
-                        ? $"'{owner}' has no member a path can read; compare it whole"
-                        : $"'{owner}' reads {string.Join(", ", members.Select(m => $"`{m}`"))}",
+            Help = closest is not null
+                ? $"did you mean `{closest}`?"
+                : members.Count == 0
+                    ? $"'{owner}' has no member a path can read; compare it whole"
+                    : $"'{owner}' reads {string.Join(", ", members.Select(m => $"`{m}`"))}",
         };
     }
+
+    private static Diagnostic NoFieldToSet(Written name, int at, BoundType type, string reason) =>
+        new(DiagnosticCodes.InvalidFieldAccess,
+            $"'{type.Name.Format()}' has no field '{name.Path[at].Name}' to set.",
+            DiagnosticSeverity.Error,
+            name.Location)
+        {
+            Help = $"{reason}: set it whole, `{Spelled(name.Path.Take(at))}: …`",
+        };
 
     private static List<string>? FieldsOf(BoundType type, ModuleAnalysis analysis)
     {

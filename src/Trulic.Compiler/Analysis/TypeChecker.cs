@@ -1265,6 +1265,21 @@ public sealed partial class TypeChecker
             return;
         }
 
+        if (analysis.ResolveBaseType(baseType) is { Base: var viewed }
+            && analysis.DeclarationOf(viewed)?.Declaration is TraitDeclarationSyntax)
+        {
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.InvalidFieldAccess,
+                $"`with` copies a shape or an entity, and `{withExpr.Base.Spelling}` is a "
+                + $"`{baseType.Name.Format()}`, a trait, whose fields can only be read.",
+                DiagnosticSeverity.Error,
+                withExpr.Location)
+            {
+                Help = "take the shape or the entity itself, not its trait, where the value is copied.",
+            });
+            return;
+        }
+
         if (analysis.ResolveBaseType(baseType) is { } resolvedValue
             && FieldlessKind(analysis, resolvedValue.Base) is { } fieldless)
         {
