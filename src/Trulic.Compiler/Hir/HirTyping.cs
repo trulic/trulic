@@ -54,7 +54,6 @@ internal sealed partial class HirTyping
     private readonly Dictionary<SyntaxView, TransitionsBlockSyntax> _transitionExpectedBlocks = new();
     private readonly Dictionary<SyntaxView, FactGroupSyntax> _factExpectedGroups = new();
 
-
     private readonly Dictionary<SyntaxView, string> _conditions = new();
 
     private readonly Dictionary<SyntaxView, CallExpressionSyntax> _historyReceivers = new();

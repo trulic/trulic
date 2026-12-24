@@ -350,6 +350,119 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
         Assert.Equal(36, comparison.Compared);
     }
 
+    /// <summary>Each module is one that an author can write: it compiles, and the editor and the CLI give its rows
+    /// the same evidence.</summary>
+    [Theory]
+    [InlineData(5, """
+        // A bare rejection finds the check of an inline alias, and a check can be named after a C# keyword.
+        error Refusal { Closed }
+        type Level: Integer
+          check value > 0 rejects OutOfRange
+          check value < 9 rejects fixed
+        pure Checked(n: Integer): Integer rejects Refusal | Level.OutOfRange {
+          if (n == 50) { reject OutOfRange }
+          if (n == 51) { reject Refusal.Closed }
+          return n
+          verify "a bare rejection" {
+            (1) == 1
+            (50) rejects Level.OutOfRange
+            (51) rejects Refusal.Closed
+          }
+        }
+        pure Leveled(n: Integer): Level rejects Level.OutOfRange {
+          return Level(n)
+          verify "a check" {
+            (3) == 3
+            (0) rejects Level.OutOfRange
+          }
+        }
+        """)]
+    [InlineData(3, """
+        // A copy of a record goes where a union or a trait that takes the record is expected.
+        shape Paint { Name: String, Grams: Integer }
+        trait Weighed { Grams: Integer }
+        shape Sack: Weighed { Grams: Integer, Note: String }
+        union Stock(Paint) { Empty }
+        pure Refill(p: Paint): Stock {
+          return p with { Grams: 100 }
+          verify "a union" { (Paint { Name: "red", Grams: 1 }) == Paint { Name: "red", Grams: 100 } }
+        }
+        pure Refills(p: Paint): List<Stock> {
+          return [p with { Grams: 5 }, Empty]
+          verify "a list" { (Paint { Name: "red", Grams: 1 }) == [Paint { Name: "red", Grams: 5 }, Empty] }
+        }
+        pure Lighter(s: Sack): Weighed {
+          return s with { Grams: 1 }
+          verify "a trait" { (Sack { Grams: 5, Note: "a" }) is { Grams: 1 } }
+        }
+        """)]
+    [InlineData(8, """
+        // A case that a pattern names is copied, given back, compared and matched as a value of its union.
+        shape Batch { N: Integer }
+        union Stock(Batch) { Empty, Mixed(Parts: Integer, Note: String) }
+        pure Halved(s: Stock): Stock {
+          return match s {
+            Mixed m => m with { Parts: m.Parts - 2 }
+            Batch b => b with { N: 4 }
+            _ => s
+          }
+          verify "a copy" {
+            (Mixed { Parts: 4, Note: "a" }) == Mixed { Parts: 2, Note: "a" }
+            (Batch { N: 1 }) == Batch { N: 4 }
+            (Empty) == Empty
+          }
+        }
+        pure Kept(s: Option<Stock>): List<Stock> {
+          return match s {
+            Some(Mixed m) => [m, m]
+            _ => []
+          }
+          verify "a value" {
+            (Some(Mixed { Parts: 4, Note: "a" })) == [Mixed { Parts: 4, Note: "a" }, Mixed { Parts: 4, Note: "a" }]
+            (Some(Batch { N: 1 })) == []
+          }
+        }
+        pure Plain(s: Stock): Boolean {
+          return match s {
+            Mixed m => m == Mixed { Parts: 1, Note: "a" } && m == s && Some(m) == Some(s) && [m] != [Empty]
+            _ => false
+          }
+          verify "an equality" {
+            (Mixed { Parts: 1, Note: "a" }) == true
+            (Mixed { Parts: 2, Note: "a" }) == false
+            (Batch { N: 1 }) == false
+          }
+        }
+        """)]
+    [InlineData(4, """
+        // An expectation reads a field behind an alias, and the text of an enum member.
+        enum Color { Red, Blue }
+        shape Paint { Grams: Integer }
+        type Batch: Paint
+        shape Shelf { Batch: Batch, Color: Color }
+        pure Shelved(n: Integer): Shelf {
+          return Shelf { Batch: Paint { Grams: n }, Color: Color.Red }
+          verify "fields" {
+            (3) is { Batch.Grams: > 2 }
+            (3) is { Color.Text: > "A" }
+            (3) is { Batch: { Grams: > 2 }, Color: { Text: "Red" } }
+          }
+        }
+        pure Same(n: Integer): Integer {
+          return n
+          verify "no event" { (1) == 1 emits [] }
+        }
+        """)]
+    public void AModuleAnAuthorCanWrite_RunsAlikeInTheEditorAndTheCli(int rows, string source)
+    {
+        var (modules, paths) = Analyze([("Written.trulic", "module Test.Written\n" + source)]);
+        var comparison = CoreEvaluatorParity.Compare(modules, paths, config: null);
+        Assert.True(comparison.Ran, comparison.Report);
+        Assert.Empty(comparison.Refusals);
+        Assert.Empty(comparison.Mismatches);
+        Assert.Equal(rows, comparison.Compared);
+    }
+
     /// <summary>The repository's own project: its examples, patterns and every dogfooded module.</summary>
     [Fact]
     public void RepositoryProject_EvaluatorEvidenceMatchesEmittedCSharp()

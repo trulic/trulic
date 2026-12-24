@@ -251,6 +251,16 @@ public class PatternGrammarParserTests
         Assert.Throws<ParseException>(() => Arm(">= (List<Money>)"));
     }
 
+    [Theory]
+    [InlineData("Integer { \"c\": 3 }")]
+    [InlineData("Map { \"c\": 3 }")]
+    [InlineData("Paid { By: Map { 1: 2 } }")]
+    public void AMapEntry_IsNoFieldOfAPattern(string pattern)
+    {
+        var error = Assert.Throws<ParseException>(() => Arm(pattern));
+        Assert.Contains("a pattern reads the fields of a value, not the entries of a map", error.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AnIsExpectation_KeepsItsOwnBraces()
     {
