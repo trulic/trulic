@@ -126,7 +126,12 @@ internal static partial class LandingProofGenerator
                 if (arrow is not null)
                     foreach (var (name, term) in ArrowEnvironment(chain, arrow, env))
                         Link(site, reading, name, term, facts);
-                branches.Add(facts.Count == 1 ? facts[0] : _ctx.MkAnd(facts.ToArray()));
+                branches.Add(facts.Count switch
+                {
+                    0 => _ctx.MkTrue(),
+                    1 => facts[0],
+                    _ => _ctx.MkAnd(facts.ToArray()),
+                });
             }
             if (branches.Count > 0)
                 reading.Facts.Add(branches.Count == 1 ? branches[0] : _ctx.MkOr(branches.ToArray()));

@@ -301,6 +301,8 @@ internal static partial class LandingProofGenerator
                     else
                         unread[update.Path[0]] = failure!;
                 }
+                if (arrow.Arrow is { Inherited: false, Target: { } entered })
+                    AddPayloadFacts(entered, reading.Env, facts);
                 if (arrow.TargetField is { } governed && read.Contains(governed))
                 {
                     if (arrow.Arrow.Inherited || arrow.Arrow.Target is not { } target)
@@ -424,6 +426,26 @@ internal static partial class LandingProofGenerator
                 default:
                     return CannotProve($"an answer in its bounds{SolverUnknown.Describe(solver.ReasonUnknown)}",
                         VerificationState.Unverified, SolverUnknown.Classify(solver.ReasonUnknown));
+            }
+        }
+
+        // As for an update: each value of the payload lands before the record's checks run.
+        private void AddPayloadFacts(BoundExpr target, Dictionary<string, Expr> env, List<BoolExpr> facts)
+        {
+            var values = new List<BoundNode>();
+            HirWalk.AppendChildren(HirBinder.Unwrap(target), values);
+            foreach (var child in values)
+            {
+                if ((child is BoundFieldInit init ? init.Value : child as BoundExpr) is not { Synthesized: false } value)
+                    continue;
+                foreach (var (type, _) in LandingSites.TypesAt(value.Syntax, _hir.Analysis))
+                {
+                    if (!TryEncode(ValueOf(value, type, _hir), env, null, out var term, out _))
+                        continue;
+                    var read = CheckEnv(type, term!);
+                    foreach (var check in _hir.Checks(type.Checks))
+                        TryRan(check.Condition, read, holds: true, facts, out _);
+                }
             }
         }
 

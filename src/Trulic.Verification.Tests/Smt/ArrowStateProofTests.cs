@@ -19,7 +19,7 @@ public sealed class ArrowStateProofTests : IDisposable
         error Refusal { Low, High }
         type Small: Integer
           check value >= 0 && value <= 2 rejects Refusal.High
-        union Stage { Draft, Open, Closed, Held(By: Integer), Lent(To: Integer) }
+        union Stage { Draft, Open, Closed, Held(By: Integer), Lent(To: Integer), Kept(For: Small) }
 
         """;
 
@@ -92,12 +92,14 @@ public sealed class ArrowStateProofTests : IDisposable
     public void ALandingInAnArrow_ReadsTheRecordsChecks() =>
         Assert.Empty(Unproven(RunLevel("M.Value < 2", "Open => Closed\n        with { N: M.Value + M.Value }")));
 
-    [Fact]
-    public void ALandingThatCanFail_IsOneError() =>
+    [Theory]
+    [InlineData("M.Value * 2 == M.Value", "Open => Closed\n        with { M: M.Value - N.Value }", "M.Value - N.Value", "M = 0, N = 1")]
+    [InlineData("M.Value < N.Value", "Open => Kept(N.Value - 2)\n        with { M: 0, N: N.Value - 1 }", "N.Value - 2", "N = 1")]
+    public void ALandingThatCanFail_IsOneError(string check, string arrow, string value, string input) =>
         Assert.Equal(
-            ["TRULIC3020: `M.Value - N.Value` may not be a valid Small: Z3 found that for M = 0, N = 1 it is -1, which fails "
+            [$"TRULIC3020: `{value}` may not be a valid Small: Z3 found that for {input} it is -1, which fails "
                 + "`value >= 0 && value <= 2` (Refusal.High)."],
-            Unproven(RunLevel("M.Value * 2 == M.Value", "Open => Closed\n        with { M: M.Value - N.Value }")));
+            Unproven(RunLevel(check, arrow)));
 
     [Fact]
     public void AnArrowBelowOthers_IsJudgedPerState()
