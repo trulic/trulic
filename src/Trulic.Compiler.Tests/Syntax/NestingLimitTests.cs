@@ -23,7 +23,7 @@ public sealed class NestingLimitTests
     [InlineData("calls")]
     [InlineData("match")]
     [InlineData("match subject")]
-    [InlineData("match subject, last arm binds")]
+    [InlineData("match subject that binds")]
     [InlineData("if")]
     [InlineData("else if")]
     [InlineData("conditional")]
@@ -104,8 +104,8 @@ public sealed class NestingLimitTests
             "call of a value" => ("", $"return a{Times("()")}"),
             "match" => ("", $"return {Times("match a { 1 => ")}a{Times(", _ => 1 }")}"),
             "match subject" => ("", $"return {Times("match ")}a{Times(" { 1 => 1, _ => 0 }")}"),
-            "match subject, last arm binds" => ("",
-                $"return {Times("match ")}a{string.Concat(Enumerable.Repeat(" { 1 => 1, _ => 0 }", depth - 1))} {{ 1 => 1, x => x }}"),
+            "match subject that binds" => ("",
+                $"return {Times("match ")}a {{ 1 => 1, x => x }}{string.Concat(Enumerable.Repeat(" { 1 => 1, _ => 0 }", depth - 1))}"),
             "if" => ("", $"{Times("if (b) { ")}return 1{Times(" }")}\n  return a"),
             "else if" => ("", string.Concat(Enumerable.Range(0, depth).Select(i => $"if (a == {i + 2}) {{ return {i} }} else "))
                 + "{ return a }"),
