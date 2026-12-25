@@ -184,34 +184,49 @@ public class GenericBraceVariantFixedFieldTests
             ListSlotElementGridTests.RunRows([source], withActual: false));
     }
 
+    /// <summary>A wrong value gets one report, the same in each spelling and in a shape, also when another module
+    /// declares the type.</summary>
     [Theory]
     [MemberData(nameof(WrongPayloads))]
-    public void ParameterField_ReportsAValueOfAnotherTypeOnce(string field, string argument, string value, string declaration)
+    public void ParameterField_ReportsAWrongValueOnce(string field, string argument, string value, string code, string declaration)
     {
-        string[] forms = [$"Held.One {{ Item: {value} }}", $"Held.One({value})", $"Kept {{ Item: {value} }}"];
-        var reports = forms.Select(form => SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
-            module Test.ParameterField
-            enum {{declaration}} { Solo }
+        var types = $$"""
             union Held<T> { One(Item: {{field}}), Empty }
             shape Kept<T> { Item: {{field}} }
-            pure Build(n: Integer): {{(form.StartsWith("Kept", StringComparison.Ordinal) ? "Kept" : "Held")}}<{{argument}}> {
-              return {{form}}
-            }
-            """)]).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification)
-            .Select(d => d.Code).ToList()).ToList();
+            """;
+        string[] forms = [$"Held.One {{ Item: {value} }}", $"Held.One({value})", $"Kept {{ Item: {value} }}"];
+        foreach (var form in forms)
+            foreach (var imported in new[] { false, true })
+            {
+                var host = $$"""
+                    module Test.ParameterField
+                    {{(imported ? "import Test.Library" : types)}}
+                    enum {{declaration}} { Solo }
+                    pure Build(n: Integer, x: {{declaration}}): {{(form.StartsWith("Kept", StringComparison.Ordinal) ? "Kept" : "Held")}}<{{argument}}> {
+                      return {{form}}
+                    }
+                    """;
+                string[] sources = imported ? [host, $"module Test.Library\n{types}"] : [host];
+                var errors = SemanticAnalyzer.Analyze([.. sources.Select(source => TrulicParser.Parse(source))]).Diagnostics
+                    .Where(d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification)
+                    .Select(d => d.Code);
 
-        Assert.All(reports, codes => Assert.Equal([DiagnosticCodes.ScalarSlotTypeMismatch], codes));
+                Assert.Equal([code], errors);
+            }
     }
 
-    public static TheoryData<string, string, string, string> WrongPayloads()
+    public static TheoryData<string, string, string, string, string> WrongPayloads()
     {
-        var data = new TheoryData<string, string, string, string>();
+        var data = new TheoryData<string, string, string, string, string>();
         foreach (var declaration in new[] { "T", "Other" })
         {
-            data.Add("T", "Integer", "\"a\"", declaration);
-            data.Add("List<T>", "Integer", "[\"a\"]", declaration);
-            data.Add("List<T>", "Decimal", "[n, \"a\"]", declaration);
-            data.Add("Option<T>", "Integer", "Some(\"a\")", declaration);
+            data.Add("T", "Integer", "\"a\"", DiagnosticCodes.ScalarSlotTypeMismatch, declaration);
+            data.Add("T", "Integer", "x", DiagnosticCodes.DeclaredTypeMismatch, declaration);
+            data.Add("T", "Integer", "9223372036854775808", DiagnosticCodes.IntegerCheckOutOfRange, declaration);
+            data.Add("List<T>", "Integer", "[\"a\"]", DiagnosticCodes.ScalarSlotTypeMismatch, declaration);
+            data.Add("List<T>", "Decimal", "[n, x]", DiagnosticCodes.DeclaredTypeMismatch, declaration);
+            data.Add("List<T>", "Integer", "[9223372036854775808]", DiagnosticCodes.IntegerCheckOutOfRange, declaration);
+            data.Add("Option<T>", "Integer", "Some(\"a\")", DiagnosticCodes.ScalarSlotTypeMismatch, declaration);
         }
         return data;
     }

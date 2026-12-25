@@ -27,11 +27,10 @@ public static class NumericNarrowingAnalyzer
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (symbols is null) throw new ArgumentNullException(nameof(symbols));
         var modules = allModules ?? [module];
-        var (diagnostics, afterTyping) = Analyze(HirBinder.Bind(module, modules), symbols);
-        return [.. diagnostics, .. afterTyping];
+        return Analyze(HirBinder.Bind(module, modules), symbols);
     }
 
-    internal static (IReadOnlyList<Diagnostic> Diagnostics, IReadOnlyList<Diagnostic> AfterTyping) Analyze(
+    internal static IReadOnlyList<Diagnostic> Analyze(
         BoundModule hir,
         SymbolTable symbols,
         VisibleAliases? precomputedVisibleAliases = null)
@@ -210,7 +209,7 @@ public static class NumericNarrowingAnalyzer
             if (root.Predicate && root.Node is BoundExpr predicate && IsBranching(UnwrapExpr(predicate)))
                 foreach (var leaf in BranchLeaves(UnwrapExpr(predicate)))
                     ReportIfKindsDiffer(leaf, WrittenType.Simple("Boolean"), ctx with { RootScope = root.Scope }, null);
-            WalkValueSites(root.Node, ctx with { RootScope = root.Scope, Lowered = root.Lowered });
+            WalkValueSites(root.Node, ctx with { RootScope = root.Scope });
             WalkPatternSites(root.Node, ctx);
         }
 
@@ -225,13 +224,12 @@ public static class NumericNarrowingAnalyzer
                 analysis.PublishFoldSlot(foldCall, accumulator);
             }
         }
-        return (diagnostics, ctx.AfterTyping);
+        return diagnostics;
     }
 
     private readonly record struct WalkRoot(
         BoundNode Node,
         IReadOnlyDictionary<string, string> Scope,
-        bool Lowered = true,
         bool Expectation = false,
         bool PayloadOnly = false,
         bool Predicate = false);
@@ -247,8 +245,8 @@ public static class NumericNarrowingAnalyzer
                     {
                         var scope = FunctionClaimScope(block, fn);
                         if (block.Where is { } where)
-                            yield return new WalkRoot(where, scope, Lowered: false);
-                        foreach (var root in RowRoots(block.Rows, scope, transitionRows: false, wholeRecord: false, lowered: false))
+                            yield return new WalkRoot(where, scope);
+                        foreach (var root in RowRoots(block.Rows, scope, transitionRows: false, wholeRecord: false))
                             yield return root;
                     }
                     break;
@@ -284,8 +282,8 @@ public static class NumericNarrowingAnalyzer
         {
             var scope = TransitionClaimScope(block, transitions, hostName);
             if (block.Where is { } where)
-                yield return new WalkRoot(where, scope, Lowered: false);
-            foreach (var root in RowRoots(block.Rows, scope, transitionRows: true, transitions.WholeRecord, lowered: false))
+                yield return new WalkRoot(where, scope);
+            foreach (var root in RowRoots(block.Rows, scope, transitionRows: true, transitions.WholeRecord))
                 yield return root;
         }
     }
@@ -399,9 +397,9 @@ public static class NumericNarrowingAnalyzer
 
     private static IEnumerable<WalkRoot> NonClaimRoots(BoundModule hir)
     {
-        foreach (var (tag, attribute) in hir.DeclarationTags)
+        foreach (var (tag, _) in hir.DeclarationTags)
             foreach (var argument in tag.Arguments)
-                yield return new WalkRoot(argument.Value, EmptyScope, Lowered: attribute);
+                yield return new WalkRoot(argument.Value, EmptyScope);
         foreach (var decl in hir.TargetDeclarations)
         {
             switch (decl)
@@ -422,7 +420,7 @@ public static class NumericNarrowingAnalyzer
                         yield return new WalkRoot(check.Rejects, scope);
                     }
                     foreach (var verify in fn.Verify)
-                        foreach (var root in RowRoots(verify.Rows, EmptyScope, transitionRows: false, wholeRecord: false, lowered: true))
+                        foreach (var root in RowRoots(verify.Rows, EmptyScope, transitionRows: false, wholeRecord: false))
                             yield return root;
                     break;
                 }
@@ -467,7 +465,7 @@ public static class NumericNarrowingAnalyzer
                         yield return new WalkRoot(check.Rejects, aliasScope);
                     }
                     foreach (var verify in alias.Verify)
-                        foreach (var root in RowRoots(verify.Rows, EmptyScope, transitionRows: false, wholeRecord: false, lowered: true))
+                        foreach (var root in RowRoots(verify.Rows, EmptyScope, transitionRows: false, wholeRecord: false))
                             yield return root;
                     break;
                 }
@@ -541,7 +539,7 @@ public static class NumericNarrowingAnalyzer
         }
 
         foreach (var verify in transitions.Verify)
-            foreach (var root in RowRoots(verify.Rows, EmptyScope, transitionRows: true, transitions.WholeRecord, lowered: true))
+            foreach (var root in RowRoots(verify.Rows, EmptyScope, transitionRows: true, transitions.WholeRecord))
                 yield return root;
     }
 
@@ -563,8 +561,7 @@ public static class NumericNarrowingAnalyzer
         ImmutableArray<BoundVerifyRow> rows,
         Dictionary<string, string> scope,
         bool transitionRows,
-        bool wholeRecord,
-        bool lowered)
+        bool wholeRecord)
     {
         foreach (var row in rows)
         {
@@ -576,31 +573,30 @@ public static class NumericNarrowingAnalyzer
                 if (fromState is not null && ReferenceEquals(input.Value, fromState))
                     continue;
                 yield return new WalkRoot(
-                    input.Value, scope, Lowered: lowered,
-                    PayloadOnly: hasHead && i == 0);
+                    input.Value, scope, PayloadOnly: hasHead && i == 0);
             }
 
             foreach (var participant in row.Participants)
-                yield return new WalkRoot(participant, scope, Lowered: lowered);
+                yield return new WalkRoot(participant, scope);
 
             var expected = row.Expectation;
             if (expected.Equality is { } equality)
-                yield return new WalkRoot(equality, scope, Lowered: lowered, Expectation: true);
+                yield return new WalkRoot(equality, scope, Expectation: true);
             if (expected.Law is { } law)
-                yield return new WalkRoot(law, scope, Lowered: lowered, Expectation: true);
+                yield return new WalkRoot(law, scope, Expectation: true);
             if (expected.Rejects is { } rejects)
-                yield return new WalkRoot(rejects, scope, Lowered: lowered, Expectation: true, PayloadOnly: true);
+                yield return new WalkRoot(rejects, scope, Expectation: true, PayloadOnly: true);
             if (expected.Emits is { } emits)
                 foreach (var emitted in emits)
-                    yield return new WalkRoot(emitted, scope, Lowered: lowered, Expectation: true);
+                    yield return new WalkRoot(emitted, scope, Expectation: true);
             if (expected.PatternItems is { } items)
             {
                 foreach (var item in items)
                 {
                     if (item.Field is { } field)
-                        yield return new WalkRoot(field, scope, Lowered: lowered, Expectation: true);
+                        yield return new WalkRoot(field, scope, Expectation: true);
                     if (item.Predicate is { } predicate)
-                        yield return new WalkRoot(predicate, scope, Lowered: lowered, Expectation: true, Predicate: true);
+                        yield return new WalkRoot(predicate, scope, Expectation: true, Predicate: true);
                 }
             }
         }
@@ -857,11 +853,7 @@ public static class NumericNarrowingAnalyzer
     {
         public Surface Surface { get; init; } = Surface.Executable;
 
-        public bool Lowered { get; init; } = true;
-
         public bool IsForeignContext { get; init; }
-
-        public List<Diagnostic> AfterTyping { get; } = [];
 
         public HashSet<BoundNode> BuiltTargets { get; } = new(SameSyntax.Instance);
 
@@ -1598,15 +1590,7 @@ public static class NumericNarrowingAnalyzer
             {
                 if (slots[i] is not var (declared, meansTheSame) || UnwrapExpr(call.Arguments[i]).WrittenName == "self")
                     continue;
-                ScopeType slot = declared;
-                if (NamesAny(declared, caseParams))
-                {
-                    CheckPayloadLiterals(call.Arguments[i], ctx);
-                    if (InstantiatedFieldSlot(call.Arguments[i], declared, caseParams, call.Type, ctx) is not { } instantiated)
-                        continue;
-                    slot = instantiated;
-                }
-                CheckDeclaredSlot(call.Arguments[i], slot, meansTheSame, ctx,
+                CheckMemberSlot(call.Arguments[i], declared, caseParams, call.Type, meansTheSame, ctx,
                     $"payload {i + 1} of {DescribeCallee(callee, "variant")}");
             }
         }
@@ -1783,7 +1767,6 @@ public static class NumericNarrowingAnalyzer
                 var declFields = ctx.Analysis.ConstructFieldSlots(writtenType);
                 string? caseOwner = null;
                 var errorCase = false;
-                var literalsOnly = false;
                 if (declFields is null
                     && construct.Type is { } built
                     && ctx.Analysis.DeclarationOf(built)?.Declaration is (UnionDeclarationSyntax or ErrorDeclarationSyntax) and var builtDeclaration
@@ -1792,7 +1775,6 @@ public static class NumericNarrowingAnalyzer
                     declFields = WrittenSlots(payload);
                     caseOwner = built.Name.Head;
                     errorCase = builtDeclaration is ErrorDeclarationSyntax;
-                    literalsOnly = built.TypeArguments.Count > 0;
                 }
                 var fieldOwner = constructDeclaration?.Declaration switch
                 {
@@ -1803,10 +1785,9 @@ public static class NumericNarrowingAnalyzer
                         typeName.Split('.')[0],
                     _ => typeName,
                 };
-                var caseParams = construct.Type is { } instance
-                    ? CaseTypeParams(instance, ctx.Analysis)
+                var typeParams = constructDeclaration is not null ? TypeParamsOf(constructDeclaration.Declaration)
+                    : construct.Type is { } instance ? CaseTypeParams(instance, ctx.Analysis)
                     : [];
-                var typeParams = constructDeclaration is null ? caseParams : TypeParamsOf(constructDeclaration.Declaration);
                 if (declFields is not null)
                 {
                     foreach (var assignment in construct.Fields)
@@ -1815,10 +1796,6 @@ public static class NumericNarrowingAnalyzer
                             continue;
                         if (declFields.FirstOrDefault(f => f.Field.Name == assignment.Path[0])
                             is not { Field: { } field, Type: var fieldType })
-                            continue;
-                        if (literalsOnly || NamesAny(fieldType, caseParams))
-                            CheckPayloadLiterals(assignment.Value, ctx);
-                        if (literalsOnly)
                             continue;
                         var meansTheSame = ctx.TypeScope.MemberTypeMeansTheSame(fieldOwner, fieldType.Head);
                         if (!(errorCase && meansTheSame))
@@ -1885,8 +1862,6 @@ public static class NumericNarrowingAnalyzer
                 {
                     if (payloads[i] is not var (declared, meansTheSame))
                         continue;
-                    if (NamesAny(declared, caseParams))
-                        CheckPayloadLiterals(ctorCall.Arguments[i], ctx);
                     CheckMemberSlot(ctorCall.Arguments[i], declared, caseParams, ctorCall.Type, meansTheSame, ctx,
                         $"payload {i + 1} of {DescribeCallee(callee, "variant")}");
                 }
@@ -2435,17 +2410,6 @@ public static class NumericNarrowingAnalyzer
         return index < 0 ? null : string.Join(".", parts.Take(index + 1));
     }
 
-    private static void CheckDeclaredSlot(BoundExpr value, ScopeType declared, bool meansTheSame, Context ctx, string source)
-    {
-        if (meansTheSame)
-        {
-            CheckValue(value, declared, ctx, source);
-            return;
-        }
-        foreach (var leaf in BranchLeaves(value))
-            ReportIfConstantOutsideRange(leaf, declared, ctx, source);
-    }
-
     /// <summary>Checks a value at a field or payload of <paramref name="instance"/>. A declared type that names one of
     /// the owner's <paramref name="typeParams"/> is read as the instance's type argument, never as a declaration of
     /// that name, and stays unjudged while the instance gives none.</summary>
@@ -2453,10 +2417,16 @@ public static class NumericNarrowingAnalyzer
         BoundExpr value, ScopeType declared, IReadOnlyList<string> typeParams, BoundType? instance, bool meansTheSame,
         Context ctx, string source)
     {
-        if (!NamesAny(declared, typeParams))
-            CheckDeclaredSlot(value, declared, meansTheSame, ctx, source);
-        else if (InstantiatedFieldSlot(value, declared, typeParams, instance, ctx) is { } slot)
-            CheckValue(value, slot, ctx, source);
+        if (NamesAny(declared, typeParams))
+        {
+            if (InstantiatedFieldSlot(value, declared, typeParams, instance, ctx) is { } slot)
+                CheckValue(value, slot, ctx, source);
+        }
+        else if (meansTheSame)
+            CheckValue(value, declared, ctx, source);
+        else
+            foreach (var leaf in BranchLeaves(value))
+                ReportIfConstantOutsideRange(leaf, declared, ctx, source);
     }
 
     private static ScopeType? InstantiatedFieldSlot(
@@ -2492,14 +2462,6 @@ public static class NumericNarrowingAnalyzer
                 : WrittenType.Of(
                     new TypeName(type.Head, [.. type.Arguments.Select(arg => SpelledSubstituted(arg, arguments).Name)]),
                     type.Location);
-    }
-
-    private static void CheckPayloadLiterals(BoundExpr value, Context ctx)
-    {
-        var unwrapped = UnwrapExpr(value);
-        if (ctx.Surface == Surface.Executable && ctx.Lowered
-            && ctx.Analysis.Facts.SlotAt(unwrapped.Syntax) is { } slot)
-            IntegerRangeAnalyzer.CheckSlotLiterals(unwrapped, slot, ctx.Analysis, ctx.AfterTyping);
     }
 
     private static IReadOnlyList<string> CaseTypeParams(BoundCall construction, Context ctx) =>

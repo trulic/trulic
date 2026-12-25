@@ -420,7 +420,7 @@ public sealed class SemanticAnalyzer
             ? ScanFunctionFeatures(singleBoundFn)
             : (FunctionFeatureFlags)(-1);
 
-        var slotOwnerArray = new (IReadOnlyList<Diagnostic> Diagnostics, IReadOnlyList<Diagnostic> AfterTyping)[modules.Count];
+        var slotOwnerArray = new IReadOnlyList<Diagnostic>[modules.Count];
         if (TargetIndices().Count >= 4)
         {
             System.Threading.Tasks.Parallel.ForEach(TargetIndices(), i =>
@@ -587,7 +587,7 @@ public sealed class SemanticAnalyzer
             (at.Line, at.Column).CompareTo((from.Line, from.Column)) >= 0 && (at.Line, at.Column).CompareTo((to.Line, to.Column)) <= 0;
         // The slot checks report later in this pass, so their errors are read where they wait.
         var pendingSlotErrors = TargetIndices()
-            .SelectMany(i => slotOwnerArray[i].Diagnostics.Concat(slotOwnerArray[i].AfterTyping)
+            .SelectMany(i => slotOwnerArray[i]
                 .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
                 .Select(diagnostic => new ModuleDiagnostic(modules[i].Name, diagnostic)))
             .ToList();
@@ -731,7 +731,7 @@ public sealed class SemanticAnalyzer
             }
 
         foreach (var moduleIndex in TargetIndices())
-            AddModuleDiagnostics(modules[moduleIndex].Name, slotOwnerArray[moduleIndex].Diagnostics);
+            AddModuleDiagnostics(modules[moduleIndex].Name, slotOwnerArray[moduleIndex]);
 
         if (change is null)
             foreach (var i in TargetIndices())
@@ -814,8 +814,6 @@ public sealed class SemanticAnalyzer
                 || SyntaxView.Of(branchJoin) is not { } branchJoinView
                 || !replacedJoins.Any(head => ResultFlow.Reaches(head, branchJoinView)))
                 AddModuleDiagnostics(moduleName, [diagnostic]);
-        foreach (var moduleIndex in TargetIndices())
-            AddModuleDiagnostics(modules[moduleIndex].Name, slotOwnerArray[moduleIndex].AfterTyping);
         // After typing errors: a binding under an error, or in an arm that cannot match, gets no second report.
         var unreachableIn = moduleDiagnostics.ToLookup(d => d.ModuleName, d => d.Diagnostic);
         HashSet<SourceLocation> Unreachable(string moduleName)
