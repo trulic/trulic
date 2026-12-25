@@ -153,10 +153,11 @@ internal sealed partial class EngineBatch : IDisposable
             unavailable.Reason = host is null ? "scope contains host code" : "host call " + host;
             return unavailable;
         }
-        if (!CanInvoke(SampleProgram.For(_hir).Program.Function(_hir.Name, function.Name)))
+        var entry = SampleProgram.For(_hir).Program.Function(_hir.Name, function.Name);
+        if (!CanInvoke(entry))
         {
             var unavailable = NewSearch(function, _hir, options);
-            unavailable.Reason = "unsupported entry";
+            unavailable.Reason = entry is null ? "unsupported entry" : "the rule emits events";
             return unavailable;
         }
         var reuse = _reuse && options.Guided && options.Replay is null;

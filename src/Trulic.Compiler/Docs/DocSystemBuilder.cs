@@ -31,6 +31,8 @@ public sealed record DocRunFacts
     public IReadOnlyDictionary<string, DocVerificationWork>? Work { get; init; }
     public DocEvidenceReport? Evidence { get; init; }
 
+    internal IReadOnlyDictionary<string, DocWeakEvidence> WeakRules { get; init; } = new Dictionary<string, DocWeakEvidence>();
+
     public DocBuildStatus? BuildStatus { get; init; }
 
     internal bool HasEvidence => Claims is not null || ModuleBadges is not null || BuildTrust is not null
@@ -434,6 +436,7 @@ public static partial class DocSystemBuilder
                 : run.ModuleBadges.TryGetValue(module.Name, out var badge) ? badge : DocModuleBadge.NoClaims)
         {
             Work = run.Work?.TryGetValue(module.Name, out var work) == true ? work : null,
+            WeakRules = run.WeakRules.TryGetValue(module.Name, out var weak) ? weak : DocWeakEvidence.None,
             SourceFile = context.Config.Docs.Source is DocsConfig.Links or DocsConfig.Embedded
                 && !context.Withheld.Contains(module.Name) && run.SourceFiles is { } files && files.TryGetValue(module.Name, out var file) && DocModule.IsSourceFile(file) ? file : null,
         };

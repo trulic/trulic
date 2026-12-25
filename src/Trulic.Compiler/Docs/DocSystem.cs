@@ -25,10 +25,13 @@ public sealed record DocSystem(
     [property: Description("The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier.")]
     IReadOnlyDictionary<string, string> Trackers)
 {
-    public const string ArtifactVersion = "0.72";
+    public const string ArtifactVersion = "0.73";
 
     [DocOptional]
     public DocWorkTotals? Work => DocWorkTotals.Of(Modules.Select(module => module.Work));
+
+    [DocOptional]
+    public DocWeakEvidence? WeakEvidence => DocWeakEvidence.Of(Modules.Select(module => module.WeakRules));
 
     [DocOptional]
     [Description("Cases of unions that functions emit or machines take as facts. Sorted by declaring module, union and case.")]
@@ -149,6 +152,8 @@ public sealed record DocModule(
 
     [DocOptional]
     public DocVerificationWork? Work { get; init; }
+
+    [JsonIgnore] internal DocWeakEvidence WeakRules { get; init; } = DocWeakEvidence.None;
 
     [DocOptional]
     [Description("The workspace member that declares the module: its folder relative to the workspace, with `/` between segments. Present only in the docs a workspace compile writes.")]

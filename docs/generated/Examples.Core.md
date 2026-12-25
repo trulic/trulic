@@ -37,7 +37,7 @@ _Project: `examples`_
 - retries · `DeletionStatus` · verified
 - lifecycle transitions · `Order` · verified
 
-**Evidence in this build** · source `bb55af9d3df3`
+**Evidence in this build** · source `9def99fe9c8a`
 
 - **Build:** passed
 - **Examples:** 37 passed ([ChannelLabel](Examples.Core.md#/declarations/function/4368616e6e656c4c6162656c) 3, [ApplyDiscount](Examples.Core.md#/declarations/function/4170706c79446973636f756e74) 1, [SplitEvenly](Examples.Core.md#/declarations/function/53706c69744576656e6c79) 2, [CompletionRatio](Examples.Core.md#/declarations/function/436f6d706c6574696f6e526174696f) 2, [PageCount](Examples.Core.md#/declarations/function/50616765436f756e74) 3, [SplitBill](Examples.Core.md#/declarations/function/53706c697442696c6c) 2, [ShippingFee](Examples.Core.md#/declarations/function/5368697070696e67466565) 5, [DeletionStatus](Examples.Core.md#/declarations/union/44656c6574696f6e537461747573) 10, [Order](Examples.Core.md#/declarations/entity/4f72646572) 9)
@@ -59,7 +59,7 @@ _Project: `examples`_
 - `Examples.Core.SplitBill` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 2, Boundary 8, Draw 10. Independent draws 1. Generator 4, seed 42.
 - `Examples.Core.ShippingFee` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 5, Boundary 12, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Examples.Core.ChannelLabel` arguments · routine check · checked the full admitted domain. Population 3 before admission. Distinct inputs 3 of 3, checked 3, excluded 0, lost 0. Evaluator calls 3. Evaluator only. Sources Example 3, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 9, failures 0, unresolved 8.
+- Exploration · questions 9, failures 0, unresolved 8, of which 2 checked no input.
 - Inputs from the budget 110. Evaluator calls 142, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 

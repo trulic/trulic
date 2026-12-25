@@ -10663,6 +10663,499 @@
       },
       "Variants": []
     },
+    "Trulic.Compiler.Docs.WeakEvidencePolicy.AfterNoInput": {
+      "Logic": "884043108060286f",
+      "Rows": "cb7406f2097bbedd",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
+    "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest": {
+      "Logic": "41869077f26cd93c",
+      "Rows": "0ee1ddb5090fcf6d",
+      "Verdicts": {
+        "Variants": 21,
+        "ByRow": 21,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest",
+          "Owners": [
+            "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(failed: Boolean, uncheckedClaim: Boolean) -> (uncheckedClaim: Boolean, failed: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 9,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest",
+          "Owners": [
+            "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(uncheckedClaim: Boolean, checkedInput: Boolean) -> (checkedInput: Boolean, uncheckedClaim: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 9,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest",
+          "Owners": [
+            "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(checkedInput: Boolean, survives: Boolean) -> (survives: Boolean, checkedInput: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 9,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest",
+          "Owners": [
+            "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(survives: Boolean, proven: Boolean) -> (proven: Boolean, survives: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 9,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest",
+          "Owners": [
+            "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(proven: Boolean, atBudget: Boolean) -> (atBudget: Boolean, proven: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 9,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest",
+          "Owners": [
+            "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest"
+          ],
+          "Op": "GuardDeletion",
+          "Edit": "if (!failed && (uncheckedClaim || !checkedInput && !proven)) { … } -> (removed)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 9,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest",
+          "Owners": [
+            "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest"
+          ],
+          "Op": "BooleanConnectiveSwap",
+          "Edit": "&& -> ||",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 9,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest",
+          "Owners": [
+            "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest"
+          ],
+          "Op": "NegationRemoval",
+          "Edit": "!failed -> failed",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 9,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest",
+          "Owners": [
+            "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest"
+          ],
+          "Op": "BooleanConnectiveSwap",
+          "Edit": "|| -> &&",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 7,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest",
+          "Owners": [
+            "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest"
+          ],
+          "Op": "BooleanConnectiveSwap",
+          "Edit": "&& -> ||",
+          "Occurrence": 2,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 6,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest",
+          "Owners": [
+            "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest"
+          ],
+          "Op": "NegationRemoval",
+          "Edit": "!checkedInput -> checkedInput",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 6,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest",
+          "Owners": [
+            "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest"
+          ],
+          "Op": "NegationRemoval",
+          "Edit": "!proven -> proven",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest",
+          "Owners": [
+            "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "Weakness.NotChecked -> Weakness.Survivor",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest",
+          "Owners": [
+            "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest"
+          ],
+          "Op": "GuardDeletion",
+          "Edit": "if (survives) { … } -> (removed)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 7,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest",
+          "Owners": [
+            "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "Weakness.Survivor -> Weakness.Unfinished",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest",
+          "Owners": [
+            "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest"
+          ],
+          "Op": "BooleanConnectiveSwap",
+          "Edit": "&& -> ||",
+          "Occurrence": 3,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 5,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest",
+          "Owners": [
+            "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest"
+          ],
+          "Op": "BooleanConnectiveSwap",
+          "Edit": "&& -> ||",
+          "Occurrence": 4,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 5,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest",
+          "Owners": [
+            "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest"
+          ],
+          "Op": "NegationRemoval",
+          "Edit": "!failed -> failed",
+          "Occurrence": 2,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 3,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest",
+          "Owners": [
+            "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest"
+          ],
+          "Op": "NegationRemoval",
+          "Edit": "!proven -> proven",
+          "Occurrence": 2,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest",
+          "Owners": [
+            "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "Weakness.Unfinished -> Weakness.Covered",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest",
+          "Owners": [
+            "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest"
+          ],
+          "Op": "VariantValueStep",
+          "Edit": "Weakness.Covered -> Weakness.NotChecked",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 9,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 4,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
+    "Trulic.Compiler.Docs.WeakEvidencePolicy.Weakness": {
+      "Logic": "97bf5d8f64c9e8f7",
+      "Rows": "3c3a1ceb6e2476cd",
+      "Verdicts": {
+        "Variants": 0,
+        "ByRow": 0,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 0,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": []
+    },
     "Trulic.Compiler.Naming.TypeMappingPolicy.CsType": {
       "Logic": "16c6893ad07df1a7",
       "Rows": "d37d9aa26c7cd8e3",

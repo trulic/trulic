@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Text.Json.Serialization;
 
 namespace Trulic.Compiler.Docs;
 
@@ -28,6 +29,11 @@ public sealed record DocSearch(string Target, int Line, int Column,
     [property: DocOptional] string? Failure,
     [property: DocOptional] string? Input)
 {
+    internal bool Unchecked => !Failed && Checked == 0;
+
+    /// <summary>A search of histories checks the claims of a machine itself. One entry for each assertion.</summary>
+    [JsonIgnore] internal IReadOnlyList<(int Line, int Column, int Checked)> ClaimInputs { get; init; } = [];
+
     public bool Unresolved => !Failed && (Finding is not null || Checked == 0 || Stop is "Incomplete" or "Unavailable"
         || !ProofControl && Stop == "Budget");
 }
@@ -37,13 +43,15 @@ public sealed record DocVerificationWork(IReadOnlyList<DocClaimCheck> Claims, IR
     public int HiddenSearches { get; init; }
     public int HiddenFailures { get; init; }
     public int HiddenUnresolved { get; init; }
+    public int HiddenUnchecked { get; init; }
     public DocWorkTotals Totals => DocWorkTotals.Of([this])!;
 }
 
 [Description("Totals over recorded questions only. Executions exclude fresh confirmation, reduction and draft comparisons.")]
 public sealed record DocWorkTotals(int Modules, int Claims, int Unanswered, int MissingChecks,
     int Samples, long SampleExecutions, long SampleReuses,
-    int Searches, int HiddenSearches, int Failures, int Unresolved, long Spent, long Evaluations, long Emitted, long Reused,
+    int Searches, int HiddenSearches, int Failures, int Unresolved,
+    [property: Description("The unresolved questions for which the search checked no input.")] int Unchecked, long Spent, long Evaluations, long Emitted, long Reused,
     long Agreements, long SharedDefects, long Disagreements, long Lost)
 {
     internal static DocWorkTotals? Of(IEnumerable<DocVerificationWork?> modules)
@@ -58,6 +66,7 @@ public sealed record DocWorkTotals(int Modules, int Claims, int Unanswered, int 
             samples.Length, samples.Sum(s => (long)s.Executions), samples.Sum(s => (long)s.Reused),
             searches.Length + work.Sum(w => w.HiddenSearches), work.Sum(w => w.HiddenSearches),
             searches.Count(s => s.Failed) + work.Sum(w => w.HiddenFailures), searches.Count(s => s.Unresolved) + work.Sum(w => w.HiddenUnresolved),
+            searches.Count(s => s.Unchecked) + work.Sum(w => w.HiddenUnchecked),
             searches.Sum(s => (long)s.Spent), searches.Sum(s => (long)s.Evaluations), searches.Sum(s => (long)s.Emitted),
             searches.Sum(s => (long)s.Reused), searches.Sum(s => (long)s.Agreements), searches.Sum(s => (long)s.SharedDefects),
             searches.Sum(s => (long)s.Disagreements), searches.Sum(s => (long)s.Lost));

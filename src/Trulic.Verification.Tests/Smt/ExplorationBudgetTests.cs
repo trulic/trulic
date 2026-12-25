@@ -174,7 +174,7 @@ public sealed class ExplorationBudgetTests
         };
         var checks = ProjectExploration.Run(run, new(Budget: 1, Seed: 1), default);
         Assert.Equal(("Check.Amounts.Amount", 1, 1), (checks[0].Target, checks[0].Spent, checks[0].Search.Checked));
-        Assert.Equal(emitting ? ["unsupported entry"] : new[] { "host call Check.Host.Cap", "unsupported function" },
+        Assert.Equal(emitting ? ["the rule emits events"] : new[] { "host call Check.Host.Cap", "unsupported function" },
             checks.Skip(1).Select(c => c.Search.Reason));
         Assert.All(checks.Skip(1), c => Assert.Equal((SearchStop.Unavailable, 0), (c.Search.Stop, c.Spent)));
     }

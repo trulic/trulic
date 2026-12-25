@@ -26,7 +26,7 @@ _Project: `examples`_
 - accumulates captures made after submission · `PaymentLedger` · verified
 - a capture before submission aborts the replay; the later submission never rescues it · `PaymentLedger` · verified
 
-**Evidence in this build** · source `bb55af9d3df3`
+**Evidence in this build** · source `9def99fe9c8a`
 
 - **Build:** passed
 - **Examples:** 7 passed ([DiscountedTotal](Examples.EventsAndProjections.md#/declarations/function/446973636f756e746564546f74616c) 1, [SubmitOrder](Examples.EventsAndProjections.md#/declarations/function/5375626d69744f72646572) 2, [CustomerDashboard](Examples.EventsAndProjections.md#/declarations/shape/437573746f6d657244617368626f617264) 2, [PaymentLedger](Examples.EventsAndProjections.md#/declarations/shape/5061796d656e744c6564676572) 2)
@@ -40,8 +40,8 @@ _Project: `examples`_
 - `Examples.EventsAndProjections.CustomerDashboard` arguments · multi-step history · reached the input budget. Reason · depth 4 of 4, 47 steps, 0 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 47. Evaluator only. Sources Boundary 17. Independent draws 0. Generator 4, seed 42.
 - `Examples.EventsAndProjections.PaymentLedger` arguments · multi-step history · reached the input budget. Reason · depth 4 of 4, 47 steps, 0 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 47. Evaluator only. Sources Boundary 17. Independent draws 0. Generator 4, seed 42.
 - `Examples.EventsAndProjections.DiscountedTotal` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 1, Boundary 16, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Examples.EventsAndProjections.SubmitOrder` arguments · search unavailable. Reason · unsupported entry. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 4, seed 42.
-- Exploration · questions 4, failures 0, unresolved 4.
+- `Examples.EventsAndProjections.SubmitOrder` arguments · search unavailable. Reason · the rule emits events. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 4, seed 42.
+- Exploration · questions 4, failures 0, unresolved 4, of which 1 checked no input.
 - Inputs from the budget 52. Evaluator calls 112, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 

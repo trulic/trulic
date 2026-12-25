@@ -836,7 +836,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 && p.Diagnostic.Location.Column - 1 == diagnostic.Range.Start.Character
                 && string.Equals(p.Diagnostic.Message, diagnostic.Message, StringComparison.Ordinal));
             // The survivor's row states what the code does; the author completes its draft with the rule's result.
-            if (match is null || Trulic.Verification.RowSuggestion.Draft(match.Survivor.Row!) is not { } row) continue;
+            if (match is null || Trulic.Compiler.Syntax.RowDraft.Of(match.Survivor.Row!) is not { } row) continue;
             var module = snapshot.Module!;
             var function = match.SubjectKind == MutationSubjectKind.Function
                 ? module.Declarations.OfType<FunctionDeclarationSyntax>()

@@ -10263,6 +10263,14 @@ It treats each capability of a contextual rule as one more input.
 The summary gives the input count, seed, engines, failures and any gaps.
 A gap counts a question without a confirmed failure where the search was incomplete, unavailable or checked no input.
 This includes calls that exceed the [numeric budget](#488-smt-evidence-and-operational-limits).
+Each project has its own summary. Below it, the build names up to three rules that nothing checked, each with the reason:
+
+```
+Exploration: 1000/1000 inputs, seed 42, engines evaluator, 0 failures. 2 gap(s).
+  Shop.Order: no initial entry
+  Shop.Send: the rule emits events
+```
+
 Use `--explore` to see each result or `-v` to see the plan as well. The build always shows confirmed failures.
 Use `--no-explore` to skip this search for one build, even if the project specifies a rule.
 You cannot combine it with `--explore` or any `--explore-*` option. Verification and mutation analysis still run.
@@ -10363,7 +10371,19 @@ See [ADR-0102](adr/0102-default-exploration.md) for the limits of this evidence.
 
 #### Read the guide
 
-Read the guarantees and the build verdict first. **Verification work** shows the result for each rule and each assertion that exploration selected.
+The front page starts with **Weakest evidence**. It names the rules that the build checked least, with one next step for each:
+
+1. **Nothing checked it.** The search checked no input, or a claim has no answer and its search checked no input.
+2. **A change survives.** Every example and claim accepts a [deliberate change](#612-mutation-analysis) to the rule.
+3. **The search stopped at its budget.** It checked some inputs, and the rule has no proof. The rules with the fewest inputs come first.
+
+Each rule has one row, with the first cause that applies. A proof or a full search removes the third cause.
+The list leaves out a search that a larger budget cannot extend, such as a history that reached its depth.
+The build already reports a confirmed failure, so a rule with one is on the list only for a surviving change.
+The page shows ten rules. In `docs.json`, `weakEvidence` lists them all. It counts [protected rules](#96-generated-documentation-governance-406) without their names.
+A short list does not show that a rule is right. The list covers only what this build checked. See [ADR-0108](adr/0108-weakest-evidence-first.md).
+
+On a module page, read the guarantees and the build verdict first. **Verification work** shows the result for each rule and each assertion that exploration selected.
 The rule uses its argument domain. Each assertion uses its own bindings and filter.
 Population counts the possible tuples before the checks and the filter apply. An `Integer` counts the values between its limits.
 A full comparison covers only the admitted inputs for that question.

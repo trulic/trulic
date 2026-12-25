@@ -148,6 +148,10 @@ contextual IsLate(promisedBy: Instant): Boolean
 | `TRULIC2173` | A literal fails its alias check | Test the check in the verify block of the alias |
 | `TRULIC2222` | An entity compares by identity, so the expected value does not check the field it names | Write `is { Field: value }` |
 
+A passing build can still leave a rule unchecked. **Weakest evidence** in
+`docs/generated/README.md` names the rules that the build checked least, each
+with the next step. Do the step, or tell the author what stays open.
+
 Then read `docs/generated/<Module>.md`. Each page starts with the build verdict
 and the evidence in this build. For each function it shows the rule source and
 each row with its result. Cite the page and the row when you tell the author

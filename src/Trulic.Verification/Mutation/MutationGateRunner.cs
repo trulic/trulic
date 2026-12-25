@@ -498,7 +498,7 @@ internal static class MutationGateRunner
     /// <summary>The advice for a validated distinguishing row: the row's inputs with the blank for the result, which
     /// the author states.</summary>
     private static string DraftAdvice(string row, string function, MutationVariant variant) =>
-        RowSuggestion.Draft(row) is { } draft
+        RowDraft.Of(row) is { } draft
             ? $"add the row `{draft}` to a verify block of `{function}`, and state the result the rule requires."
             : "no row could be drafted at that input." + NeutralActions(variant);
 

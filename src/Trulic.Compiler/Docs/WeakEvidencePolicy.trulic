@@ -1,0 +1,78 @@
+module Trulic.Compiler.Docs.WeakEvidencePolicy
+
+rationale {
+  The front page of the guide lists the rules that the build checked least.
+  Each rule has one row, with its worst cause and one step that helps.
+}
+
+enum Weakness {
+  Covered = 0
+  NotChecked = 1
+  Survivor = 2
+  Unfinished = 3
+}
+
+/// A check that never ran says less than a change that every example accepts.
+/// The build already reports a confirmed failure, so only a change that
+/// survives keeps such a rule on the list.
+pure Weakest(
+  failed: Boolean,
+  uncheckedClaim: Boolean,
+  checkedInput: Boolean,
+  survives: Boolean,
+  proven: Boolean,
+  atBudget: Boolean
+): Weakness {
+  if (!failed && (uncheckedClaim || !checkedInput && !proven)) {
+    return Weakness.NotChecked
+  }
+  if (survives) {
+    return Weakness.Survivor
+  }
+  return atBudget && !failed && !proven ? Weakness.Unfinished : Weakness.Covered
+
+  verify "the worst cause decides" {
+    (failed: false, uncheckedClaim: true, checkedInput: true, survives: true, proven: true, atBudget: true) == Weakness.NotChecked
+    (failed: false, uncheckedClaim: false, checkedInput: false, survives: true, proven: false, atBudget: false) == Weakness.NotChecked
+    (failed: false, uncheckedClaim: false, checkedInput: true, survives: true, proven: false, atBudget: true) == Weakness.Survivor
+    (failed: false, uncheckedClaim: false, checkedInput: true, survives: false, proven: false, atBudget: true) == Weakness.Unfinished
+    (failed: false, uncheckedClaim: false, checkedInput: true, survives: false, proven: false, atBudget: false) == Weakness.Covered
+  }
+  verify "a proof stands in for a search" {
+    (failed: false, uncheckedClaim: false, checkedInput: false, survives: false, proven: true, atBudget: false) == Weakness.Covered
+    (failed: false, uncheckedClaim: false, checkedInput: true, survives: false, proven: true, atBudget: true) == Weakness.Covered
+  }
+  verify "the build reports a failure" {
+    (failed: true, uncheckedClaim: true, checkedInput: false, survives: false, proven: false, atBudget: true) == Weakness.Covered
+    (failed: true, uncheckedClaim: true, checkedInput: false, survives: true, proven: false, atBudget: true) == Weakness.Survivor
+  }
+  verify "a survivor is never left out" forall (failed, uncheckedClaim, checkedInput, proven, atBudget) {
+    (failed, uncheckedClaim, checkedInput, true, proven, atBudget) != Weakness.Covered
+  }
+}
+
+/// The step that lets the search run, by the reason it gave.
+pure AfterNoInput(reason: String): String {
+  return match reason {
+    "no initial entry" => "Declare `init`, and give a shape or an entity an `example` in that state"
+    "no valid value found" => "Add a row with a valid value of that type"
+    "no input passes the checks" => "Correct the checks. They accept no input"
+    "no budget" => "Increase `verify.explore.budget`"
+    "the rule emits events" => "Move the calculation to a rule that emits no events, or add rows"
+    "host call" => "Move the calculation to a rule that calls no host code, or add rows"
+    _ => "Add rows for more cases. The search cannot run this rule"
+  }
+
+  verify "each reason with its own step" {
+    ("no initial entry") == "Declare `init`, and give a shape or an entity an `example` in that state"
+    ("no valid value found") == "Add a row with a valid value of that type"
+    ("no input passes the checks") == "Correct the checks. They accept no input"
+    ("no budget") == "Increase `verify.explore.budget`"
+    ("the rule emits events") == "Move the calculation to a rule that emits no events, or add rows"
+    ("host call") == "Move the calculation to a rule that calls no host code, or add rows"
+  }
+  verify "any other reason" {
+    ("unsupported capabilities") == "Add rows for more cases. The search cannot run this rule"
+    ("") == "Add rows for more cases. The search cannot run this rule"
+  }
+}

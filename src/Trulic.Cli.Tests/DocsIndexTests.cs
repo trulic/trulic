@@ -400,6 +400,14 @@ public sealed class DocsIndexTests : IDisposable
 
             _Numeric model: `exact-rational-v1` (language reference §4.8)._
 
+            ## Weakest evidence
+
+            The build checked these rules least. Start with the first.
+
+            | Rule | What is weak | Next step |
+            | --- | --- | --- |
+            | [`Test.Index.Refused.Half`](Test.Index.Refused.md#/declarations/function/48616c66) | The claim at 10:3 has no answer | Simplify the claim, or add rows for its cases |
+
             ## Verification work
 
             - Results from 1 of 2 modules.

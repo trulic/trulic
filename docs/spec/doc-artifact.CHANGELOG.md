@@ -18,6 +18,14 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.73 — Weakest evidence (#2083)
+
+The optional `weakEvidence` lists the rules that the build checked least, weakest first.
+Each rule has a `cause` (`notChecked`, `survivor` or `unfinished`), a `detail` and a `nextStep`.
+A survivor can give the `edit` and a `row` with a blank result. `protected` counts the protected rules that the list leaves out.
+The totals in `work` have `unchecked`, the unresolved questions for which the search checked no input.
+A module's `work` has `hiddenUnchecked` for its protected rules.
+
 ## 0.72 — Claim checks and exploration (#2038, #2040)
 
 A module can report `work` for claims and optional exploration.

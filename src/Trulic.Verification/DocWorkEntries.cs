@@ -35,6 +35,17 @@ internal static class DocWorkEntries
         static string Module(string target) => target[..Math.Max(0, target.LastIndexOf('.'))];
     }
 
+    /// <summary>The rules that nothing in the run checked, in the order of the guide, with the reason. The guide only counts
+    /// a protected rule, and the terminal leaves it out.</summary>
+    internal static IReadOnlyList<(string Rule, string Reason)> Unchecked(VerifyRun run)
+    {
+        var weak = DocWeakEvidence.Of(From(run).Select(m => DocWeakEvidence.Find(m.Key, m.Value, variants: null, isProtected: _ => false)));
+        var gaps = (weak?.Rules ?? []).Where(r => r.Cause == DocWeakness.NotChecked).ToArray();
+        if (gaps.Length == 0) return [];
+        var disclosure = new DocDiagnosticRedaction(run.Modules);
+        return [.. gaps.Where(r => !disclosure.ProtectsImplementation(r.Rule)).Select(r => (r.Rule, r.Reason))];
+    }
+
     internal static IReadOnlyList<DocSearch> Searches(IReadOnlyList<ExplorationCheck> checks,
         ExplorationConfig config, ulong? seed) => [.. checks.Select(c => Describe(c, config, seed))];
 
@@ -56,6 +67,6 @@ internal static class DocWorkEntries
             Count(ComparisonState.SharedDefect), Count(ComparisonState.Disagreement), sources,
             Search.GeneratorVersion, seed, search.Withheld, check.Finding?.ToString(), check.Failed,
             witness is null ? null : ProjectExploration.Failure(witness),
-            witness is null ? null : ReplayValue.Display(witness.Input.Values));
+            witness is null ? null : ReplayValue.Display(witness.Input.Values)) { ClaimInputs = search.HistoryClaimInputs };
     }
 }
