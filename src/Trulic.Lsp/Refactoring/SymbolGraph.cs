@@ -1679,7 +1679,8 @@ internal sealed class DocumentSymbolWalker
         if (_predicateSubjectType is not null
             && IsPredicateSubjectMember(node.Syntax))
         {
-            WalkExpectationPath(parts, _predicateSubjectType, SubjectBoundType(_predicateSubjectType, from), from);
+            var subject = SubjectBoundType(_predicateSubjectType, from);
+            WalkFieldPath(parts, subject, from, UsageKind.InVerify, subject is null ? FieldKeyOf(_predicateSubjectType, first) : null);
             return;
         }
 
