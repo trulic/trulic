@@ -9223,7 +9223,9 @@ pure ProcessOrder(order: Order): Receipt rejects OrderError {
 
 Inside an `is { }` block the **colon binds one field to an expectation**, and the
 expectation slot is wide — a value (equality), a comparison predicate, a
-predicate chain (desugaring to a conjunction), or a nested `{ }` block:
+predicate chain (desugaring to a conjunction), or a nested `{ }` block. A nested
+block means the same as its items written with dotted names, so
+`Home: { City: "Oslo" }` is `Home.City: "Oslo"`:
 
 ```trulic
 shape Receipt { Total: Decimal }
@@ -9245,7 +9247,8 @@ inside containers.
 
 The rule in one sentence: *about one field → colon; about the subject as a whole
 → a bare boolean expression* (e.g. Items.contains(x)).
-Name each field once. Two items on one field are TRULIC2036; write a range as one chain (Total: > 30.00 && < 100.00). A value item
+Name each field once. Two items on one field are `TRULIC2036`, whether each is dotted or in a
+nested block; write a range as one chain (`Total: > 30.00 && < 100.00`). A value item
 (`Total: 35.0`) or a chain item (`Total: > 30.00`) on a name the subject does
 not declare is `TRULIC2010`, at each segment of a dotted item, with a
 "did you mean" (§5.6). A whole-subject item is a `Boolean`; another value there

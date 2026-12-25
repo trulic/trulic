@@ -821,9 +821,6 @@ internal sealed partial class HirReader
             case FieldComparisonExpectationSyntax fce:
                 Visit(fce.Right, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
                 break;
-            case NestedFieldExpectationSyntax nfe:
-                foreach (var item in nfe.Items) Visit(item, scope, types, lets, bindingInitializers, sites, analysis, guards, select, binders, inScope, untypedCallbacks, unrecorded, snapshot);
-                break;
         }
     }
 

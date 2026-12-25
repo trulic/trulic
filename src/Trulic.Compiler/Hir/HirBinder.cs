@@ -614,11 +614,6 @@ internal sealed partial class HirBinder
                 item.Node, TypeOf(item), path, Key: null, BindExpr(val));
             return Register(new BoundExpectationItem(item.Node, field, Predicate: null, BoundPath: null));
         }
-        if (item.Nested is { } nested)
-        {
-            var predicate = BindNestedFieldExpectation(nested, item.Path ?? Array.Empty<string>());
-            return Register(new BoundExpectationItem(item.Node, Field: null, predicate, BoundPath: null));
-        }
         if (item.BoundPath is { } boundPath && item.Predicate is { } comparison)
         {
             var predicate = BindFieldExpectationPredicate(comparison, boundPath);

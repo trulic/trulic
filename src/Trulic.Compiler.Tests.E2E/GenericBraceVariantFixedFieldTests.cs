@@ -142,6 +142,74 @@ public class GenericBraceVariantFixedFieldTests
         Assert.Equal(["trueCase: Pass", "falseCase: Pass"], ListSlotElementGridTests.RunRows([source], withActual: false));
     }
 
+    /// <summary>A payload field typed by a parameter takes the instance's argument, in both spellings of the case and
+    /// whether or not a declaration has the parameter's name.</summary>
+    [Theory]
+    [InlineData("T")]
+    [InlineData("Other")]
+    public void ParameterField_TakesTheTypeArgument(string declaration)
+    {
+        var source = $$"""
+            module Test.ParameterField
+            enum {{declaration}} { Solo }
+            union Two<T> { Both(Left: T, Right: T), Neither }
+            union Deep<T> { Full(Items: List<T>, May: Option<T>), Bare }
+            union Bag<T> { Of(Items: List<T>), Bare }
+            pure Paired(n: Integer): Two<Integer> {
+              return Two.Both { Left: n, Right: 2 }
+
+              verify "scalar" { (1) == Two.Both { Left: 1, Right: 2 } }
+            }
+            pure Filled(n: Integer): Deep<Integer> {
+              return Deep.Full { Items: [n], May: Some(n) }
+
+              verify "containers" { (1) == Deep.Full { Items: [1], May: Some(1) } }
+            }
+            pure Widened(n: Integer): Bag<Decimal> {
+              return n > 0 ? Bag.Of([n]) : Bag.Of { Items: [n, 1] }
+
+              verify "positional" { (1) == Bag.Of([1.0]) }
+              verify "named" { (0) == Bag.Of([0, 1]) }
+              verify "different" { (0) == Bag.Of([0]) }
+            }
+            """;
+
+        Assert.Equal(["scalar: Pass", "containers: Pass", "positional: Pass", "named: Pass", "different: Fail"],
+            ListSlotElementGridTests.RunRows([source], withActual: false));
+    }
+
+    [Theory]
+    [MemberData(nameof(WrongPayloads))]
+    public void ParameterField_ReportsAValueOfAnotherTypeOnce(string field, string argument, string value, string declaration)
+    {
+        string[] forms = [$"Held.One {{ Item: {value} }}", $"Held.One({value})", $"Kept {{ Item: {value} }}"];
+        var reports = forms.Select(form => SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+            module Test.ParameterField
+            enum {{declaration}} { Solo }
+            union Held<T> { One(Item: {{field}}), Empty }
+            shape Kept<T> { Item: {{field}} }
+            pure Build(n: Integer): {{(form.StartsWith("Kept", StringComparison.Ordinal) ? "Kept" : "Held")}}<{{argument}}> {
+              return {{form}}
+            }
+            """)]).Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification)
+            .Select(d => d.Code).ToList()).ToList();
+
+        Assert.All(reports, codes => Assert.Equal([DiagnosticCodes.ScalarSlotTypeMismatch], codes));
+    }
+
+    public static TheoryData<string, string, string, string> WrongPayloads()
+    {
+        var data = new TheoryData<string, string, string, string>();
+        foreach (var declaration in new[] { "T", "Other" })
+        {
+            data.Add("T", "Integer", "\"a\"", declaration);
+            data.Add("List<T>", "Integer", "[\"a\"]", declaration);
+            data.Add("List<T>", "Decimal", "[n, \"a\"]", declaration);
+            data.Add("Option<T>", "Integer", "Some(\"a\")", declaration);
+        }
+        return data;
+    }
+
     [Theory]
     [InlineData("[]", "c ? u : i", DiagnosticCodes.TypeNotInferred, "`T` of `TW`", "TW.Hold")]
     [InlineData("[1]", "true", DiagnosticCodes.DeclaredTypeMismatch, "field 'Tag'", "true")]

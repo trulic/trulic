@@ -455,6 +455,36 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
           verify "no event" { (1) == 1 emits [] }
         }
         """)]
+    [InlineData(10, """
+        // A nested block means its items written with dotted names.
+        type Key: Integer
+        type Code: String
+        enum Dot { Red, Blue }
+        type Kind: Dot
+        shape Piece { Id: Key, Code: Code, May: Option<Key>, Many: List<Key>, Kind: Kind }
+        shape Mid { Piece: Piece }
+        shape Box { Piece: Piece, Mid: Mid }
+        error Refused { Low(Piece: Piece) }
+        pure Make(k: Key): Box
+          rejects Refused
+        {
+          let piece = Piece { Id: k, Code: "a", May: Some(k), Many: [k], Kind: Dot.Red }
+          if (k.Value < 0) { reject Refused.Low(piece) }
+          return Box { Piece: piece, Mid: Mid { Piece: piece } }
+          verify "nested" {
+            (1) is { Piece: { Id: 1 } }
+            (1) is { Piece: { Id: > 0, Code: "a" } }
+            (1) is { Piece: { May: Some(1) } }
+            (1) is { Piece: { Many: [1] } }
+            (1) is { Piece: { Kind: Dot.Red } }
+            (1) is { Mid: { Piece: { Id: 1 } } }
+            (1) is { Mid: { Piece.Id: 1 }, Piece.Id: 1, Piece: { Code: "a" } }
+            (-1) rejects Refused.Low { Piece: { Id: -1 } }
+            (-1) rejects Refused.Low { Piece: { Id: < 0, Many: [-1] } }
+            (-1) rejects Refused.Low { Piece.Id: -1 }
+          }
+        }
+        """)]
     public void AModuleAnAuthorCanWrite_RunsAlikeInTheEditorAndTheCli(int rows, string source)
     {
         var (modules, paths) = Analyze([("Written.trulic", "module Test.Written\n" + source)]);

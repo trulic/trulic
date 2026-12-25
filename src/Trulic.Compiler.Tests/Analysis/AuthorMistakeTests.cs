@@ -95,7 +95,7 @@ public sealed class AuthorMistakeTests
         { "pure F(n: Integer): Integer {\n  return n\n\n  verify \"row\" { (1) == 9223372036854775808 }\n}", DiagnosticCodes.IntegerCheckOutOfRange, "9223372036854775808" },
         { "pure F(n: Integer): List<Integer> {\n  return [n]\n\n  verify \"row\" { (1) == [1, \"a\"] }\n}", DiagnosticCodes.ScalarSlotTypeMismatch, "`String`" },
         { "pure F(i: Item): List<Item> {\n  return [i]\n\n  verify \"row\" { (Item { Count: 1, Text: \"\" }) == [Item { Count: 1, Text: \"\" }, Problem.Low] }\n}", DiagnosticCodes.DeclaredTypeMismatch, "`Problem` cannot fill the `Item` slot" },
-        { "union Slot<T> { Full(V: T), Empty }\npure F(n: Integer): Slot<Option<Color>> {\n  return Slot.Full(Some(Color.Red))\n\n  verify \"row\" { (1) == Slot.Full(Some(0)) }\n}", DiagnosticCodes.GenericTypeArgumentMismatch, "`Option<Integer>` cannot fill the `Option<Color>` slot" },
+        { "union Slot<T> { Full(V: T), Empty }\npure F(n: Integer): Slot<Option<Color>> {\n  return Slot.Full(Some(Color.Red))\n\n  verify \"row\" { (1) == Slot.Full(Some(0)) }\n}", DiagnosticCodes.DeclaredTypeMismatch, "`Option<Integer>` cannot fill the `Option<Color>` slot" },
         { Row("Size: > 0"), DiagnosticCodes.InvalidFieldAccess, "'Size' does not exist on 'Box'" },
         { Row("Status: Paid"), DiagnosticCodes.TypeNotInferred, "`Paid` carries a payload" },
         { Row("Owner"), DiagnosticCodes.TypeMismatch, "A predicate in `is { … }`" },

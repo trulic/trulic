@@ -182,7 +182,7 @@ public class DocExpectationTests
 
         Assert.Equal(
             [
-                "Ledger.Posted { Region: \"NW\", Bill: [redacted] }",
+                "Ledger.Posted { Region: \"NW\", Bill.Token: [redacted] }",
                 "Ledger.Posted { Bill.Token: [redacted] }",
                 "Late { Region: \"NW\", Bill.Token: [redacted] }",
                 "[redacted] | Id: 1",

@@ -3810,37 +3810,11 @@ internal sealed partial class HirTyping
             _ => null,
         };
 
-        private static List<string>? EnclosingFieldPath(SyntaxView node)
-        {
-            var segments = new List<IReadOnlyList<string>>();
-            for (var current = node is FieldExpectationSyntax ? node.Node : node.Node.Parent;
-                 current is not null;
-                 current = current.Parent)
-            {
-                if (current.Kind == SyntaxKind.FieldExpectation
-                    && SyntaxView.Of(current) is FieldExpectationSyntax { Path: { Count: > 0 } path })
-                {
-                    segments.Add(path);
-                }
-                else if (current.Kind is not (SyntaxKind.BinaryPattern or SyntaxKind.NestedFieldExpectation
-                    or SyntaxKind.ParenthesizedExpression or SyntaxKind.ParenthesizedPattern))
-                {
-                    break;
-                }
-            }
-            if (segments.Count == 0)
-                return null;
-            var full = new List<string>();
-            for (var i = segments.Count - 1; i >= 0; i--)
-                full.AddRange(segments[i]);
-            return full;
-        }
-
         private BoundType? EnclosingFieldType(SyntaxView node)
         {
-            if (EnclosingFieldPath(node) is not { } full || typer._predicateSubjectType is not { } fieldType)
+            if (FieldExpectationSyntax.ItemOf(node)?.Path is not { } path || typer._predicateSubjectType is not { } subject)
                 return null;
-            return ExpectedFieldType(fieldType, full, node.Location, _analysis);
+            return ExpectedFieldType(subject, path, node.Location, _analysis);
         }
 
         private BoundType? Synthesize(SyntaxView node, BoundType? expected)
@@ -3931,7 +3905,7 @@ internal sealed partial class HirTyping
                 return rootless;
             return node switch
             {
-                FieldComparisonExpectationSyntax or NestedFieldExpectationSyntax => _analysis.BuiltInType("Boolean", node.Location),
+                FieldComparisonExpectationSyntax => _analysis.BuiltInType("Boolean", node.Location),
                 FieldExpectationSyntax { Value: { } feVal } => _typed.TypeOf(feVal),
                 FieldExpectationSyntax => _analysis.BuiltInType("Boolean", node.Location),
                 BinaryPatternSyntax { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" or "&&" or "||" } =>
@@ -5199,37 +5173,13 @@ internal sealed partial class HirTyping
                         || LiteralShaped(cmpRight) && NumericLiteralKind(cmpRight) is null
                             && !WholeNumberConstants.TryLiteral(cmpRight, out _);
                     Value(cmpRight, env, takes ? fieldType : null);
-                    if (EnclosingFieldPath(cmp) is { Count: > 0 } fieldPath
+                    if (FieldExpectationSyntax.ItemOf(cmp)?.Path is { Count: > 0 } fieldPath
                         && string.Join(".", fieldPath) is var path
                         && string.Equals(path, SubjectPathOf(cmpRight, env), StringComparison.Ordinal))
                         Hole(cmp,
                             $"`{cmpOp}` compares the member `{path}` of the result with itself, so the row "
                             + "holds or fails whatever the result is; compare it with a value",
                             DiagnosticCodes.SelfComparison);
-                    return;
-                }
-                case NestedFieldExpectationSyntax nested:
-                {
-                    foreach (var item in nested.Items)
-                    {
-                        if (item.Nested is { } subNested)
-                            Value(subNested, env, Boolean(subNested));
-                        else if (item.Predicate is { } pred)
-                            Value(pred, env, Boolean(pred));
-                        else if (item.Value is { } itemVal)
-                        {
-                            typer._rowSlots.Add(itemVal);
-                            typer._wantsPayload.Add(itemVal);
-                            _typed.RecordOperand(itemVal);
-                            var fieldType = EnclosingFieldType(item);
-                            var takes = HoleShaped(itemVal)
-                                || TakesItsSlot(itemVal, env)
-                                || LiteralShaped(itemVal) && NumericLiteralKind(itemVal) is null
-                                    && !WholeNumberConstants.TryLiteral(itemVal, out _);
-                            Value(itemVal, env, takes ? fieldType : null);
-                            _typed.RecordType(item, Boolean(item));
-                        }
-                    }
                     return;
                 }
                 case UnaryExpressionSyntax { Operand: { } unaryOp } unary:
@@ -7013,7 +6963,9 @@ internal sealed partial class HirTyping
                 return (DiagnosticCodes.ScalarSlotTypeMismatch,
                     lead + "one holds other values and the other does not, and neither converts to the other. "
                     + $"Pass a value of type `{slot.Name.Format()}`.");
-            if (_analysis.ResolveBaseType(type)?.Base is
+            // The slot rule judges each element that a list builder writes.
+            if (!ListBuilders.Builds(node)
+                && _analysis.ResolveBaseType(type)?.Base is
                     { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Map" or "Set" or "Option" }, TypeArguments.Count: > 0 } valueContainer
                 && _analysis.ResolveBaseType(slot)?.Base is { TypeArguments.Count: > 0 } slotContainer
                 && valueContainer.Identity == slotContainer.Identity)

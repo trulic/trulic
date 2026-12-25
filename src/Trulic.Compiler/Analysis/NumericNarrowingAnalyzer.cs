@@ -1741,14 +1741,10 @@ public static class NumericNarrowingAnalyzer
                     else if (assignment.Path.Length == 1
                              && withFields.FirstOrDefault(f => f.Name == assignment.Path[0]) is { Name: { } fieldName, Type: { } fieldType })
                     {
-                        var fieldSlot = ScopeType.Of(fieldType);
-                        if (InstantiatedFieldSlot(assignment.Value, fieldSlot, TypeParamsOf(ctx.Symbols.ResolveType(baseName)?.Syntax),
-                                UnwrapExpr(with.Base).Type, ctx) is { } instantiated)
-                            CheckValue(assignment.Value, instantiated, ctx, $"field '{fieldName}' of '{baseName}'");
-                        else
-                            CheckDeclaredSlot(assignment.Value, fieldSlot,
-                                ctx.TypeScope.MemberTypeMeansTheSame(baseName, fieldType.Name ?? ""), ctx,
-                                $"field '{fieldName}' of '{baseName}'");
+                        CheckMemberSlot(assignment.Value, ScopeType.Of(fieldType),
+                            TypeParamsOf(ctx.Symbols.ResolveType(baseName)?.Syntax), UnwrapExpr(with.Base).Type,
+                            ctx.TypeScope.MemberTypeMeansTheSame(baseName, fieldType.Name ?? ""), ctx,
+                            $"field '{fieldName}' of '{baseName}'");
                     }
                 }
                 break;
@@ -1810,6 +1806,7 @@ public static class NumericNarrowingAnalyzer
                 var caseParams = construct.Type is { } instance
                     ? CaseTypeParams(instance, ctx.Analysis)
                     : [];
+                var typeParams = constructDeclaration is null ? caseParams : TypeParamsOf(constructDeclaration.Declaration);
                 if (declFields is not null)
                 {
                     foreach (var assignment in construct.Fields)
@@ -1823,15 +1820,9 @@ public static class NumericNarrowingAnalyzer
                             CheckPayloadLiterals(assignment.Value, ctx);
                         if (literalsOnly)
                             continue;
-                        if (InstantiatedFieldSlot(assignment.Value, fieldType, TypeParamsOf(constructDeclaration?.Declaration),
-                                construct.Type, ctx) is { } instantiated)
-                        {
-                            CheckValue(assignment.Value, instantiated, ctx, $"field '{field.Name}' of '{fieldOwner}'");
-                            continue;
-                        }
                         var meansTheSame = ctx.TypeScope.MemberTypeMeansTheSame(fieldOwner, fieldType.Head);
                         if (!(errorCase && meansTheSame))
-                            CheckDeclaredSlot(assignment.Value, fieldType, meansTheSame, ctx,
+                            CheckMemberSlot(assignment.Value, fieldType, typeParams, construct.Type, meansTheSame, ctx,
                                 $"field '{field.Name}' of '{fieldOwner}'");
                     }
                 }
@@ -1894,15 +1885,9 @@ public static class NumericNarrowingAnalyzer
                 {
                     if (payloads[i] is not var (declared, meansTheSame))
                         continue;
-                    ScopeType slot = declared;
                     if (NamesAny(declared, caseParams))
-                    {
                         CheckPayloadLiterals(ctorCall.Arguments[i], ctx);
-                        if (InstantiatedFieldSlot(ctorCall.Arguments[i], declared, caseParams, ctorCall.Type, ctx) is not { } instantiated)
-                            continue;
-                        slot = instantiated;
-                    }
-                    CheckDeclaredSlot(ctorCall.Arguments[i], slot, meansTheSame, ctx,
+                    CheckMemberSlot(ctorCall.Arguments[i], declared, caseParams, ctorCall.Type, meansTheSame, ctx,
                         $"payload {i + 1} of {DescribeCallee(callee, "variant")}");
                 }
                 break;
@@ -2461,12 +2446,23 @@ public static class NumericNarrowingAnalyzer
             ReportIfConstantOutsideRange(leaf, declared, ctx, source);
     }
 
+    /// <summary>Checks a value at a field or payload of <paramref name="instance"/>. A declared type that names one of
+    /// the owner's <paramref name="typeParams"/> is read as the instance's type argument, never as a declaration of
+    /// that name, and stays unjudged while the instance gives none.</summary>
+    private static void CheckMemberSlot(
+        BoundExpr value, ScopeType declared, IReadOnlyList<string> typeParams, BoundType? instance, bool meansTheSame,
+        Context ctx, string source)
+    {
+        if (!NamesAny(declared, typeParams))
+            CheckDeclaredSlot(value, declared, meansTheSame, ctx, source);
+        else if (InstantiatedFieldSlot(value, declared, typeParams, instance, ctx) is { } slot)
+            CheckValue(value, slot, ctx, source);
+    }
+
     private static ScopeType? InstantiatedFieldSlot(
         BoundExpr value, ScopeType fieldType, IReadOnlyList<string> typeParams, BoundType? instance, Context ctx)
     {
         var analysis = ctx.Analysis;
-        if (!NamesAny(fieldType, typeParams))
-            return null;
         var unwrapped = UnwrapExpr(value);
         if ((analysis.Facts.MisfitSlotAt(unwrapped.Syntax) ?? analysis.Facts.SlotAt(unwrapped.Syntax)) is { } slot
             && !NamesAny(slot, typeParams))

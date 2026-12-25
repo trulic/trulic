@@ -370,7 +370,7 @@ internal static class SyntaxSpelling
         // An item of an `is { … }` expectation: the predicate the Ast builds for it.
         private void FieldExpectation(FieldExpectationSyntax field)
         {
-            var names = field.Path;
+            var names = field.OwnPath;
             if (field.Value is { } value)
             {
                 // At the top, `F: v` is a field assignment; inside `G: { … }` it compares the field.
@@ -378,7 +378,7 @@ internal static class SyntaxSpelling
                     Binary(null, "==", value.Node, leftText: FieldPath(names ?? []));
                 else
                 {
-                    Add(string.Join(".", field.Path ?? []));
+                    Add(string.Join(".", names ?? []));
                     Add(": ");
                     Add(value);
                 }
@@ -401,7 +401,7 @@ internal static class SyntaxSpelling
         private void WrittenFieldExpectation(FieldExpectationSyntax field)
         {
             _parts.Add(new AsWritten(Enter: true));
-            if (field.Path is { } names)
+            if (field.OwnPath is { } names)
             {
                 Add(string.Join(".", names));
                 Add(": ");
@@ -694,7 +694,7 @@ internal static class SyntaxSpelling
         for (var ancestor = node.Parent; ancestor?.Kind is SyntaxKind.BinaryPattern or SyntaxKind.ParenthesizedPattern
                  or SyntaxKind.FieldExpectation or SyntaxKind.NestedFieldExpectation; ancestor = ancestor.Parent)
         {
-            if (SyntaxView.Of(ancestor) is FieldExpectationSyntax { Path: { } path })
+            if (SyntaxView.Of(ancestor) is FieldExpectationSyntax { OwnPath: { } path })
                 paths.Add(path);
         }
         paths.Reverse();
