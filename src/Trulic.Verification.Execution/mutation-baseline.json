@@ -38,7 +38,7 @@
     },
     "Trulic.Verification.VerificationPolicy.ClaimBadge": {
       "Logic": "dd903841f3afea44",
-      "Rows": "e1a3b0a0f64c8aca",
+      "Rows": "027ce33a7a27ea88",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -820,7 +820,7 @@
     },
     "Trulic.Verification.VerificationPolicy.DocBadge": {
       "Logic": "6ab92d96e3a65328",
-      "Rows": "f829e01818f3d177",
+      "Rows": "08942ffb33460707",
       "Verdicts": {
         "Variants": 4,
         "ByRow": 4,
@@ -921,8 +921,8 @@
       ]
     },
     "Trulic.Verification.VerificationPolicy.FailingCount": {
-      "Logic": "c633423259136e17",
-      "Rows": "970f7db076bb8c60",
+      "Logic": "4e606817206f03cf",
+      "Rows": "2c4588392c9db990",
       "Verdicts": {
         "Variants": 13,
         "ByRow": 13,
@@ -1212,7 +1212,7 @@
       ]
     },
     "Trulic.Verification.VerificationPolicy.FoldWithUnanswered": {
-      "Logic": "7e731c0eb5d0b6f1",
+      "Logic": "1d9ad18eaa738177",
       "Rows": "d094e6159d7e4283",
       "Verdicts": {
         "Variants": 3,
@@ -1272,15 +1272,15 @@
             "RequiredBoundaryCases": 7,
             "BoundariesComplete": true,
             "BoundaryInputs": [
-              "answered = Verified, hasUnanswered = False",
-              "answered = Verified, hasUnanswered = False",
-              "answered = Failed, hasUnanswered = False",
-              "answered = Unverified, hasUnanswered = False",
-              "answered = Refused, hasUnanswered = False",
-              "answered = Verified, hasUnanswered = False",
-              "answered = Verified, hasUnanswered = True"
+              "answered = Verified, hasUnanswered = false",
+              "answered = Verified, hasUnanswered = false",
+              "answered = Failed, hasUnanswered = false",
+              "answered = Unverified, hasUnanswered = false",
+              "answered = Refused, hasUnanswered = false",
+              "answered = Verified, hasUnanswered = false",
+              "answered = Verified, hasUnanswered = true"
             ],
-            "InputDigest": "a96feef5fde07e0fece8a8c2d6206e2c7f10720dfc96627841aa2b33b16f3add",
+            "InputDigest": "65422c8f998e3d62bf3bc6ce923f712277e3568ccfa72365c7687980ecedf960",
             "ParameterDomains": [
               "answered: VerificationState",
               "hasUnanswered: Boolean"
@@ -1319,7 +1319,7 @@
       ]
     },
     "Trulic.Verification.VerificationPolicy.ForallDocBadge": {
-      "Logic": "817ecf1ee9973a13",
+      "Logic": "f20199d1d9f86e6d",
       "Rows": "61ea45669325dbaf",
       "Verdicts": {
         "Variants": 2,
@@ -2096,8 +2096,8 @@
       "Variants": []
     },
     "Trulic.Verification.VerificationPolicy.ResultCount": {
-      "Logic": "54e556a8c36622ba",
-      "Rows": "6cc5e3a4218ad2b4",
+      "Logic": "610881519e121a82",
+      "Rows": "9969bd743046bd35",
       "Verdicts": {
         "Variants": 5,
         "ByRow": 3,
@@ -2343,7 +2343,7 @@
     },
     "Trulic.Verification.VerificationPolicy.SeverityRank": {
       "Logic": "2992360aae465b1f",
-      "Rows": "058d5e2968eaf1e5",
+      "Rows": "2b7d4a257324b6b2",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2454,7 +2454,7 @@
     },
     "Trulic.Verification.VerificationPolicy.VerificationState": {
       "Logic": "776faf8672230742",
-      "Rows": "9e1093a265b134a1",
+      "Rows": "4cded3fcc29540d0",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -2470,8 +2470,8 @@
       "Variants": []
     },
     "Trulic.Verification.VerificationPolicy.VerifyExitCode": {
-      "Logic": "bc8280441375cc2a",
-      "Rows": "ef55f96eece41dbf",
+      "Logic": "62562c7f2747df50",
+      "Rows": "ac77c2d48488c21a",
       "Verdicts": {
         "Variants": 13,
         "ByRow": 13,
@@ -2761,8 +2761,8 @@
       ]
     },
     "Trulic.Verification.VerificationPolicy.WorstOf": {
-      "Logic": "5a466a03294450ca",
-      "Rows": "f4fa00c1c3ef7abd",
+      "Logic": "e010660c9d6efe06",
+      "Rows": "f35279cfac4aebce",
       "Verdicts": {
         "Variants": 2,
         "ByRow": 0,

@@ -1153,17 +1153,17 @@
             "RequiredBoundaryCases": 9,
             "BoundariesComplete": true,
             "BoundaryInputs": [
-              "reproduced = False, disagreement = False, proved = False, violation = False",
-              "reproduced = False, disagreement = False, proved = False, violation = False",
-              "reproduced = True, disagreement = False, proved = False, violation = False",
-              "reproduced = False, disagreement = False, proved = False, violation = False",
-              "reproduced = False, disagreement = True, proved = False, violation = False",
-              "reproduced = False, disagreement = False, proved = False, violation = False",
-              "reproduced = False, disagreement = False, proved = True, violation = False",
-              "reproduced = False, disagreement = False, proved = False, violation = False",
-              "reproduced = False, disagreement = False, proved = False, violation = True"
+              "reproduced = false, disagreement = false, proved = false, violation = false",
+              "reproduced = false, disagreement = false, proved = false, violation = false",
+              "reproduced = true, disagreement = false, proved = false, violation = false",
+              "reproduced = false, disagreement = false, proved = false, violation = false",
+              "reproduced = false, disagreement = true, proved = false, violation = false",
+              "reproduced = false, disagreement = false, proved = false, violation = false",
+              "reproduced = false, disagreement = false, proved = true, violation = false",
+              "reproduced = false, disagreement = false, proved = false, violation = false",
+              "reproduced = false, disagreement = false, proved = false, violation = true"
             ],
-            "InputDigest": "395d81f498544a20e5a0d739a0cb5f7013571348f0cce5d68f190047d73388f2",
+            "InputDigest": "5b0ef74f44df394133a8f8cccca4521a78379bbb85471b415dcc0625d4e5914c",
             "ParameterDomains": [
               "reproduced: Boolean",
               "disagreement: Boolean",
@@ -2993,8 +2993,8 @@
       ]
     },
     "Trulic.Verification.MutationPolicy.ApplyEquivalence": {
-      "Logic": "caf40e00918fe62d",
-      "Rows": "e264da1a153c2e54",
+      "Logic": "c600f5d786217750",
+      "Rows": "5d3869716e2fdbd8",
       "Verdicts": {
         "Variants": 3,
         "ByRow": 3,
@@ -3074,8 +3074,8 @@
       ]
     },
     "Trulic.Verification.MutationPolicy.ApplyProofTier": {
-      "Logic": "4a8027769e64dc1b",
-      "Rows": "a084eadf78f5c643",
+      "Logic": "ac8eb46f3b00703a",
+      "Rows": "f8d0064ceec12132",
       "Verdicts": {
         "Variants": 3,
         "ByRow": 3,
@@ -3156,7 +3156,7 @@
     },
     "Trulic.Verification.MutationPolicy.ChannelCountsInDenominator": {
       "Logic": "61c8140515f9e262",
-      "Rows": "854e8d796d9808cd",
+      "Rows": "032517e9a9347181",
       "Verdicts": {
         "Variants": 2,
         "ByRow": 2,
@@ -3215,8 +3215,8 @@
       ]
     },
     "Trulic.Verification.MutationPolicy.Classify": {
-      "Logic": "3f2206a2d0640fa0",
-      "Rows": "7ee87d820027be40",
+      "Logic": "b666397dc68dc9e4",
+      "Rows": "1d2eaa005d26cb3a",
       "Verdicts": {
         "Variants": 7,
         "ByRow": 7,
@@ -3381,7 +3381,7 @@
     },
     "Trulic.Verification.MutationPolicy.CombineSignals": {
       "Logic": "f7129472c928f073",
-      "Rows": "5aba4f4e622a7da0",
+      "Rows": "5d4252bf18e27e6e",
       "Verdicts": {
         "Variants": 2,
         "ByRow": 2,
@@ -3457,8 +3457,8 @@
       "Variants": []
     },
     "Trulic.Verification.MutationPolicy.CountsInDenominator": {
-      "Logic": "36fc73f8daaf7642",
-      "Rows": "0298c2b62c045abe",
+      "Logic": "4fbe8c551d6de2de",
+      "Rows": "d1fd6c258664ca8f",
       "Verdicts": {
         "Variants": 2,
         "ByRow": 2,
@@ -3518,7 +3518,7 @@
     },
     "Trulic.Verification.MutationPolicy.DistinguishedBy": {
       "Logic": "979c25031ab8a087",
-      "Rows": "dbec86890ac35aa7",
+      "Rows": "d6ed21296b78ae9e",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -3535,7 +3535,7 @@
     },
     "Trulic.Verification.MutationPolicy.EquivalenceEvidence": {
       "Logic": "c1cccf14914ffdac",
-      "Rows": "b0e3d2bfae630308",
+      "Rows": "54d9ee305ca9620a",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -3569,7 +3569,7 @@
     },
     "Trulic.Verification.MutationPolicy.EquivalenceVerdict": {
       "Logic": "4f1ad415a3d03580",
-      "Rows": "6b2d2bb91db54c02",
+      "Rows": "3d41d099df55ecf2",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -3624,13 +3624,13 @@
             "RequiredBoundaryCases": 5,
             "BoundariesComplete": true,
             "BoundaryInputs": [
-              "noOutcome = False, operationalFailure = False",
-              "noOutcome = False, operationalFailure = False",
-              "noOutcome = True, operationalFailure = False",
-              "noOutcome = False, operationalFailure = False",
-              "noOutcome = False, operationalFailure = True"
+              "noOutcome = false, operationalFailure = false",
+              "noOutcome = false, operationalFailure = false",
+              "noOutcome = true, operationalFailure = false",
+              "noOutcome = false, operationalFailure = false",
+              "noOutcome = false, operationalFailure = true"
             ],
-            "InputDigest": "dfcabfdb573750c2912a8b3ccb83f2e9b4894c5eeaf016f45343f04613d7f689",
+            "InputDigest": "f003dd62007bb95f5dc8686efc04cfa1e64d8ee546ffb6b79669ad57d1f79ac9",
             "ParameterDomains": [
               "noOutcome: Boolean",
               "operationalFailure: Boolean"
@@ -3898,7 +3898,7 @@
     },
     "Trulic.Verification.MutationPolicy.MeasuresExchange": {
       "Logic": "7e826b042399215b",
-      "Rows": "f27b73f9aeac2de8",
+      "Rows": "09113d5708a9f432",
       "Verdicts": {
         "Variants": 4,
         "ByRow": 4,
@@ -4308,7 +4308,7 @@
     },
     "Trulic.Verification.MutationPolicy.MutationOutcome": {
       "Logic": "76dadabe6f626d29",
-      "Rows": "b0e3d2bfae630308",
+      "Rows": "54d9ee305ca9620a",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -4325,7 +4325,7 @@
     },
     "Trulic.Verification.MutationPolicy.NextCheck": {
       "Logic": "9c13a910b0e15256",
-      "Rows": "a88964ce9a688e5c",
+      "Rows": "d63af7965637491f",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -4359,7 +4359,7 @@
     },
     "Trulic.Verification.MutationPolicy.Plan": {
       "Logic": "3ff7f0151691fa5d",
-      "Rows": "7651c873ed31b7d3",
+      "Rows": "0e83e50dab5a8937",
       "Verdicts": {
         "Variants": 10,
         "ByRow": 10,
@@ -4587,7 +4587,7 @@
     },
     "Trulic.Verification.MutationPolicy.ProgressTally": {
       "Logic": "96c00b5c014b0162",
-      "Rows": "7a488685e3ca1de4",
+      "Rows": "0f37e010d6d0cd04",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -4604,7 +4604,7 @@
     },
     "Trulic.Verification.MutationPolicy.ProgressTallyOf": {
       "Logic": "2b7a4579fe2f824f",
-      "Rows": "27d8d41b2850ebf5",
+      "Rows": "fbadacc2c71fb68a",
       "Verdicts": {
         "Variants": 5,
         "ByRow": 5,
@@ -4825,17 +4825,17 @@
             "RequiredBoundaryCases": 9,
             "BoundariesComplete": true,
             "BoundaryInputs": [
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
-              "catalogMatches = True, sourceMatches = False, currentMeasurement = False, complete = False",
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
-              "catalogMatches = False, sourceMatches = True, currentMeasurement = False, complete = False",
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = True, complete = False",
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = True"
+              "catalogMatches = false, sourceMatches = false, currentMeasurement = false, complete = false",
+              "catalogMatches = false, sourceMatches = false, currentMeasurement = false, complete = false",
+              "catalogMatches = true, sourceMatches = false, currentMeasurement = false, complete = false",
+              "catalogMatches = false, sourceMatches = false, currentMeasurement = false, complete = false",
+              "catalogMatches = false, sourceMatches = true, currentMeasurement = false, complete = false",
+              "catalogMatches = false, sourceMatches = false, currentMeasurement = false, complete = false",
+              "catalogMatches = false, sourceMatches = false, currentMeasurement = true, complete = false",
+              "catalogMatches = false, sourceMatches = false, currentMeasurement = false, complete = false",
+              "catalogMatches = false, sourceMatches = false, currentMeasurement = false, complete = true"
             ],
-            "InputDigest": "10e2056caa416f2d28c94e0fc954431e9d7cb0df4c86baa8794378c00154999a",
+            "InputDigest": "b67f0e66c195c749c57c071cda3f6e6c9cacd9a395ae5672f26c1a3c8e7969bf",
             "ParameterDomains": [
               "catalogMatches: Boolean",
               "sourceMatches: Boolean",
@@ -4876,17 +4876,17 @@
             "RequiredBoundaryCases": 9,
             "BoundariesComplete": true,
             "BoundaryInputs": [
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
-              "catalogMatches = True, sourceMatches = False, currentMeasurement = False, complete = False",
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
-              "catalogMatches = False, sourceMatches = True, currentMeasurement = False, complete = False",
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = True, complete = False",
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = True"
+              "catalogMatches = false, sourceMatches = false, currentMeasurement = false, complete = false",
+              "catalogMatches = false, sourceMatches = false, currentMeasurement = false, complete = false",
+              "catalogMatches = true, sourceMatches = false, currentMeasurement = false, complete = false",
+              "catalogMatches = false, sourceMatches = false, currentMeasurement = false, complete = false",
+              "catalogMatches = false, sourceMatches = true, currentMeasurement = false, complete = false",
+              "catalogMatches = false, sourceMatches = false, currentMeasurement = false, complete = false",
+              "catalogMatches = false, sourceMatches = false, currentMeasurement = true, complete = false",
+              "catalogMatches = false, sourceMatches = false, currentMeasurement = false, complete = false",
+              "catalogMatches = false, sourceMatches = false, currentMeasurement = false, complete = true"
             ],
-            "InputDigest": "10e2056caa416f2d28c94e0fc954431e9d7cb0df4c86baa8794378c00154999a",
+            "InputDigest": "b67f0e66c195c749c57c071cda3f6e6c9cacd9a395ae5672f26c1a3c8e7969bf",
             "ParameterDomains": [
               "catalogMatches: Boolean",
               "sourceMatches: Boolean",
@@ -4927,17 +4927,17 @@
             "RequiredBoundaryCases": 9,
             "BoundariesComplete": true,
             "BoundaryInputs": [
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
-              "catalogMatches = True, sourceMatches = False, currentMeasurement = False, complete = False",
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
-              "catalogMatches = False, sourceMatches = True, currentMeasurement = False, complete = False",
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = True, complete = False",
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = False",
-              "catalogMatches = False, sourceMatches = False, currentMeasurement = False, complete = True"
+              "catalogMatches = false, sourceMatches = false, currentMeasurement = false, complete = false",
+              "catalogMatches = false, sourceMatches = false, currentMeasurement = false, complete = false",
+              "catalogMatches = true, sourceMatches = false, currentMeasurement = false, complete = false",
+              "catalogMatches = false, sourceMatches = false, currentMeasurement = false, complete = false",
+              "catalogMatches = false, sourceMatches = true, currentMeasurement = false, complete = false",
+              "catalogMatches = false, sourceMatches = false, currentMeasurement = false, complete = false",
+              "catalogMatches = false, sourceMatches = false, currentMeasurement = true, complete = false",
+              "catalogMatches = false, sourceMatches = false, currentMeasurement = false, complete = false",
+              "catalogMatches = false, sourceMatches = false, currentMeasurement = false, complete = true"
             ],
-            "InputDigest": "10e2056caa416f2d28c94e0fc954431e9d7cb0df4c86baa8794378c00154999a",
+            "InputDigest": "b67f0e66c195c749c57c071cda3f6e6c9cacd9a395ae5672f26c1a3c8e7969bf",
             "ParameterDomains": [
               "catalogMatches: Boolean",
               "sourceMatches: Boolean",
@@ -5021,7 +5021,7 @@
     },
     "Trulic.Verification.MutationPolicy.RowReason": {
       "Logic": "a4c92652c0df14c1",
-      "Rows": "657bd221902b5a7e",
+      "Rows": "ec067828698bdcb1",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -5038,7 +5038,7 @@
     },
     "Trulic.Verification.MutationPolicy.RowSignal": {
       "Logic": "da7f3ff4b5d7bc46",
-      "Rows": "699bb332dbffcacc",
+      "Rows": "4d2a403e1045e093",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -5055,7 +5055,7 @@
     },
     "Trulic.Verification.MutationPolicy.RowState": {
       "Logic": "bdecb7c4224ae360",
-      "Rows": "4410269c84fe137b",
+      "Rows": "8ba0206fbd3e1449",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -5071,8 +5071,8 @@
       "Variants": []
     },
     "Trulic.Verification.MutationPolicy.SignalOf": {
-      "Logic": "63b06ad60e669d88",
-      "Rows": "cf987ef4cbd97cca",
+      "Logic": "e9e1eaa01e166b44",
+      "Rows": "cf85dda6bf4bac68",
       "Verdicts": {
         "Variants": 5,
         "ByRow": 5,
@@ -5195,7 +5195,7 @@
     },
     "Trulic.Verification.MutationPolicy.SurfacesContractDiagnostic": {
       "Logic": "e83b75695904f876",
-      "Rows": "39103b42d3cf07b1",
+      "Rows": "5f264aafaf9a59b5",
       "Verdicts": {
         "Variants": 2,
         "ByRow": 2,
@@ -5310,15 +5310,15 @@
             "RequiredBoundaryCases": 7,
             "BoundariesComplete": true,
             "BoundaryInputs": [
-              "algebraic = False, realQuantifier = False, completeQuery = False",
-              "algebraic = False, realQuantifier = False, completeQuery = False",
-              "algebraic = True, realQuantifier = False, completeQuery = False",
-              "algebraic = False, realQuantifier = False, completeQuery = False",
-              "algebraic = False, realQuantifier = True, completeQuery = False",
-              "algebraic = False, realQuantifier = False, completeQuery = False",
-              "algebraic = False, realQuantifier = False, completeQuery = True"
+              "algebraic = false, realQuantifier = false, completeQuery = false",
+              "algebraic = false, realQuantifier = false, completeQuery = false",
+              "algebraic = true, realQuantifier = false, completeQuery = false",
+              "algebraic = false, realQuantifier = false, completeQuery = false",
+              "algebraic = false, realQuantifier = true, completeQuery = false",
+              "algebraic = false, realQuantifier = false, completeQuery = false",
+              "algebraic = false, realQuantifier = false, completeQuery = true"
             ],
-            "InputDigest": "a01a0e33f4b388673db352a87bc5f5326a6841a79a293f893f7bb66aaf9918e9",
+            "InputDigest": "25791d656bac61867482ca49aa72818c2e7e0121ddec9b7f7334901bd47b7256",
             "ParameterDomains": [
               "algebraic: Boolean",
               "realQuantifier: Boolean",
@@ -5520,13 +5520,13 @@
             "RequiredBoundaryCases": 5,
             "BoundariesComplete": true,
             "BoundaryInputs": [
-              "unsatisfiable = False, hasOperations = False",
-              "unsatisfiable = False, hasOperations = False",
-              "unsatisfiable = True, hasOperations = False",
-              "unsatisfiable = False, hasOperations = False",
-              "unsatisfiable = False, hasOperations = True"
+              "unsatisfiable = false, hasOperations = false",
+              "unsatisfiable = false, hasOperations = false",
+              "unsatisfiable = true, hasOperations = false",
+              "unsatisfiable = false, hasOperations = false",
+              "unsatisfiable = false, hasOperations = true"
             ],
-            "InputDigest": "9206aefb2c30c21ccb4cbe9406e7cb604115857bf20a39143eb6c12629b32153",
+            "InputDigest": "91f666564089f4cdc54eea9a21d81694e635f74516b7d3741f7065659eac1348",
             "ParameterDomains": [
               "unsatisfiable: Boolean",
               "hasOperations: Boolean"
@@ -5668,7 +5668,7 @@
     },
     "Trulic.Verification.SmtEncodingPolicy.EqualityEncoding": {
       "Logic": "bdf700a533f208e9",
-      "Rows": "00d1c350f93ce218",
+      "Rows": "845c5c7f706de522",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -5684,7 +5684,7 @@
       "Variants": []
     },
     "Trulic.Verification.SmtEncodingPolicy.EqualityEncodingFor": {
-      "Logic": "31260adfe05f8618",
+      "Logic": "bf95a2de5c690788",
       "Rows": "fe5575a11c21fa3b",
       "Verdicts": {
         "Variants": 5,
@@ -5847,7 +5847,7 @@
     },
     "Trulic.Verification.SmtEncodingPolicy.PrimitiveEquality": {
       "Logic": "3a557394937c2daa",
-      "Rows": "545e18a1a76d06e5",
+      "Rows": "204ce81513a49f78",
       "Verdicts": {
         "Variants": 5,
         "ByRow": 5,
@@ -6607,7 +6607,7 @@
     },
     "Trulic.Verification.SmtEncodingPolicy.SmtSort": {
       "Logic": "f9effa66987c6f6c",
-      "Rows": "e4e9df2c5905d034",
+      "Rows": "ffc01233463f09d2",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -6624,7 +6624,7 @@
     },
     "Trulic.Verification.SmtEncodingPolicy.SortFamily": {
       "Logic": "a3b186b3abaeb2ee",
-      "Rows": "74325d6e430d21e8",
+      "Rows": "8680efa020df1ccf",
       "Verdicts": {
         "Variants": 10,
         "ByRow": 10,
@@ -6852,7 +6852,7 @@
     },
     "Trulic.Verification.SmtEncodingPolicy.TypeDeclKind": {
       "Logic": "f8dd37871d4720d1",
-      "Rows": "9b3493c49aa044ba",
+      "Rows": "ade25bc9da06d889",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -6868,8 +6868,8 @@
       "Variants": []
     },
     "Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality": {
-      "Logic": "eb687c471214d2c6",
-      "Rows": "be8ab48694ae0fcc",
+      "Logic": "247ab9d1bbb2f824",
+      "Rows": "d37bba06b1d2e0f5",
       "Verdicts": {
         "Variants": 10,
         "ByRow": 10,

@@ -36,9 +36,9 @@ _Project: `examples`_
 
 ## Verification work
 
-- `Examples.WeightedSettlement.Entitlement` at 50:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 192, lost 0. Completed checks per assertion #1 = 8. Evaluator calls 29, reused observations 0.
-- `Examples.WeightedSettlement.Allocate` at 82:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 187, lost 0. Completed checks per assertion #1 = 13. Evaluator calls 37, reused observations 0.
-- `Examples.WeightedSettlement.ToStorage` at 92:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 197, lost 0. Completed checks per assertion #1 = 3. Evaluator calls 3, reused observations 0.
+- `Examples.WeightedSettlement.Entitlement` at 50:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 134, lost 0. Completed checks per assertion #1 = 66. Evaluator calls 200, reused observations 0.
+- `Examples.WeightedSettlement.Allocate` at 82:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 132, lost 0. Completed checks per assertion #1 = 68. Evaluator calls 200, reused observations 0.
+- `Examples.WeightedSettlement.ToStorage` at 92:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 0, lost 0. Completed checks per assertion #1 = 200. Evaluator calls 200, reused observations 0.
 - `Examples.WeightedSettlement.Entitlement` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 6, Trace 1, Boundary 10, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Examples.WeightedSettlement.Allocate` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 9, Trace 1, Boundary 6, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Examples.WeightedSettlement.ToStorage` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 1, Trace 1, Boundary 7, Draw 14. Independent draws 1. Generator 4, seed 42.
@@ -49,7 +49,7 @@ _Project: `examples`_
 - Exploration · questions 7, failures 0, unresolved 4.
 - Inputs from the budget 68. Evaluator calls 119, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-- Claim samples 3 · evaluator calls 69, reused observations 0.
+- Claim samples 3 · evaluator calls 600, reused observations 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
 

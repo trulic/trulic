@@ -62,7 +62,7 @@
               "a = MoneyValue { Amount: 0, Currency: \"\" }, b = MoneyValue { Amount: 1000, Currency: \"\" }",
               "a = MoneyValue { Amount: 0, Currency: \"\" }, b = MoneyValue { Amount: -1000, Currency: \"\" }"
             ],
-            "InputDigest": "5c231eb5a6994e234f3418d1668c5a4b82f6748306a20d2d9f17340fffe6bede",
+            "InputDigest": "bc5b02224462ba2d9adf1883288e3fc3fd0b20aeb0b2e43f579fed9d586120a8",
             "ParameterDomains": [
               "a: MoneyValue",
               "b: MoneyValue"
@@ -143,8 +143,8 @@
       ]
     },
     "Patterns.Money.Allocate": {
-      "Logic": "ba7702ec30b6c81d",
-      "Rows": "2ed02eae28b04100",
+      "Logic": "cbf9d6be3f5a94ea",
+      "Rows": "6d2e4af50631da5d",
       "Verdicts": {
         "Variants": 32,
         "ByRow": 24,
@@ -350,7 +350,7 @@
               "total = MoneyValue { Amount: 0, Currency: \"\" }, weights = [-2, -2]",
               "total = MoneyValue { Amount: 0, Currency: \"\" }, weights = [-2, -2, -2]"
             ],
-            "InputDigest": "7b898c0e2f32048759151c2f6cdad898271b88aca037c0941a575e830b1c6ca5",
+            "InputDigest": "832101563734529b489d9aa82e687437d3717107ebd0376d93c4d31514fbb7b0",
             "ParameterDomains": [
               "total: MoneyValue",
               "weights: List<Decimal>"
@@ -956,8 +956,8 @@
       ]
     },
     "Patterns.Money.AllocateEvenly": {
-      "Logic": "cc409c9d60eefdf3",
-      "Rows": "94befb08c601f508",
+      "Logic": "49068777b8f2f42d",
+      "Rows": "eea083ac59760959",
       "Verdicts": {
         "Variants": 4,
         "ByRow": 4,
@@ -1058,8 +1058,8 @@
       ]
     },
     "Patterns.Money.AllocationDrift": {
-      "Logic": "5557b2e1a82c6de2",
-      "Rows": "4af162f5c19add5e",
+      "Logic": "62c8314ccf8ddf15",
+      "Rows": "648255fbfa60d911",
       "Verdicts": {
         "Variants": 4,
         "ByRow": 4,
@@ -1161,7 +1161,7 @@
     },
     "Patterns.Money.AllocationError": {
       "Logic": "f13555663685e361",
-      "Rows": "b35688b42fede992",
+      "Rows": "7708675dd6263f01",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -1178,7 +1178,7 @@
     },
     "Patterns.Money.AllocationShare": {
       "Logic": "cd36c5bb7e263531",
-      "Rows": "b35688b42fede992",
+      "Rows": "7708675dd6263f01",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -1416,7 +1416,7 @@
     },
     "Patterns.Money.MoneyValue": {
       "Logic": "26396a3c66a0c8a5",
-      "Rows": "1c235362144127bd",
+      "Rows": "9a723b50263788e9",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,

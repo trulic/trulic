@@ -3,8 +3,8 @@
   "Catalog": 13,
   "Declarations": {
     "Standard.Digests.HmacSha256Tag": {
-      "Logic": "9a9dc3eb01c87202",
-      "Rows": "4366f37fe44c86a3",
+      "Logic": "0925bbf8e72b219c",
+      "Rows": "2942fdafce4d9ca0",
       "Verdicts": {
         "Variants": 2,
         "ByRow": 2,
@@ -63,8 +63,8 @@
       ]
     },
     "Standard.Digests.HmacSha512Tag": {
-      "Logic": "f2b56c3829096b0f",
-      "Rows": "c15e537471738be5",
+      "Logic": "c7769d9bf7243285",
+      "Rows": "4575a054b24df7af",
       "Verdicts": {
         "Variants": 2,
         "ByRow": 2,
@@ -123,8 +123,8 @@
       ]
     },
     "Standard.Digests.Md5Digest": {
-      "Logic": "2e7e6ba5284ec6cd",
-      "Rows": "7dbe348b12c65c72",
+      "Logic": "e587033c7c00d755",
+      "Rows": "a2c02327d50c98cf",
       "Verdicts": {
         "Variants": 2,
         "ByRow": 2,
@@ -183,8 +183,8 @@
       ]
     },
     "Standard.Digests.Sha1Digest": {
-      "Logic": "4d9e2124dcde2f9a",
-      "Rows": "a110fc241504d314",
+      "Logic": "42a41c8f4ba5df27",
+      "Rows": "c8b14ada745c07e5",
       "Verdicts": {
         "Variants": 2,
         "ByRow": 2,
@@ -243,8 +243,8 @@
       ]
     },
     "Standard.Digests.Sha256Digest": {
-      "Logic": "2c8c019dde85ffc7",
-      "Rows": "53c5e1d98a3e6f99",
+      "Logic": "024ed6ec04f6be94",
+      "Rows": "d11ab9f7cbbe177e",
       "Verdicts": {
         "Variants": 2,
         "ByRow": 2,
@@ -303,8 +303,8 @@
       ]
     },
     "Standard.Digests.Sha512Digest": {
-      "Logic": "570730e95a13584c",
-      "Rows": "a49130239631abec",
+      "Logic": "5f5b62af9cc2b166",
+      "Rows": "1c614aa7dbad430e",
       "Verdicts": {
         "Variants": 2,
         "ByRow": 2,
@@ -364,7 +364,7 @@
     },
     "Standard.Encoding.EncodingError": {
       "Logic": "652fd66b134a1727",
-      "Rows": "f7653917dcaf68fa",
+      "Rows": "4d67c110476652aa",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -381,7 +381,7 @@
     },
     "Standard.Encoding.FromBase64": {
       "Logic": "9276d822843278de",
-      "Rows": "7d6ac26f40c770c1",
+      "Rows": "faeb762a82ca91b1",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -398,7 +398,7 @@
     },
     "Standard.Encoding.FromHex": {
       "Logic": "a584fc14cfe65e86",
-      "Rows": "1ecfe2ed914b6ee5",
+      "Rows": "175292cd94e0f51e",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -415,7 +415,7 @@
     },
     "Standard.Encoding.FromUtf8": {
       "Logic": "7f6cb8480ae2190f",
-      "Rows": "9ed486a6dc66c3ae",
+      "Rows": "12e3af5c204a9576",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -432,7 +432,7 @@
     },
     "Standard.Encoding.ToBase64": {
       "Logic": "217c623e5f3b8133",
-      "Rows": "da6e958ddb6573bd",
+      "Rows": "26f18a77d2a149e1",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -449,7 +449,7 @@
     },
     "Standard.Encoding.ToHex": {
       "Logic": "0754d5129b7e48ca",
-      "Rows": "1b11a4b49a604429",
+      "Rows": "b55656699e4b3642",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -466,7 +466,7 @@
     },
     "Standard.Encoding.ToUtf8": {
       "Logic": "132ed6697dfaff86",
-      "Rows": "69e371f7457d916c",
+      "Rows": "1ea9ab66f371ebdf",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -483,7 +483,7 @@
     },
     "Standard.Security.Crc32": {
       "Logic": "a9c80e77db9c2260",
-      "Rows": "ab45cfac1a9815b2",
+      "Rows": "d4f0f9240422bf2c",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -500,7 +500,7 @@
     },
     "Standard.Security.HashAlgorithm": {
       "Logic": "68899a13c6030f7a",
-      "Rows": "de54017cdffddabe",
+      "Rows": "393858e8de7abc76",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -516,8 +516,8 @@
       "Variants": []
     },
     "Standard.Security.HmacSha256": {
-      "Logic": "ff981e1159982d65",
-      "Rows": "1729d17be86861e9",
+      "Logic": "742b884d1cbb3ff3",
+      "Rows": "856239fce7e8c766",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -533,8 +533,8 @@
       "Variants": []
     },
     "Standard.Security.HmacSha512": {
-      "Logic": "f21cfc2fd0cb79e5",
-      "Rows": "11475c366d79d6f4",
+      "Logic": "08f23c69502a4edd",
+      "Rows": "3ea0733479fb47f8",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -550,8 +550,8 @@
       "Variants": []
     },
     "Standard.Security.Md5": {
-      "Logic": "7ac97816b425dac5",
-      "Rows": "2654d3cd7d97ed55",
+      "Logic": "b97ebac2f65f1ba2",
+      "Rows": "ee074056293e951d",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -568,7 +568,7 @@
     },
     "Standard.Security.Pbkdf2": {
       "Logic": "854643aa77021244",
-      "Rows": "73dfcf3cc84a23c1",
+      "Rows": "589ffa0f2b7372cc",
       "Verdicts": {
         "Variants": 5,
         "ByRow": 5,
@@ -691,7 +691,7 @@
     },
     "Standard.Security.Pbkdf2Bytes": {
       "Logic": "4b36a2fbeb4b5448",
-      "Rows": "1b8baecb4cf835e1",
+      "Rows": "414524b45c03c356",
       "Verdicts": {
         "Variants": 5,
         "ByRow": 5,
@@ -814,7 +814,7 @@
     },
     "Standard.Security.SecurityError": {
       "Logic": "f646eba822285c26",
-      "Rows": "26f9db4e18bd8b49",
+      "Rows": "8c878976408a35d8",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -830,8 +830,8 @@
       "Variants": []
     },
     "Standard.Security.Sha1": {
-      "Logic": "3637947cfc2b4864",
-      "Rows": "62c510e74857014c",
+      "Logic": "bce3e32af02e7be0",
+      "Rows": "2b4fa89086133521",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -847,8 +847,8 @@
       "Variants": []
     },
     "Standard.Security.Sha256": {
-      "Logic": "cee9a1864868e122",
-      "Rows": "5fc0b73a05f70ab6",
+      "Logic": "60b074743dd2e908",
+      "Rows": "bef3d5c1b79625b7",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -864,8 +864,8 @@
       "Variants": []
     },
     "Standard.Security.Sha512": {
-      "Logic": "a9b1d2ce02061b8d",
-      "Rows": "ff8666d70e6ac3d4",
+      "Logic": "17e8cb6a4c30ea00",
+      "Rows": "6a8cee4a79ff8d30",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -882,7 +882,7 @@
     },
     "Standard.Security.VerifyPbkdf2Bytes": {
       "Logic": "2f63c84f8ce1f137",
-      "Rows": "af75b2ce3d8ddcd8",
+      "Rows": "3bbd07533a628a8a",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
