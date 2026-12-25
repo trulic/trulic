@@ -165,8 +165,11 @@ internal static class SyntaxSpelling
                     // The Ast compares a made-up read of the field the expectation names.
                     Binary(null, comparison.Operator, comparison.Right?.Node, leftText: FieldPath([]));
                     break;
-                case FieldExpectationSyntax field when _asWritten > 0 || field.Node.Parent?.Kind == SyntaxKind.ConstructFieldList:
-                    WrittenFieldExpectation(field);
+                case FieldExpectationSyntax field when _asWritten > 0:
+                    WrittenFieldExpectation(field, field.OwnPath);
+                    break;
+                case FieldExpectationSyntax field when IsPayloadItem(field):
+                    WrittenFieldExpectation(field, field.Path);
                     break;
                 case FieldExpectationSyntax field:
                     FieldExpectation(field);
@@ -398,10 +401,10 @@ internal static class SyntaxSpelling
 
         // An item in the braces of an expected payload, spelled as the author writes it, so that the text compiles
         // back to the same item.
-        private void WrittenFieldExpectation(FieldExpectationSyntax field)
+        private void WrittenFieldExpectation(FieldExpectationSyntax field, IReadOnlyList<string>? names)
         {
             _parts.Add(new AsWritten(Enter: true));
-            if (field.OwnPath is { } names)
+            if (names is not null)
             {
                 Add(string.Join(".", names));
                 Add(": ");
@@ -409,6 +412,14 @@ internal static class SyntaxSpelling
             Add(field.Value);
             Add(field.Predicate);
             _parts.Add(new AsWritten(Enter: false));
+        }
+
+        private static bool IsPayloadItem(FieldExpectationSyntax field)
+        {
+            var list = field.Node.Parent;
+            while (list?.Kind == SyntaxKind.NestedFieldExpectation)
+                list = list.Parent?.Parent;
+            return list?.Kind == SyntaxKind.ConstructFieldList;
         }
 
         // The field a comparison reads: the fields entered so far, then the names of its own item.
