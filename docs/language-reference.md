@@ -4973,6 +4973,8 @@ the [coercion rules](#331-coercion-lattice-nominal-isolation). A payload
 incompatibility can report `TRULIC2146`. This added stored-container admission follows aliases and declared traits;
 it adds no width, case or Result-arm conversion. An unchanged Result element can remain inside
 a List, Option or Map conversion; existing direct conversions still apply.
+A list literal, a `List.Repeat` or a `Some(…)` written at the payload is no stored container: each
+value in it lands on its own, so over an `Integer` `n`, `Bag.Of([n])` builds a `Bag<Decimal>`.
 Checks on the target alias still
 require proof or a clause that carries their rejection. Stored declared
 instances follow [their type-argument rules](#398-constructing-generic-values).

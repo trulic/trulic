@@ -155,6 +155,7 @@ public class GenericBraceVariantFixedFieldTests
             union Two<T> { Both(Left: T, Right: T), Neither }
             union Deep<T> { Full(Items: List<T>, May: Option<T>), Bare }
             union Bag<T> { Of(Items: List<T>), Bare }
+            union Shelf<T> { Of(Items: Option<List<T>>), Bare }
             pure Paired(n: Integer): Two<Integer> {
               return Two.Both { Left: n, Right: 2 }
 
@@ -172,9 +173,14 @@ public class GenericBraceVariantFixedFieldTests
               verify "named" { (0) == Bag.Of([0, 1]) }
               verify "different" { (0) == Bag.Of([0]) }
             }
+            pure Nested(n: Integer): Shelf<Decimal> {
+              return Shelf.Of { Items: Some([n]) }
+
+              verify "nested" { (1) == Shelf.Of(Some([1.0])) }
+            }
             """;
 
-        Assert.Equal(["scalar: Pass", "containers: Pass", "positional: Pass", "named: Pass", "different: Fail"],
+        Assert.Equal(["scalar: Pass", "containers: Pass", "positional: Pass", "named: Pass", "different: Fail", "nested: Pass"],
             ListSlotElementGridTests.RunRows([source], withActual: false));
     }
 

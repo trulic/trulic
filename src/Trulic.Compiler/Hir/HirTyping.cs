@@ -6963,8 +6963,8 @@ internal sealed partial class HirTyping
                 return (DiagnosticCodes.ScalarSlotTypeMismatch,
                     lead + "one holds other values and the other does not, and neither converts to the other. "
                     + $"Pass a value of type `{slot.Name.Format()}`.");
-            // The slot rule judges each element that a list builder writes.
-            if (!ListBuilders.Builds(node)
+            // The slot rule judges each value written in the container.
+            if (!(node is SomeExpressionSyntax or ListExpressionSyntax || ListBuilders.IsRepeat(node))
                 && _analysis.ResolveBaseType(type)?.Base is
                     { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Map" or "Set" or "Option" }, TypeArguments.Count: > 0 } valueContainer
                 && _analysis.ResolveBaseType(slot)?.Base is { TypeArguments.Count: > 0 } slotContainer
