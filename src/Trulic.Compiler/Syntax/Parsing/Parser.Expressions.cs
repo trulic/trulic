@@ -64,9 +64,14 @@ public sealed partial class Parser
         var expr = ParseWith(allowWith, out var condRounded);
         var condEnd = _pos;
 
-        if (_armPatternDepth > 0 || !TryAdvancePastNewlineTo(TokenKind.Question))
-            return expr;
+        return _armPatternDepth > 0 || !TryAdvancePastNewlineTo(TokenKind.Question)
+            ? expr
+            : ParseBranches(allowWith, start, condStart, condEnd, condRounded);
+    }
 
+    // Its own method, so a nested operand without a `?` takes little stack (ADR-0104).
+    private ExprInfo ParseBranches(bool allowWith, int start, int condStart, int condEnd, Token? condRounded)
+    {
         OpenAt(start, SyntaxKind.TernaryExpression);
         var question = Advance(); // ?
         if (Kind == TokenKind.Question)
@@ -228,13 +233,18 @@ public sealed partial class Parser
             left = default;
             roundedToken = null;
         }
+        RefuseAndOrWords();
+        return left;
+    }
+
+    private void RefuseAndOrWords()
+    {
         if (_armPatternDepth == 0 && Kind == TokenKind.Identifier && Current.Value is "and" or "or"
             && !(TreeDepth == _stepExpressionDepth && IsContextual("and") && Peek(1).Kind == TokenKind.TypeIdentifier && Peek(2).Kind == TokenKind.LParen))
         {
             var op = Current.Value == "and" ? "&&" : "||";
             throw Error($"Use `{op}` in place of `{Current.Value}`.", Current);
         }
-        return left;
     }
 
     private ExprInfo ParseLogicalAnd(out Token? roundedToken)
@@ -313,22 +323,7 @@ public sealed partial class Parser
             _ = ParseMulDivRounded(out var rightRounded);
             var rightEnd = _pos;
             if (rightRounded is { } rr)
-            {
-                var whole = op.Value == "+" ? "sum" : "difference";
-                var head = SourceSlice(leftStart, leftEnd);
-                var roundedIdx = FindTokenIndex(rightStart, rightEnd, rr);
-                var operandText = roundedIdx > rightStart
-                    ? SourceSlice(rightStart, roundedIdx)
-                    : SourceSlice(rightStart, rightEnd);
-                var suffix = roundedIdx > rightStart
-                    ? SourceSlice(roundedIdx, rightEnd)
-                    : string.Empty;
-                var wholeRight = SourceSlice(rightStart, rightEnd);
-                throw AmbiguousRoundedOperand(rr, op,
-                    $"write `({head} {op.Value} {operandText}) {suffix}` "
-                    + $"to round the {whole}, or `{head} {op.Value} ({wholeRight})` "
-                    + "to round one term");
-            }
+                throw AmbiguousRoundedTerm(rr, op, SourceSlice(leftStart, leftEnd), rightStart, rightEnd);
             CloseNode();
             left = default;
             leftRounded = null;
@@ -369,6 +364,20 @@ public sealed partial class Parser
             help: help,
             code: DiagnosticCodes.AmbiguousRoundedOperand);
 
+    private ParseFailureException AmbiguousRoundedTerm(Token rounded, Token op, string head, int rightStart, int rightEnd)
+    {
+        var whole = op.Value == "+" ? "sum" : "difference";
+        var roundedIdx = FindTokenIndex(rightStart, rightEnd, rounded);
+        var wholeRight = SourceSlice(rightStart, rightEnd);
+        var (operand, suffix) = roundedIdx > rightStart
+            ? (SourceSlice(rightStart, roundedIdx), SourceSlice(roundedIdx, rightEnd))
+            : (wholeRight, string.Empty);
+        return AmbiguousRoundedOperand(rounded, op,
+            $"write `({head} {op.Value} {operand}) {suffix}` "
+            + $"to round the {whole}, or `{head} {op.Value} ({wholeRight})` "
+            + "to round one term");
+    }
+
     private ExprInfo ParseMulDivRounded(out Token? roundedToken)
     {
         roundedToken = null;
@@ -377,6 +386,12 @@ public sealed partial class Parser
         if (_armPatternDepth > 0 || !TryAdvanceToRoundedContinuation())
             return expr;
 
+        roundedToken = ParseRounding(checkpoint, expr);
+        return default;
+    }
+
+    private Token ParseRounding(int checkpoint, ExprInfo expr)
+    {
         OpenAt(checkpoint, SyntaxKind.RoundedExpression);
         var rounded = AdvanceContextual(TokenKind.Rounded);
         if (_authoringRules && expr.IsDivisionByOne)
@@ -418,9 +433,8 @@ public sealed partial class Parser
             }
         }
 
-        roundedToken = rounded;
         CloseNode();
-        return default;
+        return rounded;
     }
 
     private static bool IsLiteralOneValue(string rawValue)

@@ -5026,9 +5026,15 @@ internal sealed partial class HirTyping
                 if (RowHead(call, entry, transition, env)) return;
             }
             else
-                Callee(call, env, expected);
+                Callee(call, callTarget, env, expected);
             if (_typed.SymbolOf(callTarget) is Symbol.Declaration called)
                 _typed.RecordSymbol(call, called);
+            Arguments(call, callTarget, env, expected);
+        }
+
+        private void Arguments(
+            CallExpressionSyntax call, SyntaxView callTarget, ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        {
             var slots = CallSlots(call, expected);
             var intrinsic = IntrinsicMember(callTarget);
             BeforeArguments(call, callTarget, intrinsic, env, expected);
@@ -5385,102 +5391,117 @@ internal sealed partial class HirTyping
                     "List", [typer._analysis.BuiltInType("String", member.Location)], member.Location)
                 : null;
 
-        private void Callee(CallExpressionSyntax call, ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        private void Callee(
+            CallExpressionSyntax call, SyntaxView target, ImmutableDictionary<string, Symbol> env, BoundType? expected)
         {
-            if (call.Target is not { } target)
-                return;
             switch (target)
             {
-                case ItExpressionSyntax when rowOwner is { Name: { } ownerName }:
-                    var applied = new Symbol.Declaration(typer._module.Name, ownerName);
-                    // The engine's typing reads `it(…)` as the call `F(…)` it once rewrote it to, where a member,
-                    // binder or parameter named `F` shadows the function, to keep the verdicts of those claims on
-                    // purpose: the call then names what the shadowing name names, and takes no slots, type or handling
-                    // of the function's.
-                    if (typer._analysis.ReadsShadowedSubjectsByName && env.TryGetValue(ownerName, out var shadowing))
-                    {
-                        _typed.RecordSymbol(target, shadowing);
-                        _typed.RecordSubjectReadByName(target, applied);
-                        return;
-                    }
-                    _typed.RecordSymbol(target, applied);
+                case ItExpressionSyntax subject when rowOwner is { Name: { } ownerName }:
+                    SubjectCallee(subject, ownerName, env);
                     return;
                 case NameExpressionSyntax or QualifiedNameExpressionSyntax:
-                {
-                    var outer = _current;
-                    _current = sites.Find(target) ?? _current;
-                    if (typer.ResolveCallee(target, env, _current, expected) is { } symbol)
-                    {
-                        if (target is NameExpressionSyntax && IsValue(symbol)) NotCallable(call, target);
-                        _typed.RecordSymbol(target, symbol);
-                        // The receiver of a dotted call stays the option it is written as; its read takes the value.
-                        if (target is QualifiedNameExpressionSyntax guarded && typer._guardedPrefixes.TryGetValue(guarded, out var written))
-                            _typed.RecordPathPrefix(guarded.Location, guarded.Parts.Count - 1, written);
-                        if (target is QualifiedNameExpressionSyntax path && symbol is Symbol.Member)
-                        {
-                            PathPrefixes(path, env);
-                            if (path.Parts.Count > 0 && env.TryGetValue(path.Parts[0], out var head))
-                                _typed.RecordPathHead(path, head);
-                        }
-                    }
-                    else
-                        NoCallee(call, target, typer._rejectionTargets.Contains(target) || NamesALeftOutType(target)
-                            ? null
-                            : $"`{SyntaxSpelling.Spell(target)}` names nothing callable here");
-                    _current = outer;
+                    NamedCallee(call, target, env, expected);
                     return;
-                }
-                case MemberAccessExpressionSyntax { Object: { } memberObj, MemberName: { } memberName } member:
-                    if (!_analysis.TakesAReceiver(memberName)) typer._wantsPayload.Add(memberObj);
-                    var receiverExpected = expected is not null
-                        && (IsBuiltIn(expected, "Map")
-                            || IsBuiltIn(expected, "List") && memberName == "add"
-                               && ListBuilders.Leaves(memberObj).Any())
-                        && IntrinsicCallSignatures.CollectionOperation(memberName) is
-                            { ResultKind: CollectionResultKind.Receiver }
-                            ? _analysis.ResolveBaseType(expected)?.Base
-                            : EmptyListAtItsContract(member);
-                    if (receiverExpected is null && !IntrinsicMemberCalls.IsReserved(memberName)
-                        && typer.FunctionSymbol(memberName) is { } declared
-                        && typer.FunctionNamed(declared.Module, declared.Name) is { FunctionKind: not FunctionKind.Extern } function
-                        && function.Params.Count == call.Arguments.Count + 1
-                        && function.Params[0].Type is { } firstParamType
-                        && _analysis.BindTypeIn(firstParamType, declared.Module) is { } declaredReceiver)
-                    {
-                        typer.Source(memberObj, $"parameter '{function.Params[0].Name}' of "
-                            + CalleeSpelled(memberName, "function"));
-                        Value(memberObj, env, declaredReceiver, receiver: true);
-                        return;
-                    }
-                    if (receiverExpected is not null
-                        || _analysis.ReceiverCallParameterSlots(member) is not [{ } receiverParameter, ..]
-                        || _analysis.BindType(receiverParameter.Type) is not { } receiverSlot)
-                    {
-                        ReceiverValue(member, env, receiverExpected);
-                        return;
-                    }
-                    var start = _holes.Count;
-                    var merges = new HashSet<SyntaxView>(typer._contextFreeMerges);
-                    var inherited = new HashSet<SyntaxView>(_inherited);
-                    var followers = new HashSet<SyntaxNode>(_followers, SyntaxByReference.Instance);
-                    Value(memberObj, env, null);
-                    if (_typed.TypeOf(memberObj) is not { } own
-                            ? _typed.HasSiblingRefusalBelow(memberObj, _analysis)
-                            : UnfinishedWithin(own) || ConversionLattice.Between(own, receiverSlot, _analysis) is not null)
-                    {
-                        Retract(start, _holes.Count);
-                        typer._contextFreeMerges.RemoveWhere(node => !merges.Contains(node));
-                        _inherited.RemoveWhere(node => !inherited.Contains(node));
-                        _followers.RemoveWhere(node => !followers.Contains(node));
-                        foreach (var node in WithinReceiver(memberObj)) _typed.ForgetJoin(node);
-                        typer.Source(memberObj, $"parameter '{receiverParameter.Name}' of "
-                            + CalleeSpelled(memberName, "function"));
-                        Value(memberObj, env, receiverSlot);
-                    }
+                case MemberAccessExpressionSyntax { Object: not null, MemberName: not null } member:
+                    MemberCallee(call, member, env, expected);
                     return;
                 default:
                     if (Value(target, env, null) is not null) NotCallable(call, target);
                     return;
+            }
+        }
+
+        private void SubjectCallee(ItExpressionSyntax target, string ownerName, ImmutableDictionary<string, Symbol> env)
+        {
+            var applied = new Symbol.Declaration(typer._module.Name, ownerName);
+            // The engine's typing reads `it(…)` as the call `F(…)` it once rewrote it to, where a member,
+            // binder or parameter named `F` shadows the function, to keep the verdicts of those claims on
+            // purpose: the call then names what the shadowing name names, and takes no slots, type or handling
+            // of the function's.
+            if (typer._analysis.ReadsShadowedSubjectsByName && env.TryGetValue(ownerName, out var shadowing))
+            {
+                _typed.RecordSymbol(target, shadowing);
+                _typed.RecordSubjectReadByName(target, applied);
+                return;
+            }
+            _typed.RecordSymbol(target, applied);
+        }
+
+        private void NamedCallee(
+            CallExpressionSyntax call, SyntaxView target, ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        {
+            var outer = _current;
+            _current = sites.Find(target) ?? _current;
+            if (typer.ResolveCallee(target, env, _current, expected) is { } symbol)
+            {
+                if (target is NameExpressionSyntax && IsValue(symbol)) NotCallable(call, target);
+                _typed.RecordSymbol(target, symbol);
+                // The receiver of a dotted call stays the option it is written as; its read takes the value.
+                if (target is QualifiedNameExpressionSyntax guarded && typer._guardedPrefixes.TryGetValue(guarded, out var written))
+                    _typed.RecordPathPrefix(guarded.Location, guarded.Parts.Count - 1, written);
+                if (target is QualifiedNameExpressionSyntax path && symbol is Symbol.Member)
+                {
+                    PathPrefixes(path, env);
+                    if (path.Parts.Count > 0 && env.TryGetValue(path.Parts[0], out var head))
+                        _typed.RecordPathHead(path, head);
+                }
+            }
+            else
+                NoCallee(call, target, typer._rejectionTargets.Contains(target) || NamesALeftOutType(target)
+                    ? null
+                    : $"`{SyntaxSpelling.Spell(target)}` names nothing callable here");
+            _current = outer;
+        }
+
+        private void MemberCallee(
+            CallExpressionSyntax call, MemberAccessExpressionSyntax member, ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        {
+            if (member is not { Object: { } memberObj, MemberName: { } memberName }) return;
+            if (!_analysis.TakesAReceiver(memberName)) typer._wantsPayload.Add(memberObj);
+            var receiverExpected = expected is not null
+                && (IsBuiltIn(expected, "Map")
+                    || IsBuiltIn(expected, "List") && memberName == "add"
+                       && ListBuilders.Leaves(memberObj).Any())
+                && IntrinsicCallSignatures.CollectionOperation(memberName) is
+                    { ResultKind: CollectionResultKind.Receiver }
+                    ? _analysis.ResolveBaseType(expected)?.Base
+                    : EmptyListAtItsContract(member);
+            if (receiverExpected is null && !IntrinsicMemberCalls.IsReserved(memberName)
+                && typer.FunctionSymbol(memberName) is { } declared
+                && typer.FunctionNamed(declared.Module, declared.Name) is { FunctionKind: not FunctionKind.Extern } function
+                && function.Params.Count == call.Arguments.Count + 1
+                && function.Params[0].Type is { } firstParamType
+                && _analysis.BindTypeIn(firstParamType, declared.Module) is { } declaredReceiver)
+            {
+                typer.Source(memberObj, $"parameter '{function.Params[0].Name}' of "
+                    + CalleeSpelled(memberName, "function"));
+                Value(memberObj, env, declaredReceiver, receiver: true);
+                return;
+            }
+            if (receiverExpected is not null
+                || _analysis.ReceiverCallParameterSlots(member) is not [{ } receiverParameter, ..]
+                || _analysis.BindType(receiverParameter.Type) is not { } receiverSlot)
+            {
+                ReceiverValue(member, env, receiverExpected);
+                return;
+            }
+            var start = _holes.Count;
+            var merges = new HashSet<SyntaxView>(typer._contextFreeMerges);
+            var inherited = new HashSet<SyntaxView>(_inherited);
+            var followers = new HashSet<SyntaxNode>(_followers, SyntaxByReference.Instance);
+            Value(memberObj, env, null);
+            if (_typed.TypeOf(memberObj) is not { } own
+                    ? _typed.HasSiblingRefusalBelow(memberObj, _analysis)
+                    : UnfinishedWithin(own) || ConversionLattice.Between(own, receiverSlot, _analysis) is not null)
+            {
+                Retract(start, _holes.Count);
+                typer._contextFreeMerges.RemoveWhere(node => !merges.Contains(node));
+                _inherited.RemoveWhere(node => !inherited.Contains(node));
+                _followers.RemoveWhere(node => !followers.Contains(node));
+                foreach (var node in WithinReceiver(memberObj)) _typed.ForgetJoin(node);
+                typer.Source(memberObj, $"parameter '{receiverParameter.Name}' of "
+                    + CalleeSpelled(memberName, "function"));
+                Value(memberObj, env, receiverSlot);
             }
         }
 
@@ -6037,14 +6058,21 @@ internal sealed partial class HirTyping
 
         private void Match(MatchExpressionSyntax match, ImmutableDictionary<string, Symbol> env, BoundType? expected)
         {
-            // A match inside a dead arm is dead as a whole; restore that state on the way out.
-            var outerDead = _deadArm;
             BoundType? subject = null;
             if (match.Subject is { } matchSubject)
             {
                 typer._keepsOption.Add(matchSubject);
                 subject = Value(matchSubject, env, null);
             }
+            MatchArms(match, subject, env, expected);
+        }
+
+        // Its own method, so a level of a nested subject does not hold the stack of the arms (ADR-0104).
+        private void MatchArms(
+            MatchExpressionSyntax match, BoundType? subject, ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        {
+            // A match inside a dead arm is dead as a whole; restore that state on the way out.
+            var outerDead = _deadArm;
             var form = HandlingOf(match);
             var errors = form is not null ? _analysis.BindTypeIn(form.Errors, form.ErrorsModule) : null;
             if (form is not null)
@@ -6387,6 +6415,7 @@ internal sealed partial class HirTyping
             _ => true,
         };
 
+        // A case with much of its own has its own method, to keep the stack of each level small (ADR-0104).
         private void PatternOf(SyntaxView pattern, BoundType? subject, ISet<SyntaxNode> binders, BoundSite? bodySite)
         {
             _typed.RecordPatternSlot(pattern, subject);
@@ -6431,61 +6460,14 @@ internal sealed partial class HirTyping
                     return;
                 // A retired fact head `Case(x)` reads as `Case x`: the case, and `x` bound to its whole value.
                 case CasePayloadPatternSyntax retired when RetiredFactBindings.WholeBinderOf(retired, _analysis) is { } name:
-                {
-                    if (retired.Target is { } retiredTarget)
-                        Pattern(retiredTarget, subject, binders, bodySite);
-                    var held = retired.Target is { } t ? CaseValueType(t, subject) : subject;
-                    var binderName = name switch { NamePatternSyntax p => p.Name, NameExpressionSyntax e => e.Name, _ => null } ?? "";
-                    _typed.RecordSymbol(name, new Symbol.ArmBinder(binderName, name.Node));
-                    _typed.RecordType(name, held);
-                    _typed.RecordType(retired, subject);
-                    if (held is null)
-                        Hole(name, $"the type of `{binderName}` cannot be inferred here");
+                    MatchWholeBinder(retired, retired.Target, name, subject, binders, bodySite);
                     return;
-                }
                 case CallExpressionSyntax retired when RetiredFactBindings.WholeBinderOf(retired, _analysis) is { } name:
-                {
-                    if (retired.Target is { } retiredTarget)
-                        Pattern(retiredTarget, subject, binders, bodySite);
-                    var held = retired.Target is { } t ? CaseValueType(t, subject) : subject;
-                    var binderName = name switch { NamePatternSyntax p => p.Name, NameExpressionSyntax e => e.Name, _ => null } ?? "";
-                    _typed.RecordSymbol(name, new Symbol.ArmBinder(binderName, name.Node));
-                    _typed.RecordType(name, held);
-                    _typed.RecordType(retired, subject);
-                    if (held is null)
-                        Hole(name, $"the type of `{binderName}` cannot be inferred here");
+                    MatchWholeBinder(retired, retired.Target, name, subject, binders, bodySite);
                     return;
-                }
                 case BoundCasePatternSyntax binding:
-                {
-                    if (binding.Arguments is { } boundArgs)
-                    {
-                        MatchCasePayload(binding, binding.Case, boundArgs, subject, binders, bodySite, boundName: binding.Name);
-                    }
-                    else if (binding.Fields is { } boundFields)
-                    {
-                        var headType = binding.Case is TypeCasePatternSyntax tc ? tc.Type : null;
-                        var bare = binding.Case is null or WildcardPatternSyntax;
-                        MatchRecordPattern(binding, headType, binding.Case, bare, boundFields, subject, binders, bodySite);
-                    }
-                    else if (binding.Case is { } innerCase)
-                    {
-                        Pattern(innerCase, subject, binders, bodySite);
-                    }
-                    var held = binding.Case is { } c ? CaseValueType(c, subject) : subject;
-                    if (binding.Name is { } bindingName)
-                    {
-                        _typed.RecordSymbol(binding, new Symbol.ArmBinder(bindingName, binding.Node));
-                        _typed.RecordType(binding, held);
-                        if (held is null)
-                            Hole(binding, $"the type of `{bindingName}` cannot be inferred here", at: binding.NameLocation);
-                    }
-                    else
-                    {
-                        _typed.RecordType(binding, subject);
-                    }
+                    MatchBoundCase(binding, subject, binders, bodySite);
                     return;
-                }
                 case NamePatternSyntax { Name: { } binderName } binder when binders.Contains(binder.Node):
                     MatchBinderPattern(binder, binderName, subject, bodySite);
                     return;
@@ -6493,25 +6475,8 @@ internal sealed partial class HirTyping
                     MatchBinderPattern(binder, binderName, subject, bodySite);
                     return;
                 case NamePatternSyntax or NameExpressionSyntax or CasePatternSyntax or QualifiedNameExpressionSyntax:
-                {
-                    if (typer.ResolvePattern(pattern, subject) is { } symbol)
-                    {
-                        _typed.RecordSymbol(pattern, symbol);
-                        _typed.RecordType(pattern, symbol is Symbol.Variant variant ? variant.Owner : subject);
-                    }
-                    else if (PatternQualifiedParts(pattern) is { Count: >= 2 } parts
-                             && ImportSuggestions.UnimportedPatternHead(parts, pattern.Location, subjectKnown: subject is not null,
-                                 namesAValue: binders.Any(b => BinderNodeName(b) == parts[0])
-                                     || _current is { } typedAt && (typedAt.Types.ContainsKey(parts[0])
-                                         || typedAt.BoundTypes.ContainsKey(parts[0])),
-                                 _analysis) is { } refusal)
-                        Hole(pattern, refusal, DiagnosticCodes.UndefinedSymbol);
-                    else if (PatternQualifiedParts(pattern) is not { Count: >= 2 } holderParts
-                             || _analysis.EnumReadThroughAHolder(holderParts, subject) is null
-                                && _analysis.CaseMemberReadOf(holderParts)?.Lacks is null)
-                        Hole(pattern, NamesALeftOutType(pattern) ? null : $"`{SyntaxSpelling.Spell(pattern)}` names nothing here");
+                    MatchNamedCase(pattern, subject, binders);
                     return;
-                }
                 case LiteralPatternSyntax literalPat:
                     MatchLiteralPattern(literalPat, literalPat.LiteralKind, subject);
                     return;
@@ -6530,29 +6495,15 @@ internal sealed partial class HirTyping
                          && typer.ResolvePattern(callee, subject) is Symbol.Declaration
                          || typer.ResolvePattern(callee, subject) is Symbol.BuiltIn { Name: not "Some" } builtIn
                          && SymbolTable.IsBuiltInTypeName(builtIn.Name, includeErrorTypes: false):
-                {
-                    var start = _holes.Count;
-                    Value(called, _patternEnv, subject);
-                    for (var i = start; i < _holes.Count; i++)
-                        _followers.Add(_holes[i].Node.Node);
-                    Retract(start, _holes.Count);
-                    NotAConstant(called);
+                    RefuseCall(called, subject);
                     return;
-                }
                 case CallExpressionSyntax { Target: NameExpressionSyntax { Name: { } calleeName } callee } called
                     when _analysis.FunctionsByName.ContainsKey(calleeName)
                          && typer.ResolvePattern(callee, subject) is Symbol.Declaration
                          || typer.ResolvePattern(callee, subject) is Symbol.BuiltIn { Name: not "Some" } builtIn
                          && SymbolTable.IsBuiltInTypeName(builtIn.Name, includeErrorTypes: false):
-                {
-                    var start = _holes.Count;
-                    Value(called, _patternEnv, subject);
-                    for (var i = start; i < _holes.Count; i++)
-                        _followers.Add(_holes[i].Node.Node);
-                    Retract(start, _holes.Count);
-                    NotAConstant(called);
+                    RefuseCall(called, subject);
                     return;
-                }
                 case NonePatternSyntax or NoneExpressionSyntax:
                     _typed.RecordType(pattern, subject);
                     return;
@@ -6579,25 +6530,103 @@ internal sealed partial class HirTyping
                     MatchRecordPattern(construct, construct.Type, construct.Type, construct.Bare, construct.Assignments, subject, binders, bodySite);
                     return;
                 case TypeCasePatternSyntax typeCasePattern:
-                {
-                    if (typeCasePattern.Type is { } tcType && TypeCaseHead(tcType, subject) is { } named)
-                    {
-                        _typed.RecordSymbol(typeCasePattern, named.Case);
-                        _typed.RecordType(typeCasePattern, named.Case.Owner);
-                        _typed.RecordType(tcType, named.CaseType);
-                    }
-                    else if (typeCasePattern.Type is { } unknownType)
-                        Hole(typeCasePattern, subject is null ? null
-                            : $"`{UnionCases.NameOf(unknownType)}` is no case of `{subject.Name.Format()}`, so the arm can never match",
-                            DiagnosticCodes.UnknownVariantPattern);
+                    MatchTypeCase(typeCasePattern, subject);
                     return;
-                }
                 default:
                     foreach (var child in SyntaxWalk.Children(pattern))
                         Pattern(child, subject, binders, bodySite);
                     _typed.RecordType(pattern, subject);
                     return;
             }
+        }
+
+        private void MatchWholeBinder(
+            SyntaxView retired, SyntaxView? target, SyntaxView name, BoundType? subject, ISet<SyntaxNode> binders, BoundSite? bodySite)
+        {
+            if (target is not null)
+                Pattern(target, subject, binders, bodySite);
+            var held = target is not null ? CaseValueType(target, subject) : subject;
+            var binderName = name switch { NamePatternSyntax p => p.Name, NameExpressionSyntax e => e.Name, _ => null } ?? "";
+            _typed.RecordSymbol(name, new Symbol.ArmBinder(binderName, name.Node));
+            _typed.RecordType(name, held);
+            _typed.RecordType(retired, subject);
+            if (held is null)
+                Hole(name, $"the type of `{binderName}` cannot be inferred here");
+        }
+
+        private void MatchBoundCase(
+            BoundCasePatternSyntax binding, BoundType? subject, ISet<SyntaxNode> binders, BoundSite? bodySite)
+        {
+            if (binding.Arguments is { } boundArgs)
+            {
+                MatchCasePayload(binding, binding.Case, boundArgs, subject, binders, bodySite, boundName: binding.Name);
+            }
+            else if (binding.Fields is { } boundFields)
+            {
+                var headType = binding.Case is TypeCasePatternSyntax tc ? tc.Type : null;
+                var bare = binding.Case is null or WildcardPatternSyntax;
+                MatchRecordPattern(binding, headType, binding.Case, bare, boundFields, subject, binders, bodySite);
+            }
+            else if (binding.Case is { } innerCase)
+            {
+                Pattern(innerCase, subject, binders, bodySite);
+            }
+            var held = binding.Case is { } c ? CaseValueType(c, subject) : subject;
+            if (binding.Name is { } bindingName)
+            {
+                _typed.RecordSymbol(binding, new Symbol.ArmBinder(bindingName, binding.Node));
+                _typed.RecordType(binding, held);
+                if (held is null)
+                    Hole(binding, $"the type of `{bindingName}` cannot be inferred here", at: binding.NameLocation);
+            }
+            else
+            {
+                _typed.RecordType(binding, subject);
+            }
+        }
+
+        private void MatchNamedCase(SyntaxView pattern, BoundType? subject, ISet<SyntaxNode> binders)
+        {
+            if (typer.ResolvePattern(pattern, subject) is { } symbol)
+            {
+                _typed.RecordSymbol(pattern, symbol);
+                _typed.RecordType(pattern, symbol is Symbol.Variant variant ? variant.Owner : subject);
+            }
+            else if (PatternQualifiedParts(pattern) is { Count: >= 2 } parts
+                     && ImportSuggestions.UnimportedPatternHead(parts, pattern.Location, subjectKnown: subject is not null,
+                         namesAValue: binders.Any(b => BinderNodeName(b) == parts[0])
+                             || _current is { } typedAt && (typedAt.Types.ContainsKey(parts[0])
+                                 || typedAt.BoundTypes.ContainsKey(parts[0])),
+                         _analysis) is { } refusal)
+                Hole(pattern, refusal, DiagnosticCodes.UndefinedSymbol);
+            else if (PatternQualifiedParts(pattern) is not { Count: >= 2 } holderParts
+                     || _analysis.EnumReadThroughAHolder(holderParts, subject) is null
+                        && _analysis.CaseMemberReadOf(holderParts)?.Lacks is null)
+                Hole(pattern, NamesALeftOutType(pattern) ? null : $"`{SyntaxSpelling.Spell(pattern)}` names nothing here");
+        }
+
+        private void RefuseCall(SyntaxView called, BoundType? subject)
+        {
+            var start = _holes.Count;
+            Value(called, _patternEnv, subject);
+            for (var i = start; i < _holes.Count; i++)
+                _followers.Add(_holes[i].Node.Node);
+            Retract(start, _holes.Count);
+            NotAConstant(called);
+        }
+
+        private void MatchTypeCase(TypeCasePatternSyntax typeCasePattern, BoundType? subject)
+        {
+            if (typeCasePattern.Type is { } tcType && TypeCaseHead(tcType, subject) is { } named)
+            {
+                _typed.RecordSymbol(typeCasePattern, named.Case);
+                _typed.RecordType(typeCasePattern, named.Case.Owner);
+                _typed.RecordType(tcType, named.CaseType);
+            }
+            else if (typeCasePattern.Type is { } unknownType)
+                Hole(typeCasePattern, subject is null ? null
+                    : $"`{UnionCases.NameOf(unknownType)}` is no case of `{subject.Name.Format()}`, so the arm can never match",
+                    DiagnosticCodes.UnknownVariantPattern);
         }
 
         private static IReadOnlyList<string>? PatternQualifiedParts(SyntaxView pattern) => pattern switch

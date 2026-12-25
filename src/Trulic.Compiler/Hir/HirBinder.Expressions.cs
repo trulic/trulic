@@ -189,11 +189,112 @@ internal sealed partial class HirBinder
         _ => null,
     };
 
+    // A case with much of its own has its own method, to keep the stack of each level small (ADR-0104).
     private BoundExpr BindCore(SyntaxView node)
     {
         node = UnwrapExpressionParens(node);
         var syntax = node.Node;
         var type = TypeOf(node);
+        switch (node)
+        {
+            case MemberAccessExpressionSyntax { Object: not NameExpressionSyntax { Name: "self" } } member:
+                return new BoundMemberAccess(
+                    syntax, type,
+                    Part(member.Object, member),
+                    member.MemberName ?? "", SymbolOf(member));
+            case MemberAccessPatternSyntax memberPat:
+                return new BoundMemberAccess(
+                    syntax, type,
+                    Part(memberPat.Object, memberPat),
+                    memberPat.MemberName ?? "", SymbolOf(memberPat));
+            case BinaryExpressionSyntax binary:
+                return new BoundBinary(
+                    syntax, type,
+                    Part(binary.Left, binary),
+                    binary.Operator ?? "",
+                    Part(binary.Right, binary));
+            case BinaryPatternSyntax binaryPat:
+                return new BoundBinary(
+                    syntax, type,
+                    Part(binaryPat.Left, binaryPat),
+                    binaryPat.Operator ?? "",
+                    Part(binaryPat.Right, binaryPat));
+            case UnaryExpressionSyntax unary:
+                return new BoundUnary(
+                    syntax, type, unary.Operator ?? "",
+                    Part(unary.Operand, unary));
+            case UnaryPatternSyntax { FoldedSignedLiteral: { } folded }:
+                return new BoundLiteral(syntax, type, folded.Kind, folded.RawValue);
+            case UnaryPatternSyntax unaryPat:
+                return new BoundUnary(
+                    syntax, type, unaryPat.Operator ?? "",
+                    Part(unaryPat.Operand, unaryPat));
+            case CallExpressionSyntax call:
+                return BindCall(call, type);
+            case IndexExpressionSyntax index:
+                return new BoundIndex(
+                    syntax, type,
+                    Part(index.Collection, index),
+                    Part(index.Index, index));
+            case FieldAssignmentSyntax or FieldExpectationSyntax { Value: not null } or FieldComparisonExpectationSyntax
+                or IndexedFieldAssignmentSyntax:
+                return BindFieldEntry(node, type);
+            case WithExpressionSyntax with:
+                return new BoundWith(
+                    syntax, type,
+                    Part(with.Base, with),
+                    [.. with.Assignments.Select(BindExpr)]);
+            case MatchExpressionSyntax match:
+                return BindMatch(match, type);
+            case TableExpressionSyntax table:
+                return BindTable(table, type);
+            case ConstructExpressionSyntax construct:
+                return BindConstruct(construct, type);
+            case SomeExpressionSyntax some:
+                return new BoundSome(syntax, type, Part(some.Value, some));
+            case SomePatternSyntax somePat:
+                return new BoundSome(syntax, type, Part(somePat.Value, somePat));
+            case TernaryExpressionSyntax conditional:
+                return new BoundConditional(
+                    syntax, type,
+                    Part(conditional.Condition, conditional),
+                    Part(conditional.ThenBranch, conditional),
+                    Part(conditional.ElseBranch, conditional));
+            case ListExpressionSyntax list:
+                return new BoundList(syntax, type, [.. list.Elements.Select(BindExpr)]);
+            case ListPatternSyntax listPat:
+                return new BoundList(syntax, type, [.. listPat.Elements.Select(BindExpr)]);
+            case VerifyFactSequenceSyntax seq:
+                return new BoundList(syntax, type, [.. seq.Elements.Select(BindExpr)]);
+            case LambdaExpressionSyntax lambda:
+                return BindLambda(lambda, type);
+            case RoundedExpressionSyntax rounded:
+                return new BoundRounded(
+                    syntax, type,
+                    Part(rounded.Operand, rounded),
+                    rounded.RoundingMode ?? "", rounded.DecimalPlaces,
+                    rounded.Increment is null ? null : BindExpr(rounded.Increment));
+            case BlockSyntax block:
+                return BindBlockCore(block, type);
+            case ExpressionStatementSyntax { Expression: var value }:
+            {
+                // An arm body is written as an expression statement; in a value position it is that value.
+                var bound = Part(value, node);
+                return new BoundBlock(syntax, type ?? Unwrap(bound).Type, [], bound);
+            }
+            case LetStatementSyntax or ReturnStatementSyntax or RejectStatementSyntax or EmitStatementSyntax or IfStatementSyntax:
+                return new BoundBlock(syntax, type, [BindStatement(node)], null);
+            default:
+                return BindLeaf(node, type) ?? new BoundErrorExpr(syntax, type, [.. SyntaxWalk.Children(node).Select(BindExpr)]);
+        }
+    }
+
+    private BoundExpr Part(SyntaxView? part, SyntaxView whole) => part is null ? MissingExpr(whole.Location) : BindExpr(part);
+
+    /// <summary>The literal, name or path <paramref name="node"/>, which holds no expression of its own.</summary>
+    private BoundExpr? BindLeaf(SyntaxView node, BoundType? type)
+    {
+        var syntax = node.Node;
         switch (node)
         {
             case LiteralExpressionSyntax literal:
@@ -240,50 +341,23 @@ internal sealed partial class HirBinder
                 return Reference(syntax, type, memberName, SymbolOf(member) ?? new BoundFieldSymbol(memberName), writtenWithSelf: true)
                     with { SelfObject = selfObject };
             }
-            case MemberAccessExpressionSyntax member:
-                return new BoundMemberAccess(
-                    syntax, type,
-                    member.Object is null ? MissingExpr(member.Location) : BindExpr(member.Object),
-                    member.MemberName ?? "", SymbolOf(member));
-            case MemberAccessPatternSyntax memberPat:
-                return new BoundMemberAccess(
-                    syntax, type,
-                    memberPat.Object is null ? MissingExpr(memberPat.Location) : BindExpr(memberPat.Object),
-                    memberPat.MemberName ?? "", SymbolOf(memberPat));
-            case BinaryExpressionSyntax binary:
-                return new BoundBinary(
-                    syntax, type,
-                    binary.Left is null ? MissingExpr(binary.Location) : BindExpr(binary.Left),
-                    binary.Operator ?? "",
-                    binary.Right is null ? MissingExpr(binary.Location) : BindExpr(binary.Right));
-            case BinaryPatternSyntax binaryPat:
-                return new BoundBinary(
-                    syntax, type,
-                    binaryPat.Left is null ? MissingExpr(binaryPat.Location) : BindExpr(binaryPat.Left),
-                    binaryPat.Operator ?? "",
-                    binaryPat.Right is null ? MissingExpr(binaryPat.Location) : BindExpr(binaryPat.Right));
-            case UnaryExpressionSyntax unary:
-                return new BoundUnary(
-                    syntax, type, unary.Operator ?? "",
-                    unary.Operand is null ? MissingExpr(unary.Location) : BindExpr(unary.Operand));
-            case UnaryPatternSyntax { FoldedSignedLiteral: { } folded }:
-                return new BoundLiteral(syntax, type, folded.Kind, folded.RawValue);
-            case UnaryPatternSyntax unaryPat:
-                return new BoundUnary(
-                    syntax, type, unaryPat.Operator ?? "",
-                    unaryPat.Operand is null ? MissingExpr(unaryPat.Location) : BindExpr(unaryPat.Operand));
-            case CallExpressionSyntax call:
-                return BindCall(call, type);
-            case IndexExpressionSyntax index:
-                return new BoundIndex(
-                    syntax, type,
-                    index.Collection is null ? MissingExpr(index.Location) : BindExpr(index.Collection),
-                    index.Index is null ? MissingExpr(index.Location) : BindExpr(index.Index));
+            case NoneExpressionSyntax or NonePatternSyntax:
+                return new BoundNone(syntax, type);
+            default:
+                return null;
+        }
+    }
+
+    private BoundExpr BindFieldEntry(SyntaxView node, BoundType? type)
+    {
+        var syntax = node.Node;
+        switch (node)
+        {
             case FieldAssignmentSyntax field:
                 return new BoundFieldInit(
                     syntax, type, [.. field.Path],
                     field.Key is null ? null : BindExpr(field.Key),
-                    field.Value is null ? MissingExpr(field.Location) : BindExpr(field.Value));
+                    Part(field.Value, field));
             case FieldExpectationSyntax fieldExp when fieldExp.Value is { } feVal:
                 return new BoundFieldInit(
                     syntax, type,
@@ -295,89 +369,51 @@ internal sealed partial class HirBinder
                 return new BoundIndexedFieldUpdate(syntax, type,
                     [.. indexed.Segments.Select(segment => Register(new BoundPathSegment(
                         segment.Node, segment.FieldName ?? "", segment.Index is null ? null : BindExpr(segment.Index))))],
-                    indexed.Value is null ? MissingExpr(indexed.Location) : BindExpr(indexed.Value));
-            case WithExpressionSyntax with:
-                return new BoundWith(
-                    syntax, type,
-                    with.Base is null ? MissingExpr(with.Location) : BindExpr(with.Base),
-                    [.. with.Assignments.Select(BindExpr)]);
-            case MatchExpressionSyntax match:
-                return BindMatch(match, type);
-            case TableExpressionSyntax table:
-            {
-                var inputs = table.InputVars.Select(BindExpr).ToImmutableArray();
-                var rows = table.Rows.Select(row => Register(new BoundTableRow(
-                    row.Node,
-                    [.. row.Patterns.Select((pattern, column) => BindPattern(
-                        pattern, column < inputs.Length ? Unwrap(inputs[column]).Type : null, null, topLevel: true))],
-                    row.Result is null ? MissingExpr(row.Location) : BindExpr(row.Result)))).ToImmutableArray();
-                return new BoundTable(syntax, type, inputs, rows);
-            }
-            case ConstructExpressionSyntax { Type.Name: "Map" } map when map.Assignments.All(assignment => assignment.IsMapEntry):
-                return new BoundMap(syntax, type, BindWrittenType(map.Type!), BindFieldInits(map.Assignments));
-            case ConstructExpressionSyntax construct:
-            {
-                var written = construct.Type is { } constructType
-                    ? BindWrittenType(constructType)
-                    : new BoundTypeRef(Synthesis.NoSyntax, null)
-                    {
-                        Synthesized = true,
-                        SynthesizedAt = construct.Location,
-                        SynthesizedEnd = new SourceLocation(construct.Location.Line, construct.Location.Column + 1),
-                    };
-                var payloadCase = construct.ExpectationItems.Count > 0 && construct.Type is { } caseType
-                    ? _analysis.PayloadCaseType(caseType)
-                    : null;
-                return new BoundRecord(syntax, type, written, BindFieldInits(construct.Assignments), construct.Bare)
-                {
-                    Items = BindPayloadItems(construct.ExpectationItems, payloadCase),
-                    PayloadCase = payloadCase,
-                };
-            }
-            case SomeExpressionSyntax some:
-                return new BoundSome(syntax, type, some.Value is null ? MissingExpr(some.Location) : BindExpr(some.Value));
-            case SomePatternSyntax somePat:
-                return new BoundSome(syntax, type, somePat.Value is null ? MissingExpr(somePat.Location) : BindExpr(somePat.Value));
-            case NoneExpressionSyntax or NonePatternSyntax:
-                return new BoundNone(syntax, type);
-            case TernaryExpressionSyntax conditional:
-                return new BoundConditional(
-                    syntax, type,
-                    conditional.Condition is null ? MissingExpr(conditional.Location) : BindExpr(conditional.Condition),
-                    conditional.ThenBranch is null ? MissingExpr(conditional.Location) : BindExpr(conditional.ThenBranch),
-                    conditional.ElseBranch is null ? MissingExpr(conditional.Location) : BindExpr(conditional.ElseBranch));
-            case ListExpressionSyntax list:
-                return new BoundList(syntax, type, [.. list.Elements.Select(BindExpr)]);
-            case ListPatternSyntax listPat:
-                return new BoundList(syntax, type, [.. listPat.Elements.Select(BindExpr)]);
-            case VerifyFactSequenceSyntax seq:
-                return new BoundList(syntax, type, [.. seq.Elements.Select(BindExpr)]);
-            case LambdaExpressionSyntax lambda:
-                return new BoundLambda(
-                    syntax, type,
-                    [.. lambda.Parameters.Select((name, i) => new BoundLambdaParameter(
-                        name, _facts.TryGetLambdaParameter(lambda, i, out var parameter) ? parameter : null))],
-                    lambda.Body is null ? MissingExpr(lambda.Location) : BindExpr(lambda.Body));
-            case RoundedExpressionSyntax rounded:
-                return new BoundRounded(
-                    syntax, type,
-                    rounded.Operand is null ? MissingExpr(rounded.Location) : BindExpr(rounded.Operand),
-                    rounded.RoundingMode ?? "", rounded.DecimalPlaces,
-                    rounded.Increment is null ? null : BindExpr(rounded.Increment));
-            case BlockSyntax block:
-                return BindBlockCore(block, type);
-            case ExpressionStatementSyntax { Expression: var value }:
-            {
-                // An arm body is written as an expression statement; in a value position it is that value.
-                var bound = value is null ? MissingExpr(node.Location) : BindExpr(value);
-                return new BoundBlock(syntax, type ?? Unwrap(bound).Type, [], bound);
-            }
-            case LetStatementSyntax or ReturnStatementSyntax or RejectStatementSyntax or EmitStatementSyntax or IfStatementSyntax:
-                return new BoundBlock(syntax, type, [BindStatement(node)], null);
+                    Part(indexed.Value, indexed));
             default:
-                return new BoundErrorExpr(syntax, type, [.. SyntaxWalk.Children(node).Select(BindExpr)]);
+                throw new ArgumentOutOfRangeException(nameof(node), node.GetType().Name, "no field entry");
         }
     }
+
+    private BoundTable BindTable(TableExpressionSyntax table, BoundType? type)
+    {
+        var inputs = table.InputVars.Select(BindExpr).ToImmutableArray();
+        var rows = table.Rows.Select(row => Register(new BoundTableRow(
+            row.Node,
+            [.. row.Patterns.Select((pattern, column) => BindPattern(
+                pattern, column < inputs.Length ? Unwrap(inputs[column]).Type : null, null, topLevel: true))],
+            Part(row.Result, row)))).ToImmutableArray();
+        return new BoundTable(table.Node, type, inputs, rows);
+    }
+
+    private BoundExpr BindConstruct(ConstructExpressionSyntax construct, BoundType? type)
+    {
+        if (construct is { Type.Name: "Map" } && construct.Assignments.All(assignment => assignment.IsMapEntry))
+            return new BoundMap(construct.Node, type, BindWrittenType(construct.Type!), BindFieldInits(construct.Assignments));
+        var written = construct.Type is { } constructType
+            ? BindWrittenType(constructType)
+            : new BoundTypeRef(Synthesis.NoSyntax, null)
+            {
+                Synthesized = true,
+                SynthesizedAt = construct.Location,
+                SynthesizedEnd = new SourceLocation(construct.Location.Line, construct.Location.Column + 1),
+            };
+        var payloadCase = construct.ExpectationItems.Count > 0 && construct.Type is { } caseType
+            ? _analysis.PayloadCaseType(caseType)
+            : null;
+        return new BoundRecord(construct.Node, type, written, BindFieldInits(construct.Assignments), construct.Bare)
+        {
+            Items = BindPayloadItems(construct.ExpectationItems, payloadCase),
+            PayloadCase = payloadCase,
+        };
+    }
+
+    private BoundLambda BindLambda(LambdaExpressionSyntax lambda, BoundType? type) =>
+        new BoundLambda(
+            lambda.Node, type,
+            [.. lambda.Parameters.Select((name, i) => new BoundLambdaParameter(
+                name, _facts.TryGetLambdaParameter(lambda, i, out var parameter) ? parameter : null))],
+            Part(lambda.Body, lambda));
 
     private BoundExpr SynthesizeFieldPath(IReadOnlyList<string> path, SourceLocation location)
     {
@@ -504,7 +540,7 @@ internal sealed partial class HirBinder
             && DottedReceiver(dotted, receiverType) is { } head
             ? Register(new BoundMemberAccess(
                 dotted.Node, TypeOf(dotted), head, dotted.Parts[dotted.Parts.Count - 1], MemberSymbolOf(dotted)))
-            : call.Target is null ? MissingExpr(call.Location) : BindExpr(call.Target);
+            : Part(call.Target, call);
         var inputs = _facts.CallInputs(call);
         ImmutableArray<BoundExpr> arguments;
         if (inputs.IsEmpty)
