@@ -569,7 +569,7 @@ public static class IntrinsicCallAnalyzer
             {
                 foreach (var (resultNode, resultType, resultSlot, outerSlot) in BranchArgumentMismatches(argExpr, slot, analysis))
                 {
-                    if (own is null && ConversionLattice.StoredLands(resultType, resultSlot, analysis)) continue;
+                    if (own is null && ConversionLattice.StoredLands(analysis.AtItsUnion(resultType), resultSlot, analysis)) continue;
                     var boundResult = hir.Bind(resultNode.Node);
                     var resultEnd = boundResult.End;
                     var (resultName, resultSlotName) = TypeProse.Spellings(resultType, resultSlot);
@@ -594,7 +594,7 @@ public static class IntrinsicCallAnalyzer
                 continue;
             }
             if (slot is null || argument is null || analysis.ValueFitsSlot(argument, slot)) continue;
-            if (own is null && ConversionLattice.StoredLands(argument, slot, analysis)) continue;
+            if (own is null && ConversionLattice.StoredLands(analysis.AtItsUnion(argument), slot, analysis)) continue;
             if (argExpr.View is { } constArgView && IntrinsicCallSignatures.ConstantSpellsSlot(constArgView, slot, analysis)) continue;
 
             var position = expected.Count > 1 ? $" at position {i + 1}" : string.Empty;

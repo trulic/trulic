@@ -882,7 +882,7 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
         }
         """)]
     // Values of a narrower instance, a copy and an argument, at the types that their slots give.
-    [InlineData(11, """
+    [InlineData(16, """
         shape Box<T> { V: T }
 
         shape Pair<T> { A: T, B: T }
@@ -909,6 +909,34 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
 
           verify "copied" { (Box { V: 1 }, 5) == Box { V: 5.0 } }
           verify "a failing copy" { (Box { V: 1 }, 5) == Box { V: 1.0 } }
+        }
+
+        error E { High }
+
+        type Small: Box<Decimal>
+          check value.V < 10 rejects E.High
+          verify "small" { (Box { V: 1 }) == Small(Box { V: 1.0 }) }
+
+        pure Entered(n: Integer): Small rejects E.High {
+          return Box { V: 1 } with { V: n }
+
+          verify "a copy enters its alias" { (5) == Small(Box { V: 5.0 }) }
+          verify "a copy fails the check" { (50) rejects E.High }
+        }
+
+        pure Reduced(ns: List<Integer>): Box<Decimal> {
+          return ns.fold(Box { V: 1 }, (acc, n) => acc) with { V: 0.5 }
+
+          verify "a copy of a fold" { ([1]) == Box { V: 0.5 } }
+        }
+
+        pure Case(s: Slot<Integer>, all: List<Slot<Decimal>>): List<Slot<Decimal>> {
+          return match s {
+            Full full => all.add(full).add(full with { V: 7 })
+            _ => all
+          }
+
+          verify "a case as an argument" { (Slot.Full(2), []) == [Slot.Full(2.0), Slot.Full(7.0)] }
         }
 
         pure Later(first: Boolean, n: Integer, b: Pair<Decimal>): Decimal {

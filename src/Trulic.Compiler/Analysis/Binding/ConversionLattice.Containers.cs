@@ -118,7 +118,11 @@ internal static partial class ConversionLattice
         }
         if (AliasPathsMeet(type, join, analysis))
             return true;
-        if (Between(type, join, analysis) is null && Between(typeBase, join, analysis) is null)
+        var whole = Between(type, join, analysis);
+        if (whole is null && Between(typeBase, join, analysis) is null)
+            return false;
+        // An alias converts to its base, and never to an alias over another scalar.
+        if (whole is null && joinResolution.AliasHops > 0 && joinBase is { Identity: BoundTypeIdentity.BuiltIn })
             return false;
         return depth == 0
             || TraitConformance.Declares(type, join, analysis)

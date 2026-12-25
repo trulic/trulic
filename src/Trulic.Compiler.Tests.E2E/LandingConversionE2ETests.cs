@@ -1104,7 +1104,7 @@ public sealed class LandingConversionE2ETests
     /// pattern binds and as a copied record, and a payload has the type that its instance gives it.</summary>
     [Fact]
     public void ACaseAndACopyOfAGenericInstance_FillAWiderInstance() =>
-        BuiltInHeadE2ETests.AssertEveryRowPasses(14, """
+        BuiltInHeadE2ETests.AssertEveryRowPasses(17, """
             module Test.Instances
 
             shape Box<T> { V: T }
@@ -1152,6 +1152,22 @@ public sealed class LandingConversionE2ETests
               verify "a record built at the slot" { (1) == Box { V: 0.5 } }
             }
 
+            pure Folded(ns: List<Integer>): Box<Decimal> {
+              return ns.fold(Box { V: 1 }, (acc, n) => acc) with { V: 0.5 }
+              verify "a fold that starts at a built record" { ([1]) == Box { V: 0.5 } }
+            }
+
+            pure Total(ns: List<Integer>): Pair<Rational> {
+              return ns.fold(Pair { A: 1, B: 1 }, (acc, n) => acc with { B: acc.B + n }) with { A: 2 }
+              verify "a total past the range of a whole number" { ([9223372036854775807]) == Pair { A: 2, B: 9223372036854775808 } }
+            }
+
+            pure LaterFold(first: Boolean, ns: List<Integer>, b: Pair<Decimal>): Decimal {
+              let pair = first ? ns.fold(Pair { A: 1, B: 2 }, (acc, n) => acc) with { A: 4 } : b
+              return FirstOf(pair)
+              verify "a fold with a type from a later use" { (true, [1], Pair { A: 0.5, B: 0.5 }) == 4.0 }
+            }
+
             pure Chosen(first: Boolean, a: Pair<Integer>, b: Pair<Decimal>): Pair<Decimal> {
               return (first ? a : b) with { A: 7 }
               verify "the narrower record" { (true, Pair { A: 1, B: 2 }, Pair { A: 0.5, B: 0.5 }) == Pair { A: 7.0, B: 2.0 } }
@@ -1190,6 +1206,52 @@ public sealed class LandingConversionE2ETests
                 _ => -1
               }
               verify "inner" { (Full(Some(Box { V: 2 }))) == 3 }
+            }
+            """);
+
+    /// <summary>A copy has the type of the record and not of the alias at its slot, so it enters the alias and runs
+    /// its checks.</summary>
+    [Fact]
+    public void ACopyAtAnAliasOfARecord_EntersTheAlias() =>
+        BuiltInHeadE2ETests.AssertEveryRowPasses(10, """
+            module Test.Copies
+
+            error E { High }
+
+            shape Box<T> { V: T }
+
+            shape Item { N: Integer }
+
+            type Small: Box<Decimal>
+              check value.V < 10 rejects E.High
+              verify "small" { (Box { V: 1 }) == Small(Box { V: 1.0 }) }
+
+            type Few: Item
+              check value.N < 10 rejects E.High
+              verify "few" { (Item { N: 1 }) == Few(Item { N: 1 }) }
+
+            pure Built(n: Integer): Small rejects E.High {
+              return Box { V: 1 } with { V: n }
+              verify "a built record" { (5) == Small(Box { V: 5.0 }) }
+              verify "a built record fails the check" { (50) rejects E.High }
+            }
+
+            pure Chosen(first: Boolean, box: Box<Decimal>, n: Integer): Small rejects E.High {
+              return (first ? box : Box { V: 1 }) with { V: n }
+              verify "a branch" { (true, Box { V: 1.5 }, 5) == Small(Box { V: 5.0 }) }
+              verify "a branch fails the check" { (false, Box { V: 1.5 }, 50) rejects E.High }
+            }
+
+            pure Stored(item: Item, n: Integer): Few rejects E.High {
+              return item with { N: n }
+              verify "a stored record" { (Item { N: 1 }, 5) == Few(Item { N: 5 }) }
+              verify "a stored record fails the check" { (Item { N: 1 }, 50) rejects E.High }
+            }
+
+            pure Added(all: List<Small>, n: Integer): List<Small> rejects E.High {
+              return all.add(Box { V: 1 } with { V: n })
+              verify "an argument" { ([], 5) == [Small(Box { V: 5.0 })] }
+              verify "an argument fails the check" { ([], 50) rejects E.High }
             }
             """);
 
@@ -1236,7 +1298,7 @@ public sealed class LandingConversionE2ETests
     /// declared slot does.</summary>
     [Fact]
     public void AContainerPassedToAListOrAMap_ConvertsToTheElementOfTheReceiver() =>
-        BuiltInHeadE2ETests.AssertEveryRowPasses(16, """
+        BuiltInHeadE2ETests.AssertEveryRowPasses(18, """
             module Test.Arguments
 
             error E { Zero }
@@ -1250,6 +1312,11 @@ public sealed class LandingConversionE2ETests
             type Row: List<Decimal>
 
             shape Box<T> { V: T }
+
+            union Slot<T> {
+              Full(V: T)
+              Empty
+            }
 
             trait Named { Name: String }
 
@@ -1300,6 +1367,22 @@ public sealed class LandingConversionE2ETests
             pure Boxed(bs: List<Box<Decimal>>, box: Box<Integer>): List<Box<Decimal>> {
               return bs.add(box).add(box with { V: 7 })
               verify "boxed" { ([], Box { V: 2 }) == [Box { V: 2.0 }, Box { V: 7.0 }] }
+            }
+
+            pure Case(s: Slot<Integer>, all: List<Slot<Decimal>>): List<Slot<Decimal>> {
+              return match s {
+                Full full => all.add(full).add(full with { V: 7 })
+                Empty => all
+              }
+              verify "a case" { (Slot.Full(2), []) == [Slot.Full(2.0), Slot.Full(7.0)] }
+            }
+
+            pure HeldCase(s: Slot<Integer>, m: Map<String, List<Slot<Decimal>>>): Option<List<Slot<Decimal>>> {
+              return match s {
+                Full full => m.set("a", [full]).get("a")
+                Empty => None
+              }
+              verify "a list of a case" { (Slot.Full(2), Map {}) == Some([Slot.Full(2.0)]) }
             }
 
             pure Widened(rows: List<List<Integer>>, id: Id): List<List<Integer>> {

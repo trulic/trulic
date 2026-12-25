@@ -5349,11 +5349,12 @@ internal sealed partial class HirTyping
         private void WithChildren(WithExpressionSyntax with, ImmutableDictionary<string, Symbol> env, BoundType? expected)
         {
             // The copy has the type of its record, so the slot takes the copy and not the record it copies. Only a record
-            // built here, or branches that share no type, take their type from the slot.
-            var recordSlot = expected is null
-                || _analysis.ResolveBaseType(expected)?.Base is { } slotBase
-                    && _analysis.ResolvedDeclarationOf(slotBase) is { IsRecord: false }
-                || with.Base is { } copied && !BuildsARecord(copied) && Peek(copied) is not null ? null : expected;
+            // that the slot types takes it, and an alias at the slot has no fields to copy.
+            var recordSlot = expected is null ? null : _analysis.ResolveBaseType(expected)?.Base ?? expected;
+            if (recordSlot is not null
+                && (_analysis.ResolvedDeclarationOf(recordSlot) is { IsRecord: false }
+                    || with.Base is { } copied && !IsTypedByItsSlot(copied, recordSlot)))
+                recordSlot = null;
             // An earlier walk without the slot gave the record its own type.
             if (recordSlot is not null && with.Base is { } rebuilt)
             {
@@ -5365,13 +5366,19 @@ internal sealed partial class HirTyping
                 Assignment(assignment, env, baseType);
         }
 
-        private static bool BuildsARecord(SyntaxView value) => ResultFlow.Leaves(value).Any(leaf => Unwrap(leaf) switch
-        {
-            ConstructExpressionSyntax { Type.TypeArgs.Count: > 0 } => false,
-            ConstructExpressionSyntax => true,
-            WithExpressionSyntax { Base: { } inner } => BuildsARecord(inner),
-            _ => false,
-        });
+        /// <summary>True when the record that <paramref name="value"/> gives has its type from <paramref name="slot"/>: it is
+        /// built here without type arguments, or its branches share no type. A fold keeps the type of an earlier walk.</summary>
+        private bool IsTypedByItsSlot(SyntaxView value, BoundType slot) =>
+            ResultFlow.Branches(value) && Peek(value) is null
+            || ResultFlow.Leaves(value).Any(leaf => Unwrap(leaf) switch
+            {
+                ConstructExpressionSyntax construct => construct.Type is not { TypeArgs.Count: > 0 },
+                WithExpressionSyntax { Base: { } inner } => IsTypedByItsSlot(inner, slot),
+                CallExpressionSyntax { Target: { } target, Arguments: [var seed, LambdaExpressionSyntax] } fold =>
+                    CalledMember(target) == "fold" && IsTypedByItsSlot(seed, slot)
+                    && (_typed.TypeOf(fold) is not { } earlier || ModuleAnalysis.SameType(earlier, slot)),
+                _ => false,
+            });
 
         private void BinaryChildren(SyntaxView binary, string op, SyntaxView leftNode, SyntaxView rightNode, ImmutableDictionary<string, Symbol> env)
         {

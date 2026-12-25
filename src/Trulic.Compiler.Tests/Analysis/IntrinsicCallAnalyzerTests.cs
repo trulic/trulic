@@ -300,6 +300,13 @@ public sealed class IntrinsicCallAnalyzerTests
         "TRULIC2147 `os` cannot land at `List<UserId>`: sibling aliases `OrderId` and `UserId` never coerce to each other")]
     [InlineData("pure F(us: List<Option<UserId>>, o: Option<OrderId>): Integer { return us.add(o).Length }",
         "TRULIC2147 `o` cannot land at `Option<UserId>`: sibling aliases `OrderId` and `UserId` never coerce to each other")]
+    [InlineData("type Rate: Decimal\npure F(rs: List<Option<Rate>>, u: Option<UserId>): Integer { return rs.add(u).Length }",
+        "TRULIC2132 `add` on a value of type `List` takes an element of type `Option<Rate>`, and `u` has type `Option<UserId>`.")]
+    [InlineData("type Rate: Decimal\npure F(rs: List<Option<Rate>>, u: UserId): Boolean { return rs.contains(Some(u)) }",
+        "TRULIC2132 `contains` on a value of type `List` takes an element of type `Option<Rate>`, and `Some(u)` has type `Option<UserId>`.")]
+    [InlineData("type Rate: Decimal\npure F(m: Map<String, Option<Rate>>, f: Boolean, u: Option<UserId>): Integer { return m.set(\"a\", f ? u : None).Length }",
+        "TRULIC2132 `set` on a value of type `Map` takes a `Option<Rate>` argument, and the result `u` of its argument has type `Option<UserId>`.")]
+    [InlineData("type Rate: Decimal\npure F(rs: List<Option<Rate>>, n: Option<Integer>): Integer { return rs.add(n).Length }")]
     [InlineData("pure F(bs: List<Box<UserId>>, b: Box<Integer>): Integer { return bs.add(b).Length }",
         "TRULIC2132 `add` on a value of type `List` takes an element of type `Box<UserId>`, and `b` has type `Box<Integer>`.")]
     [InlineData("pure F(u: UserId, o: OrderId, n: Integer): Integer { let p = Pair { A: [[1.5]], B: [[u]].add([n, o]) }; return p.B.Length }",
