@@ -1088,7 +1088,7 @@ internal sealed partial class CoreInterpreter
             return literal;
         if (conversion.Conversion is BoundConversionKind.Contents && conversion.Type is { } listSlot
             && BuildsTheSlot(conversion.Operand, listSlot, frame.Analysis))
-            return Eval(conversion.Operand, frame);
+            return AliasedFrom(Eval(conversion.Operand, frame), AliasHopsOf(listSlot, frame.Analysis), listSlot, frame, conversion);
         return Converted(conversion.Operand, conversion.Operand.Type, conversion.Conversion, conversion.Type, frame);
     }
 
@@ -1100,7 +1100,7 @@ internal sealed partial class CoreInterpreter
     };
 
     private static bool Reaches(CoreExpr value, BoundType target) =>
-        value is CoreConversion or CoreLanding && value.Type is { } own && ModuleAnalysis.SameType(own, target)
+        value.Type is { } own && ModuleAnalysis.SameType(own, target)
         || value is CoreBlock { Statements.Length: 0, Result: { } result } && Reaches(result, target)
         || BranchesReach(value, target);
 
@@ -1110,7 +1110,8 @@ internal sealed partial class CoreInterpreter
             && GivesEveryElement(mapped.Name, mapped.Arguments.Length - 2)
             && ConvertedResult(callback) is { } produced
             && ModuleAnalysis.SameType(element, produced)
-            || operand is CoreIntrinsicCall repeat && RepeatedAt(repeat) is { } repeated && ModuleAnalysis.SameType(element, repeated));
+            || operand is CoreIntrinsicCall repeat && RepeatedAt(repeat) is { } repeated && ModuleAnalysis.SameType(element, repeated)
+            || operand is CoreIntrinsicCall { Name: "add", Owner: { } added } && ListElementOf(added, analysis) is { } held && ModuleAnalysis.SameType(element, held));
 
     private static bool GivesEveryElement(string member, int index) =>
         IntrinsicCallSignatures.CollectionOperation(member) is

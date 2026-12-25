@@ -2907,12 +2907,9 @@ internal sealed partial class HirTyping
                 _typed.RecordConversion(node, Conversion.None.Instance);
                 _typed.ForgetMisfit(node);
             }
-            // A branch walked again at a slot no longer joins its results, and has the type that the slot gives.
+            // A branch walked again at a slot no longer joins its results.
             if (node is TernaryExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax)
-            {
                 _typed.ForgetJoin(node);
-                if (expected is not null) _typed.ForgetTransient(node);
-            }
             if (typer._rowSlots.Contains(node))
                 foreach (var part in node switch
                          {
@@ -3840,12 +3837,6 @@ internal sealed partial class HirTyping
                     return mapped;
                 RecordMappedResults(mapperBody);
                 return _analysis.BuiltInType("List", [produced], map.Location);
-            }
-            if (ListBuiltAt(node, expected) is { } listAtSlot)
-            {
-                if (OwnListOfASiblingAdded(node) is not { } own)
-                    return _analysis.Relocate(listAtSlot, node.Location);
-                _typed.RecordReceiver(node, own);
             }
             if (SubjectApplications.AppliedFunction(node, rowOwner) is { ReturnType: { } subjectReturn }
                 && !(node is CallExpressionSyntax { Target: { } applied } && _typed.SubjectReadByName(applied) is not null))
@@ -5062,10 +5053,11 @@ internal sealed partial class HirTyping
                     Hole(argument, CallbackRefusal(callbackOf!, $"this argument {MapEntry.TypeClause(value)}", null),
                         DiagnosticCodes.IntrinsicCallTypeMismatch);
             }
+            if (OwnListOfASiblingAdded(call) is { } own) _typed.RecordReceiver(call, own);
         }
 
         /// <summary>The list type of the slot, when <paramref name="node"/> adds an item to a list written at that slot:
-        /// the receiver converts to the slot, so the item and the result are at the slot too.</summary>
+        /// the receiver converts to the slot, so the item is judged there too.</summary>
         private BoundType? ListBuiltAt(SyntaxView node, BoundType? slot) =>
             ListBuilders.AddedTo(node) is { Receiver: var receiver }
             && Argument(slot, "List", 0, 1) is not null
@@ -5075,23 +5067,19 @@ internal sealed partial class HirTyping
                 ? list
                 : null;
 
-        /// <summary>The type of the list that <paramref name="node"/> starts from, when a peer gives the slot and the item is
-        /// a sibling of that list's element: a slot that a peer gives is no target for sibling aliases.</summary>
-        private BoundType? OwnListOfASiblingAdded(SyntaxView node)
+        /// <summary>The receiver's own type, when a peer gives the slot of <paramref name="call"/> and the item is a sibling
+        /// of the element of each list it can be added to: a slot that a peer gives is no target for sibling aliases.</summary>
+        private BoundType? OwnListOfASiblingAdded(CallExpressionSyntax call)
         {
-            if (!_inherited.Contains(node) || ListBuilders.AddedTo(node) is not var (receiver, item))
+            if (!_inherited.Contains(call) || ListBuilders.AddedTo(call) is not var (receiver, item))
                 return null;
             var added = ResultFlow.Leaves(item).Select(_typed.TypeOf).OfType<BoundType>().ToList();
-            var starts = StartingLists(receiver).Where(list => !ListBuilders.AlwaysEmpty(list)).Select(_typed.TypeOf).ToList();
-            return starts.All(list => list is { TypeArguments: [var element] }
+            var lists = ResultFlow.Leaves(receiver).Where(list => !ListBuilders.AlwaysEmpty(list)).Select(_typed.TypeOf).ToList();
+            return lists.All(list => list is { TypeArguments: [var element] }
                     && added.Any(type => ConversionLattice.Siblings(type, element, _analysis) is not null))
-                ? starts.FirstOrDefault()
+                ? lists.FirstOrDefault()
                 : null;
         }
-
-        /// <summary>The lists that a chain of <c>add</c> calls starts from, one for each branch.</summary>
-        private static IEnumerable<SyntaxView> StartingLists(SyntaxView built) => ResultFlow.Leaves(built).SelectMany(leaf =>
-            ListBuilders.AddedTo(leaf) is var (receiver, _) ? StartingLists(receiver) : [leaf]);
 
         /// <summary>Records the entry that a row's head names. True when the row took its own arguments.</summary>
         private bool RowHead(CallExpressionSyntax call, NameExpressionSyntax entry, TransitionHead transition, ImmutableDictionary<string, Symbol> env)
@@ -7094,7 +7082,7 @@ internal sealed partial class HirTyping
                     lead + "one holds other values and the other does not, and neither converts to the other. "
                     + $"Pass a value of type `{slot.Name.Format()}`.");
             // The slot rule judges each value written in the container.
-            if (!(node is SomeExpressionSyntax or ListExpressionSyntax || ListBuilders.IsRepeat(node))
+            if (!(node is SomeExpressionSyntax || ListBuilders.Builds(node))
                 && _analysis.ResolveBaseType(type)?.Base is
                     { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Map" or "Set" or "Option" }, TypeArguments.Count: > 0 } valueContainer
                 && _analysis.ResolveBaseType(slot)?.Base is { TypeArguments.Count: > 0 } slotContainer

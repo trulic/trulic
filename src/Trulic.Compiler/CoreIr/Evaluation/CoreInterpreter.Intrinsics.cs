@@ -309,7 +309,7 @@ internal sealed partial class CoreInterpreter
         var analysis = frame.Analysis;
         if (seed is CoreConversion { Conversion: BoundConversionKind.Contents, Operand: var operand } && operand.Type is { } own)
         {
-            if (ModuleAnalysis.SameType(own, accumulator))
+            if (ModuleAnalysis.SameType(own, accumulator) || BuildsTheSlot(operand, accumulator, analysis))
                 return Eval(operand, frame);
             if (ContainerLiteralAt(operand, accumulator, frame, out var literal))
                 return literal;

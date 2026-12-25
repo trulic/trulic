@@ -751,8 +751,8 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
           }
         }
         """)]
-    // A case of a generic union, and an item added to a written list, at the types that their slots give.
-    [InlineData(10, """
+    // A case of a generic union, and a list or a branch written at a slot, at the types that their slots give.
+    [InlineData(15, """
         union Slot<T> {
           Full(V: T)
           Pair(A: T, Bs: List<T>)
@@ -808,6 +808,30 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
           return [[n]].add([n])
 
           verify "nested" { (1) == [[1.0], [1.0]] }
+        }
+
+        pure Seeded(n: Integer): List<Decimal> {
+          return [1, 2].fold([n].add(n), (items, i) => items.add(1.5))
+
+          verify "seeded" { (1) == [1.0, 1.0, 1.5, 1.5] }
+        }
+
+        type Row: List<Decimal>
+
+        pure RowOf(n: Integer): Row {
+          return n > 1 ? [n].add(n) : List.Repeat(n, 2)
+
+          verify "an added item" { (2) == Row([2.0, 2.0]) }
+          verify "a repeated value" { (1) == Row([1.0, 1.0]) }
+        }
+
+        type Tabby: Cat
+
+        pure Chosen(cat: Cat, tabby: Tabby): List<Tabby> {
+          return cat.Name == "a" ? [cat] : [tabby]
+
+          verify "the shape" { (Cat { Name: "a" }, Tabby(Cat { Name: "b" })) == [Tabby(Cat { Name: "a" })] }
+          verify "its alias" { (Cat { Name: "c" }, Tabby(Cat { Name: "b" })) == [Tabby(Cat { Name: "b" })] }
         }
         """)]
     public void AModuleAnAuthorCanWrite_RunsAlikeInTheEditorAndTheCli(int rows, string source)

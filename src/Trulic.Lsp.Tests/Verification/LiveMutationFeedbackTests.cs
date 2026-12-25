@@ -773,17 +773,15 @@ public sealed class LiveMutationFeedbackTests : IDisposable
     [Fact]
     public async Task PureScopeTheEvaluatorRefuses_CompilesItsBaseline_AndReachesCurrent()
     {
-        // The evaluator holds no case of a generic union, so it refuses the baseline rows of this pure scope, and the
-        // baseline compiles.
+        // The evaluator refuses the Text of a list, so it refuses the baseline rows of this pure scope, and the baseline
+        // compiles.
         const string sizeInitial = """
             module Editor.Boxes
 
-            union Box<T> { Full(Item: T), Empty }
-
             pure Size(n: Integer): Integer
             {
-              let box: Box<Integer> = Box.Full(n)
-              if (n == 3 && box != Box.Empty) {
+              let text = [n].Text
+              if (n == 3 && text != "") {
                 return 3
               }
               return 2
