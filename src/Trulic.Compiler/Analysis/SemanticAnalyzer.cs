@@ -408,7 +408,7 @@ public sealed class SemanticAnalyzer
             hir = Hir.HirBinder.Bind(inputs, writtenAnalyses, Reported);
         }
 
-        var slotOwnerArray = new (IReadOnlyList<Diagnostic> Diagnostics, IReadOnlyList<Diagnostic> AfterTyping)[modules.Count];
+        var slotOwnerArray = new IReadOnlyList<Diagnostic>[modules.Count];
         if (TargetIndices().Count >= 4)
         {
             System.Threading.Tasks.Parallel.ForEach(TargetIndices(), i =>
@@ -684,7 +684,7 @@ public sealed class SemanticAnalyzer
         }
 
         foreach (var moduleIndex in TargetIndices())
-            AddModuleDiagnostics(modules[moduleIndex].Name, slotOwnerArray[moduleIndex].Diagnostics);
+            AddModuleDiagnostics(modules[moduleIndex].Name, slotOwnerArray[moduleIndex]);
 
         if (change is null)
             foreach (var i in TargetIndices())
@@ -766,8 +766,6 @@ public sealed class SemanticAnalyzer
                 || SyntaxView.Of(branchJoin) is not { } branchJoinView
                 || !replacedJoins.Any(head => ResultFlow.Reaches(head, branchJoinView)))
                 AddModuleDiagnostics(moduleName, [diagnostic]);
-        foreach (var moduleIndex in TargetIndices())
-            AddModuleDiagnostics(modules[moduleIndex].Name, slotOwnerArray[moduleIndex].AfterTyping);
         // A missing row is no reason to leave a mistake unreported, so a coverage error does not count here.
         var refusedModules = new HashSet<string?>(moduleDiagnostics
             .Where(d => d.Diagnostic.Severity == DiagnosticSeverity.Error

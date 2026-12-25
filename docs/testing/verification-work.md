@@ -152,6 +152,7 @@ A pull request runs a small set with seed 2032. The nightly job runs a larger se
 | Tariffs, four inputs each | 4 | 8 |
 | Malformed modules | 4 | 64 |
 | Random claims | 500 | 5,000 |
+| Random state machines | 40 | 500 |
 | Changed modules to format | 1,500 | 20,000 |
 | Changed modules to compile | 1,000 | 50,000 |
 
@@ -161,7 +162,7 @@ To repeat a nightly run after a Release build, replace 44 with its seed.
 ```sh
 TRULIC_CONTROL_SEED=44 TRULIC_VERIFICATION_REUSE=off DOTNET_GCHeapHardLimit=0x40000000 \
   bash .github/ci/test-suite.sh Trulic.Verification.Tests \
-  --filter 'FullyQualifiedName~GeneratedProgramTests|FullyQualifiedName~GeneratedClaimTests|FullyQualifiedName~RefundHistoryTests'
+  --filter 'FullyQualifiedName~GeneratedProgramTests|FullyQualifiedName~GeneratedClaimTests|FullyQualifiedName~GeneratedStateMachineTests|FullyQualifiedName~RefundHistoryTests'
 TRULIC_CONTROL_SEED=44 DOTNET_GCHeapHardLimit=0x40000000 \
   bash .github/ci/test-suite.sh Trulic.Compiler.Tests --filter 'FullyQualifiedName~GeneratedFormatTests'
 TRULIC_CONTROL_SEED=44 DOTNET_GCHeapHardLimit=0x40000000 \
@@ -184,6 +185,23 @@ A conditional with an `Integer` branch and a `Decimal` branch once made the inte
 The control finds that error with both sets.
 The rules have no shapes, text, lists or calls, and their numbers stay far from the `Integer` limits.
 
+### Random state machines
+
+A random machine moves a union, or a record with a state field, between five states. Two of the states hold a value.
+Its arrows have guards, checks, payloads and field updates. The record can have a check that reads the state.
+Each type is so small that a model in C# tries every input. The model gives the answer to each question:
+
+- Can each arrow and each `otherwise` clause run?
+- Does each value fit its type, and does each new record pass its check?
+- Does each `forall` claim hold?
+- What does each row return?
+
+A proof of a false answer or a failure of a true one fails the control. A question without an answer does not.
+Both engines must agree on each row. The nightly summary counts the answers.
+A proof that ignored the state an arrow leaves once refused valid machines. The control finds that error with both sets.
+The machines have no facts, decorated unions, capabilities, events or generic types.
+The proof refuses each claim over a command that names a payload in its source, so the control does not check those claims.
+
 ### Changed modules to format
 
 Each module comes from the repository and has one to three changes. A change adds a `//`, `/* */` or `///` comment,
@@ -194,13 +212,18 @@ This control does not analyze or run the changed modules.
 
 ### Changed modules to compile
 
-Each module comes from the documentation or the examples and has one to three changes. A change replaces a node with another
-of the same kind, most often one of the same module, or replaces or deletes a token.
+Each module comes from the documentation, the examples or the emitter snapshots and has one to three changes. A change replaces
+a node with another of the same kind, most often one of the same module, or replaces or deletes a token.
+A module compiles with the examples, patterns and standard library modules that it imports.
 A wrong module must get a diagnostic. A module without an error goes through the generated C#, the documentation, the rows and
 the proofs. No stage may throw, and each module has two minutes.
 A stack overflow ends the test process. The module is then in the temporary folder, in `trulic-changed-module-*.trulic`.
 The control does not compile the generated C#. It does not tell whether a diagnostic is the right one.
 The pull request set is a smoke test. A rare crash needs the nightly set.
+
+The nightly summary shows how far each construct went. It counts the modules with a change to that construct that were refused,
+compiled, ran a row or got an answer to a claim. A zero shows a construct that the control does not test at that stage.
+A count does not show that the row or the claim read the changed construct.
 
 ### Refunds after capture
 

@@ -4,6 +4,7 @@ using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
+using Trulic.Testing;
 using Trulic.Verification;
 using Trulic.Verification.Internal;
 using Trulic.Verification.Smt;
@@ -12,9 +13,9 @@ using SyntaxKind = Trulic.Compiler.Syntax.Tree.SyntaxKind;
 
 namespace Trulic.Compiler.Tests.E2E;
 
-/// <summary>Compiles modules that nobody wrote: a module of the documentation or the examples with one to three
-/// changes. A change puts another node of the same kind in the place of a node, most often one of the same module, or
-/// replaces or deletes a token. Most changed modules are wrong, and a diagnostic must say so.</summary>
+/// <summary>Compiles modules that nobody wrote: a module of the documentation, the examples or the emitter snapshots with
+/// one to three changes. A change puts another node of the same kind in the place of a node, most often one of the same
+/// module, or replaces or deletes a token. Most changed modules are wrong, and a diagnostic must say so.</summary>
 public sealed class GeneratedModuleTests(ITestOutputHelper output)
 {
     private static readonly int? NightlySeed =
@@ -23,14 +24,26 @@ public sealed class GeneratedModuleTests(ITestOutputHelper output)
     /// <summary>Holds the module under test. A stack overflow ends the process, and the file then names its input.</summary>
     private static readonly string Current = Path.Combine(Path.GetTempPath(), $"trulic-changed-module-{Environment.ProcessId}.trulic");
 
+    private static readonly Lazy<Dictionary<string, ParsedModule>> Library = new(() =>
+        Files("examples", "stdlib", "patterns").Select(TrulicParser.Parse).ToDictionary(module => module.Name));
+
     private enum Outcome { NotParsed, Refused, Accepted }
+
+    /// <summary>How far a module went. An accepted module can have no row to run and no claim to answer.</summary>
+    private sealed class Journey
+    {
+        public HashSet<SyntaxKind> Changed { get; } = [];
+        public Outcome Outcome { get; set; }
+        public bool RanRow { get; set; }
+        public bool AnsweredClaim { get; set; }
+    }
 
     [Fact]
     public void AChangedModule_IsRefusedOrCompiled_AndNoStageThrows()
     {
         var seed = NightlySeed ?? 2032;
         var random = new Random(seed);
-        var trees = Modules().Where(source => Run(source).Outcome == Outcome.Accepted).Select(SyntaxTree.Parse).ToList();
+        var trees = Modules().Where(IsAccepted).Select(SyntaxTree.Parse).ToList();
         var kinds = trees
             .SelectMany(tree => tree.Root.DescendantNodes())
             .Where(node => node.Span.Length > 0)
@@ -39,57 +52,108 @@ public sealed class GeneratedModuleTests(ITestOutputHelper output)
             .ToDictionary(nodes => nodes.Key, nodes => nodes.ToList());
         var order = kinds.Keys.ToList();
 
-        var outcomes = new Dictionary<Outcome, int>();
+        var journeys = new List<Journey>();
         var failures = new SortedDictionary<string, string>(StringComparer.Ordinal);
         for (var i = 0; i < (NightlySeed.HasValue ? 50_000 : 1_000); i++)
         {
             // The first change picks the kind before the node, so a rare construct changes as often as a common one.
             var ofKind = kinds[order[random.Next(order.Count)]];
-            var source = Replace(ofKind[random.Next(ofKind.Count)], kinds, random);
+            var journey = new Journey();
+            var source = Replace(ofKind[random.Next(ofKind.Count)], kinds, random, journey);
             for (var more = random.Next(3); more > 0; more--)
-                source = Change(SyntaxTree.Parse(source), kinds, random);
+                source = Change(SyntaxTree.Parse(source), kinds, random, journey);
 
-            var (outcome, problem) = Run(source);
-            outcomes[outcome] = outcomes.GetValueOrDefault(outcome) + 1;
+            if (journey.Changed.Count == 0)
+                continue;
+            var problem = Run(source, journey);
+            journeys.Add(journey);
             if (problem is not null && failures.TryAdd(problem, ""))
                 failures[problem] = $"{problem}\n{Reduce(source, problem)}";
         }
 
-        output.WriteLine($"seed {seed}: {string.Join(", ", outcomes.OrderBy(o => o.Key).Select(o => $"{o.Value} {o.Key}"))}");
+        Report(seed, journeys);
         Assert.True(failures.Count == 0, $"seed {seed}: {string.Join("\n\n", failures.Values)}");
-        Assert.True(outcomes.GetValueOrDefault(Outcome.Refused) > 200, "too few changed modules reach the analysis");
-        Assert.True(outcomes.GetValueOrDefault(Outcome.Accepted) > 100, "too few changed modules compile");
+        Assert.True(journeys.Count(journey => journey.Outcome == Outcome.Refused) > 200, "too few changed modules reach the analysis");
+        Assert.True(journeys.Count(journey => journey.Outcome == Outcome.Accepted) > 100, "too few changed modules compile");
+    }
+
+    private void Report(int seed, List<Journey> journeys)
+    {
+        var constructs = Enum.GetValues<SyntaxKind>()
+            .Select(kind => (Kind: kind, Changed: journeys.Where(journey => journey.Changed.Contains(kind)).ToList())).ToList();
+        string Without(Func<Journey, bool> stage) =>
+            string.Join(", ", constructs.Where(c => c.Changed.Count > 0 && !c.Changed.Any(stage)).Select(c => c.Kind));
+        var rows = constructs.Where(c => c.Changed.Count > 0).Select(c =>
+            $"| {c.Kind} | {c.Changed.Count} | {c.Changed.Count(j => j.Outcome == Outcome.Refused)} "
+            + $"| {c.Changed.Count(j => j.Outcome == Outcome.Accepted)} | {c.Changed.Count(j => j.RanRow)} | {c.Changed.Count(j => j.AnsweredClaim)} |");
+        ControlReport.Write(output, $"""
+            ### Changed modules, seed {seed}
+
+            {string.Join(", ", journeys.CountBy(j => j.Outcome).OrderBy(o => o.Key).Select(o => $"{o.Value} {o.Key}"))}.
+
+            - **Never changed:** {string.Join(", ", constructs.Where(c => c.Changed.Count == 0).Select(c => c.Kind))}
+            - **Changed, never compiled:** {Without(j => j.Outcome == Outcome.Accepted)}
+            - **Changed, never with an answered claim:** {Without(j => j.AnsweredClaim)}
+
+            <details><summary>Modules by changed construct</summary>
+
+            | Construct | Changed | Refused | Compiled | Ran a row | Answered a claim |
+            | --- | ---: | ---: | ---: | ---: | ---: |
+            {string.Join("\n", rows)}
+
+            </details>
+            """);
+    }
+
+    private static bool IsAccepted(string source)
+    {
+        var journey = new Journey();
+        return Run(source, journey) is null && journey.Outcome == Outcome.Accepted;
     }
 
     private static IEnumerable<string> Modules() =>
         DocsSnippetsCompilationTests.AllSnippets(GoldenFile.RepoRoot())
             .Where(snippet => !snippet.IsIgnored)
             .Select(snippet => DocSnippetChecker.Prepare(snippet.Code))
-            .Concat(new[] { "examples", "stdlib", "patterns" }
-                .SelectMany(folder => Directory.EnumerateFiles(Path.Combine(AppContext.BaseDirectory, folder), "*.trulic", SearchOption.AllDirectories))
-                .Order(StringComparer.Ordinal)
-                .Select(path => File.ReadAllText(path).ReplaceLineEndings("\n")))
+            .Concat(Files("examples", "stdlib", "patterns"))
+            .Concat(Files(Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests", "CodeGen", "Snapshots")))
             .Distinct(StringComparer.Ordinal);
 
-    /// <summary>What the toolchain makes of <paramref name="source"/>, and the exception or the hang that stops it.</summary>
-    private static (Outcome Outcome, string? Problem) Run(string source)
+    private static IEnumerable<string> Files(params string[] folders) =>
+        folders.SelectMany(folder => Directory.EnumerateFiles(Path.Combine(AppContext.BaseDirectory, folder), "*.trulic", SearchOption.AllDirectories))
+            .Order(StringComparer.Ordinal)
+            .Select(path => File.ReadAllText(path).ReplaceLineEndings("\n"));
+
+    /// <summary><paramref name="module"/> and each module of the examples, the patterns and the standard library that it
+    /// imports.</summary>
+    private static List<ParsedModule> WithImports(ParsedModule module)
+    {
+        List<ParsedModule> all = [module];
+        for (var i = 0; i < all.Count; i++)
+            foreach (var import in all[i].Imports)
+                if (import.ModulePath is { } name && Library.Value.TryGetValue(name, out var imported) && all.All(other => other.Name != imported.Name))
+                    all.Add(imported);
+        return all;
+    }
+
+    /// <summary>The exception or the hang that stops the toolchain on <paramref name="source"/>.</summary>
+    private static string? Run(string source, Journey journey)
     {
         File.WriteAllText(Current, source);
-        var outcome = Outcome.NotParsed;
         Exception? thrown = null;
         // On a thread of its own, a module that the toolchain never finishes fails the test.
         var thread = new Thread(() =>
         {
-            try { Compile(source, ref outcome); }
+            try { Compile(source, journey); }
             catch (Exception e) { thrown = e; }
         }) { IsBackground = true };
         thread.Start();
         var ended = thread.Join(HangGuard.Bound);
         File.Delete(Current);
-        return (outcome, !ended ? "no answer within the time limit" : thrown is null ? null : Describe(thrown));
+        return !ended ? "no answer within the time limit" : thrown is null ? null : Describe(thrown);
     }
 
-    private static void Compile(string source, ref Outcome outcome)
+    private static void Compile(string source, Journey journey)
     {
         var (module, parseDiagnostics) = TrulicParser.TryParse(source);
         if (module is null || parseDiagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
@@ -98,18 +162,21 @@ public sealed class GeneratedModuleTests(ITestOutputHelper output)
             return;
         }
 
-        outcome = Outcome.Refused;
-        var analysis = SemanticAnalyzer.Analyze([module]);
+        journey.Outcome = Outcome.Refused;
+        var analysis = SemanticAnalyzer.Analyze(WithImports(module));
         if (analysis.Diagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
             return;
 
-        outcome = Outcome.Accepted;
+        journey.Outcome = Outcome.Accepted;
         IReadOnlyList<ParsedModule> modules = [.. analysis.Modules];
+        var paths = modules.Select(m => m.Name + ".trulic").ToList();
         _ = CSharpEmitter.Emit(modules[0], modules).ToList();
         _ = DocRender.Markdown(modules[0]);
-        _ = CoreEvaluatorParity.Run(CoreEvaluator.Build(modules, ["Changed.trulic"], config: null), filter: null, CancellationToken.None);
+        journey.RanRow = CoreEvaluatorParity.Run(CoreEvaluator.Build(modules, paths, config: null), row => row.Entry.SourceFile == paths[0], CancellationToken.None)
+            .Any(row => row.Result is not null);
         using var crossCheck = SolverBounds.UseInternalSolverCrossCheckForTests();
-        _ = ProofConjectureDispatcher.Run(modules, ["Changed.trulic"]);
+        journey.AnsweredClaim = ProofConjectureDispatcher.Run(modules, paths, limitToModules: new HashSet<string> { modules[0].Name }).Results
+            .Any(claim => claim.State is VerificationState.Verified or VerificationState.Failed);
     }
 
     /// <summary>The exception and the first Trulic frame, which tell one defect from another.</summary>
@@ -130,7 +197,7 @@ public sealed class GeneratedModuleTests(ITestOutputHelper output)
             foreach (var item in SyntaxTree.Parse(source).Root.ChildNode(SyntaxKind.Module)!.ChildNodes().Skip(1))
             {
                 var without = source.Remove(item.Span.Start, item.Span.Length);
-                if (Run(without).Problem != problem)
+                if (Run(without, new()) != problem)
                     continue;
                 source = without;
                 smaller = true;
@@ -140,28 +207,34 @@ public sealed class GeneratedModuleTests(ITestOutputHelper output)
         return source;
     }
 
-    private static string Change(SyntaxTree tree, Dictionary<SyntaxKind, List<SyntaxNode>> kinds, Random random)
+    private static string Change(SyntaxTree tree, Dictionary<SyntaxKind, List<SyntaxNode>> kinds, Random random, Journey journey)
     {
         if (random.Next(4) > 0)
         {
             var nodes = tree.Root.DescendantNodes().Where(node => node.Span.Length > 0).ToList();
-            return nodes.Count == 0 ? tree.Text : Replace(nodes[random.Next(nodes.Count)], kinds, random);
+            return nodes.Count == 0 ? tree.Text : Replace(nodes[random.Next(nodes.Count)], kinds, random, journey);
         }
         var tokens = tree.Root.DescendantTokens().Where(token => token.Text.Length > 0).ToList();
         var token = tokens[random.Next(tokens.Count)];
         var text = random.Next(2) == 0 ? "" : tokens[random.Next(tokens.Count)].Text;
-        return Splice(tree.Text, token.Span.Start, token.Span.End, text);
+        return Splice(token.Parent!, token.Span.Start, token.Span.End, text, journey);
     }
 
-    private static string Replace(SyntaxNode node, Dictionary<SyntaxKind, List<SyntaxNode>> kinds, Random random)
+    private static string Replace(SyntaxNode node, Dictionary<SyntaxKind, List<SyntaxNode>> kinds, Random random, Journey journey)
     {
         var siblings = random.Next(10) < 7
             ? node.Tree.Root.DescendantNodes().Where(other => other.Kind == node.Kind && other != node && other.Span.Length > 0).ToList()
             : [];
         var from = siblings.Count > 0 ? siblings : kinds.GetValueOrDefault(node.Kind) ?? [node];
-        return Splice(node.Tree.Text, node.Span.Start, node.Span.End, from[random.Next(from.Count)].ToString());
+        return Splice(node, node.Span.Start, node.Span.End, from[random.Next(from.Count)].ToString(), journey);
     }
 
-    private static string Splice(string text, int start, int end, string replacement) =>
-        string.Concat(text.AsSpan(0, start), replacement, text.AsSpan(end));
+    // Equal text in another place is no change.
+    private static string Splice(SyntaxNode changed, int start, int end, string replacement, Journey journey)
+    {
+        var text = changed.Tree.Text;
+        if (!text.AsSpan(start, end - start).SequenceEqual(replacement))
+            journey.Changed.Add(changed.Kind);
+        return string.Concat(text.AsSpan(0, start), replacement, text.AsSpan(end));
+    }
 }

@@ -59,29 +59,8 @@ internal static class DocRowChecks
             Expand(Path(root, field.Path), field.Value.Type, analysis, checks, 0);
         else if (item.BoundPath is { } bound)
             checks.Add(new DocRowCheck(Path(root, bound), DocRowCheckKind.Predicate));
-        else if (item.WrittenSyntax?.Nested is not null && item.Predicate is { } nested)
-            Nested(nested, root, analysis, checks);
         else
             checks.Add(new DocRowCheck(root, DocRowCheckKind.Predicate));
-    }
-
-    /// <summary>The checks of a nested item <c>F: { G: v, H: &gt; 0 }</c>, which the binder writes as a conjunction of
-    /// comparisons.</summary>
-    private static void Nested(BoundExpr conjunction, string root, ModuleAnalysis analysis, List<DocRowCheck> checks)
-    {
-        foreach (var node in HirWalk.DescendantsAndSelf(conjunction).OfType<BoundExpr>())
-        {
-            if (node.Synthesized || SyntaxView.Of(node.Syntax) is not FieldExpectationSyntax { Path: { } own } item || item.Nested is not null)
-                continue;
-            var path = new List<string>(own);
-            for (var parent = item.Node.Parent; parent is not null; parent = parent.Parent)
-                if (SyntaxView.Of(parent) is FieldExpectationSyntax { Path: { } outer })
-                    path.InsertRange(0, outer);
-            if (item.Value is not null && node is BoundBinary { Operator: "==" } binary)
-                Expand(Path(root, path), binary.Right.Type, analysis, checks, 0);
-            else if (item.Value is null)
-                checks.Add(new DocRowCheck(Path(root, path), DocRowCheckKind.Predicate));
-        }
     }
 
     /// <summary>The payload fields an event or a rejection names, each compared under its declared equality, then its
