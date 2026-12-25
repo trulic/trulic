@@ -174,6 +174,10 @@ internal sealed record BoundMatch(
     MatchArmSubsumption.MatchDecision Decision) : BoundExpr(Syntax, Type)
 {
     public RejectionHandling? Handled => Decision.Handled;
+
+    /// <summary>A synthesized match runs only where one of its arms takes the subject, so its arms need not close the
+    /// subject's domain.</summary>
+    public bool SubjectMeetsAnArm { get; init; }
 }
 
 internal sealed record BoundMatchArm(SyntaxNode Syntax, BoundPattern Pattern, BoundExpr? Guard, BoundExpr Body) : BoundNode(Syntax);

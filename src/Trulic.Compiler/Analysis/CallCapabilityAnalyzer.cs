@@ -272,6 +272,25 @@ public static class CallCapabilityAnalyzer
         }
     }
 
+    /// <summary>A capability that <paramref name="root"/> reads, itself or through a function it calls; null when it
+    /// reads none.</summary>
+    internal static string? CapabilityReadBy(BoundNode root, BoundModule hir)
+    {
+        foreach (var node in HirWalk.DescendantsAndSelf(root))
+        {
+            var read = node switch
+            {
+                BoundCapabilityReference capability => capability.Name,
+                BoundPath { Head: BoundCapabilitySymbol capability } => capability.Name,
+                BoundCall call => CalleeOf(call, hir.Owning(call).Analysis) is { Capabilities: { Count: > 0 } required } ? required[0] : null,
+                _ => null,
+            };
+            if (read is not null)
+                return read;
+        }
+        return null;
+    }
+
     private readonly record struct FoldPosition(string Subject, string Holder, string Help);
 
     private static IEnumerable<BoundCall> Calls(BoundNode root)

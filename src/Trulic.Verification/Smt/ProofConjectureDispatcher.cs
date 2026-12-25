@@ -245,9 +245,10 @@ public static class ProofConjectureDispatcher
                                 Line: capturedSource.Location.Line,
                                 Column: capturedSource.Location.Column,
                                 State: VerificationState.Refused,
-                                Message: $"refused by the proof tier: {refusal}",
+                                Message: $"neither Z3 nor the sampler reads the transition: {refusal}",
                                 TargetFunction: targetFunction,
                                 Reason: VerificationFailureReason.RefusedOperator,
+                                SampledCases: 0,
                                 ClaimKind: Trulic.Runtime.Internal.Verification.ClaimKind.Forall),
                             capturedSource.Name, VerifiedProofQuery: null, WasMiss: true)
                         : () => DischargeForall(
