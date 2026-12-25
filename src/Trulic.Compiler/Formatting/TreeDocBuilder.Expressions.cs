@@ -10,7 +10,8 @@ internal sealed partial class TreeDocBuilder
 {
     /// <param name="statementsOnly">Leaves out a function body's verification and the comments after it, as a
     /// listing of what the body runs does.</param>
-    private Doc BuildBlock(SyntaxNode block, bool statementsOnly = false)
+    /// <param name="headerComment">A comment of the header before the block, which goes after its opening brace.</param>
+    private Doc BuildBlock(SyntaxNode block, bool statementsOnly = false, Doc? headerComment = null)
     {
         if (IsRedacted(block))
             return T(DocRedaction.Placeholder);
@@ -26,7 +27,7 @@ internal sealed partial class TreeDocBuilder
         // A function's verification follows its statements after one blank line.
         var verification = children.FindIndex(IsVerification);
         return BracedMembers(Doc.Nil, LineOf(block), items, Closing(block), spaceBeforeBrace: false,
-            blankBefore: verification > 0 ? verification : null);
+            blankBefore: verification > 0 ? verification : null, headerComment: headerComment);
     }
 
     private static bool IsVerification(SyntaxNode node) =>
@@ -68,7 +69,9 @@ internal sealed partial class TreeDocBuilder
         if (ifs.ChildNode(SyntaxKind.ElseClause) is { } elseClause)
         {
             var branch = elseClause.ChildNodes().Single();
-            doc = Doc.Concat(doc, T(" else "), branch.Kind == SyntaxKind.IfStatement
+            // A comment after the closing brace keeps its line, so `else` starts the next one.
+            var comment = TrailingAtLineEnd(Closing(nodes[1]));
+            doc = Doc.Concat(WithComment(doc, comment), comment is null ? T(" ") : Doc.Hardline, T("else "), branch.Kind == SyntaxKind.IfStatement
                 ? BuildIfStatement(branch)
                 : BuildBlock(branch));
         }
@@ -157,13 +160,13 @@ internal sealed partial class TreeDocBuilder
                 return BuildTernaryExpression(node);
             case SyntaxKind.ListExpression:
             case SyntaxKind.ListPattern:
-                var elements = node.ChildNodes().Select(Expr).ToList();
-                return elements.Count == 0 ? T("[]") : Doc.Concat(T("["), Doc.Join(T(", "), elements), T("]"));
             case SyntaxKind.VerifyFactSequence:
-                var events = node.ChildNodes().Select(Expr).ToList();
-                if (HasTrailingComma(node, TokenKind.RBracket))
-                    return DelimitedList("[", "]", events, forceBreak: true, spaceWhenInline: false);
-                return events.Count == 0 ? T("[]") : Doc.Concat(T("["), Doc.Join(T(", "), events), T("]"));
+                var elements = node.ChildNodes().ToList();
+                // A list of plain values, or of one element, does not break by itself.
+                return IsKeptOverLines(node) || HoldsLineComment(node)
+                    || elements.Count > 1 && elements.Any(HoldsBraces)
+                        ? BracketList(node, elements)
+                        : Doc.Concat(T("["), Doc.Join(T(", "), elements.Select(Expr).ToList()), T("]"));
             case SyntaxKind.LambdaExpression:
             {
                 var lambda = (LambdaExpressionSyntax)SyntaxView.Of(node)!;
@@ -577,25 +580,73 @@ internal sealed partial class TreeDocBuilder
         if (!IsWrittenMultiline(list) || CommentWaitsAbove(LineOf(list.FirstToken()!))
             || list.ChildToken(TokenKind.LBrace) is { } brace && OwnLineCommentWaitsBefore(brace))
             return BraceFields(items.Select(build).ToList(), forceBreak: IsWrittenMultiline(list));
-        var opening = T("{");
-        var header = list.ChildToken(TokenKind.LBrace) is { } open ? TrailingAtLineEnd(open) : null;
-        if (header is not null)
-            opening = Doc.Concat(opening, T("  "), header);
+        return ItemLines(list, items.ToList(), build, separator: "", trailingSeparator: false);
+    }
+
+    /// <summary>A bracketed item list: on one line, or one item per line with a comma after each. A trailing comma or a
+    /// comment that ends a line inside the list keeps it over lines.</summary>
+    private Doc BracketList(SyntaxNode list, IEnumerable<SyntaxNode> items) =>
+        HoldsLineComment(list)
+            ? ItemLines(list, items.ToList(), Expr, separator: ",", trailingSeparator: true)
+            : DelimitedList("[", "]", items.Select(Expr).ToList(), IsKeptOverLines(list), spaceWhenInline: false);
+
+    // A fragment is quoted, often on one line, so it takes neither its author's line breaks nor their comments.
+    private bool IsKeptOverLines(SyntaxNode list) => !_isFragment && HasTrailingComma(list, TokenKind.RBracket);
+
+    /// <summary>The items of <paramref name="list"/>, one per line, with the comments on lines of their own before an
+    /// item or the closing token, and the comments after an item.</summary>
+    private Doc ItemLines(
+        SyntaxNode list, List<SyntaxNode> items, Func<SyntaxNode, Doc> build, string separator, bool trailingSeparator)
+    {
+        var (open, close) = Delimiters(list);
+        var header = TrailingAtLineEnd(open);
+        var opening = WithComment(T(open.Value), header);
         var entries = new List<Doc>();
-        foreach (var item in items)
+        for (var i = 0; i < items.Count; i++)
         {
+            var item = items[i];
             if (!CommentWaitsAbove(LineOf(First(item))))
                 entries.AddRange(TakeLeading(First(item)).Where(line => !IsBlankEntry(line)));
             var doc = build(item);
-            var trailing = TrailingAtLineEnd(item.LastToken()!);
-            entries.Add(trailing is null ? doc : Doc.Concat(doc, T("  "), trailing));
+            if (trailingSeparator || i < items.Count - 1)
+                doc = Doc.Concat(doc, T(separator));
+            entries.Add(WithComment(doc, TrailingAtLineEnd(item.LastToken()!)));
         }
-        if (list.LastToken() is { Kind: TokenKind.RBrace } closing && !CommentWaitsAbove(LineOf(closing)))
-            entries.AddRange(TakeLeading(closing).Where(line => !IsBlankEntry(line)));
+        if (!CommentWaitsAbove(LineOf(close)))
+            entries.AddRange(TakeLeading(close).Where(line => !IsBlankEntry(line)));
         if (entries.Count == 0)
-            return header is null ? T("{ }") : Doc.Concat(opening, Doc.Hardline, T("}"));
-        return Doc.Concat(opening, Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, entries))), Doc.Hardline, T("}"));
+            return header is null ? T(open.Value + " " + close.Value) : Doc.Concat(opening, Doc.Hardline, T(close.Value));
+        return Doc.Concat(opening, Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, entries))), Doc.Hardline, T(close.Value));
     }
+
+    private static (SyntaxToken Open, SyntaxToken Close) Delimiters(SyntaxNode list) => (
+        list.ChildTokens().First(t => t.Kind is TokenKind.LBrace or TokenKind.LBracket or TokenKind.LParen),
+        list.ChildTokens().Last(t => t.Kind is TokenKind.RBrace or TokenKind.RBracket or TokenKind.RParen));
+
+    /// <summary>Whether a comment that this list can take stands at the end of a line, or on a line of its own, between
+    /// the delimiters of <paramref name="list"/>.</summary>
+    private bool HoldsLineComment(SyntaxNode list)
+    {
+        var (open, close) = Delimiters(list);
+        if (_isFragment || LineOf(open) == LineOf(close) || CommentWaitsAbove(LineOf(open)) || OwnLineCommentWaitsBefore(open))
+            return false;
+        var direct = list.ChildNodes().Select(item => item.LastToken()).Append(open).ToList();
+        for (var i = IndexOf(open); i < IndexOf(close); i++)
+        {
+            // The trivia after a comma belongs to the item before it.
+            var owner = _tokens[i].Kind == TokenKind.Comma && i > 0 ? _tokens[i - 1] : _tokens[i];
+            if (_tokens[i].TrailingTrivia.Any(piece => piece.IsComment) && direct.Contains(owner))
+                return true;
+        }
+        return list.ChildNodes().Select(First).Append(close)
+            .Any(token => token.LeadingTrivia.Any(piece => piece.IsComment));
+    }
+
+    /// <summary>Whether <paramref name="node"/> holds a part in braces, such as a construction, which can spread over
+    /// lines.</summary>
+    private static bool HoldsBraces(SyntaxNode node) =>
+        node.DescendantNodesAndSelf().Any(n => n.Kind is SyntaxKind.ConstructFieldList or SyntaxKind.WithUpdateList
+            or SyntaxKind.MatchExpression or SyntaxKind.TableExpression or SyntaxKind.Block);
 
     /// <summary>The comments on the line of <paramref name="token"/> that no member took, when a line break follows
     /// the token or its comma; null otherwise. A comment keeps its line and its order, so a block comment before code

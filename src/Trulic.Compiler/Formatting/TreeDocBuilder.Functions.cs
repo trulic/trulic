@@ -44,10 +44,12 @@ internal sealed partial class TreeDocBuilder
         var function = new FunctionDeclarationSyntax(f);
         var returnTags = string.Concat(function.ReturnTags
             .Select(t => SyntaxSpelling.Spell(t.Node) + " "));
+        var returnType = f.ChildNode(SyntaxKind.TypeReference)!;
         var header = Doc.Concat(
             T(prefix + NameOf(f)),
             ParamList(parameters),
-            T(": " + returnTags + TypeText(f.ChildNode(SyntaxKind.TypeReference)!)));
+            T(": " + returnTags + TypeText(returnType)));
+        var headerComment = TrailingAtLineEnd(returnType.LastToken()!);
 
         var pending = children
             .Select((node, index) => (Node: node, Index: index, Category: SpecCategory(node.Kind)))
@@ -66,20 +68,13 @@ internal sealed partial class TreeDocBuilder
             var content = BuildFunctionSpec(item.Node);
             _memberStart = outer;
             var trailing = Joined(
-                item.Category != FunctionSpecCategory.Verify ? TakeTrailing(SelfLine(item.Node)) : null,
+                TakeTrailing(SelfLine(item.Node)),
                 TakeTrailingAtEnd(item.Node.LastToken()!, SelfLine(item.Node)));
-            if (trailing is not null)
-                content = Doc.Concat(content, T("  "), trailing);
-            captured.Add((item.Category, item.Index, leading, content, _taken.GetRange(mark, _taken.Count - mark)));
+            captured.Add((item.Category, item.Index, leading, WithComment(content, trailing), _taken.GetRange(mark, _taken.Count - mark)));
         }
 
         var written = captured.OrderBy(item => item.Category).ThenBy(item => item.Index).ToList();
-        if (captured.SelectMany(item => item.Comments).DefaultIfEmpty(-1).Min() is var anchor and >= 0)
-        {
-            for (var rank = 0; rank < written.Count; rank++)
-                foreach (var position in written[rank].Comments)
-                    _reordered[position] = (anchor, rank);
-        }
+        RecordOrder(written.Select(item => item.Comments).ToList());
 
         var spec = new List<Doc>();
         foreach (var item in written)
@@ -88,14 +83,20 @@ internal sealed partial class TreeDocBuilder
             spec.Add(item.Content);
         }
 
+        var body = f.ChildNode(SyntaxKind.Block);
         var doc = header;
+        if (spec.Count > 0 || body is null)
+            doc = WithComment(doc, headerComment);
         if (spec.Count > 0)
             doc = Doc.Concat(doc, Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, spec))));
         // A body opens on the signature's line, unless clauses come between them.
-        if (f.ChildNode(SyntaxKind.Block) is { } body)
-            doc = Doc.Concat(doc, spec.Count > 0 ? Doc.Hardline : T(" "), BuildBlock(body));
+        if (body is not null)
+            doc = spec.Count > 0
+                ? Doc.Concat(doc, Doc.Hardline, BuildBlock(body))
+                : Doc.Concat(doc, T(" "), BuildBlock(body, headerComment: headerComment));
 
-        return WithDocAndTags(f, Doc.Join(Doc.Hardline, function.Tags.Select(tag => TagDoc(tag.Node)).Append(doc).ToList()));
+        return WithDocAndTags(f, Doc.Join(Doc.Hardline, function.Tags
+            .Select(tag => WithComment(TagDoc(tag.Node), TrailingAtLineEnd(tag.Node.LastToken()!))).Append(doc).ToList()));
     }
 
     private Doc BuildFunctionSpec(SyntaxNode node) => node.Kind switch
@@ -116,11 +117,13 @@ internal sealed partial class TreeDocBuilder
     private static string UsingText(SyntaxNode clause) =>
         "using [" + string.Join(", ", clause.ChildTokens(TokenKind.TypeIdentifier).Select(t => t.Value)) + "]";
 
-    private static Doc ParamList(SyntaxNode list)
+    private Doc ParamList(SyntaxNode list)
     {
         var parameters = list.ChildNodes(SyntaxKind.Parameter).ToList();
         if (parameters.Count == 0)
             return T("()");
+        if (HoldsLineComment(list))
+            return ItemLines(list, parameters, BuildParam, separator: ",", trailingSeparator: false);
         var items = parameters.Select(BuildParam).ToList();
         var inner = Doc.Concat(
             T("("),
@@ -151,15 +154,16 @@ internal sealed partial class TreeDocBuilder
         var conditionDoc = label is not null && ContinuesTheLabel(condition)
             ? Doc.Concat(T("("), Expr(condition), T(")"))
             : Expr(condition);
+        var conditionComment = TrailingAtLineEnd(condition.LastToken()!);
         var main = Doc.Group(Doc.Concat(
             head,
-            conditionDoc,
-            Doc.Indent(Doc.Concat(Doc.Line, T("rejects "), Expr(error)))));
+            WithComment(conditionDoc, conditionComment),
+            Doc.Indent(Doc.Concat(conditionComment is null ? Doc.Line : Doc.Hardline, T("rejects "), Expr(error)))));
 
         if (c.ChildNode(SyntaxKind.BecauseClause) is not { } because)
             return main;
 
-        return Doc.Concat(main, Doc.Indent(Doc.Concat(Doc.Hardline,
+        return Doc.Concat(WithComment(main, TrailingAtLineEnd(error.LastToken()!)), Doc.Indent(Doc.Concat(Doc.Hardline,
             T("because " + Quote(because.ChildToken(TokenKind.StringLiteral)!.Value)))));
     }
 
@@ -232,13 +236,7 @@ internal sealed partial class TreeDocBuilder
         }
         var expectation = row.ChildNodes().Last(node => node.Kind is not (SyntaxKind.FlowGiven or SyntaxKind.FlowExpect));
         var result = Doc.Concat(inputs, T(" "), BuildExpectation(expectation));
-        foreach (var clause in row.ChildNodes().Where(n => n.Kind is SyntaxKind.FlowGiven or SyntaxKind.FlowExpect))
-        {
-            var participants = DelimitedList("[", "]", clause.ChildNodes().Select(Expr).ToList(),
-                HasTrailingComma(clause, TokenKind.RBracket), spaceWhenInline: false);
-            result = Doc.Concat(result, Doc.Indent(Doc.Concat(Doc.Hardline, T(clause.Kind == SyntaxKind.FlowGiven ? "given " : "expect "), participants)));
-        }
-        return result;
+        return WithClauses(result, row, withUpdates: false);
     }
 
     private static IEnumerable<SyntaxNode> VerifyInputs(SyntaxNode list) => list.ChildNodes();
@@ -255,9 +253,7 @@ internal sealed partial class TreeDocBuilder
         }
         if (e.ChildNode(SyntaxKind.EmitsClause) is not { } emits)
             return result;
-        var events = emits.ChildNodes().Select(Expr).ToList();
-        return Doc.Concat(
-            result, T(" emits "), DelimitedList("[", "]", events, HasTrailingComma(emits, TokenKind.RBracket), spaceWhenInline: false));
+        return Doc.Concat(result, T(" emits "), BracketList(emits, emits.ChildNodes()));
     }
 
     private Doc BuildResultExpectation(SyntaxNode e)
@@ -402,13 +398,10 @@ internal sealed partial class TreeDocBuilder
         Doc body;
         if (e.ChildNode(SyntaxKind.TransitionClauses) is { } clauses)
         {
-            var extras = ClauseDocs(clauses, withUpdates: true);
-            body = extras.Count == 0
-                ? header
-                : Doc.Concat(header, Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, extras))));
+            body = WithClauses(header, clauses, withUpdates: true);
         }
         else if (arrows.Count == 1 && otherwise is null && rationale is null
-            && (LineOf(e.LastToken()!) == LineOf(self) || !HasCommentInside(e, self)))
+            && (e.ChildToken(TokenKind.LBrace) is null || LineOf(e.LastToken()!) == LineOf(self) || !HasCommentInside(e, self)))
         {
             body = Doc.Concat(header, T(": "), BuildTransitionArrow(arrows[0]));
         }
@@ -480,30 +473,46 @@ internal sealed partial class TreeDocBuilder
         if (arrow.ChildNode(SyntaxKind.GuardClause) is { } guard)
             head = Doc.Concat(head, T(" when "), Expr(guard.ChildNodes().Single()));
 
-        var extras = ClauseDocs(arrow, withUpdates: !targetOmitted);
-        if (arrow.ChildNode(SyntaxKind.BecauseClause) is { } rationale)
-            extras.Insert(0, T("because " + Quote(rationale.ChildToken(TokenKind.StringLiteral)!.Value)));
-        if (extras.Count == 0)
-            return head;
-        return Doc.Concat(head, Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, extras))));
+        return WithClauses(head, arrow, withUpdates: !targetOmitted);
     }
 
     private Doc WithUpdates(SyntaxNode with) => BraceFields(with, with.ChildNodes(), BuildFieldAssignment);
 
-    private List<Doc> ClauseDocs(SyntaxNode node, bool withUpdates)
+    /// <summary><paramref name="head"/>, then the clauses of <paramref name="node"/>, one per line. Each line keeps the
+    /// comment at its end, and a clause keeps the comments on the lines before it.</summary>
+    private Doc WithClauses(Doc head, SyntaxNode node, bool withUpdates)
     {
-        var extras = new List<Doc>();
-        foreach (var check in node.ChildNodes(SyntaxKind.CheckClause))
-            extras.Add(BuildCheckClause(check));
-        // An arrow without a target wrote its updates where the target goes; a later `with` is its only one.
-        var with = node.ChildNodes(SyntaxKind.ArrowWithClause).LastOrDefault();
-        if (withUpdates && with is not null && with.ChildNodes().Any())
-            extras.Add(Doc.Concat(T("with "), WithUpdates(with)));
-        foreach (var emit in node.ChildNodes(SyntaxKind.EmitStatement))
-            extras.Add(Doc.Concat(T("emits "), Expr(emit.ChildNodes().Single())));
-        if (node.ChildNode(SyntaxKind.FulfillsClause) is { } fulfills)
-            extras.Add(FulfillsClause(fulfills));
-        return extras;
+        var lines = new List<Doc>();
+        foreach (var clause in node.ChildNodes())
+        {
+            Func<Doc>? build = clause.Kind switch
+            {
+                SyntaxKind.BecauseClause => () => T("because " + Quote(clause.ChildToken(TokenKind.StringLiteral)!.Value)),
+                SyntaxKind.CheckClause => () => BuildCheckClause(clause),
+                SyntaxKind.ArrowWithClause when withUpdates && clause.ChildNodes().Any() => () => Doc.Concat(T("with "), WithUpdates(clause)),
+                SyntaxKind.EmitStatement => () => Doc.Concat(T("emits "), Expr(clause.ChildNodes().Single())),
+                SyntaxKind.FulfillsClause => () => FulfillsClause(clause),
+                SyntaxKind.FlowGiven => () => Doc.Concat(T("given "), BracketList(clause, clause.ChildNodes())),
+                SyntaxKind.FlowExpect => () => Doc.Concat(T("expect "), BracketList(clause, clause.ChildNodes())),
+                _ => null,
+            };
+            if (build is null)
+                continue;
+            if (lines.Count == 0 && IndexOf(First(clause)) > 0)
+                head = WithComment(head, TrailingAtLineEnd(LastCodeBefore(First(clause))));
+            if (!CommentWaitsAbove(LineOf(First(clause))))
+                lines.AddRange(TakeLeading(First(clause)).Where(line => !IsBlankEntry(line)));
+            lines.Add(WithComment(build(), TrailingAtLineEnd(clause.LastToken()!)));
+        }
+        return lines.Count == 0 ? head : Doc.Concat(head, Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, lines))));
+    }
+
+    private SyntaxToken LastCodeBefore(SyntaxToken token)
+    {
+        var index = IndexOf(token) - 1;
+        while (index > 0 && _tokens[index].Kind == TokenKind.Newline)
+            index--;
+        return _tokens[index];
     }
 
     private static Doc BuildNeverClaim(SyntaxNode claim)
