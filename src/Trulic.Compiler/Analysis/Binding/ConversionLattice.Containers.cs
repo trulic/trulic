@@ -132,7 +132,7 @@ internal static partial class ConversionLattice
     /// holds: both are stored containers, or two instances of one generic declaration.</summary>
     internal static bool ConvertsContents(BoundType value, BoundType slot, ModuleAnalysis analysis) =>
         IsStoredContainer(value, analysis) && IsStoredContainer(slot, analysis)
-        || analysis.ResolveBaseType(value)?.Base is { } valueBase
+        || analysis.ResolveBaseType(analysis.UnionOfCase(value) ?? value)?.Base is { } valueBase
             && analysis.ResolveBaseType(slot)?.Base is { } slotBase
             && IsGenericInstancePair(valueBase, slotBase, analysis);
 

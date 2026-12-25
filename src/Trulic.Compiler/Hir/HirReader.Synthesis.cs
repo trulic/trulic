@@ -2608,10 +2608,13 @@ internal sealed partial class HirReader
             : (owner is not null ? analysis.VariantNamedFieldTypeName(owner, variant, field) : null)
               ?? (spelledOwner is null ? analysis.VariantNamedFieldTypeName(variant, field) : null);
 
+        // The declared type of a payload of a generic union names the type parameters, not what the instance holds.
+        var namesParameters = GenericInstance(pattern, subjectType, subjectUnion, analysis) is not null;
+
         void Bind(string name, string? declaredType)
         {
             if (name == "_") return;
-            if (declaredType is null && byType.TryGetValue(name, out var typed))
+            if ((declaredType is null || namesParameters) && byType.TryGetValue(name, out var typed))
                 declaredType = ScopeName(typed, analysis);
             if (declaredType is not null) armScope[name] = declaredType;
             else armScope.Remove(name);
@@ -2721,6 +2724,12 @@ internal sealed partial class HirReader
 
         var variant = MatchArmSubsumption.VariantName(unwrapped);
         var spelledOwner = WrittenOwners.PatternOwnerSpelling(unwrapped, analysis);
+        var instance = GenericInstance(unwrapped, subjectType, subjectUnion, analysis);
+        ScopeType Held(WrittenType declared) =>
+            instance is not null
+            && analysis!.BindTypeIn(declared, ((BoundTypeIdentity.Declared)instance.Identity).ModuleName) is { } bound
+                ? ScopeType.Of(analysis.Instantiated(bound, instance))
+                : ScopeType.Of(declared);
         if (spelledOwner is null && subjectUnion is not null)
         {
             if (SubjectUnionPayload(unwrapped, variant, subjectUnion, analysis) is not { } payload) yield break;
@@ -2730,7 +2739,7 @@ internal sealed partial class HirReader
                 var field = position.Field is not null
                     ? payload.FirstOrDefault(f => string.Equals(f.Name, position.Field, StringComparison.Ordinal))
                     : position.Positional >= 0 && position.Positional < payload.Count ? payload[position.Positional] : null;
-                if (field is not null) yield return (position.Name, ScopeType.Of(field.Type));
+                if (field is not null) yield return (position.Name, Held(field.Type));
             }
             yield break;
         }
@@ -2744,9 +2753,23 @@ internal sealed partial class HirReader
                 : position.Positional >= 0
                     ? analysis.VariantPayloadTypeRef(owner, variant, position.Positional)
                     : null;
-            if (type is not null) yield return (position.Name, ScopeType.Of(type));
+            if (type is not null) yield return (position.Name, Held(type));
         }
     }
+
+    /// <summary>The instance of a generic union that <paramref name="pattern"/> matches a case of; null when the
+    /// subject is no such instance, or the pattern names a case of another declaration.</summary>
+    private static BoundType? GenericInstance(
+        SyntaxView pattern, ScopeType? subjectType, BoundType? subjectUnion, ModuleAnalysis? analysis) =>
+        analysis is not null
+        && (subjectUnion ?? subjectType?.Bind(analysis)) is { } subject
+        && analysis.GenericUnionOf(subject) is not null
+        && analysis.ResolveBaseType(subject)?.Base is { Identity: BoundTypeIdentity.Declared, TypeArguments.Count: > 0 } instance
+        && (WrittenOwners.PatternOwnerSpelling(pattern, analysis) is not { } spelled
+            || analysis.BindTypeNamed(spelled) is { } named
+                && analysis.ResolveBaseType(named)?.Base.Identity == instance.Identity)
+            ? instance
+            : null;
 
     /// <summary>The type of the value that a binder on the case <paramref name="matched"/> holds: the case type that
     /// typing records for it.</summary>

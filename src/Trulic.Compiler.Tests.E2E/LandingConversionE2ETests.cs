@@ -1100,6 +1100,225 @@ public sealed class LandingConversionE2ETests
             }
             """);
 
+    /// <summary>A value of one instance of a generic declaration fills a slot of a wider instance as a case that a
+    /// pattern binds and as a copied record, and a payload has the type that its instance gives it.</summary>
+    [Fact]
+    public void ACaseAndACopyOfAGenericInstance_FillAWiderInstance() =>
+        BuiltInHeadE2ETests.AssertEveryRowPasses(14, """
+            module Test.Instances
+
+            shape Box<T> { V: T }
+
+            shape Pair<T> { A: T, B: T }
+
+            shape Bag<T> { Items: List<T>, N: Integer }
+
+            shape Tree<T> { V: T, Next: Option<Box<T>> }
+
+            union Slot<T> {
+              Full(V: T)
+              Both(A: T, B: T)
+              Empty
+            }
+
+            pure Bound(s: Slot<Integer>): Slot<Decimal> {
+              return match s {
+                Both both => both with { A: 7 }
+                Full full => full
+                Empty => Slot.Empty
+              }
+              verify "an updated case" { (Slot.Both { A: 1, B: 2 }) == Slot.Both { A: 7.0, B: 2.0 } }
+              verify "a case" { (Full(3)) == Full(3.0) }
+              verify "no payload" { (Slot.Empty) == Slot.Empty }
+            }
+
+            pure Copied(box: Box<Integer>, n: Integer): Box<Decimal> {
+              return box with { V: n }
+              verify "copied" { (Box { V: 1 }, 5) == Box { V: 5.0 } }
+            }
+
+            pure Rest(bag: Bag<Integer>): Bag<Decimal> {
+              return bag with { N: 3 }
+              verify "the other fields" { (Bag { Items: [1, 2], N: 0 }) == Bag { Items: [1.0, 2.0], N: 3 } }
+            }
+
+            pure Indexed(bag: Bag<Integer>, n: Integer): Bag<Decimal> {
+              return bag with { Items[0]: n }
+              verify "indexed" { (Bag { Items: [1, 2], N: 0 }, 9) == Bag { Items: [9.0, 2.0], N: 0 } }
+            }
+
+            pure Built(n: Integer): Box<Decimal> {
+              return Box { V: 1 } with { V: 0.5 }
+              verify "a record built at the slot" { (1) == Box { V: 0.5 } }
+            }
+
+            pure Chosen(first: Boolean, a: Pair<Integer>, b: Pair<Decimal>): Pair<Decimal> {
+              return (first ? a : b) with { A: 7 }
+              verify "the narrower record" { (true, Pair { A: 1, B: 2 }, Pair { A: 0.5, B: 0.5 }) == Pair { A: 7.0, B: 2.0 } }
+              verify "the record of the slot" { (false, Pair { A: 1, B: 2 }, Pair { A: 0.5, B: 0.5 }) == Pair { A: 7.0, B: 0.5 } }
+            }
+
+            pure FirstOf(pair: Pair<Decimal>): Decimal {
+              return pair.A
+              verify "first" { (Pair { A: 0.5, B: 1.5 }) == 0.5 }
+            }
+
+            pure Later(first: Boolean, n: Integer, b: Pair<Decimal>): Decimal {
+              let pair = first ? Pair { A: 1, B: 2 } with { A: n } : b
+              return FirstOf(pair)
+              verify "a type from a later use" { (true, 4, Pair { A: 0.5, B: 0.5 }) == 4.0 }
+            }
+
+            pure Deep(s: Slot<Tree<Integer>>): Boolean {
+              return match s {
+                Full(t) => match t.Next {
+                  Some(box) => box.V > 1
+                  None => t.V > 1
+                }
+                _ => false
+              }
+              verify "a payload of a payload" { (Full(Tree { V: 0, Next: Some(Box { V: 2 }) })) == true }
+              verify "the payload" { (Full(Tree { V: 1, Next: None })) == false }
+            }
+
+            pure Inner(s: Slot<Option<Box<Integer>>>): Integer {
+              return match s {
+                Full(q) => match q {
+                  Some(box) => box.V + 1
+                  None => 0
+                }
+                _ => -1
+              }
+              verify "inner" { (Full(Some(Box { V: 2 }))) == 3 }
+            }
+            """);
+
+    /// <summary>The arms of a match with no slot join as branches do, and a fold beside another field takes the type
+    /// that the two fields share, in either order.</summary>
+    [Fact]
+    public void ListsWithNoWrittenSlot_JoinInAMatchAndBesideAField() =>
+        BuiltInHeadE2ETests.AssertEveryRowPasses(6, """
+            module Test.Folds
+
+            shape Pair<T> { A: T, B: T }
+
+            pure Arms(n: Integer, d: Decimal): List<Rational> {
+              let items = match n > 1 {
+                true => [n]
+                false => [d, 1.5]
+              }
+              return items
+              verify "a list of whole numbers" { (2, 0.5) == [2] }
+              verify "a wider list" { (1, 0.5) == [0.5, 1.5] }
+            }
+
+            pure StepAtAPeer(ns: List<Integer>): List<Rational> {
+              let pair = Pair { A: [1.5], B: ns.fold([0], (acc, n) => [n]) }
+              return pair.B
+              verify "a step at the slot of a peer" { ([1, 2]) == [2] }
+              verify "the seed" { ([]) == [0] }
+            }
+
+            pure BeforeAPeer(ns: List<Integer>): List<Integer> {
+              let pair = Pair { A: ns.fold([0], (acc, n) => acc.add(n)), B: [1] }
+              return pair.A
+              verify "a list before its peer" { ([1, 2]) == [0, 1, 2] }
+            }
+
+            pure TotalBeforeAPeer(ns: List<Integer>): Integer {
+              let pair = Pair { A: ns.fold(0, (acc, n) => acc + n), B: 1 }
+              return pair.A + pair.B
+              verify "a total before its peer" { ([1, 2]) == 4 }
+            }
+            """);
+
+    /// <summary>An argument of <c>add</c>, <c>set</c> and <c>contains</c> converts what it holds, as a value at a
+    /// declared slot does.</summary>
+    [Fact]
+    public void AContainerPassedToAListOrAMap_ConvertsToTheElementOfTheReceiver() =>
+        BuiltInHeadE2ETests.AssertEveryRowPasses(16, """
+            module Test.Arguments
+
+            error E { Zero }
+
+            type Id: Integer
+
+            type Key: Integer
+              check value > 0 rejects E.Zero
+              verify "zero" { (0) rejects E.Zero }
+
+            type Row: List<Decimal>
+
+            shape Box<T> { V: T }
+
+            trait Named { Name: String }
+
+            shape Cat : Named { Name: String }
+
+            pure Added(rows: List<List<Decimal>>, n: Integer): List<List<Decimal>> {
+              return rows.add([n])
+              verify "added" { ([[0.5]], 2) == [[0.5], [2.0]] }
+            }
+
+            pure Stored(rows: List<List<Decimal>>, ns: List<Integer>): List<List<Decimal>> {
+              return rows.add(ns)
+              verify "stored" { ([[0.5]], [2, 3]) == [[0.5], [2.0, 3.0]] }
+            }
+
+            pure Chosen(rows: List<List<Decimal>>, n: Integer, ds: List<Decimal>): List<List<Decimal>> {
+              return rows.add(n > 1 ? [n] : ds)
+              verify "a narrower list" { ([], 2, [0.5]) == [[2.0]] }
+              verify "a list of the element" { ([], 1, [0.5]) == [[0.5]] }
+            }
+
+            pure Aliased(rows: List<Row>, ns: List<Integer>): List<Row> {
+              return rows.add(ns)
+              verify "aliased" { ([], [2]) == [Row([2.0])] }
+            }
+
+            pure Replaced(rows: List<List<Decimal>>, n: Integer): List<List<Decimal>> {
+              return rows.set(0, [n])
+              verify "replaced" { ([[0.5]], 2) == [[2.0]] }
+            }
+
+            pure Entry(m: Map<String, List<Decimal>>, n: Integer): Option<List<Decimal>> {
+              return m.set("a", [n]).get("a")
+              verify "entry" { (Map {}, 2) == Some([2.0]) }
+            }
+
+            pure Has(rows: List<List<Decimal>>, n: Integer): Boolean {
+              return rows.contains([n])
+              verify "an equal list" { ([[2.0]], 2) == true }
+              verify "another list" { ([[2.5]], 2) == false }
+            }
+
+            pure Maybe(os: List<Option<Decimal>>, n: Integer): List<Option<Decimal>> {
+              return os.add(Some(n))
+              verify "maybe" { ([None], 2) == [None, Some(2.0)] }
+            }
+
+            pure Boxed(bs: List<Box<Decimal>>, box: Box<Integer>): List<Box<Decimal>> {
+              return bs.add(box).add(box with { V: 7 })
+              verify "boxed" { ([], Box { V: 2 }) == [Box { V: 2.0 }, Box { V: 7.0 }] }
+            }
+
+            pure Widened(rows: List<List<Integer>>, id: Id): List<List<Integer>> {
+              return rows.add([id])
+              verify "an alias widens" { ([], Id(3)) == [[3]] }
+            }
+
+            pure Traits(all: List<List<Named>>, cat: Cat): List<List<Named>> {
+              return all.add([cat])
+              verify "a shape at its trait" { ([], Cat { Name: "a" }) == [[Cat { Name: "a" }]] }
+            }
+
+            pure Checked(rows: List<List<Key>>, n: Integer): List<List<Key>> rejects E.Zero {
+              return rows.add([n])
+              verify "each element enters its alias" { ([], 2) == [[Key(2)]] }
+              verify "an element fails the check" { ([], 0) rejects E.Zero }
+            }
+            """);
+
     /// <summary>A success payload that fails the alias's check fails as a
     /// <c>List&lt;Integer&gt;</c> element at a <c>List&lt;UserId&gt;</c> slot
     /// does: with the same exception and the same rejection.</summary>

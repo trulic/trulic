@@ -281,8 +281,36 @@ public sealed class IntrinsicCallAnalyzerTests
     [InlineData("pure G(xs: List<Decimal>): List<Decimal> { return xs }\npure F(u: UserId, o: OrderId): Boolean { let p = Pair { A: [[1.5]], B: [G([u].add(o))] }; return p == p }")]
     [InlineData("pure F(u: UserId, o: OrderId): List<Decimal> { return [u].add(o) }")]
     public void AnAddedItem_IsJudgedAtTheElementOfTheWrittenList(string function, params string[] expected) =>
+        AssertErrorsBesideAliases(function, expected);
+
+    /// <summary>An argument converts what it holds to the receiver's element type, key type or value type, and nothing
+    /// narrows or turns one alias into another there.</summary>
+    [Theory]
+    [InlineData("pure F(rows: List<List<Decimal>>, s: String): Integer { return rows.add([s]).Length }",
+        "TRULIC2132 `add` on a value of type `List` takes an element of type `List<Decimal>`, and `[s]` has type `List<String>`.")]
+    [InlineData("pure F(rows: List<List<Integer>>, ds: List<Decimal>): Integer { return rows.add(ds).Length }",
+        "TRULIC2132 `add` on a value of type `List` takes an element of type `List<Integer>`, and `ds` has type `List<Decimal>`.")]
+    [InlineData("pure F(rows: List<List<Integer>>, ds: List<Decimal>): Boolean { return rows.contains(ds) }",
+        "TRULIC2132 `contains` on a value of type `List` takes an element of type `List<Integer>`, and `ds` has type `List<Decimal>`.")]
+    [InlineData("pure F(m: Map<String, List<Integer>>, ds: List<Decimal>): Integer { return m.set(\"a\", ds).Length }",
+        "TRULIC2132 `set` on a value of type `Map` takes a value of type `List<Integer>` at position 2, and `ds` has type `List<Decimal>`.")]
+    [InlineData("pure F(rows: List<List<Integer>>, n: Integer, ds: List<Decimal>): Integer { return rows.add(n > 1 ? [n] : ds).Length }",
+        "TRULIC2132 `add` on a value of type `List` takes an element of type `List<Integer>`, and the result `ds` of its argument has type `List<Decimal>`.")]
+    [InlineData("pure F(rows: List<List<UserId>>, os: List<OrderId>): Integer { return rows.add(os).Length }",
+        "TRULIC2147 `os` cannot land at `List<UserId>`: sibling aliases `OrderId` and `UserId` never coerce to each other")]
+    [InlineData("pure F(us: List<Option<UserId>>, o: Option<OrderId>): Integer { return us.add(o).Length }",
+        "TRULIC2147 `o` cannot land at `Option<UserId>`: sibling aliases `OrderId` and `UserId` never coerce to each other")]
+    [InlineData("pure F(bs: List<Box<UserId>>, b: Box<Integer>): Integer { return bs.add(b).Length }",
+        "TRULIC2132 `add` on a value of type `List` takes an element of type `Box<UserId>`, and `b` has type `Box<Integer>`.")]
+    [InlineData("pure F(u: UserId, o: OrderId, n: Integer): Integer { let p = Pair { A: [[1.5]], B: [[u]].add([n, o]) }; return p.B.Length }",
+        "TRULIC2132 `add` on a value of type `List` takes an element of type `List<UserId>`, and `[n, o]` has type `List<Integer>`.")]
+    [InlineData("pure F(rows: List<List<UserId>>, ns: List<Integer>): Integer { return rows.add(ns).Length }")]
+    public void AnArgumentThatHoldsValues_ConvertsAsAtADeclaredSlot(string function, params string[] expected) =>
+        AssertErrorsBesideAliases(function, expected);
+
+    private static void AssertErrorsBesideAliases(string function, string[] expected) =>
         Assert.Equal(expected,
-            Errors("module Probe.Added\ntype UserId: Integer\ntype OrderId: Integer\nshape Pair<T> { A: T, B: T }\n" + function)
+            Errors("module Probe.Added\ntype UserId: Integer\ntype OrderId: Integer\nshape Pair<T> { A: T, B: T }\nshape Box<T> { V: T }\n" + function)
                 .Where(e => e.Code != "TRULIC3001").Select(e => $"{e.Code} {e.Message}"));
 
     /// <summary>

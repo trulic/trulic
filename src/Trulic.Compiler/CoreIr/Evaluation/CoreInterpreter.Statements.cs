@@ -907,6 +907,8 @@ internal sealed partial class CoreInterpreter
                 return value is Option<object?>;
             case BoundTypeIdentity.BuiltIn { Name: "Map" }:
                 return value is TrulicMap<object, object?>;
+            case BoundTypeIdentity.Declared when TraitConformance.TraitOf(type, analysis) is not null:
+                return value is EvaluatedRecord held && TraitConformance.Declares(DeclaredTypeOf(held, type.Location), type, analysis);
             case BoundTypeIdentity.Declared declared:
             {
                 var key = $"{declared.ModuleName}.{declared.Name}";
@@ -926,6 +928,13 @@ internal sealed partial class CoreInterpreter
             default:
                 throw Refuse(at, $"a type test of {type.Name.Head}");
         }
+    }
+
+    private static BoundType DeclaredTypeOf(EvaluatedRecord record, SourceLocation at)
+    {
+        var dot = record.Declaration.LastIndexOf('.');
+        var name = record.Declaration.Substring(dot + 1);
+        return BoundType.Made(name, new BoundTypeIdentity.Declared(record.Declaration.Substring(0, dot), name), [], at);
     }
 
     private readonly record struct PatternConstant(LiteralKind Kind, string Raw, bool Negated);

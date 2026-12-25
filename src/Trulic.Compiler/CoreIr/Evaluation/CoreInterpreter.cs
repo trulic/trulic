@@ -999,9 +999,12 @@ internal sealed partial class CoreInterpreter
     internal object? BranchAt(CoreExpr value, BoundType? join, Frame frame)
     {
         var written = Eval(value, frame);
-        if (join is null || value.Type is not { } own || ModuleAnalysis.SameType(own, join)
-            || value is CoreConversion or CoreLanding or CoreBlock
-            || Stripped(value) is CoreNone or CoreLiteral { Kind: LiteralKind.None })
+        var given = value;
+        while (given is CoreBlock { Statements.Length: 0, Result: { } result })
+            given = result;
+        if (join is null || given.Type is not { } own || ModuleAnalysis.SameType(own, join)
+            || given is CoreConversion or CoreLanding or CoreBlock
+            || Stripped(given) is CoreNone or CoreLiteral { Kind: LiteralKind.None })
             return written;
         return ConvertContainer(written, own, join, frame, depth: 0, value) is { } converted ? converted.Value : written;
     }
@@ -1320,6 +1323,8 @@ internal sealed partial class CoreInterpreter
             return new Box(value);
         if (depth > 256)
             throw Refuse(at, "a container conversion that recurses");
+        if (analysis.UnionOfCase(source) is { } instance)
+            return ConvertContainer(value, instance, target, frame, depth, at);
         var sourceResolution = Resolve(source, analysis);
         var targetResolution = Resolve(target, analysis);
         var sourceBase = sourceResolution?.Base;

@@ -148,7 +148,7 @@ internal static class LandingSites
             || Binding.ResultFlow.ElementCallbackBody(node) is null
                && typed.ResultsAt(node, slot, analysis).Any(result => !ReferenceEquals(result.Node.Node, node.Node)))
             return null;
-        return (source, slot);
+        return (analysis.UnionOfCase(source) ?? source, slot);
     }
 
     private static List<BoundType> ContainerAliasLandings(BoundType value, BoundType target, ModuleAnalysis analysis)

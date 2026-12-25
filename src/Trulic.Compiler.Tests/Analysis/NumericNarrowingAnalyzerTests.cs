@@ -2522,4 +2522,22 @@ public class NumericNarrowingAnalyzerTests
         Assert.Equal(DiagnosticCodes.ScalarSlotTypeMismatch, error.Code);
         Assert.Equal(6, error.Location.Line);
     }
+
+    /// <summary>A slot that converts a copy, a fold or a payload of a generic instance does not widen the instance that
+    /// a stored value has.</summary>
+    [Theory]
+    [InlineData("pure F(box: Box<Integer>): Box<Decimal> { return box with { V: 1.5 } }",
+        "TRULIC2115 a `Rational` cannot fill the `Integer` slot required here by field 'V' of 'Box': a `Rational` holds values an `Integer` cannot. Narrowing is never implicit here. Write `.toIntegerExact()` to check exact representability, or widen the slot.")]
+    [InlineData("pure F(ns: List<Integer>): Integer { let p = Pair { A: ns.fold([0], (acc, n) => [n]), B: [1.5] }; return 1 }",
+        "TRULIC2115 a `Rational` cannot fill the `Integer` slot required here by field 'B' of 'Pair': a `Rational` holds values an `Integer` cannot. Narrowing is never implicit here. Write `.toIntegerExact()` to check exact representability, or widen the slot.")]
+    [InlineData("pure F(ns: List<Integer>): Integer { let p = Pair { A: ns.fold(0, (acc, n) => acc + n), B: 1.5 }; return 1 }",
+        "TRULIC2115 a `Rational` cannot fill the `Integer` slot required here by field 'B' of 'Pair': a `Rational` holds values an `Integer` cannot. Narrowing is never implicit here. Write `.toIntegerExact()` to check exact representability, or widen the slot.")]
+    [InlineData("pure F(s: Slot<Box<Decimal>>): Integer { return match s { Full(q) => q.V\n Empty => 0 } }",
+        "TRULIC2115 a `Decimal` cannot fill the `Integer` slot required here: a `Decimal` holds values an `Integer` cannot. Narrowing is never implicit here. Write `.toIntegerExact()` to check exact representability, or widen the slot.")]
+    public void AGenericInstance_KeepsItsTypeArgumentBelowAWiderSlot(string function, params string[] expected) =>
+        Assert.Equal(expected,
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(
+                    "module Probe\nshape Box<T> { V: T }\nshape Pair<T> { A: T, B: T }\nunion Slot<T> {\n  Full(V: T)\n  Empty\n}\n" + function)])
+                .Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error && d.Code != "TRULIC3001")
+                .Select(e => $"{e.Code} {e.Message}"));
 }
