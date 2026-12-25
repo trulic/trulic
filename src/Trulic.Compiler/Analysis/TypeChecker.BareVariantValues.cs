@@ -376,16 +376,15 @@ public sealed partial class TypeChecker
         BoundExpr value,
         string name,
         List<VariantDomain> owners,
-        WrittenType requiredType,
+        SlotType requiredType,
         string position,
         Dictionary<string, string> scope,
-        HashSet<string>? boundNames,
-        ParsedModule? origin)
+        HashSet<string>? boundNames)
     {
         var key = BareVariantNameLocation(value);
         if (_judgedBareVariants.Contains(key))
             return;
-        var required = ResolveUnionEntry(requiredType.Head, origin);
+        var required = ResolveUnionEntry(requiredType);
         if (required is null)
             return;
         _judgedBareVariants.Add(key);
@@ -421,13 +420,11 @@ public sealed partial class TypeChecker
                 break;
         }
 
-        void CheckPayload(BoundExpr payload, VariantField field)
-        {
-            var (type, origin) = PayloadTypeOf(field, union, unwrapped.Type);
+        void CheckPayload(BoundExpr payload, VariantField field) =>
             CheckValueFlow(
-                payload, type, $"payload field '{field.Name}' of variant '{union.Name}.{variant.Name}'",
-                scope, boundNames, origin);
-        }
+                payload, PayloadTypeOf(field, union, unwrapped.Type),
+                $"payload field '{field.Name}' of variant '{union.Name}.{variant.Name}'",
+                scope, boundNames);
     }
 
     private void ReportUnresolvedBareVariants(BoundModule hir)
@@ -565,7 +562,7 @@ public sealed partial class TypeChecker
             return;
         WithBareOnly(() => CheckValueFlow(
             operand, otherType, "the operand it is compared with", scopeNames,
-            boundNames: null, origin: null, unionRule: false));
+            boundNames: null, unionRule: false));
     }
 
     private void CheckExpectationValues(
@@ -604,7 +601,7 @@ public sealed partial class TypeChecker
                 {
                     CheckValueFlow(
                         equality, resultType, $"the expected value of a {rowKind} row on {owner}",
-                        scope, boundNames: null, origin: null, unionRule: false);
+                        scope, boundNames: null, unionRule: false);
                 }
                 CheckNested(equality);
             }
@@ -620,12 +617,12 @@ public sealed partial class TypeChecker
                 if (item.Field is not { } field)
                     continue;
                 if (!patternItemsChecked && resultType is not null
-                    && ResolveAssignmentPathType(resultType, field.Path, analysis, out var fieldOrigin) is { } fieldType)
+                    && ResolveAssignmentPathType(resultType, field.Path, analysis) is { } fieldType)
                 {
                     CheckValueFlow(
                         field.Value, fieldType,
                         $"field '{field.Path[field.Path.Length - 1]}' of the expected value of a {rowKind} row on {owner}",
-                        scope, boundNames: null, fieldOrigin, unionRule: false);
+                        scope, boundNames: null, unionRule: false);
                 }
                 CheckNested(field.Value);
             }
@@ -668,13 +665,10 @@ public sealed partial class TypeChecker
         }
         return true;
 
-        void CheckPayload(BoundExpr payload, VariantField field)
-        {
-            var (type, origin) = PayloadTypeOf(field, domain, HirBinder.Unwrap(rejected).Type);
+        void CheckPayload(BoundExpr payload, VariantField field) =>
             CheckValueFlow(
-                payload, type, $"payload field '{field.Name}' of {where}",
-                scope, boundNames: null, origin, unionRule: false);
-        }
+                payload, PayloadTypeOf(field, domain, HirBinder.Unwrap(rejected).Type), $"payload field '{field.Name}' of {where}",
+                scope, boundNames: null, unionRule: false);
     }
 
     private RejectionScope? _rejectionScope;
@@ -788,8 +782,8 @@ public sealed partial class TypeChecker
                 ? ModuleNamed(declared.ModuleName)
                 : null;
             WithBareOnly(() => CheckValueFlow(
-                argument, WrittenType.Of(slot.Name, slot.Location), $"the argument of '{memberName}'", scopeNames,
-                boundNames: null, origin, unionRule: false));
+                argument, SlotType.Of(WrittenType.Of(slot.Name, slot.Location), origin), $"the argument of '{memberName}'", scopeNames,
+                boundNames: null, unionRule: false));
         }
     }
 

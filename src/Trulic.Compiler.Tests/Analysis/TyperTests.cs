@@ -1877,4 +1877,44 @@ public class TyperTests
             Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, error.Code);
         }
     }
+
+    /// <summary>Each name of a type argument is resolved by the module that declares it, at any depth of the instance.</summary>
+    [Theory]
+    [InlineData("Box<Alias>", "Box.Full { V: # }", "\"text\"", null)]
+    [InlineData("Box<Alias>", "Box.Full(#)", "\"text\"", null)]
+    [InlineData("Box<Alias>", "Full(#)", "\"text\"", null)]
+    [InlineData("Kept<Alias>", "k with { V: # }", "\"text\"", null)]
+    [InlineData("Box<Date>", "Box.Full { V: # }", "\"text\"", DiagnosticCodes.ScalarLiteralNamesNoValue)]
+    [InlineData("Outer<Date>", "o with { A.V: # }", "\"text\"", DiagnosticCodes.ScalarLiteralNamesNoValue)]
+    [InlineData("Outer<Date>", "o with { B[0].V: # }", "\"text\"", DiagnosticCodes.ScalarLiteralNamesNoValue)]
+    [InlineData("Kept<Shade>", "k2 with { V: # }", "Shade.Dark", null)]
+    [InlineData("Box<Shade>", "Box.Full(#)", "Dark", null)]
+    [InlineData("Box<Shade>", "Box.Full(#)", "Tone.Dark", DiagnosticCodes.ForeignUnionVariantValue)]
+    [InlineData("Box<DayOfWeek>", "Box.Full(#)", "Shade.Dark", DiagnosticCodes.DeclaredTypeMismatch)]
+    public void ATypeArgument_KeepsTheModuleThatDeclaresIt(string result, string form, string value, string? code)
+    {
+        foreach (var parameter in new[] { "T", "Free" })
+        {
+            var errors = Errors($$"""
+                module Probe
+                import Lib { Alias, Shade }
+                type Stamp: Date
+                type {{parameter}}: Date
+                enum Tone { Dark }
+                union Box<T> { Full(V: T), Empty }
+                shape Kept<T> { V: T }
+                shape Outer<T> { A: Kept<T>, B: List<Kept<T>> }
+                private pure F(k: Kept<Alias>, k2: Kept<Shade>, o: Outer<Date>): {{result}} {
+                  return {{form.Replace("#", value)}}
+                }
+                """, """
+                module Lib
+                type Stamp: String
+                type Alias: Stamp
+                enum Shade { Dark, Light }
+                """);
+
+            Assert.Equal(code is null ? [] : [code], errors.Select(d => d.Code));
+        }
+    }
 }
