@@ -126,6 +126,22 @@ public sealed class CompileCommandTests
         });
     }
 
+    /// <summary>Each copy of a module is reported in its own file, and the other mistakes in the copies wait: they name
+    /// the module only, so one could point into the wrong file.</summary>
+    [Fact]
+    public void AModuleDeclaredTwice_IsReportedInEachFile()
+    {
+        InTempWorkspace("module Copy\n\ntype Name: String\n", dir =>
+        {
+            File.WriteAllText(Path.Combine(dir, "Second.trulic"), "// second\n\nmodule Copy\n\npure F(x: Nope): Integer { return 1 }\n");
+            var (exit, output) = RunVerify(dir);
+            Assert.Equal(1, exit);
+            Assert.Equal(["ERR TRULIC2060 Module.trulic(1,1)", "ERR TRULIC2060 Second.trulic(3,1)"], output.Split('\n')
+                .Where(line => line.TrimStart().StartsWith("ERR", StringComparison.Ordinal))
+                .Select(line => line.Trim().Split(": ")[0]));
+        });
+    }
+
     /// <summary><c>Cases.Answer.Number(n)</c> constructs a case, even where an import alias makes
     /// <c>Answer.Number</c> name a function that rejects.</summary>
     [Fact]
@@ -729,8 +745,8 @@ public sealed class CompileCommandTests
             Assert.Equal(1, exit);
             Assert.Contains(
                 "  FAIL Module.trulic(15,18) Issue \"row\" row 1 (pin = a)\n"
-                + "       expected Card { Pin = <redacted>, Owner = own }\n"
-                + "       actual   Card { Pin = <redacted>, Owner = own }\n"
+                + "       expected Card { Pin = <redacted>, Owner = \"own\" }\n"
+                + "       actual   Card { Pin = <redacted>, Owner = \"own\" }\n"
                 + "       The two differ in a value that a tag hides from their text\n",
                 output.ReplaceLineEndings("\n"), StringComparison.Ordinal);
         });
@@ -1882,7 +1898,7 @@ public sealed class CompileCommandTests
         });
     }
 
-    // A type check can exclude an unrepresentable draw before the written filter runs.
+    // The sampler tries the bound that the filter names, and the type check overflows on it.
     private const string PartiallyExcludedModule = """
         module Test.Verify.Excluded
 
@@ -1899,7 +1915,7 @@ public sealed class CompileCommandTests
 
           verify "concrete case" { (1) == 1 }
           verify "identity" forall (a, amount: Positive, scope: SampleScope)
-            where amount > 0 && scope.Values == scope.Values {
+            where amount < 9223372036854775807 && scope.Values == scope.Values {
             (a) == a
           }
         }
@@ -2058,7 +2074,7 @@ public sealed class CompileCommandTests
         Assert.Equal(DetailIndent + loss, lines[1]);
     }
 
-    // The collection-bearing scope forces sampling; the two refined bindings
+    // The collection-bearing scope forces sampling; the three refined bindings
     // make the boundary sweep exceed the sample budget.
     private const string TruncatedSweepModule = """
         module Test.Verify.Truncated
@@ -2083,7 +2099,7 @@ public sealed class CompileCommandTests
           verify "concrete case" {
             (1.0, 2.0) == 1.5
           }
-          verify "the mean commutes" forall (a, b, scope: SampleScope) where scope.Values == scope.Values {
+          verify "the mean commutes" forall (a, b, c: Amount, scope: SampleScope) where c == c && scope.Values == scope.Values {
             (a, b) == (b + a) / 2.0
           }
         }

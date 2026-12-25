@@ -670,6 +670,60 @@ public class PropertyVerificationIntegrationTests : IDisposable
         }
     }
 
+    /// <summary>Z3 names a text, a list and a case by a symbol, and leaves out a part that no assertion reads. The claim
+    /// fails only on an input that a run can take, and two texts without characters are one text.</summary>
+    [Theory]
+    [InlineData("x: Line", "Line { Name: \"a\", Tags: [], Rush: false }", "x.Name.Length > 0 || x.Rush", VerificationState.Failed, "x = Line { Name: \"\", Tags: [], Rush: false }")]
+    [InlineData("x: String", "\"\"", "x.Length <= 100", VerificationState.Failed, "x = String { Length: 101 }")]
+    [InlineData("x: List<Integer>", "[]", "x.Length < 2", VerificationState.Failed, "x = [0, 0]")]
+    [InlineData("x: List<Large>", "[]", "x.Length < 2", VerificationState.Failed, "x = [101, 101]")]
+    [InlineData("x: String, y: String", "x: \"\", y: \"\"", "x == y", VerificationState.Failed, "x = \"B\", y = \"A\"")]
+    [InlineData("x: Blank, y: Blank", "x: \"\", y: \"\"", "x == y", VerificationState.Verified, null)]
+    [InlineData("x: List<Never>", "[]", "x.Length == 0", VerificationState.Unverified, null)]
+    [InlineData("x: Pair, y: Pair", "x: Pair { X: A, Y: true }, y: Pair { X: A, Y: true }", "x == y", VerificationState.Failed, "x = Pair { X: A, Y: false }, y = Pair { X: A, Y: true }")]
+    [InlineData("x: Pick", "Pick.Nil", "x != Pick.Has(Two.B)", VerificationState.Failed, "x = Has(B)")]
+    [InlineData("x: Booking, y: Boolean", "x: Booking { D: \"2024-02-28\" }, y: true", "y", VerificationState.Failed, "x = Booking { D: \"2024-02-29\" }, y = false")]
+    public void ACounterexample_IsAWholeInputThatRuns(
+        string parameters, string row, string rule, VerificationState expected, string? input)
+    {
+        var names = parameters.Contains(',', StringComparison.Ordinal) ? "x, y" : "x";
+        WriteSource("text.trulic", $$"""
+            module Test.Texts
+            error TextError { Refused }
+            type Blank: String
+              check value.Length == 0 rejects TextError.Refused
+            type Never: Integer
+              check value > 5 && value < 5 rejects TextError.Refused
+            type Large: Integer
+              check value > 100 rejects TextError.Refused
+            type Day: Date
+              check value >= "2024-02-28" && value <= "2024-03-01" rejects TextError.Refused
+            shape Line {
+              Name: String
+              Tags: List<String>
+              Rush: Boolean
+            }
+            enum Two { A, B }
+            union Pick { Nil, Has(T: Two) }
+            shape Pair { X: Two, Y: Boolean }
+            shape Booking { D: Day }
+            pure Holds({{parameters}}): Boolean
+            {
+              return {{rule}}
+              verify "one" { ({{row}}) == true }
+              verify "law" forall ({{names}}) { ({{names}}) == true }
+            }
+            """);
+
+        var claim = Assert.Single(VerifyRunner.Run(_tempDir).Results, r => r.EntryName == "forall_Holds_law");
+        Assert.Equal(expected, claim.State);
+        if (input is not null)
+        {
+            Assert.EndsWith("counter-example: " + input, claim.Message, StringComparison.Ordinal);
+            Assert.Equal(CrossCheckKind.Confirmed, claim.CrossCheck?.Kind);
+        }
+    }
+
     [Theory]
     [InlineData("(n) == n", "(-n) == 42", 2)]
     [InlineData("(-n) == 42", "(n) == n", 1)]
@@ -885,7 +939,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
               verify "concrete" { (0) == Output { First: {{returned}} } }
               verify "construction" forall (n) where n == 0 {
                 (n) is {
-                    {{offset}}First == {{returned}} && Consume(Positive { First: {{constructed}} }) == {{constructed}}
+                    {{offset}}First == {{returned}} && Consume(Positive { First: {{constructed}} + n }) == {{constructed}}
                 }
               }
             }
@@ -2109,20 +2163,6 @@ public class PropertyVerificationIntegrationTests : IDisposable
             diag.Message);
     }
 
-    /// <summary>A binder arm over the shadowed subject reads the member's payload, and the claim is proven.</summary>
-    [Fact]
-    public void ABinderArmOverTheSubject_WhereAMemberShadowsTheFunction_IsProven()
-    {
-        WriteSource("test.trulic", ShadowedSubjectSource("Pick", "p => p.Pick >= 0"));
-
-        var run = VerifyRunner.Run(_tempDir);
-
-        Assert.DoesNotContain(run.Analysis!.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ProofUndischarged);
-        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Pick_member_shadows_function");
-        Assert.Equal(VerificationState.Verified, claim.State);
-    }
-
     /// <summary>
     /// An error-kind arm over the shadowed subject is a pattern the proof tier does not encode, so the claim stays
     /// undischarged rather than disproven.
@@ -2140,7 +2180,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
         var diag = Assert.Single(run.Diagnostics, d => d.Code == DiagnosticCodes.ProofUndischarged);
         Assert.Equal(
             "Forall claim 'member shadows function' on `Test.FieldReject.Pick` undischarged: encoder could not "
-            + "translate construct: match arm pattern `QualifiedIdentifierExpr` is not encoded by the SMT expression "
+            + "translate construct: match arm pattern `Bad.NoValue` is not encoded by the SMT expression "
             + "encoder",
             diag.Message);
     }

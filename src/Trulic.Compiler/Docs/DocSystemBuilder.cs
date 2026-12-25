@@ -543,30 +543,13 @@ public static partial class DocSystemBuilder
         return value switch
         {
             null => null,
-            string text => Quoted(text),
+            string text => TreeDocBuilder.Quote(text),
             bool truth => truth ? "true" : "false",
             long or int or decimal or System.Numerics.BigInteger or Trulic.Runtime.Rational
                 or CoreIr.Evaluation.EvaluatedEnum or CoreIr.Evaluation.EvaluatedCase { Values.Length: 0 } =>
                 CoreIr.Evaluation.EvaluatedObject.Describe(value),
             _ => null,
         };
-    }
-
-    private static string Quoted(string text)
-    {
-        var quoted = new System.Text.StringBuilder(text.Length + 2).Append('"');
-        foreach (var c in text)
-            quoted.Append(c switch
-            {
-                '"' => "\\\"",
-                '\\' => "\\\\",
-                '\n' => "\\n",
-                '\r' => "\\r",
-                '\t' => "\\t",
-                _ when char.IsControl(c) => "\\u" + ((int)c).ToString("x4", System.Globalization.CultureInfo.InvariantCulture),
-                _ => c.ToString(),
-            });
-        return quoted.Append('"').ToString();
     }
 
     private static DocVariant Variant(ModuleScope scope, BoundVariant variant, bool injected) =>

@@ -43,7 +43,7 @@ public closed record LedgerEvent : global::System.IComparable<LedgerEvent>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Amount = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Amount));
+                builder.Append("Amount = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Amount));
                 return true;
             }
 
@@ -69,7 +69,7 @@ public closed record LedgerEvent : global::System.IComparable<LedgerEvent>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Amount = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Amount));
+                builder.Append("Amount = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Amount));
                 return true;
             }
 
@@ -419,7 +419,7 @@ public closed record LedgerError : global::System.IComparable<LedgerError>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Attempted = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Attempted));
+                builder.Append("Attempted = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Attempted));
                 return true;
             }
 
@@ -663,7 +663,7 @@ public sealed class Ledger : global::System.IEquatable<Ledger>, global::System.I
     {
         global::System.Text.StringBuilder builder = new global::System.Text.StringBuilder();
         builder.Append("Ledger { ");
-        builder.Append("Balance = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Balance));
+        builder.Append("Balance = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Balance));
         builder.Append(" }");
         return builder.ToString();
     }

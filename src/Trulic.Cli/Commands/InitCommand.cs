@@ -235,7 +235,7 @@ public sealed class InitCommand : Command<InitCommand.Settings>
     // -------------------------------------------------------------------------
 
     /// <summary>The starter module's name: dotted segments from the project or folder name in Pascal case,
-    /// appending <c>.Domain</c> unless it already ends with <c>Domain</c>, so the starters of two projects in one
+    /// each letter without its accent, appending <c>.Domain</c> unless it already ends with <c>Domain</c>, so the starters of two projects in one
     /// workspace do not declare one module (TRULIC2060) and <c>Orders.Domain</c> does not double to
     /// <c>OrdersDomain.Domain</c>.</summary>
     internal static string StarterModuleName(string folderName)
@@ -246,8 +246,10 @@ public sealed class InitCommand : Command<InitCommand.Settings>
         {
             var sb = new StringBuilder();
             var upper = true;
-            foreach (var c in raw)
+            foreach (var c in raw.Normalize(NormalizationForm.FormD))
             {
+                if (char.GetUnicodeCategory(c) == System.Globalization.UnicodeCategory.NonSpacingMark)
+                    continue;
                 if (char.IsAsciiLetterOrDigit(c))
                 {
                     sb.Append(upper ? char.ToUpperInvariant(c) : c);

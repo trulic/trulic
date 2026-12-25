@@ -381,29 +381,49 @@ internal sealed partial class CoreInterpreter
     // ── Host-value helpers ──────────────────────────────────────────────────────────────────────────────────────
 
     internal static TrulicList<object?> AsList(object? value, CoreNode at) =>
-        value is TrulicList<object?> list ? list : throw Refuse(at, $"a {Kind(value)} where a list goes");
+        value is TrulicList<object?> list ? list : throw Refuse(at, $"{Kind(value)} where a list goes");
 
     internal static TrulicMap<object, object?> AsMap(object? value, CoreNode at) =>
-        value is TrulicMap<object, object?> map ? map : throw Refuse(at, $"a {Kind(value)} where a map goes");
+        value is TrulicMap<object, object?> map ? map : throw Refuse(at, $"{Kind(value)} where a map goes");
 
     internal static Option<object?> AsOption(object? value, CoreNode at) =>
-        value is Option<object?> option ? option : throw Refuse(at, $"a {Kind(value)} where an option goes");
+        value is Option<object?> option ? option : throw Refuse(at, $"{Kind(value)} where an option goes");
 
     internal static Result<object?, object?> ResultOf(object? value, CoreNode at) =>
-        value is Result<object?, object?> result ? result : throw Refuse(at, $"a {Kind(value)} where a result goes");
+        value is Result<object?, object?> result ? result : throw Refuse(at, $"{Kind(value)} where a result goes");
 
     internal static long AsLong(object? value, CoreNode at) => value switch
     {
         long whole => whole,
         int small => small,
         EvaluatedAlias alias => AsLong(alias.Value, at),
-        _ => throw Refuse(at, $"a {Kind(value)} where an Integer goes"),
+        _ => throw Refuse(at, $"{Kind(value)} where an Integer goes"),
     };
 
     internal static bool AsBool(object? value, CoreNode at) =>
-        value is bool truth ? truth : throw Refuse(at, $"a {Kind(value)} where a Boolean goes");
+        value is bool truth ? truth : throw Refuse(at, $"{Kind(value)} where a Boolean goes");
 
-    internal static string Kind(object? value) => value?.GetType().Name ?? "null";
+    /// <summary>What <paramref name="value"/> is, with its article, in the words of an author: a refusal shows it.</summary>
+    internal static string Kind(object? value) => value switch
+    {
+        null => "a missing value",
+        IEvaluatedValue declared => $"a `{declared.HostTypeName}`",
+        string => "a String",
+        bool => "a Boolean",
+        long or int => "an Integer",
+        decimal => "a Decimal",
+        TrulicList<object?> => "a List",
+        TrulicMap<object, object?> => "a Map",
+        Option<object?> => "an Option",
+        Result<object?, object?> => "a Result",
+        _ when TimeTypes.FirstOrDefault(type => IsTimeValueOf(type, value) == true) is { } time =>
+            time == "Instant" ? "an Instant" : $"a {time}",
+        TrulicBytes => "a Bytes value",
+        Guid => "a Uuid",
+        EvaluatedFunction => "a function",
+        _ when !value.GetType().IsGenericType => $"a {value.GetType().Name}",
+        _ => "a value of another form",
+    };
 
     /// <summary><paramref name="value"/> below <paramref name="hops"/> alias layers.</summary>
     internal static object? UnwrapAlias(object? value, int hops)
@@ -411,7 +431,7 @@ internal sealed partial class CoreInterpreter
         for (var i = 0; i < hops; i++)
         {
             if (value is not EvaluatedAlias alias)
-                throw Refuse($"an alias layer is read of a {Kind(value)}");
+                throw Refuse($"an alias layer is read of {Kind(value)}");
             value = alias.Value;
         }
         return value;
@@ -433,7 +453,7 @@ internal sealed partial class CoreInterpreter
         long whole => whole,
         int small => (long)small,
         decimal exact => exact,
-        _ => throw (at is null ? Refuse($"a {Kind(value)} where a number goes") : Refuse(at, $"a {Kind(value)} where a number goes")),
+        _ => throw (at is null ? Refuse($"{Kind(value)} where a number goes") : Refuse(at, $"{Kind(value)} where a number goes")),
     };
 
     /// <summary><paramref name="value"/> at the host type of the built-in number <paramref name="to"/>, as a C#
@@ -445,7 +465,7 @@ internal sealed partial class CoreInterpreter
             long whole => (object)whole,
             int small => (long)small,
             decimal exact => checked((long)exact),
-            _ => throw (at is null ? Refuse($"a {Kind(value)} cast to Integer") : Refuse(at, $"a {Kind(value)} cast to Integer")),
+            _ => throw (at is null ? Refuse($"{Kind(value)} cast to Integer") : Refuse(at, $"{Kind(value)} cast to Integer")),
         },
         "Decimal" => value switch
         {
@@ -453,7 +473,7 @@ internal sealed partial class CoreInterpreter
             long whole => (decimal)whole,
             int small => (decimal)small,
             Rational rational => rational.ToDecimalExact(),
-            _ => throw (at is null ? Refuse($"a {Kind(value)} cast to Decimal") : Refuse(at, $"a {Kind(value)} cast to Decimal")),
+            _ => throw (at is null ? Refuse($"{Kind(value)} cast to Decimal") : Refuse(at, $"{Kind(value)} cast to Decimal")),
         },
         "Rational" => (object)ToRational(value, at),
         _ => throw (at is null ? Refuse($"a cast to {to}") : Refuse(at, $"a cast to {to}")),
@@ -630,7 +650,7 @@ internal sealed partial class CoreInterpreter
         EvaluatedAlias alias when name == "Value" => alias.Value,
         EvaluatedTypeUnion { Value: EvaluatedCase @case } when @case.FieldNames.Contains(name) => ReadMember(@case, name, at),
         EvaluatedTypeUnion union when name == "Value" => union.Value,
-        _ => throw Refuse(at, $"the member {name} of a {Kind(receiver)}"),
+        _ => throw Refuse(at, $"the member {name} of {Kind(receiver)}"),
     };
 
     private object? IndexValue(CoreIndex index, Frame frame)
@@ -640,7 +660,7 @@ internal sealed partial class CoreInterpreter
         return collection switch
         {
             TrulicList<object?> list => list[AsLong(at, index)],
-            _ => throw Refuse(index, $"an index into a {Kind(collection)}"),
+            _ => throw Refuse(index, $"an index into {Kind(collection)}"),
         };
     }
 
@@ -759,7 +779,7 @@ internal sealed partial class CoreInterpreter
                 };
             }
             return TemporalArithmeticValue(binary.Operator, l, r)
-                ?? throw Refuse(binary, $"the operator {binary.Operator} over a {Kind(l)} and a {Kind(r)}");
+                ?? throw Refuse(binary, $"the operator {binary.Operator} over {Kind(l)} and {Kind(r)}");
         }
     }
 
@@ -772,7 +792,7 @@ internal sealed partial class CoreInterpreter
         (IComparable l, { } r) when IsTimeValue(l) && l.GetType() == r.GetType() => l.CompareTo(r),
         (string l, string r) => TrulicOrdering.Compare(l, r),
         (EvaluatedObject l, _) => l.CompareTo(right),
-        _ => throw Refuse(at, $"an ordering of a {Kind(left)} and a {Kind(right)}"),
+        _ => throw Refuse(at, $"an ordering of {Kind(left)} and {Kind(right)}"),
     };
 
     /// <summary>The type both sides of an equality compare as.</summary>
@@ -834,7 +854,7 @@ internal sealed partial class CoreInterpreter
             long whole => (object)checked(-whole),
             decimal exact => -exact,
             Rational rational => -rational,
-            _ => throw Refuse(unary, $"a negation of a {Kind(operand)}"),
+            _ => throw Refuse(unary, $"a negation of {Kind(operand)}"),
         };
     }
 

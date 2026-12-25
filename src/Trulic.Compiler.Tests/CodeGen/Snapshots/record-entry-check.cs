@@ -169,7 +169,7 @@ public closed record Slot : global::System.IComparable<Slot>, global::Trulic.Run
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Item = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Item));
+                builder.Append("Item = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Item));
                 return true;
             }
 
@@ -683,8 +683,8 @@ public sealed class Account : global::System.IEquatable<Account>, global::System
     {
         global::System.Text.StringBuilder builder = new global::System.Text.StringBuilder();
         builder.Append("Account { ");
-        builder.Append("Balance = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Balance));
-        builder.Append(", Limit = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Limit));
+        builder.Append("Balance = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Balance));
+        builder.Append(", Limit = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Limit));
         builder.Append(" }");
         return builder.ToString();
     }
@@ -1044,9 +1044,9 @@ public sealed record Holder(
 
     private bool PrintMembers(global::System.Text.StringBuilder builder)
     {
-        builder.Append("Main = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Main));
-        builder.Append(", Spare = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Spare));
-        builder.Append(", Plain = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Plain));
+        builder.Append("Main = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Main));
+        builder.Append(", Spare = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Spare));
+        builder.Append(", Plain = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Plain));
         return true;
     }
 
@@ -1296,7 +1296,7 @@ public sealed record Box<T>(
 
     private bool PrintMembers(global::System.Text.StringBuilder builder)
     {
-        builder.Append("Items = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Items));
+        builder.Append("Items = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Items));
         return true;
     }
 

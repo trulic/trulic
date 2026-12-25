@@ -302,8 +302,9 @@ public sealed class SemanticAnalyzer
         var nameCounts = new Dictionary<string, int>(System.StringComparer.Ordinal);
         foreach (var module in modules)
             nameCounts[module.Name] = nameCounts.TryGetValue(module.Name, out var c) ? c + 1 : 1;
-        foreach (var module in Targets())
+        foreach (var i in TargetIndices())
         {
+            var module = modules[i];
             if (nameCounts[module.Name] > 1)
                 AddModuleDiagnostics(module.Name, [new Diagnostic(
                     DiagnosticCodes.DuplicateModule,
@@ -311,7 +312,7 @@ public sealed class SemanticAnalyzer
                     "unique — they key the symbol table, import resolution, and the emit " +
                     "namespace. Rename one of the declarations.",
                     DiagnosticSeverity.Error,
-                    module.Location)]);
+                    module.Location) { SourceFile = i < modulePaths?.Count ? modulePaths[i] : null }]);
         }
 
         Dictionary<string, SymbolTable> tables;
@@ -827,6 +828,10 @@ public sealed class SemanticAnalyzer
                     || !TransitionDecoration.Within(d.Diagnostic.Location, spans))
                 .ToList();
         }
+
+        // A finding names its module, not its file, so one in a module declared twice could point into the wrong copy.
+        moduleDiagnostics.RemoveAll(d => d.Diagnostic.Code != DiagnosticCodes.DuplicateModule
+            && d.ModuleName is { } name && nameCounts.TryGetValue(name, out var copies) && copies > 1);
 
         var primaryTable = modules.Count > 0
             ? tables[modules[0].Name]

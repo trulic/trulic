@@ -768,10 +768,11 @@ public class DocPagePresentationTests
         Assert.Equal("pay" + decodedBreak + "ing", jsonModule.GetProperty("unions")[0].GetProperty("transitionGraph").GetProperty("verifications")[0].GetProperty("name").GetString());
         Assert.Equal("doubling is" + decodedBreak + "even", jsonModule.GetProperty("functions")[0].GetProperty("forallClaims")[0].GetProperty("name").GetString());
         static string[] Matrix(string page) => page.Split('\n').Where(line => line.StartsWith("| `O", StringComparison.Ordinal)).ToArray();
+        var writtenBreak = displayBreak.Replace("\\", "\\\\", StringComparison.Ordinal);
         var expected = Matrix(DocumentationMarkdownEmitter.Emit(baseline, baseline.Modules[0]))
-            .Select(line => line.Replace("\"paying\", row 1](Probe.Links", "\"pay" + displayBreak + "ing\", row 1](Probe.Links", StringComparison.Ordinal)
-                .Replace("\"paying\", row 2](Probe.Links", "\"pay" + displayBreak + "ing\", row 2](Probe.Links", StringComparison.Ordinal)
-                .Replace("doubling is even", "doubling is" + displayBreak + "even", StringComparison.Ordinal)).ToArray();
+            .Select(line => line.Replace("\"paying\", row 1](Probe.Links", "\"pay" + writtenBreak + "ing\", row 1](Probe.Links", StringComparison.Ordinal)
+                .Replace("\"paying\", row 2](Probe.Links", "\"pay" + writtenBreak + "ing\", row 2](Probe.Links", StringComparison.Ordinal)
+                .Replace("doubling is even", "doubling is" + writtenBreak + "even", StringComparison.Ordinal)).ToArray();
         var markdown = DocumentationMarkdownEmitter.Emit(system, module);
         Assert.Equal(expected, Matrix(markdown));
         var html = DocumentationHtmlEmitter.Emit(system, [new HtmlDocPage("m-Probe.Links", module.Name, markdown, module.Name)], "");

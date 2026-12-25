@@ -1,34 +1,16 @@
 using System.Text;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Compiler.Naming;
 
 /// <summary>How generated C# spells a Trulic name or literal: escapes, casing, and runtime calls.</summary>
 public static class CSharpSpelling
 {
+    /// <summary>The body of a literal. C# reads each escape that Trulic writes.</summary>
     public static string EscapeStringLiteral(string value)
     {
-        var sb = new StringBuilder(value.Length + 2);
-        foreach (char c in value)
-        {
-            switch (c)
-            {
-                case '\\': sb.Append("\\\\"); break;
-                case '"': sb.Append("\\\""); break;
-                case '\n': sb.Append("\\n"); break;
-                case '\r': sb.Append("\\r"); break;
-                case '\t': sb.Append("\\t"); break;
-                case '\0': sb.Append("\\0"); break;
-                case '\u2028': sb.Append("\\u2028"); break;
-                case '\u2029': sb.Append("\\u2029"); break;
-                default:
-                    if (char.IsControl(c))
-                        sb.Append("\\u").Append(((int)c).ToString("X4"));
-                    else
-                        sb.Append(c);
-                    break;
-            }
-        }
-        return sb.ToString();
+        var literal = LiteralText.Quote(value);
+        return literal.Substring(1, literal.Length - 2);
     }
 
     public static string CapabilityReference(string capability) =>

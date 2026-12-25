@@ -29,6 +29,8 @@
 | TRULIC1014 | ReservedTransitionForm |
 | TRULIC1015 | VerificationOutOfPlace |
 | TRULIC1016 | NestsTooDeep |
+| TRULIC1017 | TextDirectionCharacter |
+| TRULIC1018 | UnreadableText |
 
 ## 2xxx — Semantic analysis (types, traits, transitions, entities)
 

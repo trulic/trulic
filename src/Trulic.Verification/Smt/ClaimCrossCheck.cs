@@ -13,18 +13,38 @@ internal static class ClaimCrossCheck
         return new(kind.Value, filter?.Line, filter?.Column);
     }
 
-    internal static (CrossCheck Check, VerificationFailureReason? Reason, ConfirmedDefect? Defect) ReplayCounterexample(
+    /// <summary>The answer of a run to a counterexample. <paramref name="Input"/> is the input that the run completed,
+    /// where the solver names only a part of it.</summary>
+    internal sealed record CounterexampleReplay(
+        CrossCheck Check, VerificationFailureReason? Reason, ConfirmedDefect? Defect, string? Input = null)
+    {
+        private const string Lead = "counter-example: ";
+
+        /// <summary>The claim's <paramref name="detail"/> with the input that failed when run.</summary>
+        internal string? Told(string? detail) =>
+            Input is not null && detail?.IndexOf(Lead, StringComparison.Ordinal) is >= 0 and var at
+                ? detail[..(at + Lead.Length)] + Input : detail;
+    }
+
+    internal static CounterexampleReplay ReplayCounterexample(
         BoundForall block, BoundFunctionDecl fn, BoundModule hir, WitnessModel? witness, string? unreadCheck = null)
     {
         using var workScope = VerificationWork.Current.Value?.Scope("counterexample");
         var read = Run(block, fn, hir, witness);
-        var run = read
-            ?? (ConjectureSampler.CompleteInput(block, fn, hir, witness), false);
-        // A completed input is not the solver's own, so it can confirm the counterexample and nothing else.
-        if (read is null && run.Replay.Kind != ConjectureSampler.ReplayKind.Falsified)
-            return (new(CrossCheckKind.NotRun, "Z3's counterexample holds a value the interpreter cannot build"), run.Replay.Reason, null);
-        return (OfCounterexample(run.Replay, run.Complete, unreadCheck), run.Replay.Reason,
-            DefectAt(block, run.Replay.Defect, run.Replay.InFilter));
+        if (read is { } own && (own.Complete || own.Replay.Reason is not null || own.Replay.Kind == ConjectureSampler.ReplayKind.Falsified))
+            return Of(own.Replay, own.Complete);
+        // A completed input is not the solver's own, so it can confirm the counterexample and nothing else. Without a
+        // concrete input the claim did not fail (language reference §6.9.7).
+        var completed = ConjectureSampler.CompleteInput(block, fn, hir, witness, falsify: true);
+        if (completed.Kind == ConjectureSampler.ReplayKind.Falsified)
+            return Of(completed, complete: false) with { Input = completed.Defect is null ? completed.Detail : null };
+        return new(new(CrossCheckKind.NotRun, completed.Kind == ConjectureSampler.ReplayKind.Held
+                ? "Z3 names a part of its counterexample only by a symbol, and the claim holds on each input that the run built from it"
+                : "Z3's counterexample holds a value the interpreter cannot build"),
+            completed.Reason ?? VerificationFailureReason.SolverIncomplete, null);
+
+        CounterexampleReplay Of(ConjectureSampler.ReplayResult replay, bool complete) =>
+            new(OfCounterexample(replay, complete, unreadCheck), replay.Reason, DefectAt(block, replay.Defect, replay.InFilter));
     }
 
     internal static CrossCheck OfCounterexample(
@@ -114,7 +134,7 @@ internal static class ClaimCrossCheck
             || domain.Concrete && run?.Replay.Kind == ConjectureSampler.ReplayKind.Unknown)
             return (replay, run?.Replay.Reason);
 
-        var completion = ConjectureSampler.CompleteInput(block, fn, hir, domain.Witness, index);
+        var completion = ConjectureSampler.CompleteInput(block, fn, hir, domain.Witness, falsify: false, index);
         return completion.Kind switch
         {
             ConjectureSampler.ReplayKind.Falsified => (new(CrossCheckKind.Disputed, completion.Detail), null),

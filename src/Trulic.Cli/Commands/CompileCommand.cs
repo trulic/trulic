@@ -485,10 +485,10 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             .Select(m =>
             {
                 string? sourceFile = null;
-                if (m.ModuleName is not null && run.ModuleFiles.TryGetValue(m.ModuleName, out var f))
-                    sourceFile = Path.GetRelativePath(displayRoot, f);
-                else if (m.Diagnostic.SourceFile is { Length: > 0 } diagFile)
+                if (m.Diagnostic.SourceFile is { Length: > 0 } diagFile)
                     sourceFile = Path.IsPathRooted(diagFile) ? Path.GetRelativePath(displayRoot, diagFile) : diagFile;
+                else if (m.ModuleName is not null && run.ModuleFiles.TryGetValue(m.ModuleName, out var f))
+                    sourceFile = Path.GetRelativePath(displayRoot, f);
                 var finding = m as VerificationDiagnostic;
                 var diagnostic = finding?.Result is { } claim && withheld.TryGetValue(claim, out var shown)
                     ? FailedExample.WithholdIn(m.Diagnostic, claim, shown) : m.Diagnostic;

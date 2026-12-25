@@ -67,6 +67,8 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0044. Keep fractional arithmetic exact until the rule chooses a grid](0044-exact-rational-arithmetic.md)
 - [0045. Let the argument determine possible time rejections](0045-temporal-rejection-kinds-follow-the-argument.md)
 - [0105. Read dates and times from ISO 8601 text only](0105-iso-text-for-dates-and-times.md)
+- [0106. Refuse characters that change the direction of text](0106-text-direction-characters.md)
+- [0107. Print a value the same at every depth](0107-one-text-for-a-value-at-every-depth.md)
 
 ## Examples, proofs and mutation analysis
 

@@ -40,7 +40,7 @@ public closed record MutationContract : global::System.IComparable<MutationContr
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Name = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Name));
+                builder.Append("Name = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Name));
                 return true;
             }
 

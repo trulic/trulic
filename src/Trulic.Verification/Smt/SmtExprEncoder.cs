@@ -6,6 +6,7 @@ using Trulic.Verification.Smt.Ir;
 using Status = Microsoft.Z3.Status;
 using Z3Exception = Microsoft.Z3.Z3Exception;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Hir;
 using Trulic.Verification.Coverage;
@@ -417,7 +418,7 @@ internal sealed class SmtExprEncoder
         if (Hir is null)
             return false;
         var receiver = node.WrittenMemberAccess is ({ } receiverObject, "Value")
-            ? Hir.TypeAt(receiverObject)
+            ? receiverObject.Synthesized ? receiverObject.Type : Hir.TypeAt(receiverObject)
             : node.WrittenPath is { } parts && parts[part] == "Value"
                 ? part == parts.Count - 1
                     ? Hir.SymbolAt(node) is BoundMemberSymbol { Owner: var owner } ? owner : null
@@ -645,7 +646,7 @@ internal sealed class SmtExprEncoder
             return Encode(receiver, env);
         if (target.WrittenPath is { Count: >= 2 } parts)
             return EncodeQualifiedProjection(target, parts, env, parts.Count - 1);
-        throw new EncoderUnknownException($"call target `{target.FormName}` has no receiver");
+        throw new EncoderUnknownException($"call target `{AstShape.Excerpt(target)}` has no receiver");
     }
 
     private ArithExpr EncodeRemainder(string name, BoundCall call, IReadOnlyDictionary<string, Expr> env)
@@ -775,7 +776,7 @@ internal sealed class SmtExprEncoder
                 throw new EncoderUnknownException(
                     CalleeNameOf(node) is { } callee
                         ? $"call to `{callee}` is not encoded by the SMT expression encoder"
-                        : $"expression form `{node.FormName}` is not encoded by the SMT expression encoder");
+                        : $"expression `{AstShape.Excerpt(node)}` is not encoded by the SMT expression encoder");
         }
     }
 
@@ -803,7 +804,7 @@ internal sealed class SmtExprEncoder
         if (encoded is not BoolExpr bexpr)
         {
             throw new EncoderUnknownException(
-                $"expression `{FormName(HirBinder.Unwrap(node), env)}` did not encode as Boolean");
+                $"expression `{AstShape.Excerpt(node)}` did not encode as Boolean");
         }
         return bexpr;
     }
@@ -840,15 +841,6 @@ internal sealed class SmtExprEncoder
             ? [member]
             : null;
     }
-
-    /// <summary>The name of the form <paramref name="node"/> takes: a read through <c>self</c> that this encoder
-    /// reads as a field's is a name, or a path when it reads a member off the field.</summary>
-    private string FormName(BoundExpr node, IReadOnlyDictionary<string, Expr> env) => SelfFieldPath(node, env) switch
-    {
-        [_] => "IdentifierExpr",
-        { } => "QualifiedIdentifierExpr",
-        null => node.FormName,
-    };
 
     /// <summary>The value the read through <c>self</c> <paramref name="node"/> takes, which reads the field path
     /// <paramref name="path"/>: the field by its name, then a member per part.</summary>
@@ -1453,9 +1445,24 @@ internal sealed class SmtExprEncoder
             app, memberName, baseTypeName, width, nonNegative,
             _memberChecks is null ? Array.Empty<BoundCheck>() : _memberChecks(receiverBase, memberName));
         if (nonNegative) RecordHostSizeDomain(projected, receiverBase, memberName);
+        if (memberName == "Length" && SmtTypeMapping.TypeNameForOpaqueSort(obj.Sort) == "String" && projected is ArithExpr characters)
+            AssumeOneEmptyText(obj, characters);
         // A field that holds a record holds a valid one (#751).
         AssumeRecordChecks(projected, MemberRecordOf?.Invoke(receiverBase, memberName));
         return projected;
+    }
+
+    private readonly List<(Expr Text, BoolExpr Empty)> _measuredTexts = new();
+
+    /// <summary>Only one text has no characters, and the solver sees a text as a symbol, so two empty inputs could
+    /// otherwise differ.</summary>
+    private void AssumeOneEmptyText(Expr text, ArithExpr length)
+    {
+        if (!_domainAxiomSeen.Add(("empty-text", text))) return;
+        var empty = _ctx.MkEq(length, _ctx.MkInt(0));
+        foreach (var other in _measuredTexts)
+            _domainAxioms.Add(_ctx.MkImplies(_ctx.MkAnd(empty, other.Empty), _ctx.MkEq(text, other.Text)));
+        _measuredTexts.Add((text, empty));
     }
 
     private Expr RecordProjectionDomain(
@@ -2081,7 +2088,7 @@ internal sealed class SmtExprEncoder
         }
 
         throw new EncoderUnknownException(
-            $"match arm pattern `{pattern.FormName}` is not encoded by the SMT expression encoder");
+            $"match arm pattern `{AstShape.Excerpt(pattern)}` is not encoded by the SMT expression encoder");
     }
 
     internal void BindCase(
@@ -2153,7 +2160,7 @@ internal sealed class SmtExprEncoder
                 if (namedSlot.WrittenName is not { } fieldBinder)
                 {
                     throw new EncoderUnknownException(
-                        $"match arm payload pattern `{namedSlot.FormName}` is not encoded by the "
+                        $"match arm payload pattern `{AstShape.Excerpt(namedSlot)}` is not encoded by the "
                         + "SMT expression encoder");
                 }
                 bindings[fieldBinder] = EncodeProjection(held, namedPath[0]);
@@ -2186,7 +2193,7 @@ internal sealed class SmtExprEncoder
             if (slot.WrittenName is not { } binder)
             {
                 throw new EncoderUnknownException(
-                    $"match arm payload pattern `{slot.FormName}` is not encoded by the "
+                    $"match arm payload pattern `{AstShape.Excerpt(slot)}` is not encoded by the "
                     + "SMT expression encoder");
             }
 
@@ -2497,7 +2504,7 @@ internal sealed class SmtExprEncoder
         if (typeName is null || _equality?.DeclaredFieldsOf(typeName) is not { Count: > 0 } fields)
         {
             throw new EncoderUnknownException(
-                "expression form `WithExpr` is not encoded over a value that is not a shape or entity this module can see");
+                "`with` is not encoded over a value that is not a shape or entity this module can see");
         }
 
         var result = _ctx.MkConst($"{WithPrefix}{_withSerial++}", baseTerm.Sort);
@@ -2511,7 +2518,7 @@ internal sealed class SmtExprEncoder
             if (HirBinder.Unwrap(assignment) is not BoundFieldInit { Path.Length: 1 } field)
             {
                 throw new EncoderUnknownException(
-                    "expression form `WithExpr` is not encoded with a nested or indexed field path");
+                    "`with` is not encoded with a nested or indexed field path");
             }
             var name = field.Path[0];
             var read = EncodeProjection(result, name);

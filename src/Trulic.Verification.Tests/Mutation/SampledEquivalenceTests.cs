@@ -28,7 +28,7 @@ public class SampledEquivalenceTests
         var shown = Assert.Single(EquivalenceWitness.NamedValues(function, hir.Analysis,
             new Dictionary<string, object> { ["id"] = Guid.Parse("00000000-0000-0000-0000-000000000001") }));
 
-        Assert.Equal("00000000-0000-0000-0000-000000000001", shown.Display);
+        Assert.Equal("\"00000000-0000-0000-0000-000000000001\"", shown.Display);
     }
 
     [Fact]
@@ -61,7 +61,7 @@ public class SampledEquivalenceTests
             new ConjectureSampler.VariantValue(kind.Identity, "Bad", [id]));
 
         Assert.Equal(
-            "E.Bad(00000000-0000-0000-0000-000000000001)",
+            "E.Bad(\"00000000-0000-0000-0000-000000000001\")",
             EquivalenceWitness.Rejection((ConjectureSampler.VariantValue)outcome.Value!, kind, aliasOwner: null));
     }
 
@@ -482,7 +482,7 @@ public class SampledEquivalenceTests
             new SourceLocation(4, 1), null, "a", "changed");
         var result = new EquivalenceChecker().Check(module, [module], variant, default);
         Assert.Equal(EquivalenceVerdict.Disproved, result.Verdict);
-        Assert.Equal("a = needle, b = needle", result.Witness);
+        Assert.Equal("a = \"needle\", b = \"needle\"", result.Witness);
         Assert.Equal(0, result.Sampling!.Lost);
     }
 

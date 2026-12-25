@@ -108,15 +108,17 @@ public static class ProofDischargeEngine
         if (discharge is { Status: SmtEncoder.DischargeStatus.Failed, UnreadCheck: { } unread } && !compareCalleeRejections)
         {
             var replay = ClaimCrossCheck.ReplayCounterexample(proof, enclosingFunction, hir, discharge.Witness, unread);
-            if (replay.Check.Kind == CrossCheckKind.NotRun && replay.Reason is null)
+            if (replay.Check.Kind == CrossCheckKind.NotRun && replay.Reason is null or VerificationFailureReason.SolverIncomplete)
                 return new Result(Outcome.Refused, $"Z3 does not read {unread}, and no run confirms its counterexample: "
                     + replay.Check.Detail, null, Reason: VerificationFailureReason.RefusedOperator, UnreadCheck: unread);
+            discharge = discharge with { Detail = replay.Told(discharge.Detail) };
         }
         if (discharge.Status == SmtEncoder.DischargeStatus.Failed && fractional && !compareCalleeRejections)
         {
             var replay = ClaimCrossCheck.ReplayCounterexample(proof, enclosingFunction, hir, discharge.Witness);
             crossCheck = replay.Check;
             confirmed = replay.Defect;
+            discharge = discharge with { Detail = replay.Told(discharge.Detail) };
             if (crossCheck.Kind != CrossCheckKind.Confirmed)
                 return new Result(Outcome.Unverified, crossCheck.Detail, null,
                     Reason: replay.Reason ?? (crossCheck.Kind == CrossCheckKind.Disputed

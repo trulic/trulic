@@ -323,10 +323,10 @@ public sealed class DocsRejectionPayloadRedactionTests : IDisposable
         // The private helper's evidence: the rejection the run observed, and each caller row it quotes.
         Assert.Equal(
             [
-                "- `Gate(PUB6660002, [redacted], False) → rejects Block.Refused { Reference: [redacted], Region: \"PUB6660002\" } "
+                "- `Gate(PUB6660002, [redacted], false) → rejects Block.Refused { Reference: [redacted], Region: \"PUB6660002\" } "
                     + "(via Submit \"decision\": (region: \"PUB6660002\", open: false, reference: [redacted]) "
                     + "rejects Block.Refused { Reference: [redacted], Region: \"PUB6660002\" })`",
-                "- `Gate(PUB6660002, [redacted], True) → 1 "
+                "- `Gate(PUB6660002, [redacted], true) → 1 "
                     + "(via Submit \"decision\": (region: \"PUB6660002\", open: true, reference: [redacted]) == 1 emits [Audit.Coded([redacted])])`",
             ],
             markdown.Split('\n').Where(line => line.StartsWith("- `Gate(", StringComparison.Ordinal)));

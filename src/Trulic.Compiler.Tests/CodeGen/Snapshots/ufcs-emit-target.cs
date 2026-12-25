@@ -464,7 +464,7 @@ public closed record Ev : global::System.IComparable<Ev>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("G = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.G));
+                builder.Append("G = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.G));
                 return true;
             }
 
@@ -706,7 +706,7 @@ public closed record CrateError : global::System.IComparable<CrateError>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Reason = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Reason));
+                builder.Append("Reason = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Reason));
                 return true;
             }
 
@@ -943,8 +943,8 @@ public sealed record Point(
 
     private bool PrintMembers(global::System.Text.StringBuilder builder)
     {
-        builder.Append("X = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.X));
-        builder.Append(", Y = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Y));
+        builder.Append("X = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.X));
+        builder.Append(", Y = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Y));
         return true;
     }
 
@@ -1130,7 +1130,7 @@ public sealed class Amount : global::System.IEquatable<Amount>, global::System.I
     {
         global::System.Text.StringBuilder builder = new global::System.Text.StringBuilder();
         builder.Append("Amount { ");
-        builder.Append("V = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.V));
+        builder.Append("V = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.V));
         builder.Append(" }");
         return builder.ToString();
     }
@@ -1393,8 +1393,8 @@ public sealed class Crate : global::System.IEquatable<Crate>, global::System.ICo
     {
         global::System.Text.StringBuilder builder = new global::System.Text.StringBuilder();
         builder.Append("Crate { ");
-        builder.Append("Stage = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Stage));
-        builder.Append(", V = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.V));
+        builder.Append("Stage = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Stage));
+        builder.Append(", V = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.V));
         builder.Append(" }");
         return builder.ToString();
     }
@@ -1706,7 +1706,7 @@ public sealed class Counter : global::System.IEquatable<Counter>, global::System
     {
         global::System.Text.StringBuilder builder = new global::System.Text.StringBuilder();
         builder.Append("Counter { ");
-        builder.Append("Total = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Total));
+        builder.Append("Total = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Total));
         builder.Append(" }");
         return builder.ToString();
     }

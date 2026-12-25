@@ -1893,7 +1893,14 @@ least one digit after `0x`.
 `\t`, `\r`, `\0`, `\\`, `\"`, plus the numeric escapes `\xNN` (two hex digits)
 and `\uXXXX` (four hex digits). Any other escape — or a numeric escape with too
 few hex digits — is a lexer error (`TRULIC1007`); escapes are never passed
-through silently. The literal's *value* is NFC-normalized at lex time (§3.1.2),
+through silently. A character that changes the direction of text (U+202A to
+U+202E, U+2066 to U+2069) is `TRULIC1017`, in a string, a comment or anywhere
+else: an editor would show the code in another order than Trulic reads it. Write
+such a character as an escape ([ADR-0106](adr/0106-text-direction-characters.md)).
+A file is UTF-8, and the character U+FFFD in it, which stands for text that a program
+could not read, is `TRULIC1018`; write `\uFFFD` for the character itself.
+The formatter, the guide and a failed row write an escape for each character that
+a reader cannot see, such as a zero-width space or a no-break space. The literal's *value* is NFC-normalized at lex time (§3.1.2),
 so `"café"` denotes the same string whether the editor saved the file with a
 precomposed `é` or a combining accent.
 
@@ -2043,17 +2050,18 @@ quoted and escaped as §3.1 writes one, and so does a field whose alias chain
 ends at `String`, also where a generic union takes that alias as its type
 argument (`Box<Label>` prints `Full("a")`). A union's type case that holds a `String` prints it the same
 way, so the case holding `"Unknown"` and the inline case `Unknown` read apart.
-Every other field prints as the same value prints inside `Some(…)` or a list, so
-a variant in a payload recurses: `Wraps(Ready("a"))`. The same text appears in
-`.Text`, inside a container, in a captured trace, and where a failing verify row
-renders a value. A module's OWN union that takes a built-in union's name renders
-the same way, and so does `ExternFault`'s `Unexpected`, whose payload tells two
-faults apart.
+Every other field prints as its own `.Text` does, so a variant in a payload
+recurses: `Wraps(Ready("a"))`. The same text appears in `.Text`, in a captured
+trace, and where a failing verify row renders a value. A module's OWN union that
+takes a built-in union's name renders the same way, and so does `ExternFault`'s
+`Unexpected`, whose payload tells two faults apart.
 
-The rule stops at two boundaries. A string inside a container prints unquoted,
-as the container prints it: `Ready(Some("a"))` prints `Ready(Some(a))`. A shape
-or an entity keeps the host spelling, `Card { Number = 4111 }`, also inside a
-variant's payload.
+**A value prints the same at every depth.** A date, a `Boolean` or a number inside
+an `Option`, a list, a map or a shape prints as the table above gives it:
+`Some(2026-01-01)`. A `String` inside another value prints as a string literal, so
+`["a, b"]` and `["a", "b"]` read apart
+([ADR-0107](adr/0107-one-text-for-a-value-at-every-depth.md)). A shape or an entity
+keeps the host's `=`, `Card { Number = 4111, Holder = "Ann" }`, also inside a variant's payload.
 
 **That rendering is one way.** `Ready("a")` looks like a construction, and
 nothing parses it back. A union or an error has no literal spelling, so the
@@ -2535,7 +2543,8 @@ so it fails before the function runs. A record that fails a check there is
 rejection (`` `Account { Balance: -5, Limit: 2 }` is not a valid Account: it
 fails `Balance >= 0 - Limit` (Account.Overdrawn) ``). A check that reads a field
 the build does not read, or calls a function, leaves the record to the gate.
-A row's expectation is not judged, because the emitted row guards it.
+A row's expectation is not judged, because the emitted row guards it. The `where`
+and the rows of a `forall` claim are judged like a body.
 
 **An example or a seed the build cannot decide is read when it runs.** An
 `example` or an `init { … }` seed whose checks read a value the build does
@@ -2596,8 +2605,8 @@ that for n = -1 it fails `Balance >= 0` (Account.Negative). `` The help line
 names the remedies: guard the fields the failing check reads, take the record
 as a parameter, so the caller builds it, or declare the rejection. A
 transition arrow's update rebuilds its record too, and owes the same proof;
-its remedies are the arrow's own `when` or `check … rejects` (§3.6.1,
-item 16).
+a landing anywhere in an arrow may assume what that proof does, and the
+remedies are the arrow's own `when` or `check … rejects` (§3.6.1, item 16).
 
 A landing whose rejection the clause carries owes no proof. But Z3 also asks
 whether any value that the landing can take passes the alias's checks. When
@@ -4195,7 +4204,7 @@ union DeletionStatus {
 14. **Source patterns**: a source is a pattern of the `match` grammar as well (§4.7.6, #1241 D16), over the block's state union, so the state it names is matched as a `match` arm matches it. `Hold h => Booked(guest) when h.Until >= now` binds the whole state, `Booked(g) => Staying(g)` binds a payload field by position, `Hold { Until: u } => Free when u < 3` binds one by field, and a type-case state is named by its type. The names are in scope on the arrow's guard, target, `check` and `with`, and shadow a field of the same name. In a source list each pattern binds the same names at the same types, `[Booked(g), Staying { Guest: g }] => Free when g > 0`, since the arrow reads one `g` whichever state it leaves: a list whose patterns bind different names, or one name at two types, is `TRULIC2174`, and its message names each source and what it binds. A source binds no name the arrow already binds: a parameter of its transition (`Bump(u: Integer): Hold(u) => …`), the binder of its fact's head (`Captured(a) { Hold(a) => … }`) or the fact's whole-value binding (`Captured c { Hold(c) => … }`) is `TRULIC2003` at the source's binder, since the arrow reads each name as one value. Nor does a head or a source bind a name the transition already takes: `self`, the host, `event`, the fact a group's `Apply` takes, or a capability of the block under its own or its camel-cased name (`moment` beside `using [Moment]`) is `TRULIC2003` at the binder too. A qualifier in a source or a head names the union it resolves to, as in a `match` arm, whether or not the pattern binds: `Go: Other.Off => On` in `State`'s block, where both unions declare `Off`, is `TRULIC2098`, and a qualifier that names nothing (`Nope.Off`) is `TRULIC2157`; the block's own union may qualify its states (`State.Off`). A `never` or `never ever` claim names states, with no pattern; a pattern there is refused.
     **Conditions live on arrows as guards** (the design rule of 2026-10-22): a head or a source names a case and binds names, and what a value must be is the arrow's `when`. A literal or a comparison in a head or a source (`Waiting(7)`, `Hold(< 3)`) tests a value, so it is `TRULIC1014`, and the help writes the guard: bind the value to a name and test the name in `when`. The arrows of a transition or a fact are then still read top down by their guards alone, and the guard is where the proof, the diagram and the docs read the condition.
 15. **Any source**: `_` as a source is a fact's, or a whole-record block's; on a command of a union or field machine it is reserved (`TRULIC1014`). A whole-record command whose arrows all carry a `when` falls through to its `otherwise`, or is `TRULIC2097`, as any other chain.
-16. **The record's checks**: an arrow's update rebuilds the record, so a shape's or an entity's `check`s (§3.6) hold of the record the arrow leaves too (#751). A check the update or the target can break owes a proof, as a landing does (§3.3): it may assume that the state the arrow starts from is a valid record, that the arrow's `when` and its own `check`s passed and the earlier arrows' guards in its chain did not, and that each name the arrow reads is a value of its type; each field after the update is the value the update sets, the target for the governed field, or the field as it was. A check that the arrow's `when` or one of its own `check`s restates over the updated fields holds without the proof: `when Balance + amount <= Cap` proves `check Balance <= Cap` for `with { Balance: Balance + amount }`. A field the arrow rebuilds with no value of its own, one a nested path sets (`with { Home.City: city }`) or the state an inherited arrow enters, is no updated field a guard can spell, so a check that reads it is restated by no guard, `when Home.City != ""` included: that guard reads the field before the update. The record such a path rebuilds re-runs its own checks (`Home with { City: city }` is an `Address`), and owes the gate's proof as a landing of its type does (§3.3), whether or not the host has checks: `TRULIC3020` at the update, or `TRULIC2173` for a constant, with the arrow's own `when` or `check` as remedies. An arrow the proof does not cover is `TRULIC3020` at its `with`, naming the values Z3 found, or what it does not read; the remedies are the arrow's own `when`, or its own `check <condition> rejects E.Member` against the block's error union, which refuses the command (or the fact, Facts rule 3) before the update. A command and a fact follow this one rule: a record check never refuses an arrow by itself, and the channel stays `TransitionRejection<State, E>` (item 8). A check that reads no field the arrow sets is not read.
+16. **The record's checks**: an arrow's update rebuilds the record, so a shape's or an entity's `check`s (§3.6) hold of the record the arrow leaves too (#751). A check the update or the target can break owes a proof, as a landing does (§3.3): it may assume that the record before the update is valid and in a state the arrow leaves, that the arrow's `when` and its own `check`s passed and the guards of the earlier arrows from that state did not, and that each name the arrow reads and each value it sets is a value of its type; so a check can depend on the state: `check At == Stage.Draft || Total > 0` holds of `Open => Closed`, since an `Open` record has a positive `Total`; each field after the update is the value the update sets, the target for the governed field, or the field as it was. A check that the arrow's `when` or one of its own `check`s restates over the updated fields holds without the proof: `when Balance + amount <= Cap` proves `check Balance <= Cap` for `with { Balance: Balance + amount }`. A field the arrow rebuilds with no value of its own, one a nested path sets (`with { Home.City: city }`) or the state an inherited arrow enters, is no updated field a guard can spell, so a check that reads it is restated by no guard, `when Home.City != ""` included: that guard reads the field before the update. The record such a path rebuilds re-runs its own checks (`Home with { City: city }` is an `Address`), and owes the gate's proof as a landing of its type does (§3.3), whether or not the host has checks: `TRULIC3020` at the update, or `TRULIC2173` for a constant, with the arrow's own `when` or `check` as remedies. An arrow the proof does not cover is `TRULIC3020` at its `with`, naming the values Z3 found, or what it does not read; the remedies are the arrow's own `when`, or its own `check <condition> rejects E.Member` against the block's error union, which refuses the command (or the fact, Facts rule 3) before the update. A command and a fact follow this one rule: a record check never refuses an arrow by itself, and the channel stays `TransitionRejection<State, E>` (item 8). A check that reads no field the arrow sets is not read.
 
 **Terminal states**
 
@@ -7780,10 +7789,10 @@ A guard is a decision point in its own right: it adds to the function's complexi
 
 - **Variant matches** must cover every variant of the union. A missing case is `TRULIC2077`, a locked error naming the union and the uncovered variant. The editor's quick fix adds one arm per missing case after the written arms, with `___` as its result. It keeps every guard and adds no catch-all. The guard-cover proof fragment below is the exception. Codegen retains the non-exhaustive throw as a fallback. Coverage is read across the **arms that name one variant**, and the two tables below state it per pattern shape and per closure form.
 - **Predicate matches** — dispatch on comparison predicates (`>`, `>=`, `<`, `<=`) over a numeric domain — close when their intervals cover it: the host range of an `Integer` or a `Decimal`, and every value of a `Rational`, which has no bound. Analysis warns with `TRULIC2030` about a possible gap. The build checks the admitted inputs (§4.7.3).
-- **Value matches** use unguarded literal arms over a scalar subject. Analysis can warn with `TRULIC2102`. The build checks the admitted inputs (§4.7.3). For example, `match n { 1 => …  2 => … }` leaves a gap over `Integer` unless a constraint excludes all other values.
+- **Value matches** use unguarded literal arms over a scalar subject, or the arms of an `Option`. Analysis can warn with `TRULIC2102`. The build checks the admitted inputs (§4.7.3). For example, `match n { 1 => …  2 => … }` leaves a gap over `Integer` unless a constraint excludes all other values.
 - **Guarded matches** — a match carrying any `when` guard — must be closed by its **unguarded** arms. A guard is an arbitrary runtime predicate, so a guarded arm may fail to fire; if nothing unguarded covers the domain, every guard being false leaves no arm to run. That is refused with `TRULIC2097` (error, non-overridable), naming the subject and the offending arm. Both totality codes read the same coverage tables below, so the diagnostics cannot disagree about one program. A guarded match that the guard-cover proof of `trulic compile` answers is the exception (#605): `TRULIC2097` leaves it to that proof, which reports it Verified when the guards cover every input and Failed when they do not. The proof answers a match in executable code (a function body, a `check` clause, a transition arrow) whose subject is a name in scope, not a `let`, whose type is `Integer`, `Decimal`, `Rational` or a union (not an enum), directly or through an alias, and whose arms are in the forms the proof states; an arm the emitter drops (§3.15.12) is not read, as the proof does not encode it. Each pattern is `_`, a numeric literal in decimal digits, representable at its pattern slot, or a variant, unqualified or qualified by any spelling that names the subject's union (`Ev.Payload`, `L.Ev.Payload`, `Alpha.Lib.Ev.Payload`, an alias of the union), bare or with payload slots that are each `_` or a binding of a field whose declared type is a built-in number or `Boolean`. Each guard is built from `true`, `false`, integer literals in decimal digits (a hexadecimal one such as `0xFF` keeps `TRULIC2097`) and their negations, exact fractional literals, the subject, the arm's own numeric or `Boolean` bindings, any other name in scope whose type is a number or `Boolean`, the comparisons, `&&`, `||` and `!`. The proof reads each of these names as any value its type holds at run time: the `check` clauses of its alias, the bounded Integer representation, the finite Decimal representation, and the unbounded Rational domain. So `_ when n <= 9223372036854775807` over an `Integer` is Verified, and so is `match s { 1 => …  2 => …  _ when p => … }` over `s: Small` with `type Small: Integer check value >= 1 && value <= 2` (the repro of #605). This guarded-cover fragment admits comparisons, Boolean combinations and Rational `+ - *`. It declines division and checked Integer arithmetic guards. That is a fragment limit, not Decimal rounding or a Rational magnitude bound. General numeric obligations retain typed bounds and operation-definedness checks (§4.8.8). So `match n { _ when n >= 0 => …  _ when n < 0 => … }` over `n: Integer` compiles, and `trulic compile` proves it. `TRULIC2097` keeps every other guarded match, because the proof cannot answer it: an enum subject, a subject or guard name whose alias has a `check` clause outside the guard forms (`check value / 2 >= 0`), a subject or guard name typed by an alias whose chain names, read by name in the module, another type than its author declared (a local `Base` beside an imported `type Public: Base`, or a same-named union beside a hidden one), a guard that reads a name of another type or uses another form (a call, arithmetic, a `String`), a comparison pattern or a literal inside a payload pattern, a match under a path condition or after a `check` clause of its function (in a later clause or the body) that reads the subject or a name a guard reads (`if (n > 5) { match n { … } }`, or the code after `if (n <= 5) { return … }`, which runs under `!(n <= 5)` as an `else` would; a condition over other names only, such as `if (stop) { return … }`, constrains nothing the proof reads, so the proof answers the match under it), a subject or guard name the same root reads elsewhere, a `let`-bound subject or guard name, a `verify` row and an `example` value. A match left to the proof reports neither `TRULIC2102` nor `TRULIC2077`; the proof answers coverage. Arm typing and reachability still apply.
 
-Every shape of the rule reaches every position an emitter lowers, and so do the reachability rules beside it (`TRULIC2049`, `TRULIC2086`, `TRULIC2087`): a function body, a `check` clause, a transition arrow (a fact's among them), a block's `init { … }` record, a `verify` row, and an `example` value. A `forall` row is the exception. The solver encodes it and the sampler runs it on the Core-IR evaluator, so it never reaches the host compiler (`#600`).
+Every shape of the rule reaches every position that holds an expression, and so do the reachability rules beside it (`TRULIC2049`, `TRULIC2086`, `TRULIC2087`): a function body, a `check` clause, a transition arrow (a fact's among them), a block's `init { … }` record, a `verify` row, a `forall` claim with its `where`, and an `example` value.
 
 ```trulic ignore
 match n {
@@ -9975,7 +9984,7 @@ no language order.
 |---|---|---|
 | `verified` | Each assertion has an input and Z3 proves the claim and defect-freedom (`proven`), or Z3 refused and every assertion had samples and held on all of them (`sampled(N)`) | — (`TRULIC3006` warns on a sampled claim) |
 | `failed` | The prover or sampler supplied an admitted concrete counterexample, with numeric evidence validated under §4.8.8, or a sample falsified a claim Z3 proved (`TRULIC3024`, §6.9.7) | error |
-| `unverified` | The claim has no certified answer: the solver returned `unknown` or timed out, Z3 cannot read the construct, an assertion lacks a witness, a helper rejected in the filter, a `verify` row's execution raised, or Z3's counterexample held when run (`TRULIC3024`, §6.9.7); operational allocation, cancellation or budget loss grants no proof or domain outcome | error |
+| `unverified` | The claim has no certified answer: the solver returned `unknown` or timed out, Z3 cannot read the construct, an assertion lacks a witness, a helper rejected in the filter, a `verify` row's execution raised, Z3's counterexample held when run (`TRULIC3024`, §6.9.7), or no value can stand for it; operational allocation, cancellation or budget loss grants no proof or domain outcome | error |
 | `refused` | Z3 declined — unsupported encoding or evidence (including an algebraic-only Rational model, a zone conversion or an opaque callee), an unexpandable equality position (§3.7.5), an ordering over a sort the tier cannot order (§6.9.2), or an undischarged defect-freedom side-condition — and the sampler could not answer either: it has no generator for a binding or it could not finish (a sample raised an exception naming no defect, or a fault occurred before any sample was drawn) | warning (`TRULIC3008`) |
 
 For declared claims without result rows, the module rollup follows [ADR-0002](adr/0002-unified-verification-runtime.md#four-state-model).
@@ -10092,7 +10101,7 @@ A `transitions` block (§3.6.1) may hold `verify … forall` blocks beside its `
 
 Z3 answers a claim from its encoding, and the sampler answers it from the program, on the Core-IR evaluator ([ADR-0049](adr/0049-core-ir-evaluator.md)). Both implement the same semantics, and a defect in the encoder makes them differ. So every answer Z3 gives a claim is checked against a run (#1049), in `trulic compile` and in the editor, with no option to turn it off:
 
-- **A failed claim's counterexample is run.** The sampler runs the claim on Z3's input. When the run fails too, the counterexample is confirmed.
+- **A failed claim's counterexample is run.** The sampler runs the claim on Z3's input. When the run fails too, the counterexample is confirmed. Z3 does not know the characters of a `String` or the items of a `List`. It names the value by a symbol, and gives its length where the claim reads it, so the run builds a value of that length. Where Z3 leaves a part of the input without a value, the run fills it with a value of its type. When no value can stand for the symbol, no input breaks the claim and it is `unverified`.
 - **The run checks each assertion of a proof.** A sample counts only for the assertions it reaches. The verifier asks Z3 for an input to each assertion that has no sample.
 
 When the run contradicts Z3, the run wins, because it executes the program and Z3 does not:
@@ -10187,6 +10196,8 @@ pure Decode(data: Bytes): Bytes {
 - It tries up to 50 values per binding from comparisons between that binding and a signed numeric literal in the claim.
   It includes the literal and the adjacent representable values for `Integer` and `Decimal`. A `Rational` has no nearest neighbor.
   For several bindings the sampler cycles through the lists together. It does not try every combination.
+
+A boundary or random draw of a constrained number is one that the number's own checks admit, where the sampler finds such a value.
 
 **Evidence.** Each assertion counts only the assignments on which it ran. The assertions can accept different assignments.
 A held claim reports `sampled(N)`, where `N` is the smallest count.

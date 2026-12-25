@@ -1,8 +1,10 @@
 using System.Globalization;
 using System.Diagnostics.CodeAnalysis;
 using System.Numerics;
+using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Naming;
@@ -32,7 +34,7 @@ public sealed partial class ConjectureSampler
 {
     private static string EquivalenceInputText(object? value) => value switch
     {
-        string text => System.Text.Json.JsonSerializer.Serialize(text),
+        string text => ShownText.Quoted(text),
         RecordValue record => record.TypeName + " { " + string.Join(", ", record.Fields.Select(field => field.Key + ": " + EquivalenceInputText(field.Value))) + " }",
         _ => Show(value),
     };
@@ -223,7 +225,7 @@ public sealed partial class ConjectureSampler
         catch (Exception exception)
         {
             RecordLostAttempt();
-            return Refused($"equivalence sampling stopped: {exception.GetType().Name}: {exception.Message}");
+            return Refused($"equivalence sampling stopped: {CoreEvaluationRefusal.Told(exception)}");
         }
     }
 
@@ -294,7 +296,7 @@ public sealed partial class ConjectureSampler
         { throw new EncoderResourceException(exception.Message); }
         catch (Exception exception)
         {
-            return new(ReplayKind.Unknown, $"{exception.GetType().Name}: {exception.Message}; {shown}");
+            return new(ReplayKind.Unknown, $"{CoreEvaluationRefusal.Told(exception)}; {shown}");
         }
     }
 

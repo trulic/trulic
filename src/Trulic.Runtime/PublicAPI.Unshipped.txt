@@ -211,7 +211,7 @@ Trulic.Runtime.Internal.TrulicRender
 const Trulic.Runtime.Internal.TrulicRender.Absent = "none" -> string!
 static Trulic.Runtime.Internal.TrulicRender.Redacted.get -> object!
 static Trulic.Runtime.Internal.TrulicRender.Describe(object? value) -> string?
-static Trulic.Runtime.Internal.TrulicRender.DescribeCase(object? value) -> string?
+static Trulic.Runtime.Internal.TrulicRender.DescribeNested(object? value) -> string?
 Trulic.Runtime.Internal.Verification.CanonicalCapabilityDefaults
 static readonly Trulic.Runtime.Internal.Verification.CanonicalCapabilityDefaults.CauseId -> System.Guid
 static readonly Trulic.Runtime.Internal.Verification.CanonicalCapabilityDefaults.Collation -> Trulic.Runtime.Collation!

@@ -221,7 +221,7 @@ public closed record Status : global::System.IComparable<Status>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Level = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Level));
+                builder.Append("Level = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Level));
                 return true;
             }
 

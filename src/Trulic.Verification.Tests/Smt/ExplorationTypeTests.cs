@@ -406,8 +406,8 @@ public sealed class ExplorationTypeTests
         });
         var original = Assert.IsType<ReplayObservation>(ReplayObservation.Of(batch.Replay(fn, input)));
         var result = ProjectExploration.Reduce(input, original, next => batch.Replay(fn, next));
-        Assert.Equal("line = Line { Placed = \"2026-01-01\", Coupon = None, Notes = Map {  }, "
-            + "Tag = \"00000000-0000-0000-0000-000000000001\", Quantity = 4611686018427387904 }",
+        Assert.Equal("line = Line { Placed: \"2026-01-01\", Coupon: None, Notes: Map {  }, "
+            + "Tag: \"00000000-0000-0000-0000-000000000001\", Quantity: 4611686018427387904 }",
             ReplayValue.Display(result.Best!.Values));
     }
 }

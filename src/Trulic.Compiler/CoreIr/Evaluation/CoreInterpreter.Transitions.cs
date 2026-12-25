@@ -426,7 +426,7 @@ internal sealed partial class CoreInterpreter
         if (fact is EvaluatedTypeUnion)
             throw Refuse(at, "a fact of a union with type cases");
         if (fact is not EvaluatedCase @case)
-            throw Refuse(at, $"a fact that is a {Kind(fact)}");
+            throw Refuse(at, $"a fact that is {Kind(fact)}");
         if (dispatch.Handlers.Length != group.Facts.Length)
             throw Refuse(dispatch, $"the handles group at {group.Location} lowers to other facts than it declares");
         var members = dispatch.Handlers.Zip(group.Facts, (handler, written) => (Handler: handler, Fact: written))

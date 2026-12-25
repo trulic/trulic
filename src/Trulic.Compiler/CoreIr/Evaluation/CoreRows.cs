@@ -423,7 +423,7 @@ internal sealed partial class CoreInterpreter
     }
 
     private static DomainOutcome<object?> OutcomeOf(object? value) =>
-        value as DomainOutcome<object?> ?? throw Refuse($"a {Kind(value)} where a domain outcome is held");
+        value as DomainOutcome<object?> ?? throw Refuse($"{Kind(value)} where a domain outcome is held");
 
     private static bool FailOnError(IVerificationRunContext ctx, Result<object?, object?> result)
     {
@@ -563,7 +563,7 @@ internal sealed partial class CoreInterpreter
         if (type is null || Resolve(type, analysis) is not { } resolved)
             return value;
         for (var i = 1; i < resolved.AliasPath.Count; i++)
-            value = value is EvaluatedAlias alias ? alias.Value : throw Refuse($"a {Kind(value)} read below an alias");
+            value = value is EvaluatedAlias alias ? alias.Value : throw Refuse($"{Kind(value)} read below an alias");
         return value;
     }
 
@@ -983,7 +983,7 @@ internal sealed partial class CoreInterpreter
         }
 
         var cast = Cast(Input());
-        var actual = cast is EvaluatedAlias held ? held.Value : throw Refuse(row, $"a {Kind(cast)} where the alias {alias.Name} is held");
+        var actual = cast is EvaluatedAlias held ? held.Value : throw Refuse(row, $"{Kind(cast)} where the alias {alias.Name} is held");
         var expectedCore = row.Expectation.Value ?? throw Refuse(row, "an alias row with no expected value");
         var expected = Eval(expectedCore, frame);
         ComparisonCheck(ctx, "==", LiteralCast(expectedCore, baseBound, frame.Analysis), actual, new Expectation(expected, null, false, null), baseBound, frame);

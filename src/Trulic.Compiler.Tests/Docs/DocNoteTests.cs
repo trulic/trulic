@@ -75,6 +75,36 @@ public sealed class DocNoteTests
         Assert.Equal("alias", Assert.Single(Assert.Single(links.Types, t => t.Text == "Rate").Parts).Target!.Kind);
     }
 
+    /// <summary>A value, a name and an id are text. Markdown must not read `*a*` in a value as emphasis, or lose the
+    /// tag `b` that it holds.</summary>
+    [Fact]
+    public void TextThatLooksLikeMarkdown_ReadsAsTheSourceWritesIt()
+    {
+        var module = TrulicParser.Parse("""
+            module Shop.Text
+
+            pure Mark(n: Integer): String {
+              return n > 0 ? "*a* <b>|&lt; `c` ~~d~~" : ""
+
+              verify "marks `*` and <i>" fulfills("A`<1>") {
+                (1) == "*a* <b>|&lt; `c` ~~d~~"
+              }
+
+              verify "law `x`" forall (n: Integer) where n > 0 && "`" != "|" { (n) != "" }
+            }
+            """);
+        var docs = DocSystemBuilder.Build([module], SemanticAnalyzer.Analyze([module])).System;
+
+        var guide = DocumentationMarkdownEmitter.Emit(docs, Assert.Single(docs.Modules));
+        Assert.Contains("- **marks \\`\\*\\` and \\<i\\>**", guide);
+        Assert.Contains(" — fulfills ``A`<1>``", guide);
+        Assert.Contains(@"`1` == ""\*a* \<b>\|\&lt; \`c\` \~\~d\~\~""", guide);
+        Assert.Contains("**law \\`x\\`** ", guide);
+        Assert.Contains(" — ``forall (n: Integer) where n > 0 && \"`\" != \"|\"``", guide);
+        Assert.Contains("## A\\`\\<1\\>", DocumentationMarkdownEmitter.EmitRequirements(docs));
+        Assert.Contains("<code>1</code> == \"*a* &lt;b&gt;|&amp;lt; `c` ~~d~~\"", DocumentationHtmlEmitter.Emit(docs, [new("text", "Shop.Text", guide, "Shop.Text")], ""));
+    }
+
     [Fact]
     public void TheDigestOfTheSource_IsTheSameForEachLineEnd()
     {

@@ -30,6 +30,10 @@ public static class DiagnosticCodes
 
     public const string NestsTooDeep = "TRULIC1016";
 
+    public const string TextDirectionCharacter = "TRULIC1017";
+
+    public const string UnreadableText = "TRULIC1018";
+
     // Semantic errors (TRULIC2xxx)
     public const string UndefinedType = "TRULIC2001";
     public const string UndefinedSymbol = "TRULIC2002";

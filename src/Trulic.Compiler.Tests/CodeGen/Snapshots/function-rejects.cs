@@ -43,7 +43,7 @@ public closed record DivisionError : global::System.IComparable<DivisionError>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Attempted = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Attempted));
+                builder.Append("Attempted = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Attempted));
                 return true;
             }
 

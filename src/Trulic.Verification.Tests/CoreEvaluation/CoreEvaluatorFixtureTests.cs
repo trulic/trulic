@@ -14,6 +14,43 @@ namespace Trulic.Verification.Tests.CoreEvaluation;
 /// mod and rem, overflow, Rational and Decimal, unions, records and landings, with rows that fail and throw.</summary>
 public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
 {
+    /// <summary>The evaluator compiles a function that a search calls many times. The compiled function gives the
+    /// answers and the defects of the first calls.</summary>
+    [Theory]
+    [InlineData("Integer", "-(n + 1)", "-1")]
+    [InlineData("Integer", "-(-n)", "0")]
+    [InlineData("Boolean", "-(n * 2) > n - 1", "true")]
+    [InlineData("Decimal", "0.50", "0.50")]
+    public void ALaterCall_GivesTheAnswerOfTheFirst(string result, string expression, string zero)
+    {
+        var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("repeated.trulic", $$"""
+            module Test.Repeated
+            pure Answer(n: Integer): {{result}}
+            {
+              return {{expression}}
+              verify "zero" { (0) == {{zero}} }
+            }
+            """)]);
+        long[] inputs = [0, 5, -7, long.MaxValue, long.MinValue];
+        var evaluator = CoreEvaluator.Build(modules, paths, config: null);
+        string Answer(long input)
+        {
+            try
+            {
+                return FormattableString.Invariant($"{evaluator.Call("Test.Repeated", "Answer", [input])}");
+            }
+            catch (OverflowException defect)
+            {
+                return defect.Message;
+            }
+        }
+
+        var first = inputs.Select(Answer).ToList();
+        for (var call = 0; call < 500; call++) Answer(call);
+
+        Assert.Equal(first, inputs.Select(Answer));
+    }
+
     [Fact]
     public void MappedTraitReadsUseTheSelectedTraitAndItsFullPath()
     {
@@ -897,7 +934,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (1) == "Point { X = 1 }"
           }
         }
-        """, "EvaluatedRecord")]
+        """, "a `Point`")]
     [InlineData("""
         enum Channel {
           Web
@@ -914,7 +951,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (Channel.Phone) == "call_center"
           }
         }
-        """, "EvaluatedAlias")]
+        """, "a `Preferred`")]
     [InlineData("""
         pure Shown(x: Integer): String
         {
@@ -924,13 +961,13 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (1) == "Some(1)"
           }
         }
-        """, "Option`1")]
+        """, "an Option")]
     public void TheTextProjectionOfAValueInTheEvaluatorsOwnForm_IsRefused_NotJudged(string declarations, string kind)
     {
         var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("probe-refused-text.trulic", "module Probe.RefusedText\n\n" + declarations)]);
         var rows = CoreEvaluatorParity.Run(CoreEvaluator.Build(modules, paths, config: null), filter: null, default);
         var row = Assert.Single(rows);
-        Assert.Contains($"the Text projection of a {kind}", row.Refusal ?? "judged: " + row.Result?.State, StringComparison.Ordinal);
+        Assert.Contains($"the Text projection of {kind}", row.Refusal ?? "judged: " + row.Result?.State, StringComparison.Ordinal);
     }
 
     /// <summary>Each field the comparison reads makes a difference when only that field changes.</summary>

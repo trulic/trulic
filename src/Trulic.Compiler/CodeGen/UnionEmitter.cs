@@ -370,7 +370,7 @@ public static class UnionEmitter
                 }
             }
             writer.WriteLine();
-            writer.WriteLine($"public override string ToString() => {CommonEmitter.RuntimeRender}.DescribeCase(_value) ?? \"\";");
+            writer.WriteLine($"public override string ToString() => {CommonEmitter.RuntimeRender}.DescribeNested(_value) ?? \"\";");
 
             if (parsers is not null)
             {

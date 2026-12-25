@@ -49,7 +49,7 @@ public closed record ReceiverContract : global::System.IComparable<ReceiverContr
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("TypeName = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.TypeName));
+                builder.Append("TypeName = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.TypeName));
                 return true;
             }
 

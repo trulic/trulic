@@ -40,7 +40,7 @@ public closed record CollectionOperationLookup : global::System.IComparable<Coll
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Value = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Value));
+                builder.Append("Value = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Value));
                 return true;
             }
 

@@ -9,6 +9,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
 using Trulic.Runtime;
@@ -1081,32 +1082,13 @@ internal static class DecisionTableGenerator
         if (System.Numerics.BigInteger.TryParse(value, CultureInfo.InvariantCulture, out var number)
             && number >= 0 && number <= int.MaxValue
             && byId.TryGetValue((int)number, out var s))
-            return $"\"{EscapeStringLiteral(s)}\"";
+            return TreeDocBuilder.Quote(s);
         return "<a string other than the listed literals>";
     }
 
     internal static string RenderStringHybridValue(
         IReadOnlyDictionary<int, string> byId, Expr value) =>
         RenderStringHybridValue(byId, value.ToString());
-
-    private static string EscapeStringLiteral(string s)
-    {
-        var sb = new System.Text.StringBuilder(s.Length + 2);
-        foreach (var c in s)
-            switch (c)
-            {
-                case '\\': sb.Append("\\\\"); break;
-                case '"': sb.Append("\\\""); break;
-                case '\n': sb.Append("\\n"); break;
-                case '\r': sb.Append("\\r"); break;
-                case '\t': sb.Append("\\t"); break;
-                default:
-                    if (c < ' ') sb.Append("\\u").Append(((int)c).ToString("x4", System.Globalization.CultureInfo.InvariantCulture));
-                    else sb.Append(c);
-                    break;
-            }
-        return sb.ToString();
-    }
 
     private static VerificationResult Verified(ModuleVcSubject subject, ModuleVcClaim claim) =>
         new(

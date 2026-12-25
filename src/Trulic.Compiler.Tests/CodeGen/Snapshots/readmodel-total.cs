@@ -43,7 +43,7 @@ public closed record CounterEvent : global::System.IComparable<CounterEvent>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("By = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.By));
+                builder.Append("By = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.By));
                 return true;
             }
 
@@ -343,7 +343,7 @@ public sealed class Counter : global::System.IEquatable<Counter>, global::System
     {
         global::System.Text.StringBuilder builder = new global::System.Text.StringBuilder();
         builder.Append("Counter { ");
-        builder.Append("Total = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Total));
+        builder.Append("Total = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Total));
         builder.Append(" }");
         return builder.ToString();
     }

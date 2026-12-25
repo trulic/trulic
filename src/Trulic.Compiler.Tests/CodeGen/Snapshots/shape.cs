@@ -50,11 +50,11 @@ public sealed record Product(
 
     private bool PrintMembers(global::System.Text.StringBuilder builder)
     {
-        builder.Append("Name = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Name));
-        builder.Append(", Price = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Price));
-        builder.Append(", Discount = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Discount));
-        builder.Append(", Tags = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Tags));
-        builder.Append(", Attributes = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Attributes));
+        builder.Append("Name = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Name));
+        builder.Append(", Price = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Price));
+        builder.Append(", Discount = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Discount));
+        builder.Append(", Tags = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Tags));
+        builder.Append(", Attributes = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Attributes));
         return true;
     }
 

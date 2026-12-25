@@ -51,12 +51,12 @@ public sealed record IntrinsicSignature(
 
     private bool PrintMembers(global::System.Text.StringBuilder builder)
     {
-        builder.Append("Receiver = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Receiver));
-        builder.Append(", Arguments = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Arguments));
-        builder.Append(", Returns = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Returns));
-        builder.Append(", AllowsProperty = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.AllowsProperty));
-        builder.Append(", RequiresDeclaredEquality = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.RequiresDeclaredEquality));
-        builder.Append(", Mutation = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Mutation));
+        builder.Append("Receiver = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Receiver));
+        builder.Append(", Arguments = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Arguments));
+        builder.Append(", Returns = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Returns));
+        builder.Append(", AllowsProperty = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.AllowsProperty));
+        builder.Append(", RequiresDeclaredEquality = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.RequiresDeclaredEquality));
+        builder.Append(", Mutation = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Mutation));
         return true;
     }
 

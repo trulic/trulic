@@ -5,8 +5,10 @@ using System.Globalization;
 using System.Linq;
 using System.Numerics;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Analysis.Mutation;
+using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
@@ -80,7 +82,7 @@ public sealed partial class ConjectureSampler
         {
             return new Result(Outcome.Unverified,
                 "the sampler could not prepare the claim, and drew no sample: "
-                + $"{escaped.GetType().Name}: {escaped.Message}",
+                + CoreEvaluationRefusal.Told(escaped),
                 seed, 0, Reason: OperationalReason(escaped));
         }
     }
@@ -129,7 +131,7 @@ public sealed partial class ConjectureSampler
                 seed, counted ? casesRun : casesRun + 1, Defect: kind)
             : new Result(Outcome.Unverified,
                 $"interpreter could not evaluate {site}: "
-                + $"{escaped.GetType().Name}: {escaped.Message}{witness}",
+                + $"{CoreEvaluationRefusal.Told(escaped)}{witness}",
                 seed, casesRun, Reason: OperationalReason(escaped));
     }
 
@@ -175,11 +177,33 @@ public sealed partial class ConjectureSampler
         public int Lost;
     }
 
+    /// <summary>Whether a draw is a value of a constrained alias. A check that cannot run leaves the answer to the
+    /// judge, which counts the draw.</summary>
+    private static bool Fits(ValueGen? narrow, object value, EvaluatedForall judge)
+    {
+        if (narrow is null) return true;
+        try
+        {
+            return judge.Admits(narrow, value);
+        }
+        catch (Exception unevaluated) when (unevaluated is not OperationCanceledException && OperationalReason(unevaluated) is null)
+        {
+            return true;
+        }
+    }
+
+    private static IReadOnlyList<object> AdmittedOf(ValueGen? narrow, IReadOnlyList<object> boundaries, EvaluatedForall judge)
+    {
+        if (narrow is null) return boundaries;
+        var admitted = boundaries.Where(value => Fits(narrow, value, judge)).ToList();
+        return admitted.Count > 0 ? admitted : boundaries;
+    }
+
     private static Result RunCases(List<DrawnBinding> bindings, BoundForall conjecture, ulong seed,
         int caseCount, bool creditOutcomes, Random rng, EvaluatedForall judge, SampleCounts counts)
     {
         var boundaries = bindings
-            .Select(b => BoundariesFor(b.TypeName, b.AliasChecks))
+            .Select(b => AdmittedOf(b.Narrow, BoundariesFor(b.TypeName, b.AliasChecks), judge))
             .ToList();
         var sweepRadix = boundaries.Count == 0
             ? 0
@@ -231,9 +255,16 @@ public sealed partial class ConjectureSampler
                             drawn = false;
                         continue;
                     }
-                    assignment[binding.Name] = Draw(
+                    var draw = Draw(
                         binding.TypeName, boundaries[bindingIdx], rng,
                         Math.Max(0, drawIndex), crossedIndex[bindingIdx], crossedCount, sweepRadix);
+                    for (var retry = 0; retry < NarrowDrawBudget && !Fits(binding.Narrow, draw, judge); retry++)
+                    {
+                        draw = boundaries[bindingIdx].Count > 0 && rng.Next(0, 3) == 0
+                            ? boundaries[bindingIdx][rng.Next(0, boundaries[bindingIdx].Count)]
+                            : Generators[binding.TypeName].Random(rng);
+                    }
+                    assignment[binding.Name] = draw;
                 }
             }
             catch (Exception generatorFault)
@@ -241,7 +272,7 @@ public sealed partial class ConjectureSampler
                 counts.Lost++;
                 return new Result(Outcome.Unverified,
                     $"the generator could not draw case {caseIdx}: "
-                    + $"{generatorFault.GetType().Name}: {generatorFault.Message}",
+                    + CoreEvaluationRefusal.Told(generatorFault),
                     seed, casesRun, Reason: OperationalReason(generatorFault));
             }
             if (!drawn)
@@ -372,8 +403,9 @@ public sealed partial class ConjectureSampler
                     $"binding `{b.Name}` is of type `{range.Head}` for which no generator exists yet",
                     seed, 0, Decline.BindingDomain));
             }
-            bindings.Add(new DrawnBinding(
-                b.Name, baseName, rangeType is null ? [] : hir.Checks(analysis.AliasChecksOf(rangeType))));
+            IReadOnlyList<BoundCheck> checks = rangeType is null ? [] : hir.Checks(analysis.AliasChecksOf(rangeType));
+            bindings.Add(new DrawnBinding(b.Name, baseName, checks,
+                Narrow: rangeType is null || checks.Count == 0 ? null : GenFor(rangeType, hir, depth: 0).Gen));
         }
         return (bindings, null);
     }
@@ -668,7 +700,7 @@ public sealed partial class ConjectureSampler
         string.Join(", ", a.Select(kv => $"{kv.Key} = {Show(kv.Value)}"));
 
     private sealed record DrawnBinding(
-        string Name, string TypeName, IReadOnlyList<BoundCheck> AliasChecks, ValueGen? Record = null);
+        string Name, string TypeName, IReadOnlyList<BoundCheck> AliasChecks, ValueGen? Record = null, ValueGen? Narrow = null);
 
     private abstract record ValueGen
     {
@@ -693,6 +725,8 @@ public sealed partial class ConjectureSampler
     internal const int MaxDrawnListLength = 3;
 
     internal const int RecordDrawBudget = 256;
+
+    private const int NarrowDrawBudget = 64;
 
     /// <summary>The type <paramref name="type"/> binds to; null when it does not bind, or when binding it
     /// throws.</summary>
@@ -845,12 +879,14 @@ public sealed partial class ConjectureSampler
             $"{TypeName} {{ {string.Join(", ", Fields.Select(f => $"{f.Key}: {Show(f.Value)}"))} }}";
     }
 
+    /// <summary>The value as a source writes it, so two values that differ do not look alike.</summary>
     internal static string Show(object? value) => value switch
     {
         RecordValue record => record.ToString(),
-        string text => text,
+        string text => ModelText.Shown(text),
+        bool flag => flag ? "true" : "false",
         Trulic.Runtime.Option<object?> { IsSome: true } option => $"Some({Show(option.Value)})",
-        _ when HostScalar.Of(value) is { } scalar => scalar.Literal(value!).Trim('"'),
+        _ when HostScalar.Of(value) is { } scalar => scalar.Literal(value!),
         System.Collections.IEnumerable items =>
             $"[{string.Join(", ", items.Cast<object?>().Select(Show))}]",
         _ => Convert.ToString(value, CultureInfo.InvariantCulture) ?? "null",

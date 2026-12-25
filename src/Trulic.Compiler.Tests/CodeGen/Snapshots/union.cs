@@ -48,7 +48,7 @@ public closed record PaymentMethod : global::System.IComparable<PaymentMethod>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Last4 = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Last4));
+                builder.Append("Last4 = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Last4));
                 return true;
             }
 
@@ -80,8 +80,8 @@ public closed record PaymentMethod : global::System.IComparable<PaymentMethod>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Iban = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Iban));
-                builder.Append(", Reference = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Reference));
+                builder.Append("Iban = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Iban));
+                builder.Append(", Reference = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Reference));
                 return true;
             }
 

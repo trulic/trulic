@@ -527,7 +527,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         Assert.Equal(
             new EquivalenceAssessment(
                 EquivalenceVerdict.Disproved,
-                Witness: "a = Price { Amount: 0, Currency: A }, b = Price { Amount: 0, Currency: A }",
+                Witness: "a = Price { Amount: 0, Currency: \"A\" }, b = Price { Amount: 0, Currency: \"A\" }",
                 Row: "(Price { Amount: 0.0, Currency: \"A\" }, Price { Amount: 0.0, Currency: \"A\" }) == false",
                 EvidenceKind: EquivalenceEvidenceKind.DistinguishedAtInput),
             assessment! with { Observation = null });
@@ -1017,7 +1017,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
             assessment! with { Observation = null });
         Assert.Equal(EquivalenceOutcomeKind.Rejected, assessment.Observation!.Original);
         Assert.Equal(EquivalenceOutcomeKind.Rejected, assessment.Observation.Variant);
-        Assert.Equal("GateError.Closed(True)", assessment.Observation.VariantRejectionDisplay);
+        Assert.Equal("GateError.Closed(true)", assessment.Observation.VariantRejectionDisplay);
         Assert.Equal([new EquivalenceNamedValue("a", "50")], assessment.Observation.ComparedInput);
     }
 
@@ -2152,7 +2152,7 @@ public sealed class MutationProofAndEquivalenceTests : IDisposable
         var assessment = new EquivalenceChecker().Check(module, [module], variant, default);
 
         Assert.Equal(EquivalenceVerdict.Disproved, assessment.Verdict);
-        Assert.Equal("(\"\") rejects NameError.Invalid", assessment.Row);
+        Assert.Equal("(\"AA\") rejects NameError.Invalid", assessment.Row);
     }
 
     [Theory]

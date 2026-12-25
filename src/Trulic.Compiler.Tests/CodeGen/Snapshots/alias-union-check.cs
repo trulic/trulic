@@ -541,7 +541,7 @@ public closed record GradeError : global::System.IComparable<GradeError>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Reason = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Reason));
+                builder.Append("Reason = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Reason));
                 return true;
             }
 

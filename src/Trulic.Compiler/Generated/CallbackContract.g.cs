@@ -45,7 +45,7 @@ public closed record CallbackContract : global::System.IComparable<CallbackContr
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("ArgumentIndex = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.ArgumentIndex));
+                builder.Append("ArgumentIndex = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.ArgumentIndex));
                 return true;
             }
 
@@ -73,8 +73,8 @@ public closed record CallbackContract : global::System.IComparable<CallbackContr
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("SeedIndex = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.SeedIndex));
-                builder.Append(", ArgumentIndex = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.ArgumentIndex));
+                builder.Append("SeedIndex = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.SeedIndex));
+                builder.Append(", ArgumentIndex = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.ArgumentIndex));
                 return true;
             }
 
@@ -100,7 +100,7 @@ public closed record CallbackContract : global::System.IComparable<CallbackContr
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("ArgumentIndex = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.ArgumentIndex));
+                builder.Append("ArgumentIndex = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.ArgumentIndex));
                 return true;
             }
 

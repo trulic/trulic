@@ -120,22 +120,20 @@ internal static class MutationEvaluatorStage
         CoreFunction patchedCore,
         IReadOnlySet<(string TargetFunction, string EntryName)> selected,
         out string? refusal,
-        out CoreProgram? overlayProgram,
         CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(selected);
         CoreEvaluator evaluator;
         try
         {
-            overlayProgram = baselineProgram.WithReplacedFunction(mutatedModuleName, baselineHir, patchedFunction, patchedCore);
-            evaluator = CoreEvaluator.Over(overlayProgram, CoreBranchSites.None());
+            evaluator = CoreEvaluator.Over(
+                baselineProgram.WithReplacedFunction(mutatedModuleName, baselineHir, patchedFunction, patchedCore), CoreBranchSites.None());
             refusal = null;
         }
 #pragma warning disable CA1031
         catch (Exception ex) when (ex is not OperationCanceledException)
 #pragma warning restore CA1031
         {
-            overlayProgram = null;
             refusal = $"the evaluator cannot lower the program: {ex.Message}";
             return null;
         }

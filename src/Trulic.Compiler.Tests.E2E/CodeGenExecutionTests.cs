@@ -367,7 +367,7 @@ public class CodeGenExecutionTests
             asm, "Test.IndexedAliasUpdates", "Run").Invoke(null, null)!;
 
         Assert.Equal(
-            "Holder { Plain = {p: 2}, Direct = {d: 1, new: 3}, Chained = {c: 4}, Rows = [Row { Values = [5] }], ByRow = {r: Row { Values = [6] }} }",
+            "Holder { Plain = {\"p\": 2}, Direct = {\"d\": 1, \"new\": 3}, Chained = {\"c\": 4}, Rows = [Row { Values = [5] }], ByRow = {\"r\": Row { Values = [6] }} }",
             result.ToString());
 
         var missing = Assert.Throws<TargetInvocationException>(() =>

@@ -43,7 +43,7 @@ public closed record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::S
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("OrderId = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.OrderId));
+                builder.Append("OrderId = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.OrderId));
                 return true;
             }
 

@@ -35,7 +35,7 @@ internal sealed partial class CoreInterpreter
                     string text => TrulicString.Length(text),
                     TrulicList<object?> list => (long)list.Length,
                     TrulicMap<object, object?> map => TrulicString.Length(map),
-                    var other => throw Refuse(call, $"the Length of a {Kind(other)}"),
+                    var other => throw Refuse(call, $"the Length of {Kind(other)}"),
                 };
             case "Text" when arguments.Length == 0:
                 return TextOf(receiverNode, call, frame);
@@ -47,7 +47,7 @@ internal sealed partial class CoreInterpreter
                     (KeyValuePair<object, object?> entry, "Key") => entry.Key,
                     (KeyValuePair<object, object?> entry, "Value") => entry.Value,
                     (Option<object?> option, "Value") => option.Value,
-                    _ => throw Refuse(call, $"the {call.Name} of a {Kind(receiver)}"),
+                    _ => throw Refuse(call, $"the {call.Name} of {Kind(receiver)}"),
                 };
             }
             case "Value" when arguments.Length == 0:
@@ -145,7 +145,7 @@ internal sealed partial class CoreInterpreter
             long when Holds("Integer") => TrulicText.Of(value),
             decimal when Holds("Decimal") => TrulicText.Of(value),
             Rational when Holds("Rational") => TrulicText.Of(value),
-            _ => throw Refuse(at, $"the Text projection of a {Kind(value)}"),
+            _ => throw Refuse(at, $"the Text projection of {Kind(value)}"),
         };
     }
 
@@ -153,7 +153,7 @@ internal sealed partial class CoreInterpreter
     {
         string text => text,
         IStringAlias alias => alias.Text,
-        _ => throw Refuse(at, $"a {Kind(value)} where text goes"),
+        _ => throw Refuse(at, $"{Kind(value)} where text goes"),
     };
 
     /// <summary>The elements a callback of a collection operation takes, as <c>TrulicSequence.Elements</c> gives
@@ -163,7 +163,7 @@ internal sealed partial class CoreInterpreter
         TrulicList<object?> list => list,
         TrulicMap<object, object?> map => map.Select(entry => (object?)entry),
         string text => TrulicSequence.Elements(text),
-        _ => throw Refuse(at, $"a {Kind(value)} where a collection goes"),
+        _ => throw Refuse(at, $"{Kind(value)} where a collection goes"),
     };
 
     private object? CollectionOperation(CoreIntrinsicCall call, object? receiver, ImmutableArray<CoreExpr> arguments, Frame frame)
@@ -173,7 +173,7 @@ internal sealed partial class CoreInterpreter
         switch (call.Name)
         {
             case "add" when IsTimeValue(receiver):
-                return Shifted(receiver, ScalarValue(arguments[0], frame)) ?? throw Refuse(call, $"an add to a {Kind(receiver)}");
+                return Shifted(receiver, ScalarValue(arguments[0], frame)) ?? throw Refuse(call, $"an add to {Kind(receiver)}");
             case "add":
                 return AsList(receiver, call).Add(Argument(0));
             case "contains":
@@ -185,14 +185,14 @@ internal sealed partial class CoreInterpreter
                 {
                     TrulicList<object?> list => list.Get(AsLong(Argument(0), call)),
                     TrulicMap<object, object?> map => map.Get(Argument(0)!),
-                    _ => throw Refuse(call, $"a get of a {Kind(receiver)}"),
+                    _ => throw Refuse(call, $"a get of {Kind(receiver)}"),
                 };
             case "set":
                 return receiver switch
                 {
                     TrulicList<object?> list => list.Set(AsLong(Argument(0), call), Argument(1)),
                     TrulicMap<object, object?> map => map.Set(Argument(0)!, Argument(1)),
-                    _ => throw Refuse(call, $"a set of a {Kind(receiver)}"),
+                    _ => throw Refuse(call, $"a set of {Kind(receiver)}"),
                 };
             case "remove":
                 return AsMap(receiver, call).Remove(Argument(0)!);

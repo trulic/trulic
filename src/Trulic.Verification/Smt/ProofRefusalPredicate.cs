@@ -325,6 +325,8 @@ public static class ProofRefusalPredicate
                             landing.Type, landing.Declaring, _hir.Analysis).Count > 0))
                     return null;
                 if (_taintOnly) return null;
+                if (call is not null && _hir.Analysis.AliasCall(call.Callee.Syntax) is not null)
+                    return new Refusal($"`{name}(…)` runs the checks of `{name}`, which the proof does not follow here", at);
                 if (call is not null && VariantsOwner(call) is { } owner)
                 {
                     return new Refusal(

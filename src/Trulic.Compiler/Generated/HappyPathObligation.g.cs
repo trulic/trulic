@@ -62,7 +62,7 @@ public closed record HappyPathObligation : global::System.IComparable<HappyPathO
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Count = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Count));
+                builder.Append("Count = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Count));
                 return true;
             }
 

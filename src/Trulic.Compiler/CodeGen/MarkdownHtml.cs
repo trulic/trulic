@@ -483,7 +483,7 @@ internal static class MarkdownHtml
         return -1;
     }
 
-    private static bool IsEscapable(char c) => "\\`*_{}[]()#+-.!|<>".IndexOf(c) >= 0;
+    private static bool IsEscapable(char c) => c is > ' ' and < '\x7f' && !char.IsLetterOrDigit(c);
 
     internal static string Text(string text) =>
         text.Replace("&", "&amp;").Replace("<", "&lt;").Replace(">", "&gt;");

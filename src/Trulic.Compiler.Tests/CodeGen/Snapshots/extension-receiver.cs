@@ -216,7 +216,7 @@ public sealed record Reading(
 
     private bool PrintMembers(global::System.Text.StringBuilder builder)
     {
-        builder.Append("Celsius = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Celsius));
+        builder.Append("Celsius = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Celsius));
         return true;
     }
 

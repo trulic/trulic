@@ -327,7 +327,10 @@ public sealed class TrulicGenerator : IIncrementalGenerator
                 }
                 foreach (var modDiag in emitPlan.ModuleDiagnostics)
                 {
-                    if (modDiag.ModuleName is not null && moduleSources.TryGetValue(modDiag.ModuleName, out var source))
+                    var index = modDiag.Diagnostic.SourceFile is { } file ? modulePaths.IndexOf(file) : -1;
+                    if (index >= 0)
+                        allDiagnostics.Add((modDiag.Diagnostic, modulePaths[index], moduleTexts[index]));
+                    else if (modDiag.ModuleName is not null && moduleSources.TryGetValue(modDiag.ModuleName, out var source))
                         allDiagnostics.Add((modDiag.Diagnostic, source.Path, source.Text));
                     else
                         allDiagnostics.Add((modDiag.Diagnostic, null, null));

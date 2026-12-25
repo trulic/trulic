@@ -24,6 +24,7 @@ public static class Lexer
         bool seenModule = false;
         bool seenDeclaration = false;
         bool inImportHeader = false;
+        ReportMisleadingText(source, diagnostics);
 
         while (pos < source.Length)
         {
@@ -544,13 +545,13 @@ public static class Lexer
                 char.IsHighSurrogate(c) && pos + 1 < source.Length
                 && char.IsLowSurrogate(source[pos + 1])
                     ? 2 : 1;
-            if (lastUnknownCharPos != pos - 1)
+            if (lastUnknownCharPos != pos - 1 && Array.IndexOf(MisleadingText, c) < 0)
             {
-                var charStr = source.Substring(pos, charLength);
+                var charStr = char.IsControl(c) ? "" : $"'{source.Substring(pos, charLength)}' ";
                 int codePoint = charLength == 2 ? char.ConvertToUtf32(c, source[pos + 1]) : c;
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.UnexpectedCharacter,
-                    $"Unexpected character '{charStr}' (U+{codePoint:X4})",
+                    $"Unexpected character {charStr}(U+{codePoint:X4})",
                     DiagnosticSeverity.Error,
                     new SourceLocation(line, col)));
             }
@@ -561,6 +562,54 @@ public static class Lexer
 
         tokens.Add(new Token(TokenKind.Eof, "", line, col, line, col) { Start = source.Length, End = source.Length });
         return new LexResult(tokens, diagnostics, trivia);
+    }
+
+    /// <summary>What a decoder writes for bytes that are not UTF-8.</summary>
+    private const char Replacement = '\ufffd';
+
+    /// <summary>The characters that embed, override or isolate a text direction, and the one in the place of lost text.
+    /// The source then does not say what a reader sees, in a comment and a string too.</summary>
+    private static readonly char[] MisleadingText =
+        ['\u202a', '\u202b', '\u202c', '\u202d', '\u202e', '\u2066', '\u2067', '\u2068', '\u2069', Replacement];
+
+    private static void ReportMisleadingText(string source, List<Diagnostic> diagnostics)
+    {
+        int pos = 0, line = 1, col = 1;
+        for (var at = source.IndexOfAny(MisleadingText); at >= 0; at = source.IndexOfAny(MisleadingText, at + 1))
+        {
+            while (pos < at)
+            {
+                if (source[pos] is '\r' or '\n')
+                    AdvanceNewline(source, ref pos, ref line, ref col);
+                else
+                {
+                    pos++;
+                    col++;
+                }
+            }
+            if (source[at] == Replacement)
+            {
+                // One lost word is a run of these characters.
+                if (at == 0 || source[at - 1] != Replacement)
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.UnreadableText,
+                        "The text here is not UTF-8, or a program already replaced it with U+FFFD",
+                        DiagnosticSeverity.Error,
+                        new SourceLocation(line, col))
+                    {
+                        Help = "open the file in its own encoding and save it as UTF-8, or write `\\uFFFD` in a string for the character itself",
+                    });
+                continue;
+            }
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.TextDirectionCharacter,
+                $"The character U+{(int)source[at]:X4} makes an editor show this text in another order than Trulic reads it",
+                DiagnosticSeverity.Error,
+                new SourceLocation(line, col))
+            {
+                Help = $"remove it, or write `\\u{(int)source[at]:X4}` in a string",
+            });
+        }
     }
 
     private static void RecordNewline(

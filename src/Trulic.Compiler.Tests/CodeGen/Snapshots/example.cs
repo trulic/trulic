@@ -39,8 +39,8 @@ public sealed record LineItem(
 
     private bool PrintMembers(global::System.Text.StringBuilder builder)
     {
-        builder.Append("Sku = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Sku));
-        builder.Append(", Quantity = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Quantity));
+        builder.Append("Sku = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Sku));
+        builder.Append(", Quantity = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Quantity));
         return true;
     }
 

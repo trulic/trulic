@@ -525,6 +525,39 @@ public class LexerTests
         Assert.Equal("abc", token.Value);
     }
 
+    /// <summary>An editor shows the text after such a character in another order, so a reviewer reads other code.</summary>
+    [Theory]
+    [InlineData("// a\r\n  // b \u202e c", 2, 8, "202E")]
+    [InlineData("let a = \"x\u2066y\"", 1, 11, "2066")]
+    [InlineData("a \u202a b", 1, 3, "202A")]
+    [InlineData("/// doc \u2069", 1, 9, "2069")]
+    public void ACharacterThatChangesTheDirectionOfText_IsRefusedEverywhere(string source, int line, int column, string code)
+    {
+        var error = Assert.Single(Lexer.Tokenize(source).Diagnostics);
+        Assert.Equal(DiagnosticCodes.TextDirectionCharacter, error.Code);
+        Assert.Equal((line, column), (error.Location.Line, error.Location.Column));
+        Assert.Equal($"The character U+{code} makes an editor show this text in another order than Trulic reads it", error.Message);
+        Assert.Equal($"remove it, or write `\\u{code}` in a string", error.Help);
+    }
+
+    [Theory]
+    [InlineData("let a = \"caf\ufffd\"", 1, 13)]
+    [InlineData("a\n// caf\ufffd\ufffd", 2, 7)]
+    [InlineData("a \ufffd b", 1, 3)]
+    public void TextThatIsNotUtf8_IsRefusedEverywhere(string source, int line, int column)
+    {
+        var error = Assert.Single(Lexer.Tokenize(source).Diagnostics);
+        Assert.Equal((DiagnosticCodes.UnreadableText, line, column), (error.Code, error.Location.Line, error.Location.Column));
+    }
+
+    [Fact]
+    public void AnEscapeForTheReplacementCharacter_IsText() =>
+        Assert.Empty(Lexer.Tokenize("let a = \"\\uFFFD\"").Diagnostics);
+
+    [Fact]
+    public void AControlCharacter_IsNamedByItsNumberOnly() =>
+        Assert.Equal("Unexpected character (U+001B)", Assert.Single(Lexer.Tokenize("a \u001b").Diagnostics).Message);
+
     [Fact]
     public void EnclosingMark_IsRejected_NotAnIdentifierCharacter()
     {

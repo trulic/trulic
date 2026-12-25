@@ -144,8 +144,8 @@ public readonly struct Result<T, E> : IEquatable<Result<T, E>>, IFormattable, IH
     public string ToString(string? format, IFormatProvider? formatProvider) =>
         _state == State.Uninitialized ? "Uninitialized" :
         IsOk
-            ? $"Ok({InvariantFormat.FormatValue(_value, format, formatProvider)})"
-            : $"Error({InvariantFormat.FormatValue(_error, format, formatProvider)})";
+            ? $"Ok({InvariantFormat.Field(_value, format, formatProvider)})"
+            : $"Error({InvariantFormat.Field(_error, format, formatProvider)})";
 
     internal static Result<T, E> CreateOk(T value)
     {

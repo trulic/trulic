@@ -92,6 +92,37 @@ public sealed class BuildReportTests : IDisposable
         Assert.Equal(failed + errors > 0 ? "Failed" : "Passed", (string?)summary.Attribute("outcome"));
     }
 
+    /// <summary>XML has no form for a control character, and a console obeys one. Two values that differ in a space
+    /// at the end must not look alike.</summary>
+    [Fact]
+    public void AValueThatDoesNotShow_IsALiteralInTheConsoleAndInEachReport()
+    {
+        Write("trulic.json", Minimum);
+        Write("Echo.trulic", """
+            module Shop.Echo
+            pure Echo(s: String): String
+            {
+              return s
+
+              verify "bell \u0007" {
+                ("a ") == "a"
+                ("x\u0002") == "x\u001b[31m"
+              }
+            }
+            """);
+
+        var output = Compile(1).ReplaceLineEndings("\n");
+
+        Assert.Contains("Echo \"bell \\u0007\" row 1 (s = \"a \")\n       expected a\n       actual   \"a \"\n", output, StringComparison.Ordinal);
+        Assert.Contains("row 2 (s = \"x\\u0002\")\n       expected \"x\\u001B[31m\"\n       actual   \"x\\u0002\"\n", output, StringComparison.Ordinal);
+        Assert.Equal(
+            ["actual: \"a \"; expected: a", "actual: \"x\\u0002\"; expected: \"x\\u001B[31m\""],
+            XElement.Load(Path.Combine(_root, "cases.xml")).Descendants("failure").Select(f => (string)f.Attribute("message")!)
+                .Where(message => message.StartsWith("actual", StringComparison.Ordinal)));
+        var trx = XElement.Load(Path.Combine(_root, "cases.trx"));
+        Assert.Equal(2, trx.Descendants(trx.Name.Namespace + "StdOut").Count(text => text.Value.Contains("Actual: \"", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public void AWorkspaceKeepsOtherMembersWhenTheRushFeeFailsOrAborts()
     {

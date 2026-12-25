@@ -446,7 +446,10 @@ public static class ProofConjectureDispatcher
         if (dischargeResult.Outcome == ProofDischargeEngine.Outcome.Failed)
         {
             if (crossCheck is null)
-                (crossCheck, crossCheckLoss, defect) = ClaimCrossCheck.ReplayCounterexample(block, fn, hir, witness);
+            {
+                var replay = ClaimCrossCheck.ReplayCounterexample(block, fn, hir, witness);
+                (crossCheck, crossCheckLoss, defect, message) = (replay.Check, replay.Reason, replay.Defect, replay.Told(message));
+            }
         }
         else if (dischargeResult.Outcome == ProofDischargeEngine.Outcome.Verified)
         {

@@ -7,6 +7,7 @@ using Trulic.Verification.Smt.Ir;
 using Status = Microsoft.Z3.Status;
 using Z3Exception = Microsoft.Z3.Z3Exception;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
@@ -314,7 +315,7 @@ internal sealed partial class SmtEncoder : IDisposable
         _representableInputBounds.Clear();
         _unreadPayloads.Clear();
         _exprEncoder.DropObligationsSince(0);
-        var fieldReadMark = _exprEncoder.InputFieldReadCount;
+        _fieldReadMark = _exprEncoder.InputFieldReadCount;
 
         var env = new Environment();
 
@@ -377,7 +378,7 @@ internal sealed partial class SmtEncoder : IDisposable
         }
         var goals = rows.Select(r => r.Goal).ToList();
         var recordFields = EncodeRecordFields(proof, env);
-        var recordInputs = RecordInputs(proof, env, unionInputs, fieldReadMark);
+        var recordInputs = RecordInputs(proof, env, unionInputs);
 
         BoolExpr conjunction = goals.Count switch
         {
@@ -390,9 +391,9 @@ internal sealed partial class SmtEncoder : IDisposable
         trackedAssumptions.AddRange(_calleeCheckEvidence);
 
         var evaluations = goals.Cast<Expr>()
-            .Concat(recordFields.Select(f => f.Value))
+            .Concat(recordFields.SelectMany(f => WithReads(f.Value)))
             .Concat(unionInputs.SelectMany(u => u.Recognisers.Select(r => r.Test)))
-            .Concat(unionInputs.SelectMany(u => u.Recognisers.SelectMany(r => r.Readings.Select(reading => reading.Value))))
+            .Concat(unionInputs.SelectMany(u => u.Recognisers.SelectMany(r => r.Readings.SelectMany(reading => WithReads(reading.Value)))))
             .Concat(recordInputs.SelectMany(r => Leaves(r.Fields)))
             .ToArray();
         if (_findDomainInput)
@@ -670,22 +671,33 @@ internal sealed partial class SmtEncoder : IDisposable
         var bindings = ExtractBindings(model, minted)
             .ConvertAll(binding => (binding.Name, Value: SmtTimeLiteral.Show(types.GetValueOrDefault(binding.Name), binding.Value)));
         var cases = new Dictionary<string, WitnessModel>(StringComparer.Ordinal);
+        var symbols = bindings.ToDictionary(binding => binding.Name, binding => binding.Value, StringComparer.Ordinal);
+        for (var i = 0; i < bindings.Count; i++)
+        {
+            var (name, value) = bindings[i];
+            var symbol = ModelText.Of(value);
+            bindings[i] = (name, symbol?.Shown ?? ModelText.Numbered(value));
+            if (symbol is { Witness: var symbolWitness }) cases[name] = symbolWitness;
+        }
         foreach (var input in unionInputs)
         {
             var index = bindings.FindIndex(b => string.Equals(b.Name, input.Name, StringComparison.Ordinal));
             var chosen = input.Recognisers
                 .FirstOrDefault(r => string.Equals(model.Eval(r.Test), "true", StringComparison.Ordinal));
             if (index < 0 || chosen.Variant is null) continue;
-            var (text, witness) = ShowCase(_exprEncoder, model, chosen.Variant, chosen.Readings);
+            var (text, witness) = ShowCase(_exprEncoder, model, chosen.Variant, chosen.Readings, _fieldReadMark);
             bindings[index] = (input.Name, text);
             if (witness is not null) cases[input.Name] = witness;
         }
         foreach (var input in recordInputs)
         {
             var index = bindings.FindIndex(b => string.Equals(b.Name, input.Name, StringComparison.Ordinal));
-            if (index < 0 || ShowRecord(model, input.Type, input.Fields) is not { } record) continue;
-            bindings[index] = (input.Name, record.Text);
-            cases[input.Name] = record.Witness;
+            if (index < 0) continue;
+            var read = ModelText.IsText(symbols[input.Name])
+                ? ModelText.Of(symbols[input.Name], LengthRead(model, input.Fields)) : ShowRecord(model, input.Type, input.Fields);
+            if (read is not { } record) continue;
+            bindings[index] = (input.Name, record.Item1);
+            cases[input.Name] = record.Item2;
         }
         var (rowIndex, rowLine) = FindFailingRow(model, goals, proof);
         var rowLabel = rowIndex >= 0
@@ -717,14 +729,34 @@ internal sealed partial class SmtEncoder : IDisposable
             WithRecordFields(WithCases(BuildWitness(shown, omitted), cases), model, recordFields));
     }
 
-    internal static (string Text, WitnessModel? Witness) ShowCase(
-        SmtExprEncoder encoder, RemoteModel model, string variant, IReadOnlyList<(string? Field, Expr Value)> readings)
+    private int _fieldReadMark;
+
+    private IEnumerable<Expr> WithReads(Expr value) =>
+        Leaves(_exprEncoder.FieldsReadOff(value, _fieldReadMark).Fields).Prepend(value);
+
+    private static string? LengthRead(RemoteModel model, IReadOnlyList<SmtExprEncoder.FieldRead> reads) =>
+        reads is [{ Name: "Length", Value: var length }] ? model.Eval(length) : null;
+
+    private static (string Shown, WitnessModel Witness)? ShowValue(
+        SmtExprEncoder encoder, RemoteModel model, Expr value, IReadOnlyList<SmtExprEncoder.FieldRead> reads)
     {
-        var shown = new List<(string? Field, string Value)>();
+        var raw = model.Eval(value);
+        if (raw is null) return null;
+        if (ModelText.Of(raw, LengthRead(model, reads)) is { } symbol) return symbol;
+        if (Readable(raw) is null) return null;
+        var text = encoder.Show(model, value);
+        return (text, new WitnessModel(WitnessKind.Primitive, PrimitiveValue: text));
+    }
+
+    internal static (string Text, WitnessModel? Witness) ShowCase(
+        SmtExprEncoder encoder, RemoteModel model, string variant, IReadOnlyList<(string? Field, Expr Value)> readings,
+        int since = int.MaxValue)
+    {
+        var shown = new List<(string? Field, string Value, WitnessModel Witness)>();
         foreach (var (field, value) in readings)
         {
-            if (Readable(model.Eval(value)) is not null && encoder.Show(model, value) is var text)
-                shown.Add((field, text));
+            if (ShowValue(encoder, model, value, encoder.FieldsReadOff(value, since).Fields) is { } read)
+                shown.Add((field, read.Shown, read.Witness));
         }
         if (shown.Count == 0)
             return (variant, null);
@@ -735,7 +767,7 @@ internal sealed partial class SmtEncoder : IDisposable
                 VariantName: variant,
                 Fields: new Dictionary<string, WitnessModel>(StringComparer.Ordinal)
                 {
-                    ["value"] = new(WitnessKind.Primitive, PrimitiveValue: held.Value),
+                    ["value"] = held.Witness,
                 }));
         }
         var named = shown.Where(s => s.Field is not null).ToList();
@@ -746,7 +778,7 @@ internal sealed partial class SmtEncoder : IDisposable
                 VariantName: variant,
                 Fields: named.ToDictionary(
                     s => s.Field!,
-                    s => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: s.Value),
+                    s => s.Witness,
                     StringComparer.Ordinal)));
 
     }
@@ -758,7 +790,7 @@ internal sealed partial class SmtEncoder : IDisposable
         var fields = new Dictionary<string, WitnessModel>(StringComparer.Ordinal);
         foreach (var read in reads)
         {
-            if (read is { Type: { } nestedType, Fields.Count: > 0 })
+            if (read is { Type: { } nestedType, Fields.Count: > 0 } && LengthRead(model, read.Fields) is null)
             {
                 if (ShowRecord(model, nestedType, read.Fields) is { } nested)
                 {
@@ -767,10 +799,10 @@ internal sealed partial class SmtEncoder : IDisposable
                 }
                 continue;
             }
-            if (Readable(model.Eval(read.Value)) is not null && _exprEncoder.Show(model, read.Value) is var value)
+            if (ShowValue(_exprEncoder, model, read.Value, read.Fields) is { } value)
             {
-                parts.Add($"{read.Name}: {value}");
-                fields[read.Name] = new WitnessModel(WitnessKind.Primitive, PrimitiveValue: value);
+                parts.Add($"{read.Name}: {value.Shown}");
+                fields[read.Name] = value.Witness;
             }
         }
         return parts.Count == 0
@@ -793,7 +825,7 @@ internal sealed partial class SmtEncoder : IDisposable
     }
 
     private static IEnumerable<Expr> Leaves(IReadOnlyList<SmtExprEncoder.FieldRead> reads) =>
-        reads.SelectMany(r => r.Fields.Count > 0 ? Leaves(r.Fields) : [r.Value]);
+        reads.SelectMany(r => Leaves(r.Fields).Prepend(r.Value));
 
     private static WitnessModel? WithCases(WitnessModel? witness, Dictionary<string, WitnessModel> cases)
     {
@@ -811,7 +843,7 @@ internal sealed partial class SmtEncoder : IDisposable
 
     private sealed record RecordInput(string Name, string Type, IReadOnlyList<SmtExprEncoder.FieldRead> Fields);
 
-    private List<RecordInput> RecordInputs(BoundForall proof, Environment env, IReadOnlyList<UnionInput> unionInputs, int since)
+    private List<RecordInput> RecordInputs(BoundForall proof, Environment env, IReadOnlyList<UnionInput> unionInputs)
     {
         var inputs = new List<RecordInput>();
         var names = proof.Bindings.Select(b => b.Name)
@@ -820,7 +852,7 @@ internal sealed partial class SmtEncoder : IDisposable
         foreach (var name in names)
         {
             if (!env.TryGet(name, out var term)) continue;
-            if (_exprEncoder.FieldsReadOff(term, since) is { Type: { } type, Fields.Count: > 0 } reads)
+            if (_exprEncoder.FieldsReadOff(term, _fieldReadMark) is { Type: { } type, Fields.Count: > 0 } reads)
                 inputs.Add(new RecordInput(name, type, reads.Fields));
         }
         return inputs;
@@ -917,7 +949,8 @@ internal sealed partial class SmtEncoder : IDisposable
                     }
                     level = (Dictionary<string, object>)next;
                 }
-                level[path[^1]] = _exprEncoder.Show(model, value);
+                level[path[^1]] = ModelText.Of(model.Eval(value) ?? "", LengthRead(model, _exprEncoder.FieldsReadOff(value, _fieldReadMark).Fields))
+                    is { } symbol ? symbol.Witness : new WitnessModel(WitnessKind.Primitive, PrimitiveValue: _exprEncoder.Show(model, value));
             }
             fields[group.Key] = ToShape(root);
         }
@@ -929,7 +962,7 @@ internal sealed partial class SmtEncoder : IDisposable
                 pair => pair.Key,
                 pair => pair.Value is Dictionary<string, object> nested
                     ? ToShape(nested)
-                    : new WitnessModel(WitnessKind.Primitive, PrimitiveValue: (string)pair.Value),
+                    : (WitnessModel)pair.Value,
                 StringComparer.Ordinal));
     }
 
@@ -2083,7 +2116,7 @@ internal sealed partial class SmtEncoder : IDisposable
                     when index == block.Statements.Length - 1 && HirBinder.Unwrap(statement) is BoundMatch match:
                     return _exprEncoder.EncodeStatementMatch(match, localEnv.Table);
                 default:
-                    throw new EncoderUnknownException($"statement form `{stmt.FormName}` is not encoded");
+                    throw new EncoderUnknownException($"statement `{AstShape.Excerpt(stmt)}` is not encoded");
             }
         }
 
@@ -2211,7 +2244,7 @@ internal sealed partial class SmtEncoder : IDisposable
             BoundBlock { Form: BoundBlockForm.Block } block => EncodeBlock(block, env)
                 ?? throw new EncoderUnknownException("the expression block rejects on every path"),
             _ => throw new EncoderUnknownException(
-                $"expression form `{node.FormName}` is not encoded"),
+                $"expression `{AstShape.Excerpt(node)}` is not encoded"),
         };
     }
 

@@ -489,7 +489,7 @@ public closed record ReviewEvent : global::System.IComparable<ReviewEvent>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("G = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.G));
+                builder.Append("G = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.G));
                 return true;
             }
 
@@ -521,8 +521,8 @@ public closed record ReviewEvent : global::System.IComparable<ReviewEvent>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("G = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.G));
-                builder.Append(", Weight = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Weight));
+                builder.Append("G = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.G));
+                builder.Append(", Weight = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Weight));
                 return true;
             }
 
@@ -552,7 +552,7 @@ public closed record ReviewEvent : global::System.IComparable<ReviewEvent>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("G = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.G));
+                builder.Append("G = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.G));
                 return true;
             }
 
@@ -582,7 +582,7 @@ public closed record ReviewEvent : global::System.IComparable<ReviewEvent>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("G = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.G));
+                builder.Append("G = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.G));
                 return true;
             }
 
@@ -1389,9 +1389,9 @@ public sealed class Tally : global::System.IEquatable<Tally>, global::System.ICo
     {
         global::System.Text.StringBuilder builder = new global::System.Text.StringBuilder();
         builder.Append("Tally { ");
-        builder.Append("Passed = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Passed));
-        builder.Append(", Failed = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Failed));
-        builder.Append(", Stage = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Stage));
+        builder.Append("Passed = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Passed));
+        builder.Append(", Failed = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Failed));
+        builder.Append(", Stage = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Stage));
         builder.Append(" }");
         return builder.ToString();
     }

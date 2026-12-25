@@ -52,7 +52,7 @@ public closed record Shape : global::System.IComparable<Shape>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Radius = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Radius));
+                builder.Append("Radius = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Radius));
                 return true;
             }
 
@@ -83,8 +83,8 @@ public closed record Shape : global::System.IComparable<Shape>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Width = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Width));
-                builder.Append(", Height = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Height));
+                builder.Append("Width = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Width));
+                builder.Append(", Height = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Height));
                 return true;
             }
 
@@ -533,7 +533,7 @@ public closed record Blob : global::System.IComparable<Blob>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Radius = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Radius));
+                builder.Append("Radius = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Radius));
                 return true;
             }
 
@@ -830,7 +830,7 @@ public sealed record Box(
 
     private bool PrintMembers(global::System.Text.StringBuilder builder)
     {
-        builder.Append("Content = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Content));
+        builder.Append("Content = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Content));
         return true;
     }
 

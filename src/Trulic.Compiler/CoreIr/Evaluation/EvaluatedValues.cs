@@ -141,7 +141,7 @@ internal sealed class EvaluatedRecord : EvaluatedObject
         {
             if (i > 0)
                 builder.Append(", ");
-            builder.Append(fieldNames[i]).Append(" = ").Append(Describe(hidden?[i] == true ? TrulicRender.Redacted : values[i]));
+            builder.Append(fieldNames[i]).Append(" = ").Append(TrulicRender.DescribeNested(hidden?[i] == true ? TrulicRender.Redacted : values[i]));
         }
         if (fieldNames.Count > 0)
             builder.Append(' ');
@@ -230,10 +230,10 @@ internal class EvaluatedCase : EvaluatedObject, IFormattable
         if (Values.Length == 0)
             return CaseName;
         if (Values.Length == 1)
-            return $"{CaseName}({TrulicRender.DescribeCase(Shown(0)) ?? string.Empty})";
+            return $"{CaseName}({TrulicRender.DescribeNested(Shown(0)) ?? string.Empty})";
         var fields = new string[Values.Length];
         for (var i = 0; i < Values.Length; i++)
-            fields[i] = $"{FieldNames[i]}: {TrulicRender.DescribeCase(Shown(i)) ?? string.Empty}";
+            fields[i] = $"{FieldNames[i]}: {TrulicRender.DescribeNested(Shown(i)) ?? string.Empty}";
         return $"{CaseName} {{ {string.Join(", ", fields)} }}";
     }
 
@@ -334,7 +334,7 @@ internal sealed class EvaluatedTypeUnion : EvaluatedObject
         return CompareValues(Value, other.Value);
     }
 
-    public override string ToString() => TrulicRender.DescribeCase(Value) ?? string.Empty;
+    public override string ToString() => TrulicRender.DescribeNested(Value) ?? string.Empty;
 }
 
 /// <summary>A member of an enum.</summary>

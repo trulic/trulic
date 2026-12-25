@@ -17,6 +17,8 @@ TRULIC1013	RoundedDivisionByOne
 TRULIC1014	ReservedTransitionForm
 TRULIC1015	VerificationOutOfPlace
 TRULIC1016	NestsTooDeep
+TRULIC1017	TextDirectionCharacter
+TRULIC1018	UnreadableText
 TRULIC2001	UndefinedType
 TRULIC2002	UndefinedSymbol
 TRULIC2003	DuplicateDeclaration

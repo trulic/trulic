@@ -40,7 +40,7 @@ public closed record SignatureLookup : global::System.IComparable<SignatureLooku
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Value = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Value));
+                builder.Append("Value = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Value));
                 return true;
             }
 

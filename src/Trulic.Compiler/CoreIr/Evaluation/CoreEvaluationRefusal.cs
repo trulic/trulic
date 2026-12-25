@@ -19,6 +19,11 @@ internal sealed class CoreEvaluationRefusal : Exception
 
     internal bool ResourceLimit { get; init; }
 
+    /// <summary>What <paramref name="exception"/> tells an author: a refusal is a sentence of its own, and any other
+    /// exception needs its type to be read.</summary>
+    internal static string Told(Exception exception) =>
+        exception is CoreEvaluationRefusal refusal ? refusal.Reason : $"{exception.GetType().Name}: {exception.Message}";
+
     /// <summary>Whether <paramref name="exception"/> or an exception it wraps is a refusal.</summary>
     public static CoreEvaluationRefusal? Within(Exception? exception)
     {

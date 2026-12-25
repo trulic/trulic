@@ -72,7 +72,7 @@ public static class CommonEmitter
             var separator = i == 0 ? "" : ", ";
             sb.AppendLine(
                 $"{body}builder.Append(\"{separator}{members[i]} = \")"
-                + $".Append({RuntimeRender}.Describe({Shown(members[i], hidden)}));");
+                + $".Append({RuntimeRender}.DescribeNested({Shown(members[i], hidden)}));");
         }
         sb.AppendLine($"{body}return true;");
         sb.AppendLine($"{indent}}}");
@@ -122,7 +122,7 @@ public static class CommonEmitter
                 var separator = i == 0 ? "" : ", ";
                 sb.AppendLine(
                     $"{body}builder.Append(\"{separator}{allMembers[i].Name} = \")"
-                    + $".Append({RuntimeRender}.Describe({Shown(allMembers[i].Name, hidden)}));");
+                    + $".Append({RuntimeRender}.DescribeNested({Shown(allMembers[i].Name, hidden)}));");
             }
             sb.AppendLine($"{body}builder.Append(\" }}\");");
             sb.AppendLine($"{body}return builder.ToString();");

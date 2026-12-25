@@ -275,7 +275,7 @@ public closed record Shape : global::System.IComparable<Shape>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Radius = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Radius));
+                builder.Append("Radius = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Radius));
                 return true;
             }
 
@@ -306,8 +306,8 @@ public closed record Shape : global::System.IComparable<Shape>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Width = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Width));
-                builder.Append(", Height = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Height));
+                builder.Append("Width = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Width));
+                builder.Append(", Height = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Height));
                 return true;
             }
 
@@ -752,7 +752,7 @@ public closed record Cell : global::System.IComparable<Cell>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Value = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Value));
+                builder.Append("Value = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Value));
                 return true;
             }
 
@@ -1059,7 +1059,7 @@ public closed record Wrapper : global::System.IComparable<Wrapper>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Slot = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Slot));
+                builder.Append("Slot = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Slot));
                 return true;
             }
 
@@ -1588,7 +1588,7 @@ public sealed class Box : global::System.IEquatable<Box>, global::System.ICompar
     {
         global::System.Text.StringBuilder builder = new global::System.Text.StringBuilder();
         builder.Append("Box { ");
-        builder.Append("Content = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Content));
+        builder.Append("Content = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Content));
         builder.Append(" }");
         return builder.ToString();
     }

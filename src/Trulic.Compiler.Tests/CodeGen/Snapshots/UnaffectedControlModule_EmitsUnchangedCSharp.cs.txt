@@ -41,7 +41,7 @@ public closed record UnusedInline<T> : global::System.IComparable<UnusedInline<T
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Value = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Value));
+                builder.Append("Value = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Value));
                 return true;
             }
 
@@ -409,7 +409,7 @@ public sealed record Simple(
 
     private bool PrintMembers(global::System.Text.StringBuilder builder)
     {
-        builder.Append("Qty = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Qty));
+        builder.Append("Qty = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Qty));
         return true;
     }
 
@@ -558,7 +558,7 @@ public sealed record Holder<T>(
 
     private bool PrintMembers(global::System.Text.StringBuilder builder)
     {
-        builder.Append("Item = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Item));
+        builder.Append("Item = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Item));
         return true;
     }
 

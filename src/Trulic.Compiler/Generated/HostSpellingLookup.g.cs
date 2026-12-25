@@ -44,7 +44,7 @@ public closed record HostSpellingLookup : global::System.IComparable<HostSpellin
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Member = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Member));
+                builder.Append("Member = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Member));
                 return true;
             }
 

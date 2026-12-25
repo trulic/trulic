@@ -49,7 +49,7 @@ _No run joined these cases to examples._
 **Verified behaviors:**
 
 - **literal** _[not run]_
-  - `()` == "a\\\|b"
+  - `()` == "a\\\\\|b"
 
 ## Types
 

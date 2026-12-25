@@ -538,9 +538,9 @@ public sealed class Order : IBillable, global::System.IEquatable<Order>, global:
     {
         global::System.Text.StringBuilder builder = new global::System.Text.StringBuilder();
         builder.Append("Order { ");
-        builder.Append("Id = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Id));
-        builder.Append(", Status = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Status));
-        builder.Append(", Total = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Total));
+        builder.Append("Id = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Id));
+        builder.Append(", Status = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Status));
+        builder.Append(", Total = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Total));
         builder.Append(" }");
         return builder.ToString();
     }

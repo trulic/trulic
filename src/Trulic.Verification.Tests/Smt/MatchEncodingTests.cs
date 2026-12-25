@@ -314,7 +314,7 @@ public class MatchEncodingTests
     [Theory]
     [InlineData("Card { Number: _ } => true", VerificationState.Verified, null)]
     [InlineData("Card c { Number: n } => c.Number == n && n > 5", VerificationState.Verified, null)]
-    [InlineData("Card { Number: 5 } => true\n    Card => false", VerificationState.Refused, "match arm payload pattern `LiteralExpr`")]
+    [InlineData("Card { Number: 5 } => true\n    Card => false", VerificationState.Refused, "match arm payload pattern `5`")]
     public void ATypeCasesNamedPayload_IsReadFieldByField(string arm, VerificationState state, string? refusal)
     {
         var run = Verify(
@@ -1417,7 +1417,7 @@ public class MatchEncodingTests
         var result = Assert.Single(run.Results, r => r.EntryName == "vc.check.Holder");
         Assert.Equal(VerificationState.Refused, result.State);
         Assert.Contains(
-            "match arm payload pattern `CallExpr` is not encoded by the SMT expression encoder",
+            "match arm payload pattern `One(v)` is not encoded by the SMT expression encoder",
             result.Message,
             StringComparison.Ordinal);
     }

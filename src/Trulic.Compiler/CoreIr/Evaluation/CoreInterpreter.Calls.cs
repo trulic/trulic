@@ -1111,7 +1111,7 @@ internal sealed partial class CoreInterpreter
                 }
             }
         }
-        throw Refuse(at, $"a {Kind(value)} that is no type case of {union.Key}");
+        throw Refuse(at, $"{Kind(value)} that is no type case of {union.Key}");
     }
 
     private object? MemberOfOwner(BoundType? owner, string name, CoreNode at, Frame frame)

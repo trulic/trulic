@@ -1,4 +1,5 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 
@@ -31,9 +32,9 @@ public sealed partial class ConjectureSampler
         bool InFilter = false);
 
     internal static ReplayResult CompleteInput(
-        BoundForall block, BoundFunctionDecl fn, BoundModule hir, WitnessModel? witness, int? assertion = null)
+        BoundForall block, BoundFunctionDecl fn, BoundModule hir, WitnessModel? witness, bool falsify, int? assertion = null)
     {
-        try { return EvaluatedForall.Of(block, fn, hir).CompleteInput(witness, assertion); }
+        try { return EvaluatedForall.Of(block, fn, hir).CompleteInput(witness, assertion, falsify); }
         catch (OperationCanceledException) { throw; }
         catch (Exception escaped)
         {
@@ -73,7 +74,7 @@ public sealed partial class ConjectureSampler
         catch (OperationCanceledException) { throw; }
         catch (Exception escaped)
         {
-            return new(ReplayKind.Unknown, $"{escaped.GetType().Name}: {escaped.Message}", OperationalReason(escaped));
+            return new(ReplayKind.Unknown, CoreEvaluationRefusal.Told(escaped), OperationalReason(escaped));
         }
     }
 
@@ -90,7 +91,7 @@ public sealed partial class ConjectureSampler
             ? new(ReplayKind.Falsified, $"defect ({defect.Label()}): {RuntimeDefects.Text(verdict.Escape!, defect)}; {shown}",
                 Defect: defect, InFilter: verdict.Kind == CaseKind.FilterDefect)
             : new(ReplayKind.Unknown,
-                $"interpreter could not evaluate: {verdict.Escape!.GetType().Name}: {verdict.Escape.Message}; {shown}",
-                OperationalReason(verdict.Escape)),
+                $"interpreter could not evaluate: {CoreEvaluationRefusal.Told(verdict.Escape!)}; {shown}",
+                OperationalReason(verdict.Escape!)),
     };
 }

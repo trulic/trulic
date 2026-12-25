@@ -276,7 +276,7 @@ public closed record Inner : global::System.IComparable<Inner>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("V = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.V));
+                builder.Append("V = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.V));
                 return true;
             }
 
@@ -518,7 +518,7 @@ public closed record Payload : global::System.IComparable<Payload>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("I = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.I));
+                builder.Append("I = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.I));
                 return true;
             }
 
@@ -864,7 +864,7 @@ public closed record ShadowError : global::System.IComparable<ShadowError>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Reason = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Reason));
+                builder.Append("Reason = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Reason));
                 return true;
             }
 
@@ -1126,9 +1126,9 @@ public sealed class Crate : global::System.IEquatable<Crate>, global::System.ICo
     {
         global::System.Text.StringBuilder builder = new global::System.Text.StringBuilder();
         builder.Append("Crate { ");
-        builder.Append("Stage = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Stage));
-        builder.Append(", V = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.V));
-        builder.Append(", Body = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Body));
+        builder.Append("Stage = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Stage));
+        builder.Append(", V = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.V));
+        builder.Append(", Body = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Body));
         builder.Append(" }");
         return builder.ToString();
     }

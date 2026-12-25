@@ -257,24 +257,12 @@ internal static partial class LandingProofGenerator
                     $"cannot prove that {Owner(arrow)} `{Shown()}` is a valid {host.Name}: Z3 does not read {Written(what)}.",
                     state, reason);
 
-            if (Self(host) is not { } self)
+            if (HostOf(host) is not { } self)
                 return CannotProve($"a value of {host.Name}", VerificationState.Refused, VerificationFailureReason.RefusedOperator);
-            var before = new Dictionary<string, Expr>(StringComparer.Ordinal);
-            foreach (var field in host.Fields)
-            {
-                try
-                {
-                    before[field.Name] = _encoder.Project(self.Term, field.Name);
-                }
-                catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
-                {
-                    // A field Z3 has no sort for is read by no check it proves.
-                }
-            }
+            var before = self.Fields;
             var definitionMark = _encoder.OverflowObligations.Count;
-            var reading = ReadArrow(site, arrow, hostFields, self.Term, before);
+            var reading = ReadArrow(site, arrow, hostFields, read, self);
             var facts = new List<BoolExpr>(_baseFacts);
-            facts.AddRange(self.Facts);
             facts.AddRange(reading.Facts);
             try { EnsureGuardsDefined(reading, facts.Concat(StandingAxioms())); }
             catch (EncoderUnknownException exception) when (exception is not EncoderResourceException)
@@ -290,20 +278,6 @@ internal static partial class LandingProofGenerator
                 }
                 return new ArrowCheckAnswer(VerificationState.Verified, null, null, null);
             }
-            foreach (var invariant in host.Checks)
-            {
-                var depth = _encoder.PathDepth;
-                try
-                {
-                    facts.Add(_encoder.EncodeBool(invariant.Condition, before));
-                }
-                catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
-                {
-                    // A check Z3 does not read gives no fact about the state.
-                    _encoder.TrimPath(depth);
-                }
-            }
-
             var after = new Dictionary<string, Expr>(before, StringComparer.Ordinal);
             var unread = new Dictionary<string, string>(StringComparer.Ordinal);
             _encoder.PathFactRecorded = facts.Add;
@@ -318,7 +292,12 @@ internal static partial class LandingProofGenerator
                     }
                     var type = host.Fields.FirstOrDefault(f => f.Name == update.Path[0])?.Type;
                     if (TryEncode(update.Value, reading.Env, type is null ? null : BaseTypeName(type), out var term, out var failure))
+                    {
                         after[update.Path[0]] = term!;
+                        // The update lands before the record's checks run, and the landing owes its own proof.
+                        if (type?.Type is { } landed)
+                            AddTypeFacts(landed, term!, facts);
+                    }
                     else
                         unread[update.Path[0]] = failure!;
                 }
@@ -448,19 +427,6 @@ internal static partial class LandingProofGenerator
             }
         }
 
-        private (Expr Term, List<BoolExpr> Facts)? _self;
-        private bool _selfBound;
-
-        private (Expr Term, List<BoolExpr> Facts)? Self(BoundRecordDecl host)
-        {
-            if (!_selfBound)
-            {
-                _selfBound = true;
-                _self = BindNamed("self", host.Name, host.Location);
-            }
-            return _self;
-        }
-
         private BoundExpr StateValue(BoundExpr target, BoundTypeRef? type)
         {
             var unwrapped = HirBinder.Unwrap(target);
@@ -478,10 +444,10 @@ internal static partial class LandingProofGenerator
         }
 
         private SiteReading ReadArrow(
-            BoundSite site, ArrowObligation arrow, HashSet<string> hostFields, Expr self, Dictionary<string, Expr> fields)
+            BoundSite site, ArrowObligation arrow, HashSet<string> hostFields, IReadOnlyCollection<string> judged, Host host)
         {
             var reading = new SiteReading();
-            reading.Env["self"] = self;
+            reading.Env["self"] = host.Self;
             var names = new HashSet<string>(StringComparer.Ordinal);
             foreach (var update in arrow.Arrow.Updates)
                 CollectEvaluatedHeads(update.Value, names);
@@ -494,7 +460,7 @@ internal static partial class LandingProofGenerator
             foreach (var name in names.OrderBy(n => n, StringComparer.Ordinal))
             {
                 // A field's name the arrow leaves readable is the field.
-                if (hostFields.Contains(name) && fields.TryGetValue(name, out var field))
+                if (hostFields.Contains(name) && host.Fields.TryGetValue(name, out var field))
                 {
                     reading.Env[name] = field;
                     continue;
@@ -529,6 +495,7 @@ internal static partial class LandingProofGenerator
             {
                 _encoder.PathFactRecorded = null;
             }
+            ReadState(site, reading, judged, arrow.Arrow);
             if (site.UnrecordedCondition)
                 reading.Unread.Add("the condition that leads here");
             return reading;
