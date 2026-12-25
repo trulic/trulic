@@ -39,7 +39,7 @@ _Project: `examples`_
 - 10% off 100 · `ApplyDiscount` · verified
 - both bounds belong to the range · `Amount` · verified
 
-**Evidence in this build** · source `01db70536fcf`
+**Evidence in this build** · source `bb55af9d3df3`
 
 - **Build:** passed
 - **Examples:** 14 passed ([Double](Examples.PropertyVerification.md#/declarations/function/446f75626c65) 5, [Sum](Examples.PropertyVerification.md#/declarations/function/53756d) 1, [Abs](Examples.PropertyVerification.md#/declarations/function/416273) 3, [ApplyDiscount](Examples.PropertyVerification.md#/declarations/function/4170706c79446973636f756e74) 1, [Amount](Examples.PropertyVerification.md#/declarations/alias/416d6f756e74) 4)

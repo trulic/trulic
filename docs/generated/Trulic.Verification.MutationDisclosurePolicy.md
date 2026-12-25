@@ -21,7 +21,7 @@ _Project: `src/Trulic.Verification`_
 - Text per operator · `TextOf` · verified
 - Shown unless it can state a protected result · `ShowsEdit` · verified
 
-**Evidence in this build** · source `01db70536fcf`
+**Evidence in this build** · source `bb55af9d3df3`
 
 - **Build:** passed
 - **Examples:** 33 passed ([TextOf](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/546578744f66) 27, [ShowsEdit](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/53686f777345646974) 6)
