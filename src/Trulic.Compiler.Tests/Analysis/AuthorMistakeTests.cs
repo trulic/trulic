@@ -142,6 +142,7 @@ public sealed class AuthorMistakeTests
         { "pure F(b: Box): Box {\n  return match b.Status { Paid p => b with { Item.Count: p }\n _ => b }\n}", DiagnosticCodes.DeclaredTypeMismatch, "`Status` cannot fill the `Integer` slot" },
         { "pure F(s: Status): Option<Integer> {\n  return match s { Paid p => Some(p)\n _ => None }\n}", DiagnosticCodes.DeclaredTypeMismatch, "`Option<Status>` cannot fill the `Option<Integer>` slot" },
         { "union Slot<T> { Full(V: T), Empty }\n" + Returns("Slot<Integer>", "Slot.Full([n])"), DiagnosticCodes.ScalarSlotTypeMismatch, "`List<Integer>` cannot fill the `Integer` slot" },
+        { "union Slot<T> { Many(V: List<T>), Free }\nshape Desk {\n  Spot: Slot<Integer>\n  transitions on Spot {\n    init { Spot: Slot.Free }\n    Take(i: Item): Free => Many { V: [i] }\n  }\n}", DiagnosticCodes.DeclaredTypeMismatch, "`Item` cannot fill the `Integer` slot" },
         { "type Age: Integer\n  check value > 0 rejects [1]", DiagnosticCodes.ScalarSlotTypeMismatch, "the message of a check of 'Age'" },
         { "pure Read(v: Priced): Integer {\n  return v.Price\n}\npure F(v: Named): Integer {\n  return Read(v)\n}", DiagnosticCodes.TraitConformanceNotDeclared, "A trait declares no traits" },
 
@@ -160,7 +161,7 @@ public sealed class AuthorMistakeTests
         { "pure F(n: Integer): Integer {\n  return n\n\n  verify \"row\" { (1) == 9223372036854775808 }\n}", DiagnosticCodes.IntegerCheckOutOfRange, "9223372036854775808" },
         { "pure F(n: Integer): List<Integer> {\n  return [n]\n\n  verify \"row\" { (1) == [1, \"a\"] }\n}", DiagnosticCodes.ScalarSlotTypeMismatch, "`String`" },
         { "pure F(i: Item): List<Item> {\n  return [i]\n\n  verify \"row\" { (Item { Count: 1, Text: \"\" }) == [Item { Count: 1, Text: \"\" }, Problem.Low] }\n}", DiagnosticCodes.DeclaredTypeMismatch, "`Problem` cannot fill the `Item` slot" },
-        { "union Slot<T> { Full(V: T), Empty }\npure F(n: Integer): Slot<Option<Color>> {\n  return Slot.Full(Some(Color.Red))\n\n  verify \"row\" { (1) == Slot.Full(Some(0)) }\n}", DiagnosticCodes.GenericTypeArgumentMismatch, "`Option<Integer>` cannot fill the `Option<Color>` slot" },
+        { "union Slot<T> { Full(V: T), Empty }\npure F(n: Integer): Slot<Option<Color>> {\n  return Slot.Full(Some(Color.Red))\n\n  verify \"row\" { (1) == Slot.Full(Some(0)) }\n}", DiagnosticCodes.DeclaredTypeMismatch, "`Option<Integer>` cannot fill the `Option<Color>` slot" },
         { Row("Size: > 0"), DiagnosticCodes.InvalidFieldAccess, "'Size' does not exist on 'Box'" },
         { Row("Status: Paid"), DiagnosticCodes.TypeNotInferred, "`Paid` carries a payload" },
         { Row("Owner"), DiagnosticCodes.TypeMismatch, "A predicate in `is { … }`" },

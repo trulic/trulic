@@ -1822,19 +1822,152 @@ public class TyperTests
         Assert.Equal("List<Pair<Integer>>", Name(elemType));
     }
 
-    [Fact]
-    public void GenericBraceVariant_ReportsPayloadTypingErrorBesideOutOfRangeSiblingLiteral()
+    /// <summary>A literal outside the range has a type, so the typing errors elsewhere in the same value stay.</summary>
+    [Theory]
+    [InlineData("Pair<Integer>", "Pair.Full { V: \"wrong\", N: 9223372036854775808 }", DiagnosticCodes.ScalarSlotTypeMismatch)]
+    [InlineData("Kept", "Kept { V: \"wrong\", N: 9223372036854775808 }", DiagnosticCodes.ScalarSlotTypeMismatch)]
+    [InlineData("Pair<Integer>", "c ? Pair.Full { V: 9223372036854775808, N: 1 } : z", DiagnosticCodes.DeclaredTypeMismatch)]
+    [InlineData("Held<Integer>", "c ? Held.One(9223372036854775808) : z", DiagnosticCodes.DeclaredTypeMismatch)]
+    [InlineData("Kept", "c ? Kept { V: 9223372036854775808, N: 1 } : z", DiagnosticCodes.DeclaredTypeMismatch)]
+    public void AnOutOfRangeLiteral_HidesNoOtherTypingError(string result, string value, string code)
     {
-        var errors = Errors("""
+        var errors = Errors($$"""
             module Probe
-
+            enum Choice { One, Two }
             union Pair<T> { Full(V: T, N: Integer) }
-
-            private pure F(): Pair<Integer> {
-              return Pair.Full { V: "wrong", N: 9223372036854775808 }
+            union Held<T> { One(V: T), Empty }
+            shape Kept { V: Integer, N: Integer }
+            private pure F(c: Boolean, z: Choice): {{result}} {
+              return {{value}}
             }
             """);
-        Assert.Contains(errors, d => d.Code == DiagnosticCodes.ScalarSlotTypeMismatch && d.Location.Line == 6);
-        Assert.Contains(errors, d => d.Code == DiagnosticCodes.IntegerCheckOutOfRange && d.Location.Line == 6);
+
+        Assert.Equal(new[] { code, DiagnosticCodes.IntegerCheckOutOfRange }.Order(), errors.Select(d => d.Code).Order());
+    }
+
+    /// <summary>A field keeps the type that its own module names, also where the caller does not import that name or
+    /// gives it another meaning.</summary>
+    [Theory]
+    [InlineData("Box<Integer>", "Box.Full { V: 9223372036854775808 }")]
+    [InlineData("Box<Integer>", "Box.Full(9223372036854775808)")]
+    [InlineData("Plain", "Plain.Full { V: 9223372036854775808 }")]
+    [InlineData("Plain", "Plain.Full(9223372036854775808)")]
+    [InlineData("Kept", "Kept { V: 9223372036854775808 }")]
+    [InlineData("Boolean", "Take(9223372036854775808)")]
+    public void AFieldOfAnotherModule_IsJudgedByItsOwnType(string result, string value)
+    {
+        foreach (var own in new[] { "", "type Id: Boolean" })
+        {
+            var error = Assert.Single(Errors($$"""
+                module Probe
+                import Lib { Box, Plain, Kept, Take }
+                {{own}}
+                private pure F(): {{result}} {
+                  return {{value}}
+                }
+                """, """
+                module Lib
+                type Id: Integer
+                union Box<T> { Full(V: Id), Other(Y: T) }
+                union Plain { Full(V: Id), Empty }
+                shape Kept { V: Id }
+                pure Take(v: Id): Boolean { return true }
+                """));
+
+            Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, error.Code);
+        }
+    }
+
+    /// <summary>Each name of a type argument is resolved by the module that declares it, at any depth of the instance.</summary>
+    [Theory]
+    [InlineData("Box<Alias>", "Box.Full { V: # }", "\"text\"", null)]
+    [InlineData("Box<Alias>", "Box.Full(#)", "\"text\"", null)]
+    [InlineData("Box<Alias>", "Full(#)", "\"text\"", null)]
+    [InlineData("Kept<Alias>", "k with { V: # }", "\"text\"", null)]
+    [InlineData("Box<Date>", "Box.Full { V: # }", "\"text\"", DiagnosticCodes.ScalarLiteralNamesNoValue)]
+    [InlineData("Outer<Date>", "o with { A.V: # }", "\"text\"", DiagnosticCodes.ScalarLiteralNamesNoValue)]
+    [InlineData("Outer<Date>", "o with { B[0].V: # }", "\"text\"", DiagnosticCodes.ScalarLiteralNamesNoValue)]
+    [InlineData("Kept<Shade>", "k2 with { V: # }", "Shade.Dark", null)]
+    [InlineData("Box<Shade>", "Box.Full(#)", "Dark", null)]
+    [InlineData("Box<Shade>", "Box.Full(#)", "Tone.Dark", DiagnosticCodes.ForeignUnionVariantValue)]
+    [InlineData("Box<DayOfWeek>", "Box.Full(#)", "Shade.Dark", DiagnosticCodes.DeclaredTypeMismatch)]
+    [InlineData("Box<DayOfWeek>", "Box.Full(#)", "Monday", null)]
+    [InlineData("Box<DayOfWeek>", "Full { V: # }", "Monday", null)]
+    public void ATypeArgument_KeepsTheModuleThatDeclaresIt(string result, string form, string value, string? code)
+    {
+        foreach (var parameter in new[] { "T", "Free" })
+        {
+            var errors = Errors($$"""
+                module Probe
+                import Lib { Alias, Shade }
+                type Stamp: Date
+                type {{parameter}}: Date
+                enum Tone { Dark, Monday }
+                enum Week { Monday }
+                union Box<T> { Full(V: T), Empty }
+                shape Kept<T> { V: T }
+                shape Outer<T> { A: Kept<T>, B: List<Kept<T>> }
+                private pure F(k: Kept<Alias>, k2: Kept<Shade>, o: Outer<Date>): {{result}} {
+                  return {{form.Replace("#", value)}}
+                }
+                """, """
+                module Lib
+                type Stamp: String
+                type Alias: Stamp
+                enum Shade { Dark, Light }
+                """);
+
+            Assert.Equal(code is null ? [] : [code], errors.Select(d => d.Code));
+        }
+    }
+
+    /// <summary>An item of an expected event or rejection is judged by the type of the field it names, whether a nested
+    /// block or a dotted name spells it.</summary>
+    [Theory]
+    [InlineData("P: { Tint: Red }", null)]
+    [InlineData("P.Tint: Red", null)]
+    [InlineData("P: { Tints: [Red] }", null)]
+    [InlineData("P: { Tint: Pink }", DiagnosticCodes.ForeignUnionVariantValue)]
+    [InlineData("P: { N: 9223372036854775808 }", DiagnosticCodes.IntegerCheckOutOfRange)]
+    [InlineData("P.N: 9223372036854775808", DiagnosticCodes.IntegerCheckOutOfRange)]
+    public void AnExpectedPayloadItem_IsJudgedByTheTypeOfItsField(string item, string? code)
+    {
+        foreach (var expected in new[] { "event", "bare event", "rejection", "bare rejection", "transition" })
+        {
+            string Row(string kind, string written, string otherwise) => kind == expected ? written.Replace("#", item) : otherwise;
+            var errors = Errors($$"""
+                module Probe
+                enum Hue { Red, Blue }
+                enum Other { Red, Pink }
+                shape Paint { Tint: Hue, Tints: List<Hue>, N: Integer }
+                union Note { Add(P: Paint), Quiet }
+                error Bad { Low(P: Paint) }
+                pure Make(yes: Boolean): Paint { return Paint { Tint: Hue.Red, Tints: [Hue.Red], N: 1 } }
+                pure Get(yes: Boolean): Integer rejects Bad {
+                  if (!yes) { reject Bad.Low(Make(yes)) }
+                  emit Note.Add(Make(yes))
+                  return 1
+                  verify "rows" {
+                    (true) == 1 {{Row("event", "emits [Note.Add { # }]", "")}} {{Row("bare event", "emits [Add { # }]", "")}}
+                    (false) rejects {{Row("rejection", "Bad.Low { # }", Row("bare rejection", "Low { # }", "Bad.Low"))}}
+                  }
+                }
+                union Door {
+                  Open
+                  Shut
+                  transitions {
+                    Fit: init => Open
+                    Close(yes: Boolean): Open => Shut
+                      check yes rejects Bad.Low(Make(yes))
+                    verify "door" {
+                      Close(Open, true) == Door.Shut
+                      Close(Open, false) rejects {{Row("transition", "Bad.Low { # }", "Bad.Low")}}
+                    }
+                  }
+                }
+                """);
+
+            Assert.Equal(code is null ? [] : [code], errors.Select(d => d.Code));
+        }
     }
 }

@@ -231,7 +231,7 @@ internal static class FieldNameAnalyzer
             : null;
     }
 
-    /// <summary>The path of each comparison in an item such as <c>X: &gt; 0</c> or <c>In: { X: 1 }</c>, read from the
+    /// <summary>The path of each comparison in an item such as <c>X: &gt; 0</c>, read from the
     /// value the row expects.</summary>
     private static List<Written> ComparedReads(BoundExpectationItem item, BoundFacts typed) =>
         item.Predicate is { } predicate && typed.TryGetFieldOwner(item.Syntax, out var owner) && owner is not null

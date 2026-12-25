@@ -376,16 +376,15 @@ public sealed partial class TypeChecker
         BoundExpr value,
         string name,
         List<VariantDomain> owners,
-        WrittenType requiredType,
+        SlotType requiredType,
         string position,
         Dictionary<string, string> scope,
-        HashSet<string>? boundNames,
-        ParsedModule? origin)
+        HashSet<string>? boundNames)
     {
         var key = BareVariantNameLocation(value);
         if (_judgedBareVariants.Contains(key))
             return;
-        var required = ResolveUnionEntry(requiredType.Head, origin);
+        var required = ResolveUnionEntry(requiredType);
         if (required is null)
             return;
         _judgedBareVariants.Add(key);
@@ -405,32 +404,27 @@ public sealed partial class TypeChecker
         Dictionary<string, string> scope,
         HashSet<string>? boundNames)
     {
-        var origin = ModuleNamed(union.DeclaringModule);
-        switch (HirBinder.Unwrap(value))
+        var unwrapped = HirBinder.Unwrap(value);
+        switch (unwrapped)
         {
             case BoundCall call:
                 for (var i = 0; i < Math.Min(call.Arguments.Length, variant.Fields.Count); i++)
-                {
-                    CheckValueFlow(
-                        call.Arguments[i],
-                        variant.Fields[i].Type,
-                        $"payload field '{variant.Fields[i].Name}' of variant '{union.Name}.{variant.Name}'",
-                        scope, boundNames, origin);
-                }
+                    CheckPayload(call.Arguments[i], variant.Fields[i]);
                 break;
             case BoundRecord construct:
                 foreach (var assignment in construct.Fields)
                 {
-                    if (assignment.Path.Length != 1 || FindField(variant, assignment.Path[0]) is not { } field)
-                        continue;
-                    CheckValueFlow(
-                        assignment.Value,
-                        field.Type,
-                        $"payload field '{field.Name}' of variant '{union.Name}.{variant.Name}'",
-                        scope, boundNames, origin);
+                    if (assignment.Path.Length == 1 && FindField(variant, assignment.Path[0]) is { } field)
+                        CheckPayload(assignment.Value, field);
                 }
                 break;
         }
+
+        void CheckPayload(BoundExpr payload, VariantField field) =>
+            CheckValueFlow(
+                payload, PayloadTypeOf(field, union, unwrapped.Type),
+                $"payload field '{field.Name}' of variant '{union.Name}.{variant.Name}'",
+                scope, boundNames);
     }
 
     private void ReportUnresolvedBareVariants(BoundModule hir)
@@ -568,7 +562,7 @@ public sealed partial class TypeChecker
             return;
         WithBareOnly(() => CheckValueFlow(
             operand, otherType, "the operand it is compared with", scopeNames,
-            boundNames: null, origin: null, unionRule: false));
+            boundNames: null, unionRule: false));
     }
 
     private void CheckExpectationValues(
@@ -592,6 +586,14 @@ public sealed partial class TypeChecker
 
         WithRules(ValueRules.ExpectedSide, () =>
         {
+            foreach (var payload in expected.ExpectedPayloads)
+                foreach (var item in payload.Items)
+                    if (item.Field is { } field && payload.PayloadCase is { } payloadCase
+                        && HirTyping.ExpectedFieldType(payloadCase, field.Path, field.Location, analysis) is { } fieldType)
+                        CheckValueFlow(
+                            field.Value, SlotTypeOf(fieldType), $"field '{field.Path[^1]}' of variant '{payload.Written.Head}'",
+                            scope, boundNames: null, unionRule: false);
+
             if (expected.Rejects is { } rejected)
             {
                 var rootJudged = CheckRejectionPayload(rejected, rejectsChannel, scope, subject, hir, rejectsChannels);
@@ -607,7 +609,7 @@ public sealed partial class TypeChecker
                 {
                     CheckValueFlow(
                         equality, resultType, $"the expected value of a {rowKind} row on {owner}",
-                        scope, boundNames: null, origin: null, unionRule: false);
+                        scope, boundNames: null, unionRule: false);
                 }
                 CheckNested(equality);
             }
@@ -623,12 +625,12 @@ public sealed partial class TypeChecker
                 if (item.Field is not { } field)
                     continue;
                 if (!patternItemsChecked && resultType is not null
-                    && ResolveAssignmentPathType(resultType.Head, field.Path, analysis, out var fieldOrigin) is { } fieldType)
+                    && ResolveAssignmentPathType(resultType, field.Path, analysis) is { } fieldType)
                 {
                     CheckValueFlow(
                         field.Value, fieldType,
                         $"field '{field.Path[field.Path.Length - 1]}' of the expected value of a {rowKind} row on {owner}",
-                        scope, boundNames: null, fieldOrigin, unionRule: false);
+                        scope, boundNames: null, unionRule: false);
                 }
                 CheckNested(field.Value);
             }
@@ -653,17 +655,11 @@ public sealed partial class TypeChecker
         {
             return false;
         }
-        var origin = ModuleNamed(domain.DeclaringModule);
         var where = $"variant '{domain.Name}.{member.Name}'";
         if (target.Form.PositionalPayload is { } positional)
         {
             for (var i = 0; i < Math.Min(positional.Count, member.Fields.Count); i++)
-            {
-                CheckValueFlow(
-                    hir.Slotted(positional[i]) ?? hir.Bind(positional[i]),
-                    member.Fields[i].Type, $"payload field '{member.Fields[i].Name}' of {where}",
-                    scope, boundNames: null, origin, unionRule: false);
-            }
+                CheckPayload(hir.Slotted(positional[i]) ?? hir.Bind(positional[i]), member.Fields[i]);
         }
         if (target.Form.NamedPayload is { } named)
         {
@@ -672,13 +668,15 @@ public sealed partial class TypeChecker
                 if (assignment.Path.Count != 1 || assignment.Value is not { } assignedValue
                     || FindField(member, assignment.Path[0]) is not { } field)
                     continue;
-                CheckValueFlow(
-                    hir.Slotted(assignedValue) ?? hir.Bind(assignedValue),
-                    field.Type, $"payload field '{field.Name}' of {where}",
-                    scope, boundNames: null, origin, unionRule: false);
+                CheckPayload(hir.Slotted(assignedValue) ?? hir.Bind(assignedValue), field);
             }
         }
         return true;
+
+        void CheckPayload(BoundExpr payload, VariantField field) =>
+            CheckValueFlow(
+                payload, PayloadTypeOf(field, domain, HirBinder.Unwrap(rejected).Type), $"payload field '{field.Name}' of {where}",
+                scope, boundNames: null, unionRule: false);
     }
 
     private RejectionScope? _rejectionScope;
@@ -792,8 +790,8 @@ public sealed partial class TypeChecker
                 ? ModuleNamed(declared.ModuleName)
                 : null;
             WithBareOnly(() => CheckValueFlow(
-                argument, WrittenType.Of(slot.Name, slot.Location), $"the argument of '{memberName}'", scopeNames,
-                boundNames: null, origin, unionRule: false));
+                argument, SlotType.Of(WrittenType.Of(slot.Name, slot.Location), origin), $"the argument of '{memberName}'", scopeNames,
+                boundNames: null, unionRule: false));
         }
     }
 

@@ -356,7 +356,8 @@ public class PatternFieldRenameGridTests
     /// target construction and a guard over a source's whole binder or its
     /// record binding, a fact head that binds a record field, a type-case fact
     /// head that destructures its held record, an ordinary construction, and a
-    /// verify row's <c>is { … }</c> expectation with a path. A path or a
+    /// verify row's <c>is { … }</c> expectation with a path or a nested block,
+    /// whose items share the names before it. A path or a
     /// nested destructure in a source or a head is refused (TRULIC1014).
     /// </summary>
     [Theory]
@@ -448,6 +449,74 @@ public class PatternFieldRenameGridTests
           }
         }
         """, Field.InnerA)]
+    [InlineData("nested-expectation", """
+
+
+        shape Crate { Box: Box }
+
+        pure Make(n: Integer): Crate
+        {
+          return Crate { Box: Box { «IN»: Inner { «A»: n, B: 2 }, A: 3 } };
+
+          verify "makes" {
+            (1) is { Box: { «IN»: { «A»: 1, B: > 1 }, A: 3 } }
+          }
+        }
+        """, Field.InnerA)]
+    [InlineData("nested-expectation-outer-name", """
+
+
+        shape Crate { Box: Box }
+
+        pure Make(n: Integer): Crate
+        {
+          return Crate { Box: Box { «IN»: Inner { «A»: n, B: 2 }, A: 3 } };
+
+          verify "makes" {
+            (1) is { Box: { «IN»: { «A»: 1, B: > 1 }, A: 3 } }
+          }
+        }
+        """, Field.BoxIn)]
+    [InlineData("nested-payload", """
+
+
+        union Log { Kept(Box: Box, N: Integer) }
+        error Full { Over(Box: Box, N: Integer) }
+
+        pure Keep(b: Box, n: Integer): Integer rejects Full
+        {
+          if (n > 1) { reject Full.Over { Box: b, N: n } }
+          emit Log.Kept { Box: b, N: n }
+          return n
+
+          verify "keeps" {
+            (Box { «IN»: Inner { «A»: 1, B: 2 }, A: 3 }, 1) == 1 emits [Log.Kept { Box: { «IN»: { «A»: 1, B: 2 }, A: 3 }, N: 1 }]
+            (Box { «IN»: Inner { «A»: 1, B: 2 }, A: 3 }, 1) == 1 emits [Kept { Box: { «IN»: { «A»: 1, B: > 1 } }, N: > 0 }]
+            (Box { «IN»: Inner { «A»: 1, B: 2 }, A: 3 }, 2) rejects Full.Over { Box: { «IN»: { «A»: 1, B: > 1 }, A: 3 } }
+            (Box { «IN»: Inner { «A»: 1, B: 2 }, A: 3 }, 2) rejects Over { Box.«IN».«A»: 1, Box: { «IN»: { B: 2 } } }
+          }
+        }
+        """, Field.InnerA)]
+    [InlineData("nested-payload-outer-name", """
+
+
+        union Log { Kept(Box: Box, N: Integer) }
+        error Full { Over(Box: Box, N: Integer) }
+
+        pure Keep(b: Box, n: Integer): Integer rejects Full
+        {
+          if (n > 1) { reject Full.Over { Box: b, N: n } }
+          emit Log.Kept { Box: b, N: n }
+          return n
+
+          verify "keeps" {
+            (Box { «IN»: Inner { «A»: 1, B: 2 }, A: 3 }, 1) == 1 emits [Log.Kept { Box: { «IN»: { «A»: 1, B: 2 }, A: 3 }, N: 1 }]
+            (Box { «IN»: Inner { «A»: 1, B: 2 }, A: 3 }, 1) == 1 emits [Kept { Box: { «IN»: { «A»: 1, B: > 1 } }, N: > 0 }]
+            (Box { «IN»: Inner { «A»: 1, B: 2 }, A: 3 }, 2) rejects Full.Over { Box: { «IN»: { «A»: 1, B: > 1 }, A: 3 } }
+            (Box { «IN»: Inner { «A»: 1, B: 2 }, A: 3 }, 2) rejects Over { Box.«IN».«A»: 1, Box: { «IN»: { B: 2 } } }
+          }
+        }
+        """, Field.BoxIn)]
     public void AnAdjacentRoute_ReadsTheSameField(string id, string ownerExtra, Field field)
     {
         Assert.False(string.IsNullOrEmpty(id));

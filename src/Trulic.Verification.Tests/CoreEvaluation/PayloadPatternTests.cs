@@ -155,7 +155,7 @@ public sealed class PayloadPatternTests
         Assert.Equal(
             [
                 ("Submit_event_pass", VerificationState.Verified, null),
-                ("Submit_event_field", VerificationState.Failed, "mismatch at events[0].Bill.Paid == true"),
+                ("Submit_event_field", VerificationState.Failed, "mismatch at events[0].Bill.Paid"),
                 ("Submit_rejection_pass", VerificationState.Verified, null),
                 ("Submit_rejection_field", VerificationState.Failed, "mismatch at Late.Bill.Paid"),
             ],

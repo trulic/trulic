@@ -57,17 +57,9 @@ internal static class EntityExpectationAnalyzer
             foreach (var ignored in Walk(equality, new Site("result", [], true), analysis))
                 found.Add((ignored, equality));
         foreach (var item in expected.PatternItems ?? [])
-        {
             if (item.Field is { } field)
                 foreach (var ignored in Walk(field.Value, new Site("result", field.Path, true), analysis))
                     found.Add((ignored, null));
-            else if (item.Predicate is { } predicate)
-                foreach (var nested in HirWalk.DescendantsAndSelf(predicate).OfType<BoundBinary>())
-                    if (nested is { Operator: "==", Synthesized: false } && SyntaxView.Of(nested.Syntax) is FieldExpectationSyntax { Path: { } path } written
-                        && written.Value is not null)
-                        foreach (var ignored in Walk(nested.Right, new Site("result", NestedPath(nested.Syntax, path), true), analysis))
-                            found.Add((ignored, null));
-        }
         foreach (var emitted in expected.Emits ?? [])
             foreach (var ignored in Payload(emitted, "event", analysis))
                 found.Add((ignored, null));
@@ -81,17 +73,6 @@ internal static class EntityExpectationAnalyzer
             var written = hidden?.Spell(hir.Syntax, value) ?? SyntaxSpelling.Spell(value.Syntax);
             yield return Report(ignored, written, row, root, subject, analysis);
         }
-    }
-
-    /// <summary>The path of a nested item <c>Line: { Invoice: … }</c>: the paths of the items that enclose it, then
-    /// its own.</summary>
-    private static ImmutableArray<string> NestedPath(SyntaxNode item, IReadOnlyList<string> own)
-    {
-        var path = new List<string>(own);
-        for (var node = item.Parent; node is not null; node = node.Parent)
-            if (SyntaxView.Of(node) is FieldExpectationSyntax { Path: { } outer })
-                path.InsertRange(0, outer);
-        return [.. path];
     }
 
     /// <summary>The fields an event or a rejection payload writes: its own fields and its <c>is { … }</c> items are

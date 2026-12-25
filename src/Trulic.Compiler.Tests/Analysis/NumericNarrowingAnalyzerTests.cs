@@ -1190,8 +1190,7 @@ public class NumericNarrowingAnalyzerTests
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
 
-        var (diagnostics, afterTyping) = NumericNarrowingAnalyzer.Analyze(patched, symbols);
-        var d = Assert.Single([.. diagnostics, .. afterTyping]);
+        var d = Assert.Single(NumericNarrowingAnalyzer.Analyze(patched, symbols));
         Assert.Equal(DiagnosticCodes.DivisionResultRequiresExactConversion, d.Code);
     }
 

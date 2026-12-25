@@ -1049,50 +1049,16 @@ internal static class SurfaceRulesAnalyzer
             }
         }
 
+        var reported = new HashSet<SourceLocation>();
         foreach (var item in patternLists.SelectMany(items => items))
-        {
-            var syntax = FieldExpectationOf(item);
-            var (path, start, spanAt) = item switch
-            {
-                { Field: { } field } => ((IReadOnlyList<string>?)field.Path, field.Location, (Func<int, NameSpan?>?)field.WrittenPartSpan),
-                { BoundPath: { } chain } => ((IReadOnlyList<string>?)chain, item.Location, BoundPathSpanAt(syntax)),
-                _ => ((IReadOnlyList<string>?)null, item.Location, (Func<int, NameSpan?>?)null),
-            };
-            if (path is not null)
-            {
-                foreach (var d in OldSpellingsIn(path, start, 0, spanAt)) yield return d;
-                continue;
-            }
-            if (!IsColonBound(item, syntax) || item.Predicate is null) continue;
-            var reported = new HashSet<string>(StringComparer.Ordinal);
-            var reportedAt = new HashSet<SourceLocation>();
-            foreach (var (entry, at, parent, spanSource) in NestedEntries(item.Predicate))
-            {
-                if (spanSource is null)
-                {
-                    if (reported.Add(string.Join(".", entry)))
-                        foreach (var d in OldSpellingsIn(entry, at, parent, null)) yield return d;
-                    continue;
-                }
-                foreach (var d in OldSpellingsIn(entry, at, 0, spanSource.WrittenPartSpan))
-                    if (reportedAt.Add(d.Location)) yield return d;
-            }
-        }
+            if ((item.Field?.Path ?? item.BoundPath) is { } path)
+                foreach (var d in OldSpellingsIn(path, item))
+                    if (reported.Add(d.Location)) yield return d;
 
         static FieldExpectationSyntax? FieldExpectationOf(BoundExpectationItem item) =>
             !item.Synthesized ? SyntaxView.Of(item.Syntax) as FieldExpectationSyntax : null;
         static bool IsColonBound(BoundExpectationItem item, FieldExpectationSyntax? syntax) =>
             syntax?.ColonBound ?? (item.Field is not null || item.BoundPath is not null);
-        static Func<int, NameSpan?>? BoundPathSpanAt(FieldExpectationSyntax? syntax)
-        {
-            if (syntax?.Node.ChildNode(SyntaxKind.FieldPath) is not { } fieldPath)
-                return null;
-            var spans = fieldPath.ChildTokens()
-                .Where(t => t.Kind != TokenKind.Dot)
-                .Select(t => new NameSpan(t.Location, t.EndLocation))
-                .ToList();
-            return i => (uint)i < (uint)spans.Count ? spans[i] : null;
-        }
         static IEnumerable<BoundVerify> AllVerifyBlocks(BoundModule m) =>
             m.Declarations.SelectMany<BoundDecl, BoundVerify>(d => d switch
             {
@@ -1138,29 +1104,14 @@ internal static class SurfaceRulesAnalyzer
             HirBinder.Unwrap(p) is BoundBinary c && IsChainOperator(c.Operator)
                 ? $"{ConditionText(c.Left)} {c.Operator} {ConditionText(c.Right)}"
                 : ComparisonText(p);
-        static IEnumerable<Diagnostic> OldSpellingsIn(IReadOnlyList<string> path, SourceLocation start, int written, Func<int, NameSpan?>? spanAt)
+        static IEnumerable<Diagnostic> OldSpellingsIn(IReadOnlyList<string> path, BoundExpectationItem item)
         {
-            for (var i = written; i < path.Count; i++)
+            for (var i = 0; i < path.Count; i++)
             {
                 if (MemberSpellings.CurrentOf(path[i]) is null) continue;
-                yield return MemberSpellings.OldSpelling(path[i],
-                    spanAt?.Invoke(i) is { } span ? span.Start
-                        : new SourceLocation(start.Line, start.Column + path.Skip(written).Take(i - written).Sum(s => s.Length + 1)));
+                yield return MemberSpellings.OldSpelling(path[i], item.WrittenPartSpan(i)?.Start ?? item.Location);
             }
         }
-        static IEnumerable<(IReadOnlyList<string> Path, SourceLocation At, int Parent, BoundExpr? SpanSource)> NestedEntries(BoundExpr pred) =>
-            HirBinder.Unwrap(pred) switch
-            {
-                BoundBinary c when IsChainOperator(c.Operator) =>
-                    NestedEntries(c.Left).Concat(NestedEntries(c.Right)),
-                BoundBinary { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" } cmp
-                    when HirBinder.Unwrap(cmp.Left) is var left
-                    && left.WrittenPath is { } parts
-                    && left.End is null
-                    && left.Location == cmp.Location =>
-                    [(parts, left.Location, parts.Count - 1, left.WrittenPartSpan(0) is not null ? left : null)],
-                _ => [],
-            };
     }
 
     /// <param name="hidden">The values a page hides; the help of TRULIC6006 quotes the row with each of them replaced.</param>
