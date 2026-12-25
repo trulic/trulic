@@ -1,0 +1,89 @@
+module Constructs.Records
+
+trait Priced {
+  Net: Integer
+}
+
+trait Named {
+  Label: String
+}
+
+shape Line : Priced, Named {
+  Sku: String
+  Price: Integer
+  Quantity: Integer
+
+  implement Priced {
+    Net = Price
+  }
+
+  implement Named {
+    Label = Sku
+  }
+}
+
+shape Service : Named, Priced {
+  Title: String
+  Fee: Integer
+  Terms: Terms
+
+  implement Priced {
+    Net = Terms.Hourly
+  }
+
+  implement Named {
+    Label = Title
+  }
+}
+
+shape Terms {
+  Hourly: Integer
+  Daily: Integer
+}
+
+shape Address {
+  City: String
+  Zip: String
+}
+
+shape Order {
+  Lines: List<Line>
+  Rates: Map<String, Integer>
+  Home: Address
+}
+
+pure Total(line: Priced, shown: Named): Integer {
+  return shown.Label == "free" ? 0 : line.Net
+
+  verify "a line" {
+    (Line { Sku: "a", Price: 5, Quantity: 1 }, Line { Sku: "a", Price: 5, Quantity: 1 }) == 5
+    (Line { Sku: "a", Price: 5, Quantity: 1 }, Line { Sku: "free", Price: 5, Quantity: 1 }) == 0
+  }
+}
+
+pure Reprice(order: Order, price: Integer): Order {
+  if (order.Lines.Length < 2) {
+    return order with { Home.City: "Rome" }
+  }
+  return order with {
+    Lines[0].Price: price
+    Lines[1].Quantity: 2
+    Home: Address { City: "Bergen", Zip: "5" }
+  }
+
+  verify "two lines" {
+    (Order {
+      Lines: [Line { Sku: "a", Price: 5, Quantity: 1 }, Line { Sku: "b", Price: 6, Quantity: 1 }]
+      Rates: Map<String, Integer> { "x": 1 }
+      Home: Address { City: "Oslo", Zip: "1" }
+    }, 9) is {
+      Lines: [Line { Sku: "a", Price: 9, Quantity: 1 }, Line { Sku: "b", Price: 6, Quantity: 2 }]
+      Home: { City: "Bergen", Zip: "5" }
+    }
+    (Order {
+      Lines: []
+      Rates: Map<String, Integer> { "x": 1 }
+      Home: Address { City: "Oslo", Zip: "1" }
+    }, 9) is { Home: { City: "Rome", Zip: != "5" } }
+  }
+}

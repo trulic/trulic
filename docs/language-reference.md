@@ -2294,7 +2294,8 @@ A record construction builds a shape, an entity or a variant with named
 fields. A union, an enum, a trait or an alias over one of them there is
 `TRULIC2152`. The same holds for an `error` declaration, and for a built-in
 other than `List<T> { }` and a `Map<K, V> { … }` literal: `Integer { }` and
-`Option<Integer> { }` are `TRULIC2152`. A field with no value
+`Option<Integer> { }` are `TRULIC2152`. Only a `Map` has entries, so
+`Item { "Count": 1 }` over a shape is a parse error. A field with no value
 in the braces is `TRULIC2153`, also in a construction without a name (`{ Count: n }` at a slot of the shape)
 and in an entity that a row lists after `given` or `expect`. A pattern names only the fields it tests, so
 neither rule judges a pattern.

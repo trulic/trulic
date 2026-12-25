@@ -1,0 +1,97 @@
+module Constructs.Claims
+
+tag Owner {
+  Team: String
+}
+
+trait Priced {
+  Net: Integer
+}
+
+union Parcel {
+  Letter
+  Box(Weight: Integer)
+}
+
+error ParcelError {
+  Empty
+}
+
+@Owner(Team: "Billing")
+shape Sale : Priced {
+  Price: Integer
+  Deposit: Integer
+
+  implement Priced {
+    Net = Price
+  }
+}
+
+@Owner(Team: "Rental")
+shape Rental : Priced {
+  Price: Integer
+  Deposit: Integer
+
+  implement Priced {
+    Net = Deposit
+  }
+}
+
+pure SameNet(sale: Sale, rental: Rental): Boolean {
+  let first: Priced = sale
+  let second: Priced = rental
+  return first.Net == second.Net
+
+  verify "the price and the deposit" {
+    (Sale { Price: 5, Deposit: 9 }, Rental { Price: 4, Deposit: 5 }) == true
+    (Sale { Price: 5, Deposit: 9 }, Rental { Price: 5, Deposit: 9 }) == false
+  }
+}
+
+pure Fee(parcel: Parcel, express: Boolean): Integer
+  rejects ParcelError
+{
+  if (express) {
+    return 10
+  } else {
+    return match parcel {
+      Parcel.Letter => 1
+      Parcel.Box(weight) when weight <= 0 => reject ParcelError.Empty
+      Parcel.Box(weight) => weight > 20 ? 5 : 3
+    }
+  }
+
+  verify "each fee" {
+    (Parcel.Letter, true) == 10
+    (Parcel.Letter, false) == 1
+    (Parcel.Box(0), false) rejects ParcelError.Empty
+    (Parcel.Box(20), false) == 3
+    (Parcel.Box(21), false) == 5
+  }
+  verify "an express fee" forall (parcel) {
+    (parcel, true) == 10
+  }
+  verify "a letter" forall (express) {
+    (Parcel.Letter, express) == express ? 10 : 1
+  }
+  verify "a heavy box" forall (weight: Integer) where weight > 20 {
+    (Parcel.Box(weight), false) == 5
+  }
+}
+
+pure Clamp(n: Integer, low: Integer, high: Integer): Integer {
+  let raised = n < low ? low : n
+  return raised > high ? high : raised
+
+  verify "each side" {
+    (n: 5, low: 1, high: 9) == 5
+    (n: 0, low: 1, high: 9) == 1
+    (n: 10, low: 1, high: 9) == 9
+  }
+  verify "the limit holds" forall (n, high) {
+    (n, high, high) == high
+  }
+  verify "a number in range stays" forall (n: Integer, high: Integer) where n <= high {
+    (n, n, high) == n
+  }
+}

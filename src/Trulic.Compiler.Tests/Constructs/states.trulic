@@ -1,0 +1,94 @@
+module Constructs.States
+
+error DoorError {
+  Locked
+  WrongCode(Given: Integer)
+}
+
+union Signal {
+  Opened
+  Closed(By: String)
+  Checked
+}
+
+union Door {
+  Shut
+  Open
+  Bolted(Code: Integer)
+
+  transitions {
+    init Shut
+
+    never Open => Bolted
+
+    Push: Shut => Open
+    Pull(by: Integer) {
+      Open => Shut when by > 0
+      Shut => unchanged
+      otherwise rejects DoorError.Locked
+    }
+    Bolt(code: Integer) {
+      Shut => Bolted(code) when code > 0
+      otherwise rejects DoorError.WrongCode(code)
+    }
+    Unbolt(code: Integer) {
+      Bolted(kept) => Shut when kept == code
+      otherwise rejects DoorError.WrongCode(code)
+    }
+
+    Signal {
+      Opened: Shut => Open
+      Opened: _ => unchanged
+      Closed(_): Open => Shut
+      Closed(_): _ => unchanged
+      Checked: _ => unchanged
+    }
+
+    verify "commands" {
+      Push(Door.Shut) == Open
+      Pull(Door.Open, 1) == Shut
+      Pull(Door.Shut, 0) == Shut
+      Pull(Door.Open, 0) rejects DoorError.Locked
+      Bolt(Door.Shut, 4) == Bolted(4)
+      Bolt(Door.Shut, 0) rejects DoorError.WrongCode(0)
+      Unbolt(Door.Bolted(4), 4) == Shut
+      Unbolt(Door.Bolted(4), 5) rejects DoorError.WrongCode(5)
+    }
+
+    verify "signals" {
+      [Signal.Opened, Signal.Closed("Ada")] == Shut
+      [Signal.Closed("Ada")] from Open == Shut
+      [Signal.Checked, Signal.Opened] from Bolted(3) == Bolted(3)
+      [Signal.Closed("Ada")] == Shut
+    }
+
+    verify "a history" {
+      Push(Door.Shut) == Open
+      then Pull(3) == Shut
+      then Bolt(2) == Bolted(2)
+    }
+  }
+}
+
+shape Entry {
+  Door: Door
+  Visits: Integer
+  Limit: Integer
+
+  transitions on Door {
+    Push
+      check Visits < Limit rejects DoorError.WrongCode(Visits)
+      with { Visits: Visits + 1 }
+
+    Bolt(limit: Integer)
+      check limit < Limit rejects DoorError.Locked
+      with { Limit: limit }
+
+    verify "visits" {
+      Push(Entry { Door: Door.Shut, Visits: 1, Limit: 2 }) is { Door: Door.Open, Visits: 2 }
+      Push(Entry { Door: Door.Shut, Visits: 2, Limit: 2 }) rejects DoorError.WrongCode(2)
+      Bolt(Entry { Door: Door.Shut, Visits: 2, Limit: 9 }, 4, 4) is { Limit: 4 }
+      Bolt(Entry { Door: Door.Shut, Visits: 2, Limit: 4 }, 4, 4) rejects DoorError.Locked
+    }
+  }
+}
