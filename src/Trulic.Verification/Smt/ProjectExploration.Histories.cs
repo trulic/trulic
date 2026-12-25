@@ -3,6 +3,7 @@ using Trulic.Compiler.Config;
 using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
 using Trulic.Runtime;
 using Trulic.Verification.ExplorationPolicy;
 using Trulic.Verification.Mutation;
@@ -98,7 +99,7 @@ internal static partial class ProjectExploration
         private readonly BoundModule? _claims = config.Claims && !machine.Block.Forall.IsEmpty
             ? EngineModules.BindForPropertyClaims(machine.Module.Syntax, run.Modules) : null;
         private IReadOnlyList<TransitionClaimFunctions.Claim>? _checks;
-        private int _assertions;
+        private readonly Dictionary<(SourceLocation Claim, int Row), int> _assertions = [];
         private int _depth;
         private int _rejected;
 
@@ -187,8 +188,9 @@ internal static partial class ProjectExploration
                 : search.Trials.Any(t => t.Lost) || _unsupported.Count > 0 || search.Trials.Count < budget
                     ? SearchStop.Incomplete : SearchStop.Budget;
             missed.ExceptWith(search.Trials.Where(t => !t.Lost && !t.Excluded).SelectMany(t => t.Hits));
-            search.Reason = $"depth {_depth} of {Depth}, {search.Executions} steps, {_rejected} rejections, {_assertions} assertion checks, {missed.Count} missed outcomes not reached, longer histories unchecked"
+            search.Reason = $"depth {_depth} of {Depth}, {search.Executions} steps, {_rejected} rejections, {_assertions.Values.Sum()} assertion checks, {missed.Count} missed outcomes not reached, longer histories unchecked"
                 + (_unsupported.Count == 0 ? "" : ", unsupported: " + string.Join(", ", _unsupported));
+            search.HistoryClaimInputs = [.. _assertions.Select(a => (a.Key.Claim.Line, a.Key.Claim.Column, a.Value))];
             var (finding, witness) = Confirm(search, false, input => Execute(input, out _));
             return Report(finding, witness);
         }
@@ -215,7 +217,12 @@ internal static partial class ProjectExploration
         private bool CheckClaims(EngineBatch.Move move, IReadOnlyList<object> args, object? state, Trial trial)
         {
             if (_claims is null || move.Fact) return true;
-            _checks ??= TransitionClaimFunctions.Build(_claims).Where(c => c.Host == machine.Owner.Name).ToArray();
+            if (_checks is null)
+            {
+                _checks = TransitionClaimFunctions.Build(_claims).Where(c => c.Host == machine.Owner.Name).ToArray();
+                foreach (var claim in _checks)
+                    for (var i = 0; i < claim.Source.Rows.Length; i++) _assertions[(claim.Source.Location, i)] = 0;
+            }
             foreach (var claim in _checks)
             {
                 var name = TransitionClaimFunctions.FunctionName(machine.Owner.Name, machine.Block.OverloadName(machine.Block.Entries[move.Index]));
@@ -228,7 +235,7 @@ internal static partial class ProjectExploration
                 for (var i = 0; i < claim.Source.Rows.Length; i++)
                 {
                     var verdict = CheckHistoryClaim(_claims, claim, i, state, args, token);
-                    if (verdict is { Counted: true }) _assertions++;
+                    if (verdict is { Counted: true }) _assertions[(claim.Source.Location, i)]++;
                     if (verdict is { Kind: CaseKind.Held or CaseKind.Excluded or CaseKind.Unreached }) continue;
                     trial.Assertion = verdict;
                     if (Failure(trial) is null)

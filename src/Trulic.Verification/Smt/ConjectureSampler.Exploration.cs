@@ -59,6 +59,7 @@ public sealed partial class ConjectureSampler
         internal const int GeneratorVersion = 4;
         internal bool? HistoryClaims { get; init; }
         internal string? HistoryDraft { get; set; }
+        internal IReadOnlyList<(int Line, int Column, int Checked)> HistoryClaimInputs { get; set; } = [];
         internal int Executions { get; set; }
         internal int Emitted { get; set; }
         internal int Reused { get; set; }

@@ -96,6 +96,7 @@ internal static class ExplorationOutput
         if (checks.Count > 0)
         {
             var measured = run with { Searches = searches };
+            if (!settings.Verbose && !settings.Explore) NameGaps(measured);
             List<ExplorationFeedback.Draft> drafts = [];
             suggest = mutation => Suggest(run, checks, mutation, config.Budget, drafts, token);
             publish = () => ExplorationFeedback.Write(project.Directory, measured, checks, drafts);
@@ -107,6 +108,15 @@ internal static class ExplorationOutput
                 CompileReplayCommand.Save(project, record with { Seed = seed });
         }
         return errors;
+    }
+
+    /// <summary>Names the first rules that nothing checked. With <c>-v</c> or <c>--explore</c>, each search already has a line.</summary>
+    private static void NameGaps(VerifyRun run)
+    {
+        const int named = 3;
+        var gaps = DocWorkEntries.Unchecked(run);
+        foreach (var (rule, reason) in gaps.Take(named)) AnsiConsole.WriteLine($"  {rule}: {reason}");
+        if (gaps.Count > named) AnsiConsole.WriteLine($"  {gaps.Count - named} more in the guide");
     }
 
     private static void Suggest(VerifyRun run, IReadOnlyList<ExplorationCheck> checks, MutationGateOutcome mutation,

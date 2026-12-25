@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.72",
+      "const": "0.73",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -65,6 +65,9 @@
     },
     "work": {
       "$ref": "#/$defs/workTotals"
+    },
+    "weakEvidence": {
+      "$ref": "#/$defs/weakEvidence"
     },
     "events": {
       "type": "array",
@@ -5334,6 +5337,7 @@
         "hiddenSearches",
         "hiddenFailures",
         "hiddenUnresolved",
+        "hiddenUnchecked",
         "totals"
       ],
       "additionalProperties": false,
@@ -5362,8 +5366,86 @@
           "type": "integer",
           "minimum": 0
         },
+        "hiddenUnchecked": {
+          "type": "integer",
+          "minimum": 0
+        },
         "totals": {
           "$ref": "#/$defs/workTotals"
+        }
+      }
+    },
+    "weakEvidence": {
+      "type": "object",
+      "description": "The rules that the build checked least, weakest first. A proof or a full search takes a rule off the list, and a surviving change puts it back.",
+      "required": [
+        "rules",
+        "protected"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "rules": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/weakRule"
+          }
+        },
+        "protected": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "How many protected rules the list leaves out."
+        }
+      }
+    },
+    "weakRule": {
+      "type": "object",
+      "required": [
+        "module",
+        "rule",
+        "cause",
+        "detail",
+        "nextStep"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "module": {
+          "type": "string"
+        },
+        "rule": {
+          "type": "string",
+          "description": "The fully qualified rule, constrained type or owner of transitions."
+        },
+        "cause": {
+          "oneOf": [
+            {
+              "const": "notChecked",
+              "description": "A claim or a search checked no input."
+            },
+            {
+              "const": "survivor",
+              "description": "A deliberate change to the rule passes every example and claim."
+            },
+            {
+              "const": "unfinished",
+              "description": "The search stopped at its budget, and the rule has no proof."
+            }
+          ]
+        },
+        "detail": {
+          "type": "string",
+          "description": "What the checks leave open."
+        },
+        "edit": {
+          "type": "string",
+          "description": "One surviving change. Absent for another cause, and when the guide withholds the change."
+        },
+        "nextStep": {
+          "type": "string",
+          "description": "One step that helps, with code between backticks."
+        },
+        "row": {
+          "type": "string",
+          "description": "An example that tells the surviving change from the rule. The author replaces the blank with the required result."
         }
       }
     },
@@ -5382,6 +5464,7 @@
         "hiddenSearches",
         "failures",
         "unresolved",
+        "unchecked",
         "spent",
         "evaluations",
         "emitted",
@@ -5436,6 +5519,11 @@
         "unresolved": {
           "type": "integer",
           "minimum": 0
+        },
+        "unchecked": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "The unresolved questions for which the search checked no input."
         },
         "spent": {
           "type": "integer",

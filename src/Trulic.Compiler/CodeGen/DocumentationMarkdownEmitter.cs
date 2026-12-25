@@ -164,6 +164,7 @@ public static partial class DocumentationMarkdownEmitter
                 }.Where(part => part.Count > 0).Select(part => part.Count.ToString(CultureInfo.InvariantCulture) + " " + (part.Count == 1 ? part.One : part.Many))),
                     StringComparer.Ordinal);
 
+        WriteWeakEvidence(sb, docs, hasJson);
         if (docs.Work is { } work)
         {
             sb.Append("\n## Verification work\n\n");

@@ -5,11 +5,45 @@ namespace Trulic.Compiler.CodeGen;
 
 public static partial class DocumentationMarkdownEmitter
 {
+    private const int ListedWeakRules = 10;
+
+    private static void WriteWeakEvidence(StringBuilder sb, DocSystem docs, bool hasJson)
+    {
+        if (docs.WeakEvidence is not { } weak) return;
+        sb.Append("\n## Weakest evidence\n\n")
+          .Append("The build checked these rules least. Start with the first.\n\n");
+        if (weak.Rules.Count > 0)
+            sb.Append("| Rule | What is weak | Next step |\n| --- | --- | --- |\n");
+        foreach (var rule in weak.Rules.Take(ListedWeakRules))
+        {
+            sb.Append("| ").Append(RuleLink(docs, rule)).Append(" | ").Append(EscapeInline(rule.Detail));
+            if (rule.Edit is { } edit) sb.Append(" · ").Append(InlineCode(TableCell(edit)));
+            sb.Append(" | ").Append(rule.NextStep);
+            if (rule.Row is { } row) sb.Append(" · ").Append(InlineCode(TableCell(row)));
+            sb.Append(" |\n");
+        }
+        var more = weak.Rules.Count - ListedWeakRules;
+        if (more > 0)
+            sb.Append($"\n{more} more {(more == 1 ? "rule" : "rules")}{(hasJson ? " in [docs.json](docs.json)" : "")}. ")
+              .Append("The **Verification work** section of each module page gives the details.\n");
+        if (weak.Protected > 0)
+            sb.Append($"\nThe list leaves out {weak.Protected} protected {(weak.Protected == 1 ? "rule" : "rules")}.\n");
+    }
+
+    private static string RuleLink(DocSystem docs, DocWeakRule rule)
+    {
+        var name = rule.Rule[(rule.Module.Length + 1)..].Split('.')[0];
+        var target = docs.Modules.First(m => m.Name == rule.Module).DeclarationLinks.Select(links => links.Target)
+            .FirstOrDefault(t => t.Name == name);
+        return target is null ? InlineCode(rule.Rule) : $"[{InlineCode(rule.Rule)}]({target.Module}.md#{target.Anchor})";
+    }
+
     private static void WriteWorkTotals(StringBuilder sb, DocWorkTotals work)
     {
         if (work.Searches > 0)
         {
-            sb.Append($"- Exploration · questions {work.Searches}, failures {work.Failures}, unresolved {work.Unresolved}.");
+            sb.Append($"- Exploration · questions {work.Searches}, failures {work.Failures}, unresolved {work.Unresolved}"
+                + (work.Unchecked == 0 ? "." : $", of which {work.Unchecked} checked no input."));
             if (work.HiddenSearches > 0)
             {
                 sb.Append($" Protected questions {work.HiddenSearches}.");

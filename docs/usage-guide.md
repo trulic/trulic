@@ -451,6 +451,9 @@ Compare the original input with the smallest case the search found.
 Write the expected answer from the business rule. The observed answer can contain the defect.
 See [Replay a failure](language-reference.md#6102-replay-a-failure) for the possible results.
 
+A build without a failure can still leave a rule unchecked. The front page of the guide names the rules that the build checked least.
+Start with its first row and do its next step. See [Read the guide](language-reference.md#read-the-guide) for the order.
+
 See [Explore extra inputs](language-reference.md#6101-explore-extra-inputs) for the controls and verdicts.
 
 ### Explore beyond a proven claim

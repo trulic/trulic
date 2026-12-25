@@ -13,7 +13,7 @@ _Project: `examples`_
 
 - a capture pays only its order and starts one shipment · `Payment` · verified
 
-**Evidence in this build** · source `bb55af9d3df3`
+**Evidence in this build** · source `9def99fe9c8a`
 
 - **Build:** passed
 - **Examples:** 1 passed ([Payment](Commerce.Fulfilment.md#/declarations/entity/5061796d656e74) 1)
@@ -27,7 +27,7 @@ _Project: `examples`_
 - `Commerce.Fulfilment.Payment` arguments · search unavailable. Reason · no initial entry. Distinct inputs 0 of 16, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 4, seed 42.
 - `Commerce.Fulfilment.Order` arguments · search unavailable. Reason · no initial entry. Distinct inputs 0 of 16, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 4, seed 42.
 - `Commerce.Fulfilment.Shipment` arguments · search unavailable. Reason · no initial entry. Distinct inputs 0 of 17, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 4, seed 42.
-- Exploration · questions 3, failures 0, unresolved 3.
+- Exploration · questions 3, failures 0, unresolved 3, of which 3 checked no input.
 - Inputs from the budget 0. Evaluator calls 0, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 

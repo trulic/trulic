@@ -141,6 +141,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0088. Distinguish event links from observed delivery](0088-event-links.md)
 
 - [0094. Separate source access from protection of a rule](0094-guide-disclosure.md)
+- [0108. Name the rules with the weakest evidence first](0108-weakest-evidence-first.md)
 
 ## Distribution
 

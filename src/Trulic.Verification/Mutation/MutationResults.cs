@@ -7,6 +7,7 @@ using System.Text.Json.Serialization;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
+using Trulic.Compiler.Syntax;
 using Trulic.Verification.Smt;
 
 namespace Trulic.Verification.Mutation;
@@ -75,7 +76,7 @@ internal static class MutationResults
                 var reusable = !hidden && hint.Witness is not null && hint.Equivalence == DocEquivalenceVerdict.Disproved
                     && hint.ComparedInput is { } values && values.All(value => value.Display != DocRedaction.Placeholder)
                     && (hint.Row == variant.Row || hint.Row is not null && variant.Row is not null
-                        && RowSuggestion.Draft(hint.Row) is { } draft && draft == RowSuggestion.Draft(variant.Row));
+                        && RowDraft.Of(hint.Row) is { } draft && draft == RowDraft.Of(variant.Row));
                 return new Survivor(variant.Op, variant.Edit, variant.Occurrence, variant.Equivalence?.ToString() ?? "NotRun",
                     hidden ? null : hint.Witness, hidden ? null : hint.Row, diagnostic?.Severity.ToString(), diagnostic?.Message,
                     reusable ? input(variant) : null);

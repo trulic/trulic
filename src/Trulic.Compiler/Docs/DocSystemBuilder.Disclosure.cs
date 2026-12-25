@@ -4,6 +4,13 @@ public static partial class DocSystemBuilder
 {
     private static DocRunFacts ProtectImplementations(DocRunFacts run, HashSet<string> implementations)
     {
+        run = run with
+        {
+            WeakRules = (run.Work?.Keys ?? []).Union(run.Evidence?.Modules.Keys ?? [], StringComparer.Ordinal).ToDictionary(module => module,
+                module => DocWeakEvidence.Find(module, run.Work?.TryGetValue(module, out var work) == true ? work : null,
+                    run.Evidence?.Modules.TryGetValue(module, out var evidence) == true ? evidence.Variants : null, implementations.Contains),
+                StringComparer.Ordinal),
+        };
         if (implementations.Count == 0) return run;
 
         bool Visible(DocEvidenceReference reference) => !implementations.Contains(reference.Target);
@@ -34,6 +41,7 @@ public static partial class DocSystemBuilder
                     Searches = [.. p.Value.Searches.Where(s => !implementations.Contains(s.Target))],
                     HiddenSearches = p.Value.Searches.Count(s => implementations.Contains(s.Target)),
                     HiddenFailures = p.Value.Searches.Count(s => implementations.Contains(s.Target) && s.Failed),
+                    HiddenUnchecked = p.Value.Searches.Count(s => implementations.Contains(s.Target) && s.Unchecked),
                     HiddenUnresolved = p.Value.Searches.Count(s => implementations.Contains(s.Target) && s.Unresolved),
                 }, StringComparer.Ordinal),
             Evidence = run.Evidence is not { } report ? null : report with
