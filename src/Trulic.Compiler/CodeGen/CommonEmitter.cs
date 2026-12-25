@@ -57,7 +57,7 @@ public static class CommonEmitter
     }
 
     public static void EmitValueRendering(
-        StringBuilder sb, IReadOnlyList<string> members, bool derived, string indent = "    ")
+        StringBuilder sb, IReadOnlyList<string> members, bool derived, Func<string, bool> hidden, string indent = "    ")
     {
         if (sb is null) throw new ArgumentNullException(nameof(sb));
         if (members is null) throw new ArgumentNullException(nameof(members));
@@ -72,12 +72,15 @@ public static class CommonEmitter
             var separator = i == 0 ? "" : ", ";
             sb.AppendLine(
                 $"{body}builder.Append(\"{separator}{members[i]} = \")"
-                + $".Append({RuntimeRender}.Describe(this.{members[i]}));");
+                + $".Append({RuntimeRender}.Describe({Shown(members[i], hidden)}));");
         }
         sb.AppendLine($"{body}return true;");
         sb.AppendLine($"{indent}}}");
         sb.AppendLine();
     }
+
+    private static string Shown(string member, Func<string, bool> hidden) =>
+        hidden(member) ? $"{RuntimeRender}.{nameof(Runtime.Internal.TrulicRender.Redacted)}" : $"this.{member}";
 
     /// <summary>Emits <see cref="object.Equals(object?)"/>, <c>==</c>, <c>!=</c>, <see cref="object.ToString"/>,
     /// and <c>Deconstruct</c> for a value-equality <c>sealed class</c> (checked/governed records and governed union
@@ -88,6 +91,7 @@ public static class CommonEmitter
         string fullName,
         IReadOnlyList<(string Name, string Type)> equalityMembers,
         IReadOnlyList<(string Name, string Type)> allMembers,
+        Func<string, bool> hidden,
         bool emitDeconstruct = true,
         string indent = "    ")
     {
@@ -118,7 +122,7 @@ public static class CommonEmitter
                 var separator = i == 0 ? "" : ", ";
                 sb.AppendLine(
                     $"{body}builder.Append(\"{separator}{allMembers[i].Name} = \")"
-                    + $".Append({RuntimeRender}.Describe(this.{allMembers[i].Name}));");
+                    + $".Append({RuntimeRender}.Describe({Shown(allMembers[i].Name, hidden)}));");
             }
             sb.AppendLine($"{body}builder.Append(\" }}\");");
             sb.AppendLine($"{body}return builder.ToString();");
@@ -141,18 +145,21 @@ public static class CommonEmitter
         }
     }
 
-    internal static void EmitDeclaredVariantPayload(StringBuilder sb, IReadOnlyList<string> fields, string indent)
+    internal static void EmitDeclaredVariantPayload(
+        StringBuilder sb, IReadOnlyList<string> fields, Func<string, bool> hidden, string indent)
     {
         var pair = $"{EmittedFrameworkTypeNames.KeyValuePair}<string, object?>";
         var payload = fields.Count == 0
             ? $"{EmittedFrameworkTypeNames.Array}.Empty<{pair}>()"
-            : $"new {pair}[] {{ {string.Join(", ", fields.Select(f => $"new {pair}(\"{f}\", this.{f})"))} }}";
+            : $"new {pair}[] {{ {string.Join(", ", fields.Select(f => $"new {pair}(\"{f}\", {Shown(f, hidden)})"))} }}";
         sb.AppendLine($"{indent}{EmittedFrameworkTypeNames.IReadOnlyList}<{pair}> {EmittedTypeNames.IDeclaredVariant}.Payload => {payload};");
     }
 
     /// <summary>The expression that normalizes <paramref name="expr"/>, a value of <paramref name="type"/>, to UTC: an
-    /// instant, or each instant an option, a list or a map's values hold; null when the type holds no instant.</summary>
-    internal static string? NormalizeInstantExpr(Hir.BoundTypeRef type, string expr, int depth = 0)
+    /// instant, or each instant an option, a list or a map's values hold; null when the type holds no instant.
+    /// <paramref name="spell"/> spells a type where the expression stands.</summary>
+    internal static string? NormalizeInstantExpr(
+        Hir.BoundTypeRef type, string expr, Func<Hir.BoundTypeRef, string> spell, int depth = 0)
     {
         if (type is { Head: "Instant", Arity: 0 })
             return $"{expr}.ToUniversalTime()";
@@ -168,37 +175,41 @@ public static class CommonEmitter
             return null;
 
         var item = "__u" + depth.ToString(System.Globalization.CultureInfo.InvariantCulture);
-        var inner = NormalizeInstantExpr(element, item, depth + 1);
+        var inner = NormalizeInstantExpr(element, item, spell, depth + 1);
         if (inner is null)
             return null;
 
-        var e = HostTypeMapping.SpellType(element);
+        var e = spell(element);
         if (type.Head == "Option")
             return $"{expr}.Map<{e}>(static ({e} {item}) => {inner})";
         if (type.Head == "List")
             return $"{EmittedTypeNames.TrulicList}.Of<{e}>("
                    + $"{expr}.Select<{e}, {e}>(static ({e} {item}) => {inner}).ToArray<{e}>())";
-        var k = HostTypeMapping.SpellType(arguments[0]);
+        var k = spell(arguments[0]);
         var entry = $"{EmittedFrameworkTypeNames.KeyValuePair}<{k}, {e}>";
         return $"{EmittedTypeNames.TrulicMap}.Of<{k}, {e}>("
                + $"{expr}.Select<{entry}, ({k}, {e})>(static ({entry} __e{depth}) => (__e{depth}.Key, "
-               + $"{NormalizeInstantExpr(element, $"__e{depth}.Value", depth + 1)})).ToArray<({k}, {e})>())";
+               + $"{NormalizeInstantExpr(element, $"__e{depth}.Value", spell, depth + 1)})).ToArray<({k}, {e})>())";
     }
+
+    /// <summary>Whether <paramref name="type"/> holds an instant that <see cref="NormalizeInstantExpr"/> normalizes.</summary>
+    internal static bool HoldsInstant(Hir.BoundTypeRef type) => NormalizeInstantExpr(type, "", static _ => "") is not null;
 
     /// <summary>Writes, for each field of <paramref name="fields"/> that holds an instant, a backing field that keeps the
     /// value normalized to UTC and the property that reads it.</summary>
     internal static void EmitInstantNormalization(
-        StringBuilder sb, IReadOnlyList<Hir.BoundField> fields, string indent = "    ", Func<string, bool>? hides = null,
+        StringBuilder sb, IReadOnlyList<Hir.BoundField> fields, Func<Hir.BoundTypeRef, string> spell, string indent = "    ",
+        Func<string, bool>? hides = null,
         Func<Hir.BoundField, string>? attributes = null)
     {
         foreach (var field in fields)
         {
-            if (NormalizeInstantExpr(field.Type, field.Name) is not { } fromParameter)
+            if (NormalizeInstantExpr(field.Type, field.Name, spell) is not { } fromParameter)
                 continue;
 
             var backing = "__utc_" + field.Name;
-            var csType = HostTypeMapping.SpellType(field.Type);
-            var fromValue = NormalizeInstantExpr(field.Type, "value")!;
+            var csType = spell(field.Type);
+            var fromValue = NormalizeInstantExpr(field.Type, "value", spell)!;
             sb.AppendLine($"{indent}private readonly {csType} {backing} = {fromParameter};");
             sb.AppendLine(
                 $"{indent}{attributes?.Invoke(field)}public {(hides?.Invoke(field.Name) == true ? "new " : "")}{csType} {field.Name} {{ get => {backing}; "
@@ -208,21 +219,21 @@ public static class CommonEmitter
     }
 
     internal static string PositionalPropertyAttributes(Hir.BoundField field, Func<Hir.BoundField, string> attributes) =>
-        NormalizeInstantExpr(field.Type, field.Name) is null ? attributes(field) : "";
+        HoldsInstant(field.Type) ? "" : attributes(field);
 
     internal static string EmitInstantParameterNormalization(
-        System.Collections.Immutable.ImmutableArray<Hir.BoundParameter> parameters, string indent) =>
-        EmitInstantParameterNormalization([.. parameters.Select(parameter => (parameter.Name, parameter.Type))], indent);
+        System.Collections.Immutable.ImmutableArray<Hir.BoundParameter> parameters, Func<Hir.BoundTypeRef, string> spell, string indent) =>
+        EmitInstantParameterNormalization([.. parameters.Select(parameter => (parameter.Name, parameter.Type))], spell, indent);
 
     /// <summary>Normalizes each instant among <paramref name="parameters"/>, each a name and its type.</summary>
     internal static string EmitInstantParameterNormalization(
-        IReadOnlyList<(string Name, Hir.BoundTypeRef Type)> parameters, string indent)
+        IReadOnlyList<(string Name, Hir.BoundTypeRef Type)> parameters, Func<Hir.BoundTypeRef, string> spell, string indent)
     {
         var sb = new StringBuilder();
         foreach (var parameter in parameters)
         {
             var name = CSharpSpelling.EscapeCSharpIdentifier(parameter.Name);
-            if (NormalizeInstantExpr(parameter.Type, name) is { } normalized)
+            if (NormalizeInstantExpr(parameter.Type, name, spell) is { } normalized)
                 sb.AppendLine($"{indent}{name} = {normalized};");
         }
         return sb.ToString();
@@ -341,6 +352,11 @@ public static class CommonEmitter
         "%" => "%",
         _ => op
     };
+
+    /// <summary>The subject of a generated type switch with a default arm over a union of <paramref name="cases"/> cases.
+    /// The C# compiler checks that a switch over a closed record is complete in time that grows faster than the square of
+    /// the cases (200 take a minute), so a wide union is read as an open type.</summary>
+    public static string OpenSubject(string value, int cases) => cases > 32 ? $"(object){value}" : value;
 
     public static string VariantBackingType(string qualifiedVariant)
     {

@@ -88,8 +88,8 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
         var length = Items.Length;
         if (index < 0 || index >= length)
             throw new ArgumentOutOfRangeException(
-                nameof(index), index,
-                $"Index {index} is out of bounds for a list of length {length}.");
+                nameof(index),
+                FormattableString.Invariant($"Index {index} is out of bounds for a list of length {length}."));
         return (int)index;
     }
 

@@ -78,9 +78,9 @@ public closed record ArithmeticResult : global::System.IComparable<ArithmeticRes
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
+        return leftRank switch
         {
-            (Variants.Denotes left, Variants.Denotes right) => CompareVariant0(left, right),
+            0 => CompareVariant0((Variants.Denotes)this, (Variants.Denotes)other),
             _ => 0
         };
 

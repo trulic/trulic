@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -106,7 +107,8 @@ internal static class OptionPresence
         {
             switch (decl)
             {
-                case BoundFunctionDecl fn:
+                // The build computes a constant, so it knows whether a read finds `None` (TRULIC2211).
+                case BoundFunctionDecl { Synthesized: false } fn:
                 {
                     var readsByName = !fn.Parameters.Any(p => p.Name == "self");
                     if (fn.Body is { } body)
@@ -598,180 +600,119 @@ internal static class OptionPresence
     internal static BoundExpr LiftExpression(SyntaxView node)
     {
         node = UnwrapParens(node);
-        switch (node)
+        return node switch
         {
-            case LiteralExpressionSyntax literal:
-                return new BoundLiteral(node.Node, null, literal.LiteralKind, literal.RawValue ?? "");
-            case LiteralPatternSyntax literalPat:
-                return new BoundLiteral(node.Node, null, literalPat.LiteralKind, literalPat.RawValue ?? "");
-            case ItExpressionSyntax:
-                return new BoundIt(node.Node, null, null);
-            case NameExpressionSyntax id:
-                return new BoundUnresolvedReference(node.Node, null, id.Name ?? "");
-            case NamePatternSyntax id:
-                return new BoundUnresolvedReference(node.Node, null, id.Name ?? "");
-            case WildcardPatternSyntax:
-                return new BoundUnresolvedReference(node.Node, null, "_");
-            case QualifiedNameExpressionSyntax { Parts: ["self", var field] }:
-                return new BoundFieldReference(node.Node, null, field, new BoundFieldSymbol(field), WrittenWithSelf: true);
-            case QualifiedNameExpressionSyntax path:
-                return new BoundPath(node.Node, null, [.. path.Parts], null, null);
-            case CasePatternSyntax { Parts: ["self", var field] }:
-                return new BoundFieldReference(node.Node, null, field, new BoundFieldSymbol(field), WrittenWithSelf: true);
-            case CasePatternSyntax { Parts.Count: 1 } singleCase:
-                return new BoundUnresolvedReference(node.Node, null, singleCase.Parts[0]);
-            case CasePatternSyntax casePath:
-                return new BoundPath(node.Node, null, [.. casePath.Parts], null, null);
-            case MemberAccessExpressionSyntax { Object: NameExpressionSyntax { Name: "self" } self } member:
+            LiteralExpressionSyntax or LiteralPatternSyntax or ItExpressionSyntax or NoneExpressionSyntax or NonePatternSyntax
+                or NameExpressionSyntax or NamePatternSyntax or WildcardPatternSyntax => LiftWord(node),
+            QualifiedNameExpressionSyntax path => LiftPath(node, path.Parts),
+            CasePatternSyntax path => LiftPath(node, path.Parts),
+            MemberAccessExpressionSyntax member => LiftMember(node, member.Object, member.MemberName ?? ""),
+            MemberAccessPatternSyntax member => LiftMember(node, member.Object, member.MemberName ?? ""),
+            BinaryExpressionSyntax binary => LiftBinary(node, binary.Left, binary.Operator, binary.Right),
+            BinaryPatternSyntax binary => LiftBinary(node, binary.Left, binary.Operator, binary.Right),
+            UnaryExpressionSyntax unary => new BoundUnary(node.Node, null, unary.Operator ?? "", LiftPart(unary.Operand, node)),
+            UnaryPatternSyntax unary => new BoundUnary(node.Node, null, unary.Operator ?? "", LiftPart(unary.Operand, node)),
+            CallExpressionSyntax call => LiftCall(call),
+            IndexExpressionSyntax index =>
+                new BoundIndex(node.Node, null, LiftPart(index.Collection, node), LiftPart(index.Index, node)),
+            FieldAssignmentSyntax field => LiftFieldInit(field),
+            IndexedFieldAssignmentSyntax indexed => LiftIndexedFieldUpdate(indexed),
+            WithExpressionSyntax with => new BoundWith(node.Node, null, LiftPart(with.Base, node), LiftAll(with.Assignments)),
+            MatchExpressionSyntax match => LiftMatch(match),
+            TableExpressionSyntax table => LiftTable(table),
+            ConstructExpressionSyntax construct => LiftConstruct(construct),
+            SomeExpressionSyntax some => new BoundSome(node.Node, null, LiftPart(some.Value, node)),
+            SomePatternSyntax some => new BoundSome(node.Node, null, LiftPart(some.Value, node)),
+            TernaryExpressionSyntax conditional => LiftConditional(conditional),
+            ListExpressionSyntax list => new BoundList(node.Node, null, LiftAll(list.Elements)),
+            ListPatternSyntax list => new BoundList(node.Node, null, LiftAll(list.Elements)),
+            VerifyFactSequenceSyntax sequence => new BoundList(node.Node, null, LiftAll(sequence.Elements)),
+            LambdaExpressionSyntax lambda =>
+                new BoundLambda(node.Node, null, BoundLambda.Untyped(lambda.Parameters), LiftPart(lambda.Body, node)),
+            RoundedExpressionSyntax rounded => new BoundRounded(
+                node.Node, null, LiftPart(rounded.Operand, node), rounded.RoundingMode ?? "", rounded.DecimalPlaces,
+                rounded.Increment is null ? null : LiftExpression(rounded.Increment)),
+            BlockSyntax block => LiftBlock(block),
+            ExpressionStatementSyntax { Expression: var value } =>
+                new BoundBlock(node.Node, null, [], value is null ? null : LiftExpression(value)),
+            LetStatementSyntax or ReturnStatementSyntax or RejectStatementSyntax or EmitStatementSyntax or IfStatementSyntax =>
+                new BoundBlock(node.Node, null, [LiftStatement(node)], null),
+            _ => new BoundErrorExpr(node.Node, null, LiftAll(SyntaxWalk.Children(node))),
+        };
+    }
+
+    // One method for each construct: the frame of LiftExpression bounds how deep an expression can nest.
+
+    private static BoundExpr LiftPart(SyntaxView? part, SyntaxView owner) =>
+        part is null ? MissingExpr(owner.Location) : LiftExpression(part);
+
+    private static ImmutableArray<BoundExpr> LiftAll(IEnumerable<SyntaxView> nodes) => [.. nodes.Select(LiftExpression)];
+
+    private static BoundExpr LiftWord(SyntaxView node) => node switch
+    {
+        LiteralExpressionSyntax literal => new BoundLiteral(node.Node, null, literal.LiteralKind, literal.RawValue ?? ""),
+        LiteralPatternSyntax literal => new BoundLiteral(node.Node, null, literal.LiteralKind, literal.RawValue ?? ""),
+        ItExpressionSyntax => new BoundIt(node.Node, null, null),
+        NoneExpressionSyntax or NonePatternSyntax => new BoundNone(node.Node, null),
+        NameExpressionSyntax name => new BoundUnresolvedReference(node.Node, null, name.Name ?? ""),
+        NamePatternSyntax name => new BoundUnresolvedReference(node.Node, null, name.Name ?? ""),
+        _ => new BoundUnresolvedReference(node.Node, null, "_"),
+    };
+
+    private static BoundExpr LiftPath(SyntaxView node, IReadOnlyList<string> parts) => parts switch
+    {
+        ["self", var field] => new BoundFieldReference(node.Node, null, field, new BoundFieldSymbol(field), WrittenWithSelf: true),
+        [var name] when node is CasePatternSyntax => new BoundUnresolvedReference(node.Node, null, name),
+        _ => new BoundPath(node.Node, null, [.. parts], null, null),
+    };
+
+    private static BoundExpr LiftMember(SyntaxView node, SyntaxView? owner, string name) =>
+        owner is NameExpressionSyntax { Name: "self" } || owner is NamePatternSyntax { Name: "self" } && node is MemberAccessPatternSyntax
+            ? new BoundFieldReference(node.Node, null, name, new BoundFieldSymbol(name), WrittenWithSelf: true)
             {
-                var memberName = member.MemberName ?? "";
-                return new BoundFieldReference(node.Node, null, memberName, new BoundFieldSymbol(memberName), WrittenWithSelf: true)
-                {
-                    SelfObject = LiftExpression(self),
-                };
+                SelfObject = LiftExpression(owner),
             }
-            case MemberAccessExpressionSyntax member:
-                return new BoundMemberAccess(
-                    node.Node, null,
-                    member.Object is { } obj ? LiftExpression(obj) : MissingExpr(node.Location),
-                    member.MemberName ?? "", null);
-            case MemberAccessPatternSyntax { Object: NameExpressionSyntax { Name: "self" } self } member:
-            {
-                var memberName = member.MemberName ?? "";
-                return new BoundFieldReference(node.Node, null, memberName, new BoundFieldSymbol(memberName), WrittenWithSelf: true)
-                {
-                    SelfObject = LiftExpression(self),
-                };
-            }
-            case MemberAccessPatternSyntax { Object: NamePatternSyntax { Name: "self" } self } member:
-            {
-                var memberName = member.MemberName ?? "";
-                return new BoundFieldReference(node.Node, null, memberName, new BoundFieldSymbol(memberName), WrittenWithSelf: true)
-                {
-                    SelfObject = LiftExpression(self),
-                };
-            }
-            case MemberAccessPatternSyntax member:
-                return new BoundMemberAccess(
-                    node.Node, null,
-                    member.Object is { } patObj ? LiftExpression(patObj) : MissingExpr(node.Location),
-                    member.MemberName ?? "", null);
-            case BinaryExpressionSyntax binary:
-                return new BoundBinary(
-                    node.Node, null,
-                    binary.Left is { } left ? LiftExpression(left) : MissingExpr(node.Location),
-                    binary.Operator ?? "",
-                    binary.Right is { } right ? LiftExpression(right) : MissingExpr(node.Location));
-            case BinaryPatternSyntax binary:
-                return new BoundBinary(
-                    node.Node, null,
-                    binary.Left is { } patLeft ? LiftExpression(patLeft) : MissingExpr(node.Location),
-                    binary.Operator ?? "",
-                    binary.Right is { } patRight ? LiftExpression(patRight) : MissingExpr(node.Location));
-            case UnaryExpressionSyntax unary:
-                return new BoundUnary(
-                    node.Node, null, unary.Operator ?? "",
-                    unary.Operand is { } operand ? LiftExpression(operand) : MissingExpr(node.Location));
-            case UnaryPatternSyntax unary:
-                return new BoundUnary(
-                    node.Node, null, unary.Operator ?? "",
-                    unary.Operand is { } patOperand ? LiftExpression(patOperand) : MissingExpr(node.Location));
-            case CallExpressionSyntax call:
-                return new BoundCall(
-                    node.Node, null,
-                    call.Target is { } target ? LiftExpression(target) : MissingExpr(node.Location),
-                    [.. call.Arguments.Select(LiftExpression)], null, null, null);
-            case IndexExpressionSyntax index:
-                return new BoundIndex(
-                    node.Node, null,
-                    index.Collection is { } collection ? LiftExpression(collection) : MissingExpr(node.Location),
-                    index.Index is { } idx ? LiftExpression(idx) : MissingExpr(node.Location));
-            case FieldAssignmentSyntax field:
-                return LiftFieldInit(field);
-            case IndexedFieldAssignmentSyntax indexed:
-                return new BoundIndexedFieldUpdate(
-                    node.Node, null,
-                    [.. indexed.Segments.Select(segment => new BoundPathSegment(
-                        segment.Node, segment.FieldName ?? "",
-                        segment.Index is null ? null : LiftExpression(segment.Index)))],
-                    indexed.Value is { } indexedVal ? LiftExpression(indexedVal) : MissingExpr(node.Location));
-            case WithExpressionSyntax with:
-                return new BoundWith(
-                    node.Node, null,
-                    with.Base is { } baseExpr ? LiftExpression(baseExpr) : MissingExpr(node.Location),
-                    [.. with.Assignments.Select(LiftExpression)]);
-            case MatchExpressionSyntax match:
-                return new BoundMatch(
-                    node.Node, null,
-                    match.Subject is { } subject ? LiftExpression(subject) : MissingExpr(node.Location),
-                    [.. match.Arms.Select(arm => new BoundMatchArm(
-                        arm.Node,
-                        arm.Pattern is { } pat
-                            ? LiftPattern(pat)
-                            : new BoundWildcardPattern(Synthesis.NoSyntax, null, null) { Synthesized = true, SynthesizedAt = arm.Location },
-                        arm.Guard is null ? null : LiftExpression(arm.Guard),
-                        arm.Body is { } body ? LiftExpression(body) : MissingExpr(arm.Location)))],
-                    MatchArmSubsumption.DecisionOf(match, null));
-            case TableExpressionSyntax table:
-                return new BoundTable(
-                    node.Node, null,
-                    [.. table.InputVars.Select(LiftExpression)],
-                    [.. table.Rows.Select(row => new BoundTableRow(
-                        row.Node,
-                        [.. row.Patterns.Select(LiftPattern)],
-                        row.Result is { } res ? LiftExpression(res) : MissingExpr(row.Location)))]);
-            case ConstructExpressionSyntax { Type.Name: "Map" } map when map.Assignments.All(assignment => assignment.IsMapEntry):
-                return new BoundMap(
-                    node.Node, null,
-                    LiftTypeRef(map.Type, node.Location),
-                    [.. map.Assignments.Select(LiftFieldInit)]);
-            case ConstructExpressionSyntax construct:
-                return new BoundRecord(
-                    node.Node, null,
-                    LiftTypeRef(construct.Type, node.Location),
-                    [.. construct.Assignments.Select(LiftFieldInit)],
-                    construct.Bare);
-            case SomeExpressionSyntax some:
-                return new BoundSome(
-                    node.Node, null,
-                    some.Value is { } someVal ? LiftExpression(someVal) : MissingExpr(node.Location));
-            case SomePatternSyntax some:
-                return new BoundSome(
-                    node.Node, null,
-                    some.Value is { } patSomeVal ? LiftExpression(patSomeVal) : MissingExpr(node.Location));
-            case NoneExpressionSyntax or NonePatternSyntax:
-                return new BoundNone(node.Node, null);
-            case TernaryExpressionSyntax conditional:
-                return new BoundConditional(
-                    node.Node, null,
-                    conditional.Condition is { } cond ? LiftExpression(cond) : MissingExpr(node.Location),
-                    conditional.ThenBranch is { } thenBranch ? LiftExpression(thenBranch) : MissingExpr(node.Location),
-                    conditional.ElseBranch is { } elseBranch ? LiftExpression(elseBranch) : MissingExpr(node.Location));
-            case ListExpressionSyntax list:
-                return new BoundList(node.Node, null, [.. list.Elements.Select(LiftExpression)]);
-            case ListPatternSyntax list:
-                return new BoundList(node.Node, null, [.. list.Elements.Select(LiftExpression)]);
-            case VerifyFactSequenceSyntax seq:
-                return new BoundList(node.Node, null, [.. seq.Elements.Select(LiftExpression)]);
-            case LambdaExpressionSyntax lambda:
-                return new BoundLambda(
-                    node.Node, null, BoundLambda.Untyped(lambda.Parameters),
-                    lambda.Body is { } body ? LiftExpression(body) : MissingExpr(node.Location));
-            case RoundedExpressionSyntax rounded:
-                return new BoundRounded(
-                    node.Node, null,
-                    rounded.Operand is { } op ? LiftExpression(op) : MissingExpr(node.Location),
-                    rounded.RoundingMode ?? "", rounded.DecimalPlaces,
-                    rounded.Increment is null ? null : LiftExpression(rounded.Increment));
-            case BlockSyntax block:
-                return LiftBlock(block);
-            case ExpressionStatementSyntax { Expression: var value }:
-                return new BoundBlock(node.Node, null, [], value is null ? null : LiftExpression(value));
-            case LetStatementSyntax or ReturnStatementSyntax or RejectStatementSyntax or EmitStatementSyntax or IfStatementSyntax:
-                return new BoundBlock(node.Node, null, [LiftStatement(node)], null);
-            default:
-                return new BoundErrorExpr(node.Node, null, [.. SyntaxWalk.Children(node).Select(LiftExpression)]);
-        }
+            : new BoundMemberAccess(node.Node, null, LiftPart(owner, node), name, null);
+
+    private static BoundBinary LiftBinary(SyntaxView node, SyntaxView? left, string? @operator, SyntaxView? right) =>
+        new(node.Node, null, LiftPart(left, node), @operator ?? "", LiftPart(right, node));
+
+    private static BoundCall LiftCall(CallExpressionSyntax call) =>
+        new(call.Node, null, LiftPart(call.Target, call), LiftAll(call.Arguments), null, null, null);
+
+    private static BoundConditional LiftConditional(TernaryExpressionSyntax conditional) =>
+        new(conditional.Node, null, LiftPart(conditional.Condition, conditional),
+            LiftPart(conditional.ThenBranch, conditional), LiftPart(conditional.ElseBranch, conditional));
+
+    private static BoundIndexedFieldUpdate LiftIndexedFieldUpdate(IndexedFieldAssignmentSyntax indexed) =>
+        new(indexed.Node, null,
+            [.. indexed.Segments.Select(segment => new BoundPathSegment(
+                segment.Node, segment.FieldName ?? "",
+                segment.Index is null ? null : LiftExpression(segment.Index)))],
+            LiftPart(indexed.Value, indexed));
+
+    private static BoundMatch LiftMatch(MatchExpressionSyntax match) =>
+        new(match.Node, null, LiftPart(match.Subject, match),
+            [.. match.Arms.Select(arm => new BoundMatchArm(
+                arm.Node,
+                arm.Pattern is { } pattern
+                    ? LiftPattern(pattern)
+                    : new BoundWildcardPattern(Synthesis.NoSyntax, null, null) { Synthesized = true, SynthesizedAt = arm.Location },
+                arm.Guard is null ? null : LiftExpression(arm.Guard),
+                LiftPart(arm.Body, arm)))],
+            MatchArmSubsumption.DecisionOf(match, null));
+
+    private static BoundTable LiftTable(TableExpressionSyntax table) =>
+        new(table.Node, null, LiftAll(table.InputVars),
+            [.. table.Rows.Select(row => new BoundTableRow(
+                row.Node, [.. row.Patterns.Select(LiftPattern)], LiftPart(row.Result, row)))]);
+
+    private static BoundExpr LiftConstruct(ConstructExpressionSyntax construct)
+    {
+        var type = LiftTypeRef(construct.Type, construct.Location);
+        return construct is { Type.Name: "Map" } && construct.Assignments.All(assignment => assignment.IsMapEntry)
+            ? new BoundMap(construct.Node, null, type, [.. construct.Assignments.Select(LiftFieldInit)])
+            : new BoundRecord(construct.Node, null, type, [.. construct.Assignments.Select(LiftFieldInit)], construct.Bare);
     }
 
     private static SyntaxView UnwrapParens(SyntaxView view)

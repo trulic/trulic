@@ -771,7 +771,7 @@ internal sealed class TransitionEmitSession
             EmitSubjectMark(writer, replay: false);
             WriteFramed(writer, result, ["self", "@event"], errorType is null ? null : $"{live}, {errorType}", () =>
             {
-                using (writer.Block("switch (@event)"))
+                using (writer.Block($"switch ({Subject("@event", Expressions.UnionDeclarationOf(group.Union))})"))
                 {
                     foreach (var members in FactCasesOf(dispatch, group))
                         EmitFactCase(writer, selfType, fields, state, group, members, eventType, errorType, stateUnion);
@@ -840,7 +840,7 @@ internal sealed class TransitionEmitSession
             : ExpressionEmitSession.TypeUnionValuePattern(eventUnion, $"{backing} __fact");
         writer.WriteLine($"case {pattern}:");
         using var block = writer.Block();
-        writer.WriteLine($"return {(group.CanCreate ? "self" : state.Read)} switch");
+        writer.WriteLine($"return {Subject(group.CanCreate ? "self" : state.Read, group.CanCreate ? null : stateUnion)} switch");
         using (writer.Block(closingSuffix: ";"))
         {
             var closedAll = false;
@@ -1052,13 +1052,23 @@ internal sealed class TransitionEmitSession
                 writer.WriteLine();
                 writer.WriteLine($"/// <summary>The <c>{entry.Name}</c> transition.</summary>");
                 var inputs = entry.Parameters.Where(p => Expressions.NeedsHostCheck(p.Type.Type)).ToList();
-                if (hiding.Count == 0 && inputs.Count == 0)
+                var redacted = entry.Parameters.Where(p => _session.Hides(p.Tags))
+                    .Select(p => TransitionSurface.CommandField(entry.Name, p.Name)).ToList();
+                if (hiding.Count == 0 && inputs.Count == 0 && redacted.Count == 0)
                 {
                     writer.WriteLine($"public sealed record {entry.Name}({fields}) : {CommandUnion};");
                     continue;
                 }
                 using (writer.Block($"public sealed record {entry.Name}({fields}) : {CommandUnion}, {EmittedTypeNames.IHostInput}"))
                 {
+                    if (redacted.Count > 0)
+                    {
+                        var rendering = new System.Text.StringBuilder();
+                        CommonEmitter.EmitValueRendering(
+                            rendering, [.. entry.Parameters.Select(p => TransitionSurface.CommandField(entry.Name, p.Name))],
+                            derived: true, redacted.Contains, writer.CurrentIndent);
+                        writer.WriteRendered(rendering.ToString());
+                    }
                     using (writer.Block($"void {EmittedTypeNames.IHostInput}.ValidateInput(string parameter)"))
                         foreach (var input in inputs)
                             Expressions.WriteHostCheck(writer, input.Type.Type, $"this.{TransitionSurface.CommandField(entry.Name, input.Name)}", "parameter");
@@ -1103,7 +1113,7 @@ internal sealed class TransitionEmitSession
         }
         var applyName = checks is null ? "public static" : (_emittingInsideOwner ? "private static" : "internal static");
         var applyMethod = checks is null ? "Apply" : "Apply__Body";
-        using (writer.Block($"{applyName} {EmittedTypeNames.Result}<{success}, {channel}> {applyMethod}({string.Join(", ", parameters)}) => command switch", closingSuffix: ";"))
+        using (writer.Block($"{applyName} {EmittedTypeNames.Result}<{success}, {channel}> {applyMethod}({string.Join(", ", parameters)}) => {CommonEmitter.OpenSubject("command", commands.Count)} switch", closingSuffix: ";"))
         {
             foreach (var (operation, entry) in commands)
             {
@@ -1204,7 +1214,7 @@ internal sealed class TransitionEmitSession
                 using (writer.Indent())
                 {
                     writer.WriteLine($"? {apply}({string.Join(", ", applyArgs)}){StateOnly(commands.Any(c => c.Entry.Emits))}");
-                    writer.WriteLine(": __command switch");
+                    writer.WriteLine($": {CommonEmitter.OpenSubject("__command", commands.Count)} switch");
                     using (writer.Block(closingSuffix: ";"))
                     {
                         foreach (var (_, entry) in commands.Where(command => command.Operation.Kind == CoreOperationKind.Creation))
@@ -1249,6 +1259,11 @@ internal sealed class TransitionEmitSession
             : statusField;
         return new StateAccess(type, $"self.{statusField}", statusField);
     }
+
+    /// <summary>The subject of a switch over the cases of a union. A union of types is a struct that its
+    /// patterns read through a property, so it stays as it is.</summary>
+    private static string Subject(string read, BoundTypeDeclaration? union) =>
+        union is { Declaration: Syntax.Views.UnionDeclarationSyntax, TypeCaseCount: 0 } ? CommonEmitter.OpenSubject(read, union.CaseNames.Count) : read;
 
     /// <summary>The C# pattern of <paramref name="arm"/> with its guard: the case it tests when that is all its source
     /// test does, else a condition that runs the source test and binds what it extracts.</summary>
@@ -1412,7 +1427,8 @@ internal sealed class TransitionEmitSession
         var methodName = _entryChecks is null ? RunName(entry) : BodyName(entry.Name);
         using (writer.Block($"{access} static {result} {methodName}{typeParamList}({runParams})"))
         {
-            writer.WriteRendered(CommonEmitter.EmitInstantParameterNormalization(entry.Parameters, writer.CurrentIndent));
+            writer.WriteRendered(CommonEmitter.EmitInstantParameterNormalization(
+                entry.Parameters, type => Common.ResolveType(type, context, name => Respell(renames, name)), writer.CurrentIndent));
             writer.WriteRendered(CommonEmitter.EmitCapabilityInstantNormalization(capabilities, writer.CurrentIndent));
             EmitSubjectMark(writer, replay: false);
             var recorded = Enumerable.Repeat("self", creation ? 0 : 1).Concat(entry.Parameters.Select(p => CSharpSpelling.EscapeCSharpIdentifier(p.Name)));
@@ -1439,7 +1455,7 @@ internal sealed class TransitionEmitSession
         IndentedCodeWriter writer, CoreOperation operation, CommandEntry entry, System.Collections.Immutable.ImmutableArray<BoundField> fields,
         StateAccess state, string selfType, string errorType, BoundTypeDeclaration? stateUnion)
     {
-        writer.WriteLine($"return {state.Read} switch");
+        writer.WriteLine($"return {Subject(state.Read, stateUnion)} switch");
         using var block = writer.Block(closingSuffix: ";");
         var closedAll = false;
         foreach (var arms in operation.Arms.GroupBy(arm => arm.ArrowIndex))

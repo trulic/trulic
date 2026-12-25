@@ -82,6 +82,8 @@ internal sealed record FailedExample(string Title, VerificationResult Display)
                 $"{arm.Name} selected {(hide ? DocRedaction.Placeholder : arm.What)} at {arm.At.Line}:{arm.At.Column}"));
             if (!hide && row.Message is { Length: > 0 } reason)
                 details = details.Length == 0 ? reason : $"{details}. {reason}";
+            if (!hide && row.Actual is { } same && same == row.Expected && same.Contains("<redacted", StringComparison.Ordinal))
+                details = (details.Length == 0 ? "" : details + ". ") + "The two differ in a value that a tag hides from their text";
             if (located is { TransitionRows: true } step)
             {
                 var index = step.Block.Rows.IndexOf(step.Row);

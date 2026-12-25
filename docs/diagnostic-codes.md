@@ -28,6 +28,7 @@
 | TRULIC1013 | RoundedDivisionByOne |
 | TRULIC1014 | ReservedTransitionForm |
 | TRULIC1015 | VerificationOutOfPlace |
+| TRULIC1016 | NestsTooDeep |
 
 ## 2xxx — Semantic analysis (types, traits, transitions, entities)
 

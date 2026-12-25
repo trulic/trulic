@@ -33,7 +33,7 @@ public static class ProofClaimKeys
         ArgumentNullException.ThrowIfNull(subject);
         var targetFunction = $"{moduleName}.{subject.Name}";
         var seed = LogicHasher.ClaimHash(ContextHash(targetFunction, targetHashes), block, subject, targetFunction, targetHashes);
-        return (LogicHasher.WithExampleInputs(seed, subject.Verify, targetFunction, targetHashes), seed);
+        return (LogicHasher.WithExampleInputs(seed, subject.Verify, block, targetFunction, targetHashes), seed);
     }
 
     /// <summary>The key and seed of a claim about a transition of <paramref name="host"/>. The block's examples supply
@@ -46,7 +46,7 @@ public static class ProofClaimKeys
         IReadOnlyDictionary<string, ulong>? targetHashes)
     {
         var seed = For(moduleName, host, block, targetHashes);
-        return (LogicHasher.WithExampleInputs(seed, transitions.Verify, $"{moduleName}.{host}", targetHashes), seed);
+        return (LogicHasher.WithExampleInputs(seed, transitions.Verify, block, $"{moduleName}.{host}", targetHashes), seed);
     }
 
     private static ulong ContextHash(string targetFunction, IReadOnlyDictionary<string, ulong>? targetHashes) =>

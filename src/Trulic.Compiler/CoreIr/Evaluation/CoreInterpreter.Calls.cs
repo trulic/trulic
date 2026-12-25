@@ -7,6 +7,7 @@ using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
 using Trulic.Runtime;
+using Trulic.Runtime.Internal;
 using Trulic.Runtime.Internal.Verification;
 
 namespace Trulic.Compiler.CoreIr.Evaluation;
@@ -482,7 +483,7 @@ internal sealed partial class CoreInterpreter
             failure.RejectionKind, failure.Label, nameof(value),
             alias.Redacted
                 ? $"Not a valid {alias.Core.Name}{said}"
-                : $"Value '{EvaluatedText.Interpolated(value)}' is not a valid {alias.Core.Name}{said}",
+                : $"Value '{TrulicRender.Describe(value)}' is not a valid {alias.Core.Name}{said}",
             rejection)
         {
             EvaluatedOwner = alias.Core.Name,
@@ -616,7 +617,10 @@ internal sealed partial class CoreInterpreter
         /// <summary>An entity's identity fields as indices, when it declares or infers any (<c>EntityIdentityAnalyzer</c>).</summary>
         public IReadOnlyList<int>? Identity { get; init; }
 
-        public EvaluatedRecord New(object?[] values) => new(Key, Core.Name, FullName, FieldNames, values, Identity);
+        /// <summary>The fields that the text of a value leaves out, or null for none.</summary>
+        public required IReadOnlyList<bool>? Hidden { get; init; }
+
+        public EvaluatedRecord New(object?[] values) => new(Key, Core.Name, FullName, FieldNames, values, Identity, Hidden);
     }
 
     private readonly Dictionary<string, RecordInfo> _records = new(StringComparer.Ordinal);
@@ -655,6 +659,7 @@ internal sealed partial class CoreInterpreter
             CheckTarget = CheckOwners.CheckTarget(module.Name, core.Name),
             FieldNames = fieldNames,
             FieldIndices = fieldIndices,
+            Hidden = HiddenOf(module, typed.Fields, typed.Tags),
             FrameSize = CoreProgram.FrameSizeOf(core.Locals),
             TraitFields = typed.Implementations.IsEmpty ? null : [],
             Identity = typed is BoundEntityDecl { Identity: { Length: > 0 } identity }
@@ -759,7 +764,7 @@ internal sealed partial class CoreInterpreter
             RecordFailedCheck(thrown, info.Key, info.Declared.Checks[i], frame, at);
             _observer?.ValueCheckFailed(new CoreValueCheckFailure(
                 info.Checked ?? throw Refuse($"the record {info.Key} has no checked type"), info.Declared.Checks[i],
-                new EvaluatedRecord(info.Key, info.Core.Name, info.FullName, info.FieldNames, values), at, frame?.Function, thrown));
+                new EvaluatedRecord(info.Key, info.Core.Name, info.FullName, info.FieldNames, values, hidden: info.Hidden), at, frame?.Function, thrown));
             throw thrown;
         }
     }
@@ -960,10 +965,27 @@ internal sealed partial class CoreInterpreter
 
         public required IReadOnlyList<CoreVariant> Variants { get; init; }
 
+        /// <summary>For each case, the fields that the text of a value leaves out, or null for none.</summary>
+        public required IReadOnlyList<IReadOnlyList<bool>?> Hidden { get; init; }
+
         public required IReadOnlyList<BoundType?> TypeCases { get; init; }
 
         public required bool Event { get; init; }
     }
+
+    private static List<bool>? HiddenOf(CoreProgramModule module, IEnumerable<BoundField> fields, IEnumerable<BoundTag> owner)
+    {
+        bool Redacts(IEnumerable<BoundTag> tags) => tags.Any(tag => module.Analysis.RedactingTags.Contains(tag.Name));
+        var whole = Redacts(owner);
+        var hidden = fields.Select(field => whole || Redacts(field.Tags)).ToList();
+        return hidden.Contains(true) ? hidden : null;
+    }
+
+    private static IReadOnlyList<bool>?[] HiddenOf(
+        CoreProgramModule module, IEnumerable<CoreVariant> variants, IEnumerable<BoundVariant>? written) =>
+        [.. variants.Select(variant => written?.FirstOrDefault(each => each.Name == variant.Name) is { } declared
+            ? HiddenOf(module, declared.Fields, [])
+            : null)];
 
     private readonly Dictionary<string, UnionInfo> _unions = new(StringComparer.Ordinal);
 
@@ -988,6 +1010,7 @@ internal sealed partial class CoreInterpreter
                 Name = union.Name,
                 FullName = Qualified(found.Module, union.Name),
                 Variants = union.Variants,
+                Hidden = HiddenOf(found.Module, union.Variants, found.Module.Core.Source.Declaration<BoundUnionDecl>(union.Name)?.Variants),
                 TypeCases = union.TypeCases,
                 Event = _program.EventUnions.Contains(union.Name) || _program.EventUnions.Contains(key),
             },
@@ -998,6 +1021,7 @@ internal sealed partial class CoreInterpreter
                 Name = error.Name,
                 FullName = Qualified(found.Module, error.Name),
                 Variants = error.Variants,
+                Hidden = HiddenOf(found.Module, error.Variants, found.Module.Core.Source.Declaration<BoundErrorDecl>(error.Name)?.Variants),
                 TypeCases = [],
                 Event = false,
             },
@@ -1015,7 +1039,7 @@ internal sealed partial class CoreInterpreter
         {
             if (construct.Payload.Length != 1)
                 throw Refuse(construct, "a type case built from other than one value");
-            return IntoTypeUnion(Eval(construct.Payload[0].Value, frame), holding, frame, construct);
+            return IntoTypeUnion(Eval(construct.Payload[0].Value, frame), holding, construct.Case, frame, construct);
         }
         if (Resolve(owner, frame.Analysis) is { AliasHops: > 0, Base.Identity: BoundTypeIdentity.BuiltIn } && construct.Payload.Length == 0)
             return InlineRejection(AliasOf(owner, construct), construct.Case);
@@ -1061,23 +1085,31 @@ internal sealed partial class CoreInterpreter
         var fields = variant.Fields.Select(field => field.Name).ToList();
         var fullName = $"{union.FullName}+Variants+{variant.Name}";
         EvaluatedCase @case = union.Event
-            ? new EvaluatedEventCase(union.Key, variant.Name, index, fullName, fields, values)
-            : new EvaluatedCase(union.Key, variant.Name, index, fullName, fields, values);
+            ? new EvaluatedEventCase(union.Key, variant.Name, index, fullName, fields, values, union.Hidden[index])
+            : new EvaluatedCase(union.Key, variant.Name, index, fullName, fields, values, union.Hidden[index]);
         if (union.TypeCases.Count == 0)
             return @case;
         return new EvaluatedTypeUnion(union.Key, union.Name, union.FullName, union.TypeCases.Count + index, variant.Name, @case);
     }
 
     /// <summary><c>new Union(value)</c>: a value of a type case wrapped in its union.</summary>
-    internal object IntoTypeUnion(object? value, BoundType unionType, Frame frame, CoreNode at)
+    internal object IntoTypeUnion(object? value, BoundType unionType, string caseName, Frame frame, CoreNode at)
     {
         var union = UnionOf(unionType, frame.Analysis, at) ?? throw Refuse(at, "a type case of no declared union");
         if (value is EvaluatedTypeUnion already && already.Declaration == union.Key)
             return already;
-        for (var i = 0; i < union.TypeCases.Count; i++)
+        // Two cases can hold one kind of container, so the case the conversion names comes before the first that fits.
+        for (var pass = 0; pass < 2; pass++)
         {
-            if (union.TypeCases[i] is { } caseType && ValueIs(value, caseType, union.Module.Analysis, at))
-                return new EvaluatedTypeUnion(union.Key, union.Name, union.FullName, i, UnionCases.NameOf(caseType.Name), value);
+            for (var i = 0; i < union.TypeCases.Count; i++)
+            {
+                if (union.TypeCases[i] is { } caseType && UnionCases.NameOf(caseType.Name) is var tag
+                    && (pass == 1 || string.Equals(tag, caseName, StringComparison.Ordinal))
+                    && ValueIs(value, caseType, union.Module.Analysis, at))
+                {
+                    return new EvaluatedTypeUnion(union.Key, union.Name, union.FullName, i, tag, value, caseType);
+                }
+            }
         }
         throw Refuse(at, $"a {Kind(value)} that is no type case of {union.Key}");
     }

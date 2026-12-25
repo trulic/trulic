@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CoreIr.Evaluation;
+using Trulic.Compiler.Syntax;
 using Trulic.Verification.Internal;
 using Xunit;
 using Xunit.Abstractions;
@@ -723,6 +725,58 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
         }
         """;
 
+    private const string ContainerUnionFixture = """
+        module Probe.ContainerUnion
+
+        union Held(List<Integer>, List<String>, Map<String, Integer>, Integer)
+
+        pure Kind(h: Held): String
+        {
+          return match h {
+            List<Integer> => "numbers"
+            List<String> => "texts"
+            Map<String, Integer> => "map"
+            Integer => "one"
+          }
+
+          verify "each case" {
+            ([1, 2]) == "numbers"
+            (["a"]) == "texts"
+            (Map { "a": 1 }) == "map"
+            (7) == "one"
+          }
+        }
+
+        pure Numbers(ns: List<Integer>): Held
+        {
+          return ns
+
+          verify "holds the list" {
+            ([1]) == [1]
+            ([1]) == [2]
+          }
+        }
+        """;
+
+    private const string IndexedPathFixture = """
+        module Probe.IndexedPath
+
+        shape Line { Quantity: Integer }
+        shape Box { Lines: List<Line>, Count: Integer }
+        shape Order { Box: Box, Total: Integer }
+
+        pure Change(o: Order, i: Integer): Order
+        {
+          return o with { Box.Lines[i].Quantity: 9, Box.Count: 2, Total: 5 }
+
+          verify "changes one line" {
+            (Order { Box: Box { Lines: [Line { Quantity: 1 }, Line { Quantity: 2 }], Count: 0 }, Total: 0 }, 1)
+              == Order { Box: Box { Lines: [Line { Quantity: 1 }, Line { Quantity: 9 }], Count: 2 }, Total: 5 }
+            (Order { Box: Box { Lines: [], Count: 0 }, Total: 0 }, -1) is { Total: 5 }
+          }
+        }
+        """;
+
     /// <summary>Evidence the repository's rows did not reach: a rejection-union value, a landing through a chain of
     /// checked aliases, and a union case written into a message.</summary>
     [Theory]
@@ -733,6 +787,8 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
     [InlineData("Text")]
     [InlineData("WiderAlias")]
     [InlineData("ConditionalGuard")]
+    [InlineData("ContainerUnion")]
+    [InlineData("IndexedPath")]
     public void AFixtureTheCorpusDoesNotReach_GivesTheEmittedEvidence(string fixture)
     {
         var source = fixture switch
@@ -743,6 +799,8 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             "Text" => TextFixture,
             "WiderAlias" => WiderAliasFixture,
             "ConditionalGuard" => ConditionalGuardFixture,
+            "ContainerUnion" => ContainerUnionFixture,
+            "IndexedPath" => IndexedPathFixture,
             _ => InterpolatedCaseFixture,
         };
         var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([($"probe-{fixture}.trulic", source)]);
@@ -751,6 +809,59 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
         Assert.True(comparison.Ran, comparison.Report);
         Assert.True(comparison.Mismatches.Count == 0, comparison.Report);
         Assert.True(comparison.Refusals.Count == 0, comparison.Report);
+    }
+
+    /// <summary>A message shows a number as the language writes it, also where the host's culture writes another minus
+    /// sign.</summary>
+    [Fact]
+    public void AMessage_ShowsANegativeNumberTheSameInEveryCulture()
+    {
+        const string source = """
+            module Probe.Negative
+
+            type Level: Integer
+              check value >= 0 rejects "low"
+            shape Line { Levels: List<Integer> }
+
+            pure Lowered(n: Integer): Level
+            {
+              return n - 5
+
+              verify "lands" { (1) == 1 }
+            }
+
+            pure Changed(line: Line, i: Integer): Line
+            {
+              return line with { Levels[i]: 5 }
+
+              verify "changes" { (Line { Levels: [1] }, -1) is { Levels: [5] } }
+            }
+            """;
+        var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("probe-negative.trulic", source)]);
+        const string refused = "module Probe.Refused\ntype Low: Integer\n  check value >= -9223372036854775809 rejects \"low\"\n";
+        List<string> Messages(string culture)
+        {
+            var before = System.Globalization.CultureInfo.CurrentCulture;
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo(culture);
+            try
+            {
+                var comparison = CoreEvaluatorParity.Compare(modules, paths, config: null);
+                Assert.True(comparison.Ran && comparison.Mismatches.Count == 0, comparison.Report);
+                return
+                [
+                    .. CoreEvaluatorParity.Run(CoreEvaluator.Build(modules, paths, config: null), filter: null, default).Select(row => row.Result!.Message!),
+                    .. SemanticAnalyzer.Analyze([TrulicParser.Parse(refused)]).Diagnostics.Select(diagnostic => diagnostic.Message),
+                ];
+            }
+            finally
+            {
+                System.Globalization.CultureInfo.CurrentCulture = before;
+            }
+        }
+
+        var english = Messages("en-US");
+        Assert.Equal(3, english.Count(message => message.Contains('-', StringComparison.Ordinal)));
+        Assert.Equal(english, Messages("sv-SE"));
     }
 
     /// <summary>Each row of a fixture passes on the evaluator, so the values the fixture pins are the values the

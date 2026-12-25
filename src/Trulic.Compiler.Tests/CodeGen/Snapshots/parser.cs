@@ -106,7 +106,7 @@ public readonly record struct Code : global::System.IComparable<Code>, global::T
             throw new global::Trulic.Runtime.AliasValidationException(
                 new global::Trulic.Runtime.ValidationError("value", "InvalidCode", "Code must be 3 characters"),
                 "Snapshot.Parsers.Code.InvalidCode", null, nameof(value),
-                $"Value '{value}' is not a valid Code: Code must be 3 characters",
+                "Value '" + global::Trulic.Runtime.Internal.TrulicRender.Describe(value) + "' is not a valid Code: Code must be 3 characters",
                 rejection: Code.InvalidCode);
         return value;
     }
@@ -274,9 +274,9 @@ public closed record Method : global::System.IComparable<Method>
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
+        return leftRank switch
         {
-            (Variants.Card left, Variants.Card right) => CompareVariant1(left, right),
+            1 => CompareVariant1((Variants.Card)this, (Variants.Card)other),
             _ => 0
         };
 
@@ -776,7 +776,7 @@ public sealed class Basket : global::System.IEquatable<Basket>, global::System.I
     {
         global::System.Text.StringBuilder builder = new global::System.Text.StringBuilder();
         builder.Append("Basket { ");
-        builder.Append("Owner = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Owner));
+        builder.Append("Owner = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(global::Trulic.Runtime.Internal.TrulicRender.Redacted));
         builder.Append(", Lines = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Lines));
         builder.Append(", Labels = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Labels));
         builder.Append(", Note = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Note));

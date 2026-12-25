@@ -1266,6 +1266,67 @@ public sealed class BoundaryInputCasingJsonTests
             "ArgumentNullException", "True", "ArgumentOutOfRangeException", "ArgumentOutOfRangeException", "2", "2", "closed", "True", "1", "closed"], results);
     }
 
+    /// <summary>An error reads and writes as a union does, on its own, in a field and in a container. That includes the
+    /// <c>Unexpected</c> case an extern adds to it.</summary>
+    [Theory]
+    [InlineData("pascal", """{"$type":"Ran","Id":1,"Last":{"$type":"Failed","Why":"disk"},"Past":[{"$type":"Lost"},{"$type":"Unexpected","Extern":"Run","ExceptionType":"T","Detail":"d"}],"Cause":null}""", "Ran.Last", "Ran.Last.Failed.Why")]
+    [InlineData("camel", """{"$type":"Ran","id":1,"last":{"$type":"Failed","why":"disk"},"past":[{"$type":"Lost"},{"$type":"Unexpected","extern":"Run","exceptionType":"T","detail":"d"}],"cause":null}""", "Ran.last", "Ran.last.Failed.why")]
+    public void AnError_KeepsItsCaseAndFieldsInJson(string casing, string expected, string error, string field)
+    {
+        var assembly = Compile("""
+            extern module Host.Jobs impl "Jobs.impl.cs"
+
+            error JobError {
+              Lost
+              Failed(Why: String)
+            }
+
+            union Job {
+              Ran(Id: Integer, Last: JobError, Past: List<JobError>, Cause: Option<JobError>)
+            }
+
+            public extern Run(id: Integer): Result<Integer, JobError>
+            """, TrulicProjectConfigLoader.Parse($$"""{ "boundary": { "casing": "{{casing}}" } }""", "trulic.json").Config, """
+            using System;
+            using System.Text.Json;
+            using Host.Jobs;
+            using Trulic.Runtime;
+
+            namespace Host.Jobs
+            {
+                public static partial class JobsFunctions
+                {
+                    private static partial Result<long, JobError> Run__Impl(long id) => throw new Exception();
+                }
+            }
+
+            public static class Caller
+            {
+                public static string[] Run()
+                {
+                    Job job = Job.Ran(1, JobError.Failed("disk"), TrulicList.Of(JobError.Lost, JobError.Unexpected("Run", "T", "d")), Option.None<JobError>());
+                    var text = JsonSerializer.Serialize(job);
+                    var last = JobError.Failed("disk");
+                    var alone = JsonSerializer.Serialize(last);
+                    static string Refusal(string json) => string.Join(" ", Job.Parse(JsonDocument.Parse(json).RootElement).Errors);
+                    return [
+                        text,
+                        job.Equals(JsonSerializer.Deserialize<Job>(text)).ToString(),
+                        job.Equals(Job.Parse(JsonDocument.Parse(text).RootElement).Value).ToString(),
+                        JobError.Parse(JsonDocument.Parse(alone).RootElement).Value.Equals(last).ToString(),
+                        JsonSerializer.Deserialize<JobError>(alone).Equals(last).ToString(),
+                        Refusal(text.Replace("Failed", "Gone")),
+                        Refusal(text.Replace("\"disk\"", "7")),
+                    ];
+                }
+            }
+            """);
+
+        var results = (string[])assembly.GetType("Caller")!.GetMethod("Run")!.Invoke(null, null)!;
+        Assert.Equal(
+            [expected, "True", "True", "True", "True", $"UnknownUnionTag at \"{error}\"", $"InvalidFormat at \"{field}\""], results);
+    }
+
     private static Assembly Compile(string trulicSource, TrulicProjectConfig? config, string extraHostSources, EmitMode mode = EmitMode.Verification)
     {
         var module = TrulicParser.Parse(trulicSource);

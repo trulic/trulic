@@ -246,9 +246,9 @@ public closed record Status : global::System.IComparable<Status>
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
+        return leftRank switch
         {
-            (Variants.Active left, Variants.Active right) => CompareVariant1(left, right),
+            1 => CompareVariant1((Variants.Active)this, (Variants.Active)other),
             _ => 0
         };
 

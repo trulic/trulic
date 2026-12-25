@@ -197,7 +197,8 @@ internal static class SureLandingAnalyzer
         {
             switch (declaration)
             {
-                case BoundFunctionDecl fn:
+                // The build computes a constant, and TRULIC2211 names no value of it.
+                case BoundFunctionDecl { Synthesized: false } fn:
                     if (fn.Body is { } body)
                         yield return (body, true);
                     foreach (var check in fn.Checks)

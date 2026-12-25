@@ -74,6 +74,7 @@ public sealed class ExplorationInputTests
               return o.Weight
               verify "low" { (Order { Weight: 1.0 }) == 1.0 }
             }
+            tag Secret redacts
             {{(hidden ? "@Secret" : "")}}
             pure Quote(n: Decimal): Decimal {
               return Fee(Order { Weight: n })

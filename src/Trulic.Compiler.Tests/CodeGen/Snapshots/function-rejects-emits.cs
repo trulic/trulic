@@ -70,9 +70,9 @@ public closed record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::S
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
+        return leftRank switch
         {
-            (Variants.OrderConfirmed left, Variants.OrderConfirmed right) => CompareVariant0(left, right),
+            0 => CompareVariant0((Variants.OrderConfirmed)this, (Variants.OrderConfirmed)other),
             _ => 0
         };
 
@@ -257,6 +257,7 @@ namespace Snapshot.Events;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic10OrderErrorWireForm))]
 public closed record OrderError : global::System.IComparable<OrderError>
 {
     private OrderError() { }
@@ -294,6 +295,73 @@ public closed record OrderError : global::System.IComparable<OrderError>
     }
 
     public static readonly OrderError AlreadyConfirmed = new Variants.AlreadyConfirmed();
+
+    public static global::Trulic.Runtime.ParseResult<OrderError> Parse(object? input) => input is global::Trulic.Runtime.Input<OrderError> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<OrderError> Parse(global::Trulic.Runtime.Input<OrderError>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<OrderError> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<OrderError>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<OrderError> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<OrderError> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
+
+    internal static global::Trulic.Runtime.ParseResult<OrderError> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<OrderError> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<OrderError>(errors); }
+        if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "AlreadyConfirmed" })); return global::Trulic.Runtime.ParseResult.Failure<OrderError>(errors); }
+        switch (__tag)
+        {
+            case "AlreadyConfirmed":
+            {
+                return global::Trulic.Runtime.ParseResult.Success<OrderError>(global::Snapshot.Events.OrderError.AlreadyConfirmed);
+            }
+            default:
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "AlreadyConfirmed" }));
+                return global::Trulic.Runtime.ParseResult.Failure<OrderError>(errors);
+        }
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic10OrderErrorWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Snapshot.Events.OrderError>
+{
+    public override global::Snapshot.Events.OrderError Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Snapshot.Events.OrderError> parsed;
+        try
+        {
+            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Snapshot.Events.OrderError.__RestoreAt(document.RootElement, "", __rt) : global::Snapshot.Events.OrderError.ParseAt(document.RootElement, "", false));
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("OrderError", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.Events.OrderError value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.Events.OrderError value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a OrderError");
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Snapshot.Events.OrderError.Variants.AlreadyConfirmed __w0:
+                writer.WriteString("$type", "AlreadyConfirmed");
+                break;
+        }
+        writer.WriteEndObject();
+    }
 }
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]

@@ -280,6 +280,21 @@ public class FormatterTests
         Assert.Equal(src, Fmt(src));
     }
 
+    /// <summary>An index before the last name of a `with` path is part of the path.</summary>
+    [Fact]
+    public void AnIndexInsideAWithPath_RoundTrips()
+    {
+        const string src = """
+            module M
+
+            pure Set(k: Box, i: Integer): Box {
+              return k with { Kept.Lines[i].Qty: 5 }
+            }
+
+            """;
+        Assert.Equal(src, Fmt(src));
+    }
+
     [Fact]
     public void ExampleType_RoundTrips()
     {

@@ -113,10 +113,10 @@ public closed record PaymentMethod : global::System.IComparable<PaymentMethod>
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
+        return leftRank switch
         {
-            (Variants.Card left, Variants.Card right) => CompareVariant1(left, right),
-            (Variants.BankTransfer left, Variants.BankTransfer right) => CompareVariant2(left, right),
+            1 => CompareVariant1((Variants.Card)this, (Variants.Card)other),
+            2 => CompareVariant2((Variants.BankTransfer)this, (Variants.BankTransfer)other),
             _ => 0
         };
 

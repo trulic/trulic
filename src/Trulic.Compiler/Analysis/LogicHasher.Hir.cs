@@ -534,7 +534,8 @@ public static partial class LogicHasher
                     if (!_structural)
                     {
                         Symbol(call.Target);
-                        Node(call.Receiver);
+                        // The receiver is the callee's object: writing it again doubles the form at each call of a chain.
+                        _out.Flag(call.IsReceiverCall);
                         Type(call.ReceiverType);
                     }
                     break;

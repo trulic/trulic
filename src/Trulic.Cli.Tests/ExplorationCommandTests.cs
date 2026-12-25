@@ -342,6 +342,7 @@ public sealed class ExplorationCommandTests : IDisposable
     {
         Write("""
             module Test.Fees
+            tag Secret redacts
             @Secret
             pure Fee(n: Integer): Integer {
               return n
@@ -405,6 +406,7 @@ public sealed class ExplorationCommandTests : IDisposable
     {
         File.WriteAllText(Path.Combine(_root, "Pin.trulic"), """
             module Audit.Codes
+            tag Secret redacts
             pure Pin(): @Secret Integer {
                 return 37
                 verify "one" { () == 37 }
@@ -589,6 +591,7 @@ public sealed class ExplorationCommandTests : IDisposable
     public void AProtectedDifferenceCannotSupplyAReusableInput()
     {
         const string rule = """
+            tag Secret redacts
             @Secret
             pure Fee(n: Integer): Integer {
               return n > 8743 ? 5 : 6
@@ -859,7 +862,7 @@ public sealed class ExplorationCommandTests : IDisposable
               }
             }
             """;
-        Write(protect ? rule.Replace("pure Fee", "@Secret\npure Fee", StringComparison.Ordinal) : rule);
+        Write(protect ? rule.Replace("pure Fee", "tag Secret redacts\n@Secret\npure Fee", StringComparison.Ordinal) : rule);
         string[] Drafts(int expected, params string[] args)
         {
             var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile", args);
@@ -1097,6 +1100,7 @@ public sealed class ExplorationCommandTests : IDisposable
     {
         Write("""
             module Test.Fees
+            tag Secret redacts
             @Secret
             pure Double(n: Integer): Integer {
               return n * 2
@@ -1121,6 +1125,7 @@ public sealed class ExplorationCommandTests : IDisposable
         Write("""
             module Test.Fees
 
+            tag Secret redacts
             @Secret
             pure Double(n: Integer): Integer {
                 return n * 2
@@ -1133,7 +1138,7 @@ public sealed class ExplorationCommandTests : IDisposable
             "Exploration: 10/10 inputs, seed withheld, engines evaluator, 1 failures."
         ], Compile(1, "--explore", "--explore-budget", "10", "--explore-seed", "9901"));
         Assert.False(Directory.Exists(Path.Combine(_root, ".trulic", "replays")));
-        Assert.Equal(["Build exploration · protected check · **Defect** · evidence withheld"], EditorLines(4));
+        Assert.Equal(["Build exploration · protected check · **Defect** · evidence withheld"], EditorLines(5));
         var work = Work();
         Assert.Empty(work.GetProperty("searches").EnumerateArray());
         Assert.Equal(1, work.GetProperty("hiddenFailures").GetInt32());

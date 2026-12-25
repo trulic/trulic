@@ -11,6 +11,7 @@ A pure, contract-driven specification language designed for narrative readabilit
   - [2.1 Function Kinds and Capabilities](#21-function-kinds-and-capabilities)
   - [2.2 Documentation (Living Documentation)](#22-documentation-living-documentation)
   - [2.3 Names and Identifiers](#23-names-and-identifiers)
+  - [2.4 Nesting Limit](#24-nesting-limit)
 - [3. Type System & Host Mapping](#3-type-system--host-mapping-illustrative)
   - [3.1 Primitives](#31-primitives)
   - [3.2 Physical Quantities (Constrained Aliases)](#32-physical-quantities-constrained-aliases)
@@ -225,7 +226,8 @@ and through an alias, `Acct.Negative` over `type Acct: Account`, it is the
 declaring owner's rejection). Any
 other segment names nothing, whatever follows it: `Color.Nope.Red`,
 `Point.Nope.Text` and `Point.Text`, over `shape Point`, are `TRULIC2157`
-(§3.15.2), in a value and in a pattern alike. A segment after a case reads a
+(§3.15.2), in a value and in a pattern alike. A function is no value, so a path
+that starts at its name, such as `Clamp.Text`, is `TRULIC2157` too. A segment after a case reads a
 member of the case's value, and one the value does not declare is `TRULIC2123`
 at that segment, in a pattern too: `Color.Red.Nope =>` and
 `Color.Red.Text.Nope =>`. A later member hides none: `LColor.Red.Value.Text`,
@@ -344,7 +346,10 @@ with other arguments cannot be that case call, and type arguments on the head
 (`Answer<Integer>.Number(n)`) name the type, so each has one reading. Write the case after its
 union and a module spelling (`Cases.Answer.Number`, or `Test.Cases.Answer.Number` when
 `Cases.Answer` is also a module), or another spelling of the import (`Test.Events.Number`), or
-rename the import or the type. The message offers no spelling for a case of a generic
+rename the import or the type. An alias that the module declares is a second
+reading as a function is, except the alias that a type case holds: over
+`union Mail(Email, String)` of the module `Docs.Mail`, `Mail.Email(e)` builds the
+case. The message offers no spelling for a case of a generic
 union, because the case takes its type arguments from the slot.
 
 Call a declared function by name, as in `Clamp(raw, lo, hi)`. An import also
@@ -409,6 +414,8 @@ name, and the prefix never participates in module identity (ADR-0014). Extern
 modules ignore the prefix (their bundled `impl "…"` C# pins the namespace). Two
 modules may share a resolved emit namespace as long as their emitted type names
 don't collide — a collision is refused with `TRULIC2045` at both declarations.
+A type whose full C# name is the emit namespace of another module, or a part of
+it, is refused with `TRULIC2045` too: C# reads the name as the namespace.
 Generated code reads the runtime's helpers from `Trulic.Runtime`, so a module
 whose emit namespace is `Trulic.Runtime` or lies under it, and a type named
 `Runtime` in namespace `Trulic`, is refused with `TRULIC2194`. So is an emit
@@ -822,8 +829,8 @@ An identifier starts with a letter or `_` and continues with letters, digits,
 `_`, or Unicode combining marks (categories Mn/Mc, per UAX #31). A mark is legal
 only in *continue* position — a leading mark has no base to attach to and is
 rejected (`TRULIC1006`), as is an enclosing mark (Me) anywhere.
-A name that starts with `__`, or ends with `__Body` or `__Impl`, is reserved
-for the generated C#, and so is `nameof` (`TRULIC1008`).
+A name that starts with `__` is reserved for the generated C#, and so is
+`nameof` (`TRULIC1008`).
 
 **NFC normalization.** An identifier's *value* is NFC-normalized at lex time,
 exactly like a string literal's value (§3.1.2). `café` therefore names one
@@ -891,16 +898,13 @@ non-overridable):
 | `shape`, `entity` | `Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract`, `Deconstruct`, `Parse`, `ParseInput`, `ParseAt`, `Create` |
 | `union` of inline cases | `Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract`, `Parse`, `ParseInput`, `ParseAt`, `Variants` |
 | `union` with type cases (§3.5.3) | `Value`, `Case`, `TryGet`, `Equals`, `GetHashCode`, `ToString`, `Parse`, `ParseInput`, `ParseAt`, `Variants` |
-| `error` | `Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract`, `Variants` |
+| `error` | `Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `EqualityContract`, `Parse`, `ParseInput`, `ParseAt`, `Variants` |
 | `enum` | `Equals`, `GetHashCode`, `ToString`, `GetType`, `MemberwiseClone`, `ReferenceEquals`, `Finalize` |
 | `type` (alias) | `Value`, `Create`, `CompareTo`, `Equals`, `GetHashCode`, `ToString`, `PrintMembers`, `Deconstruct`, `Parse`, `ParseInput`, `ParseAt`, `Checked`, `Validate` |
-| `pure`, `contextual`, `extern`, `const` | the module's last name segment followed by `Functions`, the C# class that holds them |
-| `const`, and a field of a `tag` | `Equals`, `GetHashCode`, `ToString`, `GetType`, `MemberwiseClone`, `ReferenceEquals`, `Finalize`; for a tag's field also the tag's name followed by `Attribute` |
 
 `Create` (a shape's or an entity's) and `Checked` (an alias's) are held for a
 declaration without a `check` too, so adding a check later cannot break the
-name. A shape or an entity with a `check` and no `transitions` block also holds
-`With`. A trait emits as an interface
+name. A trait emits as an interface
 and holds none of these. The table limits only a declaration's own name: a name
 another kind's row lists is free unless the declaration's own row lists it too
 (§3.5.1).
@@ -1014,6 +1018,13 @@ A union or an error declares each case once: a second case of one name is
 `TRULIC2003` at that case, and its message names the line of the first.
 
 Each table sits beside the emitter of its kind.
+
+## 2.4 Nesting Limit
+
+Code can nest 256 levels deep. Deeper code is one `TRULIC1016`, at the place
+where it passes the limit. Parentheses, blocks, lists and types nest, and a
+chain nests one level for each link: `a + b + c`, `x.f().g()`, `c ? a : …` and
+`else if`. Name a part with `let`, or move a part to a function.
 
 ## 3. Type System & Host Mapping (Illustrative)
 
@@ -1470,23 +1481,24 @@ Alias verification compares the direct base type instead (§6.1.4).
 
 **A literal names a value of the type it is written for.** A text that names no
 such value is refused wherever it is written — as a spelling, as a bare literal
-at a stated position, or as a comparison operand. Which code depends on how the
-host would fail. `Instant` and `LocalDateTime` would hand back a value nobody
-wrote, and carry `TRULIC2105` and `TRULIC2109`. `Duration`, `Date`, `Time` and
-`Uuid` would THROW — they lower to `TrulicDuration.Parse`, `DateOnly.Parse`,
-`TimeOnly.Parse` and `new Guid(...)` — so each is an unconditional throw out of
-a function that declares no rejection. A `Duration` text carries its own code,
-`TRULIC2108`, and `Date("abc")` is `TRULIC2114`.
+at a stated position, or as a comparison operand. A callback's result, the seed
+of a `fold`, an entry of a map and the payload of a generic case are stated
+positions too. The code depends on the type: an `Instant` is `TRULIC2105`, a
+`LocalDateTime` is `TRULIC2109`, a `Duration` is `TRULIC2108`, and a `Date`, a
+`Time` or a `Uuid` is `TRULIC2114`. Without the refusal, the text would throw out
+of a function that declares no rejection, or give a value nobody wrote.
 In a `verify` row every value the row writes at a typed slot is a stated
 position: an input, the expected value, an `is { … }` field or predicate, a
 `rejects` payload, an `emits` event, and the argument of a call or of `it(…)`
 inside any of them, a lambda's body included.
 
-`Date` and `Time` are checked against a set slightly WIDER than the parse the
-generated code runs, because the compiler targets netstandard2.0 and cannot call
-`DateOnly.Parse`. The rule therefore never refuses a text the boundary accepts,
-and a handful of texts that name a moment but not a bare day — `"09:30"` at a
-`Date`, `"2026-01-20"` at a `Time` — still reach the host parse.
+**`Date` and `Time` text is ISO 8601.** A `Date` is `yyyy-MM-dd`. A `Time` is
+`HH:mm` or `HH:mm:ss`, with up to seven fraction digits on the seconds. Source and
+the boundary accept the same texts, and the boundary refuses any other text as
+`InvalidFormat`. `"January 2"` is no `Date`: a host reads it as a day of the
+current year, so its meaning would depend on the day it runs
+([ADR-0105](adr/0105-iso-text-for-dates-and-times.md)). `"24:00"` is no `Time`: it
+names the end of a day, and a host reads it as the start.
 
 **Host instants: the offset comes from the value, never from the machine.** An
 `Instant` is one exact point in time. So a boundary parser accepts a host value
@@ -1860,9 +1872,9 @@ is no `String - String`. Every other governed name — `Boolean`, `Bytes`,
 `DayOfWeek`, `Uuid` and `Zone` — carries `==` and `!=` alone. Any other
 operator over two of these names is `TRULIC2117`: a `Uuid` is an identifier
 and has no order, whatever the host defines over a `Guid`, and `Decimal / Uuid`
-names no operation. Arithmetic over a `List`, an `Option`, a `Map`, a `Result`
-or a map's entry (§3.12) is `TRULIC2117` too: `+`, `-`, `*`, `/`, `%` and a
-negation take scalar operands. A temporal operand is `TRULIC2107`'s question,
+names no operation. Arithmetic over a `List`, an `Option`, a `Map`, a `Result`,
+a map's entry (§3.12), a shape, an entity, a union, an error or an enum is
+`TRULIC2117` too: `+`, `-`, `*`, `/`, `%` and a negation take scalar operands. A temporal operand is `TRULIC2107`'s question,
 `String + T` is `TRULIC2106`'s and a mismatched equality is `TRULIC2116`'s, so
 one fault keeps one cause.
 
@@ -3286,14 +3298,11 @@ because that name heads the union's facts (§3.6.1).
 No name the generated code uses for one declaration restricts the name of
 another: only the own-name table of "Names the host type holds" (§2.3) does.
 These compile: an `error Parse` that an alias's check names, an
-`enum Format`, a `type Action` beside a `transitions` block, a constant
-`Value`, an `error Value` among the owners of a `rejects` clause, an
+`enum Format`, an `error Value` among the owners of a `rejects` clause, an
 enum named like a shape's field or example and read in that shape's
 example, a `shape Card` that the case `Card(C: Card)` holds, and a
 `shape Unexpected` that a case of an error holds where an `extern` adds
-`Unexpected` to that error. A field, a case, a state and a function can share a
-name too: a call names the function or the case, and a transition's target names
-the state. What a name means in Trulic does not change: in
+`Unexpected` to that error. What a name means in Trulic does not change: in
 a check of a shape or an entity, a head that names a field of that record is
 the field ("Qualified names"), so `rejects Kind.Bad` beside a field `Kind`
 reads the field and is `TRULIC2123`. A transition rejects with that value
@@ -3667,7 +3676,9 @@ non-generic inline union, non-null values still delegate to the union's
 converter or a registered `JsonConverter<TUnion>`. An `Option` field of
 that union still reads absent or `null` as `None`, and host positions
 (root values, nullable host DTO properties, and host list elements) keep
-their host null rules.
+their host null rules. An `error` has the same form and the same parsers, with
+the `Unexpected` case of an extern (§4.1) as one of its tags, so a value that
+holds one round-trips.
 
 When a resolver sets `PolymorphismOptions` for the union, the serializer
 raises `InvalidOperationException`. To keep a custom wire form, remove that assignment.
@@ -4180,7 +4191,7 @@ union DeletionStatus {
     The generated method also takes each parameter by its name and each capability of the block by its camel-cased name. A parameter named twice, `Move(reason: String, reason: String)`, is `TRULIC2003` at the second. A parameter named like a capability of the block, `Move(moment: String)` beside `using [Moment]`, is `TRULIC2003` at the parameter; a creation transition is no exception. A shape's or an entity's block over a union also takes the union's capabilities, so its parameter is checked against those too. Without the capability, `moment` is an ordinary parameter name.
 11. **Never claims**: `never A => B` claims that no arrow goes from `A` to `B`; an arrow that does is an error (`TRULIC2020`). `never ever A => B` claims that no route of any length goes from `A` to `B`; a route that does is `TRULIC2026`, an error that prints the route. A `never` claim that holds while a route exists gets a hint (`TRULIC2162`) to write `never ever` if the route is the claim. Both take a source list (`never [Shipped, Cancelled] => Draft`) and an optional `because`. Neither takes a guard or a payload pattern: a conditional ban is a `check` on the arrow. Both walk the arrow graph with `init` as a node and the `when` guards and `check` clauses ignored. The docs render `never ever` as "never, by any route".
 12. **Whole-Value Governance**: `transitions` reserves mutation of the entire governed record for its transition arrows. Any `with` update on a governed record outside its `transitions` block — whether it updates the governed status field or any other field — is a compile-time error (`TRULIC2092`) whenever the compiler can attribute the updated value to the governed declaration (through parameters, fields, deep paths such as `with { Items[0].Status: ... }`, `let` bindings, function-call results, match-arm payload bindings, `Option`/`Result` `.Value` unwraps and typed collection callback or result positions). To update non-status fields while keeping the state, declare an arrow with `=> unchanged` and `with { ... }` inside the `transitions` block. Construction of a governed record or union must satisfy `init` (`TRULIC2200` / `TRULIC2201`; item 4). A block that only adds clauses to a union's graph governs its record the same way. A shape or an entity field that holds a union with a graph of its own, where no block governs the field and no other shape decorates the union, gets the hint `TRULIC2164`: a `with` update can set that field to any state until a `transitions on Field` block governs it. The hint is an Info diagnostic, which the editor shows and `trulic compile` does not print. It reads the field's declared type, so a field of type `Option<X>` or `List<X>` gets none, and so does a field whose union's graph a shape declares rather than the union.
-13. **Target Payload**: a bare target names a state, also when the host has a field of that name; a target cannot read a field (`TRULIC2066`). A target may carry a payload: `[Draft, Paid] => Cancelled(reason)`. Its arguments are ordinary expressions, and the arrow's scope binds four things, each written bare: the transition's parameters, the host's fields, the block's capabilities, and the module's functions; the names a source pattern or a fact's head binds (item 14, Facts rule 1) are in scope too, and shadow a field of the same name. On a field machine, `self.Note` reads a field of the host. A transition parameter or capability that shadows the name prevents that read. A union machine has no such fields. A field takes no arguments. `self.Summarize()` gives `TRULIC2230`. There is no automatic edit because bare `self` cannot be an argument (`TRULIC2002`). If the helper reads only `Note`, change it to take that field and call `Summarize(self.Note)`. A call on a field such as `self.Note.Normalize()` can migrate to `Normalize(self.Note)`. An argument that names nothing is a compile-time error (`TRULIC2002`), the same error the name gets in any other position. The call form and a case's record literal carry a payload; any other target enters its variant with none. A variant with two or more payload fields is entered by its record literal, `Booking(rid) => Checking { Rid: rid, Nights: n }` (or `Room.Checking { … }`), since ADR-0013 requires the named form for those: `TRULIC2067` refuses the positional one. Its field values take the same scope as a call's arguments and are typed at the case's payload fields as they are: a value of another type is `TRULIC2115` at the value, and a field the case does not declare, or one left out, is `TRULIC2070`.
+13. **Target Payload**: a target may carry a payload: `[Draft, Paid] => Cancelled(reason)`. Its arguments are ordinary expressions, and the arrow's scope binds four things, each written bare: the transition's parameters, the host's fields, the block's capabilities, and the module's functions; the names a source pattern or a fact's head binds (item 14, Facts rule 1) are in scope too, and shadow a field of the same name. On a field machine, `self.Note` reads a field of the host. A transition parameter or capability that shadows the name prevents that read. A union machine has no such fields. A field takes no arguments. `self.Summarize()` gives `TRULIC2230`. There is no automatic edit because bare `self` cannot be an argument (`TRULIC2002`). If the helper reads only `Note`, change it to take that field and call `Summarize(self.Note)`. A call on a field such as `self.Note.Normalize()` can migrate to `Normalize(self.Note)`. An argument that names nothing is a compile-time error (`TRULIC2002`), the same error the name gets in any other position. The call form and a case's record literal carry a payload; any other target enters its variant with none. A variant with two or more payload fields is entered by its record literal, `Booking(rid) => Checking { Rid: rid, Nights: n }` (or `Room.Checking { … }`), since ADR-0013 requires the named form for those: `TRULIC2067` refuses the positional one. Its field values take the same scope as a call's arguments and are typed at the case's payload fields as they are: a value of another type is `TRULIC2115` at the value, and a field the case does not declare, or one left out, is `TRULIC2070`.
 14. **Source patterns**: a source is a pattern of the `match` grammar as well (§4.7.6, #1241 D16), over the block's state union, so the state it names is matched as a `match` arm matches it. `Hold h => Booked(guest) when h.Until >= now` binds the whole state, `Booked(g) => Staying(g)` binds a payload field by position, `Hold { Until: u } => Free when u < 3` binds one by field, and a type-case state is named by its type. The names are in scope on the arrow's guard, target, `check` and `with`, and shadow a field of the same name. In a source list each pattern binds the same names at the same types, `[Booked(g), Staying { Guest: g }] => Free when g > 0`, since the arrow reads one `g` whichever state it leaves: a list whose patterns bind different names, or one name at two types, is `TRULIC2174`, and its message names each source and what it binds. A source binds no name the arrow already binds: a parameter of its transition (`Bump(u: Integer): Hold(u) => …`), the binder of its fact's head (`Captured(a) { Hold(a) => … }`) or the fact's whole-value binding (`Captured c { Hold(c) => … }`) is `TRULIC2003` at the source's binder, since the arrow reads each name as one value. Nor does a head or a source bind a name the transition already takes: `self`, the host, `event`, the fact a group's `Apply` takes, or a capability of the block under its own or its camel-cased name (`moment` beside `using [Moment]`) is `TRULIC2003` at the binder too. A qualifier in a source or a head names the union it resolves to, as in a `match` arm, whether or not the pattern binds: `Go: Other.Off => On` in `State`'s block, where both unions declare `Off`, is `TRULIC2098`, and a qualifier that names nothing (`Nope.Off`) is `TRULIC2157`; the block's own union may qualify its states (`State.Off`). A `never` or `never ever` claim names states, with no pattern; a pattern there is refused.
     **Conditions live on arrows as guards** (the design rule of 2026-10-22): a head or a source names a case and binds names, and what a value must be is the arrow's `when`. A literal or a comparison in a head or a source (`Waiting(7)`, `Hold(< 3)`) tests a value, so it is `TRULIC1014`, and the help writes the guard: bind the value to a name and test the name in `when`. The arrows of a transition or a fact are then still read top down by their guards alone, and the guard is where the proof, the diagram and the docs read the condition.
 15. **Any source**: `_` as a source is a fact's, or a whole-record block's; on a command of a union or field machine it is reserved (`TRULIC1014`). A whole-record command whose arrows all carry a `when` falls through to its `otherwise`, or is `TRULIC2097`, as any other chain.
@@ -4941,7 +4952,7 @@ Field names remain part of the generated public contract. A field may therefore
 use the same source name as one of its declaration's type parameters, as in
 `shape Box<T> { T: T }`. The field remains `T`; the generated host uses a
 collision-free spelling for the type parameter throughout its members and
-boundary parser, and does so for a union's type parameter too. Documentation continues to show the source type parameter.
+boundary parser. Documentation continues to show the source type parameter.
 A type parameter with the name of its declaration (`shape Pair<Pair>`), or with
 the name of a variant of its union, is `TRULIC2003`.
 
@@ -4996,8 +5007,8 @@ whose integers are unbounded, and a tag expectation, which no emitter lowers,
 are not judged. A dropped match arm or table row is judged, as its other
 checks are. The error does not hide a type error in the same statement.
 
-**Host JSON.** Every Trulic shape, entity, union, and standalone union or error
-case record ships a type-level boundary `JsonConverter` so default
+**Host JSON.** Every Trulic shape, entity, union, error, and standalone union
+or error case record ships a type-level boundary `JsonConverter` so default
 `System.Text.Json.JsonSerializer` deserialization accepts exactly what the
 boundary creation parser (`Parse`) accepts, raising `JsonException` with the
 exact failing field path (`JsonException.Path`) on missing required fields,
@@ -5033,11 +5044,9 @@ error case or a transition's `Command` record. An alias whose parser reads
 its time base also uses the JSON form of that base. An `Instant` needs an
 offset and writes in UTC. A generic case's bare `T` uses the time rule for
 time arguments and the host's options for other arguments. Host-owned DTO
-members follow the host's JSON rules. A host argument of `DateOnly` reads
-`"01/20/2026"` on a modern target, even when the module names no `Date`.
-The legacy path without the civil-time readers uses the host's date rule,
-which rejects `"01/20/2026"` with the default host converter. The host
-accepts `"2026-01-20"` in both paths. A legacy argument that holds a
+members follow the host's JSON rules. A host argument of `DateOnly` or
+`TimeOnly` reads the text that a `Date` or a `Time` field reads
+([§3.1](#31-primitives)). A legacy argument that holds a
 civil time and an `Instant` still requires an offset for the instant.
 Joined host work that inherits the generated JSON operation's context
 uses the same civil-time rule until that operation returns.
@@ -6000,6 +6009,7 @@ own error. The message names the cause:
 error TRULIC2157: the type of `"ABC"[0]` cannot be inferred here
 error TRULIC2157: `Whatever` names nothing here
 error TRULIC2157: `Integer` names a type, not a value
+error TRULIC2157: `xs` is a value, and only a function can be called
 error TRULIC2157: the branches of this `if` share no type
 error TRULIC2157: the state of `Counter` has no type: declare `shape Counter` with its fields
 error TRULIC2157: `E.Neg` carries a payload, so it is no value on its own: write `E.Neg(…)`
@@ -6693,7 +6703,7 @@ A `public extern` exports the wrapper so a host can call it directly.
 **Clauses and body.** Extern functions have no Trulic body and cannot carry `rejects`, `using`, or `emits` clauses in source. Instead, every extern has an **implicit rejection**:
 
 - A bare-return extern like `Sha256(data: Bytes): Sha256Digest` has the effective contract `Result<Sha256Digest, ExternFault>`.
-- A `Result<T, E>` extern keeps `E`, but `E` implicitly gains the variant `Unexpected(Extern: String, ExceptionType: String, Detail: String)`. The variant goes to the one error declaration that `E` resolves to from the extern's module (its own error of that name, or one an import reaches), in every module that sees that declaration. An error in another module that only shares the name does not gain it (#1014). An error that declares `Unexpected` itself gives it these fields, and an error that an extern answers with is not named `Unexpected` (`TRULIC2169`, §2.3).
+- A `Result<T, E>` extern keeps `E`, but `E` implicitly gains the variant `Unexpected(Extern: String, ExceptionType: String, Detail: String)`. The variant goes to the one error declaration that `E` resolves to from the extern's module (its own error of that name, or one an import reaches), in every module that sees that declaration. An error in another module that only shares the name does not gain it (#1014).
 
 `ExternFault` is a built-in error union, available everywhere without an import, with the single variant `Unexpected(Extern: String, ExceptionType: String, Detail: String)`. Callers must handle or propagate that implicit rejection exactly like any other `rejects` flow, and exhaustiveness analysis includes the injected `Unexpected` variant. Externs *may* carry `verify` blocks without `forall` (executable test vectors against the bundled implementation), but not `verify … forall`: the SMT encoder cannot see through the host body, so a `forall` block on an extern is rejected with `TRULIC2043`. `pure` and `contextual` functions always require a body.
 
@@ -7345,9 +7355,9 @@ returns `ParseResult<T>` and accepts raw input or an `Input<T>`. `ParseInput`
 `Input<T>`, deferring required-field and cross-field checks until `input.Parse()`
 or `T.Parse(input)` as described in the usage guide. Both entry points report
 structured `ParseError`s with dot-and-indexer paths (respecting `boundary.casing`
-in `trulic.json`) and `@PII` / `@Secret` subtree redaction. A field,
-an alias base or a union's type case (§3.5.3) whose type cannot be composed into an
-element parser fails the build with `TRULIC2052`. That `ParseError` / `ParseResult` shape is a versioned
+in `trulic.json`) and `@PII` / `@Secret` subtree redaction. A field (an
+error's too), an alias base or a union's type case (§3.5.3) whose type cannot be
+composed into an element parser fails the build with `TRULIC2052`. That `ParseError` / `ParseResult` shape is a versioned
 contract: see `docs/spec/parse-result.schema.json`, `docs/parse-codes.md`, and the
 "Accumulating boundary validation" section of the usage guide.
 
@@ -8020,7 +8030,7 @@ match n {                      // n: Integer, h: Holder
 }
 ```
 
-It is refused with `TRULIC2131` (error, non-overridable), naming the pattern, the subject and its type. A qualified case written with a payload, `E.Bad(why)` or `E.Bad { Why: why }`, is refused the same way; a bare one, `Bad(why)` or `Bad { Why: why }`, is `TRULIC2098` like a bare name. The rule reads a `match` arm, a decision-table row, a variant payload such as `W(Holder.Sample.Count)` over a `W(V: Integer)`, and an `Option` payload such as `Some(Holder.Sample.Count)` over an `Option<Integer>`, at any depth: `S(Some(…))`, `Some(S(…))` and `Some(Some(…))` are judged too. The subject's type is the type the binder gives it, so an intrinsic result such as `s.Length` is an `Integer`, and an alias is followed to its base even when a selective import hides the base. The message names the base. The rule fires only where the position's type is positively a built-in scalar, a shape or entity, or a map's entry, which takes only `_`; an untyped subject, a type parameter, a generic type and a comparison's operand stay with the host compiler. A value path rooted at a declared example, at a position whose type is a union or an enum, is refused with the same code, because a value is not a variant: `Some(Holder.Sample.Count)` over an `Option<Status>`. A path rooted at a parameter or a `let`, such as `h.St` over a `Status` subject, is a value too and gets the same code. So is a path that reads a member off a case, such as `Color.Red.Text` over a `Color` or a `String` subject; a member the case's value does not declare (`Color.Red.Nope`) is `TRULIC2123` there instead, as it is in a value ("Qualified names"). A variant of another union in a `Some(…)` payload is `TRULIC2098`, as it is in a variant payload: `Some(Color.Red)` over an `Option<Status>`. A variant of the payload's own union is a pattern and runs, at the top level of an arm and in an `Option` payload alike: `Some(Status.Draft)` over an `Option<Status>`. A literal, a signed literal or a comparison in an `Option` payload typed by an alias runs too: `Some(3)` and `Some(-3)` over an `Option<Amount>`, where `type Amount: Integer`. A qualified enum member over an alias of the enum, such as `Channel.Web` over a `type Via: Channel` subject, runs at the top level of an arm, and so does the bare spelling `Web`. The field of a shape or entity destructure is a position too: `Holder { St: Status.Draft }` runs, and `Holder { St: Channel.Web }` is `TRULIC2098`. Over a parameter named like a local union, such as `Status: Option<Status>`, `Some(Status.Draft)` names the variant (the Color Color rule, "Qualified names"), and runs. To compare with a value, write an `if`.
+It is refused with `TRULIC2131` (error, non-overridable), naming the pattern, the subject and its type. A qualified case written with a payload, `E.Bad(why)` or `E.Bad { Why: why }`, is refused the same way; a bare one, `Bad(why)` or `Bad { Why: why }`, is `TRULIC2098` like a bare name. The rule reads a `match` arm, a decision-table row, a variant payload such as `W(Holder.Sample.Count)` over a `W(V: Integer)`, and an `Option` payload such as `Some(Holder.Sample.Count)` over an `Option<Integer>`, at any depth: `S(Some(…))`, `Some(S(…))` and `Some(Some(…))` are judged too. The subject's type is the type the binder gives it, so an intrinsic result such as `s.Length` is an `Integer`, and an alias is followed to its base even when a selective import hides the base. The message names the base. The rule fires only where the position's type is positively a built-in scalar, a shape or entity, or a map's entry, which takes only `_`. A pattern over a type parameter is `TRULIC2101`, because the parameter can stand for any type. A value path rooted at a declared example, at a position whose type is a union or an enum, is refused with the same code, because a value is not a variant: `Some(Holder.Sample.Count)` over an `Option<Status>`. A path rooted at a parameter or a `let`, such as `h.St` over a `Status` subject, is a value too and gets the same code. So is a path that reads a member off a case, such as `Color.Red.Text` over a `Color` or a `String` subject; a member the case's value does not declare (`Color.Red.Nope`) is `TRULIC2123` there instead, as it is in a value ("Qualified names"). A variant of another union in a `Some(…)` payload is `TRULIC2098`, as it is in a variant payload: `Some(Color.Red)` over an `Option<Status>`. A variant of the payload's own union is a pattern and runs, at the top level of an arm and in an `Option` payload alike: `Some(Status.Draft)` over an `Option<Status>`. A literal, a signed literal or a comparison in an `Option` payload typed by an alias runs too: `Some(3)` and `Some(-3)` over an `Option<Amount>`, where `type Amount: Integer`. A qualified enum member over an alias of the enum, such as `Channel.Web` over a `type Via: Channel` subject, runs at the top level of an arm, and so does the bare spelling `Web`. The field of a shape or entity destructure is a position too: `Holder { St: Status.Draft }` runs, and `Holder { St: Channel.Web }` is `TRULIC2098`. Over a parameter named like a local union, such as `Status: Option<Status>`, `Some(Status.Draft)` names the variant (the Color Color rule, "Qualified names"), and runs. To compare with a value, write an `if`.
 
 **A value from the wrong union.** The third face of the family is a variant used as a **value** where another union's type is required — an assignability question rather than a pattern one, so it carries its own code:
 
@@ -8085,7 +8095,7 @@ Numeric result comparisons widen both values to their exact common representatio
 
 ### 4.8.3 Divisor guards (no division by zero)
 
-A divisor must be provably nonzero. Nonzero literals, refined aliases, function checks, enclosing conditions, early returns and short-circuit conditions can establish that fact. The rule reaches every expression root, including rows, checks, examples, tag arguments and transition seeds, and governs `/`, `.mod(d)` and `.rem(d)`. Shape and alias checks run independently, since the boundary parser runs every one of them; one does not guard another. Division by zero is a defect, not a rejection.
+A divisor must be provably nonzero. Nonzero literals, a constant declared as one (§4.9), refined aliases, function checks, enclosing conditions, early returns and short-circuit conditions can establish that fact. The rule reaches every expression root, including rows, checks, examples, tag arguments and transition seeds, and governs `/`, `.mod(d)` and `.rem(d)`. Shape and alias checks run independently, since the boundary parser runs every one of them; one does not guard another. Division by zero is a defect, not a rejection.
 
 The analysis reads each divisor as written. In `total / parts / days`, the divisors are `parts` and `days` (§4.8.1). A compound divisor needs a fact about the whole expression: checks on `parts` and `days` do not prove `parts / days != 0`. Check the quotient after its own divisor, as `check days != 0` and then `check parts / days != 0`. Or name it with `let` and reject or return early when the name is zero. This example intentionally fails:
 
@@ -8347,7 +8357,8 @@ checks it at compile time and refuses each constant it cannot compute:
 - `TRULIC2211`: the value reads a capability or calls a `contextual` function,
   reaches an `extern`, lets a rejection escape (handle it with `match`), fails
   a check of the declared type, divides by zero, or overflows.
-- The rules of a function body apply too. An `example` value is `TRULIC2199`
+- Each rule of a function body applies too, such as an unproved divisor
+  (`TRULIC2053`) or a value of another type. An `example` value is `TRULIC2199`
   ([§8](#8-attached-examples)). A construction that bypasses a `transitions`
   block is `TRULIC2200`, `TRULIC2201` or `TRULIC2092` ([§3.6.1](#361-declarative-state-transitions-transitions-block)).
 
@@ -8708,7 +8719,7 @@ pure UpdateOrderDetails(order: Order): Option<Order> {
 Deep paths must be resolvable at compile-time. Dynamic property access is not supported:
 
 ```trulic ignore
-// ❌ Not allowed - dynamic path
+// ❌ TRULIC2010 - `Header` is a shape, and an index names an item of a List or an entry of a Map
 let fieldName = "Status"
 order with { Header[fieldName]: newValue }
 
@@ -9964,7 +9975,7 @@ no language order.
 |---|---|---|
 | `verified` | Each assertion has an input and Z3 proves the claim and defect-freedom (`proven`), or Z3 refused and every assertion had samples and held on all of them (`sampled(N)`) | — (`TRULIC3006` warns on a sampled claim) |
 | `failed` | The prover or sampler supplied an admitted concrete counterexample, with numeric evidence validated under §4.8.8, or a sample falsified a claim Z3 proved (`TRULIC3024`, §6.9.7) | error |
-| `unverified` | The claim has no certified answer: the solver returned `unknown` or timed out, Z3 cannot read the construct, an assertion lacks a witness, a helper rejected in the filter, a `verify` row's execution raised, Z3's counterexample held when run (`TRULIC3024`, §6.9.7), or no run confirms a counterexample that can break a `check` Z3 does not read (§6.9.7); operational allocation, cancellation or budget loss grants no proof or domain outcome | error |
+| `unverified` | The claim has no certified answer: the solver returned `unknown` or timed out, Z3 cannot read the construct, an assertion lacks a witness, a helper rejected in the filter, a `verify` row's execution raised, or Z3's counterexample held when run (`TRULIC3024`, §6.9.7); operational allocation, cancellation or budget loss grants no proof or domain outcome | error |
 | `refused` | Z3 declined — unsupported encoding or evidence (including an algebraic-only Rational model, a zone conversion or an opaque callee), an unexpandable equality position (§3.7.5), an ordering over a sort the tier cannot order (§6.9.2), or an undischarged defect-freedom side-condition — and the sampler could not answer either: it has no generator for a binding or it could not finish (a sample raised an exception naming no defect, or a fault occurred before any sample was drawn) | warning (`TRULIC3008`) |
 
 For declared claims without result rows, the module rollup follows [ADR-0002](adr/0002-unified-verification-runtime.md#four-state-model).
@@ -10082,7 +10093,6 @@ A `transitions` block (§3.6.1) may hold `verify … forall` blocks beside its `
 Z3 answers a claim from its encoding, and the sampler answers it from the program, on the Core-IR evaluator ([ADR-0049](adr/0049-core-ir-evaluator.md)). Both implement the same semantics, and a defect in the encoder makes them differ. So every answer Z3 gives a claim is checked against a run (#1049), in `trulic compile` and in the editor, with no option to turn it off:
 
 - **A failed claim's counterexample is run.** The sampler runs the claim on Z3's input. When the run fails too, the counterexample is confirmed.
-  When Z3 does not read a `check` of an input's type, its counterexample can break that check, so it counts only when a run confirms it. If no run can, the sampler answers the claim, and a claim that the sampler cannot answer is `unverified`.
 - **The run checks each assertion of a proof.** A sample counts only for the assertions it reaches. The verifier asks Z3 for an input to each assertion that has no sample.
 
 When the run contradicts Z3, the run wins, because it executes the program and Z3 does not:
@@ -10449,7 +10459,7 @@ When a `verify` row fails, the question is *why*. Trulic answers it without a de
 
 The same trace appears in the editor, expanded under the failing row's hover. Capture is paid only on failure: passing rows run uninstrumented. Re-running is deterministic because functions under verification are pure and verify inputs are fixed.
 
-Verify inputs are authored, synthetic data, so values are shown in clear. A binding whose source carries an `@PII` tag is still shown — annotated `@PII` for awareness, not redacted.
+Verify inputs are authored, synthetic data, so values are shown in clear. A binding whose source carries an `@PII` tag is still shown — annotated `@PII` for awareness, not redacted. A record, a case or an alias that hides a tagged value from its text ([Redaction](#redaction)) hides it here too.
 
 **Source mapping.** Emitted code carries `#line` directives back to `.trulic`, so a runtime fault from an `extern` (or a compiler diagnostic on generated code) resolves to the originating `.trulic` line, never to the generated `.g.cs`. (Mapping is line-level — the value trace and verification diagnostics carry the precise line **and** column.)
 
@@ -11044,7 +11054,7 @@ union AuditEvent {
 
 A tag can mark a declaration, a field, a parameter or a return. It is not a type, and no value has a tag as its type, so a tag in a type position (a field type, a parameter or return type, a type argument, an alias base, a `let` annotation or a construction) is `TRULIC2150`.
 
-An `@Tag` application that names no declared or imported tag is reported as `TRULIC2047` — a typo'd tag would otherwise silently disable tracking. The warning lets the module compile, and the generated C# has no attribute for that tag.
+An `@Tag` application that names no declared or imported tag is `TRULIC2047` (error, non-overridable): a typo'd tag would otherwise silently disable tracking.
 
 A structured tag declares fields of type `String`, `Integer` or `Boolean`
 (`TRULIC2063`). Supply each field once by name. The compiler lists missing
@@ -11088,6 +11098,9 @@ a return tag. The compiler checks the expression without executing the call.
 Tags marked `propagates` flow through transformations:
 
 ```trulic
+tag PII propagates
+tag Secret propagates redacts
+
 type Email: String
 
 pure ExtractDomain(email: @PII Email): Option<String> {
@@ -11151,8 +11164,11 @@ only from a field, parameter or return that declares the tag.
 
 A type alias hides a tagged value from its text. When the base of the alias
 holds a value with `@PII`, `@Secret` or a tag with `redacts`, the alias reads
-`<redacted Name>`, and the message of a failed check leaves the value out. The
-generated C# and the editor give the same text.
+`<redacted Name>`, and the message of a failed check leaves the value out. A
+shape, an entity, a case and a command hide each tagged field in the same way:
+`User { Email = <redacted>, Note = a }`. The generated C# and the editor give
+the same text. A failed row whose two values differ only there says so. The
+host still reads the field itself, and JSON carries its value.
 
 Replace the entire `blocks [...]` clause with `redacts`. Keep `propagates` if
 present. The compiler rejects the old clause with `TRULIC1001` so a missed
@@ -11163,7 +11179,10 @@ capability restriction separately.
 
 Return-type tags are a **checked contract**: on every return path, the inferred tags of the returned value must be a subset of the declared tags. Declaring a clean return type does not remove tags by itself — the return paths must actually be clean, or the compiler reports `TRULIC2046`:
 
-```trulic
+```trulic ignore
+tag PII propagates
+tag Public
+
 pure Anonymize(input: @PII String): @Public String {
     return "REDACTED"       // ✅ a literal carries no tags — contract holds
 }
@@ -11175,8 +11194,10 @@ pure Leak(input: @PII String): @Public String {
 
 Genuine declassification — turning tagged data into clean data — happens at the `extern` boundary. An extern function's declared return tags are trusted: the host implements the redaction, hashing, or anonymization:
 
-```trulic
+```trulic ignore
 extern module Standard.Privacy impl "Privacy.impl.cs"
+
+import Company.Tags { PII, Public }
 
 // The host implementation is the trusted declassifier.
 extern Redact(input: @PII String): @Public String

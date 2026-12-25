@@ -507,6 +507,13 @@ public class ParserRecoveryTests
         Assert.Equal(expected, Suggestions.ClosestKeyword(typo, Suggestions.DeclarationKeywords));
     }
 
+    /// <summary>Two names at one distance give one answer, in any order of the candidates.</summary>
+    [Fact]
+    public void ClosestKeyword_DoesNotDependOnTheOrderOfTheCandidates() =>
+        Assert.Equal(
+            Suggestions.ClosestKeyword("Coat", ["Boat", "Goat"]),
+            Suggestions.ClosestKeyword("Coat", ["Goat", "Boat"]));
+
     [Theory]
     [InlineData("zzzzz")]
     [InlineData("x")]

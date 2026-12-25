@@ -107,6 +107,12 @@ public static class ExternModuleAnalyzer
                     case TagDeclarationSyntax tag:
                         diagnostics.Add(NonExternMember(tag.Name ?? "", "tag", "declaration", tag.Location));
                         break;
+                    case ConstDeclarationSyntax constant:
+                        diagnostics.Add(NonExternMember(constant.Name ?? "", "constant", "declaration", constant.Location));
+                        break;
+                    case ProjectionDeclarationSyntax projection:
+                        diagnostics.Add(NonExternMember(projection.Name ?? "", "projection", "declaration", projection.Location));
+                        break;
                 }
             }
         }

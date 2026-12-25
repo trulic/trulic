@@ -57,6 +57,35 @@ public sealed class DocNoteTests
         """;
 
     [Fact]
+    public void ATypeLinksToItself_WhenAConstantHasItsName()
+    {
+        var module = TrulicParser.Parse("""
+            module Shop.Rates
+
+            type Rate: Integer
+
+            const Rate: Integer = 3
+
+            shape Offer { Cost: Rate }
+            """);
+
+        var docs = DocSystemBuilder.Build([module], SemanticAnalyzer.Analyze([module])).System;
+
+        var links = Assert.Single(Assert.Single(docs.Modules).DeclarationLinks!, l => l.Target.Name == "Offer");
+        Assert.Equal("alias", Assert.Single(Assert.Single(links.Types, t => t.Text == "Rate").Parts).Target!.Kind);
+    }
+
+    [Fact]
+    public void TheDigestOfTheSource_IsTheSameForEachLineEnd()
+    {
+        var lf = Source.Replace("\r\n", "\n");
+
+        Assert.Equal(
+            DocSystemBuilder.SourceDigest([TrulicParser.Parse(lf)]),
+            DocSystemBuilder.SourceDigest([TrulicParser.Parse(lf.Replace("\n", "\r\n"))]));
+    }
+
+    [Fact]
     public void EachNote_ReachesTheModelAndTheGuide()
     {
         var module = TrulicParser.Parse(Source);

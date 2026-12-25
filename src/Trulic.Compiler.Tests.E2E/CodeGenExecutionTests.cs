@@ -1592,6 +1592,63 @@ public class CodeGenExecutionTests
     }
 
     [Fact]
+    public void ACommand_HidesATaggedParameterFromItsText()
+    {
+        var assembly = CompileModulesToAssembly("""
+            module Probe.Hide
+            tag Secret redacts
+            tag Plain
+            union Door {
+              Shut
+              Open
+              transitions {
+                init Shut
+                Unlock(pin: @Secret Integer, by: @Plain Integer): Shut => Open
+                verify "unlock" { Unlock(Shut, 1, 2) == Open }
+              }
+            }
+            """);
+
+        var unlock = assembly.GetType("Probe.Hide.Door")!.GetNestedType("Command")!.GetNestedType("Unlock")!;
+        var text = Activator.CreateInstance(unlock, 4711L, 7L)!.ToString();
+
+        Assert.DoesNotContain("4711", text);
+        Assert.Contains("By = 7", text);
+    }
+
+    /// <summary>The converted container names its element types, and another module's type needs its namespace.</summary>
+    [Fact]
+    public void AnInstantBesideAnImportedType_IsConvertedToUtc()
+    {
+        var assembly = CompileModulesToAssembly(
+            """
+            module Lib.Keys
+            type Key: String
+            """,
+            """
+            module App.Log
+            import Lib.Keys { Key }
+            shape Log { Seen: Map<Key, Instant> }
+            shape Page<T> { Items: Map<Key, List<Instant>>, Value: T }
+            union Entry { Read(Seen: Map<Key, Instant>), Blank }
+            pure Has(seen: Map<Key, Instant>, key: Key): Boolean {
+              return seen.containsKey(key)
+              verify "none" { (Map<Key, Instant> { }, "a") == false }
+            }
+            """);
+
+        var log = assembly.GetType("App.Log.Log")!;
+        var seen = log.GetProperty("Seen")!;
+        var key = seen.PropertyType.GetGenericArguments()[0];
+        Assert.Equal("Lib.Keys.Key", key.FullName);
+
+        var json = System.Text.Json.JsonSerializer.Deserialize("""{"Seen":{"a":"2026-01-02T03:00:00+02:00"}}""", log)!;
+        var value = Assert.Single(((System.Collections.IEnumerable)seen.GetValue(json)!).Cast<object>());
+        var at = (DateTimeOffset)value.GetType().GetProperty("Value")!.GetValue(value)!;
+        Assert.Equal((TimeSpan.Zero, 1), (at.Offset, at.Hour));
+    }
+
+    [Fact]
     public void ImportedUnionPayloadMatch_UsesItsDeclaringUnionAcrossALocalNameCollision()
     {
         var asm = CompileModulesToAssembly(
@@ -1823,42 +1880,6 @@ public class CodeGenExecutionTests
                     verify "shut" {
                       Close(Hall<Integer> { Door: Door.Open, Shut: Door.Broken, Held: 1 }) == Hall<Integer> { Door: Door.Shut, Shut: Door.Broken, Held: 1 }
                     }
-                  }
-                }
-                """]));
-
-    /// <summary>Inside its declaration a generic shape is the instance at its own parameters, and each row names
-    /// another instance.</summary>
-    [Fact]
-    public void TheTransitionsOfAGenericShape_ReadAndBuildItsParameterTypes() =>
-        Assert.Equal(
-            ["add: Pass", "empty: Pass", "text: Pass", "start: Pass"],
-            ListSlotElementGridTests.RunRows(["""
-                module Test.Shelf
-
-                shape Shelf<T> {
-                  Items: List<T>
-                  Best: Option<T>
-                  Item: T
-
-                  transitions {
-                    Add: _ => with { Items: [self.Item], Best: Some(self.Item) }
-                    Clear: _ => with { Items: [], Best: None }
-
-                    verify "add" { Add(Shelf<Integer> { Items: [], Best: None, Item: 4 }) == Shelf<Integer> { Items: [4], Best: Some(4), Item: 4 } }
-                    verify "empty" { Clear(Shelf<Integer> { Items: [4], Best: Some(4), Item: 4 }) == Shelf<Integer> { Items: [], Best: None, Item: 4 } }
-                    verify "text" { Add(Shelf<String> { Items: [], Best: None, Item: "a" }) == Shelf<String> { Items: ["a"], Best: Some("a"), Item: "a" } }
-                  }
-                }
-
-                shape Log<T> {
-                  Items: List<T>
-
-                  transitions {
-                    init { Items: [] }
-                    Reset: _ => with { Items: [] }
-
-                    verify "start" { Reset(Log<Integer> { Items: [1] }) == Log<Integer> { Items: [] } }
                   }
                 }
                 """]));

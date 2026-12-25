@@ -77,6 +77,22 @@ public sealed class AuthorMistakeTests
         { "pure F(ns: List<Integer>): Boolean {\n  return ns.fold(true, (acc, n) => Color.Red)\n}", DiagnosticCodes.DeclaredTypeMismatch, "`Color` cannot fill the `Boolean` slot" },
         { "pure F(items: List<Item>): List<Named> {\n  return items\n}", DiagnosticCodes.DeclaredTypeMismatch, "`List<Item>` cannot fill" },
 
+        // A text that names no value of its slot.
+        { Returns("Date", "\"09:30\""), DiagnosticCodes.ScalarLiteralNamesNoValue, "written as `yyyy-MM-dd`" },
+        { Returns("Date", "\"January 2\""), DiagnosticCodes.ScalarLiteralNamesNoValue, "written as `yyyy-MM-dd`" },
+        { Returns("Time", "\"2026-01-20\""), DiagnosticCodes.ScalarLiteralNamesNoValue, "written as `HH:mm` or `HH:mm:ss`" },
+        { "pure F(ns: List<Integer>): List<Instant> {\n  return ns.map(n => \"bad\")\n}", DiagnosticCodes.InstantLiteralWithoutOffset, "\"bad\"" },
+        { "pure F(ns: List<Integer>): Uuid {\n  return ns.fold(\"bad\", (id, n) => id)\n}", DiagnosticCodes.ScalarLiteralNamesNoValue, "\"bad\"" },
+        { Returns("Map<String, Duration>", "Map<String, Duration> { \"a\": \"bad\" }"), DiagnosticCodes.DurationLiteralNotADuration, "\"bad\"" },
+        { "union Slot<T> { Full(V: T), Empty }\n" + Returns("Slot<LocalDateTime>", "Slot.Full(\"bad\")"), DiagnosticCodes.ZonedDateTimeLiteral, "\"bad\"" },
+
+        // Arithmetic over a value that is no number.
+        { Returns("Integer", "n + Color.Red"), DiagnosticCodes.UndefinedScalarArithmetic, "`Integer + Color`" },
+        { Returns("Integer", "Item { Count: 1, Text: \"\" } * n"), DiagnosticCodes.UndefinedScalarArithmetic, "`Item`" },
+        { "pure F(n: Integer, item: Item): Rational {\n  return n / item\n}", DiagnosticCodes.UndefinedScalarArithmetic, "`Integer / Item`" },
+        { Returns("Rational", "n / missing"), DiagnosticCodes.UndefinedSymbol, "'missing'" },
+        { "shape Hold<T> {\n  Value: T\n  check Value.Size > 0 rejects \"bad\"\n}", DiagnosticCodes.UndeclaredMember, "'Size'" },
+
         // Equality between two types that do not convert to each other.
         { "pure F(a: Result<Integer, Problem>, b: Result<Integer, Item>): Boolean {\n  return a == b\n}", DiagnosticCodes.DeclaredTypeMismatch, "is not an equality this language defines" },
         { "pure F(a: List<Named>, b: List<Status>): Boolean {\n  return a == b\n}", DiagnosticCodes.DeclaredTypeMismatch, "is not an equality this language defines" },
@@ -92,6 +108,17 @@ public sealed class AuthorMistakeTests
         { Matches("Named", "Color.Red"), DiagnosticCodes.QualifiedPatternOverNonUnion, "'Color.Red'" },
         { Matches("Option<Integer>", "Status.Open"), DiagnosticCodes.QualifiedPatternOverNonUnion, "whose type is an Option" },
         { Matches("List<Integer>", "Status.Open"), DiagnosticCodes.QualifiedPatternOverNonUnion, "'Status.Open'" },
+        { Matches("Integer", "Integer.From(1)"), DiagnosticCodes.QualifiedPatternOverNonUnion, "'Integer.From'" },
+        { Matches("Bytes", "Bytes.FromString(\"a\")"), DiagnosticCodes.QualifiedPatternOverNonUnion, "'Bytes.FromString'" },
+        { Matches("Uuid", "Uuid.Empty()"), DiagnosticCodes.QualifiedPatternOverNonUnion, "'Uuid.Empty'" },
+        { Matches("Option<Integer>", "Some(Integer.From(1))"), DiagnosticCodes.QualifiedPatternOverNonUnion, "'Integer.From'" },
+
+        // Patterns that test a value of a type parameter.
+        { "shape Hold<T> {\n  Value: T\n  check match Value { 1 => true\n _ => false } rejects \"bad\"\n}", DiagnosticCodes.LiteralPatternTypeMismatch, "`T` is a type parameter, which could stand for any type" },
+        { "shape Hold<T> {\n  Value: T\n  check match Value { > 1 => true\n _ => false } rejects \"bad\"\n}", DiagnosticCodes.LiteralPatternTypeMismatch, "`T` is a type parameter, which could stand for any type" },
+        { "shape Hold<T> {\n  Value: T\n  check match Value { Color.Red => true\n _ => false } rejects \"bad\"\n}", DiagnosticCodes.LiteralPatternTypeMismatch, "`T` is a type parameter, which could stand for any type" },
+        { "shape Hold<T> {\n  Value: T\n  check match Value { Some(1) => true\n _ => false } rejects \"bad\"\n}", DiagnosticCodes.LiteralPatternTypeMismatch, "`T` is a type parameter, which could stand for any type" },
+        { "shape Hold<T> {\n  Value: T\n  check match Value { Item { Count: 1 } => true\n _ => false } rejects \"bad\"\n}", DiagnosticCodes.LiteralPatternTypeMismatch, "`T` is a type parameter, which could stand for any type" },
 
         // A name that a generated C# type holds for its own members.
         { "pure MistakesFunctions(n: Integer): Integer {\n  return n\n}", DiagnosticCodes.HostMemberName, "holds the functions and constants of module `Test.Mistakes`" },
@@ -147,6 +174,23 @@ public sealed class AuthorMistakeTests
         { "pure F(b: Box): Box {\n  return b with { Status.By: \"a\" }\n}", DiagnosticCodes.InvalidFieldAccess, "'Status' has no field 'By' to set" },
         { "shape Shelf { Item: Named }\npure F(s: Shelf): Shelf {\n  return s with { Item.Name: \"a\" }\n}", DiagnosticCodes.InvalidFieldAccess, "'Named' has no field 'Name' to set" },
         { "pure F(b: Box): Box {\n  return b with { Item.Count: Color.Red }\n}", DiagnosticCodes.DeclaredTypeMismatch, "`Color` cannot fill the `Integer` slot" },
+        { "pure F(b: Box): Box {\n  return b with { Item.Count[0]: 1 }\n}", DiagnosticCodes.InvalidFieldAccess, "'Integer' has no item to set through 'Item.Count[0]'" },
+        { "pure F(b: Box): Box {\n  return b with { Item[0].Count: 1 }\n}", DiagnosticCodes.InvalidFieldAccess, "set the field whole, `Item: …`" },
+        { "pure F(b: Box): Box {\n  return b with { Owner[0]: \"a\" }\n}", DiagnosticCodes.InvalidFieldAccess, "'Option<String>' has no item to set" },
+        { "shape Shelf { Items: List<Item> }\npure F(s: Shelf): Shelf {\n  return s with { Items[\"a\"].Count: 1 }\n}", DiagnosticCodes.ScalarSlotTypeMismatch, "`String` cannot fill the `Integer` slot" },
+        { "shape Shelf { Items: List<Item> }\npure F(s: Shelf): Shelf {\n  return s with { Items[0].Count: 9223372036854775808 }\n}", DiagnosticCodes.IntegerCheckOutOfRange, "9223372036854775808" },
+
+        // A call of a value.
+        { "pure F(xs: List<Integer>): List<Integer> {\n  return xs(x => x > 1)\n}", DiagnosticCodes.TypeNotInferred, "`xs` is a value, and only a function can be called" },
+        { "pure F(xs: List<Integer>): List<Integer> {\n  return xs(x => { if (x > 1) { return x }\n return 0 })\n}", DiagnosticCodes.TypeNotInferred, "`xs` is a value, and only a function can be called" },
+        { "pure F(n: Integer): Integer {\n  let once = Twice(n)\n  return once(1)\n}", DiagnosticCodes.TypeNotInferred, "`once` is a value, and only a function can be called" },
+        { Returns("Integer", "Twice(1)(2)"), DiagnosticCodes.TypeNotInferred, "`Twice(1)` is a value, and only a function can be called" },
+        { "const Limit: Integer = 1\n" + Returns("Integer", "Limit(x => x)"), DiagnosticCodes.TypeNotInferred, "`Limit` names nothing callable here" },
+
+        // A name that names no value.
+        { Returns("String", "Twice.Text"), DiagnosticCodes.TypeNotInferred, "`Twice.Text` names nothing here" },
+        { Returns("Integer", "Test.Mistakes.Twice.Red.Text.Length"), DiagnosticCodes.TypeNotInferred, "`Test.Mistakes.Twice.Red.Text.Length` names nothing here" },
+        { Returns("Integer", "match z { z => z.filter(x => x > 0).Length }"), DiagnosticCodes.UndefinedSymbol, "'z'" },
 
         // Declarations.
         { "tag Label { Text: String }\nshape Tagged { @Label(Text: \"a\") @Label(Text: \"b\") Name: String }", DiagnosticCodes.DuplicateDeclaration, "'@Label' is written twice" },

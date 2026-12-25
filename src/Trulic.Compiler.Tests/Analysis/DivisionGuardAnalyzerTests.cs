@@ -478,10 +478,16 @@ public class DivisionGuardAnalyzerTests
         // none of them prove the divisor non-zero.
         var diags = Analyze("""
             module Test.Div
+            shape Config {
+              Width: Integer
+              Size: Integer
+            }
+            pure Count(items: List<Integer>): Integer { return items.length }
+            pure Size(items: List<Integer>): Integer { return items.length }
             pure ByMember(cfg: Config, a: Integer): Rational
               rejects MathError
-              check cfg.width != 0 rejects MathError.DivideByZero
-            { return a / cfg.size }
+              check cfg.Width != 0 rejects MathError.DivideByZero
+            { return a / cfg.Size }
             pure ByLookup(weights: List<Integer>, a: Integer): Rational
               rejects MathError
               check weights.get(0) != None rejects MathError.Missing

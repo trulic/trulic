@@ -42,6 +42,8 @@ internal static class MemberSurfaceAnalyzer
             if (node is BoundCall { IsReceiverCall: false } applied
                 && BoundModule.SymbolOf(HirBinder.Unwrap(applied.Callee)) is BoundVariantSymbol) continue;
             var receiver = ReceiverRoot(node);
+            // The construction that has no type is the report.
+            if (receiver is BoundRecord { Type: null }) continue;
             if (receiverFollowsRefusedPattern is not null && receiverFollowsRefusedPattern(receiver)) continue;
             var scope = hir.ScopeAt(node);
             if (RetiredCollectionMember(node, scope, hir) is { } renamed)

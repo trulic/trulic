@@ -191,6 +191,15 @@ internal static class OperatorAnalyzer
                         {
                             diagnostics.Add(refusal);
                         }
+                        if (!HirReader.IsOrderingOperator(op)
+                            && binary.Left.Type is { } leftType && binary.Right.Type is { } rightType
+                            && (DeclaresNoNumber(leftType, hir.Analysis) ? leftType
+                                : DeclaresNoNumber(rightType, hir.Analysis) ? rightType : null) is { } operand)
+                        {
+                            diagnostics.Add(RefuseScalar(
+                                $"`{leftType.Name.Format()} {op} {rightType.Name.Format()}`",
+                                $"`{op}` takes scalar operands, and `{operand.Name.Format()}` is not one", binary.Location));
+                        }
                         break;
                     }
                     case BoundUnary { Operator: "-" } unary:
@@ -205,6 +214,12 @@ internal static class OperatorAnalyzer
             }
         }
     }
+
+    internal static bool DeclaresNoNumber(BoundType type, ModuleAnalysis analysis) =>
+        analysis.ResolveBaseType(type)?.Base is { } declared
+        && (declared.Identity is BoundTypeIdentity.BuiltIn builtIn
+            ? SymbolTable.IsBuiltInErrorTypeName(builtIn.Name)
+            : analysis.DeclarationOf(declared) is not (null or { Declaration: TypeAliasDeclarationSyntax }));
 
     private static void CheckImplicitRendering(
         SourceLocation location, string? left, string? right, List<Diagnostic> diagnostics)

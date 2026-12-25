@@ -1340,7 +1340,7 @@ internal sealed class MutationRunner : IMutationRunner
                 && ReferenceEquals(variantBoundMod.Syntax, variant.Module))
             {
                 evaluated = MutationEvaluatorStage.RunSingleModuleVariant(
-                    baselineProgramForMod, variant.Module.Name, variantBoundMod, runModules, selected, out refusal, cancellationToken);
+                    baselineProgramForMod, variant.Module.Name, variantBoundMod, runModules, scope.RunModulePaths, variantConfig, typed, selected, out refusal, cancellationToken);
             }
             else
             {

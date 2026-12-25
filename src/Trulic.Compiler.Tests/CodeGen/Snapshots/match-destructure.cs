@@ -119,10 +119,10 @@ public closed record Shape : global::System.IComparable<Shape>
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
+        return leftRank switch
         {
-            (Variants.Circle left, Variants.Circle right) => CompareVariant0(left, right),
-            (Variants.Rect left, Variants.Rect right) => CompareVariant1(left, right),
+            0 => CompareVariant0((Variants.Circle)this, (Variants.Circle)other),
+            1 => CompareVariant1((Variants.Rect)this, (Variants.Rect)other),
             _ => 0
         };
 
@@ -566,9 +566,9 @@ public closed record Blob : global::System.IComparable<Blob>
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
+        return leftRank switch
         {
-            (Variants.Circle left, Variants.Circle right) => CompareVariant0(left, right),
+            0 => CompareVariant0((Variants.Circle)this, (Variants.Circle)other),
             _ => 0
         };
 

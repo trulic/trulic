@@ -73,9 +73,9 @@ public closed record CounterEvent : global::System.IComparable<CounterEvent>
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
+        return leftRank switch
         {
-            (Variants.Incremented left, Variants.Incremented right) => CompareVariant0(left, right),
+            0 => CompareVariant0((Variants.Incremented)this, (Variants.Incremented)other),
             _ => 0
         };
 

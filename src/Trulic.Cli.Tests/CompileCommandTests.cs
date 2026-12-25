@@ -658,9 +658,13 @@ public sealed class CompileCommandTests
         });
     }
 
-    /// <summary>A claim over a <c>String</c> is a checked proof: the run judges the text that Z3 found.</summary>
+    /// <summary>
+    /// A claim the run could not check prints without <c>-v</c>, with
+    /// the reason, and the summary counts it (#1049): an unchecked proof must
+    /// not read as a checked one.
+    /// </summary>
     [Fact]
-    public void AProofOverText_IsCheckedByTheRun()
+    public void AProofTheRunCannotCheck_IsNamed_AndTheSummaryCountsIt()
     {
         InTempWorkspace("""
             module Test.Verify.Text
@@ -672,60 +676,63 @@ public sealed class CompileCommandTests
               verify "base" { ("a") == "a" }
               verify "identity" forall (s) { (s) == s }
             }
-            """, dir =>
-        {
-            var (exit, output) = RunVerify(dir);
 
-            Assert.Equal(0, exit);
-            Assert.DoesNotContain("not cross-checked", output, StringComparison.Ordinal);
-            Assert.Contains("Cross-check: the run confirmed 1 of 1 Z3 answer(s).", Unwrapped(output), StringComparison.Ordinal);
-        });
-    }
-
-    /// <summary>An unchecked proof must not read as a checked one (#1049): it prints without <c>-v</c>, with the reason,
-    /// and the summary counts it.</summary>
-    [Fact]
-    public void AProofTheRunCannotCheck_PrintsNotCrossChecked()
-    {
-        const string reason = "the interpreter cannot judge Z3's input: CoreEvaluationRefusal: a case of the generic Held";
-        var proof = new VerificationResult("forall_Same_identity", "credit.trulic", 8, 3, VerificationState.Verified, null,
-            TargetFunction: "Test.Same", CrossCheck: new(CrossCheckKind.NotRun, reason));
-
-        Assert.True(Trulic.Cli.Build.ResultOutput.PrintsByDefault(proof));
-        var lines = Rendered(proof);
-        Assert.Equal(2, lines.Length);
-        Assert.StartsWith("  PASS ", lines[0], StringComparison.Ordinal);
-        Assert.Equal($"{DetailIndent}not cross-checked: {reason}", lines[1]);
-    }
-
-    /// <summary>No run builds a value of a trait, so Z3's input for the claim stays unconfirmed.</summary>
-    [Fact]
-    public void AProofWithNoConfirmedInput_FailsTheBuild_AndTheSummaryCountsIt()
-    {
-        InTempWorkspace("""
-            module Test.Verify.Trait
-
-            trait Named { Name: String }
-
-            shape Card: Named { Name: String }
-
-            pure Count(_item: Named, n: Integer): Integer
+            pure Keep(x: Rational): Rational
             {
-              return n
+              return x
 
-              verify "base" { (Card { Name: "a" }, 1) == 1 }
-              verify "identity" forall (_item, n) { (_item, n) == n }
+              verify "works" { (1.0) == 1.0 }
+              verify "root" forall (x) where x * x == 2.0 { (x) == x }
             }
             """, dir =>
         {
             var (exit, output) = RunVerify(dir);
 
             Assert.Equal(1, exit);
-            Assert.Contains("  UNV  Module.trulic(12,3) forall_Count_identity"
-                + "       no representable input was confirmed for assertion 1: ", Unwrapped(output), StringComparison.Ordinal);
             Assert.Contains(
-                "Cross-check: the run confirmed 0 of 1 Z3 answer(s), and could not run 1 (named above).",
+                "  UNV  Module.trulic(16,3) forall_Keep_root"
+                + "       Z3 could not establish an input for assertion 1: solver returned unknown "
+                + "(numeric evidence refused: algebraic Real assignments are not Rational witnesses)",
                 Unwrapped(output), StringComparison.Ordinal);
+            Assert.Contains(
+                "Cross-check: the run confirmed 1 of 2 Z3 answer(s), and could not run 1 (named above).",
+                Unwrapped(output), StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>A failed row whose two values differ only in a field that a tag hides says so, because their texts are
+    /// alike.</summary>
+    [Fact]
+    public void AFailedRow_WhoseHiddenFieldDiffers_SaysSo()
+    {
+        InTempWorkspace("""
+            module Test.Hidden
+
+            tag PII propagates
+
+            shape Card {
+              @PII
+              Pin: String
+              Owner: String
+            }
+
+            pure Issue(pin: @PII String): Card
+            {
+              return Card { Pin: pin + "1", Owner: "own" }
+
+              verify "row" { ("a") == Card { Pin: "a", Owner: "own" } }
+            }
+            """, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(1, exit);
+            Assert.Contains(
+                "  FAIL Module.trulic(15,18) Issue \"row\" row 1 (pin = a)\n"
+                + "       expected Card { Pin = <redacted>, Owner = own }\n"
+                + "       actual   Card { Pin = <redacted>, Owner = own }\n"
+                + "       The two differ in a value that a tag hides from their text\n",
+                output.ReplaceLineEndings("\n"), StringComparison.Ordinal);
         });
     }
 
@@ -2038,22 +2045,17 @@ public sealed class CompileCommandTests
 
         Assert.False(Trulic.Cli.Build.ResultOutput.PrintsByDefault(credited));
         Assert.True(Trulic.Cli.Build.ResultOutput.PrintsByDefault(lost));
-        var lines = Rendered(lost);
-        Assert.Equal(2, lines.Length);
-        Assert.StartsWith("  PASS ", lines[0], StringComparison.Ordinal);
-        Assert.EndsWith(" forall_F_law", lines[0], StringComparison.Ordinal);
-        Assert.Equal(DetailIndent + loss, lines[1]);
-    }
-
-    private static string[] Rendered(VerificationResult result)
-    {
         var original = Spectre.Console.AnsiConsole.Console;
         var console = new Spectre.Console.Testing.TestConsole();
         console.Profile.Width = 200;
         Spectre.Console.AnsiConsole.Console = console;
-        try { Trulic.Cli.Build.ResultOutput.RenderResult(result, Directory.GetCurrentDirectory()); }
+        try { Trulic.Cli.Build.ResultOutput.RenderResult(lost, Directory.GetCurrentDirectory()); }
         finally { Spectre.Console.AnsiConsole.Console = original; }
-        return console.Output.Split('\n').Select(line => line.TrimEnd('\r')).Where(line => line.Length > 0).ToArray();
+        var lines = console.Output.Split('\n').Select(line => line.TrimEnd('\r')).Where(line => line.Length > 0).ToArray();
+        Assert.Equal(2, lines.Length);
+        Assert.StartsWith("  PASS ", lines[0], StringComparison.Ordinal);
+        Assert.EndsWith(" forall_F_law", lines[0], StringComparison.Ordinal);
+        Assert.Equal(DetailIndent + loss, lines[1]);
     }
 
     // The collection-bearing scope forces sampling; the two refined bindings

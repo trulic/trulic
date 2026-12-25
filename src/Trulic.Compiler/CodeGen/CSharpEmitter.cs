@@ -239,6 +239,7 @@ public static class CSharpEmitter
         var moduleLookup = lookupForNamespaces
             ?? BuildModuleLookup([module]);
         var redactingTags = CollectRedactingTags(traitSource);
+        session.RedactingTags = redactingTags;
         var rejectionScope = RejectionScope.For(module, traitSource);
         foreach (var decl in types)
         {

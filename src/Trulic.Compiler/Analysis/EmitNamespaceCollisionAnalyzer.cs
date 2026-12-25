@@ -128,7 +128,39 @@ public static class EmitNamespaceCollisionAnalyzer
             }
         }
 
+        ReportTypeNamedAsNamespace(modules, config, manifestCheck, diagnostics);
         return diagnostics;
+    }
+
+    /// <summary>C# has one name for a namespace and a type of its parent, so a module <c>Sales.Order</c> leaves no name for
+    /// a type <c>Order</c> of module <c>Sales</c>. A generic type has its arity in its name.</summary>
+    private static void ReportTypeNamedAsNamespace(
+        IReadOnlyList<ModuleSyntax> modules, TrulicProjectConfig? config, Func<ModuleSyntax, bool> emitsManifest,
+        List<ModuleDiagnostic> diagnostics)
+    {
+        var holders = new Dictionary<string, ModuleSyntax>(StringComparer.Ordinal);
+        foreach (var module in modules)
+        {
+            var name = ResolveNamespace(module, config);
+            for (var end = name.Length; end > 0; end = name.LastIndexOf('.', end - 1))
+                if (!holders.ContainsKey(name.Substring(0, end)))
+                    holders.Add(name.Substring(0, end), module);
+        }
+        foreach (var module in modules)
+        {
+            var emitNamespace = ResolveNamespace(module, config);
+            var emitted = new List<SyntaxEmittedType>();
+            CollectEmittedTypeNames(module, emitted, emitsManifest(module));
+            foreach (var entry in emitted.Where(entry => entry.Arity == 0))
+                if (holders.TryGetValue($"{emitNamespace}.{entry.Name}", out var other))
+                    diagnostics.Add(new ModuleDiagnostic(module.Name ?? "", new Diagnostic(
+                        DiagnosticCodes.CrossModuleTypeCollision,
+                        $"Type '{entry.Name}' in namespace '{emitNamespace}' has the name of the namespace "
+                        + $"'{emitNamespace}.{entry.Name}', which module '{other.Name}' emits into, and C# cannot hold both. "
+                        + "Rename the type or the module.",
+                        DiagnosticSeverity.Error,
+                        entry.Location)));
+        }
     }
 
     private static string ResolveNamespace(ModuleSyntax module, TrulicProjectConfig? config) =>

@@ -54,7 +54,7 @@ public static partial class TaintAnalyzer
         var diagnostics = new List<Diagnostic>();
         if (!HasAnyTagDeclaration(hir, symbols))
         {
-            CheckUnknownTagReferencesNoTags(hir, diagnostics);
+            CheckUnknownTagReferences(hir, ctx: null, diagnostics);
             return diagnostics;
         }
         var ctx = new TaintContext(hir, symbols, allModuleTables);
@@ -101,31 +101,16 @@ public static partial class TaintAnalyzer
         return false;
     }
 
-    private static void CheckUnknownTagReferencesNoTags(BoundModule hir, List<Diagnostic> diagnostics)
+    private static void CheckUnknownTagReferences(BoundModule hir, TaintContext? ctx, List<Diagnostic> diagnostics)
     {
         foreach (var (tag, _) in hir.TagApplications())
-            diagnostics.Add(new Diagnostic(
-                DiagnosticCodes.UnknownTagReference,
-                $"Unknown tag '@{tag.Name}': no tag named '{tag.Name}' is declared in this module or imported",
-                DiagnosticSeverity.Warning,
-                tag.Location));
-    }
-
-    private static void CheckUnknownTagReferences(
-        BoundModule hir,
-        TaintContext ctx,
-        List<Diagnostic> diagnostics)
-    {
-        foreach (var (tag, _) in hir.TagApplications())
-        {
-            if (ctx.HasTag(tag.Name))
-                continue;
-            diagnostics.Add(new Diagnostic(
-                DiagnosticCodes.UnknownTagReference,
-                $"Unknown tag '@{tag.Name}': no tag named '{tag.Name}' is declared in this module or imported",
-                DiagnosticSeverity.Warning,
-                tag.Location));
-        }
+            if (ctx?.HasTag(tag.Name) != true)
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.UnknownTagReference,
+                    $"Unknown tag '@{tag.Name}': no tag named '{tag.Name}' is declared in this module or imported. "
+                    + $"Declare it with `tag {tag.Name}`, or import it.",
+                    DiagnosticSeverity.Error,
+                    tag.Location));
     }
 
     private sealed class TaintContext

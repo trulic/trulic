@@ -741,7 +741,7 @@ internal sealed partial class CoreInterpreter
                 {
                     var value = WrapperValue(Into(Read(typeCase.Value)));
                     return typeCase.CaseType is { } caseType
-                        ? ValueIs(value.Value, caseType, Analysis, typeCase)
+                        ? HeldIs(value.Value, value.Type, caseType, Analysis, typeCase)
                         : throw Refuse(typeCase, "a type case of no type");
                 }
                 case CoreEnumTest member:
@@ -843,9 +843,10 @@ internal sealed partial class CoreInterpreter
         }
 
         private Held WrapperValue(Held value) =>
-            value is { Type.Identity: BoundTypeIdentity.Case, Value: EvaluatedTypeUnion narrowed } ? value with { Value = narrowed.Value }
+            value is { Type.Identity: BoundTypeIdentity.Case, Value: EvaluatedTypeUnion narrowed } ? new Held(narrowed.Value, narrowed.CaseType ?? value.Type)
             : value.Type is { } type && Analysis.ResolvedDeclarationOf(type) is { Kind: TypeDeclarationKind.Union, TypeCaseCount: > 0 }
-                ? new Held(value.Value is EvaluatedTypeUnion union ? union.Value : throw Refuse($"a type union held as a {Kind(value.Value)}"), null)
+                ? value.Value is EvaluatedTypeUnion union ? new Held(union.Value, union.CaseType)
+                    : throw Refuse($"a type union held as a {Kind(value.Value)}")
                 : value;
     }
 
@@ -856,7 +857,7 @@ internal sealed partial class CoreInterpreter
             ?? throw Refuse(at, $"the case {caseName} is tested with no union");
         var caseType = analysis.CaseTypeOf(union, caseName, analysis.VariantInjectionScope());
         if (caseType is { Identity: not BoundTypeIdentity.Case })
-            return ValueIs(value, caseType, analysis, at);
+            return HeldIs(value, tested, caseType, analysis, at);
         if (union.Identity is BoundTypeIdentity.BuiltIn { Name: var builtIn })
             return BuiltInCaseOf(value) is { } held ? held == (builtIn, caseName)
                 : throw Refuse(at, $"a case of the built-in {union.Name.Head}");
@@ -871,6 +872,13 @@ internal sealed partial class CoreInterpreter
             _ => throw Refuse(at, $"a case test of a {Kind(value)}"),
         };
     }
+
+    /// <summary>Whether <paramref name="value"/>, held as <paramref name="held"/>, is a value of
+    /// <paramref name="type"/>. Two types of one generic head hold values that <see cref="ValueIs"/> cannot tell
+    /// apart, so their arguments decide.</summary>
+    internal static bool HeldIs(object? value, BoundType? held, BoundType type, ModuleAnalysis analysis, CoreNode at) =>
+        ValueIs(value, type, analysis, at)
+        && (type.TypeArguments.Count == 0 || held is null || held.Identity != type.Identity || ModuleAnalysis.SameType(held, type));
 
     /// <summary>Whether <paramref name="value"/> is a value of <paramref name="type"/>, as a C# type test of the
     /// emitted type answers.</summary>

@@ -3,6 +3,7 @@ using System.Linq;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Analysis;
@@ -13,7 +14,17 @@ namespace Trulic.Compiler.Analysis;
 internal static class UnreportedMisfitAnalyzer
 {
     internal static IEnumerable<Diagnostic> Analyze(BoundModule hir) =>
-        Values(hir.Analysis).Concat(Equalities(hir)).OrderBy(d => d.Location.Line).ThenBy(d => d.Location.Column);
+        Values(hir.Analysis).Concat(Texts(hir)).Concat(Equalities(hir)).OrderBy(d => d.Location.Line).ThenBy(d => d.Location.Column);
+
+    /// <summary>A text literal that names no value of the scalar its slot takes, as <c>"2026-13-45"</c> at a
+    /// <c>Date</c>.</summary>
+    private static IEnumerable<Diagnostic> Texts(BoundModule hir) =>
+        from literal in hir.TargetNodes().OfType<BoundLiteral>()
+        where literal is { Kind: LiteralKind.String, Synthesized: false, Type: not null }
+        let refusal = ScalarLiteralTextRules.Check(literal.Type!.Name.Head, literal.Value,
+            $"the slot is `{literal.Type.Name.Format()}`", literal.Location)
+        where refusal is not null
+        select refusal;
 
     private static IEnumerable<Diagnostic> Equalities(BoundModule hir) =>
         from node in hir.TargetNodes().OfType<BoundBinary>()

@@ -156,10 +156,12 @@ public static partial class DocSystemBuilder
         return new DocBuild(system, diagnostics) { Linked = linked };
     }
 
+    /// <summary>The digest of the text of <paramref name="modules"/>. A checkout that writes its line ends as CRLF has
+    /// the same digest.</summary>
     public static string SourceDigest(IReadOnlyList<ParsedModule> modules) =>
         HashStrings(modules
             .OrderBy(m => m.Name, StringComparer.Ordinal)
-            .Select(m => $"{m.Name}\n{m.SyntaxTree?.Root.ToFullString() ?? ""}"));
+            .Select(m => $"{m.Name}\n{m.SyntaxTree?.Root.ToFullString().Replace("\r\n", "\n") ?? ""}"));
 
     internal static DocRevision ComputeRevision(IReadOnlyList<ParsedModule> modules, string? evidenceRevision = null, bool hasEvidence = false)
     {

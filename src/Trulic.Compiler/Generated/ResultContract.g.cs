@@ -95,9 +95,9 @@ public closed record ResultContract : global::System.IComparable<ResultContract>
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
+        return leftRank switch
         {
-            (Variants.Exact left, Variants.Exact right) => CompareVariant0(left, right),
+            0 => CompareVariant0((Variants.Exact)this, (Variants.Exact)other),
             _ => 0
         };
 

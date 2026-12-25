@@ -74,7 +74,7 @@ public static class TypeEmitter
         using (writer.Block())
         {
             owner.WriteMembers(writer);
-            WriteValueMember(writer, decl, name, baseType, boxValue, classification, isReferenceBase, baseNeedsGuard, needsInitFlag, nullBaseSuffix, structuralInvalidExpr, structuralInvalidReadExpr);
+            WriteValueMember(session, writer, decl, name, baseType, boxValue, classification, isReferenceBase, baseNeedsGuard, needsInitFlag, nullBaseSuffix, structuralInvalidExpr, structuralInvalidReadExpr);
             if (stringHops is { } hops)
             {
                 writer.WriteLine($"string {EmittedTypeNames.IStringAlias}.Text => this.Value{string.Concat(Enumerable.Repeat(".Value", hops))};");
@@ -228,7 +228,7 @@ public static class TypeEmitter
             using (writer.Indent())
                 writer.WriteLine("other is null ? 1 : RankOf(this) == RankOf(other) ? 0 : RankOf(this) < RankOf(other) ? -1 : 1;");
             writer.WriteLine();
-            using (writer.Block($"private static long RankOf({rejection} rejection) => rejection switch", closingSuffix: ";"))
+            using (writer.Block($"private static long RankOf({rejection} rejection) => {CommonEmitter.OpenSubject("rejection", inline.EffectiveVariants.Count)} switch", closingSuffix: ";"))
             {
                 for (var i = 0; i < inline.EffectiveVariants.Count; i++)
                     writer.WriteLine($"{ReservedMemberNames.InlineVariantsHolder}.{CSharpSpelling.EscapeCSharpIdentifier(inline.EffectiveVariants[i].Name)} => {i},");
@@ -258,8 +258,8 @@ public static class TypeEmitter
     }
 
     /// <summary>Normalizes the parameter <c>value</c> as the struct stores it, so the checks see that value.</summary>
-    private static void WriteValueNormalization(IndentedCodeWriter writer, BoundTypeAliasDecl decl) =>
-        writer.WriteRendered(CommonEmitter.EmitInstantParameterNormalization([("value", decl.Base)], writer.CurrentIndent));
+    private static void WriteValueNormalization(CodeGenSession session, IndentedCodeWriter writer, BoundTypeAliasDecl decl) =>
+        writer.WriteRendered(CommonEmitter.EmitInstantParameterNormalization([("value", decl.Base)], session.Common.ResolveType, writer.CurrentIndent));
 
     private static void WriteCreateMethod(
         CodeGenSession session,
@@ -284,7 +284,7 @@ public static class TypeEmitter
                 if (structuralInvalidExpr is not null)
                     writer.WriteLine($"if ({structuralInvalidExpr}) throw __InvalidDefault();");
                 session.Expressions.WriteHostCheck(writer, decl.Base.Type, "value", "nameof(value)", nullChecked: nullBaseSuffix is not null);
-                WriteValueNormalization(writer, decl);
+                WriteValueNormalization(session, writer, decl);
                 writer.WriteLine($"return new {name}(value, __checked: true);");
             }
             writer.WriteLine();
@@ -302,7 +302,7 @@ public static class TypeEmitter
             if (structuralInvalidExpr is not null)
                 writer.WriteLine($"if ({structuralInvalidExpr}) throw __InvalidDefault();");
             session.Expressions.WriteHostCheck(writer, decl.Base.Type, "value", "nameof(value)", nullChecked: nullBaseSuffix is not null);
-            WriteValueNormalization(writer, decl);
+            WriteValueNormalization(session, writer, decl);
             foreach (var check in owner.Checks)
             {
                 writer.WriteRenderedLine($"if (!({owner.Condition(check)}))");
@@ -340,7 +340,7 @@ public static class TypeEmitter
             if (structuralInvalidExpr is not null)
                 writer.WriteLine($"if ({structuralInvalidExpr}) throw __InvalidDefault();");
             session.Expressions.WriteHostCheck(writer, decl.Base.Type, "value", "nameof(value)", nullChecked: nullBaseSuffix is not null);
-            WriteValueNormalization(writer, decl);
+            WriteValueNormalization(session, writer, decl);
             foreach (var check in owner.Checks)
             {
                 var failure = check.Declared.Failure(
@@ -351,12 +351,10 @@ public static class TypeEmitter
                 var label = failure.Label is null
                     ? "null"
                     : $"\"{CSharpSpelling.EscapeStringLiteral(failure.Label)}\"";
-                var said = failure.Message is null
-                    ? string.Empty
-                    : ": " + CSharpSpelling.EscapeStringLiteral(failure.Message).Replace("{", "{{").Replace("}", "}}");
+                var said = failure.Message is null ? string.Empty : ": " + CSharpSpelling.EscapeStringLiteral(failure.Message);
                 var exceptionText = isRedacted
-                    ? $"\"Not a valid {name}{said.Replace("{{", "{").Replace("}}", "}")}\""
-                    : $"$\"Value '{{value}}' is not a valid {name}{said}\"";
+                    ? $"\"Not a valid {name}{said}\""
+                    : $"\"Value '\" + {EmittedTypeNames.TrulicRender}.Describe(value) + \"' is not a valid {name}{said}\"";
                 writer.WriteRenderedLine($"if (!({owner.Condition(check)}))");
                 using (writer.Indent())
                 {
@@ -376,6 +374,7 @@ public static class TypeEmitter
     }
 
     private static void WriteValueMember(
+        CodeGenSession session,
         IndentedCodeWriter writer,
         BoundTypeAliasDecl decl,
         string name,
@@ -390,7 +389,7 @@ public static class TypeEmitter
         string? structuralInvalidReadExpr)
     {
         var guardNullBase = nullBaseSuffix is not null;
-        var normalized = CommonEmitter.NormalizeInstantExpr(decl.Base, "value") ?? "value";
+        var normalized = CommonEmitter.NormalizeInstantExpr(decl.Base, "value", session.Common.ResolveType) ?? "value";
         var checkedValue = decl.Checks.Length == 0
             ? (guardNullBase || baseNeedsGuard || structuralInvalidExpr is not null ? "Create(value).__value" : normalized)
             : "Checked(value).__value";
@@ -610,7 +609,7 @@ public static class TypeEmitter
             if (structuralInvalidExpr is not null)
                 writer.WriteLine($"if ({structuralInvalidExpr}) return false;");
             session.Expressions.WriteHostCheck(writer, decl.Base.Type, "value", "nameof(value)", nullChecked: nullBaseSuffix is not null);
-            WriteValueNormalization(writer, decl);
+            WriteValueNormalization(session, writer, decl);
             foreach (var check in owner.Checks)
                 writer.WriteRenderedLine($"if (!({owner.Condition(check)})) return false;");
             writer.WriteLine("return true;");

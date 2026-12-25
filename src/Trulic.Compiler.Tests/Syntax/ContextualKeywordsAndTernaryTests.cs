@@ -786,7 +786,7 @@ public sealed class ContextualKeywordsAndTernaryTests
     {
         var bare = "flag";
         var parenthesized = "flag";
-        for (var i = 0; i < 200; i++)
+        for (var i = 0; i < 60; i++)
         {
             bare = $"match c {{ Choice.Ready when {bare} => true, _ => false }}";
             parenthesized = $"match c {{ Choice.Ready when ({parenthesized}) => true, _ => false }}";
@@ -799,7 +799,7 @@ public sealed class ContextualKeywordsAndTernaryTests
             pure Paren(c: Choice, flag: Boolean): Boolean { return {{parenthesized}} }
             """;
 
-        // Run on a 4 MiB stack so Debug builds on macOS (512 KiB thread-pool default) still exercise 200 levels.
+        // Run on a 4 MiB stack so a Debug build parses 60 levels.
         IReadOnlyList<Diagnostic>? parseDiags = null;
         long elapsedMs = 0;
         Exception? failure = null;

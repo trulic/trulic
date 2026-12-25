@@ -477,7 +477,7 @@ public sealed class MutationStatusTests : IDisposable
     /// with a protected value gets neither its input nor a row (#1934).</summary>
     [Theory]
     [InlineData("\ntag Credential redacts\n", "@Credential ")]
-    [InlineData("", "@Secret ")]
+    [InlineData("\ntag Secret redacts\n", "@Secret ")]
     [InlineData("", "")]
     public async Task TheEditor_OffersARow_OnlyWhereTheBuildHintShowsIt(string declaration, string tag)
     {

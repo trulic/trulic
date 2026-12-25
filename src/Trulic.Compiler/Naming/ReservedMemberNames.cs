@@ -148,7 +148,8 @@ internal static class ReservedMemberNames
 
     internal static readonly IReadOnlyCollection<string> ErrorReservedNames = new HashSet<string>(StringComparer.Ordinal)
     {
-        "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract", "Variants",
+        "Equals", "GetHashCode", "ToString", "PrintMembers", "EqualityContract",
+        "Parse", "ParseInput", "ParseAt", "Variants",
     };
 
     internal static readonly IReadOnlyCollection<string> CommandReservedNames = [TransitionOwnership.CommandUnion];

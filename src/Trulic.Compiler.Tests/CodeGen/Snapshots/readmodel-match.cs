@@ -622,12 +622,12 @@ public closed record ReviewEvent : global::System.IComparable<ReviewEvent>
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
+        return leftRank switch
         {
-            (Variants.Scored left, Variants.Scored right) => CompareVariant0(left, right),
-            (Variants.Weighted left, Variants.Weighted right) => CompareVariant1(left, right),
-            (Variants.Tabled left, Variants.Tabled right) => CompareVariant2(left, right),
-            (Variants.Bound left, Variants.Bound right) => CompareVariant3(left, right),
+            0 => CompareVariant0((Variants.Scored)this, (Variants.Scored)other),
+            1 => CompareVariant1((Variants.Weighted)this, (Variants.Weighted)other),
+            2 => CompareVariant2((Variants.Tabled)this, (Variants.Tabled)other),
+            3 => CompareVariant3((Variants.Bound)this, (Variants.Bound)other),
             _ => 0
         };
 

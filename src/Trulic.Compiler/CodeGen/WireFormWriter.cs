@@ -72,7 +72,7 @@ internal static class WireFormWriter
 
     private static bool AcceptsHostConverterField(BoundType type, ModuleAnalysis analysis) =>
         type.Identity is BoundTypeIdentity.Declared
-        && analysis.DeclarationOf(type)?.Kind is TypeDeclarationKind.Union;
+        && analysis.DeclarationOf(type)?.Kind is TypeDeclarationKind.Union or TypeDeclarationKind.Error;
 
     private static void EmitHostOptionsFieldsRead(
         StringBuilder sb,
@@ -305,7 +305,7 @@ internal static class WireFormWriter
         string? Substitute(string source) => arguments.TryGetValue(source, out var emitted) ? emitted : null;
         var self = registry.Render(union, Substitute);
         var name = ConverterName([decl.Name], "WireForm");
-        var writers = new Writers(registry, Substitute);
+        var writers = new Writers(registry, Substitute, decl);
         var root = typeParams.Length > 0 ? "document.RootElement.Clone()" : "document.RootElement";
         var classes = new StringBuilder();
         EmitConverterClass(
@@ -435,7 +435,7 @@ internal static class WireFormWriter
             && TakesConverter(field.Type, type, registry.Analysis, timeOnly));
 
     private static BoundTypeDeclaration? InlineUnionOf(BoundType type, ModuleAnalysis analysis) =>
-        analysis.DeclarationOf(type) is { Kind: TypeDeclarationKind.Union, TypeCaseCount: 0 } union ? union : null;
+        analysis.DeclarationOf(type) is { Kind: TypeDeclarationKind.Union or TypeDeclarationKind.Error, TypeCaseCount: 0 } union ? union : null;
 
     private static bool TakesConverter(Hir.BoundTypeRef written, BoundType type, ModuleAnalysis analysis, bool timeOnly, bool genericCase = false)
     {
@@ -751,7 +751,7 @@ internal static class WireFormWriter
         ["Bytes"] = expr => $"{EmittedFrameworkTypeNames.Convert}.ToBase64String({expr}.ToArray())",
     };
 
-    private sealed class Writers(ParserEmitter.Registry registry, Func<string, string?>? substitute = null)
+    private sealed class Writers(ParserEmitter.Registry registry, Func<string, string?>? substitute = null, Hir.BoundUnionDecl? own = null)
     {
         private string Render(BoundType type) => registry.Render(type, substitute);
 
@@ -903,13 +903,15 @@ internal static class WireFormWriter
             InlineUnion,
         }
 
-        private static Kind KindOf(BoundTypeDeclaration? declaration) => declaration?.Kind switch
+        private Kind KindOf(BoundTypeDeclaration? declaration) => declaration?.Kind switch
         {
             TypeDeclarationKind.Alias => Kind.Alias,
             TypeDeclarationKind.Shape or TypeDeclarationKind.Entity => Kind.Record,
             TypeDeclarationKind.Enum => Kind.Enum,
             TypeDeclarationKind.Union when declaration.TypeCaseCount > 0 => Kind.TypeUnion,
             TypeDeclarationKind.Union => Kind.InlineUnion,
+            // The converter of another error writes it: only the error's own module knows whether it carries `Unexpected`.
+            TypeDeclarationKind.Error when ReferenceEquals(declaration.Declaration.Node, own?.Syntax) => Kind.InlineUnion,
             _ => Kind.Other,
         };
 
@@ -960,7 +962,7 @@ internal static class WireFormWriter
             var self = Render(union);
             sb.AppendLine($"{ind}if (value is null) throw new {EmittedFrameworkTypeNames.JsonException}({Quote($"not a {decl.Name}")});");
             sb.AppendLine($"{ind}writer.WriteStartObject();");
-            sb.AppendLine($"{ind}switch (value)");
+            sb.AppendLine($"{ind}switch ({CommonEmitter.OpenSubject("value", decl.CaseNames.Count)})");
             sb.AppendLine($"{ind}{{");
             foreach (var variant in decl.CaseNames)
             {
@@ -968,6 +970,18 @@ internal static class WireFormWriter
                 sb.AppendLine($"{ind}    case {self}.Variants.{variant} {held}:");
                 sb.AppendLine($"{ind}        writer.WriteString(\"$type\", {Quote(variant)});");
                 Payload(sb, ind + "        ", union, decl, variant, held, declaredUnion);
+                sb.AppendLine($"{ind}        break;");
+            }
+            foreach (var added in decl.Kind == TypeDeclarationKind.Error ? own!.Variants.Where(variant => !decl.CaseNames.Contains(variant.Name)) : [])
+            {
+                var held = Local();
+                sb.AppendLine($"{ind}    case {self}.Variants.{added.Name} {held}:");
+                sb.AppendLine($"{ind}        writer.WriteString(\"$type\", {Quote(added.Name)});");
+                foreach (var field in added.Fields)
+                {
+                    sb.AppendLine($"{ind}        writer.WritePropertyName({Quote(registry.WireName(decl.Module.Name, field.Name))});");
+                    sb.AppendLine($"{ind}        {Write(field.Type.Type!, $"{held}.{field.Name}")}");
+                }
                 sb.AppendLine($"{ind}        break;");
             }
             sb.AppendLine($"{ind}}}");

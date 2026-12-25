@@ -580,6 +580,8 @@ public static class ForeignVariantPatternAnalyzer
         foreach (var at in positions)
         {
             var atTopLevel = SameSyntax.Instance.Equals(at.Node, pattern);
+            // The case that holds the position does not exist, and that is already the report.
+            if (!atTopLevel && string.IsNullOrEmpty(at.Describes)) continue;
             var slot = new Slot(
                 at.Node,
                 atTopLevel ? subject
@@ -1093,9 +1095,7 @@ public static class ForeignVariantPatternAnalyzer
 
     private static string? QualifiedCaseHead(BoundPattern pattern, ModuleAnalysis analysis) => pattern switch
     {
-        BoundVariantPattern { Head: { WrittenPath: { } parts } head }
-            when BoundModule.SymbolOf(HirBinder.Unwrap(head)) is BoundVariantSymbol =>
-            string.Join(".", parts),
+        BoundVariantPattern { Head: { WrittenPath: { } parts } } => string.Join(".", parts),
         BoundRecordPattern { Head: { } head }
             when head.Head.LastIndexOf('.') is var dot and > 0
                  && analysis.ConstructType(head.WrittenType) is null

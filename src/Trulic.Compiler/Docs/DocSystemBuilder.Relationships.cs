@@ -101,7 +101,7 @@ public static partial class DocSystemBuilder
                     DocDeclarationTarget? destination = null;
                     if (analysis.VisibleTypeIdentity(current) is { } identity)
                         destination = targets.Values.SingleOrDefault(t => t.Module == identity.ModuleName
-                            && t.Name == identity.Name && t.Kind != "function");
+                            && t.Name == identity.Name && t.Kind is not ("function" or "const"));
                     parts.Add(new(current.Head, destination));
                     if (current.Arity == 0) return;
                     parts.Add(new("<", null));

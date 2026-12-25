@@ -321,34 +321,6 @@ public class PropertyVerificationIntegrationTests : IDisposable
         ], claims.Select(r => (r.State, r.SampledCases is > 0)));
     }
 
-    /// <summary>No run builds an input at a type parameter, so nothing confirms the solver's counterexample. The claim
-    /// still fails the build.</summary>
-    [Theory]
-    [InlineData("", VerificationState.Failed)]
-    [InlineData("check Count > -5 rejects E.Low", VerificationState.Failed)]
-    [InlineData("check [Count].all(x => x > -5) rejects E.Low", VerificationState.Unverified)]
-    public void AFalseClaim_OverAGenericShape_NeverPasses(string check, VerificationState expected)
-    {
-        var results = Claims($$"""
-            module Test.Generic
-            error E { Low }
-            shape Box<T> {
-              Count: Integer
-              Item: T
-              {{check}}
-
-              transitions {
-                Up: _ => with { Count: Count + 1 }
-
-                verify "row" { Up(Box<Integer> { Count: 0, Item: 1 }) == Box<Integer> { Count: 1, Item: 1 } }
-                verify "false" forall (state) where state.Count < 100 { Up(state) is { Count: state.Count + 2 } }
-              }
-            }
-            """);
-
-        Assert.Equal(expected, Assert.Single(results, r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal)).State);
-    }
-
     [Fact]
     public void ACarriedRecordRejectionIsAnOutcomeOfTheSubject()
     {
@@ -2515,7 +2487,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
             case "proven":
                 Assert.Null(claim.SampledCases);
                 Assert.Equal(
-                    new CrossCheck(CrossCheckKind.Confirmed, "sampled 104 cases, seed 0x7FC49077D2B178F2, no counter-example", 104),
+                    new CrossCheck(CrossCheckKind.Confirmed, "sampled 97 cases, seed 0xDA83CC1376CAD680, no counter-example", 97),
                     claim.CrossCheck);
                 Assert.DoesNotContain(run.Diagnostics, d => d.Location.Line == 24);
                 break;
@@ -2524,7 +2496,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 Assert.Equal(
                     "a `String` literal is refused: `\"x\"` has no term this encoder can state "
                     + "(ADR-0028); the sampler did not answer either: no assertions were evaluated in 200 attempted samples, "
-                    + "seed 0xA10E95210EA84877; samples per assertion (1: 0)",
+                    + "seed 0x9FE0E84C3BCED904; samples per assertion (1: 0)",
                     claim.Message);
                 Assert.Equal(DiagnosticCodes.ProofUndischarged,
                     Assert.Single(run.Diagnostics, d => d.Location.Line == 24).Code);

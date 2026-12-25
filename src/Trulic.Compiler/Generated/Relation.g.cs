@@ -138,9 +138,9 @@ public closed record Relation : global::System.IComparable<Relation>
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
+        return leftRank switch
         {
-            (Variants.Scalars left, Variants.Scalars right) => CompareVariant1(left, right),
+            1 => CompareVariant1((Variants.Scalars)this, (Variants.Scalars)other),
             _ => 0
         };
 

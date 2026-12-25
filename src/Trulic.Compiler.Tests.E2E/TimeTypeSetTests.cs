@@ -462,17 +462,19 @@ public class TimeTypeSetTests
     }
 
     [Theory]
-    [InlineData("\"P1M\"", "Literal \"P1M\" cannot be a `Duration`")]
-    [InlineData("\"PT\" + \"1H\"", "`\"PT\" + \"1H\"` has type `String`")]
-    [InlineData("text", "`text` has type `String`")]
-    public void AnArgumentOfAddThatIsNoDuration_IsRefused(string argument, string reason)
+    [InlineData("\"P1M\"", DiagnosticCodes.DurationLiteralNotADuration, "Literal \"P1M\" cannot be a `Duration`")]
+    [InlineData("\"PT\" + \"1H\"", DiagnosticCodes.IntrinsicArgumentType, "`\"PT\" + \"1H\"` has type `String`")]
+    [InlineData("text", DiagnosticCodes.IntrinsicArgumentType, "`text` has type `String`")]
+    public void AnArgumentOfAddThatIsNoDuration_IsRefused(string argument, string code, string reason)
     {
         var source = $$"""
             module Test.Later
             pure Later(at: Instant, text: String): Instant { return at.add({{argument}}) }
             """;
 
-        var refusal = Assert.Single(Diagnostics(source), found => found.Code == DiagnosticCodes.IntrinsicArgumentType);
+        var refusal = Assert.Single(Diagnostics(source), found =>
+            found.Code is DiagnosticCodes.IntrinsicArgumentType or DiagnosticCodes.DurationLiteralNotADuration);
+        Assert.Equal(code, refusal.Code);
         Assert.Contains(reason, refusal.Message, StringComparison.Ordinal);
     }
 

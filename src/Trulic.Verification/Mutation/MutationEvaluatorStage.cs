@@ -185,12 +185,16 @@ internal static class MutationEvaluatorStage
     }
 
     /// <summary>Runs the rows <paramref name="selected"/> of a single-module variant by overlaying only the
-    /// changed module onto the baseline's already-lowered <paramref name="baselineProgram"/>.</summary>
+    /// changed module onto the baseline's already-lowered <paramref name="baselineProgram"/>. The whole program is
+    /// lowered when the change reaches another module's calls (<see cref="CoreProgram.WithReplacedModule"/>).</summary>
     public static ExecutionStage.RunFragment? RunSingleModuleVariant(
         CoreProgram baselineProgram,
         string mutatedModuleName,
         BoundModule changedHir,
         IReadOnlyList<ParsedModule> updatedSyntax,
+        IReadOnlyList<string> updatedPaths,
+        Trulic.Compiler.Config.TrulicProjectConfig? config,
+        ModuleAnalysisSet? typed,
         IReadOnlySet<(string TargetFunction, string EntryName)> selected,
         out string? refusal,
         CancellationToken cancellationToken)
@@ -199,7 +203,8 @@ internal static class MutationEvaluatorStage
         CoreEvaluator evaluator;
         try
         {
-            var overlay = baselineProgram.WithReplacedModule(mutatedModuleName, changedHir, updatedSyntax);
+            var overlay = baselineProgram.WithReplacedModule(mutatedModuleName, changedHir, updatedSyntax)
+                ?? CoreProgram.Build(updatedSyntax, updatedPaths, config, typed);
             evaluator = CoreEvaluator.Over(overlay, CoreBranchSites.None());
             refusal = null;
         }

@@ -121,13 +121,15 @@ internal static class ShapeEmitter
                 writer.WriteLine();
             }
             var fieldNames = fields.Select(f => f.Name).ToList();
+            string Spelled(Hir.BoundTypeRef type) => session.Common.ResolveType(type, context, SubstituteTypeParameter);
+            bool Hidden(string field) => session.Hides(decl.Tags) || session.Hides(fields, field);
             if (!isClosedClass)
             {
                 if (!isEntity)
                 {
-                    WriteRendered(writer, sb => CommonEmitter.EmitInstantNormalization(sb, fields, attributes: PropertyAttributes));
+                    WriteRendered(writer, sb => CommonEmitter.EmitInstantNormalization(sb, fields, Spelled, attributes: PropertyAttributes));
                     WriteRendered(writer, sb => CommonEmitter.EmitValueEquality(sb, selfType, members, derived: false));
-                    WriteRendered(writer, sb => CommonEmitter.EmitValueRendering(sb, fieldNames, derived: false));
+                    WriteRendered(writer, sb => CommonEmitter.EmitValueRendering(sb, fieldNames, derived: false, Hidden));
                     WriteComparison(writer, selfType, members);
                     WriteAliasedTraitFields(session, writer, decl.Implementations, decl.Traits, context, SubstituteTypeParameter);
                 }
@@ -136,12 +138,12 @@ internal static class ShapeEmitter
                     WriteAliasedTraitFields(session, writer, decl.Implementations, decl.Traits, context, SubstituteTypeParameter);
                     if (identityFields!.Count > 0)
                     {
-                        WriteRendered(writer, sb => CommonEmitter.EmitInstantNormalization(sb, fields, attributes: PropertyAttributes));
+                        WriteRendered(writer, sb => CommonEmitter.EmitInstantNormalization(sb, fields, Spelled, attributes: PropertyAttributes));
                         var idMembers = identityFields
                             .Select(id => (id, session.Common.ResolveType(fields.First(f => f.Name == id).Type, context, SubstituteTypeParameter)))
                             .ToList();
                         WriteRendered(writer, sb => CommonEmitter.EmitValueEquality(sb, selfType, idMembers, derived: false));
-                        WriteRendered(writer, sb => CommonEmitter.EmitValueRendering(sb, fieldNames, derived: false));
+                        WriteRendered(writer, sb => CommonEmitter.EmitValueRendering(sb, fieldNames, derived: false, Hidden));
                     }
                 }
             }
@@ -164,7 +166,7 @@ internal static class ShapeEmitter
                     foreach (var f in fields)
                     {
                         var pName = CSharpSpelling.EscapeCSharpIdentifier(f.Name);
-                        var assigned = CommonEmitter.NormalizeInstantExpr(f.Type, pName) ?? pName;
+                        var assigned = CommonEmitter.NormalizeInstantExpr(f.Type, pName, Spelled) ?? pName;
                         writer.WriteLine($"this.{f.Name} = {assigned};");
                     }
                 }
@@ -175,7 +177,7 @@ internal static class ShapeEmitter
                         .Select(id => (id, session.Common.ResolveType(fields.First(f => f.Name == id).Type, context, SubstituteTypeParameter)))
                         .ToList()
                     : members;
-                WriteRendered(writer, sb => CommonEmitter.EmitClassValueMembers(sb, name, selfType, eqMembers, members));
+                WriteRendered(writer, sb => CommonEmitter.EmitClassValueMembers(sb, name, selfType, eqMembers, members, Hidden));
                 if (!isEntity)
                     WriteComparison(writer, selfType, members);
                 WriteAliasedTraitFields(session, writer, decl.Implementations, decl.Traits, context, SubstituteTypeParameter);

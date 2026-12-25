@@ -490,10 +490,10 @@ public sealed class MutationGateTests : IDisposable
     /// names no input, row or expected result, as the guide hides them. A public rule keeps its rows.</summary>
     [Theory]
     [InlineData("\ntag Credential redacts\n", "@Credential ", false)]
-    [InlineData("", "@Secret ", false)]
+    [InlineData("\ntag Secret redacts\n", "@Secret ", false)]
     [InlineData("", "", false)]
     [InlineData("\ntag Credential redacts\n", "@Credential ", true)]
-    [InlineData("", "@Secret ", true)]
+    [InlineData("\ntag Secret redacts\n", "@Secret ", true)]
     [InlineData("", "", true)]
     public void AProtectedValue_StaysOutOfTheHint_ColdAndCached(string declaration, string tag, bool constant)
     {

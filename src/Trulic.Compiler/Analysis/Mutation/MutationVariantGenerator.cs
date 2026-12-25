@@ -1191,12 +1191,17 @@ internal static class MutationVariantGenerator
         {
             var arm = match.Arms[i];
             if (arm.Guard is not { } guard) continue;
-            var arms = match.Arms.SetItem(i, arm with { Guard = null });
+            // `Case when(name)` with no guard after it reads `(name)` as the guard, so a binder named `when` keeps one.
+            BoundExpr? kept = arm.Pattern.Binders.Any(binder => binder.Name == "when")
+                ? new BoundLiteral(Synthesis.NoSyntax, null, LiteralKind.Boolean, "true") { Synthesized = true }
+                : null;
+            if (kept is not null && HirBinder.Unwrap(guard) is BoundLiteral { Kind: LiteralKind.Boolean, Value: "true" }) continue;
+            var arms = match.Arms.SetItem(i, arm with { Guard = kept });
             var pattern = AstShape.Format(arm.Pattern);
             Emit(ctx, match, match with { Syntax = Synthesis.NoSyntax, Synthesized = true, Arms = arms },
                 MutationOp.GuardDeletion, targetFqn,
-                $"{pattern} when {AstShape.Format(HirBinder.Unwrap(guard))}", pattern,
-                edit: source => source.RemoveGuard(arm));
+                $"{pattern} when {AstShape.Format(HirBinder.Unwrap(guard))}", kept is null ? pattern : $"{pattern} when true",
+                edit: source => kept is null ? source.RemoveGuard(arm) : source.Replace(guard, "true"));
         }
     }
 

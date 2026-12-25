@@ -768,4 +768,27 @@ public class EmitNamespaceCollisionAnalyzerTests
 
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.ReservedEmitNamespace);
     }
+
+    [Theory]
+    [InlineData("shape Order {\n  X: Integer\n}\n", "module Sales.Order", true)]
+    [InlineData("enum Order { Open }\n", "module Sales.Order.Lines", true)]
+    [InlineData("trait Order {\n  X: Integer\n}\n", "module Sales.IOrder", true)]
+    [InlineData("shape Order<T> {\n  X: T\n}\n", "module Sales.Order", false)]
+    [InlineData("shape Order {\n  X: Integer\n}\n", "module Sales.Orders", false)]
+    [InlineData("shape Order {\n  X: Integer\n}\n", "module Order.Sales", false)]
+    public void ATypeWithTheNameOfAModulesNamespace_IsRefused(string type, string other, bool refused)
+    {
+        var result = SemanticAnalyzer.Analyze(
+            [Parse("module Sales\n\n" + type), Parse(other + "\n\nshape Line {\n  X: Integer\n}\n")], ConfigWithPrefix("Acme"));
+
+        var collisions = Collisions(result.Diagnostics);
+        if (!refused)
+        {
+            Assert.Empty(collisions);
+            return;
+        }
+        var collision = Assert.Single(collisions);
+        Assert.Equal((DiagnosticSeverity.Error, 3), (collision.Severity, collision.Location.Line));
+        Assert.Contains($"which module '{other.Substring("module ".Length)}' emits into", collision.Message, StringComparison.Ordinal);
+    }
 }

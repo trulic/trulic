@@ -280,7 +280,7 @@ A pure `(State, Event) -> State` left-fold over an event stream: a shape's `tran
 _Avoid_: reducer, projection, view.
 
 **Typed tag**:
-Governance metadata on a declaration, such as `@PII` or `@Secret`. A marker with `propagates` follows data dependencies. A marker with `redacts` hides sample values in the guide and in the hints, help and counterexamples of a build. Both always hide `@Secret`. On a shape or an entity a redacting tag hides the value of each field. On a function declaration a redacting tag protects the implementation in the guide. See [§9](docs/language-reference.md#9-typed-tags--governance-metadata).
+Governance metadata on a declaration, such as `@PII` or `@Secret`. A marker with `propagates` follows data dependencies. A marker with `redacts` hides sample values in the guide and in the hints, help and counterexamples of a build. Both always hide `@Secret`. On a shape or an entity a redacting tag hides the value of each field. The text of a record, a case or a command hides each tagged field. On a function declaration a redacting tag protects the implementation in the guide. See [§9](docs/language-reference.md#9-typed-tags--governance-metadata).
 _Avoid_: annotation, sensitivity label, classification.
 
 ### Architecture vocabulary

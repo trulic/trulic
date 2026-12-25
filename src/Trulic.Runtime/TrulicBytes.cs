@@ -247,8 +247,8 @@ public readonly struct TrulicBytes : IEquatable<TrulicBytes>, IFormattable
     {
         if (index < 0 || index >= Length)
             throw new ArgumentOutOfRangeException(
-                nameof(index), index,
-                $"Index {index} is out of bounds for a byte string of length {Length}.");
+                nameof(index),
+                FormattableString.Invariant($"Index {index} is out of bounds for a byte string of length {Length}."));
         return (int)index;
     }
 

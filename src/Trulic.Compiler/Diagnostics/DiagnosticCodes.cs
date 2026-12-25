@@ -28,6 +28,8 @@ public static class DiagnosticCodes
 
     public const string VerificationOutOfPlace = "TRULIC1015";
 
+    public const string NestsTooDeep = "TRULIC1016";
+
     // Semantic errors (TRULIC2xxx)
     public const string UndefinedType = "TRULIC2001";
     public const string UndefinedSymbol = "TRULIC2002";

@@ -78,9 +78,9 @@ public closed record OverrideEffect : global::System.IComparable<OverrideEffect>
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
+        return leftRank switch
         {
-            (Variants.Adjusted left, Variants.Adjusted right) => CompareVariant1(left, right),
+            1 => CompareVariant1((Variants.Adjusted)this, (Variants.Adjusted)other),
             _ => 0
         };
 

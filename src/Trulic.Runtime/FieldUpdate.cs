@@ -45,7 +45,7 @@ public readonly struct FieldUpdate<T> : IEquatable<FieldUpdate<T>>
 
     public static bool operator !=(FieldUpdate<T> left, FieldUpdate<T> right) => !left.Equals(right);
 
-    public override string ToString() => _isSet ? $"Set({_value})" : "Unchanged";
+    public override string ToString() => _isSet ? $"Set({InvariantFormat.FormatValue(_value, format: null, provider: null)})" : "Unchanged";
 }
 
 /// <summary>Factory helpers for <see cref="FieldUpdate{T}"/> (#1764).</summary>

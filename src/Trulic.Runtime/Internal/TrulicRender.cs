@@ -21,6 +21,14 @@ public static class TrulicRender
     /// <c>None</c>, or a null the host passed.</summary>
     public const string Absent = "none";
 
+    /// <summary>Stands in the text of a record or a case for a field with a redacting tag.</summary>
+    public static object Redacted { get; } = new RedactedValue();
+
+    private sealed class RedactedValue
+    {
+        public override string ToString() => "<redacted>";
+    }
+
     /// <summary>
     /// <paramref name="value"/> as diagnostic text, or <see langword="null"/>
     /// when it is null — callers supply their own word for absence.

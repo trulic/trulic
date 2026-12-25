@@ -187,11 +187,11 @@ public closed record CollectionResultContract : global::System.IComparable<Colle
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
+        return leftRank switch
         {
-            (Variants.LambdaList left, Variants.LambdaList right) => CompareVariant2(left, right),
-            (Variants.FoldSeed left, Variants.FoldSeed right) => CompareVariant6(left, right),
-            (Variants.NumericSelector left, Variants.NumericSelector right) => CompareVariant10(left, right),
+            2 => CompareVariant2((Variants.LambdaList)this, (Variants.LambdaList)other),
+            6 => CompareVariant6((Variants.FoldSeed)this, (Variants.FoldSeed)other),
+            10 => CompareVariant10((Variants.NumericSelector)this, (Variants.NumericSelector)other),
             _ => 0
         };
 

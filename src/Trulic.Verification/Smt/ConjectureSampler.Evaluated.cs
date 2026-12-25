@@ -196,7 +196,7 @@ public sealed partial class ConjectureSampler
                 {
                     var value = Complete(analysis.BindType(held)!, module,
                         witness?.Fields?.GetValueOrDefault("value") ?? witness, depth + 1);
-                    return evaluator.TypeCase(value, type, module, at);
+                    return evaluator.TypeCase(value, type, variant.Name, module, at);
                 }
                 return variant.IsPayloadFree
                     ? evaluator.Member(type, variant.Name, module, at)!

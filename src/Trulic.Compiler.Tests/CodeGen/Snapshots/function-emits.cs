@@ -73,9 +73,9 @@ public closed record OrderEvent : global::Trulic.Runtime.IDomainEvent, global::S
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
+        return leftRank switch
         {
-            (Variants.ItemAdded left, Variants.ItemAdded right) => CompareVariant0(left, right),
+            0 => CompareVariant0((Variants.ItemAdded)this, (Variants.ItemAdded)other),
             _ => 0
         };
 

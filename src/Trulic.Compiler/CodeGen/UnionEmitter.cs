@@ -97,7 +97,7 @@ public static class UnionEmitter
         var available = string.Join(", ", variants.Select(v => v.Name));
         var writer = new IndentedCodeWriter(level: 1);
         writer.WriteLine("/// <summary>The state's name, as a status column stores it.</summary>");
-        writer.WriteLine("public string Name => this switch");
+        writer.WriteLine($"public string Name => {CommonEmitter.OpenSubject("this", variants.Count)} switch");
         using (writer.Block(closingSuffix: ";"))
         {
             foreach (var variant in variants)
@@ -303,7 +303,7 @@ public static class UnionEmitter
                         if (variant.Fields.Length == 0)
                         {
                             using (writer.Block($"public sealed record {variant.Name}() : {EmittedTypeNames.IDeclaredVariant}"))
-                                WriteRendered(writer, (sb, indent) => CommonEmitter.EmitDeclaredVariantPayload(sb, [], indent));
+                                WriteRendered(writer, (sb, indent) => CommonEmitter.EmitDeclaredVariantPayload(sb, [], _ => false, indent));
                             continue;
                         }
                         var fields = string.Join(", ", variant.Fields.Select(f =>
@@ -314,13 +314,13 @@ public static class UnionEmitter
                         {
                             session.Expressions.WriteHostFields(writer, inputs);
                             WriteRendered(writer, (sb, indent) =>
-                                CommonEmitter.EmitInstantNormalization(sb, variant.Fields, indent: indent));
+                                CommonEmitter.EmitInstantNormalization(sb, variant.Fields, session.Common.ResolveType, indent));
                             WriteRendered(writer, (sb, indent) => CommonEmitter.EmitValueEquality(
                                 sb, variant.Name, variant.Fields.Select(f => (f.Name, session.Common.ResolveType(f.Type))).ToList(),
                                 derived: false, indent: indent));
                             WriteRendered(writer, (sb, indent) =>
-                                CommonEmitter.EmitValueRendering(sb, variant.Fields.Select(f => f.Name).ToList(), derived: false, indent: indent));
-                            WriteRendered(writer, (sb, indent) => CommonEmitter.EmitDeclaredVariantPayload(sb, FieldNames(variant), indent));
+                                CommonEmitter.EmitValueRendering(sb, FieldNames(variant), derived: false, Hidden(session, variant), indent));
+                            WriteRendered(writer, (sb, indent) => CommonEmitter.EmitDeclaredVariantPayload(sb, FieldNames(variant), Hidden(session, variant), indent));
                         }
                     }
                 }
@@ -434,6 +434,9 @@ public static class UnionEmitter
     internal static IEnumerable<string> EmittedMemberNames(IEnumerable<BoundVariant> variants) =>
         ReservedMemberNames.ErrorReservedNames.Concat(variants.Select(variant => variant.Name));
 
+    private static Func<string, bool> Hidden(CodeGenSession session, BoundVariant variant) =>
+        field => session.Hides(variant.Fields, field);
+
     private static List<string> FieldNames(BoundVariant variant) => [.. variant.Fields.Select(field => field.Name)];
 
     private static readonly string[] WireFormMemberNames =
@@ -454,10 +457,16 @@ public static class UnionEmitter
         var variants = Paired(decl.Name, session.CoreDeclaration<CoreError>(decl.Name).Variants, effective);
         var caseConverters = WireFormWriter.CaseRecordConverters(
             decl.Name, [], variants, parserRegistry);
+        var parsers = parserRegistry is not null ? ParserEmitter.EmitMembers(decl, parserRegistry) : null;
+        var wireForm = WireFormWriter.UnionConverter(decl.AsUnion([.. effective]), parserRegistry);
         var writer = new IndentedCodeWriter();
         WriteAbstractUnion(
-            session, writer, decl.Name, [], variants, decl.Doc, isDomainEvent: false, extraMembers: null, docCrefs,
-            ["Variants"], visibility: decl.Visibility, declaredVariants: true, caseAttributes: caseConverters.Attributes);
+            session, writer, decl.Name, [], variants, decl.Doc, isDomainEvent: false, extraMembers: parsers, docCrefs,
+            parsers is null ? ["Variants"] : ["Variants", .. ReservedMemberNames.ParserMemberNames],
+            visibility: decl.Visibility, declaredVariants: true, caseAttributes: caseConverters.Attributes,
+            converterAttribute: wireForm?.Attribute);
+        if (wireForm is { } form)
+            writer.WriteRendered(form.Class);
         writer.WriteRendered(caseConverters.Classes);
         return writer.ToString();
     }
@@ -565,27 +574,27 @@ public static class UnionEmitter
                             using (writer.Block($"public sealed record {variant.Name}({fields}) : {self}{marker}"))
                             {
                                 WriteRendered(writer, (sb, indent) =>
-                                    CommonEmitter.EmitInstantNormalization(sb, variant.Fields, indent: indent, hides: Hides));
+                                    CommonEmitter.EmitInstantNormalization(sb, variant.Fields, session.Common.ResolveType, indent, Hides));
                                 foreach (var field in variant.Fields.Where(f => Hides(f.Name)
-                                             && CommonEmitter.NormalizeInstantExpr(f.Type, f.Name) is null))
+                                             && !CommonEmitter.HoldsInstant(f.Type)))
                                     writer.WriteLine($"public new {session.Common.ResolveType(field.Type)} {field.Name} {{ get; init; }} = {field.Name};");
                                 var variantFields = variant.Fields.Select(f => f.Name).ToList();
                                 var members = variant.Fields.Select(f => (f.Name, session.Common.ResolveType(f.Type))).ToList();
                                 WriteRendered(writer, (sb, indent) =>
                                     CommonEmitter.EmitValueEquality(sb, variant.Name, members, derived: true, indent: indent));
                                 WriteRendered(writer, (sb, indent) =>
-                                    CommonEmitter.EmitValueRendering(sb, variantFields, derived: true, indent: indent));
+                                    CommonEmitter.EmitValueRendering(sb, variantFields, derived: true, Hidden(session, variant), indent));
                                 if (declaredVariants)
                                 {
                                     session.Expressions.WriteHostFields(writer, inputs);
-                                    WriteRendered(writer, (sb, indent) => CommonEmitter.EmitDeclaredVariantPayload(sb, FieldNames(variant), indent));
+                                    WriteRendered(writer, (sb, indent) => CommonEmitter.EmitDeclaredVariantPayload(sb, FieldNames(variant), Hidden(session, variant), indent));
                                 }
                             }
                         }
                         else if (declaredVariants)
                         {
                             using (writer.Block($"public sealed record {variant.Name}() : {self}{marker}"))
-                                WriteRendered(writer, (sb, indent) => CommonEmitter.EmitDeclaredVariantPayload(sb, [], indent));
+                                WriteRendered(writer, (sb, indent) => CommonEmitter.EmitDeclaredVariantPayload(sb, [], _ => false, indent));
                         }
                         else
                         {
@@ -624,7 +633,7 @@ public static class UnionEmitter
                                     foreach (var f in variant.Fields)
                                     {
                                         var pName = CSharpSpelling.EscapeCSharpIdentifier(f.Name);
-                                        var assigned = CommonEmitter.NormalizeInstantExpr(f.Type, pName) ?? pName;
+                                        var assigned = CommonEmitter.NormalizeInstantExpr(f.Type, pName, session.Common.ResolveType) ?? pName;
                                         writer.WriteLine($"this.{f.Name} = {assigned};");
                                     }
                                 }
@@ -636,12 +645,13 @@ public static class UnionEmitter
                                 writer.WriteLine($"internal static void __Register() => __mk_{variant.Name} = static ({lambdaParams}) => new {variant.Name}({lambdaArgs});");
                                 writer.WriteLine($"public override bool Equals({self}? other) => other is {variant.Name} typed && Equals(typed);");
                                 WriteRendered(writer, (sb, indent) =>
-                                    CommonEmitter.EmitClassValueMembers(sb, variant.Name, variant.Name, members, members, emitDeconstruct: true, indent: indent));
+                                    CommonEmitter.EmitClassValueMembers(
+                                        sb, variant.Name, variant.Name, members, members, Hidden(session, variant), indent: indent));
                             }
                             if (declaredVariants)
                             {
                                 session.Expressions.WriteHostFields(writer, inputs);
-                                WriteRendered(writer, (sb, indent) => CommonEmitter.EmitDeclaredVariantPayload(sb, FieldNames(variant), indent));
+                                WriteRendered(writer, (sb, indent) => CommonEmitter.EmitDeclaredVariantPayload(sb, FieldNames(variant), Hidden(session, variant), indent));
                             }
                         }
                     }
@@ -728,7 +738,7 @@ public static class UnionEmitter
             writer.WriteLine("if (other is null) return 1;");
             foreach (var side in new[] { ("leftRank", "this"), ("rightRank", "other") })
             {
-                writer.WriteLine($"int {side.Item1} = {side.Item2} switch");
+                writer.WriteLine($"int {side.Item1} = {CommonEmitter.OpenSubject(side.Item2, variants.Count)} switch");
                 using (writer.Block(closingSuffix: ";"))
                 {
                     for (var i = 0; i < variants.Count; i++)
@@ -743,11 +753,11 @@ public static class UnionEmitter
                 writer.WriteLine("return 0;");
                 return;
             }
-            writer.WriteLine("return (this, other) switch");
+            writer.WriteLine("return leftRank switch");
             using (writer.Block(closingSuffix: ";"))
             {
                 foreach (var (variant, i) in withFields)
-                    writer.WriteLine($"(Variants.{variant.Name} left, Variants.{variant.Name} right) => CompareVariant{i}(left, right),");
+                    writer.WriteLine($"{i} => CompareVariant{i}((Variants.{variant.Name})this, (Variants.{variant.Name})other),");
                 writer.WriteLine("_ => 0");
             }
 

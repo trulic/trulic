@@ -1142,12 +1142,12 @@ internal sealed partial class CoreInterpreter
             case (BoundConversionKind.Widen widen, BoundConversionKind.ToCase toCase):
             {
                 var widened = WidenedValue(operand, widen.To, analysis.BuiltInType(widen.To, operand.Origin.Location), frame);
-                return TypeCaseHolding(toCase.Union, toCase.Case, analysis) is null ? widened : IntoTypeUnion(widened, toCase.Union, frame, operand);
+                return TypeCaseHolding(toCase.Union, toCase.Case, analysis) is null ? widened : IntoTypeUnion(widened, toCase.Union, toCase.Case, frame, operand);
             }
             case (BoundConversionKind.ToAlias toAlias, BoundConversionKind.ToCase toCase):
             {
                 var aliased = ToAliasValue(operand, toAlias.Hops, null, frame);
-                return TypeCaseHolding(toCase.Union, toCase.Case, analysis) is null ? aliased : IntoTypeUnion(aliased, toCase.Union, frame, operand);
+                return TypeCaseHolding(toCase.Union, toCase.Case, analysis) is null ? aliased : IntoTypeUnion(aliased, toCase.Union, toCase.Case, frame, operand);
             }
             case (BoundConversionKind.ToTrait, BoundConversionKind.ToCase toCase):
                 return ToCaseValue(operand, toCase, frame);
@@ -1211,7 +1211,7 @@ internal sealed partial class CoreInterpreter
     {
         if (TypeCaseHolding(toCase.Union, toCase.Case, frame.Analysis) is null || IsValueOf(operand.Type, toCase.Union, frame.Analysis))
             return Eval(operand, frame);
-        return IntoTypeUnion(Eval(operand, frame), toCase.Union, frame, operand);
+        return IntoTypeUnion(Eval(operand, frame), toCase.Union, toCase.Case, frame, operand);
     }
 
     private bool IsValueOf(BoundType? type, BoundType union, ModuleAnalysis analysis) =>
@@ -1309,7 +1309,7 @@ internal sealed partial class CoreInterpreter
             && ConversionLattice.ElementCase(source, target, analysis) is { } caseType
             && ConvertContainer(value, source, caseType, frame, depth, at) is { } entered)
         {
-            return new Box(LandUpThePath(IntoTypeUnion(entered.Value, union, frame, at), targetResolution!, frame, at));
+            return new Box(LandUpThePath(IntoTypeUnion(entered.Value, union, UnionCases.NameOf(caseType.Name), frame, at), targetResolution!, frame, at));
         }
         if (!IsContainerType(sourceBase) && !IsContainerType(targetBase)
             && sourceResolution is not null && targetResolution is not null
@@ -1378,7 +1378,7 @@ internal sealed partial class CoreInterpreter
                 var payloadCase = ConversionLattice.PayloadCase(sourcePayload, targetPayload, analysis)!;
                 var enteredPayload = ConvertContainer(option.Value, sourcePayload, payloadCase, frame, depth + 1, at)
                     ?? throw Refuse(at, "an option payload that enters no case");
-                payload = IntoTypeUnion(enteredPayload.Value, TypeUnionAt(targetPayload, analysis)!, frame, at);
+                payload = IntoTypeUnion(enteredPayload.Value, TypeUnionAt(targetPayload, analysis)!, UnionCases.NameOf(payloadCase.Name), frame, at);
             }
             else
             {

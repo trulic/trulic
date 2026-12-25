@@ -600,6 +600,85 @@ public class IncrementalDriverTests : IDisposable
         Assert.Equal(logic, driver.CurrentTargetHashes()[target]);
     }
 
+    /// <summary>A row runs again after an edit of the example it names, or of the step that its history continues.</summary>
+    [Theory]
+    [InlineData("Total_reads", "Total: 4", "Total: 3", """
+        module Desk
+
+        shape Item { Total: Integer
+          example Ex { Total: 4 } }
+
+        pure Total(i: Item): Integer
+        {
+          return i.Total
+
+          verify "reads" { (Item.Ex) == 4 }
+        }
+        """)]
+    [InlineData("recover_Case3", "[Bad(0)]", "[Bad(1)]", """
+        module Desk
+
+        error Err { Invalid }
+        union Event { Bad(N: Integer), Good }
+        union State {
+          Idle
+          Done
+          transitions {
+            init Idle
+            Event {
+              Bad(n): _ => Done
+                check n > 0 rejects Err.Invalid
+              Good: _ => Done
+            }
+            verify "recover" {
+              [Bad(1)] == Done
+              [Bad(0)] rejects Err.Invalid
+              then [Good] == Done
+            }
+          }
+        }
+        """)]
+    public void AnEditOfWhatARowReads_MovesTheHashOfTheRow(string entry, string find, string replace, string source)
+    {
+        using var driver = IncrementalDriver.Create([("desk.trulic", Parse(source))], configuredSeverities: null);
+        ulong Key() => Assert.Single(driver.ListEntries(), e => e.Kind == EntryKind.Verify && e.Name.EndsWith(entry, StringComparison.Ordinal)).LogicHash;
+        var before = Key();
+
+        driver.ApplyEdit("desk.trulic", Parse(source.Replace(find, replace, StringComparison.Ordinal)));
+
+        Assert.NotEqual(before, Key());
+    }
+
+    /// <summary>The name of a decision's entry holds its line. An edit above can give that name to the next decision of the
+    /// function, which must not take the answer of the first.</summary>
+    [Fact]
+    public void TwoDecisionsThatSwapALine_DoNotShareAHash()
+    {
+        static string Source(string above) => $$"""
+            module Desk
+
+            pure Fee(a: Integer, b: Boolean): Integer
+            {
+              {{above}}let one = match (a, b) { (< 20, _) => 5, (_, _) => 7 }
+              let two = match (a, b) { (> 20, _) => 5, (_, _) => 7 }
+              return one + two
+
+              verify "fees" { (19, true) == 12 }
+            }
+            """;
+        using var driver = IncrementalDriver.Create([("desk.trulic", Parse(Source("")))], configuredSeverities: null);
+        Dictionary<string, ulong> OnLineSix() => driver.ListEntries()
+            .Where(e => e.Kind == EntryKind.ModuleVc && e.Line == 6).ToDictionary(e => e.Name, e => e.LogicHash);
+        var second = OnLineSix();
+
+        driver.ApplyEdit("desk.trulic", Parse(Source("// a note\n  ")));
+
+        var first = OnLineSix();
+        Assert.NotEmpty(first);
+        Assert.Equal(second.Keys, first.Keys);
+        Assert.All(first, entry => Assert.NotEqual(second[entry.Key], entry.Value));
+    }
+
     [Fact]
     public void ApplyEdit_VerifyRowOnlyEdit_ChangesThatEntryHash_AndNothingElse()
     {

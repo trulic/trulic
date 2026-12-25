@@ -366,14 +366,18 @@ internal sealed class CoreProgram
         return new CoreProgram(this, overlayModule, described);
     }
 
-    /// <summary>A lightweight overlay of this program where one module is re-lowered and all other modules stay shared.</summary>
-    public CoreProgram WithReplacedModule(
+    /// <summary>A lightweight overlay of this program where one module is re-lowered and all other modules stay shared,
+    /// or null when the change starts or stops a function's events: a caller in another module is lowered by them.</summary>
+    public CoreProgram? WithReplacedModule(
         string moduleName,
         Hir.BoundModule changedBoundModule,
         IReadOnlyList<ParsedModule> updatedSyntax)
     {
         var baselineModule = Module(moduleName)
             ?? throw new ArgumentException($"Unknown module '{moduleName}'.", nameof(moduleName));
+        var emits = IntentInferrer.InferEmits(changedBoundModule.Syntax, updatedSyntax, ModuleVisibility.BuildModuleLookup(updatedSyntax));
+        if (emits.Count != baselineModule.Emits.Count || emits.Keys.Any(name => !baselineModule.Emits.ContainsKey(name)))
+            return null;
         var core = CoreLowerer.Lower(changedBoundModule);
         var overlayModule = new CoreProgramModule(core, changedBoundModule.Analysis, baselineModule.Namespace, baselineModule.SourceFile)
         {

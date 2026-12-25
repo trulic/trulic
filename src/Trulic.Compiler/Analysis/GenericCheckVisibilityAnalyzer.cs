@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Hir;
@@ -21,11 +22,13 @@ public static class GenericCheckVisibilityAnalyzer
         return Analyze(HirBinder.Bind([module])[0]);
     }
 
-    internal static IReadOnlyList<Diagnostic> Analyze(BoundModule hir)
+    /// <summary>Reports each operation of a check that reads a type parameter's value, but not one that
+    /// <paramref name="undeclared"/> places another report in, since no type has that member.</summary>
+    internal static IReadOnlyList<Diagnostic> Analyze(BoundModule hir, IReadOnlyCollection<SourceLocation>? undeclared = null)
     {
         if (hir is null) throw new ArgumentNullException(nameof(hir));
 
-        var diagnostics = new List<Diagnostic>();
+        var diagnostics = new List<(Diagnostic Report, SourceLocation? End)>();
         foreach (var decl in hir.Declarations)
         {
             if (decl is not BoundRecordDecl record || record.TypeParameters.Length == 0 || record.Checks.Length == 0)
@@ -33,10 +36,14 @@ public static class GenericCheckVisibilityAnalyzer
             var kind = record is BoundEntityDecl ? "entity" : "shape";
             CheckDeclaration(kind, record, diagnostics);
         }
-        return diagnostics;
+        return [.. diagnostics
+            .Where(at => undeclared?.Any(other => Order(other, at.Report.Location) >= 0 && at.End is { } end && Order(other, end) < 0) != true)
+            .Select(at => at.Report)];
+
+        static int Order(SourceLocation left, SourceLocation right) => (left.Line, left.Column).CompareTo((right.Line, right.Column));
     }
 
-    private static void CheckDeclaration(string kind, BoundRecordDecl record, List<Diagnostic> diagnostics)
+    private static void CheckDeclaration(string kind, BoundRecordDecl record, List<(Diagnostic Report, SourceLocation? End)> diagnostics)
     {
         var typeParamSet = new HashSet<string>(record.TypeParameters, StringComparer.Ordinal);
         var opaqueFields = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -58,7 +65,7 @@ public static class GenericCheckVisibilityAnalyzer
         string kind,
         string declName,
         IReadOnlyDictionary<string, string> opaqueFields,
-        List<Diagnostic> diagnostics)
+        List<(Diagnostic Report, SourceLocation? End)> diagnostics)
     {
         if (node is null)
             return;
@@ -145,10 +152,10 @@ public static class GenericCheckVisibilityAnalyzer
     }
 
     private static void Report(
-        string kind, string declName, BoundNode at, string operation, string typeParam, List<Diagnostic> diagnostics)
+        string kind, string declName, BoundNode at, string operation, string typeParam, List<(Diagnostic Report, SourceLocation? End)> diagnostics)
     {
         var rendered = Formatter.FormatExpression(Mutation.AstShape.Format(at));
-        diagnostics.Add(new Diagnostic(
+        diagnostics.Add((new Diagnostic(
             DiagnosticCodes.TypeParamCheckOperation,
             $"{kind} '{declName}' applies {operation} to a value of type parameter "
                 + $"'{typeParam}' in `{rendered}`; a type-parameter value is opaque — only type-agnostic "
@@ -160,6 +167,6 @@ public static class GenericCheckVisibilityAnalyzer
             Help = "generic envelopes are data, not logic (§3.9.1): a check may not assume a capability "
                 + "the type parameter is not known to have. Constrain the operation to a concrete field "
                 + "type, or move the logic to a function over a concrete instantiation.",
-        });
+        }, at.End));
     }
 }

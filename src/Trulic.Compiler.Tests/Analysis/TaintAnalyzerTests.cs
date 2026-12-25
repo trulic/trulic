@@ -1629,22 +1629,6 @@ public class TaintAnalyzerTests
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
     }
 
-    [Fact]
-    public void UnknownTag_OnVariantField_Produces_TRULIC2047()
-    {
-        var diags = AnalyzeModule("""
-            module Test.Taint
-
-            tag PII propagates
-
-            union AuditEvent {
-              UserSeen(@Pii Email: String)
-            }
-            """);
-        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.UnknownTagReference);
-        Assert.Contains("Pii", diag.Message);
-    }
-
     // =========================================================================
     // Unknown tag references (TRULIC2047) — a typo'd tag must not silently
     // disable tracking
@@ -1664,7 +1648,7 @@ public class TaintAnalyzerTests
             }
             """);
         var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.UnknownTagReference);
-        Assert.Equal(DiagnosticSeverity.Warning, diag.Severity);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
         // Message names the unknown tag so users can locate the typo.
         Assert.Contains("PI", diag.Message);
         // Location points at the tag application.
@@ -1672,57 +1656,46 @@ public class TaintAnalyzerTests
         Assert.True(diag.Location.Column > 0);
     }
 
-    [Fact]
-    public void UnknownTag_OnReturnType_Produces_TRULIC2047()
+    /// <summary>With no tag in the module, and with another tag.</summary>
+    [Theory]
+    [InlineData("")]
+    [InlineData("tag PII propagates")]
+    public void AnUnknownTag_IsAnError_WhereverItIsWritten(string declared)
     {
-        var diags = AnalyzeModule("""
-            module Test.Taint
-
-            tag PII propagates
-
-            pure Anonymize(input: @PII String): @Publik String
-            {
-              return "REDACTED"
+        var diags = AnalyzeModule($$"""
+            module Test.Undeclared
+            {{declared}}
+            @Level(N: 1.5)
+            shape Vault {
+              @Secret Pin: Integer
+              @Owner(Team: "Payments") Slot: Integer
             }
-            """);
-        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.UnknownTagReference);
-        Assert.Contains("Publik", diag.Message);
-    }
-
-    [Fact]
-    public void UnknownTag_OnShapeField_Produces_TRULIC2047()
-    {
-        var diags = AnalyzeModule("""
-            module Test.Taint
-
-            tag PII propagates
-
-            shape User {
-              @Secrt
-              Password: String
-            }
-            """);
-        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.UnknownTagReference);
-        Assert.Contains("Secrt", diag.Message);
-    }
-
-    [Fact]
-    public void UnknownTag_OnEntityField_Produces_TRULIC2047()
-    {
-        var diags = AnalyzeModule("""
-            module Test.Taint
-
-            tag PII propagates
 
             entity Account {
               Id: String
+              @Pii Email: String
+            }
 
-              @Pii
-              Email: String
+            union Status {
+              Draft
+              Sent(@Pii To: String)
+
+              transitions {
+                Send(to: @Pii String) {
+                  Draft => Status.Sent(to)
+                }
+              }
+            }
+
+            pure SlotOf(vault: @Secret Vault): @Public Integer
+            {
+              return vault.Slot
             }
             """);
-        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.UnknownTagReference);
-        Assert.Contains("Pii", diag.Message);
+
+        var unknown = diags.Where(d => d.Code == DiagnosticCodes.UnknownTagReference).ToList();
+        Assert.Equal([3, 5, 6, 11, 16, 19, 25, 25], unknown.Select(d => d.Location.Line).Order());
+        Assert.All(unknown, d => Assert.Equal(DiagnosticSeverity.Error, d.Severity));
     }
 
     [Fact]
