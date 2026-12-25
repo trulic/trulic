@@ -229,8 +229,12 @@ internal static class MemberCallAnalyzer
         if (current is BoundCall { Callee: var callee } application && HirBinder.Unwrap(callee) is BoundIt)
         {
             var written = application.Arguments.Count(argument => HirBinder.Unwrap(argument) is not BoundFieldInit);
-            if (written < underTest.Parameters.Length
-                || written > underTest.Parameters.Length + underTest.Capabilities.Length)
+            // A parameter label is reported at the label, and the count without it says nothing more.
+            var labelsParameter = application.Arguments.Any(argument =>
+                HirBinder.Unwrap(argument) is BoundFieldInit { Path: [var label] }
+                && underTest.Parameters.Any(p => string.Equals(p.Name, label, StringComparison.Ordinal)));
+            if (!labelsParameter && (written < underTest.Parameters.Length
+                || written > underTest.Parameters.Length + underTest.Capabilities.Length))
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.FunctionCallArity,
                     $"'{underTest.Name}' takes {Takes(underTest)}, and this call passes {written}.",

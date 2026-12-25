@@ -294,19 +294,29 @@ public static class TransitionAnalyzer
         bool capabilities)
     {
         var named = new List<(bool IsCreation, int ParamCount)>();
+        IEnumerable<string> parameters = [];
         if (transitions.Decorating)
         {
             foreach (var lent in transitions.Lent)
                 if (string.Equals(lent.Name, name, StringComparison.Ordinal))
+                {
                     named.Add((false, lent.Parameters.Length));
+                    parameters = lent.Parameters.Select(p => p.Name);
+                }
         }
         else
         {
             foreach (var entry in transitions.Entries)
                 if (string.Equals(entry.Name, name, StringComparison.Ordinal))
+                {
                     named.Add((entry.IsCreation, entry.Parameters.Length));
+                    parameters = entry.Parameters.Select(p => p.Name);
+                }
         }
         if (named.Count == 0)
+            return null;
+        // A parameter label is reported at the label, unless the count is what selects an overload.
+        if (named.Count == 1 && parameters.Any(p => argumentNames.Contains(p, StringComparer.Ordinal)))
             return null;
         var passed = argumentNames.Count(argName => argName is null);
         var extra = capabilities ? transitions.CapabilitiesInForce.Length : 0;

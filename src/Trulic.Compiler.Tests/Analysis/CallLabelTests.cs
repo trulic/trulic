@@ -94,6 +94,60 @@ public class CallLabelTests
         Assert.Equal("TRULIC2182", Assert.Single(errors).Code);
     }
 
+    [Theory]
+    [InlineData("it(b: 1, a: 9)", "TRULIC2182@b: 1", "TRULIC2182@a: 9")]
+    [InlineData("it(9, b: 1)", "TRULIC2182@b: 1")]
+    [InlineData("it(b: 1, 9)", "TRULIC2182@b: 1")]
+    [InlineData("it(9)", "TRULIC2128@it(9)")]
+    [InlineData("it(9, c: 1)", "TRULIC2128@it(9", "TRULIC2182@c: 1")]
+    [InlineData("it(9, 1)")]
+    public void ItRefusesAParameterLabelWithoutACountError(string call, params string[] expected)
+    {
+        const string prefix = "  verify \"diff\" { (1, 9) != ";
+        var errors = Errors($$"""
+            module Check.Call
+            pure Less(a: Integer, b: Integer): Integer {
+              return a - b
+            {{prefix}}{{call}} }
+              verify "same" { (3, 1) == 2 }
+            }
+            """);
+        Assert.Equal(expected.Select(e => e.Split('@')).Select(e => (e[0], prefix.Length + call.IndexOf(e[1], StringComparison.Ordinal) + 1)),
+            errors.OrderBy(e => e.Location.Column).Select(e => (e.Code, e.Location.Column)));
+        var labels = errors.Where(e => e.Label == "parameter label").ToList();
+        Assert.Equal(call.Contains("b: 1", StringComparison.Ordinal), labels.Count > 0);
+        Assert.All(labels, error =>
+        {
+            Assert.EndsWith("is a parameter of 'Less', and `it(…)` takes parameters by position", error.Message, StringComparison.Ordinal);
+            Assert.Contains("`it(a, b)`", error.Help, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void ATransitionRowRefusesAParameterLabelWithoutACountError()
+    {
+        var errors = Errors("""
+            module Check.Call
+            union Status {
+              Draft
+              Sent
+
+              transitions {
+                Send(count: Integer, limit: Integer): Draft => Sent
+
+                verify "send" {
+                  Send(Draft, limit: 1, count: 3) == Sent
+                  Send(Draft, 3) == Sent
+                  Send(Draft, 3, 1) == Sent
+                }
+              }
+            }
+            """);
+        Assert.Equal([("TRULIC2182", 10, 19), ("TRULIC2182", 10, 29), ("TRULIC2128", 11, 7)],
+            errors.OrderBy(e => e.Location.Line).ThenBy(e => e.Location.Column).Select(e => (e.Code, e.Location.Line, e.Location.Column)));
+        Assert.Contains("`Send(state, count, limit)`", errors.First(e => e.Code == "TRULIC2182").Help, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void LabelsDoNotConstructVariantsOrNameIntrinsicArguments()
     {

@@ -65,6 +65,8 @@ public sealed class AuthorMistakeTests
 
         // Values at a slot of another type.
         { Returns("Weight", "Date(\"2024-01-01\")"), DiagnosticCodes.ScalarSlotTypeMismatch, "`Weight`" },
+        { "pure F(n: Integer): Integer {\n  let w: Weight = Bytes.FromHex(\"01\")\n  return w + n\n}", DiagnosticCodes.ScalarSlotTypeMismatch, "`Bytes`" },
+        { "const Heavy: Weight = Bytes.FromHex(\"01\")", DiagnosticCodes.ScalarSlotTypeMismatch, "`Bytes`" },
         { Returns("Integer", "Locale.Turkic"), DiagnosticCodes.ScalarSlotTypeMismatch, "`Locale`" },
         { Returns("Integer", "DaylightSavingFault.SkippedByDaylightSaving"), DiagnosticCodes.DeclaredTypeMismatch, "a case of a built-in error" },
         { Returns("CalendarDuration", "CalendarDuration.Days(\"a\")"), DiagnosticCodes.ScalarSlotTypeMismatch, "`\"a\"` is `String`" },
@@ -148,6 +150,8 @@ public sealed class AuthorMistakeTests
         // Callbacks.
         { Returns("List<Integer>", "[n].map(Twice)"), DiagnosticCodes.IntrinsicCallTypeMismatch, "write `x => Twice(x)`" },
         { Returns("List<Integer>", "[n].map(5)"), DiagnosticCodes.IntrinsicCallTypeMismatch, "`map` takes a callback" },
+        { Returns("Boolean", "[n].any(1)"), DiagnosticCodes.IntrinsicCallTypeMismatch, "`any` takes a callback" },
+        { Returns("Boolean", "[n].all(true)"), DiagnosticCodes.IntrinsicCallTypeMismatch, "`all` takes a callback" },
         { Returns("Integer", "Twice(x => x)"), DiagnosticCodes.IntrinsicCallTypeMismatch, "`Twice` takes a value here" },
         { "pure F(n: Integer): Integer rejects Problem.Short {\n  reject Problem.Short(x => x)\n}", DiagnosticCodes.IntrinsicCallTypeMismatch, "`Problem.Short` takes a value here" },
 

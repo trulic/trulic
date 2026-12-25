@@ -1173,7 +1173,8 @@ internal static class SurfaceRulesAnalyzer
                 foreach (var d in AnalyzeVerifyRow(fn, row, () => hidden?.Of(module.Syntax))) yield return d;
                 foreach (var call in HirWalk.EvaluatedDescendantsAndSelf(row).OfType<BoundCall>())
                     if (HirBinder.Unwrap(call.Callee) is BoundIt)
-                        foreach (var d in CapabilityArguments(call, fn.Capabilities, fn.Parameters.Length, fn.Name))
+                        foreach (var d in CapabilityArguments(call, fn.Capabilities, [.. fn.Parameters.Select(p => p.Name)],
+                            hasState: false, fn.Name, "it"))
                             yield return d;
             }
         }
@@ -1191,16 +1192,19 @@ internal static class SurfaceRulesAnalyzer
                 {
                     var index = t.IndexCalledBy(row, fallback: false);
                     if (index < 0) continue;
-                    var count = t.Decorating ? 1 + t.Lent[index].Parameters.Length
-                        : (t.Entries[index].IsCreation ? 0 : 1) + t.Entries[index].Parameters.Length;
-                    foreach (var d in CapabilityArguments(headCall, t.CapabilitiesInForce, count, row.CalledTransition))
+                    var parameters = t.Decorating ? t.Lent[index].Parameters.Select(p => p.Name)
+                        : t.Entries[index].Parameters.Select(p => p.Name);
+                    foreach (var d in CapabilityArguments(headCall, t.CapabilitiesInForce, [.. parameters],
+                        hasState: t.Decorating || !t.Entries[index].IsCreation, row.CalledTransition, row.CalledTransition))
                         yield return d;
                 }
         }
 
         static IEnumerable<Diagnostic> CapabilityArguments(
-            BoundCall call, ImmutableArray<string> capabilities, int parameters, string owner)
+            BoundCall call, ImmutableArray<string> capabilities, ImmutableArray<string> parameters, bool hasState,
+            string owner, string callee)
         {
+            var leading = parameters.Length + (hasState ? 1 : 0);
             var filled = new HashSet<string>(StringComparer.Ordinal);
             var labelled = false;
             var position = 0;
@@ -1208,8 +1212,15 @@ internal static class SurfaceRulesAnalyzer
             {
                 if (HirBinder.Unwrap(arg) is BoundFieldInit { Path: [var label] } named)
                 {
+                    var isCapability = capabilities.Contains(label, StringComparer.Ordinal);
+                    if (!isCapability && parameters.Contains(label, StringComparer.Ordinal))
+                    {
+                        position++;
+                        yield return ParameterLabel(named, label);
+                        continue;
+                    }
                     labelled = true;
-                    if (!capabilities.Contains(label, StringComparer.Ordinal))
+                    if (!isCapability)
                     {
                         if (capabilities.FirstOrDefault(c => string.Equals(c, label, StringComparison.OrdinalIgnoreCase)) is { } cap)
                             yield return CapabilityCaseMismatch(label, cap, named.Location);
@@ -1224,13 +1235,25 @@ internal static class SurfaceRulesAnalyzer
                 }
                 if (labelled)
                     yield return PositionalAfterLabel(arg);
-                var offset = position++ - parameters;
+                var offset = position++ - leading;
                 if (offset >= 0 && offset < capabilities.Length)
                 {
                     var name = capabilities[offset];
                     if (!filled.Add(name)) yield return DuplicateRow(name, arg.Location, InputWidth(arg));
                     else if (!labelled && Capabilities.Resolve(name) is not null) yield return MissingLabel(arg, name);
                 }
+            }
+
+            Diagnostic ParameterLabel(BoundFieldInit named, string label)
+            {
+                var form = $"{callee}({string.Join(", ", hasState ? parameters.Prepend("state") : parameters)})";
+                return new Diagnostic(DiagnosticCodes.UnknownRowLabel,
+                    $"'{label}' is a parameter of '{owner}', and `{callee}(…)` takes parameters by position",
+                    DiagnosticSeverity.Error, named.Location)
+                {
+                    Length = LabelWidth(named, label), Label = "parameter label",
+                    Help = $"write the values in the order `{form}`, without labels; only a capability takes a label here",
+                };
             }
         }
 
