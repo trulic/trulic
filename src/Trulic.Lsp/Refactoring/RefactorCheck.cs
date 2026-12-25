@@ -36,18 +36,20 @@ internal static class RefactorCheck
                     $"Cannot {what}: line {error.Location.Line} of '{at[(at.LastIndexOf('/') + 1)..]}' would have an error. {error.Code}: {error.Message}",
                     uri, line, column);
         }
-        if (before is null || copy.GetSymbolGraph() is var after && NameThatChanges(before, after, edits, places) is not var (span, taken))
+        if (before is null || copy.GetSymbolGraph() is var after && NameThatChanges(before, after, edits, places) is not var (span, name, taken))
             return null;
-        var owner = taken.Container.Length > 0 ? $" of '{taken.Container}'" : "";
+        var named = taken is null ? "another declaration"
+            : $"the {RenameEngine.LabelOf(after, taken)}{(taken.Container.Length > 0 ? $" of '{taken.Container}'" : "")}";
         return new RenameRefusal(
             DiagnosticCodes.RenameConflict,
-            $"Cannot {what}: '{taken.Name}' on line {span.Line} of '{span.Uri[(span.Uri.LastIndexOf('/') + 1)..]}' would then name the {RenameEngine.LabelOf(after, taken)}{owner}.",
+            $"Cannot {what}: '{name}' on line {span.Line} of '{span.Uri[(span.Uri.LastIndexOf('/') + 1)..]}' would then name {named}.",
             uri, line, column);
     }
 
-    /// <summary>The first name that names another declaration after <paramref name="edits"/>, and what it names then. A
-    /// local starts with a lowercase letter, so it hides no declaration and is not compared.</summary>
-    private static (SymbolSpan Span, SymbolKey Named)? NameThatChanges(
+    /// <summary>The first name that names another declaration after <paramref name="edits"/>, as it is written then, and
+    /// what it names, or null when the graph does not know. A local starts with a lowercase letter, so it hides no
+    /// declaration and is not compared.</summary>
+    private static (SymbolSpan Span, string Name, SymbolKey? Named)? NameThatChanges(
         SymbolGraph before, SymbolGraph after, IReadOnlyList<RangeEdit> edits, IReadOnlyDictionary<string, string> places)
     {
         var byLine = edits.ToLookup(edit => (edit.Uri, edit.StartLine));
@@ -68,9 +70,10 @@ internal static class RefactorCheck
                 continue;
             var declared = Moved(definition.NameSpan);
             var now = named[Moved(reference.Span)].Where(key => after.GetDefinition(key) is not null).ToList();
-            if (now.Count > 0 && !now.Exists(key => after.GetDefinition(key)!.NameSpan is var span
-                    && (span.Uri, span.Line, span.Column) == declared))
-                return (reference.Span, now[0]);
+            if (now.Exists(key => after.GetDefinition(key)!.NameSpan is var span && (span.Uri, span.Line, span.Column) == declared))
+                continue;
+            var renamed = byLine[(reference.Span.Uri, reference.Span.Line)].FirstOrDefault(edit => edit.StartColumn == reference.Span.Column);
+            return (reference.Span, renamed?.NewText ?? reference.Key.Name, now.FirstOrDefault());
         }
         return null;
     }

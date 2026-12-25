@@ -250,8 +250,8 @@ internal sealed class DocumentSymbolWalker
             if (moduleSpan is not null)
                 _references.Add(new SymbolReference(ModuleKey(import.Module), moduleSpan, UsageKind.Import));
 
-            // Selective-import names reference the imported types/functions
-            var searchFrom = import.Location;
+            // Selective-import names reference the imported types/functions. A segment of the module path can spell one too.
+            var searchFrom = import.Syntax.ChildNode(SyntaxKind.ImportList)?.Location ?? import.Location;
             foreach (var name in import.Types)
             {
                 var span = FindNameSpan(searchFrom, name);
@@ -1559,7 +1559,8 @@ internal sealed class DocumentSymbolWalker
 
         if (_predicateSubjectType is not null && IsPredicateSubjectMember(id.Syntax))
         {
-            if (FieldKeyOf(_predicateSubjectType, id.Name) is { } fieldKey)
+            var subject = SubjectBoundType(_predicateSubjectType, id.Location);
+            if (((subject is null ? null : FieldKeyOf(subject, id.Name)) ?? FieldKeyOf(_predicateSubjectType, id.Name)) is { } fieldKey)
                 AddRefAt(fieldKey, id.Location, id.Name, Effective(UsageKind.InVerify));
             return;
         }
@@ -1704,7 +1705,7 @@ internal sealed class DocumentSymbolWalker
         if (_predicateSubjectType is not null
             && IsPredicateSubjectMember(node.Syntax))
         {
-            WalkFieldPath(parts, _predicateSubjectType, from, UsageKind.InVerify);
+            WalkExpectationPath(parts, _predicateSubjectType, SubjectBoundType(_predicateSubjectType, from), from);
             return;
         }
 

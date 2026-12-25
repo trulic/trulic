@@ -175,6 +175,19 @@ public class ConstantRenameTests
         Assert.Equal(Regex.Count(use, name), outcome.Edits!.Count(e => e.Line == line));
     }
 
+    /// <summary>The path of the module can spell the constant too.</summary>
+    [Fact]
+    public void Rename_OfAConstantThatIsNamedAsItsModule_RewritesTheImportList()
+    {
+        const string source = "module Rn.Limit\n\nconst Limit: Integer = 10\n";
+        const string reader = "module Rn.App\n\nimport Rn.Limit { Limit }\n\npure Top(): Integer\n{\n  return Limit\n}\n";
+
+        var outcome = RenameEngine.Rename(Workspace(source, reader), LimitsUri, 3, 8, "Cap");
+
+        Assert.Null(outcome.Refusal);
+        Assert.Equal([(AppUri, 3, 19), (AppUri, 7, 10), (LimitsUri, 3, 7)], outcome.Edits!.Select(e => (e.Uri, e.Line, e.Column)).Order());
+    }
+
     private const string Clashes = """
         module Rn.Limits
 
@@ -217,6 +230,17 @@ public class ConstantRenameTests
         {
           return Later
         }
+
+        type Level: Other
+
+        pure Lift(n: Integer): Level
+        {
+          return Other { Size: n, Floor: 20 }
+
+          verify "lift" { (3) is { Size: < Upper } }
+        }
+
+        const Upper: Integer = 30
         """;
 
     /// <summary>A field in scope and a variant of the expected type win over a constant, so the rename would change what
@@ -228,6 +252,7 @@ public class ConstantRenameTests
     [InlineData("Later", "Shut", "Cannot rename 'Later' to 'Shut': 'Shut' on line 40 of 'limits.trulic' would then name the variant of 'Door'.")]
     [InlineData("Count", "Limit", "Cannot rename 'Count' to 'Limit': 'Limit' on line 18 of 'limits.trulic' would then name the field of 'Basket'.")]
     [InlineData("Shut", "Start", "Cannot rename 'Shut' to 'Start': 'Start' on line 35 of 'limits.trulic' would then name the variant of 'Door'.")]
+    [InlineData("Upper", "Floor", "Cannot rename 'Upper' to 'Floor': 'Floor' on line 49 of 'limits.trulic' would then name the field of 'Other'.")]
     [InlineData("Label", "Limit", null)]
     [InlineData("Limit", "Start", "Cannot rename 'Limit' to 'Start': 'Start' is already declared in module 'Rn.Limits' at line 7.")]
     [InlineData("Limit", "limit", "Cannot rename 'Limit': 'limit' is not a valid constant name (must start with an uppercase letter and contain only letters, digits, and underscores).")]

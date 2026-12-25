@@ -788,7 +788,10 @@ internal sealed record BoundTransitions(
             var passed = names.Length - names.Count(name => name is not null && capabilities.Contains(name, StringComparer.Ordinal));
             found = found.FindAll(i => (Decorating || !Entries[i].IsCreation ? 1 : 0) + ParametersAt(i).Count() == passed);
         }
-        return found.Count == 1 ? found[0] : -1;
+        // Overloads that differ only in the types of their parameters have one list of labels.
+        return found.Count > 0 && found.TrueForAll(i => ParametersAt(i).SequenceEqual(ParametersAt(found[0]), StringComparer.Ordinal))
+            ? found[0]
+            : -1;
     }
 
     /// <summary>The lent transition called by <paramref name="call"/> in a verify or forall row.</summary>
