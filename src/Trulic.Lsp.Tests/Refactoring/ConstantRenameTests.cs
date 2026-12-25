@@ -185,6 +185,10 @@ public class ConstantRenameTests
         const Start: Door = Open
         const Later: Status = Open
 
+        shape Third {
+          Label: String
+        }
+
         shape Basket {
           Count: Integer
           Label: String
@@ -195,10 +199,6 @@ public class ConstantRenameTests
         shape Other {
           Size: Integer
           Floor: Integer
-        }
-
-        shape Third {
-          Weight: Integer
         }
 
         pure Fill(n: Integer): Other
@@ -222,17 +222,17 @@ public class ConstantRenameTests
     /// <summary>A field in scope and a variant of the expected type win over a constant, so the rename would change what
     /// a name means without an error.</summary>
     [Theory]
-    [InlineData("Limit", "Count", "Cannot rename 'Limit' to 'Count': 'Count' on line 14 of 'limits.trulic' would then name the field of 'Basket'.")]
+    [InlineData("Limit", "Count", "Cannot rename 'Limit' to 'Count': 'Count' on line 18 of 'limits.trulic' would then name the field of 'Basket'.")]
     [InlineData("Limit", "Floor", "Cannot rename 'Limit' to 'Floor': 'Floor' on line 30 of 'limits.trulic' would then name the field of 'Other'.")]
     [InlineData("Start", "Shut", "Cannot rename 'Start' to 'Shut': 'Shut' on line 35 of 'limits.trulic' would then name the variant of 'Door'.")]
     [InlineData("Later", "Shut", "Cannot rename 'Later' to 'Shut': 'Shut' on line 40 of 'limits.trulic' would then name the variant of 'Door'.")]
-    [InlineData("Count", "Limit", "Cannot rename 'Count' to 'Limit': 'Limit' on line 14 of 'limits.trulic' would then name the field of 'Basket'.")]
+    [InlineData("Count", "Limit", "Cannot rename 'Count' to 'Limit': 'Limit' on line 18 of 'limits.trulic' would then name the field of 'Basket'.")]
     [InlineData("Shut", "Start", "Cannot rename 'Shut' to 'Start': 'Start' on line 35 of 'limits.trulic' would then name the variant of 'Door'.")]
-    [InlineData("Weight", "Limit", null)]
+    [InlineData("Label", "Limit", null)]
     [InlineData("Limit", "Start", "Cannot rename 'Limit' to 'Start': 'Start' is already declared in module 'Rn.Limits' at line 7.")]
     [InlineData("Limit", "limit", "Cannot rename 'Limit': 'limit' is not a valid constant name (must start with an uppercase letter and contain only letters, digits, and underscores).")]
     [InlineData("Start", "Count", null)]
-    [InlineData("Limit", "Shut", "Cannot rename 'Limit' to 'Shut': line 14 of 'limits.trulic' would have an error. TRULIC2126: `<=` requires scalar operands. `Integer` and `Door` are not a scalar pair.")]
+    [InlineData("Limit", "Shut", "Cannot rename 'Limit' to 'Shut': line 18 of 'limits.trulic' would have an error. TRULIC2126: `<=` requires scalar operands. `Integer` and `Door` are not a scalar pair.")]
     public void Rename_RefusesANameThatChangesWhatAReadMeans(string name, string newName, string? refusal)
     {
         var definition = Clashes.ReplaceLineEndings("\n").Split('\n').Index()

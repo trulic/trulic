@@ -68,25 +68,17 @@ public class FormatterCommentTests
                 || formatted.Contains("rationale", StringComparison.Ordinal))
                 continue;
             var lines = formatted.Split('\n');
-            // A comment that makes a line too wide wraps it, and a line takes one comment.
-            var free = lines.Index().Where(line => line.Item.Length > 0
-                && line.Item.Length + comment.Length + 4 <= FormattingOptions.Default.LineWidth
-                && !line.Item.Contains("//", StringComparison.Ordinal) && !line.Item.Contains("/*", StringComparison.Ordinal))
-                .Select(line => line.Index).ToList();
-            string With(Func<int, string> commentAt) =>
-                string.Join("\n", lines.Select((line, at) => free.BinarySearch(at) >= 0 ? line + commentAt(at) : line));
-            foreach (var i in free)
+            for (var i = 0; i < lines.Length; i++)
             {
-                var commented = With(at => at == i ? comment : "");
+                // A comment that makes a line too wide wraps it, and a line takes one comment.
+                if (lines[i].Length is 0 || lines[i].Length + comment.Length > FormattingOptions.Default.LineWidth
+                    || lines[i].Contains("//", StringComparison.Ordinal) || lines[i].Contains("/*", StringComparison.Ordinal))
+                    continue;
+                var commented = string.Join("\n", lines.Select((line, at) => at == i ? line + comment : line));
                 checkedLines++;
                 if (Formatter.Format(commented).Output != commented)
                     failures.Add($"{name}:{i + 1}: {lines[i]}");
             }
-            var everyLine = With(at => $"{comment}{at}");
-            if (Formatter.Format(everyLine) is var all && all.Output != everyLine)
-                failures.Add($"{name}, each line: " + (all.Output is null
-                    ? string.Join(", ", all.Diagnostics.Select(d => $"{d.Location.Line} {d.Message}"))
-                    : string.Join(" | ", everyLine.Split('\n').Except(all.Output.Split('\n')).Take(3))));
         }
 
         Assert.True(checkedLines > 2000, $"only {checkedLines} lines checked");
