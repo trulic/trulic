@@ -263,6 +263,10 @@ public sealed class IntrinsicCallAnalyzerTests
         "TRULIC2093 sibling aliases `UserId` and `OrderId` have no common type; widen each source with a base-annotated `let` before joining them")]
     [InlineData("pure F(u: UserId, o: OrderId): Integer { let p = Pair { A: [1.5], B: [1].fold([u].add(u), (acc, x) => [o].add(o)) }; return p.B.Length }",
         "TRULIC2093 sibling aliases `UserId` and `OrderId` have no common type; widen each source with a base-annotated `let` before joining them")]
+    [InlineData("pure F(u: UserId, o: OrderId): Integer { let p = Pair { A: [[1.5]], B: [[u]].add([].add(o)) }; return p.B.Length }",
+        "TRULIC2132 `add` on a value of type `List` takes an element of type `List<UserId>`, and `[].add(o)` has type `List<OrderId>`.")]
+    [InlineData("pure F(u: UserId, o: OrderId): Integer { let p = Pair { A: [1.5], B: [].add(u).add(o) }; return p.B.Length }",
+        "TRULIC2132 `add` on a value of type `List` takes an element of type `UserId`, and `o` has type `OrderId`.")]
     [InlineData("pure F(u: UserId, o: OrderId): List<Decimal> { return [u].add(o) }")]
     public void AnAddedItem_IsJudgedAtTheElementOfTheWrittenList(string function, params string[] expected) =>
         Assert.Equal(expected,

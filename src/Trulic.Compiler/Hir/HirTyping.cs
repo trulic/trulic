@@ -3838,6 +3838,11 @@ internal sealed partial class HirTyping
                 RecordMappedResults(mapperBody);
                 return _analysis.BuiltInType("List", [produced], map.Location);
             }
+            // An empty list has only the type that a peer gives. The first item says what the list holds, so a merge around it
+            // sees a sibling alias.
+            if (_inherited.Contains(node) && ListBuilders.AddedTo(node) is var (empty, first) && ListBuilders.AlwaysEmpty(empty)
+                && _typed.TypeOf(first) is { } held && !MentionsAParameter(held))
+                return _analysis.BuiltInType("List", [held], node.Location);
             if (SubjectApplications.AppliedFunction(node, rowOwner) is { ReturnType: { } subjectReturn }
                 && !(node is CallExpressionSyntax { Target: { } applied } && _typed.SubjectReadByName(applied) is not null))
                 return _analysis.BindType(subjectReturn);
