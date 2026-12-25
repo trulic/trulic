@@ -314,6 +314,9 @@ internal sealed partial class HirReader
         if (binders is null && !ContainsSelectedNode(root, select))
             return Array.Empty<BoundSite>();
 
+        // The typing pass is a deep walk of its own, so it runs before this one and not at the bottom of it.
+        if (!TypingOf(analysis)) _ = analysis.Facts;
+
         var sites = new List<BoundSite>();
         var scope = CopyMap(baseScope);
         var types = new ScopeTypes(baseTypes);

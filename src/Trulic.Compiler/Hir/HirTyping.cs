@@ -5026,9 +5026,15 @@ internal sealed partial class HirTyping
                 if (RowHead(call, entry, transition, env)) return;
             }
             else
-                Callee(call, env, expected);
+                Callee(call, callTarget, env, expected);
             if (_typed.SymbolOf(callTarget) is Symbol.Declaration called)
                 _typed.RecordSymbol(call, called);
+            Arguments(call, callTarget, env, expected);
+        }
+
+        private void Arguments(
+            CallExpressionSyntax call, SyntaxView callTarget, ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        {
             var slots = CallSlots(call, expected);
             var intrinsic = IntrinsicMember(callTarget);
             BeforeArguments(call, callTarget, intrinsic, env, expected);
@@ -5385,102 +5391,117 @@ internal sealed partial class HirTyping
                     "List", [typer._analysis.BuiltInType("String", member.Location)], member.Location)
                 : null;
 
-        private void Callee(CallExpressionSyntax call, ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        private void Callee(
+            CallExpressionSyntax call, SyntaxView target, ImmutableDictionary<string, Symbol> env, BoundType? expected)
         {
-            if (call.Target is not { } target)
-                return;
             switch (target)
             {
-                case ItExpressionSyntax when rowOwner is { Name: { } ownerName }:
-                    var applied = new Symbol.Declaration(typer._module.Name, ownerName);
-                    // The engine's typing reads `it(…)` as the call `F(…)` it once rewrote it to, where a member,
-                    // binder or parameter named `F` shadows the function, to keep the verdicts of those claims on
-                    // purpose: the call then names what the shadowing name names, and takes no slots, type or handling
-                    // of the function's.
-                    if (typer._analysis.ReadsShadowedSubjectsByName && env.TryGetValue(ownerName, out var shadowing))
-                    {
-                        _typed.RecordSymbol(target, shadowing);
-                        _typed.RecordSubjectReadByName(target, applied);
-                        return;
-                    }
-                    _typed.RecordSymbol(target, applied);
+                case ItExpressionSyntax subject when rowOwner is { Name: { } ownerName }:
+                    SubjectCallee(subject, ownerName, env);
                     return;
                 case NameExpressionSyntax or QualifiedNameExpressionSyntax:
-                {
-                    var outer = _current;
-                    _current = sites.Find(target) ?? _current;
-                    if (typer.ResolveCallee(target, env, _current, expected) is { } symbol)
-                    {
-                        if (target is NameExpressionSyntax && IsValue(symbol)) NotCallable(call, target);
-                        _typed.RecordSymbol(target, symbol);
-                        // The receiver of a dotted call stays the option it is written as; its read takes the value.
-                        if (target is QualifiedNameExpressionSyntax guarded && typer._guardedPrefixes.TryGetValue(guarded, out var written))
-                            _typed.RecordPathPrefix(guarded.Location, guarded.Parts.Count - 1, written);
-                        if (target is QualifiedNameExpressionSyntax path && symbol is Symbol.Member)
-                        {
-                            PathPrefixes(path, env);
-                            if (path.Parts.Count > 0 && env.TryGetValue(path.Parts[0], out var head))
-                                _typed.RecordPathHead(path, head);
-                        }
-                    }
-                    else
-                        NoCallee(call, target, typer._rejectionTargets.Contains(target) || NamesALeftOutType(target)
-                            ? null
-                            : $"`{SyntaxSpelling.Spell(target)}` names nothing callable here");
-                    _current = outer;
+                    NamedCallee(call, target, env, expected);
                     return;
-                }
-                case MemberAccessExpressionSyntax { Object: { } memberObj, MemberName: { } memberName } member:
-                    if (!_analysis.TakesAReceiver(memberName)) typer._wantsPayload.Add(memberObj);
-                    var receiverExpected = expected is not null
-                        && (IsBuiltIn(expected, "Map")
-                            || IsBuiltIn(expected, "List") && memberName == "add"
-                               && ListBuilders.Leaves(memberObj).Any())
-                        && IntrinsicCallSignatures.CollectionOperation(memberName) is
-                            { ResultKind: CollectionResultKind.Receiver }
-                            ? _analysis.ResolveBaseType(expected)?.Base
-                            : EmptyListAtItsContract(member);
-                    if (receiverExpected is null && !IntrinsicMemberCalls.IsReserved(memberName)
-                        && typer.FunctionSymbol(memberName) is { } declared
-                        && typer.FunctionNamed(declared.Module, declared.Name) is { FunctionKind: not FunctionKind.Extern } function
-                        && function.Params.Count == call.Arguments.Count + 1
-                        && function.Params[0].Type is { } firstParamType
-                        && _analysis.BindTypeIn(firstParamType, declared.Module) is { } declaredReceiver)
-                    {
-                        typer.Source(memberObj, $"parameter '{function.Params[0].Name}' of "
-                            + CalleeSpelled(memberName, "function"));
-                        Value(memberObj, env, declaredReceiver, receiver: true);
-                        return;
-                    }
-                    if (receiverExpected is not null
-                        || _analysis.ReceiverCallParameterSlots(member) is not [{ } receiverParameter, ..]
-                        || _analysis.BindType(receiverParameter.Type) is not { } receiverSlot)
-                    {
-                        ReceiverValue(member, env, receiverExpected);
-                        return;
-                    }
-                    var start = _holes.Count;
-                    var merges = new HashSet<SyntaxView>(typer._contextFreeMerges);
-                    var inherited = new HashSet<SyntaxView>(_inherited);
-                    var followers = new HashSet<SyntaxNode>(_followers, SyntaxByReference.Instance);
-                    Value(memberObj, env, null);
-                    if (_typed.TypeOf(memberObj) is not { } own
-                            ? _typed.HasSiblingRefusalBelow(memberObj, _analysis)
-                            : UnfinishedWithin(own) || ConversionLattice.Between(own, receiverSlot, _analysis) is not null)
-                    {
-                        Retract(start, _holes.Count);
-                        typer._contextFreeMerges.RemoveWhere(node => !merges.Contains(node));
-                        _inherited.RemoveWhere(node => !inherited.Contains(node));
-                        _followers.RemoveWhere(node => !followers.Contains(node));
-                        foreach (var node in WithinReceiver(memberObj)) _typed.ForgetJoin(node);
-                        typer.Source(memberObj, $"parameter '{receiverParameter.Name}' of "
-                            + CalleeSpelled(memberName, "function"));
-                        Value(memberObj, env, receiverSlot);
-                    }
+                case MemberAccessExpressionSyntax { Object: not null, MemberName: not null } member:
+                    MemberCallee(call, member, env, expected);
                     return;
                 default:
                     if (Value(target, env, null) is not null) NotCallable(call, target);
                     return;
+            }
+        }
+
+        private void SubjectCallee(ItExpressionSyntax target, string ownerName, ImmutableDictionary<string, Symbol> env)
+        {
+            var applied = new Symbol.Declaration(typer._module.Name, ownerName);
+            // The engine's typing reads `it(…)` as the call `F(…)` it once rewrote it to, where a member,
+            // binder or parameter named `F` shadows the function, to keep the verdicts of those claims on
+            // purpose: the call then names what the shadowing name names, and takes no slots, type or handling
+            // of the function's.
+            if (typer._analysis.ReadsShadowedSubjectsByName && env.TryGetValue(ownerName, out var shadowing))
+            {
+                _typed.RecordSymbol(target, shadowing);
+                _typed.RecordSubjectReadByName(target, applied);
+                return;
+            }
+            _typed.RecordSymbol(target, applied);
+        }
+
+        private void NamedCallee(
+            CallExpressionSyntax call, SyntaxView target, ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        {
+            var outer = _current;
+            _current = sites.Find(target) ?? _current;
+            if (typer.ResolveCallee(target, env, _current, expected) is { } symbol)
+            {
+                if (target is NameExpressionSyntax && IsValue(symbol)) NotCallable(call, target);
+                _typed.RecordSymbol(target, symbol);
+                // The receiver of a dotted call stays the option it is written as; its read takes the value.
+                if (target is QualifiedNameExpressionSyntax guarded && typer._guardedPrefixes.TryGetValue(guarded, out var written))
+                    _typed.RecordPathPrefix(guarded.Location, guarded.Parts.Count - 1, written);
+                if (target is QualifiedNameExpressionSyntax path && symbol is Symbol.Member)
+                {
+                    PathPrefixes(path, env);
+                    if (path.Parts.Count > 0 && env.TryGetValue(path.Parts[0], out var head))
+                        _typed.RecordPathHead(path, head);
+                }
+            }
+            else
+                NoCallee(call, target, typer._rejectionTargets.Contains(target) || NamesALeftOutType(target)
+                    ? null
+                    : $"`{SyntaxSpelling.Spell(target)}` names nothing callable here");
+            _current = outer;
+        }
+
+        private void MemberCallee(
+            CallExpressionSyntax call, MemberAccessExpressionSyntax member, ImmutableDictionary<string, Symbol> env, BoundType? expected)
+        {
+            if (member is not { Object: { } memberObj, MemberName: { } memberName }) return;
+            if (!_analysis.TakesAReceiver(memberName)) typer._wantsPayload.Add(memberObj);
+            var receiverExpected = expected is not null
+                && (IsBuiltIn(expected, "Map")
+                    || IsBuiltIn(expected, "List") && memberName == "add"
+                       && ListBuilders.Leaves(memberObj).Any())
+                && IntrinsicCallSignatures.CollectionOperation(memberName) is
+                    { ResultKind: CollectionResultKind.Receiver }
+                    ? _analysis.ResolveBaseType(expected)?.Base
+                    : EmptyListAtItsContract(member);
+            if (receiverExpected is null && !IntrinsicMemberCalls.IsReserved(memberName)
+                && typer.FunctionSymbol(memberName) is { } declared
+                && typer.FunctionNamed(declared.Module, declared.Name) is { FunctionKind: not FunctionKind.Extern } function
+                && function.Params.Count == call.Arguments.Count + 1
+                && function.Params[0].Type is { } firstParamType
+                && _analysis.BindTypeIn(firstParamType, declared.Module) is { } declaredReceiver)
+            {
+                typer.Source(memberObj, $"parameter '{function.Params[0].Name}' of "
+                    + CalleeSpelled(memberName, "function"));
+                Value(memberObj, env, declaredReceiver, receiver: true);
+                return;
+            }
+            if (receiverExpected is not null
+                || _analysis.ReceiverCallParameterSlots(member) is not [{ } receiverParameter, ..]
+                || _analysis.BindType(receiverParameter.Type) is not { } receiverSlot)
+            {
+                ReceiverValue(member, env, receiverExpected);
+                return;
+            }
+            var start = _holes.Count;
+            var merges = new HashSet<SyntaxView>(typer._contextFreeMerges);
+            var inherited = new HashSet<SyntaxView>(_inherited);
+            var followers = new HashSet<SyntaxNode>(_followers, SyntaxByReference.Instance);
+            Value(memberObj, env, null);
+            if (_typed.TypeOf(memberObj) is not { } own
+                    ? _typed.HasSiblingRefusalBelow(memberObj, _analysis)
+                    : UnfinishedWithin(own) || ConversionLattice.Between(own, receiverSlot, _analysis) is not null)
+            {
+                Retract(start, _holes.Count);
+                typer._contextFreeMerges.RemoveWhere(node => !merges.Contains(node));
+                _inherited.RemoveWhere(node => !inherited.Contains(node));
+                _followers.RemoveWhere(node => !followers.Contains(node));
+                foreach (var node in WithinReceiver(memberObj)) _typed.ForgetJoin(node);
+                typer.Source(memberObj, $"parameter '{receiverParameter.Name}' of "
+                    + CalleeSpelled(memberName, "function"));
+                Value(memberObj, env, receiverSlot);
             }
         }
 
