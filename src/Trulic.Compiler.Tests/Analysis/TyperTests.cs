@@ -1920,4 +1920,54 @@ public class TyperTests
             Assert.Equal(code is null ? [] : [code], errors.Select(d => d.Code));
         }
     }
+
+    /// <summary>An item of an expected event or rejection is judged by the type of the field it names, whether a nested
+    /// block or a dotted name spells it.</summary>
+    [Theory]
+    [InlineData("P: { Tint: Red }", null)]
+    [InlineData("P.Tint: Red", null)]
+    [InlineData("P: { Tints: [Red] }", null)]
+    [InlineData("P: { Tint: Pink }", DiagnosticCodes.ForeignUnionVariantValue)]
+    [InlineData("P: { N: 9223372036854775808 }", DiagnosticCodes.IntegerCheckOutOfRange)]
+    [InlineData("P.N: 9223372036854775808", DiagnosticCodes.IntegerCheckOutOfRange)]
+    public void AnExpectedPayloadItem_IsJudgedByTheTypeOfItsField(string item, string? code)
+    {
+        foreach (var expected in new[] { "event", "bare event", "rejection", "bare rejection", "transition" })
+        {
+            string Row(string kind, string written, string otherwise) => kind == expected ? written.Replace("#", item) : otherwise;
+            var errors = Errors($$"""
+                module Probe
+                enum Hue { Red, Blue }
+                enum Other { Red, Pink }
+                shape Paint { Tint: Hue, Tints: List<Hue>, N: Integer }
+                union Note { Add(P: Paint), Quiet }
+                error Bad { Low(P: Paint) }
+                pure Make(yes: Boolean): Paint { return Paint { Tint: Hue.Red, Tints: [Hue.Red], N: 1 } }
+                pure Get(yes: Boolean): Integer rejects Bad {
+                  if (!yes) { reject Bad.Low(Make(yes)) }
+                  emit Note.Add(Make(yes))
+                  return 1
+                  verify "rows" {
+                    (true) == 1 {{Row("event", "emits [Note.Add { # }]", "")}} {{Row("bare event", "emits [Add { # }]", "")}}
+                    (false) rejects {{Row("rejection", "Bad.Low { # }", Row("bare rejection", "Low { # }", "Bad.Low"))}}
+                  }
+                }
+                union Door {
+                  Open
+                  Shut
+                  transitions {
+                    Fit: init => Open
+                    Close(yes: Boolean): Open => Shut
+                      check yes rejects Bad.Low(Make(yes))
+                    verify "door" {
+                      Close(Open, true) == Door.Shut
+                      Close(Open, false) rejects {{Row("transition", "Bad.Low { # }", "Bad.Low")}}
+                    }
+                  }
+                }
+                """);
+
+            Assert.Equal(code is null ? [] : [code], errors.Select(d => d.Code));
+        }
+    }
 }

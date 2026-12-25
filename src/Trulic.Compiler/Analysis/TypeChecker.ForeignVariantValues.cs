@@ -1643,14 +1643,16 @@ public sealed partial class TypeChecker
         public static implicit operator SlotType(WrittenType written) => Of(written, origin: null);
     }
 
+    private SlotType SlotTypeOf(BoundType type) => type.Identity switch
+    {
+        BoundTypeIdentity.BuiltIn builtIn => new SlotType(builtIn.Name, ArgumentsOf(type), isBuiltIn: true),
+        BoundTypeIdentity.Declared declared when ModuleNamed(declared.ModuleName) is { } module =>
+            new SlotType(declared.Name, ArgumentsOf(type), module),
+        _ => new SlotType(ModuleAnalysis.ParameterTypeName(type.Name.Head), []),
+    };
+
     private IReadOnlyList<SlotType> ArgumentsOf(BoundType? instance) =>
-        [.. (instance?.TypeArguments ?? []).Select(argument => argument.Identity switch
-        {
-            BoundTypeIdentity.BuiltIn builtIn => new SlotType(builtIn.Name, ArgumentsOf(argument), isBuiltIn: true),
-            BoundTypeIdentity.Declared declared when ModuleNamed(declared.ModuleName) is { } module =>
-                new SlotType(declared.Name, ArgumentsOf(argument), module),
-            _ => new SlotType(ModuleAnalysis.ParameterTypeName(argument.Name.Head), []),
-        })];
+        [.. (instance?.TypeArguments ?? []).Select(SlotTypeOf)];
 
     /// <summary>The type of a member declared <paramref name="declared"/> in <paramref name="owner"/>. A type parameter is
     /// the instance's argument, never a declaration of its name, and names nothing while the instance gives none.</summary>

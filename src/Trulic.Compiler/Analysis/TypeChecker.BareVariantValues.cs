@@ -586,6 +586,14 @@ public sealed partial class TypeChecker
 
         WithRules(ValueRules.ExpectedSide, () =>
         {
+            foreach (var payload in expected.ExpectedPayloads)
+                foreach (var item in payload.Items)
+                    if (item.Field is { } field && payload.PayloadCase is { } payloadCase
+                        && HirTyping.ExpectedFieldType(payloadCase, field.Path, field.Location, analysis) is { } fieldType)
+                        CheckValueFlow(
+                            field.Value, SlotTypeOf(fieldType), $"field '{field.Path[^1]}' of variant '{payload.Written.Head}'",
+                            scope, boundNames: null, unionRule: false);
+
             if (expected.Rejects is { } rejected)
             {
                 var rootJudged = CheckRejectionPayload(rejected, rejectsChannel, scope, subject, hir, rejectsChannels);
