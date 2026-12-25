@@ -1891,6 +1891,8 @@ public class TyperTests
     [InlineData("Box<Shade>", "Box.Full(#)", "Dark", null)]
     [InlineData("Box<Shade>", "Box.Full(#)", "Tone.Dark", DiagnosticCodes.ForeignUnionVariantValue)]
     [InlineData("Box<DayOfWeek>", "Box.Full(#)", "Shade.Dark", DiagnosticCodes.DeclaredTypeMismatch)]
+    [InlineData("Box<DayOfWeek>", "Box.Full(#)", "Monday", null)]
+    [InlineData("Box<DayOfWeek>", "Full { V: # }", "Monday", null)]
     public void ATypeArgument_KeepsTheModuleThatDeclaresIt(string result, string form, string value, string? code)
     {
         foreach (var parameter in new[] { "T", "Free" })
@@ -1900,7 +1902,8 @@ public class TyperTests
                 import Lib { Alias, Shade }
                 type Stamp: Date
                 type {{parameter}}: Date
-                enum Tone { Dark }
+                enum Tone { Dark, Monday }
+                enum Week { Monday }
                 union Box<T> { Full(V: T), Empty }
                 shape Kept<T> { V: T }
                 shape Outer<T> { A: Kept<T>, B: List<Kept<T>> }

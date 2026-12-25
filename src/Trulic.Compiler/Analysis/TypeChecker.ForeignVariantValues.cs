@@ -1214,7 +1214,8 @@ public sealed partial class TypeChecker
             return;
         }
 
-        if (!unionRule || _rules != ValueRules.All)
+        // TRULIC2147 reports a declared case at a built-in type argument.
+        if (!unionRule || _rules != ValueRules.All || requiredType.IsBuiltIn)
             return;
 
         var required = ResolveUnionEntry(requiredType);
@@ -1321,7 +1322,9 @@ public sealed partial class TypeChecker
     }
 
     private VariantDomain? ResolveUnionEntry(SlotType type) =>
-        type.IsBuiltIn ? null : ResolveUnionEntry(type.Head, type.Origin);
+        type.IsBuiltIn
+            ? VariantDomains.BuiltInUnionDomains.FirstOrDefault(domain => domain.Name == type.Head)
+            : ResolveUnionEntry(type.Head, type.Origin);
 
     private VariantDomain? ResolveUnionEntry(string typeName, ParsedModule? origin)
     {

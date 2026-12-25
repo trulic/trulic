@@ -4936,6 +4936,8 @@ collision-free spelling for the type parameter throughout its members and
 boundary parser. Documentation continues to show the source type parameter.
 A type parameter with the name of its declaration (`shape Pair<Pair>`), or with
 the name of a variant of its union, is `TRULIC2003`.
+Another declaration can have the name of a type parameter, such as `enum T`
+beside `shape Box<T>`. Inside `Box`, `T` is the parameter.
 
 **Semantic rules for generic envelopes.** Because a generic envelope is data, not logic, a type parameter `T` is *opaque* — the envelope is defined for every instantiation, so it may not assume any capability a particular `T` might have:
 
