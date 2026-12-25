@@ -49,8 +49,10 @@ internal sealed class BoundFacts
 
     internal IEnumerable<Diagnostic> Diagnostics => _holes.Select(hole => hole.Diagnostic);
 
+    // A constant outside the range has a type all the same, so it hides only an error about the constant itself.
     internal IEnumerable<(Diagnostic Diagnostic, SyntaxNode? BranchJoin)> DiagnosticsBeside(IReadOnlyList<Diagnostic> errors, ModuleAnalysis analysis) =>
         _holes.Where(hole => !errors.Any(error => hole.Causes.Any(cause => Within(error.Location, cause)
+                && (error.Code != DiagnosticCodes.IntegerCheckOutOfRange || error.Location == hole.Diagnostic.Location)
                 && !(hole.BesideJoins && (IsJoinRefusal(error, cause)
                     || InAnotherResult(error, hole.Diagnostic.Location, cause, errors, analysis))))))
             .Select(hole => (hole.Diagnostic, hole.BranchJoin));
@@ -74,13 +76,8 @@ internal sealed class BoundFacts
         var errorLocation = error.Location;
         IReadOnlyList<SyntaxView>? ResultsOf(SyntaxView view) => view switch
         {
-            ListExpressionSyntax { Elements.Count: > 1 } list when error.Code == DiagnosticCodes.IntegerCheckOutOfRange
-                || SlotAt(list) is null && errors.Any(other =>
-                    other.Code == DiagnosticCodes.ListLiteralNeedsElementType && other.Location == list.Location) => list.Elements,
-            ConstructExpressionSyntax { Assignments.Count: > 1 } construct when error.Code == DiagnosticCodes.IntegerCheckOutOfRange
-                => construct.Assignments.Select(assignment => assignment.Value).OfType<SyntaxView>().ToList(),
-            CallExpressionSyntax { Arguments.Count: > 1 } call when error.Code == DiagnosticCodes.IntegerCheckOutOfRange
-                => call.Arguments,
+            ListExpressionSyntax { Elements.Count: > 1 } list when SlotAt(list) is null && errors.Any(other =>
+                other.Code == DiagnosticCodes.ListLiteralNeedsElementType && other.Location == list.Location) => list.Elements,
             _ when JoinEntry(view.Node) is { } entry && DisagreementAt(view.Node, entry.Disagreement) is { } disagreement
                 && errors.Any(other => other.Location == disagreement.Result.Location) => [.. HirTyping.BranchResults(view)],
             _ => null,

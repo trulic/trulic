@@ -145,13 +145,17 @@ public class GenericBraceVariantFixedFieldTests
     /// <summary>A payload field typed by a parameter takes the instance's argument, in both spellings of the case and
     /// whether or not a declaration has the parameter's name.</summary>
     [Theory]
-    [InlineData("T")]
-    [InlineData("Other")]
+    [InlineData("enum T { Solo }")]
+    [InlineData("union T { Red, Solo }")]
+    [InlineData("shape T<Q> { Kept: Q }")]
+    [InlineData("tag T")]
+    [InlineData("enum Other { Solo }")]
     public void ParameterField_TakesTheTypeArgument(string declaration)
     {
         var source = $$"""
             module Test.ParameterField
-            enum {{declaration}} { Solo }
+            {{declaration}}
+            enum Color { Red, Blue }
             union Two<T> { Both(Left: T, Right: T), Neither }
             union Deep<T> { Full(Items: List<T>, May: Option<T>), Bare }
             union Bag<T> { Of(Items: List<T>), Bare }
@@ -178,9 +182,19 @@ public class GenericBraceVariantFixedFieldTests
 
               verify "nested" { (1) == Shelf.Of(Some([1.0])) }
             }
+            pure Coloured(red: Boolean): Two<Color> {
+              return red ? Two.Both { Left: Color.Red, Right: Color.Blue } : Both { Left: Color.Blue, Right: Color.Blue }
+
+              verify "declared" { (true) == Two.Both { Left: Color.Red, Right: Color.Blue } }
+            }
+            pure Boxed(color: Color): Bag<Color> {
+              return color == Color.Red ? Bag.Of([Color.Red]) : Of([Color.Blue])
+
+              verify "listed" { (Color.Blue) == Bag.Of([Color.Blue]) }
+            }
             """;
 
-        Assert.Equal(["scalar: Pass", "containers: Pass", "positional: Pass", "named: Pass", "different: Fail", "nested: Pass"],
+        Assert.Equal(["scalar: Pass", "containers: Pass", "positional: Pass", "named: Pass", "different: Fail", "nested: Pass", "declared: Pass", "listed: Pass"],
             ListSlotElementGridTests.RunRows([source], withActual: false));
     }
 

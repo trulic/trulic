@@ -189,6 +189,8 @@ public sealed partial class TypeChecker
 
     private void CheckTypeRef(BoundTypeRef typeRef, bool includeErrorTypes = false)
     {
+        if (typeRef.Type?.Identity is BoundTypeIdentity.TypeParameter && typeRef.Arity == 0)
+            return;
         if (!CheckTypeRefHead(typeRef.Head, typeRef.Arity, typeRef.Location, includeErrorTypes))
             return;
 

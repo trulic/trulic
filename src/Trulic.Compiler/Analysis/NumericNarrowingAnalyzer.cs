@@ -1847,8 +1847,7 @@ public static class NumericNarrowingAnalyzer
                              && parameters[i] is { Type: { } foreignType } foreign)
                     {
                         var source = $"parameter '{foreign.Name}' of {DescribeCallee(callee)}";
-                        foreach (var leaf in BranchLeaves(call.Arguments[i]))
-                            ReportIfConstantOutsideRange(leaf, ScopeType.Of(foreignType), ctx, source);
+                        CheckForeignSlot(call.Arguments[i], ScopeType.Of(foreignType), ctx, source);
                     }
                 }
                 break;
@@ -2424,6 +2423,16 @@ public static class NumericNarrowingAnalyzer
         }
         else if (meansTheSame)
             CheckValue(value, declared, ctx, source);
+        else
+            CheckForeignSlot(value, declared, ctx, source);
+    }
+
+    /// <summary>Checks a value at a slot whose <paramref name="declared"/> name means another type here, or none: the
+    /// type is the one that the binder gave the slot.</summary>
+    private static void CheckForeignSlot(BoundExpr value, ScopeType declared, Context ctx, string source)
+    {
+        if (ctx.Analysis.Facts.SlotAt(UnwrapExpr(value).Syntax) is { } slot)
+            CheckValue(value, ScopeType.Of(slot), ctx, source);
         else
             foreach (var leaf in BranchLeaves(value))
                 ReportIfConstantOutsideRange(leaf, declared, ctx, source);

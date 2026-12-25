@@ -1822,19 +1822,59 @@ public class TyperTests
         Assert.Equal("List<Pair<Integer>>", Name(elemType));
     }
 
-    [Fact]
-    public void GenericBraceVariant_ReportsPayloadTypingErrorBesideOutOfRangeSiblingLiteral()
+    /// <summary>A literal outside the range has a type, so the typing errors elsewhere in the same value stay.</summary>
+    [Theory]
+    [InlineData("Pair<Integer>", "Pair.Full { V: \"wrong\", N: 9223372036854775808 }", DiagnosticCodes.ScalarSlotTypeMismatch)]
+    [InlineData("Kept", "Kept { V: \"wrong\", N: 9223372036854775808 }", DiagnosticCodes.ScalarSlotTypeMismatch)]
+    [InlineData("Pair<Integer>", "c ? Pair.Full { V: 9223372036854775808, N: 1 } : z", DiagnosticCodes.DeclaredTypeMismatch)]
+    [InlineData("Held<Integer>", "c ? Held.One(9223372036854775808) : z", DiagnosticCodes.DeclaredTypeMismatch)]
+    [InlineData("Kept", "c ? Kept { V: 9223372036854775808, N: 1 } : z", DiagnosticCodes.DeclaredTypeMismatch)]
+    public void AnOutOfRangeLiteral_HidesNoOtherTypingError(string result, string value, string code)
     {
-        var errors = Errors("""
+        var errors = Errors($$"""
             module Probe
-
+            enum Choice { One, Two }
             union Pair<T> { Full(V: T, N: Integer) }
-
-            private pure F(): Pair<Integer> {
-              return Pair.Full { V: "wrong", N: 9223372036854775808 }
+            union Held<T> { One(V: T), Empty }
+            shape Kept { V: Integer, N: Integer }
+            private pure F(c: Boolean, z: Choice): {{result}} {
+              return {{value}}
             }
             """);
-        Assert.Contains(errors, d => d.Code == DiagnosticCodes.ScalarSlotTypeMismatch && d.Location.Line == 6);
-        Assert.Contains(errors, d => d.Code == DiagnosticCodes.IntegerCheckOutOfRange && d.Location.Line == 6);
+
+        Assert.Equal(new[] { code, DiagnosticCodes.IntegerCheckOutOfRange }.Order(), errors.Select(d => d.Code).Order());
+    }
+
+    /// <summary>A field keeps the type that its own module names, also where the caller does not import that name or
+    /// gives it another meaning.</summary>
+    [Theory]
+    [InlineData("Box<Integer>", "Box.Full { V: 9223372036854775808 }")]
+    [InlineData("Box<Integer>", "Box.Full(9223372036854775808)")]
+    [InlineData("Plain", "Plain.Full { V: 9223372036854775808 }")]
+    [InlineData("Plain", "Plain.Full(9223372036854775808)")]
+    [InlineData("Kept", "Kept { V: 9223372036854775808 }")]
+    [InlineData("Boolean", "Take(9223372036854775808)")]
+    public void AFieldOfAnotherModule_IsJudgedByItsOwnType(string result, string value)
+    {
+        foreach (var own in new[] { "", "type Id: Boolean" })
+        {
+            var error = Assert.Single(Errors($$"""
+                module Probe
+                import Lib { Box, Plain, Kept, Take }
+                {{own}}
+                private pure F(): {{result}} {
+                  return {{value}}
+                }
+                """, """
+                module Lib
+                type Id: Integer
+                union Box<T> { Full(V: Id), Other(Y: T) }
+                union Plain { Full(V: Id), Empty }
+                shape Kept { V: Id }
+                pure Take(v: Id): Boolean { return true }
+                """));
+
+            Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, error.Code);
+        }
     }
 }

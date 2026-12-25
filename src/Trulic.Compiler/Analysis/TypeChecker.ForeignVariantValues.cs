@@ -198,21 +198,18 @@ public sealed partial class TypeChecker
         var analysis = hir.Analysis;
         foreach (var example in examples)
         {
-            var substitution = example.Type is { } spelled && spelled.Head == declName
-                ? BuildTypeSubstitution(declaration.TypeParameters, spelled)
-                : null;
+            var instance = example.Type is { } spelled && spelled.Head == declName
+                ? Spelled(spelled)
+                : WrittenType.Simple(declName);
             foreach (var assignment in example.Fields)
             {
                 var fieldType = ResolveAssignmentPathType(
-                    declName, assignment.Path, analysis, out var fieldOrigin);
+                    instance, assignment.Path, analysis, out var fieldOrigin);
                 if (fieldType is not null)
                 {
-                    var substituted = Substitute(fieldType, substitution);
-                    if (!ReferenceEquals(substituted, fieldType))
-                        fieldOrigin = _currentModule;
                     CheckValueAgainst(
                         assignment.Value,
-                        substituted,
+                        fieldType,
                         $"field '{assignment.Path[assignment.Path.Length - 1]}' of '{declName}'",
                         EmptyScope,
                         fieldOrigin);
@@ -243,7 +240,7 @@ public sealed partial class TypeChecker
         foreach (var assignment in transitions.InitRecord ?? [])
         {
             var fieldType = ResolveAssignmentPathType(
-                declName, assignment.Path, analysis, out var fieldOrigin);
+                WrittenType.Simple(declName), assignment.Path, analysis, out var fieldOrigin);
             if (fieldType is null)
                 continue;
             CheckValueAgainst(
@@ -264,7 +261,7 @@ public sealed partial class TypeChecker
             foreach (var update in updates)
             {
                 var fieldType = ResolveAssignmentPathType(
-                    declName, update.Path, analysis, out var fieldOrigin);
+                    WrittenType.Simple(declName), update.Path, analysis, out var fieldOrigin);
                 if (fieldType is null)
                     continue;
                 CheckValueAgainst(
@@ -770,7 +767,7 @@ public sealed partial class TypeChecker
             CheckValueAgainst(expected, result, TransitionFacts.ExpectedValuePosition(declName), scope);
         foreach (var item in row.Expectation.PatternItems ?? [])
             if (item.Field is { } field
-                && ResolveAssignmentPathType(result.Head, field.Path, analysis, out var fieldOrigin) is { } fieldType)
+                && ResolveAssignmentPathType(result, field.Path, analysis, out var fieldOrigin) is { } fieldType)
                 CheckValueAgainst(
                     field.Value, fieldType,
                     $"field '{field.Path[field.Path.Length - 1]}' of {TransitionFacts.ExpectedValuePosition(declName)}",
@@ -805,6 +802,7 @@ public sealed partial class TypeChecker
                     : HirReader.After.TypeNameOf(unwrappedBase.Syntax, scopeNames, analysis);
                 if (baseType is null)
                     return;
+                var instance = InstanceHere(baseType, unwrappedBase.Type, analysis);
                 foreach (var assignment in with.Updates)
                 {
                     switch (HirBinder.Unwrap(assignment))
@@ -812,7 +810,7 @@ public sealed partial class TypeChecker
                         case BoundFieldInit plain:
                         {
                             var fieldType = ResolveAssignmentPathType(
-                                baseType, plain.Path, analysis, out var fieldOrigin);
+                                instance, plain.Path, analysis, out var fieldOrigin);
                             if (fieldType is null)
                                 continue;
                             CheckValueAgainst(
@@ -827,7 +825,7 @@ public sealed partial class TypeChecker
                         case BoundIndexedFieldUpdate indexed:
                         {
                             var targetType = ResolveIndexedPathType(
-                                baseType, indexed.Segments, analysis, out var elementOrigin);
+                                instance, indexed.Segments, analysis, out var elementOrigin);
                             if (targetType is null)
                                 continue;
                             var last = indexed.Segments[indexed.Segments.Length - 1];
@@ -866,21 +864,20 @@ public sealed partial class TypeChecker
         var typeName = construct.Written.Head;
         var typeEntry = ResolveTypeEntry(typeName);
         var declaration = typeEntry?.Syntax;
-        if (declaration is RecordDeclarationSyntax recordDecl)
+        if (declaration is RecordDeclarationSyntax)
         {
-            var substitution = BuildTypeSubstitution(recordDecl.TypeParams, construct.Written);
+            var instance = construct.Written.Arity > 0
+                ? Spelled(construct.Written)
+                : InstanceHere(typeName, construct.Type, analysis);
             foreach (var assignment in construct.Fields)
             {
                 var fieldType = ResolveAssignmentPathType(
-                    typeName, assignment.Path, analysis, out var fieldOrigin);
+                    instance, assignment.Path, analysis, out var fieldOrigin);
                 if (fieldType is null)
                     continue;
-                var substituted = Substitute(fieldType, substitution);
-                if (!ReferenceEquals(substituted, fieldType))
-                    fieldOrigin = _currentModule;
                 CheckValueAgainst(
                     assignment.Value,
-                    substituted,
+                    fieldType,
                     $"field '{assignment.Path[assignment.Path.Length - 1]}' of '{typeName}'",
                     scope,
                     fieldOrigin);
@@ -890,7 +887,7 @@ public sealed partial class TypeChecker
 
         if (QualifiedVariantOf(construct, analysis) is not var (ownerName, variantName))
             return;
-        var owner = ResolveValueOwner(ownerName, out var ownerOrigin);
+        var owner = ResolveValueOwner(ownerName);
         var variant = owner?.Variant(variantName);
         if (owner is null || variant is null)
             return;
@@ -906,12 +903,13 @@ public sealed partial class TypeChecker
             var field = FindField(variant, assignment.Path[0]);
             if (field is null)
                 continue;
+            var (payloadType, payloadOrigin) = PayloadTypeOf(field, owner, construct.Type);
             CheckValueAgainst(
                 assignment.Value,
-                field.Type,
+                payloadType,
                 $"payload field '{field.Name}' of variant '{owner.Name}.{variant.Name}'",
                 scope,
-                ownerOrigin);
+                payloadOrigin);
         }
     }
 
@@ -967,7 +965,7 @@ public sealed partial class TypeChecker
         if (QualifiedVariantOf(call, analysis) is not var (ownerName, variantName)
             || RootIsInScope(call.Callee, scope))
             return;
-        var owner = ResolveValueOwner(ownerName, out var ownerOrigin);
+        var owner = ResolveValueOwner(ownerName);
         var variant = owner?.Variant(variantName);
         if (owner is null || variant is null)
             return;
@@ -979,12 +977,13 @@ public sealed partial class TypeChecker
         var payloadCount = Math.Min(call.Arguments.Length, variant.Fields.Count);
         for (var i = 0; i < payloadCount; i++)
         {
+            var (payloadType, payloadOrigin) = PayloadTypeOf(variant.Fields[i], owner, call.Type);
             CheckValueAgainst(
                 call.Arguments[i],
-                variant.Fields[i].Type,
+                payloadType,
                 $"payload field '{variant.Fields[i].Name}' of variant '{owner.Name}.{variant.Name}'",
                 scope,
-                ownerOrigin);
+                payloadOrigin);
         }
     }
 
@@ -1454,7 +1453,7 @@ public sealed partial class TypeChecker
                 : null;
     }
 
-    private sealed record Aggregate(IReadOnlyList<FieldDeclarationSyntax> Fields, ParsedModule Owner);
+    private sealed record Aggregate(RecordDeclarationSyntax Declaration, ParsedModule Owner);
 
     private Dictionary<ParsedModule, OriginScope>? _originScopes;
     private IReadOnlyDictionary<string, ParsedModule>? _allModuleLookup;
@@ -1517,7 +1516,7 @@ public sealed partial class TypeChecker
                         aliasBases[name] = (WrittenType.Of(baseType), module.Name);
                         break;
                     case RecordDeclarationSyntax record when !aggregates.ContainsKey(name):
-                        aggregates[name] = new Aggregate(record.Fields, module);
+                        aggregates[name] = new Aggregate(record, module);
                         break;
                 }
             }
@@ -1567,9 +1566,6 @@ public sealed partial class TypeChecker
 
     private ParsedModule? _currentModule;
 
-    private VariantDomain? ResolveValueOwner(string ownerName) =>
-        ResolveValueOwner(ownerName, out _);
-
     private void ReportEnumMemberApplied(string owner, string member, string form, SourceLocation location) =>
         _diagnostics.Add(new Diagnostic(
             DiagnosticCodes.EnumMemberApplied,
@@ -1578,18 +1574,12 @@ public sealed partial class TypeChecker
             DiagnosticSeverity.Error,
             location));
 
-    private VariantDomain? ResolveValueOwner(string ownerName, out ParsedModule? declaringModule)
-    {
-        var domain = ownerName.IndexOf('.') >= 0 && _activeAnalysis is { } analysis
+    private VariantDomain? ResolveValueOwner(string ownerName) =>
+        ownerName.IndexOf('.') >= 0 && _activeAnalysis is { } analysis
             ? analysis.ConstructType(WrittenType.Simple(ownerName)) is { } qualified
                 ? analysis.VariantDomainOf(qualified, analysis.VariantInjectionScope())
                 : null
             : ResolveUnionEntry(ownerName[(ownerName.LastIndexOf('.') + 1)..], _currentModule);
-        declaringModule = domain?.DeclaringModule is { } moduleName
-            ? ModuleNamed(moduleName)
-            : null;
-        return domain;
-    }
 
     private const int AliasChainDepthCap = 32;
 
@@ -1642,18 +1632,17 @@ public sealed partial class TypeChecker
     }
 
     private WrittenType? ResolveIndexedPathType(
-        string rootTypeName,
+        WrittenType root,
         ImmutableArray<BoundPathSegment> segments,
         ModuleAnalysis analysis,
         out ParsedModule? origin)
     {
-        var currentName = rootTypeName;
         WrittenType? current = null;
         origin = _currentModule;
         foreach (var segment in segments)
         {
             current = ResolveAssignmentPathType(
-                currentName, ImmutableArray.Create(segment.Field), analysis, out origin, rootOrigin: origin);
+                current ?? root, ImmutableArray.Create(segment.Field), analysis, out origin, rootOrigin: origin);
             if (current is null)
                 return null;
             if (segment.Index is not null)
@@ -1662,40 +1651,59 @@ public sealed partial class TypeChecker
                 if (current is null)
                     return null;
             }
-            currentName = current.Head;
         }
         return current;
     }
 
-    private static Dictionary<string, WrittenType>? BuildTypeSubstitution(
-        IReadOnlyList<string> typeParams, BoundTypeRef written)
-    {
-        if (typeParams.Count == 0 || written.Arity != typeParams.Count)
-            return null;
+    /// <summary>The type <paramref name="name"/> with the type arguments of <paramref name="instance"/>, each as this
+    /// module spells it.</summary>
+    private static WrittenType InstanceHere(string name, BoundType? instance, ModuleAnalysis analysis) =>
+        instance is null || instance.TypeArguments.Count == 0
+            ? WrittenType.Simple(name)
+            : WrittenType.Of(new TypeName(name, [.. instance.TypeArguments.Select(argument =>
+                analysis.ConstructType(argument.Name) is { } here && ModuleAnalysis.SameType(here, argument)
+                    ? argument.Name
+                    : UnreadArgument)]));
 
-        var args = written.Arguments;
-        var map = new Dictionary<string, WrittenType>(typeParams.Count, StringComparer.Ordinal);
-        for (var i = 0; i < typeParams.Count; i++)
-            map[typeParams[i]] = Spelled(args[i]);
-        return map;
+    private static readonly TypeName UnreadArgument = TypeName.Simple(ModuleAnalysis.ParameterTypeName(""));
+
+    /// <summary>The type a member declared <paramref name="declared"/> in <paramref name="owner"/> takes in
+    /// <paramref name="instance"/>, and the module that resolves it. A type parameter is the instance's argument, never a
+    /// declaration of its name, and names nothing while the instance gives no argument.</summary>
+    private static (WrittenType Type, ParsedModule? Origin) MemberTypeOf(
+        WrittenType declared, ParsedModule? owner, IReadOnlyList<string> typeParams, WrittenType? instance, ParsedModule? instanceOrigin)
+    {
+        if (typeParams.Count == 0)
+            return (declared, owner);
+        if (declared.Arguments.Count == 0)
+        {
+            for (var i = 0; i < typeParams.Count; i++)
+                if (string.Equals(typeParams[i], declared.Head, StringComparison.Ordinal))
+                    return instance?.Arguments.Count == typeParams.Count
+                        ? (instance.Arguments[i], instanceOrigin)
+                        : (WrittenType.Of(UnreadArgument, declared.Location), owner);
+            return (declared, owner);
+        }
+
+        // Only a container's values are read on, so they alone take the instance's arguments with their module.
+        var origin = owner;
+        var arguments = new List<TypeName>(declared.Arguments.Count);
+        for (var i = 0; i < declared.Arguments.Count; i++)
+        {
+            var isValue = declared.Head is "List" or "Option" or "Map" && i == declared.Arguments.Count - 1;
+            var (argument, argumentOrigin) = MemberTypeOf(
+                declared.Arguments[i], owner, typeParams, isValue ? instance : null, instanceOrigin);
+            if (isValue)
+                origin = argumentOrigin;
+            arguments.Add(argument.Name);
+        }
+        return (WrittenType.Of(new TypeName(declared.Head, arguments), declared.Location), origin);
     }
 
-    private static WrittenType Substitute(WrittenType type, Dictionary<string, WrittenType>? substitution)
+    private (WrittenType Type, ParsedModule? Origin) PayloadTypeOf(VariantField field, VariantDomain owner, BoundType? instance)
     {
-        if (substitution is null)
-            return type;
-        if (type.Arguments.Count == 0)
-            return substitution.TryGetValue(type.Head, out var concrete) ? concrete : type;
-
-        var args = new List<TypeName>(type.Arguments.Count);
-        var changed = false;
-        foreach (var arg in type.Arguments)
-        {
-            var substituted = Substitute(arg, substitution);
-            changed |= !ReferenceEquals(substituted, arg);
-            args.Add(substituted.Name);
-        }
-        return changed ? WrittenType.Of(new TypeName(type.Head, args), type.Location) : type;
+        var built = _activeAnalysis is { } analysis ? InstanceHere(owner.Name, instance, analysis) : null;
+        return MemberTypeOf(field.Type, ModuleNamed(owner.DeclaringModule), owner.TypeParameters, built, _currentModule);
     }
 
     private WrittenType ResolveContainerShape(WrittenType declared, ParsedModule? origin)
@@ -1784,30 +1792,28 @@ public sealed partial class TypeChecker
     };
 
     private WrittenType? ResolveAssignmentPathType(
-        string rootTypeName,
+        WrittenType root,
         ImmutableArray<string> path,
         ModuleAnalysis analysis,
         out ParsedModule? origin,
         ParsedModule? rootOrigin = null)
     {
-        var currentName = rootTypeName;
         WrittenType? current = null;
         origin = rootOrigin ?? _currentModule;
         foreach (var segment in path)
         {
-            var aggregate = ResolveAggregate(currentName, origin);
-            var declared = aggregate?.Fields.FirstOrDefault(f =>
+            var aggregate = ResolveAggregate((current ?? root).Head, origin);
+            var declared = aggregate?.Declaration.Fields.FirstOrDefault(f =>
                 string.Equals(f.Name, segment, StringComparison.Ordinal))?.Type;
             if (declared is not null)
             {
-                origin = aggregate!.Owner;
-                current = WrittenType.Of(declared);
-                currentName = current.Head;
+                (current, origin) = MemberTypeOf(
+                    WrittenType.Of(declared), aggregate!.Owner, aggregate.Declaration.TypeParams, current ?? root, origin);
                 continue;
             }
 
             var next = origin is null || ReferenceEquals(origin, _currentModule)
-                ? HirReader.ResolveMember(currentName, segment, analysis)
+                ? HirReader.ResolveMember((current ?? root).Head, segment, analysis)
                 : null;
             if (next is null)
             {
@@ -1816,7 +1822,6 @@ public sealed partial class TypeChecker
             }
             origin = _currentModule;
             current = WrittenType.Simple(next);
-            currentName = next;
         }
         return current;
     }
@@ -1825,12 +1830,10 @@ public sealed partial class TypeChecker
     {
         if (origin is null || ReferenceEquals(origin, _currentModule))
         {
-            var entry = ResolveTypeEntry(typeName);
-            var fields = entry?.Syntax is RecordDeclarationSyntax record ? record.Fields : null;
-            if (fields is null)
+            if (ResolveTypeEntry(typeName) is not { Syntax: RecordDeclarationSyntax record } entry)
                 return null;
-            var owner = ModuleNamed(entry!.ModuleName) ?? _currentModule;
-            return owner is null ? null : new Aggregate(fields, owner);
+            var owner = ModuleNamed(entry.ModuleName) ?? _currentModule;
+            return owner is null ? null : new Aggregate(record, owner);
         }
 
         return OriginScopeOf(origin).LookupAggregate(typeName);
