@@ -752,7 +752,7 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
         }
         """)]
     // A case of a generic union, and a list or a branch written at a slot, at the types that their slots give.
-    [InlineData(15, """
+    [InlineData(16, """
         union Slot<T> {
           Full(V: T)
           Pair(A: T, Bs: List<T>)
@@ -824,6 +824,15 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
           verify "an added item" { (2) == Row([2.0, 2.0]) }
           verify "a repeated value" { (1) == Row([1.0, 1.0]) }
         }
+
+        pure Repeated(n: Integer): List<Rational> {
+          let two = Two { A: [1.5], B: List.Repeat(1, n) }
+          return two.B
+
+          verify "a repeated literal" { (2) == [1.0, 1.0] }
+        }
+
+        shape Two<T> { A: T, B: T }
 
         type Tabby: Cat
 

@@ -410,9 +410,7 @@ internal sealed partial class ExpressionEmitSession
 
     /// <summary>The type a <c>List.Repeat</c> repeats its value at when the value converts to the slot it fills.</summary>
     private static BoundType? RepeatedAt(CoreIntrinsicCall call) =>
-        call is { Form: CoreCallForm.Direct, Name: "List.Repeat", Arguments: [var repeated, _] } && repeated is CoreConversion or CoreLanding
-            ? repeated.Type
-            : null;
+        call is { Form: CoreCallForm.Direct, Name: "List.Repeat", Arguments: [var repeated, _] } ? repeated.Type : null;
 
     /// <summary>The type a callback's result converts to, when its body converts the value it gives.</summary>
     private static BoundType? ConvertedResult(CoreExpr callback) => (callback as CoreLambda)?.ConvertedResult;

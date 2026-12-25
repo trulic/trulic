@@ -1061,10 +1061,10 @@ public sealed class LandingConversionE2ETests
               verify "field" { (1) == Bag { L: [1.0, 1.0] } }
             }
 
-            pure Peer(n: Integer): Integer {
-              let pair = Pair { A: [1.5], B: [n].add(2.5) }
-              return pair.B.Length
-              verify "peer" { (1) == 2 }
+            pure Peer(n: Integer): List<Rational> {
+              let pair = Pair { A: [1.5], B: List.Repeat(1, 2).add(n) }
+              return pair.B
+              verify "peer" { (3) == [1.0, 1.0, 3.0] }
             }
 
             pure PeerBelow(n: Integer): List<Rational> {

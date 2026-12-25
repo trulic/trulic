@@ -5518,7 +5518,9 @@ and an integer literal there takes the type of its slot (§3): `xs.add(1)` over
 a `List<Decimal>` is legal. A list written at a slot (a list literal, a
 `List.Repeat` or an `add` to one) has the slot's element type, so an added item
 lands there as an element of a literal does: at a `List<Decimal>`, `[n].add(1.5)`
-holds an `Integer` `n` as a `Decimal`. A string literal at a slot of a scalar that a
+holds an `Integer` `n` as a `Decimal`. Where another field infers the slot, as in
+`Pair { A: [1.5], B: [n].add(d) }`, the item must fit the element type that the
+list has by itself. A string literal at a slot of a scalar that a
 string literal spells (§3.1) takes that scalar, as it does at a `let`:
 `at.add("PT1H")` adds one hour, and `days.contains("2026-01-20")` over a
 `List<Date>` tests that day (#1115). Only a bare literal spells

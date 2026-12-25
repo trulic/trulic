@@ -429,7 +429,7 @@ public static class IntrinsicCallAnalyzer
         {
             memberName = accessName;
             if (!IntrinsicMemberCalls.IsReserved(memberName)) return null;
-            receiver = call.ReceiverType ?? MemberCallAnalyzer.ReadType(obj, scope, analysis);
+            receiver = analysis.Facts.JudgedReceiverOf(call.Syntax) ?? call.ReceiverType ?? MemberCallAnalyzer.ReadType(obj, scope, analysis);
         }
         else if (callee is BoundMemberAccess ma)
         {
@@ -553,7 +553,8 @@ public static class IntrinsicCallAnalyzer
             ? (baseType.TypeArguments[0], baseType.TypeArguments[1])
             : ((BoundType?)null, (BoundType?)null);
         // An item of a written list converts to its element type as an element of a list literal does.
-        var toWrittenList = call.View is { } built && ListBuilders.AddedTo(built) is not null;
+        var toWrittenList = call.View is { } built && ListBuilders.AddedTo(built) is not null
+            && analysis.Facts.JudgedReceiverOf(call.Syntax) is null;
         for (var i = 0; i < expected.Count; i++)
         {
             var argExpr = HirBinder.Unwrap(call.Arguments[i]);

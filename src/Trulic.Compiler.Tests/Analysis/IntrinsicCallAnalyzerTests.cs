@@ -264,9 +264,15 @@ public sealed class IntrinsicCallAnalyzerTests
     [InlineData("pure F(u: UserId, o: OrderId): Integer { let p = Pair { A: [1.5], B: [1].fold([u].add(u), (acc, x) => [o].add(o)) }; return p.B.Length }",
         "TRULIC2093 sibling aliases `UserId` and `OrderId` have no common type; widen each source with a base-annotated `let` before joining them")]
     [InlineData("pure F(u: UserId, o: OrderId): Integer { let p = Pair { A: [[1.5]], B: [[u]].add([].add(o)) }; return p.B.Length }",
-        "TRULIC2147 `o` is `OrderId`, and this slot is `UserId`: an alias converts to its base, never to another alias")]
-    [InlineData("pure F(u: UserId, o: OrderId): Integer { let p = Pair { A: [1.5], B: [].add(u).add(o) }; return p.B.Length }",
         "TRULIC2132 `add` on a value of type `List` takes an element of type `UserId`, and `o` has type `OrderId`.")]
+    [InlineData("pure F(u: UserId, o: OrderId): Integer { let p = Pair { A: [[1.5]], B: [[u]].add(u > 1 ? [].add(o) : [u]) }; return p.B.Length }",
+        "TRULIC2132 `add` on a value of type `List` takes an element of type `UserId`, and `o` has type `OrderId`.")]
+    [InlineData("pure F(u: UserId, o: OrderId): Integer { let p = Pair { A: [[1.5]], B: List.Repeat([].add(u), 1).add([o]) }; return p.B.Length }",
+        "TRULIC2132 `add` on a value of type `List` takes an element of type `List<Rational>`, and `[o]` has type `List<OrderId>`.")]
+    [InlineData("pure F(u: UserId, o: OrderId): Integer { let p = Pair { A: [[1.5]], B: [[1].map(x => u)].add([o]) }; return p.B.Length }",
+        "TRULIC2132 `add` on a value of type `List` takes an element of type `List<UserId>`, and `[o]` has type `List<OrderId>`.")]
+    [InlineData("pure F(n: Integer, d: Decimal): Integer { let p = Pair { A: [1.5], B: [n].add(d) }; return p.B.Length }",
+        "TRULIC2132 `add` on a value of type `List` takes an element of type `Integer`, and `d` has type `Decimal`.")]
     [InlineData("pure F(u: UserId, o: OrderId): List<Decimal> { return [u].add(o) }")]
     public void AnAddedItem_IsJudgedAtTheElementOfTheWrittenList(string function, params string[] expected) =>
         Assert.Equal(expected,
