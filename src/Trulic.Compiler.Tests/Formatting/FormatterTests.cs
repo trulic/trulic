@@ -418,6 +418,33 @@ public class FormatterTests
             StringComparer.Ordinal);
     }
 
+    /// <summary>A list stays on one line when it fits. A list that holds a record puts one element on each line when it
+    /// does not fit, or when a record in it is written over lines; a list of plain values wraps only after a trailing
+    /// comma, which keeps any list over lines (#785).</summary>
+    [Theory]
+    [InlineData("[P { X: 1, Y: 2 }, P { X: 3, Y: 4 }]", "[P { X: 1, Y: 2 }, P { X: 3, Y: 4 }]")]
+    [InlineData(
+        "[P { X: 1000000000, Y: 2000000000 }, P { X: 3000000000, Y: 4000000000 }, P { X: 5000000000, Y: 6000000000 }]",
+        "[\n    P { X: 1000000000, Y: 2000000000 },\n    P { X: 3000000000, Y: 4000000000 },\n    P { X: 5000000000, Y: 6000000000 },\n  ]")]
+    [InlineData(
+        "[P { X: 1, Y: 2 }, P {\n  X: 3\n  Y: 4\n}]",
+        "[\n    P { X: 1, Y: 2 },\n    P {\n      X: 3\n      Y: 4\n    },\n  ]")]
+    [InlineData("[P {\n  X: 3\n  Y: 4\n}]", "[P {\n    X: 3\n    Y: 4\n  }]")]
+    [InlineData("[P { X: 1, Y: 2 }, ]", "[\n    P { X: 1, Y: 2 },\n  ]")]
+    [InlineData("[1, 2, ]", "[\n    1,\n    2,\n  ]")]
+    [InlineData("[1,\n  2]", "[1, 2]")]
+    [InlineData(
+        "[1000000000, 2000000000, 3000000000, 4000000000, 5000000000, 6000000000, 7000000000, 8000000000, 9000000000]",
+        "[1000000000, 2000000000, 3000000000, 4000000000, 5000000000, 6000000000, 7000000000, 8000000000, 9000000000]")]
+    public void AListOfRecords_PutsOneElementOnEachLine_WhenItDoesNotFit(string written, string formatted)
+    {
+        const string head = "module M\n\nshape P {\n  X: Integer\n  Y: Integer\n}\n\npure F(): List<P> {\n  return ";
+        var expected = head + formatted + "\n}\n";
+
+        Assert.Equal(expected, Fmt(head + written + "\n}\n"), StringComparer.Ordinal);
+        Assert.Equal(expected, Fmt(expected), StringComparer.Ordinal);
+    }
+
     [Fact]
     public void OperatorPrecedence_ParenthesesArePreserved()
     {

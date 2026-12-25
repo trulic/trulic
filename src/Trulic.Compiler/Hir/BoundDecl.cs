@@ -764,6 +764,28 @@ internal sealed record BoundTransitions(
         return entryIdx >= 0 || !fallback ? entryIdx : FirstIndexNamed(Entries.Length, i => Entries[i].Name, row.CalledTransition);
     }
 
+    /// <summary>The transition that <paramref name="row"/> calls with parameter labels, which a row does not take: the one
+    /// of that name that has a label. Of more than one, the one that has each label, then the one that takes this count
+    /// of values, then the first. -1 when the labels name none.</summary>
+    internal int IndexLabelledBy(BoundVerifyRow row)
+    {
+        var capabilities = CapabilitiesInForce.IsDefaultOrEmpty ? Capabilities : CapabilitiesInForce;
+        var names = row.CallArgumentNames;
+        var labels = names.Where(name => name is not null && !capabilities.Contains(name, StringComparer.Ordinal)).ToList();
+        if (labels.Count == 0)
+            return -1;
+        var passed = names.Length - names.Count(name => name is not null && capabilities.Contains(name, StringComparer.Ordinal));
+        List<string> ParametersAt(int i) =>
+            [.. Decorating ? Lent[i].Parameters.Select(p => p.Name) : Entries[i].Parameters.Select(p => p.Name)];
+        var found = Enumerable.Range(0, Decorating ? Lent.Length : Entries.Length)
+            .Where(i => string.Equals(Decorating ? Lent[i].Name : Entries[i].Name, row.CalledTransition, StringComparison.Ordinal)
+                && labels.Exists(label => ParametersAt(i).Contains(label!)))
+            .OrderByDescending(i => labels.TrueForAll(label => ParametersAt(i).Contains(label!)))
+            .ThenByDescending(i => (Decorating || !Entries[i].IsCreation ? 1 : 0) + ParametersAt(i).Count == passed)
+            .ToList();
+        return found.Count > 0 ? found[0] : -1;
+    }
+
     /// <summary>The lent transition called by <paramref name="call"/> in a verify or forall row.</summary>
     internal BoundLentTransition? LentCalledBy(CallExpressionSyntax call)
     {

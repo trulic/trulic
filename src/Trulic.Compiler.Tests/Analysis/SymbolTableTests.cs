@@ -291,6 +291,56 @@ public class SymbolTableTests
             d => d.Code == DiagnosticCodes.DuplicateDeclaration);
     }
 
+    /// <summary>The private namesake is imported first. The name must still mean a declaration that the author can use.</summary>
+    [Theory]
+    [InlineData("private shape Item { A: Integer }", "shape Item { B: Integer }",
+        """
+        pure F(n: Integer): Integer {
+          let item = Item { B: n }
+          return item.B
+
+          verify "field" { (1) == 1 }
+        }
+        """)]
+    [InlineData("private union Phase { Old }", "union Phase { Open, Closed }",
+        """
+        shape Door {
+          Phase: Phase
+
+          transitions on Phase {
+            Shut: Open => Closed
+
+            verify "shut" { Shut(Door { Phase: Open }) == Door { Phase: Closed } }
+          }
+        }
+        """)]
+    [InlineData("private union Phase { Old }", "union Phase { Open, Closed\n transitions { Shut: Open => Closed\n verify \"shut\" { Shut(Open) == Closed } } }",
+        """
+        shape Door {
+          Phase: Phase
+          Count: Integer
+
+          transitions on Phase {
+            Shut
+              with { Count: Count + 1 }
+
+            verify "shut" { Shut(Door { Phase: Open, Count: 1 }) == Door { Phase: Closed, Count: 2 } }
+          }
+        }
+        """)]
+    public void ACollisionOfPublicImports_DoesNotBlameAPrivateNamesake(string hidden, string visible, string use)
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([
+            TrulicParser.Parse("module Left\n" + hidden),
+            TrulicParser.Parse("module Right\n" + visible),
+            TrulicParser.Parse("module Third\n" + visible),
+            TrulicParser.Parse("module Use\nimport Left\nimport Right\nimport Third\n" + use),
+        ]).Diagnostics;
+
+        var collision = Assert.Single(diagnostics);
+        Assert.Equal((DiagnosticCodes.CrossImportCollision, 4), (collision.Code, collision.Location.Line));
+    }
+
     [Fact]
     public void ImportSameFunctionFromTwoModules_ProducesCrossImportCollision_NamingBothModules()
     {

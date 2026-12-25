@@ -74,16 +74,18 @@ internal sealed partial class TreeDocBuilder
         return Doc.Concat(T("@" + name + "("), Doc.Join(T(", "), args), T(")"));
     }
 
-    private Doc WithDocAndTags(SyntaxNode node, Doc body, bool tags = false)
+    /// <summary>The line of each tag, with the comment after it. A declaration builds these lines before the rest of
+    /// itself, because a comment that waits on a line above keeps a later list from its own comments.</summary>
+    private List<Doc> TagLines(IEnumerable<SyntaxNode> tags) =>
+        tags.Select(tag => WithComment(TagDoc(tag), TrailingAtLineEnd(tag.LastToken()!))).ToList();
+
+    private Doc WithDocAndTags(SyntaxNode node, Doc body, List<Doc>? tags = null)
     {
         var parts = new List<Doc>();
         if (node.ChildNode(SyntaxKind.DocComment) is { } doc)
             parts.Add(DocCommentDoc(doc));
-        if (tags)
-        {
-            foreach (var tag in node.ChildNodes(SyntaxKind.TagApplication))
-                parts.Add(TagDoc(tag));
-        }
+        if (tags is not null)
+            parts.AddRange(tags);
         parts.Add(body);
         return Doc.Join(Doc.Hardline, parts);
     }
@@ -92,14 +94,14 @@ internal sealed partial class TreeDocBuilder
 
     private Doc BuildTypeAlias(SyntaxNode t)
     {
-        var header = T(PrivatePrefix(t) + "type " + NameOf(t) + ": " + TypeText(t.ChildNode(SyntaxKind.TypeReference)!));
+        var baseType = t.ChildNode(SyntaxKind.TypeReference)!;
+        var header = WithComment(
+            T(PrivatePrefix(t) + "type " + NameOf(t) + ": " + TypeText(baseType)), TrailingAtLineEnd(baseType.LastToken()!));
         var specs = new List<Doc>();
-        foreach (var spec in t.ChildNodes())
+        foreach (var spec in t.ChildNodes().Where(n => n.Kind is SyntaxKind.CheckClause or SyntaxKind.VerifyBlock))
         {
-            if (spec.Kind == SyntaxKind.CheckClause)
-                specs.Add(BuildCheckClause(spec));
-            else if (spec.Kind == SyntaxKind.VerifyBlock)
-                specs.Add(BuildVerifyBlock(spec));
+            AppendMemberLeading(specs, TakeLeading(First(spec)), isFirst: specs.Count == 0);
+            specs.Add(BuildMember(Member(spec, () => BuildFunctionSpec(spec))));
         }
         var body = specs.Count == 0
             ? header
@@ -109,25 +111,28 @@ internal sealed partial class TreeDocBuilder
 
     private Doc BuildConst(SyntaxNode c)
     {
+        var tags = TagLines(c.ChildNodes(SyntaxKind.TagApplication));
         var header = T(PrivatePrefix(c) + "const " + NameOf(c) + ": " + TypeText(c.ChildNode(SyntaxKind.TypeReference)!) + " = ");
-        return WithDocAndTags(c, Doc.Concat(header, Expr(c.ChildNodes().Last())), tags: true);
+        return WithDocAndTags(c, Doc.Concat(header, Expr(c.ChildNodes().Last())), tags);
     }
 
     private Doc BuildShape(SyntaxNode s)
     {
+        var tags = TagLines(s.ChildNodes(SyntaxKind.TagApplication));
         var header = T(PrivatePrefix(s) + "shape " + NameOf(s) + TypeParams(s) + TraitImpls(s));
         var body = BracedMembers(header, SelfLine(s), ShapeMembers(s), Closing(s));
-        return WithDocAndTags(s, body, tags: true);
+        return WithDocAndTags(s, body, tags);
     }
 
     private Doc BuildEntity(SyntaxNode e)
     {
+        var tags = TagLines(e.ChildNodes(SyntaxKind.TagApplication));
         var identity = e.ChildNode(SyntaxKind.IdentityClause) is { } clause
             ? "(" + string.Join(", ", clause.ChildTokens(TokenKind.TypeIdentifier).Select(t => t.Value)) + ")"
             : string.Empty;
         var header = T(PrivatePrefix(e) + "entity " + NameOf(e) + TypeParams(e) + identity + TraitImpls(e));
         var body = BracedMembers(header, SelfLine(e), ShapeMembers(e), Closing(e));
-        return WithDocAndTags(e, body, tags: true);
+        return WithDocAndTags(e, body, tags);
     }
 
     private List<MemberItem> ShapeMembers(SyntaxNode declaration)
@@ -158,7 +163,7 @@ internal sealed partial class TreeDocBuilder
     }
 
     private Doc BuildField(SyntaxNode f) =>
-        WithDocAndTags(f, T(NameOf(f) + ": " + TypeText(f.ChildNode(SyntaxKind.TypeReference)!)), tags: true);
+        WithDocAndTags(f, T(NameOf(f) + ": " + TypeText(f.ChildNode(SyntaxKind.TypeReference)!)), TagLines(f.ChildNodes(SyntaxKind.TagApplication)));
 
     private Doc BuildExample(SyntaxNode ex)
     {
@@ -167,16 +172,12 @@ internal sealed partial class TreeDocBuilder
         return WithDocAndTags(ex, BracedFieldList(header, ex));
     }
 
-    private static Doc BuildImplementBlock(SyntaxNode b)
+    private Doc BuildImplementBlock(SyntaxNode b)
     {
-        var header = T("implement " + NameOf(b));
         var rows = b.ChildNodes(SyntaxKind.FieldAliasMapping)
-            .Select(m => (Doc)T(NameOf(m) + " = " + FieldPath(m.ChildNode(SyntaxKind.FieldPath)!)))
+            .Select(m => Member(m, () => T(NameOf(m) + " = " + FieldPath(m.ChildNode(SyntaxKind.FieldPath)!))))
             .ToList();
-        if (rows.Count == 0)
-            return Doc.Concat(header, T(" { }"));
-        var body = Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, rows)));
-        return Doc.Concat(header, T(" {"), body, Doc.Hardline, T("}"));
+        return BracedMembers(T("implement " + NameOf(b)), SelfLine(b), rows, Closing(b));
     }
 
     private Doc BuildUnion(SyntaxNode u)

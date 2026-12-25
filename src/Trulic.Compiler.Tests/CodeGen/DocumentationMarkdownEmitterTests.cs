@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Docs;
@@ -2236,6 +2237,61 @@ public class DocumentationMarkdownEmitterTests
         // Prose keeps the author's own escaping rather than doubling it.
         Assert.Contains(@"— a bare \ is not a path, nor is \*literal\*", md, StringComparison.Ordinal);
         Assert.DoesNotContain(@"\\*literal", md, StringComparison.Ordinal);
+    }
+
+    /// <summary>Authored prose is Markdown, so only a table cell escapes its pipe. A value outside code is text, so the
+    /// pipe in it is escaped as the other Markdown characters are.</summary>
+    [Fact]
+    public void AnAuthoredPipe_IsEscapedInATableCell_AndNotInProse()
+    {
+        var page = DocRender.Markdown(ParseModules("""
+            module Escape.Pipes
+
+            error Fault { Bad }
+
+            /// Shape a | b, `a | b`.
+            shape Pair {
+              /// Field a | b, `a | b`.
+              Text: String
+            }
+
+            pure Join(a: String): String
+              check a != "x" rejects Fault.Bad because "check a | b, `a | b`"
+            {
+              return a
+
+              verify "joins" {
+                ("a|b") == "a|b"
+                ("x") rejects Fault.Bad
+              }
+            }
+
+            union Door {
+              Closed
+              Open
+
+              transitions {
+                init Closed
+                /// Note a | b, `a | b`.
+                Unlock: Closed => Open
+                never Open => Closed because "never a | b"
+
+                verify "unlock" { Unlock(Closed) == Open }
+              }
+            }
+            """)[0]);
+
+        // Only the last line is a table row.
+        Assert.Equal(
+            [
+                "- `a != \"x\"` rejects `Fault.Bad` — check a | b, `a | b`",
+                @"  - `""a|b""` == ""a\|b""",
+                "- **Unlock** — Note a | b, `a | b`.",
+                "- `Open` never reaches `Closed` by one arrow — never a | b",
+                "Shape a | b, `a | b`.",
+                @"| `Text` | `String` | Field a \| b, `a \| b`. |",
+            ],
+            page.Split('\n').Where(line => Regex.IsMatch(line, @"a ?\\?\| ?b")));
     }
 
     [Fact]

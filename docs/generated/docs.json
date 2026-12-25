@@ -21542,7 +21542,7 @@
       {
         "id": {
           "owner": "Patterns.Money.AllocateEvenly",
-          "line": 253,
+          "line": 255,
           "column": 9,
           "kind": "Check",
           "ordinal": 0
@@ -21561,7 +21561,7 @@
       {
         "id": {
           "owner": "Patterns.Money.AllocateEvenly",
-          "line": 253,
+          "line": 255,
           "column": 9,
           "kind": "Check",
           "ordinal": 1
@@ -21595,7 +21595,7 @@
       {
         "id": {
           "owner": "Patterns.Money.AllocateEvenly",
-          "line": 254,
+          "line": 256,
           "column": 9,
           "kind": "Check",
           "ordinal": 0
@@ -21614,7 +21614,7 @@
       {
         "id": {
           "owner": "Patterns.Money.AllocateEvenly",
-          "line": 254,
+          "line": 256,
           "column": 9,
           "kind": "Check",
           "ordinal": 1
@@ -21643,7 +21643,7 @@
       {
         "id": {
           "owner": "Patterns.Money.AllocationDrift",
-          "line": 284,
+          "line": 287,
           "column": 9,
           "kind": "Check",
           "ordinal": 0
@@ -21667,7 +21667,7 @@
       {
         "id": {
           "owner": "Patterns.Money.AllocationDrift",
-          "line": 284,
+          "line": 287,
           "column": 9,
           "kind": "Check",
           "ordinal": 1
@@ -328592,7 +328592,7 @@
           {
             "id": {
               "owner": "Patterns.Money.AllocateEvenly",
-              "line": 253,
+              "line": 255,
               "column": 9,
               "kind": "Check",
               "ordinal": 0
@@ -328611,7 +328611,7 @@
           {
             "id": {
               "owner": "Patterns.Money.AllocateEvenly",
-              "line": 253,
+              "line": 255,
               "column": 9,
               "kind": "Check",
               "ordinal": 1
@@ -328645,7 +328645,7 @@
           {
             "id": {
               "owner": "Patterns.Money.AllocateEvenly",
-              "line": 254,
+              "line": 256,
               "column": 9,
               "kind": "Check",
               "ordinal": 0
@@ -328664,7 +328664,7 @@
           {
             "id": {
               "owner": "Patterns.Money.AllocateEvenly",
-              "line": 254,
+              "line": 256,
               "column": 9,
               "kind": "Check",
               "ordinal": 1
@@ -328693,7 +328693,7 @@
           {
             "id": {
               "owner": "Patterns.Money.AllocationDrift",
-              "line": 284,
+              "line": 287,
               "column": 9,
               "kind": "Check",
               "ordinal": 0
@@ -328717,7 +328717,7 @@
           {
             "id": {
               "owner": "Patterns.Money.AllocationDrift",
-              "line": 284,
+              "line": 287,
               "column": 9,
               "kind": "Check",
               "ordinal": 1
@@ -334282,7 +334282,7 @@
               {
                 "id": {
                   "owner": "Patterns.Money.AllocateEvenly",
-                  "line": 253,
+                  "line": 255,
                   "column": 9,
                   "kind": "Check",
                   "ordinal": 0
@@ -334301,7 +334301,7 @@
               {
                 "id": {
                   "owner": "Patterns.Money.AllocateEvenly",
-                  "line": 253,
+                  "line": 255,
                   "column": 9,
                   "kind": "Check",
                   "ordinal": 1
@@ -334335,7 +334335,7 @@
               {
                 "id": {
                   "owner": "Patterns.Money.AllocateEvenly",
-                  "line": 254,
+                  "line": 256,
                   "column": 9,
                   "kind": "Check",
                   "ordinal": 0
@@ -334354,7 +334354,7 @@
               {
                 "id": {
                   "owner": "Patterns.Money.AllocateEvenly",
-                  "line": 254,
+                  "line": 256,
                   "column": 9,
                   "kind": "Check",
                   "ordinal": 1
@@ -334530,7 +334530,7 @@
               {
                 "id": {
                   "owner": "Patterns.Money.AllocationDrift",
-                  "line": 284,
+                  "line": 287,
                   "column": 9,
                   "kind": "Check",
                   "ordinal": 0
@@ -334554,7 +334554,7 @@
               {
                 "id": {
                   "owner": "Patterns.Money.AllocationDrift",
-                  "line": 284,
+                  "line": 287,
                   "column": 9,
                   "kind": "Check",
                   "ordinal": 1
@@ -336171,7 +336171,7 @@
                       "entry": "Allocate_largest_remainder_wins_the_leftover_cent",
                       "kind": "row"
                     },
-                    "line": 214,
+                    "line": 215,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -336259,7 +336259,7 @@
                       "entry": "Allocate_negative_totals_allocate_symmetrically",
                       "kind": "row"
                     },
-                    "line": 220,
+                    "line": 222,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -336347,7 +336347,7 @@
                       "entry": "Allocate_zeroweight_parts_get_nothing",
                       "kind": "row"
                     },
-                    "line": 226,
+                    "line": 228,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -336420,7 +336420,7 @@
                       "entry": "Allocate_unusable_weights_reject_Case1",
                       "kind": "row"
                     },
-                    "line": 232,
+                    "line": 234,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -336496,7 +336496,7 @@
                       "entry": "Allocate_unusable_weights_reject_Case2",
                       "kind": "row"
                     },
-                    "line": 233,
+                    "line": 235,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -336566,7 +336566,7 @@
                       "entry": "Allocate_offgrid_total_rejects_Case1",
                       "kind": "row"
                     },
-                    "line": 236,
+                    "line": 238,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -336624,7 +336624,7 @@
                       "entry": "Allocate_offgrid_total_rejects_Case2",
                       "kind": "row"
                     },
-                    "line": 237,
+                    "line": 239,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -336682,7 +336682,7 @@
                       "entry": "Allocate_offgrid_total_rejects_Case3",
                       "kind": "row"
                     },
-                    "line": 238,
+                    "line": 240,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -336762,7 +336762,7 @@
                       "entry": "Allocate_offgrid_total_rejects_Case4",
                       "kind": "row"
                     },
-                    "line": 239,
+                    "line": 241,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -336903,14 +336903,14 @@
                     },
                     {
                       "owner": "Patterns.Money.AllocateEvenly",
-                      "line": 253,
+                      "line": 255,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
                     },
                     {
                       "owner": "Patterns.Money.AllocateEvenly",
-                      "line": 254,
+                      "line": 256,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -336922,7 +336922,7 @@
                       "entry": "AllocateEvenly_threeway_split_distributes_the_extra_cent_first",
                       "kind": "row"
                     },
-                    "line": 259,
+                    "line": 261,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -336976,7 +336976,7 @@
                   "taken": [
                     {
                       "owner": "Patterns.Money.AllocateEvenly",
-                      "line": 253,
+                      "line": 255,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 0
@@ -336988,7 +336988,7 @@
                       "entry": "AllocateEvenly_zero_parts_reject",
                       "kind": "row"
                     },
-                    "line": 265,
+                    "line": 268,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -337081,14 +337081,14 @@
                     },
                     {
                       "owner": "Patterns.Money.AllocateEvenly",
-                      "line": 253,
+                      "line": 255,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
                     },
                     {
                       "owner": "Patterns.Money.AllocateEvenly",
-                      "line": 254,
+                      "line": 256,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -337100,7 +337100,7 @@
                       "entry": "AllocateEvenly_a_split_stops_at_a_hundred_parts_Case1",
                       "kind": "row"
                     },
-                    "line": 268,
+                    "line": 271,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -337146,14 +337146,14 @@
                   "taken": [
                     {
                       "owner": "Patterns.Money.AllocateEvenly",
-                      "line": 253,
+                      "line": 255,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
                     },
                     {
                       "owner": "Patterns.Money.AllocateEvenly",
-                      "line": 254,
+                      "line": 256,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 0
@@ -337165,7 +337165,7 @@
                       "entry": "AllocateEvenly_a_split_stops_at_a_hundred_parts_Case2",
                       "kind": "row"
                     },
-                    "line": 272,
+                    "line": 275,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -337230,14 +337230,14 @@
                     },
                     {
                       "owner": "Patterns.Money.AllocateEvenly",
-                      "line": 253,
+                      "line": 255,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
                     },
                     {
                       "owner": "Patterns.Money.AllocateEvenly",
-                      "line": 254,
+                      "line": 256,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -337249,7 +337249,7 @@
                       "entry": "AllocateEvenly_offgrid_total_rejects",
                       "kind": "row"
                     },
-                    "line": 275,
+                    "line": 278,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -337385,7 +337385,7 @@
                     },
                     {
                       "owner": "Patterns.Money.AllocationDrift",
-                      "line": 284,
+                      "line": 287,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -337397,7 +337397,7 @@
                       "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case1",
                       "kind": "row"
                     },
-                    "line": 291,
+                    "line": 294,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -337479,7 +337479,7 @@
                     },
                     {
                       "owner": "Patterns.Money.AllocationDrift",
-                      "line": 284,
+                      "line": 287,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -337491,7 +337491,7 @@
                       "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case2",
                       "kind": "row"
                     },
-                    "line": 292,
+                    "line": 295,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -337566,7 +337566,7 @@
                     },
                     {
                       "owner": "Patterns.Money.AllocationDrift",
-                      "line": 284,
+                      "line": 287,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -337578,7 +337578,7 @@
                       "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case3",
                       "kind": "row"
                     },
-                    "line": 293,
+                    "line": 296,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -337660,7 +337660,7 @@
                     },
                     {
                       "owner": "Patterns.Money.AllocationDrift",
-                      "line": 284,
+                      "line": 287,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -337672,7 +337672,7 @@
                       "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case4",
                       "kind": "row"
                     },
-                    "line": 294,
+                    "line": 297,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -337747,7 +337747,7 @@
                     },
                     {
                       "owner": "Patterns.Money.AllocationDrift",
-                      "line": 284,
+                      "line": 287,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -337759,7 +337759,7 @@
                       "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case5",
                       "kind": "row"
                     },
-                    "line": 295,
+                    "line": 298,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -337834,7 +337834,7 @@
                     },
                     {
                       "owner": "Patterns.Money.AllocationDrift",
-                      "line": 284,
+                      "line": 287,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -337846,7 +337846,7 @@
                       "entry": "AllocationDrift_parts_always_sum_to_the_whole_Case6",
                       "kind": "row"
                     },
-                    "line": 296,
+                    "line": 299,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -337900,7 +337900,7 @@
                   "taken": [
                     {
                       "owner": "Patterns.Money.AllocationDrift",
-                      "line": 284,
+                      "line": 287,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 0
@@ -337912,7 +337912,7 @@
                       "entry": "AllocationDrift_unusable_weights_reject",
                       "kind": "row"
                     },
-                    "line": 299,
+                    "line": 302,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -337977,7 +337977,7 @@
                     },
                     {
                       "owner": "Patterns.Money.AllocationDrift",
-                      "line": 284,
+                      "line": 287,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 1
@@ -337989,7 +337989,7 @@
                       "entry": "AllocationDrift_offgrid_total_rejects_Case1",
                       "kind": "row"
                     },
-                    "line": 302,
+                    "line": 305,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -338035,7 +338035,7 @@
                   "taken": [
                     {
                       "owner": "Patterns.Money.AllocationDrift",
-                      "line": 284,
+                      "line": 287,
                       "column": 9,
                       "kind": "Check",
                       "ordinal": 0
@@ -338047,7 +338047,7 @@
                       "entry": "AllocationDrift_offgrid_total_rejects_Case2",
                       "kind": "row"
                     },
-                    "line": 303,
+                    "line": 306,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -338913,7 +338913,7 @@
           },
           {
             "target": "Patterns.Money.AllocateEvenly",
-            "line": 251,
+            "line": 253,
             "column": 1,
             "proofControl": false,
             "engines": "evaluator",
@@ -338946,7 +338946,7 @@
           },
           {
             "target": "Patterns.Money.AllocationDrift",
-            "line": 282,
+            "line": 285,
             "column": 1,
             "proofControl": false,
             "engines": "evaluator",
@@ -395651,9 +395651,9 @@
     "outcome": "passed"
   },
   "revision": {
-    "sourceDigest": "01db70536fcfae4f8b8774b44afbd4fd12cf0901572404deddfc077a7f76cdd3",
+    "sourceDigest": "bb55af9d3df33b7103a3e9f5b66904a2981c4680cb81df59e24ef047a8306cb5",
     "logicDigest": "e73f4381a3bd1033bf0f983eef3295720a48a4a4d703d21605d6a3ad2097a2ed",
     "toolchain": "1.0.0.0",
-    "evidenceRevision": "01db70536fcfae4f8b8774b44afbd4fd12cf0901572404deddfc077a7f76cdd3"
+    "evidenceRevision": "bb55af9d3df33b7103a3e9f5b66904a2981c4680cb81df59e24ef047a8306cb5"
   }
 }

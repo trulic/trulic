@@ -158,6 +158,7 @@ public static class TransitionOwnership
         if (owner.Declarations.FirstOrDefault(d => string.Equals(DeclaredTypeName(d), name, StringComparison.Ordinal)) is not null)
             return (owner, true, false);
         ModuleSyntax? recovery = null;
+        ModuleSyntax? firstVisible = null;
         var visible = new HashSet<ModuleSyntax>();
         var inaccessible = new HashSet<ModuleSyntax>();
         foreach (var import in owner.Imports)
@@ -172,11 +173,19 @@ public static class TransitionOwnership
                 if (!string.Equals(DeclaredTypeName(declaration), name, StringComparison.Ordinal))
                     continue;
                 recovery ??= imported;
-                (declaration.Visibility.IsImportable() ? visible : inaccessible).Add(imported);
+                if (declaration.Visibility.IsImportable())
+                {
+                    firstVisible ??= imported;
+                    visible.Add(imported);
+                }
+                else
+                {
+                    inaccessible.Add(imported);
+                }
             }
         }
-        if (visible.Count == 1) return (visible.Single(), true, false);
-        if (visible.Count > 1) return (recovery, false, true);
+        if (visible.Count == 1) return (firstVisible, true, false);
+        if (visible.Count > 1) return (firstVisible, false, true);
         return inaccessible.Count == 1 ? (inaccessible.Single(), false, false) : (recovery, false, false);
     }
 

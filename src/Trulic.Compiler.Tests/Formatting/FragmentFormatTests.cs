@@ -96,6 +96,19 @@ public class FragmentFormatTests
         }
     }
 
+    /// <summary>A quoted row stays on one line and shows no comment, also when its author wrote a list over
+    /// lines.</summary>
+    [Fact]
+    public void AQuotedRow_PutsAListOverLinesOnOneLine()
+    {
+        const string source = "module M\n\npure F(n: Integer): List<P> {\n    return []\n\n    verify \"v\" {\n        (1) == [\n            P { X: 1 },  // first\n"
+            + "            P { X: 2 },\n        ] emits [\n            E.A,\n        ]\n    }\n}\n";
+        var row = SyntaxTree.Parse(source).Root.DescendantNodes().Single(node => node.Kind == SyntaxKind.VerifyRow);
+
+        Assert.Equal(source, Formatter.FormatOrThrow(source), StringComparer.Ordinal);
+        Assert.Equal("(1) == [P { X: 1 }, P { X: 2 }] emits [E.A]", Formatter.FormatVerifyRowNode(row));
+    }
+
     /// <summary>Each fragment of the corpus is laid out directly from its syntax node, and every comment-free
     /// fragment parses back identically through <see cref="Formatter.TryFormatFragment"/>.</summary>
     [Fact]

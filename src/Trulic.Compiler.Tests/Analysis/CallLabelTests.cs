@@ -94,6 +94,113 @@ public class CallLabelTests
         Assert.Equal("TRULIC2182", Assert.Single(errors).Code);
     }
 
+    [Theory]
+    [InlineData("it(b: 1, a: 9)", "TRULIC2182@b: 1", "TRULIC2182@a: 9")]
+    [InlineData("it(9, b: 1)", "TRULIC2182@b: 1")]
+    [InlineData("it(b: 1, 9)", "TRULIC2182@b: 1")]
+    [InlineData("it(9)", "TRULIC2128@it(9)")]
+    [InlineData("it(9, c: 1)", "TRULIC2128@it(9", "TRULIC2182@c: 1")]
+    [InlineData("it(9, 1)")]
+    public void ItRefusesAParameterLabelWithoutACountError(string call, params string[] expected)
+    {
+        const string prefix = "  verify \"diff\" { (1, 9) != ";
+        var errors = Errors($$"""
+            module Check.Call
+            pure Less(a: Integer, b: Integer): Integer {
+              return a - b
+            {{prefix}}{{call}} }
+              verify "same" { (3, 1) == 2 }
+            }
+            """);
+        Assert.Equal(expected.Select(e => e.Split('@')).Select(e => (e[0], prefix.Length + call.IndexOf(e[1], StringComparison.Ordinal) + 1)),
+            errors.OrderBy(e => e.Location.Column).Select(e => (e.Code, e.Location.Column)));
+        var labels = errors.Where(e => e.Label == "parameter label").ToList();
+        Assert.Equal(call.Contains("b: 1", StringComparison.Ordinal), labels.Count > 0);
+        Assert.All(labels, error =>
+        {
+            Assert.EndsWith("is a parameter of 'Less', and `it(…)` takes parameters by position", error.Message, StringComparison.Ordinal);
+            Assert.Contains("`it(a, b)`", error.Help, StringComparison.Ordinal);
+        });
+    }
+
+    [Fact]
+    public void ATransitionRowRefusesAParameterLabelWithoutACountError()
+    {
+        var errors = Errors("""
+            module Check.Call
+            union Status {
+              Draft
+              Sent
+
+              transitions {
+                Send(count: Integer, limit: Integer): Draft => Sent
+
+                verify "send" {
+                  Send(Draft, limit: 1, count: 3) == Sent
+                  Send(Draft, 3) == Sent
+                  Send(Draft, 3, 1) == Sent
+                }
+              }
+            }
+            """);
+        Assert.Equal([("TRULIC2182", 10, 19), ("TRULIC2182", 10, 29), ("TRULIC2128", 11, 7)],
+            errors.OrderBy(e => e.Location.Line).ThenBy(e => e.Location.Column).Select(e => (e.Code, e.Location.Line, e.Location.Column)));
+        Assert.Contains("`Send(state, count, limit)`", errors.First(e => e.Code == "TRULIC2182").Help, StringComparison.Ordinal);
+    }
+
+    /// <summary>The labels select the overload that has them, and the help names the arguments that this row writes: a
+    /// <c>then</c> row takes the state from the row before it.</summary>
+    [Theory]
+    [InlineData("Go(Off, y: 1, x: 2) == Dim", "Go(state, x, y)", "y: 1", "x: 2")]
+    [InlineData("Go(Off, 1, y: 2) == Dim", "Go(state, x, y)", "y: 2")]
+    [InlineData("Go(Off, x: 1) == On", "Go(state, x)", "x: 1")]
+    [InlineData("Go(Off, 1) == On then Step(z: 1) == Dim", "Step(z)", "z: 1")]
+    [InlineData("Set(Off, v: 1) == On", "Set(state, v)", "v: 1")]
+    [InlineData("Set(Off, 1, v: 2) == On", "Set(state, v)", "v: 2")]
+    [InlineData("Put(v: 1) == Off", "Put(v)", "v: 1")]
+    [InlineData("Go(Off, 1, 2, x: 3) == Dim", "Go(state, x)", "x: 3")]
+    [InlineData("Go(Off, 1, 2, 3) == Dim", null)]
+    [InlineData("Go(Off, 1, 2) == Dim", null)]
+    public void ALabelInATransitionRow_NamesTheOverloadThatHasIt(string row, string? form, params string[] labels)
+    {
+        var errors = Errors($$"""
+            module Check.Call
+            union Lamp {
+              Off
+              On
+              Dim
+
+              transitions {
+                Go(x: Integer): Off => On
+                Go(x: Integer, y: Integer): Off => Dim
+                Step(z: Integer): On => Dim
+                Set(v: Integer): Off => On
+                Set(v: Boolean): Off => Dim
+                Put(v: Integer): Off => On
+                Put(v: Integer): init => Off
+
+                verify "go" {
+            {{row}}
+                  Go(Off, 1) == On
+                  Go(Off, 1, 2) == Dim
+                  Step(On, 1) == Dim
+                  Set(Off, 1) == On
+                  Set(Off, true) == Dim
+                  Put(Off, 1) == On
+                  Put(1) == Off
+                }
+              }
+            }
+            """);
+        if (form is null)
+        {
+            Assert.Equal(row.Contains('3') ? ["TRULIC2128"] : [], errors.Select(e => e.Code));
+            return;
+        }
+        Assert.Equal(labels.Select(label => ("TRULIC2182", 17, row.IndexOf(label, StringComparison.Ordinal) + 1)), errors.OrderBy(e => e.Location.Column).Select(e => (e.Code, e.Location.Line, e.Location.Column)));
+        Assert.All(errors, e => Assert.Contains($"the order `{form}`, without", e.Help, StringComparison.Ordinal));
+    }
+
     [Fact]
     public void LabelsDoNotConstructVariantsOrNameIntrinsicArguments()
     {

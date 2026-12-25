@@ -827,7 +827,7 @@ public static partial class DocumentationMarkdownEmitter
         if (check.Because is not null)
         {
             if (page.Reader is not null) sb.Append(" · Author’s reason");
-            sb.Append(" — ").Append(EscapePipe(page.Link(check.Because)));
+            sb.Append(" — ").Append(page.Link(check.Because));
         }
         sb.Append('\n');
     }
@@ -1206,7 +1206,7 @@ public static partial class DocumentationMarkdownEmitter
             if (f.Callers is { Quotes.Count: > 0 } callers)
             {
                 var start = sb.Length;
-                sb.Append("**Verified through callers:** ").Append(EscapePipe(callers.Summary)).Append("\n\n");
+                sb.Append("**Verified through callers:** ").Append(callers.Summary).Append("\n\n");
                 foreach (var quote in callers.Quotes)
                     sb.Append("- `").Append(quote).Append("`\n");
                 sb.Append('\n');
@@ -1907,7 +1907,7 @@ public static partial class DocumentationMarkdownEmitter
             sb.Append("**Transition notes:**\n\n");
             foreach (var note in graph.Notes)
                 sb.Append("- **").Append(EscapeInline(note.Command)).Append("** — ")
-                  .Append(EscapePipe(FlattenWhitespace(note.Docs))).Append('\n');
+                  .Append(FlattenWhitespace(note.Docs)).Append('\n');
             sb.Append('\n');
             page.Reader?.Fold(start, sb.Length, "Author’s transition notes", passage: ($"{anchorBase}/notes", "Transition notes"));
         }
@@ -1932,7 +1932,7 @@ public static partial class DocumentationMarkdownEmitter
                 if (claim.Reason is not null)
                 {
                     if (page.Reader is not null) sb.Append(" · Author’s reason");
-                    sb.Append(" — ").Append(EscapePipe(FlattenWhitespace(MermaidEmitter.SanitizeLabel(claim.Reason))));
+                    sb.Append(" — ").Append(FlattenWhitespace(MermaidEmitter.SanitizeLabel(claim.Reason)));
                 }
                 sb.Append('\n');
             }
@@ -2077,6 +2077,8 @@ public static partial class DocumentationMarkdownEmitter
         return backslashes % 2 == 1;
     }
 
+    /// <summary>A pipe splits a table row even inside a code span, so a table cell escapes it. In a code
+    /// span outside a table, the backslash would show.</summary>
     private static string EscapePipe(string s) =>
         s.Replace("|", "\\|");
 

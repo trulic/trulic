@@ -157,7 +157,7 @@ public sealed class DocumentFormattingTests : IDisposable
     public static TheoryData<string, string> Untouched => new()
     {
         { "incomplete", "module M\n\npure F(n: Integer): Integer {\n    return n +\n}\n" },
-        { "comment it would drop", "module M\n\ntype Age: Integer\n    check value >= 0 /* nonneg */ rejects E.Bad\n\nerror E { Bad }\n" },
+        { "comment it would drop", "module M\n\npure F(xs: List<Integer>): Integer {\n    return xs\n        .take(1) // the first\n        .sum(x => x)\n}\n" },
         { "canonical", "module M\n\npure F(n: Integer): Integer {\n  return n\n}\n" },
     };
 

@@ -235,7 +235,7 @@ public static class TransitionAnalyzer
                     };
                     continue;
                 }
-                if (RowArity(transitions, name, call, row.CallArgumentNames, capabilities: false) is { } wrong)
+                if (RowArity(transitions, name, call, row, capabilities: false) is { } wrong)
                     yield return wrong;
             }
         }
@@ -280,7 +280,7 @@ public static class TransitionAnalyzer
                     || row.Inputs.Length == 0
                     || HirBinder.Unwrap(row.Inputs[0].Value) is not BoundCall call)
                     continue;
-                if (RowArity(transitions, name, call, row.CallArgumentNames, capabilities: true) is { } wrong)
+                if (RowArity(transitions, name, call, row, capabilities: true) is { } wrong)
                     yield return wrong;
             }
         }
@@ -290,7 +290,7 @@ public static class TransitionAnalyzer
         BoundTransitions transitions,
         string name,
         BoundCall call,
-        ImmutableArray<string?> argumentNames,
+        BoundVerifyRow row,
         bool capabilities)
     {
         var named = new List<(bool IsCreation, int ParamCount)>();
@@ -308,7 +308,10 @@ public static class TransitionAnalyzer
         }
         if (named.Count == 0)
             return null;
-        var passed = argumentNames.Count(argName => argName is null);
+        // A parameter label is reported at the label, and the count without it says nothing more.
+        if (transitions.IndexLabelledBy(row) >= 0)
+            return null;
+        var passed = row.CallArgumentNames.Count(argName => argName is null);
         var extra = capabilities ? transitions.CapabilitiesInForce.Length : 0;
         static int Least((bool IsCreation, int ParamCount) entry) => (entry.IsCreation ? 0 : 1) + entry.ParamCount;
         var counts = named

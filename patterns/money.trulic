@@ -205,28 +205,30 @@ pure Allocate(total: MoneyValue, weights: List<Decimal>): List<MoneyValue>
   })
 
   verify "even three-way split gives the extra cent to the first part" {
-    (MoneyValue.TenUsd, [1.0, 1.0, 1.0]) == [MoneyValue {
-      Amount: 3.34
-      Currency: "USD"
-    }, MoneyValue { Amount: 3.33, Currency: "USD" }, MoneyValue { Amount: 3.33, Currency: "USD" }]
+    (MoneyValue.TenUsd, [1.0, 1.0, 1.0]) == [
+      MoneyValue { Amount: 3.34, Currency: "USD" },
+      MoneyValue { Amount: 3.33, Currency: "USD" },
+      MoneyValue { Amount: 3.33, Currency: "USD" },
+    ]
   }
   verify "largest remainder wins the leftover cent" {
-    (MoneyValue.TenUsd, [1.0, 1.0, 7.0]) == [MoneyValue {
-      Amount: 1.11
-      Currency: "USD"
-    }, MoneyValue { Amount: 1.11, Currency: "USD" }, MoneyValue { Amount: 7.78, Currency: "USD" }]
+    (MoneyValue.TenUsd, [1.0, 1.0, 7.0]) == [
+      MoneyValue { Amount: 1.11, Currency: "USD" },
+      MoneyValue { Amount: 1.11, Currency: "USD" },
+      MoneyValue { Amount: 7.78, Currency: "USD" },
+    ]
   }
   verify "negative totals allocate symmetrically" {
-    (MoneyValue.UsdRefund, [1.0, 1.0]) == [MoneyValue {
-      Amount: -1.25
-      Currency: "USD"
-    }, MoneyValue { Amount: -1.25, Currency: "USD" }]
+    (MoneyValue.UsdRefund, [1.0, 1.0]) == [
+      MoneyValue { Amount: -1.25, Currency: "USD" },
+      MoneyValue { Amount: -1.25, Currency: "USD" },
+    ]
   }
   verify "zero-weight parts get nothing" {
-    (MoneyValue.TenUsd, [1.0, 0.0]) == [MoneyValue { Amount: 10.00, Currency: "USD" }, MoneyValue {
-      Amount: 0.00
-      Currency: "USD"
-    }]
+    (MoneyValue.TenUsd, [1.0, 0.0]) == [
+      MoneyValue { Amount: 10.00, Currency: "USD" },
+      MoneyValue { Amount: 0.00, Currency: "USD" },
+    ]
   }
   verify "unusable weights reject" {
     (MoneyValue.TenUsd, [-1.0, 2.0]) rejects AllocationError.InvalidWeights("negative weight")
@@ -256,10 +258,11 @@ pure AllocateEvenly(total: MoneyValue, parts: Integer): List<MoneyValue>
   return Allocate(total, List.Repeat(1.0, parts))
 
   verify "three-way split distributes the extra cent first" {
-    (MoneyValue.TenUsd, 3) == [MoneyValue { Amount: 3.34, Currency: "USD" }, MoneyValue {
-      Amount: 3.33
-      Currency: "USD"
-    }, MoneyValue { Amount: 3.33, Currency: "USD" }]
+    (MoneyValue.TenUsd, 3) == [
+      MoneyValue { Amount: 3.34, Currency: "USD" },
+      MoneyValue { Amount: 3.33, Currency: "USD" },
+      MoneyValue { Amount: 3.33, Currency: "USD" },
+    ]
   }
   verify "zero parts reject" {
     (MoneyValue.TenUsd, 0) rejects AllocationError.InvalidWeights("no parts")

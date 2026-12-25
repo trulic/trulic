@@ -1354,16 +1354,15 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(Unformatted, File.ReadAllText(path)); // untouched
     }
 
-    // A comment between a check's condition and `rejects` has no place in
+    // A comment inside a call chain that joins onto one line has no place in
     // the printed form, so the formatter refuses the file.
     private const string FormatterMustSkip = """
         module M
 
-        type Age: Integer
-          check value >= 0 /* nonneg */ rejects E.Bad
-
-        error E {
-          Bad
+        pure First(xs: List<Integer>): Integer {
+          return xs
+            .take(1) // only the first
+            .sum(x => x)
         }
         """;
 
@@ -1401,8 +1400,11 @@ public sealed class CompileFixCommandTests : IDisposable
         const string skipped = """
             module A
 
-            type Age: Integer
-                check value >= 0 /* Keep this condition note. */ rejects E.Bad
+            pure First(xs: List<Integer>): Integer {
+                return xs
+                    .take(1) // Keep this note.
+                    .sum(x => x)
+            }
 
             pure KeepNonnegative(value: Integer): Integer
                 rejects E
