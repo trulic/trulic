@@ -188,6 +188,93 @@ public class ConstantRenameTests
         Assert.Equal([(AppUri, 3, 19), (AppUri, 7, 10), (LimitsUri, 3, 7)], outcome.Edits!.Select(e => (e.Uri, e.Line, e.Column)).Order());
     }
 
+    /// <summary>The new name can be the name of a qualifier or of a part of the receiver, so the read stands behind
+    /// another name with its spelling. A rename back gives the first text again.</summary>
+    [Theory]
+    [InlineData("Foo", "Limits")]
+    [InlineData("Twice", "Rn")]
+    [InlineData("Money", "Limits")]
+    [InlineData("Card", "L")]
+    [InlineData("Amount", "Foo")]
+    [InlineData("Amount", "Make")]
+    [InlineData("TooLong", "Bytes")]
+    public void Rename_ToANameThatStandsBeforeARead_AndBack_ChangesOnlyThatName(string name, string newName)
+    {
+        const string limits = """
+            module Rn.Limits
+
+            const Foo: Integer = 10
+
+            shape Money {
+              Amount: Integer
+            }
+
+            union Choice {
+              Card(Number: Integer)
+              Cash
+            }
+
+            type Key: Bytes
+              check value.Length <= 4 rejects TooLong("A key has 4 bytes")
+              verify "length" {
+                (Bytes.FromHex("0000000000")) rejects TooLong
+              }
+
+            pure Twice(n: Integer): Integer
+            {
+              return n * 2
+            }
+
+            pure Make(n: Integer): Money
+            {
+              return Money { Amount: n }
+            }
+            """;
+        const string app = """
+            module Rn.App
+
+            import Rn.Limits as L { Choice, Foo, Make, Money, Twice }
+
+            pure Sum(): Integer
+            {
+              return Rn.Limits.Foo + L.Foo + Rn.Limits.Twice(1) + L.Twice(2) + L.Make(Rn.Limits.Foo).Amount
+            }
+
+            pure One(): Money
+            {
+              return Rn.Limits.Money { Amount: 1 }
+
+              verify "one" { () == L.Money { Amount: 1 } }
+            }
+
+            pure Number(c: Choice): Integer
+            {
+              return match c {
+                L.Choice.Card { Number: n } => n
+                L.Choice.Cash => 0
+              }
+            }
+            """;
+        var first = (Limits: limits.ReplaceLineEndings("\n"), App: app.ReplaceLineEndings("\n"));
+        var (line, text) = first.Limits.Split('\n').Index()
+            .First(l => Regex.IsMatch(l.Item, $@"^(const |shape |pure |  check .* rejects |  ){name}\b"));
+        var column = text.IndexOf(name, StringComparison.Ordinal) + 1;
+        (string Limits, string App) Renamed((string Limits, string App) texts, string to)
+        {
+            var outcome = RenameEngine.Rename(Workspace(texts.Limits, texts.App), LimitsUri, line + 1, column, to);
+            Assert.Null(outcome.Refusal);
+            string Applied(string source, string uri) => ExtractEngineTests.ApplyEdits(source,
+                [.. outcome.Edits!.Where(e => e.Uri == uri).Select(e => new RangeEdit(e.Uri, e.Line, e.Column, e.Line, e.Column + e.Length, e.NewText))]);
+            return (Applied(texts.Limits, LimitsUri), Applied(texts.App, AppUri));
+        }
+
+        var there = Renamed(first, newName);
+
+        Assert.Equal(Regex.Replace(first.Limits, $@"\b{name}\b", newName), there.Limits);
+        Assert.Equal(Regex.Replace(first.App, $@"\b{name}\b", newName), there.App);
+        Assert.Equal(first, Renamed(there, name));
+    }
+
     private const string Clashes = """
         module Rn.Limits
 
@@ -241,6 +328,19 @@ public class ConstantRenameTests
         }
 
         const Upper: Integer = 30
+
+        union Sent {
+          Left(Id: Integer)
+        }
+
+        union Got {
+          Kept(Id: Integer)
+        }
+
+        pure Send(n: Integer): Sent
+        {
+          return Sent.Left { Id: n }
+        }
         """;
 
     /// <summary>A field in scope and a variant of the expected type win over a constant, so the rename would change what
@@ -257,6 +357,7 @@ public class ConstantRenameTests
     [InlineData("Limit", "Start", "Cannot rename 'Limit' to 'Start': 'Start' is already declared in module 'Rn.Limits' at line 7.")]
     [InlineData("Limit", "limit", "Cannot rename 'Limit': 'limit' is not a valid constant name (must start with an uppercase letter and contain only letters, digits, and underscores).")]
     [InlineData("Start", "Count", null)]
+    [InlineData("Left", "Kept", null)]
     [InlineData("Limit", "Shut", "Cannot rename 'Limit' to 'Shut': line 18 of 'limits.trulic' would have an error. TRULIC2126: `<=` requires scalar operands. `Integer` and `Door` are not a scalar pair.")]
     public void Rename_RefusesANameThatChangesWhatAReadMeans(string name, string newName, string? refusal)
     {

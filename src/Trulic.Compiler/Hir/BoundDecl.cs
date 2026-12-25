@@ -777,21 +777,21 @@ internal sealed record BoundTransitions(
         IEnumerable<string> ParametersAt(int i) =>
             Decorating ? Lent[i].Parameters.Select(p => p.Name) : Entries[i].Parameters.Select(p => p.Name);
         bool Has(int i, string? label) => ParametersAt(i).Contains(label, StringComparer.Ordinal);
+        // Overloads that differ only in the types of their parameters have one list of labels.
+        bool ShareTheirLabels(List<int> overloads) =>
+            overloads.TrueForAll(i => ParametersAt(i).SequenceEqual(ParametersAt(overloads[0]), StringComparer.Ordinal));
         var found = Enumerable.Range(0, Decorating ? Lent.Length : Entries.Length)
             .Where(i => string.Equals(Decorating ? Lent[i].Name : Entries[i].Name, row.CalledTransition, StringComparison.Ordinal)
                 && labels.Exists(label => Has(i, label)))
             .ToList();
         if (found.Count > 1)
             found = found.FindAll(i => labels.TrueForAll(label => Has(i, label)));
-        if (found.Count > 1)
+        if (!ShareTheirLabels(found))
         {
             var passed = names.Length - names.Count(name => name is not null && capabilities.Contains(name, StringComparer.Ordinal));
             found = found.FindAll(i => (Decorating || !Entries[i].IsCreation ? 1 : 0) + ParametersAt(i).Count() == passed);
         }
-        // Overloads that differ only in the types of their parameters have one list of labels.
-        return found.Count > 0 && found.TrueForAll(i => ParametersAt(i).SequenceEqual(ParametersAt(found[0]), StringComparer.Ordinal))
-            ? found[0]
-            : -1;
+        return found.Count > 0 && ShareTheirLabels(found) ? found[0] : -1;
     }
 
     /// <summary>The lent transition called by <paramref name="call"/> in a verify or forall row.</summary>

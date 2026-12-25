@@ -889,7 +889,7 @@ internal sealed class DocumentSymbolWalker
             variantKey = headName.Contains('.')
                 ? read is null ? null : VariantKeyOf(read, variantName)
                 : variantOf(variantName);
-            if (variantKey is not null && FindNameSpan(construct.Written.Location, variantName) is { } headSpan)
+            if (variantKey is not null && FindLastNameSpan(construct.Written.Location, headName.Split('.')) is { } headSpan)
                 _references.Add(new SymbolReference(variantKey, headSpan, UsageKind.InPattern));
             else if (variantKey is null && !headName.Contains('.')
                      && ResolveTypeKey(headName) is { } typeKey
@@ -1256,16 +1256,7 @@ internal sealed class DocumentSymbolWalker
             BoundRecord record => record.Written.Location,
             _ => unwrapped.Location,
         };
-        if (form.Owner is { } owner)
-        {
-            foreach (var part in owner.Split('.'))
-            {
-                if (FindNameSpan(from, part) is not { } span)
-                    return null;
-                from = SkipTypeArguments(new SourceLocation(span.Line, span.Column + span.Length));
-            }
-        }
-        return FindNameSpan(from, form.Variant);
+        return FindLastNameSpan(from, form.Owner is { } owner ? [.. owner.Split('.'), form.Variant] : [form.Variant]);
     }
 
     private SourceLocation SkipTypeArguments(SourceLocation from)
@@ -1594,16 +1585,14 @@ internal sealed class DocumentSymbolWalker
             return;
         }
 
-        // Types used in value position (e.g. bare enum-like usage)
+        // A built-in type has no value, but a rejection can have its name.
         var typeKey = ResolveTypeKey(id.Name);
-        if (typeKey is not null)
-        {
-            AddRefAt(typeKey, id.Location, id.Name, Effective(UsageKind.ValuePosition));
-            return;
-        }
-
-        if (AliasRejectionKey(id.Name) is { } rejectionKey)
+        if ((typeKey is null || _table.ResolveType(id.Name) is { IsBuiltIn: true })
+            && AliasRejectionKey(id.Name) is { } rejectionKey)
             AddRefAt(rejectionKey, id.Location, id.Name, Effective(UsageKind.ValuePosition));
+        // Types used in value position (e.g. bare enum-like usage)
+        else if (typeKey is not null)
+            AddRefAt(typeKey, id.Location, id.Name, Effective(UsageKind.ValuePosition));
     }
 
     private void WalkSubjectKeyword(BoundIt it)
@@ -1748,7 +1737,7 @@ internal sealed class DocumentSymbolWalker
         if (aliasKey is not null)
         {
             // Span the member name (last part) so rename rewrites just the name
-            var lastSpan = FindNameSpan(from, parts[^1]);
+            var lastSpan = FindLastNameSpan(from, parts);
             if (lastSpan is not null)
                 _references.Add(new SymbolReference(aliasKey, lastSpan, Effective(UsageKind.ValuePosition)));
             return;
@@ -1825,6 +1814,8 @@ internal sealed class DocumentSymbolWalker
     private void WalkMemberAccess(BoundExpr receiver, string memberName, SourceLocation location, bool isCallTarget)
     {
         WalkExpr(receiver);
+        // The receiver can spell the member too.
+        location = HirBinder.Unwrap(receiver).End ?? location;
 
         if (isCallTarget)
         {
@@ -2065,9 +2056,13 @@ internal sealed class DocumentSymbolWalker
         var variantKey = headName.Contains('.')
             ? read is null ? null : VariantKeyOf(read, variantName)
             : variantOf(variantName);
-        if (variantKey is not null && AfterOwner(head) is var from && FindNameSpan(from, variantName) is { } headSpan)
-            _references.Add(new SymbolReference(variantKey, headSpan, UsageKind.InPattern));
-        else if (variantKey is null && !headName.Contains('.')
+        if (variantKey is not null)
+        {
+            AddOwnerReference(head);
+            if (FindLastNameSpan(head.Location, headName.Split('.')) is { } headSpan)
+                _references.Add(new SymbolReference(variantKey, headSpan, UsageKind.InPattern));
+        }
+        else if (!headName.Contains('.')
                  && ResolveTypeKey(headName) is { } typeKey
                  && FindNameSpan(head.Location, headName) is { } typeSpan)
             _references.Add(new SymbolReference(typeKey, typeSpan, UsageKind.TypePosition));
@@ -2075,15 +2070,12 @@ internal sealed class DocumentSymbolWalker
         WalkRecordPatternFields(record, variantKey, variantName, read);
     }
 
-    /// <summary>Adds the reference to the union before the case in <c>Choice.Card { … }</c>, and returns where the case
-    /// name starts.</summary>
-    private SourceLocation AfterOwner(BoundTypeRef head)
+    /// <summary>Adds the reference to the union before the case in <c>Choice.Card { … }</c>.</summary>
+    private void AddOwnerReference(BoundTypeRef head)
     {
         var dot = head.Head.LastIndexOf('.');
-        if (dot < 0 || ResolveTypeKey(head.Head[..dot]) is not { } owner || FindNameSpan(head.Location, head.Head[..dot]) is not { } span)
-            return head.Location;
-        _references.Add(new SymbolReference(owner, span, UsageKind.InPattern));
-        return new SourceLocation(span.Line, span.Column + span.Length);
+        if (dot > 0 && ResolveTypeKey(head.Head[..dot]) is { } owner && FindNameSpan(head.Location, head.Head[..dot]) is { } span)
+            _references.Add(new SymbolReference(owner, span, UsageKind.InPattern));
     }
 
     private void WalkRecordPatternFields(
@@ -2383,7 +2375,7 @@ internal sealed class DocumentSymbolWalker
         var typeKey = ResolveTypeKey(typeName);
         if (typeKey is not null)
         {
-            var span = FindNameSpan(construct.Location, memberName);
+            var span = FindLastNameSpan(construct.Location, typeName.Split('.'));
             if (span is not null)
                 _references.Add(new SymbolReference(typeKey, span, Effective(UsageKind.TypePosition)));
         }
@@ -2897,6 +2889,20 @@ internal sealed class DocumentSymbolWalker
         }
 
         return null;
+    }
+
+    /// <summary>The last of <paramref name="parts"/>, which a part before it can spell too.</summary>
+    private SymbolSpan? FindLastNameSpan(SourceLocation from, IReadOnlyList<string> parts)
+    {
+        SymbolSpan? last = null;
+        foreach (var part in parts)
+        {
+            last = FindNameSpan(from, part);
+            if (last is null)
+                return null;
+            from = SkipTypeArguments(new SourceLocation(last.Line, last.Column + last.Length));
+        }
+        return last;
     }
 
     private SymbolSpan? FindDottedNameSpan(SourceLocation from, string dottedName)

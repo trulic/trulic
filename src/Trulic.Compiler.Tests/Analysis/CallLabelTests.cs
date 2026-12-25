@@ -156,6 +156,7 @@ public class CallLabelTests
     [InlineData("Go(Off, x: 1) == On", "Go(state, x)", "x: 1")]
     [InlineData("Go(Off, 1) == On then Step(z: 1) == Dim", "Step(z)", "z: 1")]
     [InlineData("Set(Off, v: 1) == On", "Set(state, v)", "v: 1")]
+    [InlineData("Set(Off, 1, v: 2) == On", "Set(state, v)", "v: 2")]
     [InlineData("Go(Off, 1, 2, 3) == Dim", null)]
     [InlineData("Go(Off, 1, 2) == Dim", null)]
     public void ALabelInATransitionRow_NamesTheOverloadThatHasIt(string row, string? form, params string[] labels)
