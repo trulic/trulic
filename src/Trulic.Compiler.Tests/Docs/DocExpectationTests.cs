@@ -166,7 +166,7 @@ public class DocExpectationTests
               return i
 
               verify "rows" {
-                (Invoice.Open, true) is { Id: 1 } emits [Ledger.Posted { Region: "NW", Bill: { Token: "KEY0001" } }]
+                (Invoice.Open, true) is { Id: 1 } emits [Ledger.Posted { Region: "NW", Bill: { Token: "KEY0001", Id: > 0 } }]
                 (Invoice.Open, true) is { Id: 1 } emits [Ledger.Posted { Bill.Token: != "KEY0003" }]
                 (Invoice.Open, false) rejects Late { Region: "NW", Bill.Token: != "KEY0005" }
                 (Invoice.Open, true) is { Token: != "KEY0007", Id: 1 } emits [Ledger.Posted { Region: "NW" }]
@@ -183,7 +183,7 @@ public class DocExpectationTests
 
         Assert.Equal(
             [
-                "Ledger.Posted { Region: \"NW\", Bill: [redacted] }",
+                "Ledger.Posted { Region: \"NW\", Bill.Token: [redacted], Bill.Id: > 0 }",
                 "Ledger.Posted { Bill.Token: [redacted] }",
                 "Late { Region: \"NW\", Bill.Token: [redacted] }",
                 "[redacted] | Id: 1",
@@ -205,7 +205,7 @@ public class DocExpectationTests
             }));
         var md = DocumentationMarkdownEmitter.Emit(system, system.Modules[0]);
         foreach (var output in new[] { DocumentationJsonEmitter.Emit(system), md })
-            foreach (var sentinel in new[] { "KEY0003", "KEY0005", "KEY0007" })
+            foreach (var sentinel in new[] { "KEY0001", "KEY0003", "KEY0005", "KEY0007" })
                 Assert.DoesNotContain(sentinel, output, StringComparison.Ordinal);
     }
 }

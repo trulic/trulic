@@ -160,9 +160,11 @@ public sealed class VerifyExpectationSyntax : SyntaxView
     /// <summary>The Boolean condition after <c>assert</c>, or null.</summary>
     public SyntaxView? Law => Kind == SyntaxKind.AssertExpectation ? ValueAt(0) : null;
 
-    /// <summary>The items of <c>is { … }</c>, or null.</summary>
-    public IReadOnlyList<FieldExpectationSyntax>? PatternItems =>
-        _patternItems ??= Kind == SyntaxKind.IsPatternExpectation ? Children<FieldExpectationSyntax>(SyntaxKind.FieldExpectation) : null;
+    /// <summary>The items of <c>is { … }</c>, or null. A nested block <c>F: { G: v }</c> stands as its own items, each
+    /// at its whole <see cref="FieldExpectationSyntax.Path"/>.</summary>
+    public IReadOnlyList<FieldExpectationSyntax>? PatternItems => _patternItems ??= Kind == SyntaxKind.IsPatternExpectation
+        ? FieldExpectationSyntax.Flattened(Children<FieldExpectationSyntax>(SyntaxKind.FieldExpectation))
+        : null;
 
     public bool NeverRejects => Kind == SyntaxKind.RejectsExpectation && Token(TokenKind.Never) is not null;
 
@@ -210,11 +212,36 @@ public sealed class FieldExpectationSyntax : SyntaxView
 
     internal FieldExpectationSyntax(SyntaxNode node) : base(node) { }
 
-    /// <summary>The name tokens of the field path before the colon; empty for a bare predicate.</summary>
-    public IReadOnlyList<SyntaxToken> PathTokens => _pathTokens ??= NameTokens(Child(SyntaxKind.FieldPath));
+    /// <summary>The items with each nested block replaced by its own items.</summary>
+    internal static IReadOnlyList<FieldExpectationSyntax> Flattened(IReadOnlyList<FieldExpectationSyntax> items) =>
+        items.Any(item => item.Nested is not null)
+            ? [.. items.SelectMany(item => item.Nested is { } nested ? Flattened(nested.Items) : [item])]
+            : items;
 
-    /// <summary>The field path before the colon, or null for a bare predicate.</summary>
+    /// <summary>The name tokens of <see cref="Path"/>; empty for a bare predicate.</summary>
+    public IReadOnlyList<SyntaxToken> PathTokens => _pathTokens ??= EnclosingItem is { } outer
+        ? [.. outer.PathTokens, .. NameTokens(Child(SyntaxKind.FieldPath))]
+        : NameTokens(Child(SyntaxKind.FieldPath));
+
+    /// <summary>The path of the field the item reads, or null for a bare predicate: <c>F.G</c> for <c>F.G: v</c> and for
+    /// the inner item of <c>F: { G: v }</c>.</summary>
     public IReadOnlyList<string>? Path => Child(SyntaxKind.FieldPath) is null ? null : (_path ??= QualifiedNames.PartValues(PathTokens));
+
+    /// <summary>The part of <see cref="Path"/> written in this item, or null for a bare predicate.</summary>
+    public IReadOnlyList<string>? OwnPath =>
+        Child(SyntaxKind.FieldPath) is { } written ? QualifiedNames.PartValues(NameTokens(written)) : null;
+
+    /// <summary>The item whose comparison chain holds <paramref name="comparison"/>.</summary>
+    internal static FieldExpectationSyntax? ItemOf(SyntaxView comparison)
+    {
+        var node = comparison.Node.Parent;
+        while (node?.Kind is SyntaxKind.BinaryPattern or SyntaxKind.ParenthesizedExpression or SyntaxKind.ParenthesizedPattern)
+            node = node.Parent;
+        return Of(node) as FieldExpectationSyntax;
+    }
+
+    private FieldExpectationSyntax? EnclosingItem =>
+        Node.Parent is { Kind: SyntaxKind.NestedFieldExpectation, Parent: { } outer } ? Of(outer) as FieldExpectationSyntax : null;
 
     /// <summary>The span of path segment <paramref name="index"/>, or null when out of range.</summary>
     public NameSpan? PathSpan(int index) => QualifiedNames.PartSpan(PathTokens, index);

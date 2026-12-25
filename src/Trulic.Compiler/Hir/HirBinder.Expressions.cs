@@ -290,9 +290,7 @@ internal sealed partial class HirBinder
                     fieldExp.Path is { } fePath ? [.. fePath] : ImmutableArray<string>.Empty,
                     Key: null, BindExpr(feVal));
             case FieldComparisonExpectationSyntax cmp:
-                return Unwrap(BindFieldExpectationPredicate(cmp, EnclosingFieldPathOf(cmp.Node)));
-            case NestedFieldExpectationSyntax nested:
-                return Unwrap(BindNestedFieldExpectation(nested, EnclosingFieldPathOf(nested.Node)));
+                return Unwrap(BindFieldExpectationPredicate(cmp, FieldExpectationSyntax.ItemOf(cmp)?.Path ?? []));
             case IndexedFieldAssignmentSyntax indexed:
                 return new BoundIndexedFieldUpdate(syntax, type,
                     [.. indexed.Segments.Select(segment => Register(new BoundPathSegment(
@@ -381,28 +379,6 @@ internal sealed partial class HirBinder
         }
     }
 
-    private static List<string> EnclosingFieldPathOf(SyntaxNode node)
-    {
-        var segments = new List<IReadOnlyList<string>>();
-        for (var parent = node.Parent; parent is not null; parent = parent.Parent)
-        {
-            if (parent.Kind == SyntaxKind.FieldExpectation
-                && SyntaxView.Of(parent) is FieldExpectationSyntax { Path: { Count: > 0 } path })
-            {
-                segments.Add(path);
-            }
-            else if (parent.Kind is not (SyntaxKind.BinaryPattern or SyntaxKind.NestedFieldExpectation
-                or SyntaxKind.ParenthesizedExpression or SyntaxKind.ParenthesizedPattern))
-            {
-                break;
-            }
-        }
-        var full = new List<string>();
-        for (var i = segments.Count - 1; i >= 0; i--)
-            full.AddRange(segments[i]);
-        return full;
-    }
-
     private BoundExpr SynthesizeFieldPath(IReadOnlyList<string> path, SourceLocation location)
     {
         if (path.Count == 0)
@@ -476,57 +452,6 @@ internal sealed partial class HirBinder
             default:
                 return BindExpr(expr);
         }
-    }
-
-    private BoundExpr BindNestedFieldExpectation(NestedFieldExpectationSyntax nested, IReadOnlyList<string> parentPath)
-    {
-        var entries = new List<BoundExpr>(nested.Items.Count);
-        foreach (var entry in nested.Items)
-        {
-            IReadOnlyList<string> fullPath = entry.Path is { Count: > 0 } sub
-                ? [.. parentPath, .. sub]
-                : parentPath;
-            if (entry.Nested is { } subNested)
-            {
-                entries.Add(BindNestedFieldExpectation(subNested, fullPath));
-            }
-            else if (entry.BoundPath is not null && entry.Predicate is { } compPred)
-            {
-                entries.Add(BindFieldExpectationPredicate(compPred, fullPath));
-            }
-            else if (entry.Value is { } val)
-            {
-                var left = SynthesizeFieldPath(fullPath, entry.Location);
-                var right = BindExpr(val);
-                var eq = Register(new BoundBinary(
-                    entry.Node, TypeOf(entry) ?? _analysis.BuiltInType("Boolean", entry.Location),
-                    left, "==", right));
-                entries.Add(Wrap(entry, eq));
-            }
-            else if (entry.Predicate is { } bare)
-            {
-                entries.Add(BindExpr(bare));
-            }
-        }
-        if (entries.Count == 0)
-            return Register(new BoundErrorExpr(nested.Node, null, []));
-        if (entries.Count == 1)
-            return entries[0];
-        var boolType = TypeOf(nested) ?? _analysis.BuiltInType("Boolean", nested.Location);
-        var conjunction = entries[0];
-        for (var i = 1; i < entries.Count; i++)
-        {
-            var isLast = i == entries.Count - 1;
-            conjunction = isLast
-                ? Register(new BoundBinary(nested.Node, boolType, conjunction, "&&", entries[i]))
-                : new BoundBinary(Synthesis.NoSyntax, boolType, conjunction, "&&", entries[i])
-                {
-                    Synthesized = true,
-                    SynthesizedAt = nested.Location,
-                    SynthesizedEnd = nested.End,
-                };
-        }
-        return Wrap(nested, conjunction);
     }
 
     /// <summary>The type of a rejection case the typing gives the built-in <c>ValidationError</c>, once its symbol names

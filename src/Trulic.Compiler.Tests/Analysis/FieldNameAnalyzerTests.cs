@@ -337,6 +337,31 @@ public class FieldNameAnalyzerTests
         Assert.Equal("state one condition for 'Qty': join the two with `&&`, as in `Qty: > 0 && < 10`", diagnostic.Help);
     }
 
+    /// <summary>A nested block names the fields its dotted items would.</summary>
+    [Theory]
+    [InlineData("In: { A: 1, A: 1 }")]
+    [InlineData("In: { A: 1 }, In.A: 1")]
+    [InlineData("In.A: > 0, In: { B: 2, A: < 5 }")]
+    public void AFieldNamedInANestedBlockAndAgain_IsRefusedAtTheSecond(string items)
+    {
+        var row = $"  verify \"v\" {{ (1) is {{ {items} }} }}";
+        var diagnostic = Assert.Single(FieldDiagnostics($$"""
+            pure G(n: Integer): Item
+            {
+              return Item { Qty: n, In: Inner { A: 1, B: 2 }, Lines: [] }
+
+            {{row}}
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.DuplicateFieldName, diagnostic.Code);
+        Assert.StartsWith("This `is { … }` names 'In.A' twice", diagnostic.Message, StringComparison.Ordinal);
+        var second = items.StartsWith("In: { A: 1 }", StringComparison.Ordinal)
+            ? row.LastIndexOf("In.A", StringComparison.Ordinal)
+            : row.LastIndexOf("A:", StringComparison.Ordinal);
+        Assert.Equal(second + 1, diagnostic.Location.Column);
+    }
+
     /// <summary>An `is { … }` reads its path: a list's own member is no
     /// field, and no field is missing (#1358's note).</summary>
     [Theory]

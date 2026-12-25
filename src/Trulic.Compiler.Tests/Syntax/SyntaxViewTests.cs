@@ -213,14 +213,13 @@ public class SyntaxViewTests
             """);
         var items = Assert.Single(Assert.Single(function.VerifyBlocks).Assertions).Expected!.PatternItems!;
 
-        var (equality, chain, nested, bare) = (items[0], items[1], items[2], items[3]);
+        var (equality, chain, city, bare) = (items[0], items[1], items[2], items[3]);
         Assert.Equal(("[]", null), (equality.Value?.ToString(), equality.Predicate));
         Assert.Null(chain.Value);
         Assert.Equal("> 0 && < 9", Assert.IsType<BinaryPatternSyntax>(chain.Predicate).ToString());
         Assert.Equal(["Total"], chain.BoundPath);
-        Assert.Null(nested.Value);
-        var city = Assert.Single(Assert.IsType<NestedFieldExpectationSyntax>(nested.Predicate).Items);
-        Assert.Equal(["City"], city.Path);
+        Assert.Equal(["Home", "City"], city.Path);
+        Assert.Equal(["City"], city.OwnPath);
         Assert.Equal(("\"Oslo\"", null), (city.Value?.ToString(), city.Predicate));
         Assert.Equal((null, null, "Lines == []"), (bare.Path, bare.Value, bare.Predicate?.ToString()));
         Assert.Equal(new SourceLocation(8, 68), bare.Location);
@@ -563,7 +562,7 @@ public class SyntaxViewTests
     }
 
     [Fact]
-    public void Field_expectation_exposes_path_spans_and_nested_block()
+    public void Field_expectation_exposes_the_spans_of_its_whole_path()
     {
         var function = Function("""
             pure F(o: Order): Order
@@ -571,7 +570,7 @@ public class SyntaxViewTests
               return o
 
               verify "forms" {
-                (o) is { Lines: > 0 && < 9, Home: { City: "Oslo", } }
+                (o) is { Lines: > 0 && < 9, Home: { City: "Oslo", Street.Name: "Bogstad", } }
               }
             }
             """);
@@ -581,11 +580,11 @@ public class SyntaxViewTests
         Assert.NotNull(items[0].PathSpan(0));
         Assert.Null(items[0].PathSpan(1));
         Assert.Equal(items[0].PathSpan(0), Assert.Single(items[0].BoundPathSpans!));
-        Assert.Null(items[0].Nested);
 
-        Assert.Null(items[1].BoundPathSpans);
-        Assert.NotNull(items[1].Nested);
-        Assert.True(items[1].Nested!.TrailingComma);
+        Assert.Equal(["Home", "City"], items[1].PathTokens.Select(t => t.Value));
+        Assert.Equal(["Home", "Street", "Name"], items[2].PathTokens.Select(t => t.Value));
+        Assert.Equal(items[1].PathSpan(0), items[2].PathSpan(0));
+        Assert.Equal(3, items.Count);
     }
 
     [Fact]

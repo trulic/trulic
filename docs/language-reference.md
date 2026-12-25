@@ -4981,6 +4981,8 @@ collision-free spelling for the type parameter throughout its members and
 boundary parser. Documentation continues to show the source type parameter.
 A type parameter with the name of its declaration (`shape Pair<Pair>`), or with
 the name of a variant of its union, is `TRULIC2003`.
+Another declaration can have the name of a type parameter, such as `enum T`
+beside `shape Box<T>`. Inside `Box`, `T` is the parameter.
 
 **Semantic rules for generic envelopes.** Because a generic envelope is data, not logic, a type parameter `T` is *opaque* — the envelope is defined for every instantiation, so it may not assume any capability a particular `T` might have:
 
@@ -5018,6 +5020,8 @@ the [coercion rules](#331-coercion-lattice-nominal-isolation). A payload
 incompatibility can report `TRULIC2146`. This added stored-container admission follows aliases and declared traits;
 it adds no width, case or Result-arm conversion. An unchanged Result element can remain inside
 a List, Option or Map conversion; existing direct conversions still apply.
+A list literal, a `List.Repeat` or a `Some(…)` written at the payload is no stored container: each
+value in it lands on its own, so over an `Integer` `n`, `Bag.Of([n])` builds a `Bag<Decimal>`.
 Checks on the target alias still
 require proof or a clause that carries their rejection. Stored declared
 instances follow [their type-argument rules](#398-constructing-generic-values).
@@ -5028,9 +5032,8 @@ literal outside its range there is `TRULIC2054` at the literal
 arguments, takes them from its slot or infers them, and in the positional and
 the named form, a transition target included:
 `Box<Integer>.Full(9223372036854775808)` and
-`Box.Full { V: 9223372036854775808 }` are each one error. A `forall` row,
-whose integers are unbounded, and a tag expectation, which no emitter lowers,
-are not judged. A dropped match arm or table row is judged, as its other
+`Box.Full { V: 9223372036854775808 }` are each one error, as at any other
+`Integer` slot. A dropped match arm or table row is judged, as its other
 checks are. The error does not hide a type error in the same statement.
 
 **Host JSON.** Every Trulic shape, entity, union, error, and standalone union
@@ -9270,7 +9273,9 @@ pure ProcessOrder(order: Order): Receipt rejects OrderError {
 
 Inside an `is { }` block the **colon binds one field to an expectation**, and the
 expectation slot is wide — a value (equality), a comparison predicate, a
-predicate chain (desugaring to a conjunction), or a nested `{ }` block:
+predicate chain (desugaring to a conjunction), or a nested `{ }` block. A nested
+block means the same as its items written with dotted names, so
+`Home: { City: "Oslo" }` is `Home.City: "Oslo"`:
 
 ```trulic
 shape Receipt { Total: Decimal }
@@ -9292,7 +9297,8 @@ inside containers.
 
 The rule in one sentence: *about one field → colon; about the subject as a whole
 → a bare boolean expression* (e.g. Items.contains(x)).
-Name each field once. Two items on one field are TRULIC2036; write a range as one chain (Total: > 30.00 && < 100.00). A value item
+Name each field once. Two items on one field are `TRULIC2036`, whether each is dotted or in a
+nested block; write a range as one chain (`Total: > 30.00 && < 100.00`). A value item
 (`Total: 35.0`) or a chain item (`Total: > 30.00`) on a name the subject does
 not declare is `TRULIC2010`, at each segment of a dotted item, with a
 "did you mean" (§5.6). A whole-subject item is a `Boolean`; another value there

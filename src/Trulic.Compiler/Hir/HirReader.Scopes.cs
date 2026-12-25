@@ -541,9 +541,6 @@ internal sealed partial class HirReader
             case FieldComparisonExpectationSyntax fce:
                 Visit(fce.Right, at);
                 break;
-            case NestedFieldExpectationSyntax nfe:
-                foreach (var item in nfe.Items) Visit(item, at);
-                break;
         }
     }
     private void VisitTable(TableExpressionSyntax table, Standing at)

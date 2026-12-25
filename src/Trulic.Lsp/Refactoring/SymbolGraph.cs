@@ -1084,40 +1084,33 @@ internal sealed class DocumentSymbolWalker
                 WalkExpr(emit);
         }
         if (expected.PatternItems is { } patternItems)
-        {
-            var fields = patternItems.Where(i => i.Field is not null).Select(i => i.Field!).ToList();
-            if (fields.Count > 0 && subjectTypeName is not null)
-                WalkFieldAssignments(fields, subjectTypeName, expected.Location, UsageKind.InVerify);
-            WalkPredicateItems(patternItems, subjectTypeName, null, expected.Location);
-        }
+            WalkExpectationItems(patternItems, subjectTypeName, null, expected.Location);
         foreach (var payload in expected.ExpectedPayloads)
-            WalkPredicateItems(payload.Items, null, payload.PayloadCase, payload.Location);
+            WalkExpectationItems(payload.Items, null, payload.PayloadCase, payload.Location);
     }
 
-    /// <summary>Walks the items of an <c>is { … }</c> list that test a field of the subject, which is the type
-    /// <paramref name="subjectTypeName"/> or the case <paramref name="payloadCase"/> of an expected payload.</summary>
-    private void WalkPredicateItems(
-        IEnumerable<BoundExpectationItem> patternItems, string? subjectTypeName, BoundType? payloadCase, SourceLocation location)
+    /// <summary>Walks the items of an <c>is { … }</c> list. The subject is the type <paramref name="subjectTypeName"/>
+    /// or the case <paramref name="payloadCase"/> of an expected payload.</summary>
+    private void WalkExpectationItems(
+        ImmutableArray<BoundExpectationItem> items, string? subjectTypeName, BoundType? payloadCase, SourceLocation location)
     {
+        // The items of one nested block share the names before it, so each such name is walked once per item.
+        var walked = _references.Count;
+        foreach (var item in items)
+            if (item.Field is { } field)
+            {
+                WalkExpectationPath(item, field.Path, subjectTypeName, payloadCase);
+                WalkExpr(field.Value);
+            }
         var previousSubject = _predicateSubjectType;
         var previousBindings = _predicateSubjectBindings;
         _predicateSubjectType = subjectTypeName;
-        foreach (var item in patternItems)
+        foreach (var item in items)
             if (item.Predicate is not null)
             {
-                var subjectBound = payloadCase ?? SubjectBoundType(subjectTypeName, item.Location);
-                var hasWrittenPath = false;
-                if (item.BoundPath is { Length: > 0 } boundPath)
-                {
-                    hasWrittenPath = true;
-                    WalkExpectationPath(boundPath, subjectTypeName, subjectBound, item.Location);
-                }
-                else if (SyntaxView.Of(item.Syntax) is FieldExpectationSyntax { Nested: { } nested, Path: { Count: > 0 } outerPath })
-                {
-                    hasWrittenPath = true;
-                    WalkExpectationPath(outerPath, subjectTypeName, subjectBound, item.Location, out var nestedType);
-                    WalkNestedExpectationPaths(nested, nestedType);
-                }
+                var hasWrittenPath = item.BoundPath is { Length: > 0 };
+                if (hasWrittenPath)
+                    WalkExpectationPath(item, item.BoundPath!.Value, subjectTypeName, payloadCase);
                 _predicateSubjectBindings = SyntaxView.Of(item.Predicate.Syntax) is { } predicateView
                     ? SubjectMemberBindings.Collect(
                         predicateView, PredicateMembers(subjectTypeName, location), _analysis,
@@ -1128,6 +1121,9 @@ internal sealed class DocumentSymbolWalker
                 else
                     WalkExpr(item.Predicate);
             }
+        var references = _references.Skip(walked).Distinct().ToList();
+        _references.RemoveRange(walked, _references.Count - walked);
+        _references.AddRange(references);
         _predicateSubjectType = previousSubject;
         _predicateSubjectBindings = previousBindings;
     }
@@ -1139,29 +1135,13 @@ internal sealed class DocumentSymbolWalker
             : TypeNamed(typeName, location);
 
     private void WalkExpectationPath(
-        IReadOnlyList<string> path, string? subjectTypeName, BoundType? subjectBound, SourceLocation location) =>
-        WalkExpectationPath(path, subjectTypeName, subjectBound, location, out _);
-
-    private void WalkExpectationPath(
-        IReadOnlyList<string> path, string? subjectTypeName, BoundType? subjectBound, SourceLocation location,
-        out BoundType? endType)
+        BoundExpectationItem item, IReadOnlyList<string> path, string? subjectTypeName, BoundType? payloadCase)
     {
+        var subjectBound = payloadCase ?? SubjectBoundType(subjectTypeName, item.Location);
         var firstKey = subjectBound is null && subjectTypeName is not null && path.Count > 0
             ? FieldKeyOf(subjectTypeName, path[0])
             : null;
-        WalkFieldPath(path, subjectBound, location, UsageKind.InVerify, firstKey, out endType);
-    }
-
-    private void WalkNestedExpectationPaths(NestedFieldExpectationSyntax nested, BoundType? containerType)
-    {
-        foreach (var entry in nested.Items)
-        {
-            if (entry.Path is not { Count: > 0 } entryPath)
-                continue;
-            WalkFieldPath(entryPath, containerType, entry.Location, UsageKind.InVerify, firstKey: null, out var entryType);
-            if (entry.Nested is { } subNested)
-                WalkNestedExpectationPaths(subNested, entryType);
-        }
+        WalkFieldPath(path, subjectBound, item.Location, UsageKind.InVerify, firstKey, item);
     }
 
     private void WalkBoundExpectationPredicate(BoundExpr expr)
@@ -1169,15 +1149,14 @@ internal sealed class DocumentSymbolWalker
         var unwrapped = HirBinder.Unwrap(expr);
         if (unwrapped is BoundBinary binary)
         {
-            // Colon-bound comparisons and nested field expectations synthesize their LHS field path;
+            // Colon-bound comparisons synthesize their LHS field path;
             // the written path was already walked at its colon site.
             if (HirBinder.Unwrap(binary.Left) is { Synthesized: true } and (BoundFieldReference or BoundPath))
             {
                 WalkExpr(binary.Right);
                 return;
             }
-            if (binary.Syntax.Kind is SyntaxKind.BinaryPattern or SyntaxKind.NestedFieldExpectation
-                || binary.Synthesized)
+            if (binary.Syntax.Kind is SyntaxKind.BinaryPattern || binary.Synthesized)
             {
                 WalkBoundExpectationPredicate(binary.Left);
                 WalkBoundExpectationPredicate(binary.Right);
@@ -2423,14 +2402,11 @@ internal sealed class DocumentSymbolWalker
         WalkFieldPath(path, TypeNamed(containerTypeName, from), from, usage,
             path.Count > 0 ? FieldKeyOf(containerTypeName, path[0]) : null);
 
+    /// <param name="written">The node that knows where each part of <paramref name="path"/> is written; without it, the
+    /// parts follow <paramref name="from"/>.</param>
     private SourceLocation WalkFieldPath(
         IReadOnlyList<string> path, BoundType? containerType, SourceLocation from, UsageKind usage,
-        SymbolKey? firstKey = null) =>
-        WalkFieldPath(path, containerType, from, usage, firstKey, out _);
-
-    private SourceLocation WalkFieldPath(
-        IReadOnlyList<string> path, BoundType? containerType, SourceLocation from, UsageKind usage,
-        SymbolKey? firstKey, out BoundType? endType)
+        SymbolKey? firstKey = null, BoundNode? written = null)
     {
         var currentType = containerType;
         var searchFrom = from;
@@ -2444,7 +2420,7 @@ internal sealed class DocumentSymbolWalker
             if (currentType is null && key is null)
                 break;
 
-            var span = FindNameSpan(searchFrom, segment);
+            var span = FindNameSpan(written?.WrittenPartSpan(i)?.Start ?? searchFrom, segment);
             if (span is null)
                 break;
 
@@ -2456,7 +2432,6 @@ internal sealed class DocumentSymbolWalker
             currentType = currentType is not null ? FieldTypeOf(currentType, segment) : null;
         }
 
-        endType = currentType;
         return searchFrom;
     }
 
