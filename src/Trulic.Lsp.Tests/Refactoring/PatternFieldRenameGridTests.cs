@@ -477,6 +477,46 @@ public class PatternFieldRenameGridTests
           }
         }
         """, Field.BoxIn)]
+    [InlineData("nested-payload", """
+
+
+        union Log { Kept(Box: Box, N: Integer) }
+        error Full { Over(Box: Box, N: Integer) }
+
+        pure Keep(b: Box, n: Integer): Integer rejects Full
+        {
+          if (n > 1) { reject Full.Over { Box: b, N: n } }
+          emit Log.Kept { Box: b, N: n }
+          return n
+
+          verify "keeps" {
+            (Box { «IN»: Inner { «A»: 1, B: 2 }, A: 3 }, 1) == 1 emits [Log.Kept { Box: { «IN»: { «A»: 1, B: 2 }, A: 3 }, N: 1 }]
+            (Box { «IN»: Inner { «A»: 1, B: 2 }, A: 3 }, 1) == 1 emits [Kept { Box: { «IN»: { «A»: 1, B: > 1 } }, N: > 0 }]
+            (Box { «IN»: Inner { «A»: 1, B: 2 }, A: 3 }, 2) rejects Full.Over { Box: { «IN»: { «A»: 1, B: > 1 }, A: 3 } }
+            (Box { «IN»: Inner { «A»: 1, B: 2 }, A: 3 }, 2) rejects Over { Box.«IN».«A»: 1, Box: { «IN»: { B: 2 } } }
+          }
+        }
+        """, Field.InnerA)]
+    [InlineData("nested-payload-outer-name", """
+
+
+        union Log { Kept(Box: Box, N: Integer) }
+        error Full { Over(Box: Box, N: Integer) }
+
+        pure Keep(b: Box, n: Integer): Integer rejects Full
+        {
+          if (n > 1) { reject Full.Over { Box: b, N: n } }
+          emit Log.Kept { Box: b, N: n }
+          return n
+
+          verify "keeps" {
+            (Box { «IN»: Inner { «A»: 1, B: 2 }, A: 3 }, 1) == 1 emits [Log.Kept { Box: { «IN»: { «A»: 1, B: 2 }, A: 3 }, N: 1 }]
+            (Box { «IN»: Inner { «A»: 1, B: 2 }, A: 3 }, 1) == 1 emits [Kept { Box: { «IN»: { «A»: 1, B: > 1 } }, N: > 0 }]
+            (Box { «IN»: Inner { «A»: 1, B: 2 }, A: 3 }, 2) rejects Full.Over { Box: { «IN»: { «A»: 1, B: > 1 }, A: 3 } }
+            (Box { «IN»: Inner { «A»: 1, B: 2 }, A: 3 }, 2) rejects Over { Box.«IN».«A»: 1, Box: { «IN»: { B: 2 } } }
+          }
+        }
+        """, Field.BoxIn)]
     public void AnAdjacentRoute_ReadsTheSameField(string id, string ownerExtra, Field field)
     {
         Assert.False(string.IsNullOrEmpty(id));
