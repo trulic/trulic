@@ -1761,6 +1761,9 @@ internal sealed partial class HirTyping
 
         private int _pinnedValues;
 
+        /// <summary>Whether the walk is below a slot that a peer gives, and below no slot that a declaration writes.</summary>
+        private bool _belowPeerSlot;
+
         private readonly Dictionary<SyntaxView, BoundType?> _peerSlot = new();
 
         private void Inherit(SyntaxView node)
@@ -1785,6 +1788,7 @@ internal sealed partial class HirTyping
                 CallExpressionSyntax { Target: MemberAccessExpressionSyntax { Object: { } receiver } } builder
                     when CalledMember(builder.Target) is "add" or "set" && OpenBuilder(receiver) =>
                     builder.Arguments.Prepend(receiver),
+                CallExpressionSyntax when ListBuilders.AddedTo(node) is var (built, added) => [built, added],
                 CallExpressionSyntax { Target: QualifiedNameExpressionSyntax { Parts: ["List", "Repeat"] }, Arguments: [var repeated, _] } =>
                     [repeated],
                 CallExpressionSyntax { Arguments: [var seed, LambdaExpressionSyntax { Parameters.Count: 2, Body: { } stepBody }] } fold
@@ -2783,7 +2787,7 @@ internal sealed partial class HirTyping
                         if (pin is not null) { Inherit(letValue); _pinnedValues++; }
                         if (pin is not null && HoldsARefusedConstruction(letValue)) _peerSlot[letValue] = null;
                         _letValues.Add(Unwrap(letValue));
-                        try { value = Value(letValue, env, annotation ?? pin); }
+                        try { value = ValueAt(annotation is not null, letValue, env, annotation ?? pin); }
                         finally { if (pin is not null) _pinnedValues--; }
                     }
                     _typed.RecordType(let, annotation ?? value ?? pin);
@@ -2872,6 +2876,29 @@ internal sealed partial class HirTyping
 
         private BoundType? Value(SyntaxView node, ImmutableDictionary<string, Symbol> env, BoundType? expected,
             BoundType? constructedAlias = null, bool receiver = false)
+        {
+            if (_belowPeerSlot || !_inherited.Contains(node))
+                return WalkValue(node, env, expected, constructedAlias, receiver);
+            _belowPeerSlot = true;
+            try { return WalkValue(node, env, expected, constructedAlias, receiver); }
+            finally { _belowPeerSlot = false; }
+        }
+
+        /// <summary>The value at a slot that a declaration writes when <paramref name="written"/>.</summary>
+        private BoundType? ValueAt(bool written, SyntaxView node, ImmutableDictionary<string, Symbol> env, BoundType? slot,
+            BoundType? constructedAlias = null)
+        {
+            var below = _belowPeerSlot;
+            _belowPeerSlot = below && !written;
+            try { return Value(node, env, slot, constructedAlias); }
+            finally { _belowPeerSlot = below; }
+        }
+
+        private bool WritesASlot(VariantField? field) =>
+            field is not null && _analysis.BindType(field.Type) is { } declared && !MentionsTypeParameter(declared);
+
+        private BoundType? WalkValue(SyntaxView node, ImmutableDictionary<string, Symbol> env, BoundType? expected,
+            BoundType? constructedAlias, bool receiver)
         {
             if (node is ParenthesizedExpressionSyntax { Expression: { } innerExpr })
                 return Value(innerExpr, env, expected, constructedAlias, receiver);
@@ -3711,7 +3738,7 @@ internal sealed partial class HirTyping
                 var slot = instance is null || declared is null ? declared : _analysis.Instantiated(declared, instance);
                 if (slot is not null && MentionsTypeParameter(slot)) slot = null;
                 if (slot is not null) _payloadSlots[val] = $"payload field '{field!.Name}' of variant '{variantName}'";
-                Value(val, env, slot);
+                ValueAt(WritesASlot(field), val, env, slot);
             }
         }
 
@@ -5046,13 +5073,26 @@ internal sealed partial class HirTyping
                 var slot = ArgumentSlot(call, callTarget, i, slots, intrinsic, callbackOf, env, expected);
                 var argument = call.Arguments[i] is FieldAssignmentSyntax && !_typed.CallInputs(call).IsEmpty
                     ? call.ArgumentValue(i) : call.Arguments[i];
-                Value(argument, env, slot, i == 0 ? alias?.AliasType : null);
+                var written = alias is not null || CalledFunction(call) is not null
+                    || _typed.SymbolOf(callTarget) is Symbol.Variant variant && WritesASlot(GenericPayloadOf(variant)?.ElementAtOrDefault(i));
+                ValueAt(written, argument, env, slot, i == 0 ? alias?.AliasType : null);
                 if (takesCallback && argument is not LambdaExpressionSyntax && !HoleBeneath(argument)
                     && _typed.TypeOf(argument) is { } value)
                     Hole(argument, CallbackRefusal(callbackOf!, $"this argument {MapEntry.TypeClause(value)}", null),
                         DiagnosticCodes.IntrinsicCallTypeMismatch);
             }
         }
+
+        /// <summary>The list type of the slot, when <paramref name="node"/> adds an item to a list written at that slot:
+        /// the receiver converts to the slot, so the item is judged there too.</summary>
+        private BoundType? ListBuiltAt(SyntaxView node, BoundType? slot) =>
+            ListBuilders.AddedTo(node) is { Receiver: var receiver }
+            && Argument(slot, "List", 0, 1) is not null
+            && _typed.TypeOf(receiver) is { } type
+            && _analysis.ResolveBaseType(slot!) is { Base: var list }
+            && ConversionLattice.StoredLands(type, list, _analysis)
+                ? list
+                : null;
 
         /// <summary>Records the entry that a row's head names. True when the row took its own arguments.</summary>
         private bool RowHead(CallExpressionSyntax call, NameExpressionSyntax entry, TransitionHead transition, ImmutableDictionary<string, Symbol> env)
@@ -5092,8 +5132,9 @@ internal sealed partial class HirTyping
             if (CalledMember(callTarget) is "add" or "set" && KeepsElement(call)
                 && DeclaredCallReceiver(callTarget, env) == false
                 && !(expected is not null && !_inherited.Contains(call)
-                     && IntrinsicMember(callTarget)?.Receiver is { } receiverType
-                     && ModuleAnalysis.SameType(receiverType, expected)))
+                     && (ListBuiltAt(call, expected) is not null
+                         || IntrinsicMember(callTarget)?.Receiver is { } receiverType
+                            && ModuleAnalysis.SameType(receiverType, expected))))
                 foreach (var item in call.Arguments) Inherit(item);
             if (CalledFunction(call) is not null)
                 for (var i = 0; i < call.Arguments.Count; i++)
@@ -5122,7 +5163,8 @@ internal sealed partial class HirTyping
                     _untyped.Add(lambda.Node);
             if (intrinsic is { Receiver: { } receiver })
             {
-                _typed.RecordReceiver(call, receiver);
+                _typed.RecordReceiver(call, ListBuiltAt(call, expected) ?? receiver);
+                _typed.RecordJudgedReceiver(call, _belowPeerSlot && ListBuilders.AddedTo(call) is not null ? receiver : null);
                 if (typer.ReceiverFunction(call, intrinsic.Value.Name) is { } applied)
                 {
                     _typed.RecordReceiverFunction(call, applied);
@@ -5672,11 +5714,7 @@ internal sealed partial class HirTyping
                 Sources(call, i => $"argument {i + 1} of `{built}.{constructor}`");
                 return [.. call.Arguments.Select(_ => _analysis.BuiltInType("Integer", call.Location))];
             }
-            if (ListBuilders.AddedTo(call) is { Receiver: var addedReceiver }
-                && Argument(expected, "List", 0, 1) is { } addedElement
-                && _typed.TypeOf(addedReceiver) is { } receiverType
-                && _analysis.ResolveBaseType(expected!) is { } expectedBase
-                && ConversionLattice.StoredLands(receiverType, expectedBase.Base, _analysis))
+            if (Argument(ListBuiltAt(call, expected), "List", 0, 1) is { } addedElement)
                 return [addedElement];
             if (IntrinsicMember(callTarget) is var (member, receiver) && IntrinsicSlots(member, receiver, call) is { } intrinsic)
                 return intrinsic;
@@ -5829,7 +5867,7 @@ internal sealed partial class HirTyping
                 }
                 else if (name is not null && type is not null)
                     typer.Source(val, $"field '{name}' of '{type.Name.Head}'");
-                Value(val, env, slot);
+                ValueAt(assignment.Path.Count == 1 && WritesASlot(fields?.FirstOrDefault(field => field.Name == name)), val, env, slot);
             }
         }
 
@@ -7058,7 +7096,7 @@ internal sealed partial class HirTyping
                     lead + "one holds other values and the other does not, and neither converts to the other. "
                     + $"Pass a value of type `{slot.Name.Format()}`.");
             // The slot rule judges each value written in the container.
-            if (!(node is SomeExpressionSyntax or ListExpressionSyntax || ListBuilders.IsRepeat(node))
+            if (!(node is SomeExpressionSyntax || ListBuilders.Builds(node))
                 && _analysis.ResolveBaseType(type)?.Base is
                     { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Map" or "Set" or "Option" }, TypeArguments.Count: > 0 } valueContainer
                 && _analysis.ResolveBaseType(slot)?.Base is { TypeArguments.Count: > 0 } slotContainer

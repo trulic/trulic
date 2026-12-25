@@ -751,6 +751,98 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
           }
         }
         """)]
+    // A case of a generic union, and a list or a branch written at a slot, at the types that their slots give.
+    [InlineData(16, """
+        union Slot<T> {
+          Full(V: T)
+          Pair(A: T, Bs: List<T>)
+          Empty
+        }
+
+        shape Cat { Name: String }
+
+        union Pet<T>(Cat, List<T>)
+
+        const One: Slot<Integer> = Slot.Full(1)
+
+        pure Held(n: Integer): Slot<Integer> {
+          return n > 1 ? Slot.Full(n) : One
+
+          verify "a constant" { (1) == Slot.Full(1) }
+          verify "a case" { (2) == Full(2) }
+          verify "a failing row" { (3) == Slot.Empty }
+        }
+
+        pure Wider(s: Slot<Integer>): Slot<Decimal> {
+          return s
+
+          verify "each payload" { (Slot.Pair { A: 1, Bs: [2] }) == Slot.Pair { A: 1.0, Bs: [2.0] } }
+        }
+
+        pure Updated(s: Slot<Decimal>, n: Integer): Slot<Decimal> {
+          return match s {
+            Pair pair => pair with { A: n, Bs: [n].add(1.5) }
+            other => other
+          }
+
+          verify "the update" { (Slot.Pair { A: 0.5, Bs: [] }, 1) == Slot.Pair { A: 1.0, Bs: [1.0, 1.5] } }
+        }
+
+        type Key: Integer
+
+        pure Listed(pet: Pet<Key>): Pet<Integer> {
+          return pet
+
+          verify "a listed type" { ([Key(1)]) == [1] }
+          verify "a listed shape" { (Cat { Name: "a" }) == Cat { Name: "a" } }
+        }
+
+        pure Added(n: Integer): List<Decimal> {
+          return [n].add(n)
+
+          verify "added" { (1) == [1.0, 1.0] }
+          verify "a failing sum" { (1) == [1.0] }
+        }
+
+        pure Nested(n: Integer): List<List<Decimal>> {
+          return [[n]].add([n])
+
+          verify "nested" { (1) == [[1.0], [1.0]] }
+        }
+
+        pure Seeded(n: Integer): List<Decimal> {
+          return [1, 2].fold([n].add(n), (items, i) => items.add(1.5))
+
+          verify "seeded" { (1) == [1.0, 1.0, 1.5, 1.5] }
+        }
+
+        type Row: List<Decimal>
+
+        pure RowOf(n: Integer): Row {
+          return n > 1 ? [n].add(n) : List.Repeat(n, 2)
+
+          verify "an added item" { (2) == Row([2.0, 2.0]) }
+          verify "a repeated value" { (1) == Row([1.0, 1.0]) }
+        }
+
+        pure Repeated(n: Integer): List<Rational> {
+          let two = Two { A: [1.5], B: List.Repeat(1, n) }
+          return two.B
+
+          verify "a repeated literal" { (2) == [1.0, 1.0] }
+        }
+
+        shape Two<T> { A: T, B: T }
+
+        type Tabby: Cat
+
+        pure Chosen(cat: Cat, tabby: Tabby): List<Tabby> {
+          return cat.Name == "a" ? [cat] : [tabby]
+
+          verify "the shape" { (Cat { Name: "a" }, Tabby(Cat { Name: "b" })) == [Tabby(Cat { Name: "a" })] }
+          verify "its alias" { (Cat { Name: "c" }, Tabby(Cat { Name: "b" })) == [Tabby(Cat { Name: "b" })] }
+        }
+        """)]
     public void AModuleAnAuthorCanWrite_RunsAlikeInTheEditorAndTheCli(int rows, string source)
     {
         var (modules, paths) = Analyze([("Written.trulic", "module Test.Written\n" + source)]);

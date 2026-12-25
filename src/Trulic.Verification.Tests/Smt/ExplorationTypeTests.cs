@@ -45,6 +45,7 @@ public sealed class ExplorationTypeTests
     [InlineData("List<String>", "[\"A\"]")]
     [InlineData("Map<String, Integer>", "Map<String, Integer> { \"a\": 1 }")]
     [InlineData("Payment", "Payment.Free")]
+    [InlineData("Price<Date>", "Price.Until(\"2026-01-01\")")]
     public void AFieldOfAnyTypeLeavesTheOtherFieldsOpenToTheSearch(string type, string example)
     {
         var check = Explore(Parse($$"""
@@ -57,6 +58,10 @@ public sealed class ExplorationTypeTests
             union Payment(Email, Integer) {
               Free
               Card(Number: String, Until: Date)
+            }
+            union Price<T>(List<T>, Integer) {
+              Until(Last: T)
+              Between(First: Option<T>, Last: T)
             }
             shape Line {
               Extra: {{type}}
@@ -348,22 +353,19 @@ public sealed class ExplorationTypeTests
         Assert.Null(check.Finding);
     }
 
-    [Theory]
-    [InlineData("Billable")]
-    [InlineData("Loadable<Integer>")]
-    public void AnInputWithoutAGeneratorNamesItsType(string type)
+    [Fact]
+    public void AnInputWithoutAGeneratorNamesItsType()
     {
-        var run = Parse($$"""
+        var run = Parse("""
             trait Billable { Price: Integer }
             shape Bill : Billable { Price: Integer }
-            union Loadable<T> { Loading, Loaded(Value: T) }
-            pure Fee(held: {{type}}, share: Integer): Integer {
+            pure Fee(held: Billable, share: Integer): Integer {
               return share
-              verify "none" { ({{(type == "Billable" ? "Bill { Price: 1 }" : "Loadable.Loading")}}, 2) == 2 }
+              verify "none" { (Bill { Price: 1 }, 2) == 2 }
             }
             """);
         var search = Assert.Single(ProjectExploration.Run(run, new(Rule: "Test.Fee.Fee"), default)).Search;
-        Assert.Equal((SearchStop.Unavailable, 0, "no generator for " + type), (search.Stop, search.Trials.Count, search.Reason));
+        Assert.Equal((SearchStop.Unavailable, 0, "no generator for Billable"), (search.Stop, search.Trials.Count, search.Reason));
     }
 
     [Fact]

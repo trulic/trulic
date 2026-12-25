@@ -39,6 +39,7 @@ internal sealed class BoundFacts
     private readonly HashSet<SourceLocation> _rejectionHeads = new();
     private readonly Dictionary<SourceLocation, (int Parts, BoundTypeIdentity.Declared Owner)> _pathPrefixRejections = new();
     private readonly NodeTable<BoundType> _receivers = new();
+    private readonly NodeTable<BoundType> _judgedReceivers = new();
     private readonly List<(Diagnostic Diagnostic, SyntaxNode Root, IReadOnlyList<SyntaxNode> Causes, bool BesideJoins, SyntaxNode? BranchJoin)> _holes = [];
     private readonly NodeTable<Hole> _holeNodes = new();
     private readonly Dictionary<SyntaxNode, BoundType?> _fieldOwners = new(ByReference.Instance);
@@ -563,6 +564,8 @@ internal sealed class BoundFacts
             return;
         }
         _slots.Set(node, slot);
+        // An earlier walk can have judged the value at another slot.
+        _misfits.Forget(node);
     }
 
     internal void RecordConversion(SyntaxView view, Conversion conversion, BoundType? slot = null) =>
@@ -755,6 +758,19 @@ internal sealed class BoundFacts
     internal void RecordReceiver(SyntaxNode call, BoundType receiver) => _receivers.Set(call, receiver);
 
     internal void RecordReceiver(SyntaxView call, BoundType receiver) => _receivers.Set(call.Node, receiver);
+
+    /// <summary>The own type of a written list, when a peer gives the slot that the <c>add</c> builds. The list is built at
+    /// the slot, but the item is judged against this type: a slot that a peer gives is no target for sibling aliases.</summary>
+    internal BoundType? JudgedReceiverOf(SyntaxNode call) =>
+        _judgedReceivers.TryGetValue(call, out var receiver)
+            ? receiver
+            : _judgedReceivers.TryGetAt(call, out receiver) ? receiver : null;
+
+    internal void RecordJudgedReceiver(SyntaxView call, BoundType? receiver)
+    {
+        if (receiver is null) _judgedReceivers.Forget(call.Node);
+        else _judgedReceivers.Set(call.Node, receiver);
+    }
 
     private readonly Dictionary<SyntaxNode, Symbol.Declaration> _receiverFunctions = new(ByReference.Instance);
 

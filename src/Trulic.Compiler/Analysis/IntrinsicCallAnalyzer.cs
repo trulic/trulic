@@ -429,7 +429,7 @@ public static class IntrinsicCallAnalyzer
         {
             memberName = accessName;
             if (!IntrinsicMemberCalls.IsReserved(memberName)) return null;
-            receiver = call.ReceiverType ?? MemberCallAnalyzer.ReadType(obj, scope, analysis);
+            receiver = analysis.Facts.JudgedReceiverOf(call.Syntax) ?? call.ReceiverType ?? MemberCallAnalyzer.ReadType(obj, scope, analysis);
         }
         else if (callee is BoundMemberAccess ma)
         {
@@ -552,11 +552,15 @@ public static class IntrinsicCallAnalyzer
         var (mapKey, mapValue) = kind == "Map" && baseType.TypeArguments.Count == 2
             ? (baseType.TypeArguments[0], baseType.TypeArguments[1])
             : ((BoundType?)null, (BoundType?)null);
+        // An item of a written list converts to its element type as an element of a list literal does.
+        var own = analysis.Facts.JudgedReceiverOf(call.Syntax);
+        var toWrittenList = own is null && call.View is { } view && ListBuilders.AddedTo(view) is not null;
         for (var i = 0; i < expected.Count; i++)
         {
             var argExpr = HirBinder.Unwrap(call.Arguments[i]);
-            // The slot owner judges an item a fold's step adds at its slot.
-            if (analysis.IsFoldStepItem(argExpr.Syntax)) continue;
+            // The slot owner judges an item a fold's step adds at its slot, but not when the list has another type by itself.
+            if ((own is null || call.ReceiverType is not { } built || ModuleAnalysis.SameType(own, built))
+                && analysis.IsFoldStepItem(argExpr.Syntax)) continue;
             var slot = IntrinsicCallSignatures.ArgumentSlot(
                 expected[i], element, mapKey, mapValue, analysis, call.Location);
             if (analysis.Facts.HasSiblingRefusalBelow(argExpr.Syntax, analysis)) continue;
@@ -566,6 +570,7 @@ public static class IntrinsicCallAnalyzer
             {
                 foreach (var (resultNode, resultType, resultSlot, outerSlot) in BranchArgumentMismatches(argExpr, slot, analysis))
                 {
+                    if (toWrittenList && ConversionLattice.StoredLands(resultType, resultSlot, analysis)) continue;
                     var boundResult = hir.Bind(resultNode.Node);
                     var resultEnd = boundResult.End;
                     var (resultName, resultSlotName) = TypeProse.Spellings(resultType, resultSlot);
@@ -590,6 +595,7 @@ public static class IntrinsicCallAnalyzer
                 continue;
             }
             if (slot is null || argument is null || analysis.ValueFitsSlot(argument, slot)) continue;
+            if (toWrittenList && ConversionLattice.StoredLands(argument, slot, analysis)) continue;
             if (argExpr.View is { } constArgView && IntrinsicCallSignatures.ConstantSpellsSlot(constArgView, slot, analysis)) continue;
 
             var position = expected.Count > 1 ? $" at position {i + 1}" : string.Empty;

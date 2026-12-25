@@ -1,4 +1,5 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
@@ -528,6 +529,53 @@ public sealed class ModuleConstantTests
         Assert.Equal(
             ["TRULIC2053 20:14 divisor `None0` is not guaranteed to be non-zero, so this division can throw at runtime"],
             errors.Select(Show));
+    }
+
+    /// <summary>A constant holds a case of a generic union in each spelling, and a payload takes the instance's type.</summary>
+    [Fact]
+    public void A_case_of_a_generic_union_is_a_constant()
+    {
+        const string source = """
+            module Demo.Slots
+
+            error E { Zero }
+
+            type Positive: Integer
+              check value > 0 rejects E.Zero
+              verify "zero" { (0) rejects E.Zero }
+
+            union Slot<T> { Full(V: T), Empty }
+
+            const Named: Slot<Integer> = Slot.Full { V: 1 }
+
+            const Positional: Slot<Integer> = Slot.Full(1)
+
+            const Bare: Slot<Integer> = Full(1)
+
+            const Typed: Slot<Integer> = Slot<Integer>.Full(1)
+
+            const Wider: Slot<Decimal> = Slot.Full(1)
+
+            const Nested: Slot<Slot<Integer>> = Slot.Full(Slot.Full(1))
+
+            const Items: List<Slot<Integer>> = [Slot.Full(1), Slot.Empty]
+
+            const None0: Slot<Integer> = Slot.Empty
+            """;
+        Assert.Empty(Errors(source));
+        var bound = HirBinder.Bind([TrulicParser.Parse(source)])[0];
+        string? Value(string name) => bound.TryConstantValue(new BoundDeclarationSymbol("Demo.Slots", name), out var value)
+            ? EvaluatedObject.Describe(value)
+            : "no value";
+
+        Assert.Equal(
+            ["Full(1)", "Full(1)", "Full(1)", "Full(1)", "Full(1)", "Full(Full(1))", "[Full(1), Empty]", "Empty"],
+            new[] { "Named", "Positional", "Bare", "Typed", "Wider", "Nested", "Items", "None0" }.Select(Value));
+
+        Assert.Equal(
+            ["TRULIC2211 11:33 Constant 'Refused' has no value: a value fails a check of its type and rejects Demo.Slots.E.Zero"],
+            Errors(source[..source.IndexOf("const Named", StringComparison.Ordinal)]
+                + "const Refused: Slot<Positive> = Slot.Full(0)\n").Select(Show));
     }
 
     [Fact]

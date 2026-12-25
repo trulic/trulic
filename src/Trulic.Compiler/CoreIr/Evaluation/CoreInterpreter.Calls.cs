@@ -895,7 +895,7 @@ internal sealed partial class CoreInterpreter
 
     private object UpdatedCase(CoreRecordUpdate update, EvaluatedCase copied, UnionInfo union, Frame frame)
     {
-        var fields = union.Variants[copied.Rank].Fields;
+        var updated = update.Type ?? update.Receiver.Type ?? throw Refuse(update, "an update of no type");
         var values = (object?[])copied.Values.Clone();
         foreach (var field in update.Updates)
         {
@@ -903,7 +903,8 @@ internal sealed partial class CoreInterpreter
             if (index < 0)
                 throw Refuse(field, $"the case {copied.CaseName} has no field {field.Field}");
             var value = SetsAsIs(field.Value, field) ? Eval(field.Value, frame) : Rebuilt(field.Value, frame);
-            values[index] = Settle(value, fields[index].Type, union.Module.Analysis);
+            var (fieldType, fieldAnalysis) = PayloadTypeOf(union, updated, copied.Rank, index, frame.Analysis);
+            values[index] = Settle(value, fieldType, fieldAnalysis);
         }
         return NewCase(union, copied.Rank, values);
     }
@@ -989,13 +990,11 @@ internal sealed partial class CoreInterpreter
 
     private readonly Dictionary<string, UnionInfo> _unions = new(StringComparer.Ordinal);
 
-    internal UnionInfo? UnionOf(BoundType owner, ModuleAnalysis analysis, CoreNode at)
+    internal UnionInfo? UnionOf(BoundType owner, ModuleAnalysis analysis)
     {
         var resolved = BaseOf(owner, analysis) ?? owner;
         if (resolved.Identity is not BoundTypeIdentity.Declared declared)
             return null;
-        if (resolved.TypeArguments.Count > 0)
-            throw Refuse(at, $"a case of the generic {declared.Name}");
         var key = $"{declared.ModuleName}.{declared.Name}";
         if (_unions.TryGetValue(key, out var known))
             return known;
@@ -1047,7 +1046,7 @@ internal sealed partial class CoreInterpreter
             return builtIn;
         if (construct.Payload.Length == 0 && RecordDeclaringInline(owner, construct.Case, frame, construct) is { } record)
             return InlineRejection(record, construct.Case);
-        var union = UnionOf(owner, frame.Analysis, construct) ?? throw Refuse(construct, $"the case {construct.Case} of a built-in owner");
+        var union = UnionOf(owner, frame.Analysis) ?? throw Refuse(construct, $"the case {construct.Case} of a built-in owner");
         var index = union.Variants.ToList().FindIndex(variant => variant.Name == construct.Case);
         if (index < 0)
             throw Refuse(construct, $"{union.Key} has no case {construct.Case}");
@@ -1075,8 +1074,24 @@ internal sealed partial class CoreInterpreter
                 values[slots[i]] = Eval(construct.Payload[i].Value, frame);
         }
         for (var i = 0; i < values.Length; i++)
-            values[i] = Settle(values[i], variant.Fields[i].Type, union.Module.Analysis);
+        {
+            var (fieldType, fieldAnalysis) = PayloadTypeOf(union, construct.Type ?? owner, index, i, frame.Analysis);
+            values[i] = Settle(values[i], fieldType, fieldAnalysis);
+        }
         return NewCase(union, index, values);
+    }
+
+    /// <summary>The type of field <paramref name="index"/> of a case of <paramref name="union"/>, as
+    /// <see cref="FieldTypeOf"/> gives it for a record: a generic union's type arguments are those of
+    /// <paramref name="type"/>, the union or its narrowed case.</summary>
+    private static (BoundType? Type, ModuleAnalysis Analysis) PayloadTypeOf(
+        UnionInfo union, BoundType type, int @case, int index, ModuleAnalysis analysis)
+    {
+        var declared = union.Variants[@case].Fields[index].Type;
+        var instance = analysis.UnionOfCase(type) ?? type;
+        return declared is not null && analysis.GenericUnionOf(instance) is not null
+            ? (analysis.Instantiated(declared, instance), analysis)
+            : (declared, union.Module.Analysis);
     }
 
     private static object NewCase(UnionInfo union, int index, object?[] values)
@@ -1095,7 +1110,7 @@ internal sealed partial class CoreInterpreter
     /// <summary><c>new Union(value)</c>: a value of a type case wrapped in its union.</summary>
     internal object IntoTypeUnion(object? value, BoundType unionType, string caseName, Frame frame, CoreNode at)
     {
-        var union = UnionOf(unionType, frame.Analysis, at) ?? throw Refuse(at, "a type case of no declared union");
+        var union = UnionOf(unionType, frame.Analysis) ?? throw Refuse(at, "a type case of no declared union");
         if (value is EvaluatedTypeUnion already && already.Declaration == union.Key)
             return already;
         // Two cases can hold one kind of container, so the case the conversion names comes before the first that fits.
@@ -1103,7 +1118,8 @@ internal sealed partial class CoreInterpreter
         {
             for (var i = 0; i < union.TypeCases.Count; i++)
             {
-                if (union.TypeCases[i] is { } caseType && UnionCases.NameOf(caseType.Name) is var tag
+                if (union.TypeCases[i] is { } listed && frame.Analysis.Instantiated(listed, unionType) is var caseType
+                    && UnionCases.NameOf(listed.Name) is var tag
                     && (pass == 1 || string.Equals(tag, caseName, StringComparison.Ordinal))
                     && ValueIs(value, caseType, union.Module.Analysis, at))
                 {
@@ -1131,7 +1147,7 @@ internal sealed partial class CoreInterpreter
         }
         if (BuiltInCase(owner, name, frame) is { } builtIn)
             return builtIn;
-        var union = UnionOf(owner, frame.Analysis, at) ?? throw Refuse(at, $"the member {name} of a built-in owner");
+        var union = UnionOf(owner, frame.Analysis) ?? throw Refuse(at, $"the member {name} of a built-in owner");
         var index = union.Variants.ToList().FindIndex(variant => variant.Name == name);
         if (index < 0 || union.Variants[index].Fields.Length > 0)
             throw Refuse(at, $"{union.Key} has no case {name} of no payload");

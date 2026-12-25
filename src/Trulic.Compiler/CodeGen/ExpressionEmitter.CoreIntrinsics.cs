@@ -38,7 +38,7 @@ internal sealed partial class ExpressionEmitSession
     };
 
     private static bool Reaches(CoreExpr value, BoundType target) =>
-        value is CoreConversion or CoreLanding && value.Type is { } own && ModuleAnalysis.SameType(own, target)
+        value.Type is { } own && ModuleAnalysis.SameType(own, target)
         || value is CoreBlock { Statements.Length: 0, Result: { } result } && Reaches(result, target)
         || BranchesReach(value, target);
 
@@ -396,21 +396,21 @@ internal sealed partial class ExpressionEmitSession
         return string.Join(", ", parts);
     }
 
-    /// <summary>Whether <paramref name="operand"/> is an operation whose callback already gives each element at the
-    /// element type of <paramref name="slot"/>, so the list it builds is the slot's.</summary>
+    /// <summary>Whether <paramref name="operand"/> is an operation that already gives each element at the element type of
+    /// <paramref name="slot"/>, by its callback, its repeated value or the list it adds to, so the list it builds is the
+    /// slot's.</summary>
     private bool BuildsTheSlot(CoreExpr operand, BoundType slot) =>
         ListElementOf(slot) is { } element
         && (operand is CoreIntrinsicCall { Arguments: [.., var callback] } mapped
             && GivesEveryElement(mapped.Name, mapped.Arguments.Length - 2)
             && ConvertedResult(callback) is { } produced
             && ModuleAnalysis.SameType(element, produced)
-            || operand is CoreIntrinsicCall repeat && RepeatedAt(repeat) is { } repeated && ModuleAnalysis.SameType(element, repeated));
+            || operand is CoreIntrinsicCall repeat && RepeatedAt(repeat) is { } repeated && ModuleAnalysis.SameType(element, repeated)
+            || operand is CoreIntrinsicCall { Name: "add", Owner: { } added } && ListElementOf(added) is { } held && ModuleAnalysis.SameType(element, held));
 
     /// <summary>The type a <c>List.Repeat</c> repeats its value at when the value converts to the slot it fills.</summary>
     private static BoundType? RepeatedAt(CoreIntrinsicCall call) =>
-        call is { Form: CoreCallForm.Direct, Name: "List.Repeat", Arguments: [var repeated, _] } && repeated is CoreConversion or CoreLanding
-            ? repeated.Type
-            : null;
+        call is { Form: CoreCallForm.Direct, Name: "List.Repeat", Arguments: [var repeated, _] } ? repeated.Type : null;
 
     /// <summary>The type a callback's result converts to, when its body converts the value it gives.</summary>
     private static BoundType? ConvertedResult(CoreExpr callback) => (callback as CoreLambda)?.ConvertedResult;
@@ -420,7 +420,7 @@ internal sealed partial class ExpressionEmitSession
     private string FoldSeed(CoreExpr seed, BoundType accumulator)
     {
         if (seed is CoreConversion { Conversion: BoundConversionKind.Contents, Operand: var operand } && operand.Type is { } own)
-            return ModuleAnalysis.SameType(own, accumulator)
+            return ModuleAnalysis.SameType(own, accumulator) || BuildsTheSlot(operand, accumulator)
                 ? Value(operand)
                 : ContainerLiteralAt(operand, accumulator) ?? ContentsValue(Value(operand), own, accumulator);
         if (seed is CoreLiteral { Kind: LiteralKind.Integer } or CoreUnary { Operand: CoreLiteral { Kind: LiteralKind.Integer } }

@@ -994,6 +994,112 @@ public sealed class LandingConversionE2ETests
         Assert.Equal(equal, (bool)Read(compared, "Value"));
     }
 
+    /// <summary>A list written at a slot takes the slot's element type, so an item added to it lands there once,
+    /// with the element's check.</summary>
+    [Fact]
+    public void AnItemAddedToAWrittenList_LandsAtTheElementOfTheSlot() =>
+        BuiltInHeadE2ETests.AssertEveryRowPasses(21, """
+            module Test.Added
+
+            error E { Zero }
+
+            type Id: Integer
+
+            type Key: Integer
+              check value > 0 rejects E.Zero
+              verify "zero" { (0) rejects E.Zero }
+
+            shape Bag { L: List<Decimal> }
+
+            shape Pair<T> { A: T, B: T }
+
+            trait Named { Name: String }
+
+            shape Cat : Named { Name: String }
+
+            shape Dog : Named { Name: String }
+
+            pure Returned(n: Integer): List<Decimal> {
+              return [n].add(n)
+              verify "returned" { (1) == [1.0, 1.0] }
+            }
+
+            pure Wider(n: Integer): List<Decimal> {
+              return [n].add(1.5)
+              verify "wider" { (1) == [1.0, 1.5] }
+            }
+
+            pure Chained(n: Integer): List<Rational> {
+              return [n].add(n).add(1.5)
+              verify "chained" { (1) == [1, 1, 1.5] }
+            }
+
+            pure Repeated(n: Integer): List<Decimal> {
+              return List.Repeat(n, 2).add(n)
+              verify "repeated" { (1) == [1.0, 1.0, 1.0] }
+            }
+
+            pure Chosen(n: Integer): List<Decimal> {
+              return (n > 1 ? [n] : [n, n]).add(n)
+              verify "first" { (2) == [2.0, 2.0] }
+              verify "second" { (1) == [1.0, 1.0, 1.0] }
+            }
+
+            pure Nested(n: Integer): List<List<Decimal>> {
+              return [[n]].add([n])
+              verify "nested" { (1) == [[1.0], [1.0]] }
+            }
+
+            pure Branch(n: Integer, d: Decimal): List<List<Decimal>> {
+              return [[n]].add(n > 1 ? [n] : [d])
+              verify "a narrower list" { (2, 0.5) == [[2.0], [2.0]] }
+              verify "a list of the slot" { (1, 0.5) == [[1.0], [0.5]] }
+            }
+
+            pure Field(n: Integer): Bag {
+              return Bag { L: [n].add(n) }
+              verify "field" { (1) == Bag { L: [1.0, 1.0] } }
+            }
+
+            pure Peer(n: Integer): List<Rational> {
+              let pair = Pair { A: [1.5], B: List.Repeat(1, 2).add(n) }
+              return pair.B
+              verify "peer" { (3) == [1.0, 1.0, 3.0] }
+            }
+
+            pure PeerBelow(n: Integer): List<Rational> {
+              let pair = Pair { B: [].add(n), A: [1.5] }
+              return pair.B
+              verify "an empty list before its peer" { (2) == [2.0] }
+            }
+
+            pure PeerReceiver(n: Integer): Integer {
+              let pair = Pair { A: [1.5], B: (n > 1 ? [n] : [n].add(n)).add(n) }
+              return pair.B.Length
+              verify "a list" { (2) == 2 }
+              verify "a list with an added item" { (1) == 3 }
+            }
+
+            pure PeerItem(n: Integer, b: Id): Option<Integer> {
+              let pair = Pair { A: [1], B: [b].add(n > 1 ? n : b) }
+              return pair.B.get(1)
+              verify "a base value" { (2, Id(7)) == Some(2) }
+              verify "an alias value" { (1, Id(7)) == Some(7) }
+            }
+
+            pure Keys(n: Integer, m: Integer): List<Key> rejects E.Zero {
+              return [n].add(m)
+              verify "keys" { (1, 2) == [Key(1), Key(2)] }
+              verify "the first item fails the check" { (0, 2) rejects E.Zero }
+              verify "the added item fails the check" { (1, 0) rejects E.Zero }
+            }
+
+            pure Names(c: Cat, d: Dog): List<Named> {
+              return [c].add(d)
+              verify "names" { (Cat { Name: "a" }, Dog { Name: "b" }) == [Cat { Name: "a" }, Dog { Name: "b" }] }
+            }
+            """);
+
     /// <summary>A success payload that fails the alias's check fails as a
     /// <c>List&lt;Integer&gt;</c> element at a <c>List&lt;UserId&gt;</c> slot
     /// does: with the same exception and the same rejection.</summary>

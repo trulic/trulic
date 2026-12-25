@@ -47,10 +47,10 @@ internal sealed partial class CoreLowerer
         GivenType(joined, [.. branches.Where(branch => !branch.Shadowed && branch.Rejection() is null).Select(branch => branch.Body)]);
 
     /// <summary>The type a branching node gives. Each branch can convert to the slot on its own, so a node whose
-    /// branches all do gives the slot's type, not the type its branches join at.</summary>
+    /// branches all convert to it, or have its type already, gives the slot's type, not the type its branches join at.</summary>
     private static BoundType? GivenType(BoundType? joined, ImmutableArray<CoreExpr> values) =>
-        values.Length > 0 && Converted(values[0]) is { } slot
-        && values.All(value => Converted(value) is { } type && ModuleAnalysis.SameType(type, slot))
+        values.Select(Converted).FirstOrDefault(type => type is not null) is { } slot
+        && values.All(value => (Converted(value) ?? value.Type) is { } type && ModuleAnalysis.SameType(type, slot))
             ? slot
             : joined;
 

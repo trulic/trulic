@@ -533,24 +533,25 @@ public class SampledEquivalenceTests
         Assert.Matches(@"^the 1000-case budget tries 499 of \d{4} boundary assignments$", result.Sampling.Limitation);
     }
 
-    // The sampler draws no value of a generic union.
+    // The sampler draws no value of a trait.
     [Fact]
     public void UnsupportedInputDomain_CannotBecomeEquivalent()
     {
         var source = """
             module Probe.SampledUnsupported
-            union Held<T> { Full(Value: T), Empty }
-            pure Compute(held: Held<Integer>, n: Integer): Integer
+            trait Held { Size: Integer }
+            shape Box : Held { Size: Integer }
+            pure Compute(held: Held, n: Integer): Integer
             {
               BODY
 
-              verify "one" { (Held<Integer>.Empty, 1) == 1 }
+              verify "one" { (Box { Size: 2 }, 1) == 1 }
             }
             """;
         var result = Check(source, "return n;", "return n;", new RefusingProver());
         Assert.Equal(EquivalenceVerdict.Refused, result.Verdict);
         Assert.Equal("Z3 did not prove it: solver unknown; equivalence sampling cannot draw `held`: no generator exists yet for a value "
-            + "of type `Held<Integer>`", result.Cause);
+            + "of type `Held`", result.Cause);
         Assert.Equal(0, result.Sampling!.Compared);
         Assert.False(result.Sampling.BoundariesComplete);
     }
