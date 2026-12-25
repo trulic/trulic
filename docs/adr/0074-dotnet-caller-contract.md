@@ -23,3 +23,15 @@ Check the representation at the [typed boundary](../language-reference.md#46-typ
 A separate traversal can cost time, but preserves the first declared rejection for valid representations.
 For replay the boundary is one step. A scan of the whole stream would read past a rejection.
 This assumes immutable values and stable host properties.
+
+## Refuse a missing event where the host builds the outcome
+
+A host can build a [`DomainOutcome`](../language-reference.md#76-events-in-generated-c) itself, in a test or an adapter.
+Its constructor refuses a null list of intents and a null entry, as the other runtime collections do.
+
+`Events` selects the intents that are events, so it would skip a null entry and the host would lose that event without an error.
+A null list would fail later, at the first read of `Events`, under a parameter name the host never wrote.
+To read a null list as an empty one would hide the same mistake and claim that the rule produced nothing.
+
+A null `Result` stays valid because a permitted absence has no state to return.
+Generated code always supplies the list, so only a host that ignores the nullable annotations sees the refusal.
