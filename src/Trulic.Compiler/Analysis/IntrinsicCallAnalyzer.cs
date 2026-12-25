@@ -553,13 +553,14 @@ public static class IntrinsicCallAnalyzer
             ? (baseType.TypeArguments[0], baseType.TypeArguments[1])
             : ((BoundType?)null, (BoundType?)null);
         // An item of a written list converts to its element type as an element of a list literal does.
-        var toWrittenList = call.View is { } built && ListBuilders.AddedTo(built) is not null
-            && analysis.Facts.JudgedReceiverOf(call.Syntax) is null;
+        var own = analysis.Facts.JudgedReceiverOf(call.Syntax);
+        var toWrittenList = own is null && call.View is { } view && ListBuilders.AddedTo(view) is not null;
         for (var i = 0; i < expected.Count; i++)
         {
             var argExpr = HirBinder.Unwrap(call.Arguments[i]);
-            // The slot owner judges an item a fold's step adds at its slot.
-            if (analysis.IsFoldStepItem(argExpr.Syntax)) continue;
+            // The slot owner judges an item a fold's step adds at its slot, but not when the list has another type by itself.
+            if ((own is null || call.ReceiverType is not { } built || ModuleAnalysis.SameType(own, built))
+                && analysis.IsFoldStepItem(argExpr.Syntax)) continue;
             var slot = IntrinsicCallSignatures.ArgumentSlot(
                 expected[i], element, mapKey, mapValue, analysis, call.Location);
             if (analysis.Facts.HasSiblingRefusalBelow(argExpr.Syntax, analysis)) continue;

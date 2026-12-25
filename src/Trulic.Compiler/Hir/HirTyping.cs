@@ -1761,6 +1761,9 @@ internal sealed partial class HirTyping
 
         private int _pinnedValues;
 
+        /// <summary>Whether the walk is below a slot that a peer gives, and below no slot that a declaration writes.</summary>
+        private bool _belowPeerSlot;
+
         private readonly Dictionary<SyntaxView, BoundType?> _peerSlot = new();
 
         private void Inherit(SyntaxView node)
@@ -2784,7 +2787,7 @@ internal sealed partial class HirTyping
                         if (pin is not null) { Inherit(letValue); _pinnedValues++; }
                         if (pin is not null && HoldsARefusedConstruction(letValue)) _peerSlot[letValue] = null;
                         _letValues.Add(Unwrap(letValue));
-                        try { value = Value(letValue, env, annotation ?? pin); }
+                        try { value = ValueAt(annotation is not null, letValue, env, annotation ?? pin); }
                         finally { if (pin is not null) _pinnedValues--; }
                     }
                     _typed.RecordType(let, annotation ?? value ?? pin);
@@ -2873,6 +2876,29 @@ internal sealed partial class HirTyping
 
         private BoundType? Value(SyntaxView node, ImmutableDictionary<string, Symbol> env, BoundType? expected,
             BoundType? constructedAlias = null, bool receiver = false)
+        {
+            if (_belowPeerSlot || !_inherited.Contains(node))
+                return WalkValue(node, env, expected, constructedAlias, receiver);
+            _belowPeerSlot = true;
+            try { return WalkValue(node, env, expected, constructedAlias, receiver); }
+            finally { _belowPeerSlot = false; }
+        }
+
+        /// <summary>The value at a slot that a declaration writes when <paramref name="written"/>.</summary>
+        private BoundType? ValueAt(bool written, SyntaxView node, ImmutableDictionary<string, Symbol> env, BoundType? slot,
+            BoundType? constructedAlias = null)
+        {
+            var below = _belowPeerSlot;
+            _belowPeerSlot = below && !written;
+            try { return Value(node, env, slot, constructedAlias); }
+            finally { _belowPeerSlot = below; }
+        }
+
+        private bool WritesASlot(VariantField? field) =>
+            field is not null && _analysis.BindType(field.Type) is { } declared && !MentionsTypeParameter(declared);
+
+        private BoundType? WalkValue(SyntaxView node, ImmutableDictionary<string, Symbol> env, BoundType? expected,
+            BoundType? constructedAlias, bool receiver)
         {
             if (node is ParenthesizedExpressionSyntax { Expression: { } innerExpr })
                 return Value(innerExpr, env, expected, constructedAlias, receiver);
@@ -3712,7 +3738,7 @@ internal sealed partial class HirTyping
                 var slot = instance is null || declared is null ? declared : _analysis.Instantiated(declared, instance);
                 if (slot is not null && MentionsTypeParameter(slot)) slot = null;
                 if (slot is not null) _payloadSlots[val] = $"payload field '{field!.Name}' of variant '{variantName}'";
-                Value(val, env, slot);
+                ValueAt(WritesASlot(field), val, env, slot);
             }
         }
 
@@ -5047,7 +5073,9 @@ internal sealed partial class HirTyping
                 var slot = ArgumentSlot(call, callTarget, i, slots, intrinsic, callbackOf, env, expected);
                 var argument = call.Arguments[i] is FieldAssignmentSyntax && !_typed.CallInputs(call).IsEmpty
                     ? call.ArgumentValue(i) : call.Arguments[i];
-                Value(argument, env, slot, i == 0 ? alias?.AliasType : null);
+                var written = alias is not null || CalledFunction(call) is not null
+                    || _typed.SymbolOf(callTarget) is Symbol.Variant variant && WritesASlot(GenericPayloadOf(variant)?.ElementAtOrDefault(i));
+                ValueAt(written, argument, env, slot, i == 0 ? alias?.AliasType : null);
                 if (takesCallback && argument is not LambdaExpressionSyntax && !HoleBeneath(argument)
                     && _typed.TypeOf(argument) is { } value)
                     Hole(argument, CallbackRefusal(callbackOf!, $"this argument {MapEntry.TypeClause(value)}", null),
@@ -5136,7 +5164,7 @@ internal sealed partial class HirTyping
             if (intrinsic is { Receiver: { } receiver })
             {
                 _typed.RecordReceiver(call, ListBuiltAt(call, expected) ?? receiver);
-                _typed.RecordJudgedReceiver(call, _inherited.Contains(call) && ListBuilders.AddedTo(call) is not null ? receiver : null);
+                _typed.RecordJudgedReceiver(call, _belowPeerSlot && ListBuilders.AddedTo(call) is not null ? receiver : null);
                 if (typer.ReceiverFunction(call, intrinsic.Value.Name) is { } applied)
                 {
                     _typed.RecordReceiverFunction(call, applied);
@@ -5839,7 +5867,7 @@ internal sealed partial class HirTyping
                 }
                 else if (name is not null && type is not null)
                     typer.Source(val, $"field '{name}' of '{type.Name.Head}'");
-                Value(val, env, slot);
+                ValueAt(assignment.Path.Count == 1 && WritesASlot(fields?.FirstOrDefault(field => field.Name == name)), val, env, slot);
             }
         }
 

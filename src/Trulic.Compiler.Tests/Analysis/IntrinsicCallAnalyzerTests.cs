@@ -273,6 +273,12 @@ public sealed class IntrinsicCallAnalyzerTests
         "TRULIC2132 `add` on a value of type `List` takes an element of type `List<UserId>`, and `[o]` has type `List<OrderId>`.")]
     [InlineData("pure F(n: Integer, d: Decimal): Integer { let p = Pair { A: [1.5], B: [n].add(d) }; return p.B.Length }",
         "TRULIC2132 `add` on a value of type `List` takes an element of type `Integer`, and `d` has type `Decimal`.")]
+    [InlineData("pure F(u: UserId, o: OrderId): Boolean { let p = Pair { A: Map { \"x\": [[1.5]] }, B: Map { \"x\": List.Repeat([].add(u), 1).add([o]) }.set(\"y\", [[1.5]]) }; return p == p }",
+        "TRULIC2132 `add` on a value of type `List` takes an element of type `List<Rational>`, and `[o]` has type `List<OrderId>`.")]
+    [InlineData("pure F(u: UserId, o: OrderId): Boolean { let p = Pair { A: Some([1.5]), B: Some([1].fold([1.5], (acc, x) => [u].add(o))) }; return p == p }",
+        "TRULIC2132 `add` on a value of type `List` takes an element of type `UserId`, and `o` has type `OrderId`.")]
+    [InlineData("pure F(n: Integer): Boolean { let p = Pair { A: Some([[1.5]]), B: Some([1].fold([[1.5]], (acc, x) => [[1.5]].add([n]))) }; return p == p }")]
+    [InlineData("pure G(xs: List<Decimal>): List<Decimal> { return xs }\npure F(u: UserId, o: OrderId): Boolean { let p = Pair { A: [[1.5]], B: [G([u].add(o))] }; return p == p }")]
     [InlineData("pure F(u: UserId, o: OrderId): List<Decimal> { return [u].add(o) }")]
     public void AnAddedItem_IsJudgedAtTheElementOfTheWrittenList(string function, params string[] expected) =>
         Assert.Equal(expected,
