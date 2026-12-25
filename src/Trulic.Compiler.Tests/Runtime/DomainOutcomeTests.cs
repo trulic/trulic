@@ -102,19 +102,45 @@ public class DomainOutcomeTests
         Assert.NotEqual(a, b);
     }
 
-    [Fact]
-    public void NullIntents_EqualityAndHash_DoNotThrow()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ANullIntentBag_IsRefusedByName(bool copied)
     {
-        // Intents is declared non-nullable, but the record ctor does not
-        // validate and reflection/deserialization can produce null. Equality
-        // and hashing must stay total: null == null, null != populated.
-        var nullA = new DomainOutcome<int>(1, null!);
-        var nullB = new DomainOutcome<int>(1, null!);
-        var populated = new DomainOutcome<int>(1, Array.Empty<IDomainIntent>());
-
-        Assert.Equal(nullA, nullB);
-        Assert.NotEqual(nullA, populated);
-        Assert.NotEqual(populated, nullA);
-        Assert.Equal(nullA.GetHashCode(), nullB.GetHashCode());
+        var ex = Assert.Throws<ArgumentNullException>(() => Build(null!, copied));
+        Assert.Equal("Intents", ex.ParamName);
     }
+
+    /// <summary>
+    /// <see cref="DomainOutcome{T}.Events"/> filters by type, so a null entry
+    /// the constructor kept would be an event the host never sees.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ANullIntent_IsRefusedByIndex(bool copied)
+    {
+        var ex = Assert.Throws<ArgumentException>(
+            () => Build(new IDomainIntent[] { new Ev("a"), null!, new Ev("b") }, copied));
+        Assert.Equal("Intents", ex.ParamName);
+        Assert.StartsWith(
+            "Intent at index 1 is null; DomainOutcome intents must be non-null.", ex.Message, StringComparison.Ordinal);
+    }
+
+    /// <summary>A keyed fact group answers a permitted absence with a null result.</summary>
+    [Fact]
+    public void ANullResult_IsAPermittedAbsence()
+    {
+        var a = new DomainOutcome<string?>(null, new IDomainIntent[] { new Ev("a") });
+        var b = new DomainOutcome<string?>(null, new IDomainIntent[] { new Ev("a") });
+        Assert.Null(a.Result);
+        Assert.Equal(a, b);
+        Assert.Equal(a.GetHashCode(), b.GetHashCode());
+        Assert.NotEqual(a, a with { Result = "x" });
+    }
+
+    private static DomainOutcome<int> Build(IReadOnlyList<IDomainIntent> intents, bool copied) =>
+        copied
+            ? new DomainOutcome<int>(1, Array.Empty<IDomainIntent>()) with { Intents = intents }
+            : new DomainOutcome<int>(1, intents);
 }

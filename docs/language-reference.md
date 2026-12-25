@@ -10880,6 +10880,12 @@ A keyed group alone supplies no evidence of an emission.
 A function that can also reject returns
 `Result<DomainOutcome<T>, E>`. A rejection carries no intents.
 
+A host can build an outcome itself, for example in a test. A null `Intents`
+throws `ArgumentNullException`, and a null entry throws `ArgumentException`
+with its index. A copy with `with` follows the same rule. `Result` accepts null,
+because a [keyed fact group](#keyed-facts-and-transactions) returns it for a
+permitted absence. [ADR-0074](adr/0074-dotnet-caller-contract.md) explains why.
+
 **Trulic Source:**
 
 ```trulic ignore
