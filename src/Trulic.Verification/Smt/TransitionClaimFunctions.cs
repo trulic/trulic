@@ -132,8 +132,8 @@ internal static class TransitionClaimFunctions
         Claim Refuse(string why) => new(host, block, null, null, why);
 
         var analysis = hir.Analysis;
-        if (transitions.Capabilities.Length > 0)
-            return Refuse("a transition of a block that uses capabilities is not encoded");
+        if (CallCapabilityAnalyzer.CapabilityReadBy(entry, hir) is { } capability)
+            return Refuse($"`{entry.Name}` reads the capability `{capability}`, for which a claim states no value");
         if (entry.Arrows.Any(arrow => arrow.Inherited) && !transitions.Decorating)
             return Refuse($"`{entry.Name}` runs the guards and checks of its union's transition, which this tier does not encode on the shape");
 
@@ -189,15 +189,19 @@ internal static class TransitionClaimFunctions
             new BoundConditional(Synthesis.NoSyntax, type, condition, thenExpr, elseExpr)
             { Synthesized = true, SynthesizedAt = loc };
 
-        BoundExpr Rebind(BoundExpr expr) => entry.IsCreation ? expr : RebindSelfFields(expr, hostBoundType, hir);
+        // A clause a decorating block adds to an arrow of its union does not see the names the arrow's sources bind.
+        var added = transitions.Decorating
+            ? transitions.Lent.Select(lent => lent.Clauses).OfType<BoundTransitionArrow>()
+                .SelectMany(clauses => clauses.Checks.Concat<BoundNode>(clauses.Updates).Concat(clauses.Events))
+                .ToHashSet<BoundNode>(ReferenceEqualityComparer.Instance)
+            : [];
+        BoundExpr Rebind(BoundExpr expr, BoundTransitionArrow? arrow, BoundNode clause) => entry.IsCreation
+            ? expr
+            : RebindToHost(expr, hostBoundType, hir, arrow is null || added.Contains(clause) ? [] : arrow.SourcePatterns, StateExpr);
 
         var taken = new List<(BoundExpr When, BoundExpr Checks, BoundExpr Yields, BoundExpr? Source, BoundTransitionArrow Arrow, BoundExpr? Guard, ImmutableArray<BoundExpr> CheckConditions)>();
         foreach (var arrow in entry.Arrows)
         {
-            if (arrow.SourcePatterns.FirstOrDefault(pattern => pattern.Binders.Length > 0) is { } binding)
-                return Refuse($"an arrow of `{entry.Name}` starts from the pattern `{binding.Spelling.Replace($"{union}.Variants.", "", StringComparison.Ordinal)}`, which binds "
-                    + string.Join(", ", binding.Binders.Select(b => $"`{b.Name}`"))
-                    + " from the state's payload, and this tier does not bind a state's payload");
             BoundExpr? source = null;
             if (arrow.FromAny)
             {
@@ -207,10 +211,8 @@ internal static class TransitionClaimFunctions
             {
                 foreach (var name in arrow.Sources)
                 {
-                    if (variants.FirstOrDefault(v => v.Name == name) is { Holds: not null })
-                        return Refuse($"an arrow of `{entry.Name}` starts from the type case `{name}`, a state holding a value of its type, which this tier does not build");
                     BoundExpr test = name == "_" ? True()
-                        : variants.FirstOrDefault(v => v.Name == name) is { PayloadFields.Count: > 0 }
+                        : variants.FirstOrDefault(v => v.Name == name) is { IsPayloadFree: false }
                             ? new BoundMatch(
                                 Synthesis.NoSyntax,
                                 boolType,
@@ -241,8 +243,8 @@ internal static class TransitionClaimFunctions
                     source = source is null ? test : Or(source, test);
                 }
             }
-            var guard = arrow.Guard is null ? null : Rebind(arrow.Guard);
-            var checkConditions = arrow.Checks.Select(c => Rebind(c.Condition)).ToImmutableArray();
+            var guard = arrow.Guard is null ? null : Rebind(arrow.Guard, arrow, arrow.Guard);
+            var checkConditions = arrow.Checks.Select(c => Rebind(c.Condition, arrow, c)).ToImmutableArray();
             var when = (source, guard) switch
             {
                 (null, null) => True(),
@@ -257,13 +259,13 @@ internal static class TransitionClaimFunctions
             BoundExpr? target = null;
             if (arrow.Target is { } written)
             {
-                var reboundTarget = Rebind(written);
+                var reboundTarget = Rebind(written, arrow, written);
                 if (union is not null && VariantName(reboundTarget, union, variants) is { } name)
                     target = Variant(name);
                 else if (union is not null && PayloadVariant(reboundTarget, union, stateBoundType, variants, calls) is { } built)
                     target = built;
                 else
-                    return Refuse($"an arrow of `{entry.Name}` enters a state with a payload, which this tier does not build");
+                    target = reboundTarget;
             }
             BoundExpr yields;
             if (transitions.TargetField is not null || transitions.WholeRecord)
@@ -274,7 +276,7 @@ internal static class TransitionClaimFunctions
                     { Synthesized = true, SynthesizedAt = at });
                 foreach (var update in arrow.Updates)
                 {
-                    var reboundValue = Rebind(update.Value);
+                    var reboundValue = Rebind(update.Value, arrow, update);
                     updates.Add(ReferenceEquals(reboundValue, update.Value)
                         ? update
                         : update with { Value = reboundValue });
@@ -356,9 +358,6 @@ internal static class TransitionClaimFunctions
                 return Refuse("a row of the claim passes a named argument");
             if (call.Arguments.Length != parameters.Count)
                 return Refuse($"a row of the claim passes {call.Arguments.Length} argument(s) where `{entry.Name}` takes {parameters.Count}");
-            if (!entry.IsCreation && variants.Any(v => v.Holds is not null)
-                && !HirBinder.Unwrap(call.Arguments[0]).IsWrittenName)
-                return Refuse($"a row of the claim starts `{entry.Name}` from a value of a type case of `{union}`, a state holding a value, which this tier does not build");
             var inputs = Inputs(call, bound);
             var expected = row.Expectation;
             if (expected.Equality is { } equal)
@@ -459,7 +458,7 @@ internal static class TransitionClaimFunctions
                 {
                     var check = item.Arrow.Checks[i];
                     var holds = Cond(selected, True(), Cond(item.When, item.CheckConditions[i], True(), at, boolType), at, boolType);
-                    claimChecks.Add(check with { Condition = holds, Rejects = Rebind(check.Rejects) });
+                    claimChecks.Add(check with { Condition = holds, Rejects = Rebind(check.Rejects, item.Arrow, check) });
                 }
                 listed = Or(listed, item.Source ?? True());
                 selected = Or(selected, item.When);
@@ -468,7 +467,7 @@ internal static class TransitionClaimFunctions
                 claimChecks.Add(acceptsCheck with
                 {
                     Condition = Cond(listed, selected, True(), at, boolType),
-                    Rejects = Rebind(otherwise),
+                    Rejects = Rebind(otherwise, null, otherwise),
                 });
             if (claimChecks.Any(check => TransitionRejections.IsValuePayload(check.Rejects) || check.RejectionForm is null))
                 return Refuse("a transition rejects with a computed error whose kind this tier cannot identify");
@@ -504,7 +503,7 @@ internal static class TransitionClaimFunctions
             SamplesDecoratedCommand = transitions.Decorating,
             CommandEvents = block.Rows.Any(row => row.Expectation.Emits is not null
                 || entry.Emits && row.Expectation.Rejects is null)
-                ? [.. taken.Select(item => (item.When, item.Arrow.Events.Select(Rebind).ToImmutableArray()))]
+                ? [.. taken.Select(item => (item.When, item.Arrow.Events.Select(e => Rebind(e, item.Arrow, e)).ToImmutableArray()))]
                 : [],
         };
 
@@ -593,29 +592,69 @@ internal static class TransitionClaimFunctions
         return VariantValue(slotUnion, idName, unionType, value.Location);
     }
 
-    /// <summary>Rewrites host-field reads in a transition arrow clause so they read off the synthesized <c>self</c>
-    /// parameter in both the SMT encoder and the Core-IR lowerer.</summary>
-    private static BoundExpr RebindSelfFields(BoundExpr expr, BoundType hostType, BoundModule hir)
+    /// <summary>Rewrites a transition arrow clause so that both the SMT encoder and the Core-IR lowerer read it off the
+    /// synthesized <c>self</c> parameter: a host field reads off <c>self</c>, and a name that one of
+    /// <paramref name="sources"/> binds reads off the state.</summary>
+    private static BoundExpr RebindToHost(
+        BoundExpr expr, BoundType hostType, BoundModule hir, ImmutableArray<BoundPattern> sources, Func<SourceLocation, BoundExpr> state)
     {
+        var binding = sources.Where(pattern => pattern.Binders.Length > 0).ToList();
+
+        // A clause reads a source's name as a parameter, and no parameter of the transition has the same name (TRULIC2003).
+        bool BoundBySource(BoundSymbol? symbol) => symbol is BoundParameterSymbol { Name: var name }
+            && binding.Any(pattern => pattern.Binders.Any(binder => binder.Name == name));
+
+        // The clause runs only in a state that a source takes, so the patterns need no arm for any other state.
+        BoundExpr OffState(BoundExpr read) => new BoundMatch(
+            Synthesis.NoSyntax,
+            read.Type,
+            state(read.Location),
+            [
+                .. binding.Select(pattern => new BoundMatchArm(Synthesis.NoSyntax, pattern, null, read)
+                { Synthesized = true, SynthesizedAt = read.Location }),
+            ],
+            UndecidedMatch)
+        {
+            Synthesized = true,
+            SynthesizedAt = read.Location,
+            SynthesizedEnd = read.End,
+            SubjectMeetsAnArm = true,
+        };
+
         BoundExpr SelfRef(SourceLocation loc) =>
             new BoundParameterReference(Synthesis.NoSyntax, hostType, Self, new BoundParameterSymbol(Self))
             { Synthesized = true, SynthesizedAt = loc };
 
         // A synthesized path has no syntax to type its prefixes by, so each read holds the type of what it reads off.
-        BoundExpr? Reads(BoundPath path)
+        BoundExpr? Reads(BoundPath path, BoundExpr from, int start)
         {
-            BoundExpr read = SelfRef(path.Location);
-            for (var i = 0; i < path.Parts.Length; i++)
+            var owning = hir.Owning(path);
+            var read = from;
+            for (var i = start; i < path.Parts.Length; i++)
             {
                 var last = i == path.Parts.Length - 1;
-                if ((last ? path.Type : hir.PathPrefixTypeAt(path, i + 1)) is not { } type)
+                if ((last ? path.Type : owning.PathPrefixTypeAt(path, i + 1)) is not { } type)
                     return null;
-                read = new BoundMemberAccess(Synthesis.NoSyntax, type, read, path.Parts[i], last ? path.Symbol : null)
+                // A part whose field declares an option, and whose next part is a member of the value the option holds,
+                // is one that a presence test narrows.
+                var option = last || read.Type is not { } owner ? null : owning.MemberTypeOf(owner, path.Parts[i]);
+                var held = option is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var payload] }
+                    && owning.MemberTypeOf(option, path.Parts[i + 1]) is null
+                    && owning.MemberTypeOf(payload, path.Parts[i + 1]) is not null ? payload : null;
+                read = new BoundMemberAccess(
+                    Synthesis.NoSyntax, held is null ? type : option, read, path.Parts[i], last ? path.Symbol : null)
                 {
                     Synthesized = true,
                     SynthesizedAt = path.Location,
                     SynthesizedEnd = path.End,
                 };
+                if (held is not null)
+                    read = new BoundPresentRead(Synthesis.NoSyntax, held, read, option!)
+                    {
+                        Synthesized = true,
+                        SynthesizedAt = path.Location,
+                        SynthesizedEnd = path.End,
+                    };
             }
             return read;
         }
@@ -698,12 +737,19 @@ internal static class TransitionClaimFunctions
                 case BoundPath path when path.Head is BoundFieldSymbol:
                     return path.Parts.Length > 0 && path.Parts[0] == Self
                         ? path with { Head = new BoundParameterSymbol(Self) }
-                        : Reads(path) ?? new BoundPath(Synthesis.NoSyntax, path.Type, path.Parts.Insert(0, Self), new BoundParameterSymbol(Self), path.Symbol)
+                        : Reads(path, SelfRef(path.Location), 0) ?? new BoundPath(Synthesis.NoSyntax, path.Type, path.Parts.Insert(0, Self), new BoundParameterSymbol(Self), path.Symbol)
                         {
                             Synthesized = true,
                             SynthesizedAt = path.Location,
                             SynthesizedEnd = path.End,
                         };
+                case BoundParameterReference name when BoundBySource(name.Symbol):
+                    return OffState(name);
+                case BoundPath path when BoundBySource(path.Head):
+                    return hir.Owning(path).PathPrefixTypeAt(path, 1) is { } held
+                        ? Reads(path, OffState(new BoundParameterReference(Synthesis.NoSyntax, held, path.Parts[0], path.Head)
+                        { Synthesized = true, SynthesizedAt = path.Location, SynthesizedEnd = path.End }), 1) ?? path
+                        : path;
                 case BoundMemberAccess member:
                 {
                     var obj = Rewrite(member.Object);

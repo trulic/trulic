@@ -1641,7 +1641,7 @@ internal sealed class SmtExprEncoder
 
         var variantNames = variants is null ? null : variants.Select(v => v.Name).ToList();
         var closed = match.Synthesized
-            ? liveArms.Any(a => a.Arm.Guard is null && a.Arm.Pattern is BoundWildcardPattern or BoundBinderPattern)
+            ? match.SubjectMeetsAnArm || liveArms.Any(a => a.Arm.Guard is null && a.Arm.Pattern is BoundWildcardPattern or BoundBinderPattern)
             : (Hir?.Owning(match).ClosedByUnguardedArms(match, variantNames)
                 ?? BoundModule.ClosedByUnguardedArmsUntyped(match, variantNames));
         if (!closed)
@@ -1716,11 +1716,15 @@ internal sealed class SmtExprEncoder
         // An arm that rejects gives no value: its inputs leave the claim's domain where it records the rejection.
         if (bodies.LastOrDefault(body => body is not null)?.Sort is not { } sort)
             return null;
-        var unmatched = _ctx.MkConst($"{UnmatchedPrefix}{_unmatchedSerial++}", sort);
-        _computed.Add(unmatched);
-
-        var result = unmatched;
-        for (var i = bodies.Count - 1; i >= 0; i--)
+        // Where one arm always takes the subject, the last arm takes what the others leave.
+        var last = bodies.Count - 1;
+        var result = match.SubjectMeetsAnArm ? bodies[last--] : null;
+        if (result is null)
+        {
+            result = _ctx.MkConst($"{UnmatchedPrefix}{_unmatchedSerial++}", sort);
+            _computed.Add(result);
+        }
+        for (var i = last; i >= 0; i--)
         {
             if (bodies[i] is { } body)
                 result = Ite(conditions[i], body, result, "a `match` arm yields");

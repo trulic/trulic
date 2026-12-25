@@ -74,7 +74,9 @@ public sealed class GeneratedStateMachineTests(ITestOutputHelper output)
         {
             var answer = new Answer(question, truth, result.State);
             _answers[answer] = _answers.GetValueOrDefault(answer) + 1;
-            if (result.State is VerificationState.Verified or VerificationState.Failed && truth != (result.State == VerificationState.Verified))
+            // Each claim is one that Z3 or the sampler can answer, so a refusal is a wrong answer too.
+            if (result.State is VerificationState.Verified or VerificationState.Failed && truth != (result.State == VerificationState.Verified)
+                || question == "claim" && result.State == VerificationState.Refused)
                 problem ??= $"{result.EntryName} at line {result.Line} is {result.State}: {result.Message} {note}";
         }
 

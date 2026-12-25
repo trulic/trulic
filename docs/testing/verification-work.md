@@ -196,11 +196,11 @@ Each type is so small that a model in C# tries every input. The model gives the 
 - Does each `forall` claim hold?
 - What does each row return?
 
-A proof of a false answer or a failure of a true one fails the control. A question without an answer does not.
+A proof of a false answer, a failure of a true one or a claim that no tier reads fails the control.
+Any other question without an answer does not. An example is a claim that no input reaches.
 Both engines must agree on each row. The nightly summary counts the answers.
 A proof that ignored the state an arrow leaves once refused valid machines. The control finds that error with both sets.
-The machines have no facts, decorated unions, capabilities, events or generic types.
-The proof refuses each claim over a command that names a payload in its source, so the control does not check those claims.
+The machines have no facts, decorated unions, type cases, capabilities, events or generic types.
 
 ### Changed modules to format
 

@@ -60,7 +60,6 @@ internal sealed class StateMachineProgram
     private readonly Random _random;
     private readonly bool _record;
     private readonly bool _readsState;
-    private readonly bool _binds;
     private readonly Condition? _check;
     private readonly ImmutableArray<Command> _commands;
     private readonly StringBuilder _text = new();
@@ -78,8 +77,6 @@ internal sealed class StateMachineProgram
         _random = random;
         _record = random.Next(4) > 0;
         _readsState = _record && random.Next(3) > 0;
-        // The proof tier refuses each claim over a machine that binds a payload.
-        _binds = random.Next(2) == 0;
         if (_record && random.Next(4) > 0)
             _check = Compare(2, new(["N", "M"], ["On"], _readsState));
         _commands = [.. Enumerable.Range(0, random.Next(1, 3)).Select(i => NewCommand("Go" + i))];
@@ -239,7 +236,7 @@ internal sealed class StateMachineProgram
 
     private Arrow NewArrow(IEnumerable<Input> inputs, ImmutableArray<string> from, bool guarded)
     {
-        var binds = _binds && from.All(Holds) && _random.Next(3) > 0;
+        var binds = from.All(Holds) && _random.Next(3) > 0;
         var names = InScope(inputs, binds);
         var reads = names with { State = _readsState };
         var to = _random.Next(5) == 0 ? null : Pick(Cases);
