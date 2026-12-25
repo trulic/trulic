@@ -32,6 +32,7 @@
     <Compile Include="..\Trulic.Compiler.Tests\Testing\GoldenFile.cs" Link="Testing\GoldenFile.cs" />
     <Compile Include="..\Trulic.Compiler.Tests\Testing\DocRender.cs" Link="Testing\DocRender.cs" />
     <Compile Include="..\Trulic.Compiler.Tests\Testing\HangGuard.cs" Link="Testing\HangGuard.cs" />
+    <Compile Include="..\Trulic.Compiler.Tests\Testing\ControlReport.cs" Link="Testing\ControlReport.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- VerificationExecutionOutputTests reads the execution core's OWN build
