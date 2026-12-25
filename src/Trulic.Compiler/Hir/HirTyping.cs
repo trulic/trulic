@@ -3837,6 +3837,12 @@ internal sealed partial class HirTyping
                 RecordMappedResults(mapperBody);
                 return _analysis.BuiltInType("List", [produced], map.Location);
             }
+            if (ListBuiltAt(node, expected) is { } listAtSlot)
+            {
+                if (OwnListOfASiblingAdded(node) is not { } own)
+                    return _analysis.Relocate(listAtSlot, node.Location);
+                _typed.RecordReceiver(node, own);
+            }
             if (SubjectApplications.AppliedFunction(node, rowOwner) is { ReturnType: { } subjectReturn }
                 && !(node is CallExpressionSyntax { Target: { } applied } && _typed.SubjectReadByName(applied) is not null))
                 return _analysis.BindType(subjectReturn);
@@ -5054,6 +5060,27 @@ internal sealed partial class HirTyping
             }
         }
 
+        /// <summary>The list type of the slot, when <paramref name="node"/> adds an item to a list written at that slot:
+        /// the receiver converts to the slot, so the item and the result are at the slot too.</summary>
+        private BoundType? ListBuiltAt(SyntaxView node, BoundType? slot) =>
+            ListBuilders.AddedTo(node) is { Receiver: var receiver }
+            && Argument(slot, "List", 0, 1) is not null
+            && _typed.TypeOf(receiver) is { } type
+            && _analysis.ResolveBaseType(slot!) is { Base: var list }
+            && ConversionLattice.StoredLands(type, list, _analysis)
+                ? list
+                : null;
+
+        /// <summary>The receiver's own list type, when a peer gives the slot of <paramref name="node"/> and the item is a
+        /// sibling of the receiver's element: a slot that a peer gives is no target for sibling aliases.</summary>
+        private BoundType? OwnListOfASiblingAdded(SyntaxView node) =>
+            _inherited.Contains(node) && ListBuilders.AddedTo(node) is var (receiver, item)
+            && _typed.TypeOf(receiver) is { TypeArguments: [var element] } own
+            && _typed.TypeOf(item) is { } added
+            && ConversionLattice.Siblings(added, element, _analysis) is not null
+                ? own
+                : null;
+
         /// <summary>Records the entry that a row's head names. True when the row took its own arguments.</summary>
         private bool RowHead(CallExpressionSyntax call, NameExpressionSyntax entry, TransitionHead transition, ImmutableDictionary<string, Symbol> env)
         {
@@ -5092,8 +5119,9 @@ internal sealed partial class HirTyping
             if (CalledMember(callTarget) is "add" or "set" && KeepsElement(call)
                 && DeclaredCallReceiver(callTarget, env) == false
                 && !(expected is not null && !_inherited.Contains(call)
-                     && IntrinsicMember(callTarget)?.Receiver is { } receiverType
-                     && ModuleAnalysis.SameType(receiverType, expected)))
+                     && (ListBuiltAt(call, expected) is not null
+                         || IntrinsicMember(callTarget)?.Receiver is { } receiverType
+                            && ModuleAnalysis.SameType(receiverType, expected))))
                 foreach (var item in call.Arguments) Inherit(item);
             if (CalledFunction(call) is not null)
                 for (var i = 0; i < call.Arguments.Count; i++)
@@ -5122,7 +5150,7 @@ internal sealed partial class HirTyping
                     _untyped.Add(lambda.Node);
             if (intrinsic is { Receiver: { } receiver })
             {
-                _typed.RecordReceiver(call, receiver);
+                _typed.RecordReceiver(call, ListBuiltAt(call, expected) ?? receiver);
                 if (typer.ReceiverFunction(call, intrinsic.Value.Name) is { } applied)
                 {
                     _typed.RecordReceiverFunction(call, applied);
@@ -5672,11 +5700,7 @@ internal sealed partial class HirTyping
                 Sources(call, i => $"argument {i + 1} of `{built}.{constructor}`");
                 return [.. call.Arguments.Select(_ => _analysis.BuiltInType("Integer", call.Location))];
             }
-            if (ListBuilders.AddedTo(call) is { Receiver: var addedReceiver }
-                && Argument(expected, "List", 0, 1) is { } addedElement
-                && _typed.TypeOf(addedReceiver) is { } receiverType
-                && _analysis.ResolveBaseType(expected!) is { } expectedBase
-                && ConversionLattice.StoredLands(receiverType, expectedBase.Base, _analysis))
+            if (Argument(ListBuiltAt(call, expected), "List", 0, 1) is { } addedElement)
                 return [addedElement];
             if (IntrinsicMember(callTarget) is var (member, receiver) && IntrinsicSlots(member, receiver, call) is { } intrinsic)
                 return intrinsic;

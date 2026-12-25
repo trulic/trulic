@@ -239,6 +239,22 @@ public sealed class IntrinsicCallAnalyzerTests
             """).Where(e => e.Code != "TRULIC3001"));
     }
 
+    /// <summary>An item added to a list that is written at a slot is judged at the slot's element type. A type that a
+    /// peer field infers is no target for sibling aliases, and a stored list keeps its own element type.</summary>
+    [Theory]
+    [InlineData("pure F(n: Integer): List<Decimal> { return [n].add(\"a\") }",
+        "TRULIC2132 `add` on a value of type `List` takes an element of type `Decimal`, and `\"a\"` has type `String`.",
+        "TRULIC2115 a `String` cannot fill the `Decimal` slot required here: a `String` is not a `Decimal`, and this language defines no conversion between them.")]
+    [InlineData("pure F(xs: List<Integer>): List<Decimal> { return xs.add(1.5) }",
+        "TRULIC2132 `add` on a value of type `List` takes an element of type `Integer`, and `1.5` has type `Rational`.")]
+    [InlineData("pure F(u: UserId, o: OrderId): Integer { let p = Pair { A: [1.5], B: [u].add(o) }; return p.B.Length }",
+        "TRULIC2132 `add` on a value of type `List` takes an element of type `UserId`, and `o` has type `OrderId`.")]
+    [InlineData("pure F(u: UserId, o: OrderId): List<Decimal> { return [u].add(o) }")]
+    public void AnAddedItem_IsJudgedAtTheElementOfTheWrittenList(string function, params string[] expected) =>
+        Assert.Equal(expected,
+            Errors("module Probe.Added\ntype UserId: Integer\ntype OrderId: Integer\nshape Pair<T> { A: T, B: T }\n" + function)
+                .Where(e => e.Code != "TRULIC3001").Select(e => $"{e.Code} {e.Message}"));
+
     /// <summary>
     /// A receiver that the declared reading cannot type is judged by its bound
     /// type: an <c>Option</c>'s <c>Value</c>, a call result's <c>Value</c>

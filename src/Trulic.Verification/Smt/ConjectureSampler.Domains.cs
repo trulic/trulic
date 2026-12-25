@@ -340,8 +340,7 @@ public sealed partial class ConjectureSampler
                 var values = enumeration.Members.Select(m => (object)new VariantValue(enumeration.Name, m.Name)).ToArray();
                 return new Axis(values, Every.Of(values), values.Contains);
             }
-            // The evaluator refuses a case of a generic union, so a drawn one could only be lost.
-            case BoundUnionDecl or BoundErrorDecl when basis.TypeArguments.Count == 0 && analysis.DeclarationOf(basis) is { } declaration:
+            case BoundUnionDecl or BoundErrorDecl when analysis.DeclarationOf(basis) is { } declaration:
             {
                 var cases = new Dictionary<string, Axis>(StringComparer.Ordinal);
                 var deeper = new HashSet<string>(StringComparer.Ordinal);

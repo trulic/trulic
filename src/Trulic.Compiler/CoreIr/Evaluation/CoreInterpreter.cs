@@ -1422,24 +1422,30 @@ internal sealed partial class CoreInterpreter
         return null;
     }
 
-    /// <summary>A record of one instance of a generic declaration, rebuilt field by field at another instance through
-    /// its constructor.</summary>
-    private EvaluatedRecord RebuiltInstance(object? value, BoundType source, BoundType target, Frame frame, int depth, CoreNode at)
+    /// <summary>A record or a union value of one instance of a generic declaration, rebuilt part by part at another
+    /// instance.</summary>
+    private object RebuiltInstance(object? value, BoundType source, BoundType target, Frame frame, int depth, CoreNode at)
     {
-        if (value is not EvaluatedRecord record)
-            throw Refuse(at, "a conversion between instances of a generic union");
         var analysis = frame.Analysis;
-        var info = RecordOf(target, analysis, at);
-        var values = new object?[record.Values.Length];
-        for (var i = 0; i < values.Length; i++)
+        object? Part(object? held, string name, BoundType? from, BoundType? to) =>
+            from is not null && to is not null && ConvertContainer(held, from, to, frame, depth + 1, at) is { } converted
+                ? converted.Value
+                : throw Refuse(at, $"the field {name} with no conversion");
+        if (value is EvaluatedRecord record)
         {
-            values[i] = analysis.MemberTypeOf(source, info.FieldNames[i]) is { } from
-                && analysis.MemberTypeOf(target, info.FieldNames[i]) is { } to
-                && ConvertContainer(record.Values[i], from, to, frame, depth + 1, at) is { } converted
-                    ? converted.Value
-                    : throw Refuse(at, $"the field {info.FieldNames[i]} with no conversion");
+            var info = RecordOf(target, analysis, at);
+            return Construct(info, [.. record.Values.Select((part, i) => Part(part, info.FieldNames[i],
+                analysis.MemberTypeOf(source, info.FieldNames[i]), analysis.MemberTypeOf(target, info.FieldNames[i])))], frame, at);
         }
-        return Construct(info, values, frame, at);
+        var union = UnionOf(target, analysis) ?? throw Refuse(at, $"a conversion of {Kind(value)} between instances of a generic declaration");
+        if ((value is EvaluatedTypeUnion inline ? inline.Value : value) is EvaluatedCase @case && @case.Owner == union.Key)
+            return NewCase(union, @case.Rank, [.. @case.Values.Select((part, i) => Part(part, @case.FieldNames[i],
+                PayloadTypeOf(union, source, @case.Rank, i, analysis).Type, PayloadTypeOf(union, target, @case.Rank, i, analysis).Type))]);
+        return value is EvaluatedTypeUnion held && union.TypeCases[held.CaseIndex] is { } listed
+            ? IntoTypeUnion(
+                Part(held.Value, held.CaseTag, analysis.Instantiated(listed, source), analysis.Instantiated(listed, target)),
+                target, held.CaseTag, frame, at)
+            : throw Refuse(at, $"a conversion of {Kind(value)} between instances of a generic declaration");
     }
 
     /// <summary>Whether a conversion between two element types is written at all, without running it.</summary>

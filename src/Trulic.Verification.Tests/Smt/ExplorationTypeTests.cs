@@ -45,6 +45,7 @@ public sealed class ExplorationTypeTests
     [InlineData("List<String>", "[\"A\"]")]
     [InlineData("Map<String, Integer>", "Map<String, Integer> { \"a\": 1 }")]
     [InlineData("Payment", "Payment.Free")]
+    [InlineData("Price<Date>", "Price.Until(\"2026-01-01\")")]
     public void AFieldOfAnyTypeLeavesTheOtherFieldsOpenToTheSearch(string type, string example)
     {
         var check = Explore(Parse($$"""
@@ -57,6 +58,10 @@ public sealed class ExplorationTypeTests
             union Payment(Email, Integer) {
               Free
               Card(Number: String, Until: Date)
+            }
+            union Price<T>(List<T>, Integer) {
+              Until(Last: T)
+              Between(First: Option<T>, Last: T)
             }
             shape Line {
               Extra: {{type}}

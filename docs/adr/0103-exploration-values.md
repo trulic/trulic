@@ -37,8 +37,7 @@ Dates at the ends of the host range make almost any addition overflow. Such a fa
 This assumes that rules do not depend on dates outside that range. A literal in the rule or a check still moves the search to its date.
 For the same reason, keep most decimal amounts at two decimals and below one million.
 
-Leave a trait, a generic union and a rule that emits events as named gaps.
-A trait has no values of its own, and the [evaluator](0049-core-ir-evaluator.md) does not run a case of a generic union.
+Leave a trait and a rule that emits events as named gaps. A trait has no values of its own.
 Use only the default `Collation`, because the host chooses the others by name.
 
 The evaluator runs calendar and clock operations, because the search loses each input that the evaluator refuses.

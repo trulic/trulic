@@ -1358,8 +1358,8 @@ at a `List<Option<Integer>>`, a `List<Result<Integer, String>>` at a
 does, so one alias does not fill another: a `List<Count>` at a
 `List<Money>`, with `type Money: Decimal`, is **`TRULIC2147`**, as `Count`
 at `Money` is, though an `Integer` element widens into `Money`. A list literal, a
-`List.Repeat`, a constant `map` callback and a `fold` seed take the slot's
-element instead. A map literal gives each key and value its own slot. A
+`List.Repeat`, an item added to either, a constant `map` callback and a `fold`
+seed take the slot's element instead. A map literal gives each key and value its own slot. A
 typed map literal declares these slots, and an untyped map literal can take
 them from its enclosing slot. A nested `with` update uses the slot of the
 field at the end of its path. A field of a generic
@@ -2802,7 +2802,7 @@ fold's seed infers for its step: in
 reports TRULIC2093 at `o`, in either field order. A type written at an `add`
 or `set` call (an annotated `let`, a parameter or return slot, a fixed field)
 is the added item's target whenever the receiver's type equals it, whatever the
-receiver is. Without a written slot, the receiver is a target only when its
+receiver is, and whenever the receiver of an `add` is a list written there. Without a written slot, the receiver is a target only when its
 type is declared: a parameter, an annotated `let`, a function's return (called
 as `F(x)` or `x.F()`), a field declared at a fixed type or read off a declared
 value, or what an element-keeping or element-taking call (`filter`, `drop`,
@@ -5515,7 +5515,10 @@ takes and the type it was given: `s.contains(1)` over a `String` is `` `contains
 on a `String` takes a `String` argument, and `1` has type `Integer` ``. A list
 element, a map key and a map value take the receiver's own type arguments,
 and an integer literal there takes the type of its slot (§3): `xs.add(1)` over
-a `List<Decimal>` is legal. A string literal at a slot of a scalar that a
+a `List<Decimal>` is legal. A list written at a slot (a list literal, a
+`List.Repeat` or an `add` to one) has the slot's element type, so an added item
+lands there as an element of a literal does: at a `List<Decimal>`, `[n].add(1.5)`
+holds an `Integer` `n` as a `Decimal`. A string literal at a slot of a scalar that a
 string literal spells (§3.1) takes that scalar, as it does at a `let`:
 `at.add("PT1H")` adds one hour, and `days.contains("2026-01-20")` over a
 `List<Date>` tests that day (#1115). Only a bare literal spells
@@ -10338,7 +10341,7 @@ It still tries the unprotected arguments that a rule passes on while its row run
 An `Integer` with a lower and an upper limit in its checks is finite. The search visits every value if the budget allows it.
 
 A contextual rule reads `Moment` as an `Instant` and `CauseId` as a `Uuid`. The search uses only the default `Collation`.
-The search cannot generate a value from a trait alone or a generic union. The rule then leaves a gap that names the type.
+The search cannot generate a value from a trait alone. The rule then leaves a gap that names the type.
 
 Read each line separately. `Exhausted` means the search visited the full finite population.
 `Empty` means the full traversal admitted no input.

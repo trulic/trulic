@@ -590,6 +590,9 @@ public static class IntrinsicCallAnalyzer
                 continue;
             }
             if (slot is null || argument is null || analysis.ValueFitsSlot(argument, slot)) continue;
+            // An item of a written list converts to its element type as an element of a list literal does.
+            if (call.View is { } built && ListBuilders.AddedTo(built) is not null
+                && ConversionLattice.StoredLands(argument, slot, analysis)) continue;
             if (argExpr.View is { } constArgView && IntrinsicCallSignatures.ConstantSpellsSlot(constArgView, slot, analysis)) continue;
 
             var position = expected.Count > 1 ? $" at position {i + 1}" : string.Empty;

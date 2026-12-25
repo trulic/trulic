@@ -563,6 +563,8 @@ internal sealed class BoundFacts
             return;
         }
         _slots.Set(node, slot);
+        // An earlier walk can have judged the value at another slot.
+        _misfits.Forget(node);
     }
 
     internal void RecordConversion(SyntaxView view, Conversion conversion, BoundType? slot = null) =>

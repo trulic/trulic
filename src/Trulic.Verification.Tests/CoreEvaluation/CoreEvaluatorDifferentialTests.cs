@@ -751,6 +751,65 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
           }
         }
         """)]
+    // A case of a generic union, and an item added to a written list, at the types that their slots give.
+    [InlineData(10, """
+        union Slot<T> {
+          Full(V: T)
+          Pair(A: T, Bs: List<T>)
+          Empty
+        }
+
+        shape Cat { Name: String }
+
+        union Pet<T>(Cat, List<T>)
+
+        const One: Slot<Integer> = Slot.Full(1)
+
+        pure Held(n: Integer): Slot<Integer> {
+          return n > 1 ? Slot.Full(n) : One
+
+          verify "a constant" { (1) == Slot.Full(1) }
+          verify "a case" { (2) == Full(2) }
+          verify "a failing row" { (3) == Slot.Empty }
+        }
+
+        pure Wider(s: Slot<Integer>): Slot<Decimal> {
+          return s
+
+          verify "each payload" { (Slot.Pair { A: 1, Bs: [2] }) == Slot.Pair { A: 1.0, Bs: [2.0] } }
+        }
+
+        pure Updated(s: Slot<Decimal>, n: Integer): Slot<Decimal> {
+          return match s {
+            Pair pair => pair with { A: n, Bs: [n].add(1.5) }
+            other => other
+          }
+
+          verify "the update" { (Slot.Pair { A: 0.5, Bs: [] }, 1) == Slot.Pair { A: 1.0, Bs: [1.0, 1.5] } }
+        }
+
+        type Key: Integer
+
+        pure Listed(pet: Pet<Key>): Pet<Integer> {
+          return pet
+
+          verify "a listed type" { ([Key(1)]) == [1] }
+          verify "a listed shape" { (Cat { Name: "a" }) == Cat { Name: "a" } }
+        }
+
+        pure Added(n: Integer): List<Decimal> {
+          return [n].add(n)
+
+          verify "added" { (1) == [1.0, 1.0] }
+          verify "a failing sum" { (1) == [1.0] }
+        }
+
+        pure Nested(n: Integer): List<List<Decimal>> {
+          return [[n]].add([n])
+
+          verify "nested" { (1) == [[1.0], [1.0]] }
+        }
+        """)]
     public void AModuleAnAuthorCanWrite_RunsAlikeInTheEditorAndTheCli(int rows, string source)
     {
         var (modules, paths) = Analyze([("Written.trulic", "module Test.Written\n" + source)]);

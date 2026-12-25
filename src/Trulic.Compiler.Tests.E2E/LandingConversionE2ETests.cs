@@ -994,6 +994,84 @@ public sealed class LandingConversionE2ETests
         Assert.Equal(equal, (bool)Read(compared, "Value"));
     }
 
+    /// <summary>A list written at a slot takes the slot's element type, so an item added to it lands there once,
+    /// with the element's check.</summary>
+    [Fact]
+    public void AnItemAddedToAWrittenList_LandsAtTheElementOfTheSlot() =>
+        BuiltInHeadE2ETests.AssertEveryRowPasses(14, """
+            module Test.Added
+
+            error E { Zero }
+
+            type Key: Integer
+              check value > 0 rejects E.Zero
+              verify "zero" { (0) rejects E.Zero }
+
+            shape Bag { L: List<Decimal> }
+
+            shape Pair<T> { A: T, B: T }
+
+            trait Named { Name: String }
+
+            shape Cat : Named { Name: String }
+
+            shape Dog : Named { Name: String }
+
+            pure Returned(n: Integer): List<Decimal> {
+              return [n].add(n)
+              verify "returned" { (1) == [1.0, 1.0] }
+            }
+
+            pure Wider(n: Integer): List<Decimal> {
+              return [n].add(1.5)
+              verify "wider" { (1) == [1.0, 1.5] }
+            }
+
+            pure Chained(n: Integer): List<Rational> {
+              return [n].add(n).add(1.5)
+              verify "chained" { (1) == [1, 1, 1.5] }
+            }
+
+            pure Repeated(n: Integer): List<Decimal> {
+              return List.Repeat(n, 2).add(n)
+              verify "repeated" { (1) == [1.0, 1.0, 1.0] }
+            }
+
+            pure Chosen(n: Integer): List<Decimal> {
+              return (n > 1 ? [n] : [n, n]).add(n)
+              verify "first" { (2) == [2.0, 2.0] }
+              verify "second" { (1) == [1.0, 1.0, 1.0] }
+            }
+
+            pure Nested(n: Integer): List<List<Decimal>> {
+              return [[n]].add([n])
+              verify "nested" { (1) == [[1.0], [1.0]] }
+            }
+
+            pure Field(n: Integer): Bag {
+              return Bag { L: [n].add(n) }
+              verify "field" { (1) == Bag { L: [1.0, 1.0] } }
+            }
+
+            pure Peer(n: Integer): Integer {
+              let pair = Pair { A: [1.5], B: [n].add(2.5) }
+              return pair.B.Length
+              verify "peer" { (1) == 2 }
+            }
+
+            pure Keys(n: Integer, m: Integer): List<Key> rejects E.Zero {
+              return [n].add(m)
+              verify "keys" { (1, 2) == [Key(1), Key(2)] }
+              verify "the first item fails the check" { (0, 2) rejects E.Zero }
+              verify "the added item fails the check" { (1, 0) rejects E.Zero }
+            }
+
+            pure Names(c: Cat, d: Dog): List<Named> {
+              return [c].add(d)
+              verify "names" { (Cat { Name: "a" }, Dog { Name: "b" }) == [Cat { Name: "a" }, Dog { Name: "b" }] }
+            }
+            """);
+
     /// <summary>A success payload that fails the alias's check fails as a
     /// <c>List&lt;Integer&gt;</c> element at a <c>List&lt;UserId&gt;</c> slot
     /// does: with the same exception and the same rejection.</summary>
