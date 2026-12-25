@@ -68,17 +68,25 @@ public class FormatterCommentTests
                 || formatted.Contains("rationale", StringComparison.Ordinal))
                 continue;
             var lines = formatted.Split('\n');
-            for (var i = 0; i < lines.Length; i++)
+            // A comment that makes a line too wide wraps it, and a line takes one comment.
+            var free = lines.Index().Where(line => line.Item.Length > 0
+                && line.Item.Length + comment.Length + 4 <= FormattingOptions.Default.LineWidth
+                && !line.Item.Contains("//", StringComparison.Ordinal) && !line.Item.Contains("/*", StringComparison.Ordinal))
+                .Select(line => line.Index).ToList();
+            string With(Func<int, string> commentAt) =>
+                string.Join("\n", lines.Select((line, at) => free.BinarySearch(at) >= 0 ? line + commentAt(at) : line));
+            foreach (var i in free)
             {
-                // A comment that makes a line too wide wraps it, and a line takes one comment.
-                if (lines[i].Length is 0 || lines[i].Length + comment.Length > FormattingOptions.Default.LineWidth
-                    || lines[i].Contains("//", StringComparison.Ordinal) || lines[i].Contains("/*", StringComparison.Ordinal))
-                    continue;
-                var commented = string.Join("\n", lines.Select((line, at) => at == i ? line + comment : line));
+                var commented = With(at => at == i ? comment : "");
                 checkedLines++;
                 if (Formatter.Format(commented).Output != commented)
                     failures.Add($"{name}:{i + 1}: {lines[i]}");
             }
+            var everyLine = With(at => $"{comment}{at}");
+            if (Formatter.Format(everyLine) is var all && all.Output != everyLine)
+                failures.Add($"{name}, each line: " + (all.Output is null
+                    ? string.Join(", ", all.Diagnostics.Select(d => $"{d.Location.Line} {d.Message}"))
+                    : string.Join(" | ", everyLine.Split('\n').Except(all.Output.Split('\n')).Take(3))));
         }
 
         Assert.True(checkedLines > 2000, $"only {checkedLines} lines checked");
@@ -106,11 +114,12 @@ public class FormatterCommentTests
               }
             } // end of F
 
+            @Note // tag
             pure G(
               a: Integer, // left
               // own line
               b: Integer // right
-            ): Integer
+            ): Integer // result
               // why
               check a > 0 rejects E.Bad // guard
             {
@@ -146,11 +155,12 @@ public class FormatterCommentTests
                 }
             }  // end of F
 
+            @Note  // tag
             pure G(
                 a: Integer,  // left
                 // own line
                 b: Integer  // right
-            ): Integer
+            ): Integer  // result
                 // why
                 check a > 0 rejects E.Bad  // guard
             {
@@ -177,6 +187,15 @@ public class FormatterCommentTests
 
         Assert.Equal(expected, Formatter.FormatOrThrow(source), StringComparer.Ordinal);
         Assert.Equal(expected, Formatter.FormatOrThrow(expected), StringComparer.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("module M\n// dependency\nimport A // note\n", "module M\n\nimport A  // note\n\n// dependency\n")]
+    [InlineData("module M\n// dependency\nimport A // note\ntype T: Integer\n", "module M\n\nimport A  // note\n\n// dependency\ntype T: Integer\n")]
+    public void ACommentAboveAnImport_GoesBelowTheImports(string source, string expected)
+    {
+        Assert.Equal(expected, Formatter.Format(source).Output);
+        Assert.Equal(expected, Formatter.Format(expected).Output);
     }
 
     /// <summary>A doc comment stays above the declaration or the <c>transitions</c> block that it describes.</summary>

@@ -42,6 +42,7 @@ internal sealed partial class TreeDocBuilder
         var children = f.ChildNodes().ToList();
         var parameters = f.ChildNode(SyntaxKind.ParameterList)!;
         var function = new FunctionDeclarationSyntax(f);
+        var tags = TagLines(function.Tags.Select(tag => tag.Node));
         var returnTags = string.Concat(function.ReturnTags
             .Select(t => SyntaxSpelling.Spell(t.Node) + " "));
         var returnType = f.ChildNode(SyntaxKind.TypeReference)!;
@@ -95,8 +96,7 @@ internal sealed partial class TreeDocBuilder
                 ? Doc.Concat(doc, Doc.Hardline, BuildBlock(body))
                 : Doc.Concat(doc, T(" "), BuildBlock(body, headerComment: headerComment));
 
-        return WithDocAndTags(f, Doc.Join(Doc.Hardline, function.Tags
-            .Select(tag => WithComment(TagDoc(tag.Node), TrailingAtLineEnd(tag.Node.LastToken()!))).Append(doc).ToList()));
+        return WithDocAndTags(f, doc, tags);
     }
 
     private Doc BuildFunctionSpec(SyntaxNode node) => node.Kind switch

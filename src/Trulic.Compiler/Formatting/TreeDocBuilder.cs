@@ -129,20 +129,26 @@ internal sealed partial class TreeDocBuilder
         {
             if (item.Kind is SyntaxKind.ModuleHeader or SyntaxKind.Import)
                 continue;
-            var mark = _taken.Count;
-            AppendTopLevelLeading(entries, TakeLeading(First(item)));
-            // An own-line comment above the header or an import goes below the imports.
-            if (isFirst)
-                foreach (var position in _taken.Skip(mark))
-                    _reordered[position] = (First(item).Span.Start, 0);
+            AppendTopLevelLeading(entries, isFirst ? BelowImports(First(item)) : TakeLeading(First(item)));
             isFirst = false;
             entries.Add(BuildMember(Member(item, () =>
                 item.Kind == SyntaxKind.Rationale ? BuildRationale(item) : BuildDeclaration(item))));
         }
 
-        AppendModuleTail(entries, TakeLeading(_tokens[_tokens.Count - 1]));
+        var end = _tokens[_tokens.Count - 1];
+        AppendModuleTail(entries, isFirst ? BelowImports(end) : TakeLeading(end));
 
         return Doc.Join(Doc.Hardline, entries);
+    }
+
+    // An own-line comment above the header or an import goes below the imports, before what follows them.
+    private List<Doc> BelowImports(SyntaxToken next)
+    {
+        var mark = _taken.Count;
+        var leading = TakeLeading(next);
+        foreach (var position in _taken.Skip(mark))
+            _reordered[position] = (next.Span.Start, 0);
+        return leading;
     }
 
     private static Doc BuildModuleHeader(SyntaxNode header)

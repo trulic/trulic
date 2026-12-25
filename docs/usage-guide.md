@@ -1302,7 +1302,7 @@ Rename refuses, with the offending name and location:
 | Built-in types and intrinsics | `TRULIC5001` |
 | Symbols defined outside the workspace root (stdlib, vendored libraries) | `TRULIC5002` |
 | `fulfills` spec IDs (owned by external systems) | `TRULIC5003` |
-| The new name collides with a visible declaration, with a name that hides a constant where it is read, or, for a transition's parameter, with a name that transition already binds or reads | `TRULIC5004` |
+| The new name collides with a visible declaration, makes a read name another declaration, such as a field that hides a constant, or, for a transition's parameter, with a name that transition already binds or reads | `TRULIC5004` |
 | The new name violates Trulic naming conventions | `TRULIC5005` |
 | The symbol has more than one declaration with the same name (duplicate declarations, or same-named bindings in sibling scopes), or is a union transition's parameter that a decorating clause reads for several overloads | `TRULIC5010` |
 

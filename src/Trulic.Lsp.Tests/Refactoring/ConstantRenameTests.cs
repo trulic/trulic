@@ -179,9 +179,11 @@ public class ConstantRenameTests
         module Rn.Limits
 
         union Door { Open, Shut }
+        type Status: Door
 
         const Limit: Integer = 10
         const Start: Door = Open
+        const Later: Status = Open
 
         shape Basket {
           Count: Integer
@@ -192,11 +194,16 @@ public class ConstantRenameTests
 
         shape Other {
           Size: Integer
+          Floor: Integer
+        }
+
+        shape Third {
+          Weight: Integer
         }
 
         pure Fill(n: Integer): Other
         {
-          return Other { Size: n }
+          return Other { Size: n, Floor: 20 }
 
           verify "fill" { (3) is { Size: < Limit } }
         }
@@ -205,20 +212,27 @@ public class ConstantRenameTests
         {
           return d == Start
         }
+
+        private pure Initial(): Door
+        {
+          return Later
+        }
         """;
 
-    /// <summary>A field in scope and a variant of the same type win over a constant, so the rename would change what the
-    /// read means without an error.</summary>
+    /// <summary>A field in scope and a variant of the expected type win over a constant, so the rename would change what
+    /// a name means without an error.</summary>
     [Theory]
-    [InlineData("Limit", "Count", "Cannot rename 'Limit' to 'Count': where the constant is read, 'Count' already names a field.")]
-    [InlineData("Limit", "Size", "Cannot rename 'Limit' to 'Size': where the constant is read, 'Size' already names a field.")]
-    [InlineData("Start", "Shut", "Cannot rename 'Start' to 'Shut': where the constant is read, 'Shut' already names a variant of 'Door'.")]
-    [InlineData("Count", "Limit", "Cannot rename 'Count' to 'Limit': the field would hide the constant 'Limit' of module 'Rn.Limits' where it is read.")]
-    [InlineData("Shut", "Start", "Cannot rename 'Shut' to 'Start': the variant would hide the constant 'Start' of module 'Rn.Limits' where it is read.")]
-    [InlineData("Limit", "Start", "Cannot rename 'Limit' to 'Start': 'Start' is already declared in module 'Rn.Limits' at line 6.")]
+    [InlineData("Limit", "Count", "Cannot rename 'Limit' to 'Count': 'Count' on line 14 of 'limits.trulic' would then name the field of 'Basket'.")]
+    [InlineData("Limit", "Floor", "Cannot rename 'Limit' to 'Floor': 'Floor' on line 30 of 'limits.trulic' would then name the field of 'Other'.")]
+    [InlineData("Start", "Shut", "Cannot rename 'Start' to 'Shut': 'Shut' on line 35 of 'limits.trulic' would then name the variant of 'Door'.")]
+    [InlineData("Later", "Shut", "Cannot rename 'Later' to 'Shut': 'Shut' on line 40 of 'limits.trulic' would then name the variant of 'Door'.")]
+    [InlineData("Count", "Limit", "Cannot rename 'Count' to 'Limit': 'Limit' on line 14 of 'limits.trulic' would then name the field of 'Basket'.")]
+    [InlineData("Shut", "Start", "Cannot rename 'Shut' to 'Start': 'Start' on line 35 of 'limits.trulic' would then name the variant of 'Door'.")]
+    [InlineData("Weight", "Limit", null)]
+    [InlineData("Limit", "Start", "Cannot rename 'Limit' to 'Start': 'Start' is already declared in module 'Rn.Limits' at line 7.")]
     [InlineData("Limit", "limit", "Cannot rename 'Limit': 'limit' is not a valid constant name (must start with an uppercase letter and contain only letters, digits, and underscores).")]
     [InlineData("Start", "Count", null)]
-    [InlineData("Limit", "Shut", "Cannot rename 'Limit' to 'Shut': line 12 of 'limits.trulic' would have an error. TRULIC2126: `<=` requires scalar operands. `Integer` and `Door` are not a scalar pair.")]
+    [InlineData("Limit", "Shut", "Cannot rename 'Limit' to 'Shut': line 14 of 'limits.trulic' would have an error. TRULIC2126: `<=` requires scalar operands. `Integer` and `Door` are not a scalar pair.")]
     public void Rename_RefusesANameThatChangesWhatAReadMeans(string name, string newName, string? refusal)
     {
         var definition = Clashes.ReplaceLineEndings("\n").Split('\n').Index()
@@ -231,22 +245,24 @@ public class ConstantRenameTests
         Assert.Equal(refusal is null, outcome.Edits is { Count: > 0 });
     }
 
-    [Fact]
-    public void Move_OfAConstant_RepointsItsReaders()
+    [Theory]
+    [InlineData("import Rn.Limits { Limit }", "import Rn.Target { Limit }", "Limit")]
+    [InlineData("import Rn.Limits as L { Limit }", "import Rn.Target as L { Limit }", "L.Limit")]
+    public void Move_OfAConstant_RepointsItsReaders(string import, string moved, string read)
     {
         const string source = """
             module Rn.Limits
 
             const Limit: Integer = 10
             """;
-        const string reader = """
+        var reader = $$"""
             module Rn.App
 
-            import Rn.Limits { Limit }
+            {{import}}
 
             pure Over(w: Integer): Boolean
             {
-              return w > Limit
+              return w > {{read}}
             }
             """;
         var workspace = Workspace(source, reader);
@@ -255,7 +271,7 @@ public class ConstantRenameTests
         var outcome = MoveEngine.Move(workspace, LimitsUri, 3, 8, "Rn.Target");
 
         Assert.Null(outcome.Refusal);
-        Assert.Contains("import Rn.Target { Limit }",
-            ExtractEngineTests.ApplyEdits(reader, [.. outcome.Edits!.Where(e => e.Uri == AppUri)]), StringComparison.Ordinal);
+        Assert.Equal(reader.Replace(import, moved, StringComparison.Ordinal),
+            ExtractEngineTests.ApplyEdits(reader, [.. outcome.Edits!.Where(e => e.Uri == AppUri)]));
     }
 }

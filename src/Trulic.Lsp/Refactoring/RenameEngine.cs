@@ -65,7 +65,8 @@ public static class RenameEngine
         {
             Version = outcome.DocumentVersions.GetValueOrDefault(e.Uri),
         });
-        return RefactorCheck.Refusal(workspace, [.. edits], $"rename '{outcome.OldName}' to '{outcome.NewName}'", uri, line, column, outcome.FileRenames)
+        return RefactorCheck.Refusal(workspace, [.. edits], $"rename '{outcome.OldName}' to '{outcome.NewName}'", uri, line, column, outcome.FileRenames,
+                before: workspace.GetSymbolGraph())
             is { } refusal ? RenameOutcome.Refused(refusal) : outcome;
     }
 
@@ -311,7 +312,7 @@ public static class RenameEngine
                 span.Uri, span.Line, span.Column);
         }
 
-        if (graph.NameScope(key) is { Shared: true })
+        if (graph.TransitionParameterScope(key) is { Shared: true })
         {
             return new RenameRefusal(
                 DiagnosticCodes.RenameAmbiguousSymbol,
@@ -342,7 +343,7 @@ public static class RenameEngine
         else if (!IsValidIdentifier(newName, requireUppercase: key.Kind != SymbolKind.Local))
         {
             var expectedCase = key.Kind == SymbolKind.Local ? "lowercase" : "an uppercase";
-            problem = $"'{newName}' is not a valid {(graph.GetDefinition(key)?.BoundDeclaration is BoundConstDecl ? "constant" : KindLabel(key.Kind))} name (must start with {expectedCase} letter and contain only letters, digits, and underscores)";
+            problem = $"'{newName}' is not a valid {LabelOf(graph, key)} name (must start with {expectedCase} letter and contain only letters, digits, and underscores)";
         }
 
         return problem is null
@@ -388,14 +389,6 @@ public static class RenameEngine
                     return new RenameRefusal(
                         DiagnosticCodes.RenameConflict, message, span.Uri, span.Line, span.Column);
                 }
-
-                if (NameThatHidesConstant(graph, key, newName) is { } hides)
-                {
-                    return new RenameRefusal(
-                        DiagnosticCodes.RenameConflict,
-                        $"Cannot rename '{key.Name}' to '{newName}': where the constant is read, '{newName}' already names {hides}.",
-                        span.Uri, span.Line, span.Column);
-                }
                 break;
             }
 
@@ -415,16 +408,6 @@ public static class RenameEngine
                     return new RenameRefusal(
                         DiagnosticCodes.RenameConflict,
                         $"Cannot rename '{key.Name}' to '{newName}': '{key.Container}' already declares '{newName}' at line {sibling.NameSpan.Line}.",
-                        span.Uri, span.Line, span.Column);
-                }
-
-                if (key.Kind != SymbolKind.Example
-                    && graph.AllDefinitions.FirstOrDefault(d => d.Key.Name == newName && NameThatHidesConstant(graph, d.Key, key.Name) is not null)
-                        is { } constant)
-                {
-                    return new RenameRefusal(
-                        DiagnosticCodes.RenameConflict,
-                        $"Cannot rename '{key.Name}' to '{newName}': the {KindLabel(key.Kind)} would hide the constant '{newName}' of module '{constant.Key.Module}' where it is read.",
                         span.Uri, span.Line, span.Column);
                 }
                 break;
@@ -454,7 +437,7 @@ public static class RenameEngine
                     }
                 }
 
-                if (graph.NameScope(key) is { } scope && scope.Names.Contains(newName))
+                if (graph.TransitionParameterScope(key) is { } scope && scope.Names.Contains(newName))
                 {
                     return new RenameRefusal(
                         DiagnosticCodes.RenameConflict,
@@ -498,17 +481,6 @@ public static class RenameEngine
         return null;
     }
 
-    /// <summary>What <paramref name="name"/> names where <paramref name="constant"/> is read, or null. A field in scope and
-    /// a variant of the constant's own type both win over a constant, so a bare read under that name would change its
-    /// meaning without an error.</summary>
-    private static string? NameThatHidesConstant(SymbolGraph graph, SymbolKey constant, string name) =>
-        graph.GetDefinition(constant)?.BoundDeclaration is not BoundConstDecl { Type.Head: var type }
-            || graph.NameScope(constant) is not { } scope ? null
-        : scope.Names.Contains(name) ? "a field"
-        : graph.AllDefinitions.Any(d => d.Key.Kind == SymbolKind.Variant && d.Key.Container == type && d.Key.Name == name)
-            ? $"a variant of '{type}'"
-            : null;
-
     private static bool IsValidIdentifier(string name, bool requireUppercase)
     {
         if (string.IsNullOrEmpty(name))
@@ -519,6 +491,10 @@ public static class RenameEngine
 
         return TrulicIdentifier.IsValid(name);
     }
+
+    /// <summary>What <paramref name="key"/> is to an author. A constant has the symbol kind of a function.</summary>
+    internal static string LabelOf(SymbolGraph graph, SymbolKey key) =>
+        graph.GetDefinition(key)?.BoundDeclaration is BoundConstDecl ? "constant" : KindLabel(key.Kind);
 
     private static string KindLabel(SymbolKind kind) => kind switch
     {

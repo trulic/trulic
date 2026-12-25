@@ -764,6 +764,33 @@ internal sealed record BoundTransitions(
         return entryIdx >= 0 || !fallback ? entryIdx : FirstIndexNamed(Entries.Length, i => Entries[i].Name, row.CalledTransition);
     }
 
+    /// <summary>The transition that <paramref name="row"/> calls with parameter labels, which a row does not take: the one
+    /// of that name that has a label; of more than one, the one that has each label, and then this count of values.
+    /// -1 when the labels name none.</summary>
+    internal int IndexLabelledBy(BoundVerifyRow row)
+    {
+        var capabilities = CapabilitiesInForce.IsDefaultOrEmpty ? Capabilities : CapabilitiesInForce;
+        var names = row.CallArgumentNames;
+        var labels = names.Where(name => name is not null && !capabilities.Contains(name, StringComparer.Ordinal)).ToList();
+        if (labels.Count == 0)
+            return -1;
+        IEnumerable<string> ParametersAt(int i) =>
+            Decorating ? Lent[i].Parameters.Select(p => p.Name) : Entries[i].Parameters.Select(p => p.Name);
+        bool Has(int i, string? label) => ParametersAt(i).Contains(label, StringComparer.Ordinal);
+        var found = Enumerable.Range(0, Decorating ? Lent.Length : Entries.Length)
+            .Where(i => string.Equals(Decorating ? Lent[i].Name : Entries[i].Name, row.CalledTransition, StringComparison.Ordinal)
+                && labels.Exists(label => Has(i, label)))
+            .ToList();
+        if (found.Count > 1)
+            found = found.FindAll(i => labels.TrueForAll(label => Has(i, label)));
+        if (found.Count > 1)
+        {
+            var passed = names.Length - names.Count(name => name is not null && capabilities.Contains(name, StringComparer.Ordinal));
+            found = found.FindAll(i => (Decorating || !Entries[i].IsCreation ? 1 : 0) + ParametersAt(i).Count() == passed);
+        }
+        return found.Count == 1 ? found[0] : -1;
+    }
+
     /// <summary>The lent transition called by <paramref name="call"/> in a verify or forall row.</summary>
     internal BoundLentTransition? LentCalledBy(CallExpressionSyntax call)
     {

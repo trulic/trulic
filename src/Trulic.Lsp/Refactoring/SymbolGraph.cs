@@ -11,23 +11,23 @@ public sealed class SymbolGraph
     private readonly HashSet<SymbolKey> _ambiguousKeys;
     private readonly Dictionary<SymbolKey, List<SymbolReference>> _references;
     private readonly Dictionary<string, List<(SymbolSpan Span, SymbolKey Key)>> _spansByUri;
-    private readonly Dictionary<SymbolKey, (HashSet<string> Names, bool Shared)> _nameScopes = [];
+    private readonly Dictionary<SymbolKey, (HashSet<string> Names, bool Shared)> _parameterScopes = [];
     private readonly ILookup<SymbolKey, SymbolKey> _linkedFields;
 
     private SymbolGraph(
         List<SymbolDefinition> definitions,
         List<SymbolReference> references,
-        List<NameScope> nameScopes,
+        List<TransitionParameterScope> parameterScopes,
         List<(SymbolKey, SymbolKey)> linkedFields)
     {
         _linkedFields = linkedFields.SelectMany(link => new[] { link, (link.Item2, link.Item1) })
             .ToLookup(link => link.Item1, link => link.Item2);
-        foreach (var scope in nameScopes)
+        foreach (var scope in parameterScopes)
         {
-            if (!_nameScopes.TryGetValue(scope.Symbol, out var known))
+            if (!_parameterScopes.TryGetValue(scope.Parameter, out var known))
                 known = (new HashSet<string>(StringComparer.Ordinal), false);
             known.Names.UnionWith(scope.Names);
-            _nameScopes[scope.Symbol] = (known.Names, known.Shared || scope.Shared);
+            _parameterScopes[scope.Parameter] = (known.Names, known.Shared || scope.Shared);
         }
 
         _definitions = new Dictionary<SymbolKey, SymbolDefinition>();
@@ -70,7 +70,7 @@ public sealed class SymbolGraph
     {
         var definitions = new List<SymbolDefinition>();
         var references = new List<SymbolReference>();
-        var nameScopes = new List<NameScope>();
+        var parameterScopes = new List<TransitionParameterScope>();
         var linkedFields = new List<(SymbolKey, SymbolKey)>();
         var documents = workspace.GetAllDocumentUris()
             .Select(uri => (Uri: uri, Module: workspace.GetDocumentModule(uri)))
@@ -106,10 +106,10 @@ public sealed class SymbolGraph
                 document.Uri, table, tokens, hir,
                 subject => subjectUnions.TryGetValue(subject.Syntax, out var union) ? union : null,
                 boundModules);
-            walker.Walk(definitions, references, nameScopes, linkedFields);
+            walker.Walk(definitions, references, parameterScopes, linkedFields);
         }
 
-        return new SymbolGraph(definitions, references, nameScopes, linkedFields);
+        return new SymbolGraph(definitions, references, parameterScopes, linkedFields);
     }
 
     public SymbolDefinition? GetDefinition(SymbolKey key) =>
@@ -117,10 +117,10 @@ public sealed class SymbolGraph
 
     public bool HasAmbiguousDefinitions(SymbolKey key) => _ambiguousKeys.Contains(key);
 
-    /// <summary>The <see cref="Refactoring.NameScope"/> of a transition parameter or of a constant that a bare name
-    /// reads. Null for any other symbol.</summary>
-    internal (IReadOnlySet<string> Names, bool Shared)? NameScope(SymbolKey key) =>
-        _nameScopes.TryGetValue(key, out var scope) ? (scope.Names, scope.Shared) : null;
+    /// <summary>For a transition parameter: the names its transition already uses, and whether a read of it in a
+    /// decorating block's clauses is also a read of a parameter of another overload. Null for any other symbol.</summary>
+    internal (IReadOnlySet<string> Names, bool Shared)? TransitionParameterScope(SymbolKey key) =>
+        _parameterScopes.TryGetValue(key, out var scope) ? (scope.Names, scope.Shared) : null;
 
     /// <summary>The symbols that must keep one name with <paramref name="key"/>, itself first: a trait field and each
     /// field that supplies it by name.</summary>
@@ -159,11 +159,10 @@ public sealed class SymbolGraph
     public IEnumerable<SymbolReference> AllReferences => _references.Values.SelectMany(r => r);
 }
 
-/// <summary>The names that <paramref name="Symbol"/> cannot take without a change of meaning. For a transition parameter:
-/// the parameters of its transition, the fields and capabilities it sees, and each name it binds or reads. For a constant:
-/// the fields and locals that a bare read of it sees. <paramref name="Shared"/> holds when a decorating block reads
+/// <summary>The names a transition uses where <paramref name="Parameter"/> is in scope: its parameters, the fields and
+/// capabilities it sees, and each name it binds or reads. <paramref name="Shared"/> holds when a decorating block reads
 /// the parameter in a clause that decorates more than one overload.</summary>
-internal sealed record NameScope(SymbolKey Symbol, IReadOnlyCollection<string> Names, bool Shared);
+internal sealed record TransitionParameterScope(SymbolKey Parameter, IReadOnlyCollection<string> Names, bool Shared);
 
 internal sealed class DocumentSymbolWalker
 {
@@ -176,7 +175,7 @@ internal sealed class DocumentSymbolWalker
 
     private List<SymbolDefinition> _definitions = null!;
     private List<SymbolReference> _references = null!;
-    private List<NameScope> _nameScopes = null!;
+    private List<TransitionParameterScope> _parameterScopes = null!;
     private List<(SymbolKey, SymbolKey)> _linkedFields = null!;
 
     // While a transition is walked: the key of each of its parameters, by name. A parameter a decorating block takes
@@ -196,7 +195,6 @@ internal sealed class DocumentSymbolWalker
 
     private string? _predicateSubjectType;
     private SubjectMemberBindings? _predicateSubjectBindings;
-    private IReadOnlyCollection<string> _predicateMembers = [];
 
     // The typed IR of the module; every declaration, expression, pattern and resolution comes from it.
     private readonly BoundModule _hir;
@@ -219,13 +217,13 @@ internal sealed class DocumentSymbolWalker
     }
 
     public void Walk(
-        List<SymbolDefinition> definitions, List<SymbolReference> references, List<NameScope> nameScopes,
+        List<SymbolDefinition> definitions, List<SymbolReference> references, List<TransitionParameterScope> parameterScopes,
         List<(SymbolKey, SymbolKey)> linkedFields)
     {
         _linkedFields = linkedFields;
         _definitions = definitions;
         _references = references;
-        _nameScopes = nameScopes;
+        _parameterScopes = parameterScopes;
 
         WalkModuleDeclaration();
         WalkImports();
@@ -599,7 +597,7 @@ internal sealed class DocumentSymbolWalker
             var readHere = ParametersReadIn(entry);
             foreach (var (name, keys) in parameters)
                 foreach (var key in keys)
-                    _nameScopes.Add(new NameScope(key, used, keys.Count > 1 && readHere.Contains(name)));
+                    _parameterScopes.Add(new TransitionParameterScope(key, used, keys.Count > 1 && readHere.Contains(name)));
 
             var outerParameters = _transitionParameters;
             _transitionParameters = parameters;
@@ -1097,7 +1095,6 @@ internal sealed class DocumentSymbolWalker
     {
         var previousSubject = _predicateSubjectType;
         var previousBindings = _predicateSubjectBindings;
-        var previousMembers = _predicateMembers;
         _predicateSubjectType = subjectTypeName;
         foreach (var item in patternItems)
             if (item.Predicate is not null)
@@ -1115,11 +1112,9 @@ internal sealed class DocumentSymbolWalker
                     WalkExpectationPath(outerPath, subjectTypeName, subjectBound, item.Location, out var nestedType);
                     WalkNestedExpectationPaths(nested, nestedType);
                 }
-                var members = PredicateMembers(subjectTypeName, location);
-                _predicateMembers = [.. members.Keys];
                 _predicateSubjectBindings = SyntaxView.Of(item.Predicate.Syntax) is { } predicateView
                     ? SubjectMemberBindings.Collect(
-                        predicateView, members, _analysis,
+                        predicateView, PredicateMembers(subjectTypeName, location), _analysis,
                         node => _hir.SymbolOf(node) is BoundVariantSymbol)
                     : null;
                 if (hasWrittenPath)
@@ -1129,7 +1124,6 @@ internal sealed class DocumentSymbolWalker
             }
         _predicateSubjectType = previousSubject;
         _predicateSubjectBindings = previousBindings;
-        _predicateMembers = previousMembers;
     }
 
     private BoundType? SubjectBoundType(string? typeName, SourceLocation location) =>
@@ -1595,8 +1589,6 @@ internal sealed class DocumentSymbolWalker
         var functionKey = ResolveFunctionKey(id.Name);
         if (functionKey is not null)
         {
-            if (_table.ResolveFunction(id.Name) is { Syntax: ConstDeclarationSyntax })
-                NoteConstantRead(functionKey);
             AddRefAt(functionKey, id.Location, id.Name, Effective(UsageKind.ValuePosition));
             return;
         }
@@ -1612,9 +1604,6 @@ internal sealed class DocumentSymbolWalker
         if (AliasRejectionKey(id.Name) is { } rejectionKey)
             AddRefAt(rejectionKey, id.Location, id.Name, Effective(UsageKind.ValuePosition));
     }
-
-    private void NoteConstantRead(SymbolKey constant) =>
-        _nameScopes.Add(new NameScope(constant, [.. _locals.Keys, .. _predicateMembers], Shared: false));
 
     private void WalkSubjectKeyword(BoundIt it)
     {
@@ -1802,8 +1791,6 @@ internal sealed class DocumentSymbolWalker
             if (_table.ResolveFunction(string.Join(".", parts.Take(length))) is not { Syntax: ConstDeclarationSyntax } entry)
                 continue;
             var key = FunctionKeyOf(entry);
-            if (length == 1)
-                NoteConstantRead(key);
             var start = node.WrittenPartSpan(length - 1)?.Start ?? from;
             if (FindNameSpan(start, parts[length - 1]) is not { } constantSpan)
                 return;

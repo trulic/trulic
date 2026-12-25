@@ -8,10 +8,12 @@ internal static class RefactorCheck
 {
     /// <summary>The refusal of a refactoring whose <paramref name="edits"/> put an error in a document that had none,
     /// or null. A document that already had an error does not count, because its errors can change for any edit. A
-    /// missing row does not count either, because a declaration that a refactoring writes has no rows yet.</summary>
+    /// missing row does not count either, because a declaration that a refactoring writes has no rows yet. A rename
+    /// gives the symbols <paramref name="before"/> it, and is refused too when a name would then name another
+    /// declaration, which gives no error.</summary>
     public static RenameRefusal? Refusal(
         TrulicWorkspace workspace, IReadOnlyList<RangeEdit> edits, string what, string uri, int line, int column,
-        IReadOnlyList<FileRename>? moved = null, CreatedFile? created = null)
+        IReadOnlyList<FileRename>? moved = null, CreatedFile? created = null, SymbolGraph? before = null)
     {
         var copy = workspace.Copy();
         // The client refuses an edit of another version, and the plan's lines are not the lines of this text.
@@ -33,6 +35,42 @@ internal static class RefactorCheck
                     DiagnosticCodes.RefactorAddsError,
                     $"Cannot {what}: line {error.Location.Line} of '{at[(at.LastIndexOf('/') + 1)..]}' would have an error. {error.Code}: {error.Message}",
                     uri, line, column);
+        }
+        if (before is null || copy.GetSymbolGraph() is var after && NameThatChanges(before, after, edits, places) is not var (span, taken))
+            return null;
+        var owner = taken.Container.Length > 0 ? $" of '{taken.Container}'" : "";
+        return new RenameRefusal(
+            DiagnosticCodes.RenameConflict,
+            $"Cannot {what}: '{taken.Name}' on line {span.Line} of '{span.Uri[(span.Uri.LastIndexOf('/') + 1)..]}' would then name the {RenameEngine.LabelOf(after, taken)}{owner}.",
+            uri, line, column);
+    }
+
+    /// <summary>The first name that names another declaration after <paramref name="edits"/>, and what it names then. A
+    /// local starts with a lowercase letter, so it hides no declaration and is not compared.</summary>
+    private static (SymbolSpan Span, SymbolKey Named)? NameThatChanges(
+        SymbolGraph before, SymbolGraph after, IReadOnlyList<RangeEdit> edits, IReadOnlyDictionary<string, string> places)
+    {
+        var byLine = edits.ToLookup(edit => (edit.Uri, edit.StartLine));
+        (string Uri, int Line, int Column) Moved(SymbolSpan span) => (
+            places.GetValueOrDefault(span.Uri, span.Uri),
+            span.Line,
+            span.Column + byLine[(span.Uri, span.Line)].Where(edit => edit.StartColumn < span.Column)
+                .Sum(edit => edit.NewText.Length - (edit.EndColumn - edit.StartColumn)));
+
+        var named = after.AllReferences.ToLookup(
+            reference => (reference.Span.Uri, reference.Span.Line, reference.Span.Column), reference => reference.Key);
+        foreach (var reference in before.AllReferences
+            .OrderBy(r => r.Span.Uri, StringComparer.Ordinal).ThenBy(r => r.Span.Line).ThenBy(r => r.Span.Column))
+        {
+            if (reference.Key.Kind == SymbolKind.Local
+                || before.HasAmbiguousDefinitions(reference.Key)
+                || before.GetDefinition(reference.Key) is not { } definition)
+                continue;
+            var declared = Moved(definition.NameSpan);
+            var now = named[Moved(reference.Span)].Where(key => after.GetDefinition(key) is not null).ToList();
+            if (now.Count > 0 && !now.Exists(key => after.GetDefinition(key)!.NameSpan is var span
+                    && (span.Uri, span.Line, span.Column) == declared))
+                return (reference.Span, now[0]);
         }
         return null;
     }

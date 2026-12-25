@@ -1190,7 +1190,7 @@ internal static class SurfaceRulesAnalyzer
                 else if (row.CalledTransition is not null && row.Inputs.Length > 0
                     && HirBinder.Unwrap(row.Inputs[0].Value) is BoundCall headCall)
                 {
-                    var index = t.IndexCalledBy(row, fallback: false);
+                    var index = t.IndexLabelledBy(row) is >= 0 and var labelled ? labelled : t.IndexCalledBy(row, fallback: false);
                     if (index < 0) continue;
                     var parameters = t.Decorating ? t.Lent[index].Parameters.Select(p => p.Name)
                         : t.Entries[index].Parameters.Select(p => p.Name);
@@ -1246,7 +1246,9 @@ internal static class SurfaceRulesAnalyzer
 
             Diagnostic ParameterLabel(BoundFieldInit named, string label)
             {
-                var form = $"{callee}({string.Join(", ", hasState ? parameters.Prepend("state") : parameters)})";
+                // A `then` row takes the state from the row before it.
+                var writesState = hasState && call.Arguments[0].Syntax.Kind != SyntaxKind.HistoryState;
+                var form = $"{callee}({string.Join(", ", writesState ? parameters.Prepend("state") : parameters)})";
                 return new Diagnostic(DiagnosticCodes.UnknownRowLabel,
                     $"'{label}' is a parameter of '{owner}', and `{callee}(…)` takes parameters by position",
                     DiagnosticSeverity.Error, named.Location)
