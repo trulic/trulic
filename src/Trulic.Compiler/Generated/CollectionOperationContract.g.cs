@@ -47,11 +47,11 @@ public sealed record CollectionOperationContract(
 
     private bool PrintMembers(global::System.Text.StringBuilder builder)
     {
-        builder.Append("Receiver = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Receiver));
-        builder.Append(", Arity = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Arity));
-        builder.Append(", Callback = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Callback));
-        builder.Append(", Returns = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Returns));
-        builder.Append(", AllowsProperty = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.AllowsProperty));
+        builder.Append("Receiver = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Receiver));
+        builder.Append(", Arity = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Arity));
+        builder.Append(", Callback = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Callback));
+        builder.Append(", Returns = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Returns));
+        builder.Append(", AllowsProperty = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.AllowsProperty));
         return true;
     }
 

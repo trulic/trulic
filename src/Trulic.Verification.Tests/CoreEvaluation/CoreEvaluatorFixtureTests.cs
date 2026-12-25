@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CoreIr.Evaluation;
+using Trulic.Compiler.Syntax;
 using Trulic.Verification.Internal;
 using Xunit;
 using Xunit.Abstractions;
@@ -12,6 +14,43 @@ namespace Trulic.Verification.Tests.CoreEvaluation;
 /// mod and rem, overflow, Rational and Decimal, unions, records and landings, with rows that fail and throw.</summary>
 public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
 {
+    /// <summary>The evaluator compiles a function that a search calls many times. The compiled function gives the
+    /// answers and the defects of the first calls.</summary>
+    [Theory]
+    [InlineData("Integer", "-(n + 1)", "-1")]
+    [InlineData("Integer", "-(-n)", "0")]
+    [InlineData("Boolean", "-(n * 2) > n - 1", "true")]
+    [InlineData("Decimal", "0.50", "0.50")]
+    public void ALaterCall_GivesTheAnswerOfTheFirst(string result, string expression, string zero)
+    {
+        var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("repeated.trulic", $$"""
+            module Test.Repeated
+            pure Answer(n: Integer): {{result}}
+            {
+              return {{expression}}
+              verify "zero" { (0) == {{zero}} }
+            }
+            """)]);
+        long[] inputs = [0, 5, -7, long.MaxValue, long.MinValue];
+        var evaluator = CoreEvaluator.Build(modules, paths, config: null);
+        string Answer(long input)
+        {
+            try
+            {
+                return FormattableString.Invariant($"{evaluator.Call("Test.Repeated", "Answer", [input])}");
+            }
+            catch (OverflowException defect)
+            {
+                return defect.Message;
+            }
+        }
+
+        var first = inputs.Select(Answer).ToList();
+        for (var call = 0; call < 500; call++) Answer(call);
+
+        Assert.Equal(first, inputs.Select(Answer));
+    }
+
     [Fact]
     public void MappedTraitReadsUseTheSelectedTraitAndItsFullPath()
     {
@@ -723,6 +762,58 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
         }
         """;
 
+    private const string ContainerUnionFixture = """
+        module Probe.ContainerUnion
+
+        union Held(List<Integer>, List<String>, Map<String, Integer>, Integer)
+
+        pure Kind(h: Held): String
+        {
+          return match h {
+            List<Integer> => "numbers"
+            List<String> => "texts"
+            Map<String, Integer> => "map"
+            Integer => "one"
+          }
+
+          verify "each case" {
+            ([1, 2]) == "numbers"
+            (["a"]) == "texts"
+            (Map { "a": 1 }) == "map"
+            (7) == "one"
+          }
+        }
+
+        pure Numbers(ns: List<Integer>): Held
+        {
+          return ns
+
+          verify "holds the list" {
+            ([1]) == [1]
+            ([1]) == [2]
+          }
+        }
+        """;
+
+    private const string IndexedPathFixture = """
+        module Probe.IndexedPath
+
+        shape Line { Quantity: Integer }
+        shape Box { Lines: List<Line>, Count: Integer }
+        shape Order { Box: Box, Total: Integer }
+
+        pure Change(o: Order, i: Integer): Order
+        {
+          return o with { Box.Lines[i].Quantity: 9, Box.Count: 2, Total: 5 }
+
+          verify "changes one line" {
+            (Order { Box: Box { Lines: [Line { Quantity: 1 }, Line { Quantity: 2 }], Count: 0 }, Total: 0 }, 1)
+              == Order { Box: Box { Lines: [Line { Quantity: 1 }, Line { Quantity: 9 }], Count: 2 }, Total: 5 }
+            (Order { Box: Box { Lines: [], Count: 0 }, Total: 0 }, -1) is { Total: 5 }
+          }
+        }
+        """;
+
     /// <summary>Evidence the repository's rows did not reach: a rejection-union value, a landing through a chain of
     /// checked aliases, and a union case written into a message.</summary>
     [Theory]
@@ -733,6 +824,8 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
     [InlineData("Text")]
     [InlineData("WiderAlias")]
     [InlineData("ConditionalGuard")]
+    [InlineData("ContainerUnion")]
+    [InlineData("IndexedPath")]
     public void AFixtureTheCorpusDoesNotReach_GivesTheEmittedEvidence(string fixture)
     {
         var source = fixture switch
@@ -743,6 +836,8 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             "Text" => TextFixture,
             "WiderAlias" => WiderAliasFixture,
             "ConditionalGuard" => ConditionalGuardFixture,
+            "ContainerUnion" => ContainerUnionFixture,
+            "IndexedPath" => IndexedPathFixture,
             _ => InterpolatedCaseFixture,
         };
         var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([($"probe-{fixture}.trulic", source)]);
@@ -751,6 +846,59 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
         Assert.True(comparison.Ran, comparison.Report);
         Assert.True(comparison.Mismatches.Count == 0, comparison.Report);
         Assert.True(comparison.Refusals.Count == 0, comparison.Report);
+    }
+
+    /// <summary>A message shows a number as the language writes it, also where the host's culture writes another minus
+    /// sign.</summary>
+    [Fact]
+    public void AMessage_ShowsANegativeNumberTheSameInEveryCulture()
+    {
+        const string source = """
+            module Probe.Negative
+
+            type Level: Integer
+              check value >= 0 rejects "low"
+            shape Line { Levels: List<Integer> }
+
+            pure Lowered(n: Integer): Level
+            {
+              return n - 5
+
+              verify "lands" { (1) == 1 }
+            }
+
+            pure Changed(line: Line, i: Integer): Line
+            {
+              return line with { Levels[i]: 5 }
+
+              verify "changes" { (Line { Levels: [1] }, -1) is { Levels: [5] } }
+            }
+            """;
+        var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("probe-negative.trulic", source)]);
+        const string refused = "module Probe.Refused\ntype Low: Integer\n  check value >= -9223372036854775809 rejects \"low\"\n";
+        List<string> Messages(string culture)
+        {
+            var before = System.Globalization.CultureInfo.CurrentCulture;
+            System.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.GetCultureInfo(culture);
+            try
+            {
+                var comparison = CoreEvaluatorParity.Compare(modules, paths, config: null);
+                Assert.True(comparison.Ran && comparison.Mismatches.Count == 0, comparison.Report);
+                return
+                [
+                    .. CoreEvaluatorParity.Run(CoreEvaluator.Build(modules, paths, config: null), filter: null, default).Select(row => row.Result!.Message!),
+                    .. SemanticAnalyzer.Analyze([TrulicParser.Parse(refused)]).Diagnostics.Select(diagnostic => diagnostic.Message),
+                ];
+            }
+            finally
+            {
+                System.Globalization.CultureInfo.CurrentCulture = before;
+            }
+        }
+
+        var english = Messages("en-US");
+        Assert.Equal(3, english.Count(message => message.Contains('-', StringComparison.Ordinal)));
+        Assert.Equal(english, Messages("sv-SE"));
     }
 
     /// <summary>Each row of a fixture passes on the evaluator, so the values the fixture pins are the values the
@@ -786,7 +934,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (1) == "Point { X = 1 }"
           }
         }
-        """, "EvaluatedRecord")]
+        """, "a `Point`")]
     [InlineData("""
         enum Channel {
           Web
@@ -803,7 +951,7 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (Channel.Phone) == "call_center"
           }
         }
-        """, "EvaluatedAlias")]
+        """, "a `Preferred`")]
     [InlineData("""
         pure Shown(x: Integer): String
         {
@@ -813,13 +961,13 @@ public sealed class CoreEvaluatorFixtureTests(ITestOutputHelper output)
             (1) == "Some(1)"
           }
         }
-        """, "Option`1")]
+        """, "an Option")]
     public void TheTextProjectionOfAValueInTheEvaluatorsOwnForm_IsRefused_NotJudged(string declarations, string kind)
     {
         var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("probe-refused-text.trulic", "module Probe.RefusedText\n\n" + declarations)]);
         var rows = CoreEvaluatorParity.Run(CoreEvaluator.Build(modules, paths, config: null), filter: null, default);
         var row = Assert.Single(rows);
-        Assert.Contains($"the Text projection of a {kind}", row.Refusal ?? "judged: " + row.Result?.State, StringComparison.Ordinal);
+        Assert.Contains($"the Text projection of {kind}", row.Refusal ?? "judged: " + row.Result?.State, StringComparison.Ordinal);
     }
 
     /// <summary>Each field the comparison reads makes a difference when only that field changes.</summary>

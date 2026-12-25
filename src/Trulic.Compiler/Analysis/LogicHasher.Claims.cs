@@ -43,24 +43,49 @@ public static partial class LogicHasher
         return FoldQualified(seed, references, self, hashes);
     }
 
-    /// <summary>An example edit changes which inputs run, but must not reseed the random draws.</summary>
-    internal static ulong WithExampleInputs(ulong seed, ImmutableArray<BoundVerify> verify, string self,
+    /// <summary>The key of the claim <paramref name="block"/>: <paramref name="seed"/> with the example rows of its subject
+    /// and the examples the claim names. An example edit changes which inputs run, but must not reseed the random
+    /// draws.</summary>
+    internal static ulong WithExampleInputs(ulong seed, ImmutableArray<BoundVerify> verify, BoundForall block, string self,
         IReadOnlyDictionary<string, ulong>? targetHashes)
     {
-        if (verify.Length == 0) return seed;
         var hashes = targetHashes as SourceHashes;
         var references = new HashSet<string>(StringComparer.Ordinal);
         var text = new StringBuilder();
         var examples = new HashSet<string>(StringComparer.Ordinal);
-        var form = new HirForm(hashes is null ? null : BoundFor(self, hashes)?.Analysis, text, references) { ExampleOwners = examples };
+        var analysis = hashes is null ? null : BoundFor(self, hashes)?.Analysis;
+        var form = new HirForm(analysis, text, references) { ExampleOwners = examples };
         foreach (var row in verify.SelectMany(block => block.Rows))
         {
             text.Append('[');
             foreach (var input in row.Inputs) form.Node(input);
             text.Append(']');
         }
+        new HirForm(analysis, new StringBuilder(), references) { ExampleOwners = examples }.Node(block);
+        return WithExamples(seed, text, references, examples, self, hashes);
+    }
 
-        // Named examples may use other examples. Their values do not enter a type's Logic Hash.
+    /// <summary>The hash of <paramref name="row"/> on top of <paramref name="seed"/>: the row, the declarations it refers
+    /// to, and the examples it names.</summary>
+    internal static ulong RowHash(ulong seed, BoundVerifyRow row, string self, IReadOnlyDictionary<string, ulong> targetHashes)
+    {
+        if (row is null) throw new ArgumentNullException(nameof(row));
+        var hashes = targetHashes as SourceHashes
+            ?? throw new ArgumentException("Dependency folding requires source-bound hashes from ComputeTargetHashes.", nameof(targetHashes));
+        var references = new HashSet<string>(StringComparer.Ordinal);
+        var examples = new HashSet<string>(StringComparer.Ordinal);
+        if (BoundFor(self, hashes) is { } bound)
+            CollectBoundReferences(row, bound.Analysis, references, examples: examples);
+        seed = Combine(FoldQualified(seed, references, self, hashes), HirNodeHash(row));
+        return examples.Count == 0 ? seed : WithExamples(seed, new StringBuilder(), [], examples, self, hashes);
+    }
+
+    /// <summary><paramref name="seed"/> with <paramref name="text"/> and the examples of the records
+    /// <paramref name="examples"/> names, which can use other examples. Their values do not enter a type's Logic
+    /// Hash.</summary>
+    private static ulong WithExamples(
+        ulong seed, StringBuilder text, HashSet<string> references, HashSet<string> examples, string self, SourceHashes? hashes)
+    {
         var seen = new HashSet<string>(StringComparer.Ordinal);
         while (hashes is not null && examples.Count > 0)
         {

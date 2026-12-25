@@ -235,20 +235,14 @@ public sealed class SemanticAnalyzer
             foreach (var module in Targets())
                 AddModuleDiagnostics(module.Name, ProjectBoundaries.UnreferencedImports(module, projectOf));
 
-        var singleFnSyntax = change is not null
-            && VariantDomains.TryModuleSyntax(modules[change.ModuleIndex]) is { } singleModSyn
-            && (uint)change.DeclarationIndex < (uint)singleModSyn.Declarations.Count
-            ? singleModSyn.Declarations[change.DeclarationIndex] as FunctionDeclarationSyntax
-            : null;
         var scopeFeatures = change is not null ? change.Scope.ScopeFeatures : (IncrementalAnalysis.ScopeFeatureFlags)(-1);
 
         if (change is null || !change.StripKeptVerify)
             foreach (var module in Targets())
                 AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.VerificationBeforeBody(module));
 
-        if (singleFnSyntax is null || ContainsSyntaxKind(singleFnSyntax.Node.Green, SyntaxKind.TableExpression))
-            foreach (var module in Targets())
-                AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.TableRowWidths(module));
+        foreach (var module in Targets())
+            AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.TableRowWidths(module));
 
         if (change is null)
         {
@@ -289,9 +283,8 @@ public sealed class SemanticAnalyzer
             foreach (var module in Targets())
                 AddModuleDiagnostics(module.Name, SurfaceRulesAnalyzer.ReservedVariantNames(module, governedUnions));
 
-        if (singleFnSyntax is null || singleFnSyntax.Checks.Count > 0)
-            foreach (var module in Targets())
-                AddModuleDiagnostics(module.Name, CheckLabelAnalyzer.Analyze(module));
+        foreach (var module in Targets())
+            AddModuleDiagnostics(module.Name, CheckLabelAnalyzer.Analyze(module));
 
         if (change is null || !change.StripKeptVerify)
         {
@@ -309,8 +302,9 @@ public sealed class SemanticAnalyzer
         var nameCounts = new Dictionary<string, int>(System.StringComparer.Ordinal);
         foreach (var module in modules)
             nameCounts[module.Name] = nameCounts.TryGetValue(module.Name, out var c) ? c + 1 : 1;
-        foreach (var module in Targets())
+        foreach (var i in TargetIndices())
         {
+            var module = modules[i];
             if (nameCounts[module.Name] > 1)
                 AddModuleDiagnostics(module.Name, [new Diagnostic(
                     DiagnosticCodes.DuplicateModule,
@@ -318,7 +312,7 @@ public sealed class SemanticAnalyzer
                     "unique — they key the symbol table, import resolution, and the emit " +
                     "namespace. Rename one of the declarations.",
                     DiagnosticSeverity.Error,
-                    module.Location)]);
+                    module.Location) { SourceFile = i < modulePaths?.Count ? modulePaths[i] : null }]);
         }
 
         Dictionary<string, SymbolTable> tables;
@@ -413,12 +407,6 @@ public sealed class SemanticAnalyzer
         {
             hir = Hir.HirBinder.Bind(inputs, writtenAnalyses, Reported);
         }
-
-        var fnFeatures = change is not null
-            && change.DeclarationIndex < hir[change.ModuleIndex].Declarations.Length
-            && hir[change.ModuleIndex].Declarations[change.DeclarationIndex] is Hir.BoundFunctionDecl singleBoundFn
-            ? ScanFunctionFeatures(singleBoundFn)
-            : (FunctionFeatureFlags)(-1);
 
         var slotOwnerArray = new IReadOnlyList<Diagnostic>[modules.Count];
         if (TargetIndices().Count >= 4)
@@ -518,14 +506,13 @@ public sealed class SemanticAnalyzer
 
         if (change is null || (scopeFeatures & IncrementalAnalysis.ScopeFeatureFlags.HasCheckedType) != 0)
         {
-            var judge = CoreIr.Evaluation.CoreJudge.Over(writtenAnalyses);
+            var judge = change?.Scope.Judge ?? CoreIr.Evaluation.CoreJudge.Over(writtenAnalyses);
             foreach (var i in TargetIndices())
                 AddModuleDiagnostics(inputs[i].Name, SureLandingAnalyzer.Analyze(hir[i], judge));
         }
 
+        var boundEnteredReaders = change is null ? hir.Select(TransitionTargets.EnteredBy).ToList() : [];
         if (change is null)
-        {
-            var boundEnteredReaders = hir.Select(TransitionTargets.EnteredBy).ToList();
             foreach (var index in TargetIndices())
             {
                 var moduleName = inputs[index].Name;
@@ -535,20 +522,15 @@ public sealed class SemanticAnalyzer
                     hir[index], tables[moduleName], entered, TransitionTargets.CallsBy(hir[index])));
             }
 
-            foreach (var i in TargetIndices())
-                AddModuleDiagnostics(inputs[i].Name, TransitionAnalyzer.CheckTableExhaustiveness(hir[i]));
+        foreach (var i in TargetIndices())
+            AddModuleDiagnostics(inputs[i].Name, TransitionAnalyzer.CheckTableExhaustiveness(hir[i]));
 
+        if (change is null)
             foreach (var index in TargetIndices())
             {
                 var entered = TransitionTargets.EnteredByAny(boundEnteredReaders[index], boundEnteredReaders);
                 AddModuleDiagnostics(inputs[index].Name, TransitionGraphAnalyzer.Analyze(hir[index], entered));
             }
-        }
-        else if ((fnFeatures & FunctionFeatureFlags.HasTable) != 0)
-        {
-            foreach (var i in TargetIndices())
-                AddModuleDiagnostics(inputs[i].Name, TransitionAnalyzer.CheckTableExhaustiveness(hir[i]));
-        }
 
         // Phase 8: taint analysis (v0.4)
         if (change is null || (scopeFeatures & IncrementalAnalysis.ScopeFeatureFlags.HasTag) != 0)
@@ -561,43 +543,23 @@ public sealed class SemanticAnalyzer
         {
             var moduleName = inputs[i].Name;
             var table = tables[moduleName];
-            if (change is null || (fnFeatures & FunctionFeatureFlags.HasMatch) != 0)
-            {
-                AddModuleDiagnostics(moduleName, TransitionAnalyzer.CheckMatchExhaustiveness(hir[i], table));
-                AddModuleDiagnostics(moduleName, ForeignVariantPatternAnalyzer.Analyze(hir[i], table));
-            }
-            if (change is null || (fnFeatures & FunctionFeatureFlags.HasTable) != 0)
-                AddModuleDiagnostics(moduleName, TransitionAnalyzer.CheckTableCellTyping(hir[i], table));
+            AddModuleDiagnostics(moduleName, TransitionAnalyzer.CheckMatchExhaustiveness(hir[i], table));
+            AddModuleDiagnostics(moduleName, ForeignVariantPatternAnalyzer.Analyze(hir[i], table));
+            AddModuleDiagnostics(moduleName, TransitionAnalyzer.CheckTableCellTyping(hir[i], table));
         }
+
+        foreach (var i in TargetIndices())
+            AddModuleDiagnostics(inputs[i].Name, ExampleIsolationAnalyzer.Analyze(hir[i]));
 
         if (change is null)
         {
             foreach (var i in TargetIndices())
             {
-                AddModuleDiagnostics(inputs[i].Name, ExampleIsolationAnalyzer.Analyze(hir[i]));
                 AddModuleDiagnostics(inputs[i].Name, ExampleCycleAnalyzer.Analyze(hir[i]));
                 AddModuleDiagnostics(inputs[i].Name, TransitionAnalyzer.CheckGovernedFieldWrites(hir[i]));
                 AddModuleDiagnostics(inputs[i].Name, TransitionAnalyzer.CheckGovernedCreations(hir[i]));
             }
         }
-
-        // A change keeps its module's other functions as signatures only, so a constant there has no body to run;
-        // the variant's rows evaluate each constant they read.
-        static bool Within(SourceLocation at, SourceLocation from, SourceLocation to) =>
-            (at.Line, at.Column).CompareTo((from.Line, from.Column)) >= 0 && (at.Line, at.Column).CompareTo((to.Line, to.Column)) <= 0;
-        // The slot checks report later in this pass, so their errors are read where they wait.
-        var pendingSlotErrors = TargetIndices()
-            .SelectMany(i => slotOwnerArray[i]
-                .Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error)
-                .Select(diagnostic => new ModuleDiagnostic(modules[i].Name, diagnostic)))
-            .ToList();
-        if (change is null)
-            foreach (var (moduleName, diagnostic) in ConstantAnalyzer.Analyze(hir, TargetIndices(), (moduleName, from, to) =>
-                moduleDiagnostics.Concat(pendingSlotErrors)
-                    .Any(report => report.Diagnostic.Severity == DiagnosticSeverity.Error
-                        && string.Equals(report.ModuleName, moduleName, StringComparison.Ordinal)
-                        && Within(report.Diagnostic.Location, from, to))))
-                AddModuleDiagnostics(moduleName, [diagnostic]);
 
         if (change is null)
         {
@@ -660,12 +622,10 @@ public sealed class SemanticAnalyzer
         {
             var moduleName = inputs[moduleIndex].Name;
             AddModuleDiagnostics(moduleName, VariantConstructionAnalyzer.Analyze(hir[moduleIndex], hiddenSource));
-            if (change is null || (fnFeatures & FunctionFeatureFlags.HasEmit) != 0 || !change.StripKeptVerify)
-                AddModuleDiagnostics(moduleName, SurfaceRulesAnalyzer.EventValues(
-                    hir[moduleIndex], eventUnions, eventUnionsKnown, contracts));
+            AddModuleDiagnostics(moduleName, SurfaceRulesAnalyzer.EventValues(
+                hir[moduleIndex], eventUnions, eventUnionsKnown, contracts));
             AddModuleDiagnostics(moduleName, hir[moduleIndex].Facts.CallLabelErrors);
-            if (change is null || (fnFeatures & FunctionFeatureFlags.HasTable) != 0)
-                AddModuleDiagnostics(moduleName, DecisionSpellingAnalyzer.Analyze(hir[moduleIndex]));
+            AddModuleDiagnostics(moduleName, DecisionSpellingAnalyzer.Analyze(hir[moduleIndex]));
             if (change is null || !change.StripKeptVerify)
             {
                 AddModuleDiagnostics(moduleName, RejectionRowAnalyzer.Analyze(hir[moduleIndex], hiddenSource));
@@ -678,88 +638,80 @@ public sealed class SemanticAnalyzer
             }
         }
 
-        if (change is null || (fnFeatures & FunctionFeatureFlags.HasMatch) != 0)
-            foreach (var i in TargetIndices())
-                AddModuleDiagnostics(inputs[i].Name, SurfaceRulesAnalyzer.ExpressionPositionMatches(hir[i]));
+        foreach (var i in TargetIndices())
+            AddModuleDiagnostics(inputs[i].Name, SurfaceRulesAnalyzer.ExpressionPositionMatches(hir[i]));
 
         foreach (var i in TargetIndices())
             AddModuleDiagnostics(inputs[i].Name, FallOffAnalyzer.Analyze(hir[i]));
 
-        if (change is null || (fnFeatures & FunctionFeatureFlags.HasRecordOrCall) != 0)
-            foreach (var i in TargetIndices())
-                AddModuleDiagnostics(inputs[i].Name, FieldNameAnalyzer.Analyze(hir[i]));
+        foreach (var i in TargetIndices())
+            AddModuleDiagnostics(inputs[i].Name, FieldNameAnalyzer.Analyze(hir[i]));
 
-        if (change is null || (fnFeatures & FunctionFeatureFlags.HasDivideOrModulo) != 0)
-            foreach (var i in TargetIndices())
-                AddModuleDiagnostics(inputs[i].Name, DivisionGuardAnalyzer.Analyze(hir[i]));
+        foreach (var i in TargetIndices())
+            AddModuleDiagnostics(inputs[i].Name, DivisionGuardAnalyzer.Analyze(hir[i]));
 
-        if (change is null || (fnFeatures & FunctionFeatureFlags.HasOptionRead) != 0)
-            foreach (var i in TargetIndices())
-                AddModuleDiagnostics(inputs[i].Name, OptionPresence.Analyze(hir[i]));
+        foreach (var i in TargetIndices())
+            AddModuleDiagnostics(inputs[i].Name, OptionPresence.Analyze(hir[i]));
 
-        if (change is null || (fnFeatures & FunctionFeatureFlags.HasNumeric) != 0)
-            foreach (var i in TargetIndices())
-                AddModuleDiagnostics(inputs[i].Name, IntegerRangeAnalyzer.Analyze(hir[i]));
+        foreach (var i in TargetIndices())
+            AddModuleDiagnostics(inputs[i].Name, IntegerRangeAnalyzer.Analyze(hir[i]));
 
-        if (change is null || (fnFeatures & FunctionFeatureFlags.HasMemberOrCallOrIndex) != 0)
-            foreach (var i in TargetIndices())
-            {
-                AddModuleDiagnostics(inputs[i].Name, MemberCallAnalyzer.AnalyzePostRewrite(hir[i]));
-                AddModuleDiagnostics(inputs[i].Name, IntrinsicCallAnalyzer.Analyze(hir[i]));
-            }
+        foreach (var i in TargetIndices())
+        {
+            AddModuleDiagnostics(inputs[i].Name, MemberCallAnalyzer.AnalyzePostRewrite(hir[i]));
+            AddModuleDiagnostics(inputs[i].Name, IntrinsicCallAnalyzer.Analyze(hir[i]));
+        }
 
-        if (change is null || (fnFeatures & FunctionFeatureFlags.HasMemberOrCallOrIndex) != 0)
-            foreach (var i in TargetIndices())
-            {
-                var moduleName = inputs[i].Name;
-                var refusedHeads = new HashSet<SourceLocation>(moduleDiagnostics
-                    .Where(d => d.ModuleName == moduleName
-                        && d.Diagnostic.Code == DiagnosticCodes.ForallParameterNotBound)
-                    .Select(d => d.Diagnostic.Location));
-                var typed = hir[i].Facts;
-                var reportedMembers = new HashSet<SourceLocation>(moduleDiagnostics
-                    .Where(d => d.ModuleName == moduleName && d.Diagnostic.Code == DiagnosticCodes.UndeclaredMember)
-                    .Select(d => d.Diagnostic.Location));
-                AddModuleDiagnostics(moduleName, MemberSurfaceAnalyzer.Analyze(
-                    hir[i], tables[moduleName], refusedHeads,
-                    receiver => Hir.BoundModule.SymbolOf(receiver) is Hir.BoundPatternBinderSymbol binder
-                            && typed.FollowsARefusedPattern(binder.Binder)
-                        || Hir.BoundModule.SymbolOf(receiver) is Hir.BoundLambdaParameterSymbol parameter
-                            && receiver.Type is null && typed.FollowsARefusedPattern(parameter.Lambda),
-                    reportedMembers,
-                    precomputedEmitContext: sharedEmitContext));
-            }
+        foreach (var i in TargetIndices())
+        {
+            var moduleName = inputs[i].Name;
+            var refusedHeads = new HashSet<SourceLocation>(moduleDiagnostics
+                .Where(d => d.ModuleName == moduleName
+                    && d.Diagnostic.Code == DiagnosticCodes.ForallParameterNotBound)
+                .Select(d => d.Diagnostic.Location));
+            var typed = hir[i].Facts;
+            var reportedMembers = new HashSet<SourceLocation>(moduleDiagnostics
+                .Where(d => d.ModuleName == moduleName && d.Diagnostic.Code == DiagnosticCodes.UndeclaredMember)
+                .Select(d => d.Diagnostic.Location));
+            AddModuleDiagnostics(moduleName, MemberSurfaceAnalyzer.Analyze(
+                hir[i], tables[moduleName], refusedHeads,
+                receiver => Hir.BoundModule.SymbolOf(receiver) is Hir.BoundPatternBinderSymbol binder
+                        && typed.FollowsARefusedPattern(binder.Binder)
+                    || Hir.BoundModule.SymbolOf(receiver) is Hir.BoundLambdaParameterSymbol parameter
+                        && receiver.Type is null && typed.FollowsARefusedPattern(parameter.Lambda),
+                reportedMembers,
+                precomputedEmitContext: sharedEmitContext));
+        }
 
         foreach (var moduleIndex in TargetIndices())
             AddModuleDiagnostics(modules[moduleIndex].Name, slotOwnerArray[moduleIndex]);
 
         if (change is null)
             foreach (var i in TargetIndices())
-                AddModuleDiagnostics(inputs[i].Name, GenericCheckVisibilityAnalyzer.Analyze(hir[i]));
+                AddModuleDiagnostics(inputs[i].Name, GenericCheckVisibilityAnalyzer.Analyze(hir[i],
+                    [.. moduleDiagnostics
+                        .Where(d => d.ModuleName == inputs[i].Name
+                            && d.Diagnostic.Code is DiagnosticCodes.UndeclaredMember or DiagnosticCodes.UndefinedSymbol)
+                        .Select(d => d.Diagnostic.Location)]));
 
-        if (change is null || (fnFeatures & FunctionFeatureFlags.HasCallsOrCaps) != 0)
-            foreach (var i in TargetIndices())
-                AddModuleDiagnostics(inputs[i].Name, GuardCapabilityAnalyzer.Analyze(hir[i]));
+        foreach (var i in TargetIndices())
+            AddModuleDiagnostics(inputs[i].Name, GuardCapabilityAnalyzer.Analyze(hir[i]));
 
         if (change is null || (scopeFeatures & IncrementalAnalysis.ScopeFeatureFlags.HasAlias) != 0)
             foreach (var i in TargetIndices())
                 AddModuleDiagnostics(inputs[i].Name, AliasMixingAnalyzer.Analyze(hir[i]));
 
-        if (change is null || (fnFeatures & FunctionFeatureFlags.HasNumeric) != 0)
-            foreach (var i in TargetIndices())
-                AddModuleDiagnostics(inputs[i].Name, SurfaceRulesAnalyzer.ScalarLiteralSpellings(hir[i]));
+        foreach (var i in TargetIndices())
+            AddModuleDiagnostics(inputs[i].Name, SurfaceRulesAnalyzer.ScalarLiteralSpellings(hir[i]));
 
-        if (change is null || (fnFeatures & FunctionFeatureFlags.HasOpOrCheck) != 0)
-            foreach (var i in TargetIndices())
-                AddModuleDiagnostics(inputs[i].Name, OperatorAnalyzer.Analyze(hir[i]));
+        foreach (var i in TargetIndices())
+            AddModuleDiagnostics(inputs[i].Name, OperatorAnalyzer.Analyze(hir[i]));
 
-        if (change is null || (fnFeatures & FunctionFeatureFlags.HasEquality) != 0)
-            foreach (var i in TargetIndices())
-                AddModuleDiagnostics(inputs[i].Name, ScalarEqualityAnalyzer.Analyze(hir[i]));
+        foreach (var i in TargetIndices())
+            AddModuleDiagnostics(inputs[i].Name, ScalarEqualityAnalyzer.Analyze(hir[i]));
 
-        if (change is null || (fnFeatures & FunctionFeatureFlags.HasCallsOrCaps) != 0)
-            foreach (var i in TargetIndices())
-                AddModuleDiagnostics(inputs[i].Name, CallCapabilityAnalyzer.Analyze(hir[i]));
+        foreach (var i in TargetIndices())
+            AddModuleDiagnostics(inputs[i].Name, CallCapabilityAnalyzer.Analyze(hir[i]));
 
         if (change is null || (scopeFeatures & IncrementalAnalysis.ScopeFeatureFlags.HasPrivateDecl) != 0)
             foreach (var i in TargetIndices())
@@ -814,16 +766,29 @@ public sealed class SemanticAnalyzer
                 || SyntaxView.Of(branchJoin) is not { } branchJoinView
                 || !replacedJoins.Any(head => ResultFlow.Reaches(head, branchJoinView)))
                 AddModuleDiagnostics(moduleName, [diagnostic]);
+        // A missing row is no reason to leave a mistake unreported, so a coverage error does not count here.
+        var refusedModules = new HashSet<string?>(moduleDiagnostics
+            .Where(d => d.Diagnostic.Severity == DiagnosticSeverity.Error
+                && (string.CompareOrdinal(d.Diagnostic.Code, "TRULIC3000") < 0
+                    || d.Diagnostic.Code == DiagnosticCodes.ClosedRejectionSetViolation)).Select(d => d.ModuleName));
+        foreach (var moduleIndex in TargetIndices().Where(index => !refusedModules.Contains(modules[index].Name)))
+            AddModuleDiagnostics(modules[moduleIndex].Name, UnreportedMisfitAnalyzer.Analyze(hir[moduleIndex]));
+        // A change keeps its module's other functions as signatures only, so a constant there has no body to run;
+        // the variant's rows evaluate each constant they read.
+        static bool Within(SourceLocation at, SourceLocation from, SourceLocation to) =>
+            (at.Line, at.Column).CompareTo((from.Line, from.Column)) >= 0 && (at.Line, at.Column).CompareTo((to.Line, to.Column)) <= 0;
+        if (change is null)
+            foreach (var (moduleName, diagnostic) in ConstantAnalyzer.Analyze(hir, TargetIndices(), (moduleName, from, to) =>
+                moduleDiagnostics.Any(report => report.Diagnostic.Severity == DiagnosticSeverity.Error
+                    && string.Equals(report.ModuleName, moduleName, StringComparison.Ordinal)
+                    && Within(report.Diagnostic.Location, from, to))))
+                AddModuleDiagnostics(moduleName, [diagnostic]);
         // After typing errors: a binding under an error, or in an arm that cannot match, gets no second report.
         var unreachableIn = moduleDiagnostics.ToLookup(d => d.ModuleName, d => d.Diagnostic);
-        HashSet<SourceLocation> Unreachable(string moduleName)
-        {
-            var own = unreachableIn[moduleName].ToList();
-            var errorLocations = new HashSet<SourceLocation>(own.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Location));
-            return new HashSet<SourceLocation>(own.Where(d => d.Code is DiagnosticCodes.UnreachableMatchArm
-                    or DiagnosticCodes.RedundantVariantMatchArm or DiagnosticCodes.UnreachableTableRow)
-                .Select(d => d.Location).Where(location => !errorLocations.Contains(location)));
-        }
+        var unreachableElsewhere = change?.Scope.Baseline.ModuleDiagnostics.Where(d => d.ModuleName != modules[change.ModuleIndex].Name)
+            .ToLookup(d => d.ModuleName, d => d.Diagnostic);
+        HashSet<SourceLocation> Unreachable(string moduleName) =>
+            UnreachableArms([.. unreachableIn[moduleName], .. unreachableElsewhere?[moduleName] ?? []]);
         foreach (var moduleIndex in TargetIndices())
         {
             var moduleName = modules[moduleIndex].Name;
@@ -861,6 +826,10 @@ public sealed class SemanticAnalyzer
                     || !TransitionDecoration.Within(d.Diagnostic.Location, spans))
                 .ToList();
         }
+
+        // A finding names its module, not its file, so one in a module declared twice could point into the wrong copy.
+        moduleDiagnostics.RemoveAll(d => d.Diagnostic.Code != DiagnosticCodes.DuplicateModule
+            && d.ModuleName is { } name && nameCounts.TryGetValue(name, out var copies) && copies > 1);
 
         var primaryTable = modules.Count > 0
             ? tables[modules[0].Name]
@@ -904,6 +873,16 @@ public sealed class SemanticAnalyzer
             Program = change is null ? new ProgramFacts(tables, governedUnions, eventUnions, eventUnionsKnown) : null,
         };
         return analysed;
+    }
+
+    /// <summary>The locations of the arms and rows that <paramref name="reports"/> call unreachable, without those under
+    /// an error.</summary>
+    internal static HashSet<SourceLocation> UnreachableArms(IReadOnlyCollection<Diagnostic> reports)
+    {
+        var errorLocations = new HashSet<SourceLocation>(reports.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Location));
+        return new HashSet<SourceLocation>(reports.Where(d => d.Code is DiagnosticCodes.UnreachableMatchArm
+                or DiagnosticCodes.RedundantVariantMatchArm or DiagnosticCodes.UnreachableTableRow)
+            .Select(d => d.Location).Where(location => !errorLocations.Contains(location)));
     }
 
     private static bool HasTypeUnion(ParsedModule module) =>
@@ -962,105 +941,12 @@ public sealed class SemanticAnalyzer
         return best;
     }
 
-    [System.Flags]
-    private enum FunctionFeatureFlags
-    {
-        None = 0,
-        HasTable = 1 << 0,
-        HasMatch = 1 << 1,
-        HasOpOrCheck = 1 << 2,
-        HasEquality = 1 << 3,
-        HasDivideOrModulo = 1 << 4,
-        HasMemberOrCallOrIndex = 1 << 5,
-        HasOptionRead = 1 << 6,
-        HasNumeric = 1 << 7,
-        HasEmit = 1 << 8,
-        HasCallsOrCaps = 1 << 9,
-        HasRecordOrCall = 1 << 10,
-    }
-
+    /// <summary>Whether <paramref name="function"/> divides, or reads the value an option holds.</summary>
     internal static bool RequiresGuardAnalysis(BoundFunctionDecl function) =>
-        (ScanFunctionFeatures(function) & (FunctionFeatureFlags.HasDivideOrModulo | FunctionFeatureFlags.HasOptionRead)) != 0;
-
-    private static FunctionFeatureFlags ScanFunctionFeatures(Hir.BoundFunctionDecl function)
-    {
-        var flags = FunctionFeatureFlags.None;
-        if (!function.Checks.IsEmpty)
-            flags |= FunctionFeatureFlags.HasOpOrCheck;
-        if (!function.Verify.IsEmpty || !function.Forall.IsEmpty)
-            flags |= FunctionFeatureFlags.HasEquality | FunctionFeatureFlags.HasOpOrCheck | FunctionFeatureFlags.HasNumeric | FunctionFeatureFlags.HasCallsOrCaps;
-        if (!function.Capabilities.IsEmpty || function.Kind == FunctionKind.Contextual)
-            flags |= FunctionFeatureFlags.HasCallsOrCaps;
-        foreach (var node in HirWalk.DescendantsAndSelf(function))
+        HirWalk.DescendantsAndSelf(function).Any(node => DivisionGuardAnalyzer.HasDivisor(node) || node switch
         {
-            if (DivisionGuardAnalyzer.HasDivisor(node))
-                flags |= FunctionFeatureFlags.HasDivideOrModulo;
-            switch (node)
-            {
-                case Hir.BoundTable:
-                    flags |= FunctionFeatureFlags.HasTable | FunctionFeatureFlags.HasOpOrCheck | FunctionFeatureFlags.HasEquality | FunctionFeatureFlags.HasNumeric;
-                    break;
-                case Hir.BoundMatch:
-                    flags |= FunctionFeatureFlags.HasMatch;
-                    break;
-                case Hir.BoundBinary bin:
-                    flags |= FunctionFeatureFlags.HasOpOrCheck | FunctionFeatureFlags.HasNumeric;
-                    if (bin.Operator is "==" or "!=")
-                        flags |= FunctionFeatureFlags.HasEquality;
-                    break;
-                case Hir.BoundUnary or Hir.BoundRounded:
-                    flags |= FunctionFeatureFlags.HasOpOrCheck | FunctionFeatureFlags.HasNumeric;
-                    break;
-                case Hir.BoundLiteral { Kind: LiteralKind.Integer or LiteralKind.Decimal }:
-                    flags |= FunctionFeatureFlags.HasNumeric;
-                    break;
-                case Hir.BoundCall:
-                    flags |= FunctionFeatureFlags.HasMemberOrCallOrIndex | FunctionFeatureFlags.HasCallsOrCaps | FunctionFeatureFlags.HasRecordOrCall;
-                    break;
-                case Hir.BoundPresentRead:
-                    flags |= FunctionFeatureFlags.HasOptionRead;
-                    break;
-                case Hir.BoundMemberAccess member:
-                    flags |= FunctionFeatureFlags.HasMemberOrCallOrIndex;
-                    if (string.Equals(member.Member, "Value", System.StringComparison.Ordinal))
-                        flags |= FunctionFeatureFlags.HasOptionRead;
-                    break;
-                case Hir.BoundPath path:
-                    flags |= FunctionFeatureFlags.HasMemberOrCallOrIndex;
-                    for (var i = 0; i < path.Parts.Length; i++)
-                        if (string.Equals(path.Parts[i], "Value", System.StringComparison.Ordinal))
-                            flags |= FunctionFeatureFlags.HasOptionRead;
-                    break;
-                case Hir.BoundFieldReference fieldRef:
-                    flags |= FunctionFeatureFlags.HasMemberOrCallOrIndex;
-                    if (string.Equals(fieldRef.Name, "Value", System.StringComparison.Ordinal))
-                        flags |= FunctionFeatureFlags.HasOptionRead;
-                    break;
-                case Hir.BoundIndex:
-                    flags |= FunctionFeatureFlags.HasMemberOrCallOrIndex;
-                    break;
-                case Hir.BoundEmit:
-                    flags |= FunctionFeatureFlags.HasEmit;
-                    break;
-                case Hir.BoundRecord or Hir.BoundWith:
-                    flags |= FunctionFeatureFlags.HasRecordOrCall;
-                    break;
-            }
-        }
-        return flags;
-    }
-
-    private static bool ContainsSyntaxKind(GreenNode node, SyntaxKind kind)
-    {
-        if (node.Kind == kind)
-            return true;
-        var children = node.Children;
-        for (var i = 0; i < children.Length; i++)
-        {
-            if (children[i] is GreenNode child && ContainsSyntaxKind(child, kind))
-                return true;
-        }
-        return false;
-    }
+            BoundPresentRead or BoundMemberAccess { Member: "Value" } or BoundFieldReference { Name: "Value" } => true,
+            BoundPath path => path.Parts.Contains("Value"),
+            _ => false,
+        });
 }
-

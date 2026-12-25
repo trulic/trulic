@@ -34,7 +34,7 @@ public static class TemporalMembers
         new("Date", "DaysInMonth", "Integer", 0,
             $"({{0}} switch {{{{ {Naming.EmittedFrameworkTypeNames.DateOnly} __d => (long){Naming.EmittedFrameworkTypeNames.DateTime}.DaysInMonth(__d.Year, __d.Month) }}}})"),
         new("Date", "daysUntil", "Integer", 1,
-            "((long)({1}).DayNumber - (long)({0}).DayNumber)", "Date"),
+            "(-((long)({0}).DayNumber - (long)({1}).DayNumber))", "Date"),
 
         new("Date", "plus", "Date", 1,
             Naming.EmittedTypeNames.TrulicCalendar + $".Plus(({{0}}).ToDateTime({Naming.EmittedFrameworkTypeNames.TimeOnly}.MinValue), {{1}})"

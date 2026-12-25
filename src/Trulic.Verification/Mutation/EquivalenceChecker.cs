@@ -54,7 +54,7 @@ internal sealed class EquivalenceChecker(
         catch (Exception exception)
         {
             return EquivalenceAssessment.Refused(DiagnosticCodes.EncoderInternalFailure,
-                $"equivalence preparation stopped: {exception.GetType().Name}: {exception.Message}");
+                $"equivalence preparation stopped: {CoreEvaluationRefusal.Told(exception)}");
         }
     }
 

@@ -48,7 +48,7 @@ public closed record PaymentMethod : global::System.IComparable<PaymentMethod>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Last4 = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Last4));
+                builder.Append("Last4 = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Last4));
                 return true;
             }
 
@@ -80,8 +80,8 @@ public closed record PaymentMethod : global::System.IComparable<PaymentMethod>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Iban = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Iban));
-                builder.Append(", Reference = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Reference));
+                builder.Append("Iban = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Iban));
+                builder.Append(", Reference = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Reference));
                 return true;
             }
 
@@ -113,10 +113,10 @@ public closed record PaymentMethod : global::System.IComparable<PaymentMethod>
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
+        return leftRank switch
         {
-            (Variants.Card left, Variants.Card right) => CompareVariant1(left, right),
-            (Variants.BankTransfer left, Variants.BankTransfer right) => CompareVariant2(left, right),
+            1 => CompareVariant1((Variants.Card)this, (Variants.Card)other),
+            2 => CompareVariant2((Variants.BankTransfer)this, (Variants.BankTransfer)other),
             _ => 0
         };
 

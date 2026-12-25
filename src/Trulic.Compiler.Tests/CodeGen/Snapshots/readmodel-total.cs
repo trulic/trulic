@@ -43,7 +43,7 @@ public closed record CounterEvent : global::System.IComparable<CounterEvent>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("By = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.By));
+                builder.Append("By = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.By));
                 return true;
             }
 
@@ -73,9 +73,9 @@ public closed record CounterEvent : global::System.IComparable<CounterEvent>
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
+        return leftRank switch
         {
-            (Variants.Incremented left, Variants.Incremented right) => CompareVariant0(left, right),
+            0 => CompareVariant0((Variants.Incremented)this, (Variants.Incremented)other),
             _ => 0
         };
 
@@ -343,7 +343,7 @@ public sealed class Counter : global::System.IEquatable<Counter>, global::System
     {
         global::System.Text.StringBuilder builder = new global::System.Text.StringBuilder();
         builder.Append("Counter { ");
-        builder.Append("Total = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Total));
+        builder.Append("Total = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Total));
         builder.Append(" }");
         return builder.ToString();
     }

@@ -98,7 +98,7 @@ public readonly record struct Fahrenheit : global::System.IComparable<Fahrenheit
             throw new global::Trulic.Runtime.AliasValidationException(
                 new global::Trulic.Runtime.ValidationError("value", "InvalidFahrenheit", "Below absolute zero"),
                 "Test.ExtensionReceiver.Fahrenheit.InvalidFahrenheit", null, nameof(value),
-                $"Value '{value}' is not a valid Fahrenheit: Below absolute zero",
+                "Value '" + global::Trulic.Runtime.Internal.TrulicRender.Describe(value) + "' is not a valid Fahrenheit: Below absolute zero",
                 rejection: Fahrenheit.InvalidFahrenheit);
         return value;
     }
@@ -216,7 +216,7 @@ public sealed record Reading(
 
     private bool PrintMembers(global::System.Text.StringBuilder builder)
     {
-        builder.Append("Celsius = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Celsius));
+        builder.Append("Celsius = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Celsius));
         return true;
     }
 

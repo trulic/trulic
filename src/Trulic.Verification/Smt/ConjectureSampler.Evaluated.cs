@@ -67,6 +67,8 @@ public sealed partial class ConjectureSampler
 
         private CoreProgramModule Module => _scope.Function.Module;
 
+        private readonly Dictionary<(string Module, string Type), List<object?>> _admitted = [];
+
         /// <summary>Whether <paramref name="value"/>, drawn by <paramref name="gen"/>, passes every check of the type
         /// <paramref name="gen"/> draws, at every level.</summary>
         public bool Admits(ValueGen gen, object value) =>
@@ -158,10 +160,78 @@ public sealed partial class ConjectureSampler
             return true;
         }
 
-        // An opaque model can omit a field or a payload. A completion counts only if the evaluator
-        // admits every binding and the specific assertion actually runs.
-        public ReplayResult CompleteDomainInput(WitnessModel? witness, int assertion) =>
-            _run.Run(() => ReplayOf(JudgeCase(null, null, assertion, witness), "the completed input"));
+        private const int Completions = 512;
+        private const int OpenValues = 4;
+        private Random? _open;
+        private bool _chose;
+        private object?[]? _completed;
+
+        /// <summary>Runs the claim on inputs that hold each value the model names. The model names no value for a part
+        /// that the solver knows only as a symbol, so each input gives such a part one of the values it can take. A
+        /// completion counts only if the evaluator admits every binding and the assertion runs.</summary>
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness",
+            Justification = "The seed is fixed, so a build repeats its answer; it is not a security context.")]
+        public ReplayResult CompleteInput(WitnessModel? witness, int? assertion, bool falsify)
+        {
+            var best = new ReplayResult(ReplayKind.Unknown, "no input was built");
+            var random = new Random(0);
+            (_open, _chose) = (null, false);
+            try
+            {
+                for (var tried = 0; tried < Completions; tried++)
+                {
+                    _completed = null;
+                    var run = _run.Run(() => ReplayOf(JudgeCase(null, null, assertion, witness), ShownCompletion()));
+                    if (run.Kind == ReplayKind.Falsified || run.Kind == ReplayKind.Held && !falsify || run.Reason is not null)
+                        return run;
+                    if (tried == 0 || run.Kind == ReplayKind.Held) best = run;
+                    if (!_chose) break;
+                    _open = random;
+                }
+                return best;
+            }
+            finally { _open = null; }
+        }
+
+        private string ShownCompletion() => _completed is not { } values ? "the input is outside its type"
+            : string.Join(", ", _scope.Block.Binders.Select((binder, i) =>
+                $"{binder.SourceName} = {Show(SampleValues.FromEvaluator(values[i]))}"));
+
+        // The first completion takes the plainest value of each open part, and the later ones draw.
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness",
+            Justification = "The seed is fixed, so a build repeats its answer; it is not a security context.")]
+        private int Choose(int count)
+        {
+            _chose |= count > 1;
+            return _open?.Next(count) ?? 0;
+        }
+
+        /// <summary>Plain values of a built-in type, for a type whose value the model leaves out.</summary>
+        [System.Diagnostics.CodeAnalysis.SuppressMessage("Security", "CA5394:Do not use insecure randomness",
+            Justification = "The seed is fixed, so a build repeats its answer; it is not a security context.")]
+        private static IEnumerable<object> PlainValues(string builtin)
+        {
+            if (builtin == "Boolean")
+            {
+                yield return false;
+                yield return true;
+                yield break;
+            }
+            if (Mutation.EquivalenceWitness.Zero(builtin) is { } zero) yield return zero;
+            if (builtin == "String")
+                for (var length = 1; length <= 64; length++) yield return new string('A', length);
+            if (!Generators.TryGetValue(builtin, out var generator)) yield break;
+            var random = new Random(0);
+            for (var i = 0; i < 64; i++) yield return generator.Random(random);
+        }
+
+        private static object? Empty(string container) => container switch
+        {
+            "Option" => Trulic.Runtime.Option.None<object?>(),
+            "List" => Array.Empty<object>(),
+            "Map" => new MapValue([]),
+            _ => null,
+        };
 
         private object Complete(BoundType type, CoreProgramModule module, WitnessModel? witness, int depth)
         {
@@ -171,35 +241,58 @@ public sealed partial class ConjectureSampler
             var analysis = module.Analysis;
             var resolved = analysis.ResolveBaseType(type) ?? throw new InvalidOperationException("unresolved input type");
             if (resolved.AliasHops > 0)
+            {
+                if (witness is null && resolved.Base.Identity is BoundTypeIdentity.BuiltIn checkedBase)
+                {
+                    var key = (module.Name, type.Name.Format());
+                    if (!_admitted.TryGetValue(key, out var admitted))
+                    {
+                        // The checks of the type name the values that it admits, such as a limit of a date.
+                        var plain = PlainValues(checkedBase.Name).ToList();
+                        var named = Domain(type, module.Core.Source, 0, EquivalenceSeeds.None, "", null)?.Values ?? [];
+                        _admitted[key] = admitted = [.. plain.Take(1).Concat(named.OrderBy(value => Show(value).Length)).Concat(plain.Skip(1))
+                            .Select(value => SampleValues.TryToEvaluator(evaluator, value, type, module, at, out var landed) ? landed : null)
+                            .Where(value => value is not null).Take(OpenValues)];
+                    }
+                    if (admitted.Count > 0) return admitted[Choose(admitted.Count)]!;
+                }
                 return evaluator.Land(type, Complete(resolved.Base, module, witness, depth + 1), module, at)!;
+            }
             if (type.Identity is BoundTypeIdentity.BuiltIn builtin)
             {
-                var value = Mutation.EquivalenceWitness.Read(witness?.PrimitiveValue, builtin.Name) ?? builtin.Name switch
+                if (ModelText.LengthOf(witness) is { } length && builtin.Name == "String")
+                    return new string('A', length);
+                if (builtin.Name == "List" && type.TypeArguments is [var element])
                 {
-                    "Integer" => 0L,
-                    "Decimal" => 0m,
-                    "Rational" => default(Rational),
-                    "Boolean" => false,
-                    "String" => "",
-                    "Instant" => DateTimeOffset.UnixEpoch,
-                    "Uuid" => Guid.Empty,
-                    "List" => Array.Empty<object>(),
-                    _ => throw new InvalidOperationException($"cannot complete {builtin.Name}"),
-                };
+                    var items = ModelText.LengthOf(witness) ?? Choose(OpenValues);
+                    if (items > OpenValues)
+                        return TrulicList.Of([.. Enumerable.Repeat((object?)Complete(element, module, null, depth + 1), items)]);
+                    return TrulicList.Of([.. Enumerable.Range(0, items).Select(_ => (object?)Complete(element, module, null, depth + 1))]);
+                }
+                if (builtin.Name == "Option" && type.TypeArguments is [var held] && Choose(2) == 1)
+                    return Trulic.Runtime.Option.Some<object?>(Complete(held, module, null, depth + 1));
+                if (witness is null && PlainValues(builtin.Name).Take(OpenValues).ToList() is { Count: > 0 } plain)
+                    return SampleValues.ToEvaluator(evaluator, plain[Choose(plain.Count)], type, module, at)!;
+                var value = Mutation.EquivalenceWitness.Read(witness?.PrimitiveValue, builtin.Name)
+                    ?? Mutation.EquivalenceWitness.Zero(builtin.Name)
+                    ?? Empty(builtin.Name)
+                    ?? throw new InvalidOperationException($"a `{builtin.Name}` has no plain value");
                 return SampleValues.ToEvaluator(evaluator, value, type, module, at)!;
             }
             if (analysis.EffectiveVariantsOf(type.Name.Head) is { Count: > 0 } variants)
             {
-                var variant = variants.FirstOrDefault(v => v.Name == (witness?.VariantName ?? witness?.PrimitiveValue) && (v.IsPayloadFree || v.Holds is not null))
-                    ?? variants.FirstOrDefault(v => v.IsPayloadFree) ?? variants[0];
-                if (variant.Holds is { } held)
+                var variant = variants.FirstOrDefault(v => v.Name == (witness?.VariantName ?? witness?.PrimitiveValue))
+                    ?? variants.OrderBy(v => !v.IsPayloadFree).ElementAt(Choose(variants.Count));
+                if (variant.Holds is { } holds)
                 {
-                    var value = Complete(analysis.BindType(held)!, module,
+                    var value = Complete(analysis.BindType(holds)!, module,
                         witness?.Fields?.GetValueOrDefault("value") ?? witness, depth + 1);
-                    return evaluator.TypeCase(value, type, module, at);
+                    return evaluator.TypeCase(value, type, variant.Name, module, at);
                 }
-                if (!variant.IsPayloadFree) throw new InvalidOperationException("the case needs a payload");
-                return evaluator.Member(type, variant.Name, module, at)!;
+                return variant.IsPayloadFree
+                    ? evaluator.Member(type, variant.Name, module, at)!
+                    : evaluator.PayloadCase(type, variant.Name, variant.PayloadFields.Count, (index, fieldType, owner) =>
+                        Complete(fieldType, owner, witness?.Fields?.GetValueOrDefault(variant.PayloadFields[index]), depth + 1), module, at);
             }
             return evaluator.Record(type, module, (name, fieldType, owner) =>
                 Complete(fieldType!, owner, witness?.Fields?.GetValueOrDefault(name), depth + 1), at);
@@ -224,6 +317,7 @@ public sealed partial class ConjectureSampler
                     {
                         values = _scope.Block.Binders.Select(binder =>
                             Complete(binder.Type!, Module, witness?.Fields?.GetValueOrDefault(binder.SourceName), 0)).ToArray();
+                        _completed = values;
                     }
                     bound = _run.Evaluator.Bind(_scope, values);
                 }

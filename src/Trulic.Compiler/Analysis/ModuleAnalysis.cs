@@ -1349,13 +1349,21 @@ internal sealed class ModuleAnalysis
 
         var aliasType = BindType(TypeName.Simple(aliasName), location, found.Owner);
         var parameter = BindType(baseType, found.Owner);
-        if (aliasType is null || parameter is null) return null;
+        if (aliasType is null || parameter is null || BuildsTheTypeCaseOf(parts, aliasType)) return null;
         BoundType result = aliasType;
         return new BoundAliasCall(
             Relocate(aliasType, location),
             Relocate(parameter, location),
             Relocate(result, location));
     }
+
+    /// <summary>Whether <paramref name="parts"/> spell a union and its type case over <paramref name="alias"/>. With a
+    /// module that shares the union's name, <c>Mail.Email</c> names the alias too, and both readings hold one value.</summary>
+    private bool BuildsTheTypeCaseOf(IReadOnlyList<string> parts, BoundType alias) =>
+        parts.Count > 1
+        && ConstructType(string.Join(".", parts.Take(parts.Count - 1))) is { } union
+        && CaseTypeOf(union, parts[^1], VariantInjectionScope()) is { } held
+        && SameType(held, alias);
 
     private static Dictionary<string, (TypeAliasDeclarationSyntax Alias, ParsedModule Owner)> BuildAliasCalls(
         ParsedModule module, Dictionary<string, ParsedModule> byName)
@@ -3784,6 +3792,23 @@ internal sealed class ModuleAnalysis
                     if (parameter.Type is { } paramType)
                         AddTypeRefScope(paramType, scope, declarationName, parameters, scopes, parameterIdentities);
         }
+        // An expression of a generic declaration can write its type parameters, as `Page<T> { … }` does. A row cannot,
+        // since it runs one instance.
+        void AddWrittenParameters(DeclarationSyntax host, string declarationName, IReadOnlyCollection<string> parameters)
+        {
+            if (parameters.Count == 0)
+                return;
+            foreach (var root in host.Node.ChildNodes().SelectMany(child => child.Kind switch
+                     {
+                         SyntaxKind.CheckClause => [child],
+                         SyntaxKind.TransitionsBlock => child.ChildNodes().Where(part =>
+                             part.Kind is not (SyntaxKind.VerifyBlock or SyntaxKind.VerifyForallBlock)),
+                         _ => Enumerable.Empty<SyntaxNode>(),
+                     }))
+                foreach (var node in root.DescendantNodes())
+                    if (SyntaxView.Of(node) is TypeReferenceSyntax { Name: { } name } && parameters.Contains(name))
+                        parameterIdentities[node] = new BoundTypeIdentity.TypeParameter(scope.Name, declarationName, name);
+        }
         void AddExampleTypes(IEnumerable<ExampleBlockSyntax> examples, string declarationName)
         {
             foreach (var example in examples)
@@ -3806,12 +3831,14 @@ internal sealed class ModuleAnalysis
                 case RecordDeclarationSyntax { Name: { } recordName } record:
                     AddFields(record.Fields, recordName, record.TypeParams);
                     AddEntryParameters(record, record.Transitions, recordName, record.TypeParams);
+                    AddWrittenParameters(record, recordName, record.TypeParams);
                     AddExampleTypes(record.Examples, recordName);
                     foreach (var trait in record.TraitImpls)
                         AddTypeRefScope(trait, scope, recordName, record.TypeParams, scopes, parameterIdentities);
                     break;
                 case UnionDeclarationSyntax { Name: { } unionName } union:
                     AddEntryParameters(union, union.Transitions, unionName, union.TypeParams);
+                    AddWrittenParameters(union, unionName, union.TypeParams);
                     foreach (var variant in union.Variants)
                         AddFields(variant.Fields, unionName, union.TypeParams);
                     foreach (var typeCase in union.TypeCases)

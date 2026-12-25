@@ -174,7 +174,7 @@ public readonly record struct Money : global::System.IComparable<Money>, global:
             throw new global::Trulic.Runtime.AliasValidationException(
                 new global::Trulic.Runtime.ValidationError("value", "InvalidMoney", "must be non-negative"),
                 "Snapshot.Types.Money.InvalidMoney", null, nameof(value),
-                $"Value '{value}' is not a valid Money: must be non-negative",
+                "Value '" + global::Trulic.Runtime.Internal.TrulicRender.Describe(value) + "' is not a valid Money: must be non-negative",
                 rejection: Money.InvalidMoney);
         return value;
     }

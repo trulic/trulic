@@ -724,7 +724,7 @@ public static class UndefinedReferenceAnalyzer
     }
 
     /// <summary>Refuses a call of a path whose head, all parts but the last, is an import spelling of a module that
-    /// declares a function named like the last part, and also a type that declares a case of that name which one argument
+    /// declares a function or an alias named like the last part, and also a type that declares a case of that name which one argument
     /// constructs. Neither reading wins: which one the binder took would turn on facts of the other module, such as
     /// whether the function rejects. A path that is not called names no function, and a call with another count of
     /// arguments constructs no case (ADR-0013), so each has one reading. A head with type arguments names only the
@@ -751,14 +751,14 @@ public static class UndefinedReferenceAnalyzer
             if (readings.CaseSpelling is { } caseSpelling)
                 spellings.Add($"'{caseSpelling}' for the case");
             if (readings.FunctionSpelling is { } functionSpelling)
-                spellings.Add($"'{functionSpelling}' for the function");
+                spellings.Add($"'{functionSpelling}' for the {readings.Kind}");
             var write = spellings.Count > 0 ? $"Write {string.Join(" or ", spellings)}, or rename" : "Rename";
             var (named, renamed) = readings.Own
                 ? ("which is the module's own name", "module")
                 : ($"which '{head}' names as an import spelling", "import");
             context.Diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ColorColorCallAmbiguity,
-                $"'{head}.{member}' has two readings: the case '{member}' of the type '{readings.Type}', and the function "
+                $"'{head}.{member}' has two readings: the case '{member}' of the type '{readings.Type}', and the {readings.Kind} "
                     + $"'{member}' of the module '{readings.Module}', {named}. {write} the {renamed} or the type.",
                 DiagnosticSeverity.Error,
                 target.Location));
@@ -775,21 +775,20 @@ public static class UndefinedReferenceAnalyzer
 
     /// <summary>The two readings of <paramref name="head"/>.<paramref name="member"/>, and a spelling of each that has
     /// one reading. A spelling whose first part <paramref name="bound"/> names a value in scope reads that value.</summary>
-    private static (string Module, bool Own, string Type, string? CaseSpelling, string? FunctionSpelling)? ImportAndTypeReadings(
+    private static (string Module, string Kind, bool Own, string Type, string? CaseSpelling, string? FunctionSpelling)? ImportAndTypeReadings(
         string head, string member, ModuleAnalysis analysis, Func<string, bool> bound)
     {
         var imports = analysis.ImportBindings;
         if (TypeSpelledBy(head, analysis) is not var (type, typeSpelling)
             || analysis.VariantDomainOf(type, analysis.VariantInjectionScope()) is not { IsEnum: false } domain
             || domain.Variant(member) is not ({ Fields.Count: 1, TypeCase: null } or { TypeCase: not null })
-            || FunctionModuleOf(head, member, analysis) is not { } moduleName)
+            || CallableOf(head, member, analysis) is not var (moduleName, callable)
+            || callable is TypeAliasDeclarationSyntax
+               && analysis.CaseTypeOf(type, member, analysis.VariantInjectionScope()) is { } held
+               && analysis.BindTypeNamedIn(member, moduleName) is { } alias && ModuleAnalysis.SameType(held, alias))
             return null;
-        var function = analysis.ModuleNamed(moduleName) is { } functionModule
-            ? VariantDomains.TryModuleSyntax(functionModule)?.Declarations.OfType<FunctionDeclarationSyntax>()
-                .FirstOrDefault(fn => fn.Name == member && fn.Params.Count == 1)
-            : null;
         var importsOfModule = (VariantDomains.TryModuleSyntax(analysis.Module)?.Imports ?? [])
-            .Where(import => import.ModulePath == moduleName && function is not null && ImportBindings.Brings(import, function))
+            .Where(import => import.ModulePath == moduleName && ImportBindings.Brings(import, callable))
             .ToList();
         var functionSpelling = importsOfModule.SelectMany(ImportBindings.QualifiersOf)
             .FirstOrDefault(qualifier => qualifier != head && !bound(qualifier) && imports.ModuleOf(qualifier) == moduleName
@@ -805,7 +804,7 @@ public static class UndefinedReferenceAnalyzer
             .OrderBy(qualifier => qualifier.Length).ThenBy(qualifier => qualifier, StringComparer.Ordinal)
             .FirstOrDefault();
         var own = moduleName == analysis.Module.Name;
-        return (moduleName, own, typeSpelling,
+        return (moduleName, callable is TypeAliasDeclarationSyntax ? "alias" : "function", own, typeSpelling,
             caseSpelling is null ? null : $"{caseSpelling}.{domain.Name}.{member}",
             own ? (bound(member) ? null : member) : functionSpelling is null ? null : $"{functionSpelling}.{member}");
     }
@@ -836,24 +835,25 @@ public static class UndefinedReferenceAnalyzer
             : null;
     }
 
-    /// <summary>The module whose function <paramref name="member"/>, with one parameter, the head names: the own
-    /// module, or a module that an import spelled <paramref name="head"/> admits the function from. Two imports can
+    /// <summary>The alias or the function with one parameter that <paramref name="member"/> names in the module the head
+    /// names: the own module, or a module that an import spelled <paramref name="head"/> admits it from. Two imports can
     /// share that spelling.</summary>
-    private static string? FunctionModuleOf(string head, string member, ModuleAnalysis analysis)
+    private static (string Module, DeclarationSyntax Callable)? CallableOf(string head, string member, ModuleAnalysis analysis)
     {
-        static bool Declares(ParsedModule module, Func<FunctionDeclarationSyntax, bool> admits, string member) =>
-            VariantDomains.TryModuleSyntax(module)?.Declarations.OfType<FunctionDeclarationSyntax>()
-                .Any(fn => fn.Name == member && fn.Params.Count == 1 && admits(fn)) == true;
-        if (head == analysis.Module.Name && Declares(analysis.Module, _ => true, member))
-            return analysis.Module.Name;
+        static DeclarationSyntax? Declared(ParsedModule module, Func<DeclarationSyntax, bool> admits, string member) =>
+            VariantDomains.TryModuleSyntax(module)?.Declarations.FirstOrDefault(declaration => declaration.Name == member
+                && declaration is TypeAliasDeclarationSyntax or FunctionDeclarationSyntax { Params.Count: 1 }
+                && admits(declaration));
+        if (head == analysis.Module.Name && Declared(analysis.Module, _ => true, member) is { } own)
+            return (analysis.Module.Name, own);
         foreach (var import in VariantDomains.TryModuleSyntax(analysis.Module)?.Imports ?? [])
         {
             if (import.ModulePath is { } path
                 && ImportBindings.QualifiersOf(import).Contains(head)
                 && analysis.ModuleNamed(path) is { } module
                 && !ReferenceEquals(module, analysis.Module)
-                && Declares(module, fn => ImportBindings.Brings(import, fn), member))
-                return path;
+                && Declared(module, declaration => ImportBindings.Brings(import, declaration), member) is { } callable)
+                return (path, callable);
         }
         return null;
     }

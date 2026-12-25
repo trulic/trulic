@@ -158,7 +158,7 @@ public sealed class OrderabilityAnalyzerTests
     }
 
     [Fact]
-    public void SortInsideAForallClaim_DoesNotGainAnEmitOnlyDiagnostic()
+    public void SortInsideAForallClaim_IsChecked()
     {
         var diagnostics = Analyze("""
             module Test.Claims
@@ -167,13 +167,13 @@ public sealed class OrderabilityAnalyzerTests
             {
               return xs.Length
 
-              verify "sort is outside emitted code" forall (xs: List<List<Integer>>) {
+              verify "sort" forall (xs: List<List<Integer>>) {
                 (Count(xs.sort(x => x))) == xs.Length
               }
             }
             """);
 
-        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UnorderableKey);
+        Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UnorderableKey);
     }
 
     [Fact]

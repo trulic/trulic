@@ -278,6 +278,10 @@ internal sealed partial class HirBinder
             return BindModule(diagnostics);
 
         var decls = strippedBaselineDecls.SetItem(declarationIndex, BindDeclaration(onlyFn));
+        // A reader finds a kept declaration by its syntax in either tree.
+        for (var i = 0; i < decls.Length; i++)
+            if (i != declarationIndex)
+                _bySyntax[decls[i].Syntax] = _bySyntax[syntax.Declarations[i].Node] = decls[i];
         var rootValues = new Dictionary<SourceLocation, BoundExpr>();
         foreach (var root in ExpressionRootEnumerator.EnumerateFunction(_module, onlyFn))
         {
@@ -298,6 +302,7 @@ internal sealed partial class HirBinder
             [.. _facts.ReferencedTypes], _analysis, _bySyntax, _slotted, rootValues)
         {
             SingleDeclarationIndex = declarationIndex,
+            BeforeChange = baseline,
         };
     }
 

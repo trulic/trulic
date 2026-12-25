@@ -291,14 +291,11 @@ internal sealed partial class BoundModule
             : TypeOf(binding.Syntax) is { } used ? ScopeType.Of(used)
             : null;
 
-    internal BoundExpr? SlottedExactly(SyntaxNode syntax) =>
-        _slotted.TryGetValue(syntax, out var wrapped) ? wrapped
-        : _bySyntax.TryGetValue(syntax, out var node) ? node as BoundExpr
-        : null;
+    internal BoundExpr? SlottedExactly(SyntaxNode syntax) => Wrapped(syntax);
 
     internal BoundExpr? SlottedExactly(SyntaxView syntax) => SlottedExactly(syntax.Node);
 
-    internal BoundNode? NodeExactly(SyntaxNode syntax) => _bySyntax.TryGetValue(syntax, out var node) ? node : null;
+    internal BoundNode? NodeExactly(SyntaxNode syntax) => Bound(syntax);
 
     internal BoundNode? NodeExactly(SyntaxView syntax) => NodeExactly(syntax.Node);
 

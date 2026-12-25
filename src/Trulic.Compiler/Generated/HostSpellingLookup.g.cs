@@ -44,7 +44,7 @@ public closed record HostSpellingLookup : global::System.IComparable<HostSpellin
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Member = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Member));
+                builder.Append("Member = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Member));
                 return true;
             }
 
@@ -85,9 +85,9 @@ public closed record HostSpellingLookup : global::System.IComparable<HostSpellin
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
+        return leftRank switch
         {
-            (Variants.Found left, Variants.Found right) => CompareVariant0(left, right),
+            0 => CompareVariant0((Variants.Found)this, (Variants.Found)other),
             _ => 0
         };
 

@@ -1666,8 +1666,8 @@ public sealed class IntrinsicCallAnalyzerTests
 
     /// <summary>The result of each call has a type whatever the receiver is, so only the receiver shows the error.</summary>
     [Theory]
-    [InlineData("Twice.fold(n, (a, b) => a + b) > 0", "TRULIC2157 16:10 the type of `Twice` cannot be inferred here")]
-    [InlineData("Twice.any(x => x > n)", "TRULIC2157 16:10 the type of `Twice` cannot be inferred here")]
+    [InlineData("Twice.fold(n, (a, b) => a + b) > 0", "TRULIC2157 16:10 `Twice.fold` names nothing callable here")]
+    [InlineData("Twice.any(x => x > n)", "TRULIC2157 16:10 `Twice.any` names nothing callable here")]
     [InlineData("Color.Red.Shade.any(x => x > n)", "TRULIC2123 16:20 Member 'Shade' is not declared for this value")]
     [InlineData("Limit.Next.any(x => x > n)", "TRULIC2157 16:10 the type of `Limit.Next` cannot be inferred here")]
     [InlineData("Limit.any(x => x > n)",

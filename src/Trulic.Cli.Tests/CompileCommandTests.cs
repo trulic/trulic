@@ -126,6 +126,22 @@ public sealed class CompileCommandTests
         });
     }
 
+    /// <summary>Each copy of a module is reported in its own file, and the other mistakes in the copies wait: they name
+    /// the module only, so one could point into the wrong file.</summary>
+    [Fact]
+    public void AModuleDeclaredTwice_IsReportedInEachFile()
+    {
+        InTempWorkspace("module Copy\n\ntype Name: String\n", dir =>
+        {
+            File.WriteAllText(Path.Combine(dir, "Second.trulic"), "// second\n\nmodule Copy\n\npure F(x: Nope): Integer { return 1 }\n");
+            var (exit, output) = RunVerify(dir);
+            Assert.Equal(1, exit);
+            Assert.Equal(["ERR TRULIC2060 Module.trulic(1,1)", "ERR TRULIC2060 Second.trulic(3,1)"], output.Split('\n')
+                .Where(line => line.TrimStart().StartsWith("ERR", StringComparison.Ordinal))
+                .Select(line => line.Trim().Split(": ")[0]));
+        });
+    }
+
     /// <summary><c>Cases.Answer.Number(n)</c> constructs a case, even where an import alias makes
     /// <c>Answer.Number</c> name a function that rejects.</summary>
     [Fact]
@@ -659,12 +675,12 @@ public sealed class CompileCommandTests
     }
 
     /// <summary>
-    /// A passing claim the run could not check prints without <c>-v</c>, with
+    /// A claim the run could not check prints without <c>-v</c>, with
     /// the reason, and the summary counts it (#1049): an unchecked proof must
     /// not read as a checked one.
     /// </summary>
     [Fact]
-    public void AProofTheRunCannotCheck_PrintsNotCrossChecked_AndTheSummaryCountsIt()
+    public void AProofTheRunCannotCheck_IsNamed_AndTheSummaryCountsIt()
     {
         InTempWorkspace("""
             module Test.Verify.Text
@@ -676,19 +692,63 @@ public sealed class CompileCommandTests
               verify "base" { ("a") == "a" }
               verify "identity" forall (s) { (s) == s }
             }
+
+            pure Keep(x: Rational): Rational
+            {
+              return x
+
+              verify "works" { (1.0) == 1.0 }
+              verify "root" forall (x) where x * x == 2.0 { (x) == x }
+            }
             """, dir =>
         {
             var (exit, output) = RunVerify(dir);
 
-            Assert.Equal(0, exit);
+            Assert.Equal(1, exit);
             Assert.Contains(
-                "  PASS Module.trulic(8,3) forall_Same_identity"
-                + "       not cross-checked: the interpreter cannot judge Z3's input: "
-                + "binding `s` is `String`; raw String is not in the day-one generator set (#279)",
+                "  UNV  Module.trulic(16,3) forall_Keep_root"
+                + "       Z3 could not establish an input for assertion 1: solver returned unknown "
+                + "(numeric evidence refused: algebraic Real assignments are not Rational witnesses)",
                 Unwrapped(output), StringComparison.Ordinal);
             Assert.Contains(
-                "Cross-check: the run confirmed 0 of 1 Z3 answer(s), and could not run 1 (named above).",
+                "Cross-check: the run confirmed 1 of 2 Z3 answer(s), and could not run 1 (named above).",
                 Unwrapped(output), StringComparison.Ordinal);
+        });
+    }
+
+    /// <summary>A failed row whose two values differ only in a field that a tag hides says so, because their texts are
+    /// alike.</summary>
+    [Fact]
+    public void AFailedRow_WhoseHiddenFieldDiffers_SaysSo()
+    {
+        InTempWorkspace("""
+            module Test.Hidden
+
+            tag PII propagates
+
+            shape Card {
+              @PII
+              Pin: String
+              Owner: String
+            }
+
+            pure Issue(pin: @PII String): Card
+            {
+              return Card { Pin: pin + "1", Owner: "own" }
+
+              verify "row" { ("a") == Card { Pin: "a", Owner: "own" } }
+            }
+            """, dir =>
+        {
+            var (exit, output) = RunVerify(dir);
+
+            Assert.Equal(1, exit);
+            Assert.Contains(
+                "  FAIL Module.trulic(15,18) Issue \"row\" row 1 (pin = a)\n"
+                + "       expected Card { Pin = <redacted>, Owner = \"own\" }\n"
+                + "       actual   Card { Pin = <redacted>, Owner = \"own\" }\n"
+                + "       The two differ in a value that a tag hides from their text\n",
+                output.ReplaceLineEndings("\n"), StringComparison.Ordinal);
         });
     }
 
@@ -1838,7 +1898,7 @@ public sealed class CompileCommandTests
         });
     }
 
-    // A type check can exclude an unrepresentable draw before the written filter runs.
+    // The sampler tries the bound that the filter names, and the type check overflows on it.
     private const string PartiallyExcludedModule = """
         module Test.Verify.Excluded
 
@@ -1855,7 +1915,7 @@ public sealed class CompileCommandTests
 
           verify "concrete case" { (1) == 1 }
           verify "identity" forall (a, amount: Positive, scope: SampleScope)
-            where amount > 0 && scope.Values == scope.Values {
+            where amount < 9223372036854775807 && scope.Values == scope.Values {
             (a) == a
           }
         }
@@ -2014,7 +2074,7 @@ public sealed class CompileCommandTests
         Assert.Equal(DetailIndent + loss, lines[1]);
     }
 
-    // The collection-bearing scope forces sampling; the two refined bindings
+    // The collection-bearing scope forces sampling; the three refined bindings
     // make the boundary sweep exceed the sample budget.
     private const string TruncatedSweepModule = """
         module Test.Verify.Truncated
@@ -2039,7 +2099,7 @@ public sealed class CompileCommandTests
           verify "concrete case" {
             (1.0, 2.0) == 1.5
           }
-          verify "the mean commutes" forall (a, b, scope: SampleScope) where scope.Values == scope.Values {
+          verify "the mean commutes" forall (a, b, c: Amount, scope: SampleScope) where c == c && scope.Values == scope.Values {
             (a, b) == (b + a) / 2.0
           }
         }

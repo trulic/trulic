@@ -150,6 +150,7 @@ public class DocExpectationTests
     {
         const string source = """
             module Test.Hidden
+            tag Secret redacts
             entity Invoice {
               Id: Integer
               @Secret Token: String

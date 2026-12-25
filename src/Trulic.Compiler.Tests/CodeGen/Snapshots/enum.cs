@@ -137,7 +137,7 @@ public sealed record Order(
 
     private bool PrintMembers(global::System.Text.StringBuilder builder)
     {
-        builder.Append("Channel = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Channel));
+        builder.Append("Channel = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Channel));
         return true;
     }
 

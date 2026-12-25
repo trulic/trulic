@@ -20,11 +20,6 @@ internal sealed class MutationTextEdit
     private readonly MutationSource _source;
     private readonly IReadOnlyList<TextChange> _written;
     private readonly Lazy<Resolved> _resolved;
-    private Func<ParsedModule, BoundModule>? _preboundFactory;
-
-    /// <summary>Attaches a pre-bound HIR factory registered into <see cref="HirBinder"/> when <see cref="Apply"/>
-    /// materializes the edited <see cref="ParsedModule"/>.</summary>
-    internal void SetPreboundCache(Func<ParsedModule, BoundModule> factory) => _preboundFactory = factory;
 
     /// <param name="intended">Each node the changes replace, with the <see cref="BoundNode"/> the operator means in its
     /// place: the HIR its label spells. The new parse must read so (<see cref="Apply"/>).</param>
@@ -70,10 +65,7 @@ internal sealed class MutationTextEdit
     public ParsedModule Apply()
     {
         var parsed = _resolved.Value.ParsedModule;
-        var result = parsed with { Name = Module.Name, ImplPaths = Module.ImplPaths };
-        if (_preboundFactory is { } factory)
-            HirBinder.CacheSingleModule(result, factory(result));
-        return result;
+        return parsed with { Name = Module.Name, ImplPaths = Module.ImplPaths };
     }
 
     private sealed record Resolved(IReadOnlyList<TextChange> Changes, string Text, ParsedModule ParsedModule);

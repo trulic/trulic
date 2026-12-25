@@ -104,8 +104,34 @@ public static class TrulicProjectConfigLoader
 
         using (doc)
         {
+            ReportRepeatedKeys(doc.RootElement, "", sourceName, diagnostics);
             var config = ParseRoot(doc.RootElement, sourceName, diagnostics);
             return (config, diagnostics);
+        }
+    }
+
+    /// <summary>JSON keeps the last value of a repeated key, so the earlier setting would have no effect.</summary>
+    private static void ReportRepeatedKeys(JsonElement element, string path, string sourceName, List<Diagnostic> diagnostics)
+    {
+        if (element.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var item in element.EnumerateArray())
+                ReportRepeatedKeys(item, path, sourceName, diagnostics);
+            return;
+        }
+        if (element.ValueKind != JsonValueKind.Object)
+            return;
+        foreach (var keys in element.EnumerateObject().GroupBy(property => property.Name, StringComparer.Ordinal))
+        {
+            var key = path.Length == 0 ? keys.Key : $"{path}.{keys.Key}";
+            if (keys.Skip(1).Any())
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.ConfigJsonParseError,
+                    $"'{key}' occurs more than once in '{sourceName}'. Keep one of them.",
+                    DiagnosticSeverity.Error,
+                    FileLocation));
+            foreach (var property in keys)
+                ReportRepeatedKeys(property.Value, key, sourceName, diagnostics);
         }
     }
 

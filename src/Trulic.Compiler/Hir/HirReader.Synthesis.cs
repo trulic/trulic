@@ -2347,7 +2347,7 @@ internal sealed partial class HirReader
             return Synthesised(ArithmeticResult(value, leaf => BaseTypeOf(
                 leaf, sites.TryGetValue(leaf, out var site) ? site.Scope : scope, analysis)), analysis);
         }
-        return DeclaredName(PeelValueAccess(value, scope, analysis), scope, analysis);
+        return DeclaredName(value, scope, analysis);
     }
 
     /// <summary>The type <paramref name="let"/> gives its name: its annotation as written, or the type its value
@@ -2366,7 +2366,7 @@ internal sealed partial class HirReader
                 is { } builtIn
                 ? analysis.BuiltInType(builtIn, value.Location)
                 : null
-            : Read(PeelValueAccess(value, scope, analysis), scope, types, boundTypes, analysis);
+            : Read(value, scope, types, boundTypes, analysis);
         return inferred is null ? null : ScopeType.Of(inferred);
     }
 

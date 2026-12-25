@@ -4,6 +4,7 @@ using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
+using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
@@ -17,7 +18,7 @@ internal sealed record FailedExample(string Title, VerificationResult Display)
     {
         var name = CheckOwners.LocalTarget(CheckOwners.DeclarationTarget(row.TargetFunction));
         return CallerRows.Locate(modules, row) is { } at
-            ? $"{name} \"{at.Block.Name}\" row {at.Block.Rows.IndexOf(at.Row) + 1}"
+            ? $"{name} \"{ShownText.Visible(at.Block.Name)}\" row {at.Block.Rows.IndexOf(at.Row) + 1}"
             : $"{name} row";
     }
 
@@ -61,7 +62,7 @@ internal sealed record FailedExample(string Title, VerificationResult Display)
                 if (!subject[i] || insideProtectedCall[i]) continue;
                 if (row.Subject?.From == i && call.Function == row.TargetFunction
                     && fn.Inputs.Length == call.Arguments.Count)
-                    arguments.AddRange(fn.Inputs.Zip(call.Arguments, (input, value) => $"{input.Name} = {value}"));
+                    arguments.AddRange(fn.Inputs.Zip(call.Arguments, (input, value) => $"{input.Name} = {ShownText.Value(value)}"));
                 if (execution.CallTaken[i].Count == 0) continue;
                 if (!decisions.TryGetValue(fn.Target, out var index))
                     decisions[fn.Target] = index = OutcomeObligationRule.Decisions.Of(fn, module);
@@ -82,6 +83,8 @@ internal sealed record FailedExample(string Title, VerificationResult Display)
                 $"{arm.Name} selected {(hide ? DocRedaction.Placeholder : arm.What)} at {arm.At.Line}:{arm.At.Column}"));
             if (!hide && row.Message is { Length: > 0 } reason)
                 details = details.Length == 0 ? reason : $"{details}. {reason}";
+            if (!hide && row.Actual is { } same && same == row.Expected && same.Contains("<redacted", StringComparison.Ordinal))
+                details = (details.Length == 0 ? "" : details + ". ") + "The two differ in a value that a tag hides from their text";
             if (located is { TransitionRows: true } step)
             {
                 var index = step.Block.Rows.IndexOf(step.Row);
@@ -103,13 +106,12 @@ internal sealed record FailedExample(string Title, VerificationResult Display)
                     details = string.Join("\n", history);
                 }
             }
-            var boolean = owners.TryGetValue(row.TargetFunction, out var target) && target.fn.Function?.SuccessType.Head == "Boolean";
-            string? Show(string? value) => value is null ? null : hide ? DocRedaction.Placeholder
-                : boolean && value is "True" or "False" ? value.ToLowerInvariant() : value;
+            string? Show(string? value) => value is null ? null : hide ? DocRedaction.Placeholder : ShownText.Value(value);
             // Trace bindings mix local values from every call without their owners.
             var bindings = !hide && !insideProtectedCall.Contains(true)
                 && row.Trace is { } trace
-                ? trace.Bindings.Where(b => !arguments.Contains($"{b.Name} = {b.RenderedValue}")).ToArray() : [];
+                ? trace.Bindings.Select(b => b with { RenderedValue = ShownText.Value(b.RenderedValue) })
+                    .Where(b => !arguments.Contains($"{b.Name} = {b.RenderedValue}")).ToArray() : [];
             examples.Add(row, new FailedExample(title, row with
             {
                 Actual = Show(row.Actual),

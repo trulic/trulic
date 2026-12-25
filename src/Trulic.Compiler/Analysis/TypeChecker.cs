@@ -143,9 +143,6 @@ public sealed partial class TypeChecker
                 case BoundTagDecl t:
                     CheckTag(t);
                     break;
-                case BoundConstDecl constant:
-                    CheckTypeRef(constant.Type);
-                    break;
                 case BoundTraitDecl t:
                     CheckRepeatedFields($"Trait '{t.Name}'", t.Fields);
                     foreach (var field in t.Fields)
@@ -278,7 +275,8 @@ public sealed partial class TypeChecker
             return false;
         }
 
-        if (resolved is not null)
+        // A type parameter with the name of its declaration is refused at the parameter.
+        if (resolved is not null && !_typeParamsInScope.Contains(name))
         {
             var expectedArity = resolved.IsBuiltIn
                 ? SymbolTable.BuiltInGenericArityOf(resolved.Name)
@@ -1678,14 +1676,11 @@ public sealed partial class TypeChecker
     {
         if (record.Checked is not { } owner)
             return;
-        var reserved = record is BoundShapeDecl
-            ? ReservedMemberNames.ShapeReservedNames
-            : ReservedMemberNames.EntityReservedNames;
         var typeParams = record.TypeParameters;
         var taken = new HashSet<string>(StringComparer.Ordinal);
         if (typeParams.Length == 0)
         {
-            taken.UnionWith(reserved);
+            taken.UnionWith(ReservedMemberNames.RecordReservedNames(record));
             foreach (var field in record.Fields)
                 taken.Add(field.Name);
         }
@@ -2050,7 +2045,8 @@ public sealed partial class TypeChecker
     {
         var functionsByName = RejectionSites.IndexModuleFunctions(allFunctionsSource ?? hir.Analysis.Module);
 
-        foreach (var func in hir.TargetDeclarationsOf<BoundFunctionDecl>())
+        // A rejection that escapes a constant is TRULIC2211 (ConstantAnalyzer).
+        foreach (var func in hir.TargetDeclarationsOf<BoundFunctionDecl>().Where(func => !func.Synthesized))
         {
             var (unhandledCalls, unhandledConversions) = UnhandledInFunction(func, hir);
             foreach (var (qualifier, name) in unhandledCalls)

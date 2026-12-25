@@ -161,6 +161,7 @@ public sealed class GitHubActionsOutputTests : IDisposable
         File.WriteAllText(Path.Combine(_dir, "Flag.trulic"), """
             module Demo.Flag
 
+            tag Secret redacts
             pure Flag(b: Boolean, c: Boolean): @Secret Boolean
             {
               return !b && c
@@ -183,19 +184,19 @@ public sealed class GitHubActionsOutputTests : IDisposable
             + "because a protected value decides it. Add a verify row that pins the intended outcome.";
         Assert.Equal(
         [
-            "::error file=Flag.trulic,line=3,col=11,title=TRULIC3017::Indistinguishable mutation variant of 'Demo.Flag.Flag': "
+            "::error file=Flag.trulic,line=4,col=11,title=TRULIC3017::Indistinguishable mutation variant of 'Demo.Flag.Flag': "
                 + "`(b: Boolean, c: Boolean)` -> `(c: Boolean, b: Boolean)`" + hint,
-            "::error file=Flag.trulic,line=5,col=10,title=TRULIC3017::Indistinguishable mutation variant of 'Demo.Flag.Flag': [redacted]" + hint,
+            "::error file=Flag.trulic,line=6,col=10,title=TRULIC3017::Indistinguishable mutation variant of 'Demo.Flag.Flag': [redacted]" + hint,
         ], lines.Where(line => line.StartsWith("::error ", StringComparison.Ordinal)));
         Assert.Equal(
         [
-            "  survived Demo.Flag.Flag: [redacted] Flag.trulic(5,10)",
-            "  survived Demo.Flag.Flag: `(b: Boolean, c: Boolean)` -> `(c: Boolean, b: Boolean)` Flag.trulic(3,11)",
+            "  survived Demo.Flag.Flag: [redacted] Flag.trulic(6,10)",
+            "  survived Demo.Flag.Flag: `(b: Boolean, c: Boolean)` -> `(c: Boolean, b: Boolean)` Flag.trulic(4,11)",
         ], lines.Where(line => line.StartsWith("  survived ", StringComparison.Ordinal)).Order(StringComparer.Ordinal));
         Assert.Equal(
         [
-            "- `Demo.Flag.Flag` `Flag.trulic(3,11)`: `(b: Boolean, c: Boolean)` -> `(c: Boolean, b: Boolean)` (TRULIC3017 error)",
-            "- `Demo.Flag.Flag` `Flag.trulic(5,10)`: [redacted] (TRULIC3017 error)",
+            "- `Demo.Flag.Flag` `Flag.trulic(4,11)`: `(b: Boolean, c: Boolean)` -> `(c: Boolean, b: Boolean)` (TRULIC3017 error)",
+            "- `Demo.Flag.Flag` `Flag.trulic(6,10)`: [redacted] (TRULIC3017 error)",
         ], File.ReadAllText(summary).ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("- `Demo.Flag.Flag` `", StringComparison.Ordinal)));
     }
 

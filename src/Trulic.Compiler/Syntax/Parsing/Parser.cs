@@ -67,6 +67,15 @@ public sealed partial class Parser
 
     private readonly SyntaxTreeBuilder _cst;
 
+    /// <summary>How deep a syntax tree can be. Each stage walks the tree with recursive calls, so a deeper tree could
+    /// overflow the stack of a pool thread (1.4 MB), which ends the process.</summary>
+    internal const int MaxTreeDepth = 256;
+
+    private bool _nestsTooDeep;
+
+    /// <summary>The nodes that are open around a slice which this parser reads.</summary>
+    private int _outerDepth;
+
     /// <summary>False for the text of a mutation variant: the parser then skips the rules it applies to how code is
     /// written rather than to its grammar, such as <see cref="DiagnosticCodes.RoundedDivisionByOne"/>. A variant is
     /// code no author wrote, and it is measured as the module the edit makes.</summary>
@@ -122,16 +131,7 @@ public sealed partial class Parser
         }
         cst.Token(parser._tokens.Count - 1);
         cst.Close();
-        GreenNode tree;
-        try
-        {
-            tree = cst.Build(parser._tokens, source);
-        }
-        catch (InvalidOperationException)
-        {
-            tree = new SyntaxTreeBuilder().Build(parser._tokens, source);
-        }
-        return (parser._diagnostics, tree);
+        return (parser._diagnostics, parser.BuildTree());
     }
 
     private static (IReadOnlyList<Diagnostic> Diagnostics, GreenNode Tree) ParseModuleWithTree(
@@ -157,17 +157,7 @@ public sealed partial class Parser
         }
         cst.Token(parser._tokens.Count - 1);
         cst.Close();
-        GreenNode tree;
-        try
-        {
-            tree = cst.Build(parser._tokens, source);
-        }
-        catch (InvalidOperationException)
-        {
-            // A recording defect must not fail the parse; the flat tree still spells the source.
-            tree = new SyntaxTreeBuilder().Build(parser._tokens, source);
-        }
-        return (parser._diagnostics, tree);
+        return (parser._diagnostics, parser.BuildTree());
     }
 
     internal static SyntaxTree ParseFragment(
@@ -198,7 +188,8 @@ public sealed partial class Parser
         }
         cst.Token(parser._tokens.Count - 1);
         cst.Close();
-        var green = cst.Build(parser._tokens, source);
+        var green = parser.BuildTree();
+        ThrowIfErrors(parser);
         return new SyntaxTree(source, green, parser._diagnostics);
     }
 
@@ -243,6 +234,7 @@ public sealed partial class Parser
             _armPatternDepth = armPatternDepth,
             _patternContextDepth = patternContextDepth,
             _bindingPatternRole = bindingPatternRole,
+            _outerDepth = _outerDepth + _cst.Depth,
         };
         sub._cst.Open(SyntaxKind.SourceFile);
         try
@@ -262,7 +254,7 @@ public sealed partial class Parser
         }
         sub._cst.Token(sliceTokens.Length - 1);
         sub._cst.Close();
-        var green = sub._cst.Build(sliceTokens, sliceSource);
+        var green = sub.BuildTree();
         var tree = new SyntaxTree(sliceSource, green, sub._diagnostics);
         foreach (var child in tree.Root.ChildNodes())
         {
@@ -369,6 +361,7 @@ public sealed partial class Parser
     /// inside it, so a parse failure unwinding through a production still leaves the tree balanced.</summary>
     private NodeScope Node(SyntaxKind kind)
     {
+        ThrowIfTooDeep();
         _cst.Open(kind);
         return new NodeScope(_cst);
     }
@@ -397,7 +390,78 @@ public sealed partial class Parser
 
     private int Checkpoint() => _cst.Checkpoint();
 
-    private void OpenAt(int checkpoint, SyntaxKind kind) => _cst.OpenAt(checkpoint, kind);
+    private void OpenAt(int checkpoint, SyntaxKind kind)
+    {
+        ThrowIfTooDeep();
+        _cst.OpenAt(checkpoint, kind);
+    }
+
+    /// <summary>Stops the parse at a construct inside <see cref="MaxTreeDepth"/> others: recovery would open more.</summary>
+    private void ThrowIfTooDeep()
+    {
+        if (_cst.Depth + _outerDepth < MaxTreeDepth) return;
+        var at = Current;
+        if (_speculationDepth == 0 && !_nestsTooDeep)
+        {
+            while (_pos < _tokens.Count - 1)
+                Advance();
+            ReportTooDeep(new SourceLocation(at.Line, at.Column), DefaultUnderlineLength(at));
+        }
+        throw ParseFailureException.Instance;
+    }
+
+    private void ReportTooDeep(SourceLocation location, int length)
+    {
+        _nestsTooDeep = true;
+        _diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.NestsTooDeep,
+            $"this code nests more than {MaxTreeDepth} levels deep",
+            DiagnosticSeverity.Error,
+            location)
+        {
+            Length = length,
+            Label = "the nesting is too deep here",
+            Help = "name a part with `let`, or move a part to a function; a chain of calls, operators or `else if` "
+                + "nests one level for each link",
+        });
+    }
+
+    /// <summary>The tree of the recorded events. A tree that is too deep becomes a flat one, which still spells the
+    /// source and which every walk can read.</summary>
+    private GreenNode BuildTree()
+    {
+        GreenNode Flat() => new SyntaxTreeBuilder().Build(_tokens, _source);
+        GreenNode tree;
+        try
+        {
+            tree = _cst.Build(_tokens, _source);
+        }
+        catch (InvalidOperationException)
+        {
+            // A recording defect must not fail the parse.
+            tree = Flat();
+        }
+        if (tree.Depth > MaxTreeDepth && !_nestsTooDeep)
+        {
+            var at = TokenAtDepth(tree, MaxTreeDepth);
+            ReportTooDeep(new SourceLocation(at.Line, at.Column), DefaultUnderlineLength(at));
+        }
+        return _nestsTooDeep ? Flat() : tree;
+    }
+
+    /// <summary>The first token of the node at <paramref name="depth"/> on the longest path of <paramref name="tree"/>.</summary>
+    private Token TokenAtDepth(GreenNode tree, int depth)
+    {
+        var start = 0;
+        for (; depth > 1; depth--)
+        {
+            var deepest = tree.Children.OfType<GreenNode>().OrderByDescending(child => child.Depth).First();
+            start += tree.Children.TakeWhile(child => !ReferenceEquals(child, deepest)).Sum(child => child.FullWidth);
+            tree = deepest;
+        }
+        start += tree.LeadingWidth;
+        return _tokens.First(token => token.End > start || token.Kind == TokenKind.Eof);
+    }
 
     private void CloseNode() => _cst.Close();
 
@@ -564,7 +628,7 @@ public sealed partial class Parser
         SourceLocation? location = null,
         int length = 0)
     {
-        if (_speculationDepth == 0 && _pos != _lastErrorPos)
+        if (_speculationDepth == 0 && _pos != _lastErrorPos && !_nestsTooDeep)
         {
             _lastErrorPos = _pos;
             _diagnostics.Add(new Diagnostic(

@@ -149,9 +149,38 @@ public sealed class ProofClaimKeyTests : IDisposable
         Assert.Equal(VerificationState.Failed, Run(changed, warm));
     }
 
+    /// <summary>A cached answer that quotes a line of the source answers again after an edit moves that line.</summary>
+    [Fact]
+    public void ALineInsertedAbove_MovesTheLineThatAWarmAnswerQuotes()
+    {
+        const string source = """
+            module Test.Lines
+
+            pure Keep(n: Integer): Integer
+            {
+              return n
+
+              verify "zero" { (0) == 0 }
+              verify "law" forall (n) { (n) == n + 1 }
+            }
+            """;
+
+        string Run(string text, ProofCache? cache)
+        {
+            var modules = new[] { TrulicParser.Parse(text) };
+            return Assert.Single(ProofConjectureDispatcher.Run(
+                modules, ["Lines.trulic"], cache, LogicHasher.ComputeTargetHashes(modules)).Results).Message!;
+        }
+
+        var warm = ProofCache.ForRoot(_root);
+        Assert.Contains("(line 8)", Run(source, warm), StringComparison.Ordinal);
+        var moved = source.Replace("pure Keep", "// a note\npure Keep", StringComparison.Ordinal);
+        Assert.Equal(Run(moved, null), Run(moved, warm));
+    }
+
     [Theory]
-    [InlineData("forall_Measure_a_receiver_call", 9320553392298365078UL)]
-    [InlineData("forall_Measure_a_subject_application_in_a_field_predicate", 10423846335694370767UL)]
+    [InlineData("forall_Measure_a_receiver_call", 4520087797098461636UL)]
+    [InlineData("forall_Measure_a_subject_application_in_a_field_predicate", 2481626564210900449UL)]
     [InlineData("forall_Measure_a_construction", 15035798991484283679UL)]
     [InlineData("forall_Measure_applications_under_a_branch", 4238721354584744658UL)]
     [InlineData("forall_Sum_addition_commutes", 15824706417124226945UL)]

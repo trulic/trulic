@@ -184,8 +184,7 @@ public class TrulicMapTests
     public void ToString_ShowsEntries()
     {
         var map = TrulicMap.Of(("x", 1));
-        var str = map.ToString();
-        Assert.Contains("x: 1", str);
+        Assert.Equal("{\"x\": 1}", map.ToString());
     }
 
     [Fact]
@@ -283,7 +282,7 @@ public class TrulicMapTests
         var a = TrulicMap.Of(("b", 2), ("a", 1), ("c", 3));
         var b = TrulicMap.Of(("c", 3), ("a", 1), ("b", 2));
         Assert.Equal(a.ToString(), b.ToString());
-        Assert.Equal("{a: 1, b: 2, c: 3}", a.ToString());
+        Assert.Equal("{\"a\": 1, \"b\": 2, \"c\": 3}", a.ToString());
     }
 
     [Fact]

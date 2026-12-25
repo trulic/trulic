@@ -309,6 +309,33 @@ internal sealed class ExecutionStage : IDisposable
             return manifestModuleNames.Contains(moduleName);
         }
 
+        // A row reads an example of another module from the manifest of the module that declares it.
+        private static HashSet<string> WithExampleOwners(
+            IReadOnlyList<ParsedModule> modules, IReadOnlySet<string> manifestModuleNames)
+        {
+            var syntaxes = new Dictionary<string, ModuleSyntax>(modules.Count, StringComparer.Ordinal);
+            foreach (var module in modules)
+                if (module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax)
+                    syntaxes[module.Name] = syntax;
+            var kept = new HashSet<string>(manifestModuleNames, StringComparer.Ordinal);
+            var reached = new HashSet<string>(manifestModuleNames, StringComparer.Ordinal);
+            var queue = new Queue<string>(manifestModuleNames);
+            while (queue.Count > 0)
+            {
+                if (!syntaxes.TryGetValue(queue.Dequeue(), out var syntax))
+                    continue;
+                foreach (var import in syntax.Imports)
+                {
+                    if (import.ModulePath is not { } path || !syntaxes.TryGetValue(path, out var imported) || !reached.Add(path))
+                        continue;
+                    queue.Enqueue(path);
+                    if (imported.Declarations.Any(d => d is RecordDeclarationSyntax { Examples.Count: > 0 }))
+                        kept.Add(path);
+                }
+            }
+            return kept;
+        }
+
         public IncrementalVariantRunner(
             IReadOnlyList<ParsedModule> baselineModules,
             IReadOnlyList<string> baselinePaths,
@@ -319,6 +346,8 @@ internal sealed class ExecutionStage : IDisposable
             IReadOnlySet<string>? manifestModuleNames = null)
         {
             _baselineModules = baselineModules;
+            if (manifestModuleNames is not null)
+                manifestModuleNames = WithExampleOwners(baselineModules, manifestModuleNames);
             _manifestModuleNames = manifestModuleNames;
             var effectiveReferences = references;
             var activeIndices = Enumerable.Range(0, baselineModules.Count).ToArray();

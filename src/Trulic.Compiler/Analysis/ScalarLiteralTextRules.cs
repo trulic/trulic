@@ -12,14 +12,14 @@ public static class ScalarLiteralTextRules
         "LocalDateTime" => CheckZonelessDateTime(text, position, location),
         "Duration" => CheckDuration(text, position, location),
         "Date" => CheckNamesAValue(
-            text, "Date", NamesADateOrTime(text),
-            "a calendar day, as in '2026-01-20'", position, location),
+            text, "Date", Runtime.Internal.TrulicJson.IsDateText(text),
+            "a calendar day, written as `yyyy-MM-dd`: '2026-01-20'", position, location),
         "Time" => CheckNamesAValue(
-            text, "Time", NamesADateOrTime(text),
-            "a time of day, as in '09:30:00'", position, location),
+            text, "Time", Runtime.Internal.TrulicJson.IsTimeText(text),
+            "a time of day, written as `HH:mm` or `HH:mm:ss` with up to seven fraction digits: '09:30:00'", position, location),
         "Uuid" => CheckNamesAValue(
             text, "Uuid", System.Guid.TryParse(text, out _),
-            "thirty-two hexadecimal digits, as in "
+            "thirty-two hexadecimal digits: "
             + "'11111111-1111-1111-1111-111111111111'", position, location),
         "Collation" => CheckCollation(text, position, location),
         _ => null,
@@ -44,13 +44,6 @@ public static class ScalarLiteralTextRules
         }
     }
 
-    public static bool NamesADateOrTime(string text) =>
-        System.DateTime.TryParse(
-            text,
-            System.Globalization.CultureInfo.InvariantCulture,
-            System.Globalization.DateTimeStyles.None,
-            out _);
-
     private static Diagnostic? CheckNamesAValue(
         string text,
         string typeName,
@@ -64,8 +57,7 @@ public static class ScalarLiteralTextRules
         return new Diagnostic(
             DiagnosticCodes.ScalarLiteralNamesNoValue,
             $"Literal \"{text}\" cannot be a `{typeName}` — {position}. " +
-            $"A `{typeName}` names {shape}: this text names no such value, and reading it at " +
-            "run time would throw out of a function that declares no rejection.",
+            $"A `{typeName}` is {shape}.",
             DiagnosticSeverity.Error,
             location);
     }

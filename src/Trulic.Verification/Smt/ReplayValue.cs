@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using System.Text.Json;
+using Trulic.Compiler.Formatting;
 using Trulic.Runtime;
 using Trulic.Runtime.Internal.Verification;
 using static Trulic.Verification.Smt.ConjectureSampler;
@@ -62,8 +63,8 @@ internal sealed record ReplayValue(string Kind, string? Value = null, string? Ow
 
     private static string Text(object value) => value switch
     {
-        string s => JsonSerializer.Serialize(s),
-        RecordValue record => record.TypeName + " { " + Display(record.Fields) + " }",
+        string s => ShownText.Quoted(s),
+        RecordValue record => record.TypeName + " { " + string.Join(", ", record.Fields.Select(f => f.Key + ": " + Text(f.Value))) + " }",
         VariantValue variant => variant.Union + "." + variant.Variant + (variant.Payload is { Count: > 0 } payload
             ? "(" + string.Join(", ", payload.Select(Text)) + ")" : ""),
         Option<object?> option => option.IsSome ? "Some(" + Text(option.Value!) + ")" : "None",

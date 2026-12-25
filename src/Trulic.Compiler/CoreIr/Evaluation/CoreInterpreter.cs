@@ -381,29 +381,49 @@ internal sealed partial class CoreInterpreter
     // ── Host-value helpers ──────────────────────────────────────────────────────────────────────────────────────
 
     internal static TrulicList<object?> AsList(object? value, CoreNode at) =>
-        value is TrulicList<object?> list ? list : throw Refuse(at, $"a {Kind(value)} where a list goes");
+        value is TrulicList<object?> list ? list : throw Refuse(at, $"{Kind(value)} where a list goes");
 
     internal static TrulicMap<object, object?> AsMap(object? value, CoreNode at) =>
-        value is TrulicMap<object, object?> map ? map : throw Refuse(at, $"a {Kind(value)} where a map goes");
+        value is TrulicMap<object, object?> map ? map : throw Refuse(at, $"{Kind(value)} where a map goes");
 
     internal static Option<object?> AsOption(object? value, CoreNode at) =>
-        value is Option<object?> option ? option : throw Refuse(at, $"a {Kind(value)} where an option goes");
+        value is Option<object?> option ? option : throw Refuse(at, $"{Kind(value)} where an option goes");
 
     internal static Result<object?, object?> ResultOf(object? value, CoreNode at) =>
-        value is Result<object?, object?> result ? result : throw Refuse(at, $"a {Kind(value)} where a result goes");
+        value is Result<object?, object?> result ? result : throw Refuse(at, $"{Kind(value)} where a result goes");
 
     internal static long AsLong(object? value, CoreNode at) => value switch
     {
         long whole => whole,
         int small => small,
         EvaluatedAlias alias => AsLong(alias.Value, at),
-        _ => throw Refuse(at, $"a {Kind(value)} where an Integer goes"),
+        _ => throw Refuse(at, $"{Kind(value)} where an Integer goes"),
     };
 
     internal static bool AsBool(object? value, CoreNode at) =>
-        value is bool truth ? truth : throw Refuse(at, $"a {Kind(value)} where a Boolean goes");
+        value is bool truth ? truth : throw Refuse(at, $"{Kind(value)} where a Boolean goes");
 
-    internal static string Kind(object? value) => value?.GetType().Name ?? "null";
+    /// <summary>What <paramref name="value"/> is, with its article, in the words of an author: a refusal shows it.</summary>
+    internal static string Kind(object? value) => value switch
+    {
+        null => "a missing value",
+        IEvaluatedValue declared => $"a `{declared.HostTypeName}`",
+        string => "a String",
+        bool => "a Boolean",
+        long or int => "an Integer",
+        decimal => "a Decimal",
+        TrulicList<object?> => "a List",
+        TrulicMap<object, object?> => "a Map",
+        Option<object?> => "an Option",
+        Result<object?, object?> => "a Result",
+        _ when TimeTypes.FirstOrDefault(type => IsTimeValueOf(type, value) == true) is { } time =>
+            time == "Instant" ? "an Instant" : $"a {time}",
+        TrulicBytes => "a Bytes value",
+        Guid => "a Uuid",
+        EvaluatedFunction => "a function",
+        _ when !value.GetType().IsGenericType => $"a {value.GetType().Name}",
+        _ => "a value of another form",
+    };
 
     /// <summary><paramref name="value"/> below <paramref name="hops"/> alias layers.</summary>
     internal static object? UnwrapAlias(object? value, int hops)
@@ -411,7 +431,7 @@ internal sealed partial class CoreInterpreter
         for (var i = 0; i < hops; i++)
         {
             if (value is not EvaluatedAlias alias)
-                throw Refuse($"an alias layer is read of a {Kind(value)}");
+                throw Refuse($"an alias layer is read of {Kind(value)}");
             value = alias.Value;
         }
         return value;
@@ -433,7 +453,7 @@ internal sealed partial class CoreInterpreter
         long whole => whole,
         int small => (long)small,
         decimal exact => exact,
-        _ => throw (at is null ? Refuse($"a {Kind(value)} where a number goes") : Refuse(at, $"a {Kind(value)} where a number goes")),
+        _ => throw (at is null ? Refuse($"{Kind(value)} where a number goes") : Refuse(at, $"{Kind(value)} where a number goes")),
     };
 
     /// <summary><paramref name="value"/> at the host type of the built-in number <paramref name="to"/>, as a C#
@@ -445,7 +465,7 @@ internal sealed partial class CoreInterpreter
             long whole => (object)whole,
             int small => (long)small,
             decimal exact => checked((long)exact),
-            _ => throw (at is null ? Refuse($"a {Kind(value)} cast to Integer") : Refuse(at, $"a {Kind(value)} cast to Integer")),
+            _ => throw (at is null ? Refuse($"{Kind(value)} cast to Integer") : Refuse(at, $"{Kind(value)} cast to Integer")),
         },
         "Decimal" => value switch
         {
@@ -453,7 +473,7 @@ internal sealed partial class CoreInterpreter
             long whole => (decimal)whole,
             int small => (decimal)small,
             Rational rational => rational.ToDecimalExact(),
-            _ => throw (at is null ? Refuse($"a {Kind(value)} cast to Decimal") : Refuse(at, $"a {Kind(value)} cast to Decimal")),
+            _ => throw (at is null ? Refuse($"{Kind(value)} cast to Decimal") : Refuse(at, $"{Kind(value)} cast to Decimal")),
         },
         "Rational" => (object)ToRational(value, at),
         _ => throw (at is null ? Refuse($"a cast to {to}") : Refuse(at, $"a cast to {to}")),
@@ -630,7 +650,7 @@ internal sealed partial class CoreInterpreter
         EvaluatedAlias alias when name == "Value" => alias.Value,
         EvaluatedTypeUnion { Value: EvaluatedCase @case } when @case.FieldNames.Contains(name) => ReadMember(@case, name, at),
         EvaluatedTypeUnion union when name == "Value" => union.Value,
-        _ => throw Refuse(at, $"the member {name} of a {Kind(receiver)}"),
+        _ => throw Refuse(at, $"the member {name} of {Kind(receiver)}"),
     };
 
     private object? IndexValue(CoreIndex index, Frame frame)
@@ -640,7 +660,7 @@ internal sealed partial class CoreInterpreter
         return collection switch
         {
             TrulicList<object?> list => list[AsLong(at, index)],
-            _ => throw Refuse(index, $"an index into a {Kind(collection)}"),
+            _ => throw Refuse(index, $"an index into {Kind(collection)}"),
         };
     }
 
@@ -759,7 +779,7 @@ internal sealed partial class CoreInterpreter
                 };
             }
             return TemporalArithmeticValue(binary.Operator, l, r)
-                ?? throw Refuse(binary, $"the operator {binary.Operator} over a {Kind(l)} and a {Kind(r)}");
+                ?? throw Refuse(binary, $"the operator {binary.Operator} over {Kind(l)} and {Kind(r)}");
         }
     }
 
@@ -772,7 +792,7 @@ internal sealed partial class CoreInterpreter
         (IComparable l, { } r) when IsTimeValue(l) && l.GetType() == r.GetType() => l.CompareTo(r),
         (string l, string r) => TrulicOrdering.Compare(l, r),
         (EvaluatedObject l, _) => l.CompareTo(right),
-        _ => throw Refuse(at, $"an ordering of a {Kind(left)} and a {Kind(right)}"),
+        _ => throw Refuse(at, $"an ordering of {Kind(left)} and {Kind(right)}"),
     };
 
     /// <summary>The type both sides of an equality compare as.</summary>
@@ -834,7 +854,7 @@ internal sealed partial class CoreInterpreter
             long whole => (object)checked(-whole),
             decimal exact => -exact,
             Rational rational => -rational,
-            _ => throw Refuse(unary, $"a negation of a {Kind(operand)}"),
+            _ => throw Refuse(unary, $"a negation of {Kind(operand)}"),
         };
     }
 
@@ -1142,12 +1162,12 @@ internal sealed partial class CoreInterpreter
             case (BoundConversionKind.Widen widen, BoundConversionKind.ToCase toCase):
             {
                 var widened = WidenedValue(operand, widen.To, analysis.BuiltInType(widen.To, operand.Origin.Location), frame);
-                return TypeCaseHolding(toCase.Union, toCase.Case, analysis) is null ? widened : IntoTypeUnion(widened, toCase.Union, frame, operand);
+                return TypeCaseHolding(toCase.Union, toCase.Case, analysis) is null ? widened : IntoTypeUnion(widened, toCase.Union, toCase.Case, frame, operand);
             }
             case (BoundConversionKind.ToAlias toAlias, BoundConversionKind.ToCase toCase):
             {
                 var aliased = ToAliasValue(operand, toAlias.Hops, null, frame);
-                return TypeCaseHolding(toCase.Union, toCase.Case, analysis) is null ? aliased : IntoTypeUnion(aliased, toCase.Union, frame, operand);
+                return TypeCaseHolding(toCase.Union, toCase.Case, analysis) is null ? aliased : IntoTypeUnion(aliased, toCase.Union, toCase.Case, frame, operand);
             }
             case (BoundConversionKind.ToTrait, BoundConversionKind.ToCase toCase):
                 return ToCaseValue(operand, toCase, frame);
@@ -1211,7 +1231,7 @@ internal sealed partial class CoreInterpreter
     {
         if (TypeCaseHolding(toCase.Union, toCase.Case, frame.Analysis) is null || IsValueOf(operand.Type, toCase.Union, frame.Analysis))
             return Eval(operand, frame);
-        return IntoTypeUnion(Eval(operand, frame), toCase.Union, frame, operand);
+        return IntoTypeUnion(Eval(operand, frame), toCase.Union, toCase.Case, frame, operand);
     }
 
     private bool IsValueOf(BoundType? type, BoundType union, ModuleAnalysis analysis) =>
@@ -1299,7 +1319,7 @@ internal sealed partial class CoreInterpreter
         var analysis = frame.Analysis;
         if (ModuleAnalysis.SameType(source, target) || SameHostType(source, target))
             return new Box(value);
-        if (depth > 16)
+        if (depth > 256)
             throw Refuse(at, "a container conversion that recurses");
         var sourceResolution = Resolve(source, analysis);
         var targetResolution = Resolve(target, analysis);
@@ -1309,7 +1329,7 @@ internal sealed partial class CoreInterpreter
             && ConversionLattice.ElementCase(source, target, analysis) is { } caseType
             && ConvertContainer(value, source, caseType, frame, depth, at) is { } entered)
         {
-            return new Box(LandUpThePath(IntoTypeUnion(entered.Value, union, frame, at), targetResolution!, frame, at));
+            return new Box(LandUpThePath(IntoTypeUnion(entered.Value, union, UnionCases.NameOf(caseType.Name), frame, at), targetResolution!, frame, at));
         }
         if (!IsContainerType(sourceBase) && !IsContainerType(targetBase)
             && sourceResolution is not null && targetResolution is not null
@@ -1333,12 +1353,13 @@ internal sealed partial class CoreInterpreter
         {
             return new Box(WidenedNumber(UnwrapAlias(value, sourceResolution.AliasHops), sourceBase, targetBase, 0, at));
         }
-        if (sourceBase is not null && targetBase is not null && ConversionLattice.IsGenericInstancePair(sourceBase, targetBase, analysis))
-            throw Refuse(at, "a conversion between instances of a generic declaration");
-        if (sourceBase?.Identity is not BoundTypeIdentity.BuiltIn { Name: var sourceName }
-            || targetBase?.Identity is not BoundTypeIdentity.BuiltIn { Name: var targetName }
-            || sourceName != targetName
-            || sourceBase.TypeArguments.Count != targetBase.TypeArguments.Count)
+        var instances = sourceBase is not null && targetBase is not null
+            && ConversionLattice.IsGenericInstancePair(sourceBase, targetBase, analysis);
+        var sourceName = (sourceBase?.Identity as BoundTypeIdentity.BuiltIn)?.Name;
+        if (sourceBase is null || targetBase is null || !instances
+            && (sourceName is null
+                || sourceName != (targetBase.Identity as BoundTypeIdentity.BuiltIn)?.Name
+                || sourceBase.TypeArguments.Count != targetBase.TypeArguments.Count))
         {
             return null;
         }
@@ -1348,6 +1369,8 @@ internal sealed partial class CoreInterpreter
                 ? new Box(LandUpThePath(inner.Value, targetResolution!, frame, at))
                 : null;
         }
+        if (instances)
+            return new Box(RebuiltInstance(value, sourceBase, targetBase, frame, depth, at));
         if (sourceName == "List" && sourceBase.TypeArguments is [var sourceElement] && targetBase.TypeArguments is [var targetElement])
         {
             var list = AsList(value, at);
@@ -1375,7 +1398,7 @@ internal sealed partial class CoreInterpreter
                 var payloadCase = ConversionLattice.PayloadCase(sourcePayload, targetPayload, analysis)!;
                 var enteredPayload = ConvertContainer(option.Value, sourcePayload, payloadCase, frame, depth + 1, at)
                     ?? throw Refuse(at, "an option payload that enters no case");
-                payload = IntoTypeUnion(enteredPayload.Value, TypeUnionAt(targetPayload, analysis)!, frame, at);
+                payload = IntoTypeUnion(enteredPayload.Value, TypeUnionAt(targetPayload, analysis)!, UnionCases.NameOf(payloadCase.Name), frame, at);
             }
             else
             {
@@ -1383,9 +1406,40 @@ internal sealed partial class CoreInterpreter
             }
             return new Box(Option.Some<object?>(payload));
         }
-        if (sourceName == "Map" || sourceName == "Result")
-            throw Refuse(at, $"a {sourceName} converted entry by entry");
+        if (sourceName == "Map" && sourceBase.TypeArguments is [var sourceKey, var sourceValue]
+            && targetBase.TypeArguments is [var targetKey, var targetValue])
+        {
+            if (ConvertContainerProbe(sourceKey, targetKey, frame, depth + 1, at) is false
+                || ConvertContainerProbe(sourceValue, targetValue, frame, depth + 1, at) is false)
+                return null;
+            return new Box(TrulicMap.Of(AsMap(value, at)
+                .Select(entry => (ConvertContainer(entry.Key, sourceKey, targetKey, frame, depth + 1, at)!.Value!,
+                    ConvertContainer(entry.Value, sourceValue, targetValue, frame, depth + 1, at)!.Value))
+                .ToArray()));
+        }
+        if (sourceName == "Result")
+            throw Refuse(at, "a Result converted by its arms");
         return null;
+    }
+
+    /// <summary>A record of one instance of a generic declaration, rebuilt field by field at another instance through
+    /// its constructor.</summary>
+    private EvaluatedRecord RebuiltInstance(object? value, BoundType source, BoundType target, Frame frame, int depth, CoreNode at)
+    {
+        if (value is not EvaluatedRecord record)
+            throw Refuse(at, "a conversion between instances of a generic union");
+        var analysis = frame.Analysis;
+        var info = RecordOf(target, analysis, at);
+        var values = new object?[record.Values.Length];
+        for (var i = 0; i < values.Length; i++)
+        {
+            values[i] = analysis.MemberTypeOf(source, info.FieldNames[i]) is { } from
+                && analysis.MemberTypeOf(target, info.FieldNames[i]) is { } to
+                && ConvertContainer(record.Values[i], from, to, frame, depth + 1, at) is { } converted
+                    ? converted.Value
+                    : throw Refuse(at, $"the field {info.FieldNames[i]} with no conversion");
+        }
+        return Construct(info, values, frame, at);
     }
 
     /// <summary>Whether a conversion between two element types is written at all, without running it.</summary>
@@ -1396,6 +1450,8 @@ internal sealed partial class CoreInterpreter
             return true;
         var sourceBase = Resolve(source, analysis)?.Base;
         var targetBase = Resolve(target, analysis)?.Base;
+        if (sourceBase is not null && targetBase is not null && ConversionLattice.IsGenericInstancePair(sourceBase, targetBase, analysis))
+            return null;
         if (!IsContainerType(sourceBase) && !IsContainerType(targetBase))
             return ConversionLattice.Spelled(source, target, analysis) is not null
                 || TypeUnionAt(target, analysis) is not null && ConversionLattice.ElementCase(source, target, analysis) is not null

@@ -98,7 +98,7 @@ public readonly record struct Rating : global::System.IComparable<Rating>, globa
             throw new global::Trulic.Runtime.AliasValidationException(
                 new global::Trulic.Runtime.ValidationError("value", "Custom:Unknown", null),
                 "Unknown", null, nameof(value),
-                $"Value '{value}' is not a valid Rating",
+                "Value '" + global::Trulic.Runtime.Internal.TrulicRender.Describe(value) + "' is not a valid Rating",
                 rejection: null);
         return value;
     }
@@ -275,7 +275,7 @@ public closed record Shape : global::System.IComparable<Shape>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Radius = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Radius));
+                builder.Append("Radius = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Radius));
                 return true;
             }
 
@@ -306,8 +306,8 @@ public closed record Shape : global::System.IComparable<Shape>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Width = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Width));
-                builder.Append(", Height = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Height));
+                builder.Append("Width = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Width));
+                builder.Append(", Height = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Height));
                 return true;
             }
 
@@ -342,10 +342,10 @@ public closed record Shape : global::System.IComparable<Shape>
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
+        return leftRank switch
         {
-            (Variants.Circle left, Variants.Circle right) => CompareVariant0(left, right),
-            (Variants.Rect left, Variants.Rect right) => CompareVariant1(left, right),
+            0 => CompareVariant0((Variants.Circle)this, (Variants.Circle)other),
+            1 => CompareVariant1((Variants.Rect)this, (Variants.Rect)other),
             _ => 0
         };
 
@@ -752,7 +752,7 @@ public closed record Cell : global::System.IComparable<Cell>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Value = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Value));
+                builder.Append("Value = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Value));
                 return true;
             }
 
@@ -785,9 +785,9 @@ public closed record Cell : global::System.IComparable<Cell>
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
+        return leftRank switch
         {
-            (Variants.One left, Variants.One right) => CompareVariant0(left, right),
+            0 => CompareVariant0((Variants.One)this, (Variants.One)other),
             _ => 0
         };
 
@@ -1059,7 +1059,7 @@ public closed record Wrapper : global::System.IComparable<Wrapper>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Slot = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Slot));
+                builder.Append("Slot = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Slot));
                 return true;
             }
 
@@ -1096,9 +1096,9 @@ public closed record Wrapper : global::System.IComparable<Wrapper>
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
+        return leftRank switch
         {
-            (Variants.Holds left, Variants.Holds right) => CompareVariant0(left, right),
+            0 => CompareVariant0((Variants.Holds)this, (Variants.Holds)other),
             _ => 0
         };
 
@@ -1382,6 +1382,7 @@ namespace Test.MatchArmShadow;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic9GateFaultWireForm))]
 public closed record GateFault : global::System.IComparable<GateFault>
 {
     private GateFault() { }
@@ -1419,6 +1420,73 @@ public closed record GateFault : global::System.IComparable<GateFault>
     }
 
     public static readonly GateFault NonPositiveCircle = new Variants.NonPositiveCircle();
+
+    public static global::Trulic.Runtime.ParseResult<GateFault> Parse(object? input) => input is global::Trulic.Runtime.Input<GateFault> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<GateFault> Parse(global::Trulic.Runtime.Input<GateFault>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<GateFault> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<GateFault>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<GateFault> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<GateFault> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
+
+    internal static global::Trulic.Runtime.ParseResult<GateFault> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<GateFault> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<GateFault>(errors); }
+        if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "NonPositiveCircle" })); return global::Trulic.Runtime.ParseResult.Failure<GateFault>(errors); }
+        switch (__tag)
+        {
+            case "NonPositiveCircle":
+            {
+                return global::Trulic.Runtime.ParseResult.Success<GateFault>(global::Test.MatchArmShadow.GateFault.NonPositiveCircle);
+            }
+            default:
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "NonPositiveCircle" }));
+                return global::Trulic.Runtime.ParseResult.Failure<GateFault>(errors);
+        }
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic9GateFaultWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.MatchArmShadow.GateFault>
+{
+    public override global::Test.MatchArmShadow.GateFault Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.MatchArmShadow.GateFault> parsed;
+        try
+        {
+            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Test.MatchArmShadow.GateFault.__RestoreAt(document.RootElement, "", __rt) : global::Test.MatchArmShadow.GateFault.ParseAt(document.RootElement, "", false));
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("GateFault", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchArmShadow.GateFault value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Test.MatchArmShadow.GateFault value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a GateFault");
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Test.MatchArmShadow.GateFault.Variants.NonPositiveCircle __w0:
+                writer.WriteString("$type", "NonPositiveCircle");
+                break;
+        }
+        writer.WriteEndObject();
+    }
 }
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
@@ -1520,7 +1588,7 @@ public sealed class Box : global::System.IEquatable<Box>, global::System.ICompar
     {
         global::System.Text.StringBuilder builder = new global::System.Text.StringBuilder();
         builder.Append("Box { ");
-        builder.Append("Content = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Content));
+        builder.Append("Content = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Content));
         builder.Append(" }");
         return builder.ToString();
     }

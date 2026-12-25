@@ -276,7 +276,7 @@ public closed record Inner : global::System.IComparable<Inner>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("V = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.V));
+                builder.Append("V = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.V));
                 return true;
             }
 
@@ -299,9 +299,9 @@ public closed record Inner : global::System.IComparable<Inner>
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
+        return leftRank switch
         {
-            (Variants.Box left, Variants.Box right) => CompareVariant0(left, right),
+            0 => CompareVariant0((Variants.Box)this, (Variants.Box)other),
             _ => 0
         };
 
@@ -518,7 +518,7 @@ public closed record Payload : global::System.IComparable<Payload>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("I = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.I));
+                builder.Append("I = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.I));
                 return true;
             }
 
@@ -552,9 +552,9 @@ public closed record Payload : global::System.IComparable<Payload>
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
+        return leftRank switch
         {
-            (Variants.Wrap left, Variants.Wrap right) => CompareVariant0(left, right),
+            0 => CompareVariant0((Variants.Wrap)this, (Variants.Wrap)other),
             _ => 0
         };
 
@@ -832,6 +832,7 @@ namespace Test.TransitionNestedPatternShadow;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic11ShadowErrorWireForm))]
 public closed record ShadowError : global::System.IComparable<ShadowError>
 {
     private ShadowError() { }
@@ -863,7 +864,7 @@ public closed record ShadowError : global::System.IComparable<ShadowError>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Reason = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Reason));
+                builder.Append("Reason = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Reason));
                 return true;
             }
 
@@ -890,9 +891,9 @@ public closed record ShadowError : global::System.IComparable<ShadowError>
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
+        return leftRank switch
         {
-            (Variants.TooSmall left, Variants.TooSmall right) => CompareVariant0(left, right),
+            0 => CompareVariant0((Variants.TooSmall)this, (Variants.TooSmall)other),
             _ => 0
         };
 
@@ -905,6 +906,85 @@ public closed record ShadowError : global::System.IComparable<ShadowError>
     }
 
     public static ShadowError TooSmall(string reason) => new Variants.TooSmall(reason);
+
+    public static global::Trulic.Runtime.ParseResult<ShadowError> Parse(object? input) => input is global::Trulic.Runtime.Input<ShadowError> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<ShadowError> Parse(global::Trulic.Runtime.Input<ShadowError>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<ShadowError> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<ShadowError>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<ShadowError> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<ShadowError> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
+
+    internal static global::Trulic.Runtime.ParseResult<ShadowError> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<ShadowError> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<ShadowError>(errors); }
+        if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "TooSmall" })); return global::Trulic.Runtime.ParseResult.Failure<ShadowError>(errors); }
+        switch (__tag)
+        {
+            case "TooSmall":
+            {
+                string __vp = __TrulicParseSupport.Combine(path, "TooSmall");
+                string Reason = default!;
+                bool __present_Reason = map.TryGetValue("Reason", out object? __raw_Reason);
+                if (__TrulicParseSupport.IsNull(__raw_Reason)) { if (!draft || __present_Reason) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Reason"), "MissingRequired")); }
+                else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<string>(__raw_Reason, out string __hv_Reason)) { Reason = __hv_Reason; }
+                else
+                {
+                    if (__TrulicParseSupport.TryString(__raw_Reason, out string __v_0)) { Reason = __v_0; _ = true; }
+                    else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Reason"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Reason)));
+                }
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<ShadowError>(global::Test.TransitionNestedPatternShadow.ShadowError.TooSmall(Reason)) : global::Trulic.Runtime.ParseResult.Failure<ShadowError>(errors);
+            }
+            default:
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "TooSmall" }));
+                return global::Trulic.Runtime.ParseResult.Failure<ShadowError>(errors);
+        }
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic11ShadowErrorWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Test.TransitionNestedPatternShadow.ShadowError>
+{
+    public override global::Test.TransitionNestedPatternShadow.ShadowError Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Test.TransitionNestedPatternShadow.ShadowError> parsed;
+        try
+        {
+            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Test.TransitionNestedPatternShadow.ShadowError.__RestoreAt(document.RootElement, "", __rt) : global::Test.TransitionNestedPatternShadow.ShadowError.ParseAt(document.RootElement, "", false));
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("ShadowError", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionNestedPatternShadow.ShadowError value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Test.TransitionNestedPatternShadow.ShadowError value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a ShadowError");
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Test.TransitionNestedPatternShadow.ShadowError.Variants.TooSmall __w0:
+                writer.WriteString("$type", "TooSmall");
+                writer.WritePropertyName("Reason");
+                writer.WriteStringValue(__w0.Reason);
+                break;
+        }
+        writer.WriteEndObject();
+    }
 }
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
@@ -1046,9 +1126,9 @@ public sealed class Crate : global::System.IEquatable<Crate>, global::System.ICo
     {
         global::System.Text.StringBuilder builder = new global::System.Text.StringBuilder();
         builder.Append("Crate { ");
-        builder.Append("Stage = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Stage));
-        builder.Append(", V = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.V));
-        builder.Append(", Body = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Body));
+        builder.Append("Stage = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Stage));
+        builder.Append(", V = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.V));
+        builder.Append(", Body = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Body));
         builder.Append(" }");
         return builder.ToString();
     }

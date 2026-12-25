@@ -97,6 +97,13 @@ not the expected primitive shape", and that is the whole of this refusal: unlike
 texts into an accepted one. The boundary and the compiler call ONE method, so a
 text a host may pass in is a text an author may write down.
 
+## `Date` and `Time` at the boundary
+
+A `Date` takes text as `yyyy-MM-dd`. A `Time` takes text as `HH:mm` or
+`HH:mm:ss`, with up to seven fraction digits. Any other text is `InvalidFormat`,
+also one that .NET can read: `01/02/2026` names one day in some countries and
+another day in others ([ADR-0105](adr/0105-iso-text-for-dates-and-times.md)).
+
 ## `Bytes` at the boundary
 
 A `Bytes` takes a host `byte[]`, a `TrulicBytes` a host already holds, or a

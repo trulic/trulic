@@ -61,7 +61,7 @@ public class SamplerBoundaryTests
                 """);
 
             Assert.Equal(ConjectureSampler.Outcome.Failed, result.Outcome);
-            Assert.Equal("counter-example at case 14: n = 0.9999999999999999999999999999", result.Detail);
+            Assert.Equal("counter-example at case 4: n = 0.9999999999999999999999999999", result.Detail);
         }
         finally
         {
@@ -592,9 +592,9 @@ pure Id(n: Narrow): {baseType}
 
     /// <summary>
     /// A boundary phase longer than the run's case budget SAYS SO. A refined
-    /// `Decimal` alias naming two bounds carries twenty-one boundaries, whose
-    /// pair phase is 401 cases against a default budget of 200, so the promise
-    /// "every ordered pair is drawn" does not hold for that run — and a silent
+    /// `Decimal` alias naming two bounds crosses three bindings in more cases
+    /// than the default budget of 200, so the promise
+    /// "every ordered tuple is drawn" does not hold for that run — and a silent
     /// truncation reads exactly like a completed sweep.
     /// <para>The WHOLE note is asserted, both numbers and the nouns between
     /// them. The note counts cases of the PHASE, and the row's own
@@ -610,7 +610,7 @@ pure Id(n: Narrow): {baseType}
     [Fact]
     public void ABoundaryPhaseTheBudgetCutsShort_SaysSo()
     {
-        const string pair = @"
+        const string triple = @"
 module T
 
 error AmountError { OutOfRange }
@@ -618,25 +618,25 @@ error AmountError { OutOfRange }
 type Amount: Decimal
   check value >= -1000000.0 && value <= 1000000.0 rejects AmountError.OutOfRange
 
-pure Add(a: Amount, b: Amount): Rational
+pure Add(a: Amount, b: Amount, c: Amount): Rational
 {
-  return a + b
+  return a + b + c
 
-  verify ""concrete"" { (1.0, 2.0) == 3.0 }
-  verify ""commutes"" forall (a, b) {
-    (a, b) == b + a
+  verify ""concrete"" { (1.0, 2.0, 3.0) == 6.0 }
+  verify ""commutes"" forall (a, b, c) where a > b {
+    (a, b, c) == c + b + a
   }
 }
 ";
-        var truncated = Sample(pair, caseCount: ConjectureSampler.DefaultCaseCount);
+        var truncated = Sample(triple, caseCount: ConjectureSampler.DefaultCaseCount);
         Assert.Equal(ConjectureSampler.Outcome.Verified, truncated.Outcome);
         Assert.Contains(
-            "; boundary sweep did not finish — the phase is 402 case(s) and this run "
+            "; boundary sweep did not finish — the phase is 1730 case(s) and this run "
             + "reached 200, so some boundary tuples were never drawn",
             truncated.Detail,
             StringComparison.Ordinal);
         // The samples the claim was evaluated on are the row's other number,
-        // and they are FEWER: the alias rejects most of the drawn indices.
+        // and they are FEWER: the filter excludes some of the drawn indices.
         Assert.Contains(
             $"sampled {truncated.CasesRun} cases", truncated.Detail, StringComparison.Ordinal);
         Assert.True(
@@ -666,6 +666,29 @@ pure Id(a: Amount): Rational
         Assert.Equal(ConjectureSampler.Outcome.Verified, complete.Outcome);
         Assert.DoesNotContain(
             "boundary sweep did not finish", complete.Detail, StringComparison.Ordinal);
+    }
+
+    /// <summary>A draw of a constrained number stays inside its type, so a narrow type does not spend the budget on
+    /// values that are no input.</summary>
+    [Fact]
+    public void NarrowNumbers_AreDrawnInsideTheirType()
+    {
+        static ConjectureSampler.Result SampleOf(string rule) => Sample($$"""
+            module Test.Narrow
+            error BitError { Outside }
+            type Bit: Integer
+              check value >= 0 && value <= 1 rejects BitError.Outside
+            pure Holds(a: Bit, b: Bit, c: Bit, d: Bit, e: Bit): Boolean
+            {
+              return {{rule}}
+
+              verify "one" { (0, 0, 0, 0, 0) == true }
+              verify "law" forall (a, b, c, d, e) { (a, b, c, d, e) == true }
+            }
+            """, caseCount: ConjectureSampler.DefaultCaseCount);
+
+        Assert.Equal(ConjectureSampler.DefaultCaseCount, SampleOf("a + b + c + d + e <= 5").CasesRun);
+        Assert.Equal(ConjectureSampler.Outcome.Failed, SampleOf("a + b * 2 + c * 4 + d * 8 + e * 16 != 21").Outcome);
     }
 
     /// <summary>The numeric half of the generator's own population, taken the

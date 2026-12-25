@@ -324,8 +324,8 @@ internal sealed partial class ExpressionEmitSession
         }
         if (binary.Operator == CoreBinaryOperator.Multiply && (leftBase == "Duration" || rightBase == "Duration"))
             return leftBase == "Duration"
-                ? $"System.TimeSpan.FromTicks(checked(({ScalarValue(left)}).Ticks * ({ScalarValue(right)})))"
-                : $"System.TimeSpan.FromTicks(checked(({ScalarValue(right)}).Ticks * ({ScalarValue(left)})))";
+                ? $"{EmittedFrameworkTypeNames.TimeSpan}.FromTicks(checked(({ScalarValue(left)}).Ticks * ({ScalarValue(right)})))"
+                : $"{EmittedFrameworkTypeNames.TimeSpan}.FromTicks(checked(({ScalarValue(left)}) * ({ScalarValue(right)}).Ticks))";
         var resultBase = BuiltInNameOf(binary.Type);
         if (binary.Operator == CoreBinaryOperator.Divide || resultBase == "Rational" || binary.Mode == CoreNumericMode.Rational)
             return $"(((global::Trulic.Runtime.Rational)({ScalarValue(left)})) {op} ((global::Trulic.Runtime.Rational)({ScalarValue(right)})))";
@@ -544,8 +544,12 @@ internal sealed partial class ExpressionEmitSession
     }
 
     private string TransitionCallValue(CoreTransitionCall call) =>
+        $"{TransitionsClassOf(call)}.{call.Name}({string.Join(", ", call.Arguments.Select(Value))})";
+
+    /// <summary>The class that holds the transition <paramref name="call"/> names, spelled so that no member in scope hides it.</summary>
+    internal string TransitionsClassOf(CoreTransitionCall call) =>
         call.Owner is { } owner && BaseOf(owner)?.Identity is BoundTypeIdentity.Declared declared
-            ? $"{Common.ResolveEmissionTypeName(declared.ModuleName, EmittedTypeNames.ForTransitions(declared.Name))}.{call.Name}({string.Join(", ", call.Arguments.Select(Value))})"
+            ? Common.ResolveDeclaredTypeName(declared.ModuleName, EmittedTypeNames.ForTransitions(declared.Name))
             : throw new InvalidOperationException($"the transition `{call.Name}` names no owner");
 
     /// <summary>A case of a union or an error, built from its payload in declaration order.</summary>

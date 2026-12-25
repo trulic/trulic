@@ -40,7 +40,7 @@ public closed record CollectionOperationLookup : global::System.IComparable<Coll
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Value = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Value));
+                builder.Append("Value = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Value));
                 return true;
             }
 
@@ -74,9 +74,9 @@ public closed record CollectionOperationLookup : global::System.IComparable<Coll
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
+        return leftRank switch
         {
-            (Variants.Found left, Variants.Found right) => CompareVariant0(left, right),
+            0 => CompareVariant0((Variants.Found)this, (Variants.Found)other),
             _ => 0
         };
 

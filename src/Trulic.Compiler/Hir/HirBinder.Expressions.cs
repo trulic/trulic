@@ -56,7 +56,7 @@ internal sealed partial class HirBinder
         var landings = LandingSites.ConversionLandingsAt(node, _analysis, _facts);
         if (wrapped is not (BoundConversion or BoundLanding) && elementLandings.Count == 0 && landings.Count == 0
             && (_facts.SlotAt(node) ?? _facts.MisfitSlotAt(node)) is { } slot && wrapped.Type is { } own && !ModuleAnalysis.SameType(own, slot)
-            && ConversionLattice.IsStoredContainer(own, _analysis) && ConversionLattice.IsStoredContainer(slot, _analysis))
+            && ConversionLattice.ConvertsContents(own, slot, _analysis))
             wrapped = new BoundConversion(syntax, slot, wrapped, new BoundConversionKind.Contents());
         if (elementLandings.Count > 0)
             wrapped = new BoundLanding(
@@ -75,8 +75,8 @@ internal sealed partial class HirBinder
     }
 
     /// <summary><paramref name="operand"/> at the base of the checked alias it lands in, when the operand is a stored
-    /// container whose element types are narrower than the base's, such as a <c>List&lt;Integer&gt;</c> that lands in
-    /// an alias over <c>List&lt;Decimal&gt;</c>. The contents convert first, so the alias wraps, and its checks read,
+    /// container or a generic instance whose type arguments are narrower than the base's, such as a
+    /// <c>List&lt;Integer&gt;</c> that lands in an alias over <c>List&lt;Decimal&gt;</c>. The contents convert first, so the alias wraps, and its checks read,
     /// values of its own element type. The operand may be an alias over its own container. An operand of the slot's
     /// own type, as a literal the typing gives the alias's type is, does not convert.</summary>
     private BoundExpr ContentsBeforeAlias(SyntaxView node, BoundExpr operand) =>
@@ -84,7 +84,7 @@ internal sealed partial class HirBinder
         && _analysis.ResolveBaseType(slot) is { AliasHops: > 0, Base: var @base }
         && operand.Type is { } own && !ModuleAnalysis.SameType(own, slot)
         && _analysis.ResolveBaseType(own) is { Base: var ownBase } && !ModuleAnalysis.SameType(ownBase, @base)
-        && ConversionLattice.IsStoredContainer(own, _analysis) && ConversionLattice.IsStoredContainer(@base, _analysis)
+        && ConversionLattice.ConvertsContents(own, @base, _analysis)
             ? new BoundConversion(node.Node, @base, operand, new BoundConversionKind.Contents())
             : operand;
 

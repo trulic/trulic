@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Xml.Linq;
+using Trulic.Compiler.Formatting;
 
 using Trulic.Verification.VerificationPolicy;
 
@@ -90,7 +91,7 @@ public static class TrxExporter
                 resultsSection,
                 summary));
 
-        return doc.ToString(SaveOptions.None);
+        return ReportXml.Text(doc);
     }
 
     private static string BuildOutputMessage(VerificationResult r)
@@ -98,8 +99,8 @@ public static class TrxExporter
         var sb = new System.Text.StringBuilder();
         sb.Append("State: ").Append(r.State).Append('\n');
         if (r.Message is not null) sb.Append("Message: ").Append(r.Message).Append('\n');
-        if (r.Actual is not null) sb.Append("Actual: ").Append(r.Actual).Append('\n');
-        if (r.Expected is not null) sb.Append("Expected: ").Append(r.Expected).Append('\n');
+        if (r.Actual is not null) sb.Append("Actual: ").Append(ShownText.Value(r.Actual)).Append('\n');
+        if (r.Expected is not null) sb.Append("Expected: ").Append(ShownText.Value(r.Expected)).Append('\n');
         sb.Append("Source: ").Append(Where(r));
         return sb.ToString();
     }

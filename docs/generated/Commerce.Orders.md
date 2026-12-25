@@ -32,7 +32,7 @@ _Project: `examples`_
 
 ## Verification work
 
-- `Commerce.Orders.AmountDue` at 82:3 · proven. Independent check could not confirm an input. Z3's domain input holds a value the interpreter cannot build.
+- `Commerce.Orders.AmountDue` at 82:3 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.
 - `Commerce.Orders.Order` arguments · multi-step history · reached the input budget. Reason · depth 3 of 4, 33 steps, 13 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 33. Evaluator only. Sources Boundary 17. Independent draws 0. Generator 4, seed 42.
 - `Commerce.Orders.AmountDue` arguments · multi-step history · reached the input budget. Distinct inputs 29 of 29, checked 29, excluded 0, lost 0. Evaluator calls 29. Evaluator only. Sources Example 2, Boundary 23, Draw 5. Independent draws 2. Generator 4, seed 42.
 - `Commerce.Orders.IsOverdue` arguments · multi-step history · reached the input budget. Distinct inputs 29 of 29, checked 29, excluded 0, lost 0. Evaluator calls 29. Evaluator only. Sources Example 4, Boundary 23, Draw 2. Independent draws 2. Generator 4, seed 42.

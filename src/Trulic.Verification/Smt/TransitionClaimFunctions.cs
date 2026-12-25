@@ -189,7 +189,7 @@ internal static class TransitionClaimFunctions
             new BoundConditional(Synthesis.NoSyntax, type, condition, thenExpr, elseExpr)
             { Synthesized = true, SynthesizedAt = loc };
 
-        BoundExpr Rebind(BoundExpr expr) => entry.IsCreation ? expr : RebindSelfFields(expr, hostBoundType);
+        BoundExpr Rebind(BoundExpr expr) => entry.IsCreation ? expr : RebindSelfFields(expr, hostBoundType, hir);
 
         var taken = new List<(BoundExpr When, BoundExpr Checks, BoundExpr Yields, BoundExpr? Source, BoundTransitionArrow Arrow, BoundExpr? Guard, ImmutableArray<BoundExpr> CheckConditions)>();
         foreach (var arrow in entry.Arrows)
@@ -595,11 +595,30 @@ internal static class TransitionClaimFunctions
 
     /// <summary>Rewrites host-field reads in a transition arrow clause so they read off the synthesized <c>self</c>
     /// parameter in both the SMT encoder and the Core-IR lowerer.</summary>
-    private static BoundExpr RebindSelfFields(BoundExpr expr, BoundType hostType)
+    private static BoundExpr RebindSelfFields(BoundExpr expr, BoundType hostType, BoundModule hir)
     {
         BoundExpr SelfRef(SourceLocation loc) =>
             new BoundParameterReference(Synthesis.NoSyntax, hostType, Self, new BoundParameterSymbol(Self))
             { Synthesized = true, SynthesizedAt = loc };
+
+        // A synthesized path has no syntax to type its prefixes by, so each read holds the type of what it reads off.
+        BoundExpr? Reads(BoundPath path)
+        {
+            BoundExpr read = SelfRef(path.Location);
+            for (var i = 0; i < path.Parts.Length; i++)
+            {
+                var last = i == path.Parts.Length - 1;
+                if ((last ? path.Type : hir.PathPrefixTypeAt(path, i + 1)) is not { } type)
+                    return null;
+                read = new BoundMemberAccess(Synthesis.NoSyntax, type, read, path.Parts[i], last ? path.Symbol : null)
+                {
+                    Synthesized = true,
+                    SynthesizedAt = path.Location,
+                    SynthesizedEnd = path.End,
+                };
+            }
+            return read;
+        }
 
         BoundStmt RewriteStmt(BoundStmt stmt) => stmt switch
         {
@@ -679,7 +698,7 @@ internal static class TransitionClaimFunctions
                 case BoundPath path when path.Head is BoundFieldSymbol:
                     return path.Parts.Length > 0 && path.Parts[0] == Self
                         ? path with { Head = new BoundParameterSymbol(Self) }
-                        : new BoundPath(Synthesis.NoSyntax, path.Type, path.Parts.Insert(0, Self), new BoundParameterSymbol(Self), path.Symbol)
+                        : Reads(path) ?? new BoundPath(Synthesis.NoSyntax, path.Type, path.Parts.Insert(0, Self), new BoundParameterSymbol(Self), path.Symbol)
                         {
                             Synthesized = true,
                             SynthesizedAt = path.Location,

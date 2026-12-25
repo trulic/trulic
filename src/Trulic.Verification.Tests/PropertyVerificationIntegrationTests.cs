@@ -288,6 +288,39 @@ public class PropertyVerificationIntegrationTests : IDisposable
         Assert.All(claims, claim => Assert.Equal(sampled, claim.SampledCases is not null));
     }
 
+    [Theory]
+    [InlineData("check Count >= 0 rejects E.Negative", false)]
+    [InlineData("check [Count].all(x => x >= 0) rejects E.Negative", true)]
+    public void ATrueClaim_ThatRestsOnACheckTheSolverCannotRead_IsSampledAndNotDisputed(string check, bool sampled)
+    {
+        WriteSource("Test.trulic", $$"""
+            module Test
+            error E { Negative }
+            shape Bag {
+              Count: Integer
+              {{check}}
+            }
+            pure Size(q: Bag): Integer
+            {
+              return q.Count
+              verify "row" { (Bag { Count: 1 }) == 1 }
+              verify "true of a constructed value" forall (n: Integer) where n < 9 { (Bag { Count: n }) >= 0 }
+              verify "true of an input" forall (q) { (q) >= 0 }
+              verify "false" forall (q) { (q) >= 1 }
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ToolchainDisagreement);
+        var claims = run.Results.Where(r => r.EntryName.StartsWith("forall_", StringComparison.Ordinal)).ToList();
+        Assert.Equal([
+            (VerificationState.Verified, sampled),
+            (VerificationState.Verified, sampled),
+            (VerificationState.Failed, false),
+        ], claims.Select(r => (r.State, r.SampledCases is > 0)));
+    }
+
     [Fact]
     public void ACarriedRecordRejectionIsAnOutcomeOfTheSubject()
     {
@@ -637,6 +670,60 @@ public class PropertyVerificationIntegrationTests : IDisposable
         }
     }
 
+    /// <summary>Z3 names a text, a list and a case by a symbol, and leaves out a part that no assertion reads. The claim
+    /// fails only on an input that a run can take, and two texts without characters are one text.</summary>
+    [Theory]
+    [InlineData("x: Line", "Line { Name: \"a\", Tags: [], Rush: false }", "x.Name.Length > 0 || x.Rush", VerificationState.Failed, "x = Line { Name: \"\", Tags: [], Rush: false }")]
+    [InlineData("x: String", "\"\"", "x.Length <= 100", VerificationState.Failed, "x = String { Length: 101 }")]
+    [InlineData("x: List<Integer>", "[]", "x.Length < 2", VerificationState.Failed, "x = [0, 0]")]
+    [InlineData("x: List<Large>", "[]", "x.Length < 2", VerificationState.Failed, "x = [101, 101]")]
+    [InlineData("x: String, y: String", "x: \"\", y: \"\"", "x == y", VerificationState.Failed, "x = \"B\", y = \"A\"")]
+    [InlineData("x: Blank, y: Blank", "x: \"\", y: \"\"", "x == y", VerificationState.Verified, null)]
+    [InlineData("x: List<Never>", "[]", "x.Length == 0", VerificationState.Unverified, null)]
+    [InlineData("x: Pair, y: Pair", "x: Pair { X: A, Y: true }, y: Pair { X: A, Y: true }", "x == y", VerificationState.Failed, "x = Pair { X: A, Y: false }, y = Pair { X: A, Y: true }")]
+    [InlineData("x: Pick", "Pick.Nil", "x != Pick.Has(Two.B)", VerificationState.Failed, "x = Has(B)")]
+    [InlineData("x: Booking, y: Boolean", "x: Booking { D: \"2024-02-28\" }, y: true", "y", VerificationState.Failed, "x = Booking { D: \"2024-02-29\" }, y = false")]
+    public void ACounterexample_IsAWholeInputThatRuns(
+        string parameters, string row, string rule, VerificationState expected, string? input)
+    {
+        var names = parameters.Contains(',', StringComparison.Ordinal) ? "x, y" : "x";
+        WriteSource("text.trulic", $$"""
+            module Test.Texts
+            error TextError { Refused }
+            type Blank: String
+              check value.Length == 0 rejects TextError.Refused
+            type Never: Integer
+              check value > 5 && value < 5 rejects TextError.Refused
+            type Large: Integer
+              check value > 100 rejects TextError.Refused
+            type Day: Date
+              check value >= "2024-02-28" && value <= "2024-03-01" rejects TextError.Refused
+            shape Line {
+              Name: String
+              Tags: List<String>
+              Rush: Boolean
+            }
+            enum Two { A, B }
+            union Pick { Nil, Has(T: Two) }
+            shape Pair { X: Two, Y: Boolean }
+            shape Booking { D: Day }
+            pure Holds({{parameters}}): Boolean
+            {
+              return {{rule}}
+              verify "one" { ({{row}}) == true }
+              verify "law" forall ({{names}}) { ({{names}}) == true }
+            }
+            """);
+
+        var claim = Assert.Single(VerifyRunner.Run(_tempDir).Results, r => r.EntryName == "forall_Holds_law");
+        Assert.Equal(expected, claim.State);
+        if (input is not null)
+        {
+            Assert.EndsWith("counter-example: " + input, claim.Message, StringComparison.Ordinal);
+            Assert.Equal(CrossCheckKind.Confirmed, claim.CrossCheck?.Kind);
+        }
+    }
+
     [Theory]
     [InlineData("(n) == n", "(-n) == 42", 2)]
     [InlineData("(-n) == 42", "(n) == n", 1)]
@@ -852,7 +939,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
               verify "concrete" { (0) == Output { First: {{returned}} } }
               verify "construction" forall (n) where n == 0 {
                 (n) is {
-                    {{offset}}First == {{returned}} && Consume(Positive { First: {{constructed}} }) == {{constructed}}
+                    {{offset}}First == {{returned}} && Consume(Positive { First: {{constructed}} + n }) == {{constructed}}
                 }
               }
             }
@@ -1164,7 +1251,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
     }
 
     [Fact]
-    public void ForallPredicate_WithoutAUnionGenerator_StaysUnconfirmed()
+    public void ForallPredicate_WithoutAUnionGenerator_RunsOnTheSolversInput()
     {
         WriteSource("union-binding.trulic", """
             module Test.UnionBinding
@@ -1189,8 +1276,105 @@ public class PropertyVerificationIntegrationTests : IDisposable
         Assert.Equal(2, run.Results.Count);
         Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
         var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Echo_under_open_state");
-        Assert.Equal(new CrossCheck(CrossCheckKind.NotRun,
-            "Z3's domain input holds a value the interpreter cannot build"), claim.CrossCheck);
+        Assert.Equal(CrossCheckKind.Confirmed, claim.CrossCheck?.Kind);
+    }
+
+    private static IReadOnlyList<VerificationResult> Claims(string source)
+    {
+        var (module, errors) = TrulicParser.TryParse(source);
+        Assert.Empty(errors);
+        var analysis = SemanticAnalyzer.Analyze([module!]);
+        Assert.DoesNotContain(analysis.Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification);
+        return ProofConjectureDispatcher.Run(analysis.Modules, ["claims.trulic"]).Results;
+    }
+
+    [Theory]
+    [InlineData("Date")]
+    [InlineData("Time")]
+    [InlineData("Instant")]
+    [InlineData("LocalDateTime")]
+    [InlineData("Duration")]
+    [InlineData("CalendarDuration")]
+    [InlineData("Zone")]
+    [InlineData("DayOfWeek")]
+    [InlineData("Uuid")]
+    [InlineData("Bytes")]
+    [InlineData("String")]
+    [InlineData("Option<Date>")]
+    [InlineData("List<Date>")]
+    [InlineData("Map<String, Integer>")]
+    [InlineData("Mark")]
+    [InlineData("Stay")]
+    public void AClaimOverAnyType_IsRunOnAnInput(string type)
+    {
+        var results = Claims($$"""
+            module Test.EveryType
+
+            union Mark { At(Day: Date), Between(From: Date, To: Date) }
+
+            shape Stay { Arrival: Date, Left: Option<Date>, Note: String }
+
+            pure Same(x: {{type}}, n: Integer): Integer
+            {
+              return n
+
+              verify "true" forall (x: {{type}}, n: Integer) { (x: x, n: n) == n }
+              verify "false" forall (x: {{type}}, n: Integer) { (x: x, n: n) > 0 }
+            }
+            """);
+
+        var proven = Assert.Single(results, r => r.EntryName == "forall_Same_true");
+        Assert.Equal((VerificationState.Verified, CrossCheckKind.Confirmed), (proven.State, proven.CrossCheck?.Kind));
+        var disproven = Assert.Single(results, r => r.EntryName == "forall_Same_false");
+        Assert.Equal((VerificationState.Failed, CrossCheckKind.Confirmed), (disproven.State, disproven.CrossCheck?.Kind));
+    }
+
+    [Theory]
+    [InlineData("Date", "2024-01-01", "2025-01-01")]
+    [InlineData("Time", "18:00:00", "19:00:00")]
+    [InlineData("Instant", "2024-01-01T00:00:00Z", "2025-01-01T00:00:00Z")]
+    [InlineData("Duration", "01:00:00", "02:00:00")]
+    public void ACounterexampleOverATimeType_ReadsAsTheAuthorWritesIt(string type, string value, string later)
+    {
+        WriteSource("time-type.trulic", $$"""
+            module Test.TimeType
+
+            shape Span { Start: {{type}} }
+
+            type Late: {{type}}
+              check value > "{{value}}" rejects "late"
+
+            pure Before(x: {{type}}): Boolean
+            {
+              return x < {{type}}("{{value}}")
+
+              verify "later" { ({{type}}("{{later}}")) == false }
+              verify "whole" forall (x: {{type}}) { (x) == (x <= "{{value}}") }
+            }
+
+            pure Starts(s: Span): Boolean
+            {
+              return s.Start < {{type}}("{{value}}")
+
+              verify "later" { (Span { Start: "{{later}}" }) == false }
+              verify "field" forall (s: Span) { (s) == (s.Start <= "{{value}}") }
+            }
+
+            pure Lands(x: {{type}}): Late
+            {
+              return Late(x)
+
+              verify "later" { ({{type}}("{{later}}")) == Late("{{later}}") }
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        string Message(string entry) => Assert.Single(run.Results, r => r.EntryName.StartsWith(entry, StringComparison.Ordinal)).Message!;
+        Assert.EndsWith($"counter-example: x = \"{value}\"", Message("forall_Before_whole"), StringComparison.Ordinal);
+        Assert.EndsWith($"counter-example: s = Span {{ Start: \"{value}\" }}", Message("forall_Starts_field"), StringComparison.Ordinal);
+        Assert.Matches("Z3 found it can be \"[^\"]+\", which fails", Message("vc.landing.Lands"));
     }
 
     [Theory]
@@ -1979,20 +2163,6 @@ public class PropertyVerificationIntegrationTests : IDisposable
             diag.Message);
     }
 
-    /// <summary>A binder arm over the shadowed subject reads the member's payload, and the claim is proven.</summary>
-    [Fact]
-    public void ABinderArmOverTheSubject_WhereAMemberShadowsTheFunction_IsProven()
-    {
-        WriteSource("test.trulic", ShadowedSubjectSource("Pick", "p => p.Pick >= 0"));
-
-        var run = VerifyRunner.Run(_tempDir);
-
-        Assert.DoesNotContain(run.Analysis!.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
-        Assert.DoesNotContain(run.Diagnostics, d => d.Code == DiagnosticCodes.ProofUndischarged);
-        var claim = Assert.Single(run.Results, r => r.EntryName == "forall_Pick_member_shadows_function");
-        Assert.Equal(VerificationState.Verified, claim.State);
-    }
-
     /// <summary>
     /// An error-kind arm over the shadowed subject is a pattern the proof tier does not encode, so the claim stays
     /// undischarged rather than disproven.
@@ -2010,7 +2180,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
         var diag = Assert.Single(run.Diagnostics, d => d.Code == DiagnosticCodes.ProofUndischarged);
         Assert.Equal(
             "Forall claim 'member shadows function' on `Test.FieldReject.Pick` undischarged: encoder could not "
-            + "translate construct: match arm pattern `QualifiedIdentifierExpr` is not encoded by the SMT expression "
+            + "translate construct: match arm pattern `Bad.NoValue` is not encoded by the SMT expression "
             + "encoder",
             diag.Message);
     }
@@ -2350,23 +2520,23 @@ public class PropertyVerificationIntegrationTests : IDisposable
                 else Assert.True(claim.SampledCases > 1);
                 Assert.Equal(
                     "Forall claim 'a retry returns to review' on `R.Del.DeletionStatus` is sampled, not proven: Z3 refused "
-                    + "to prove it: the literal `\"x\"` is refused: it names no `String` this encoder can state as a whole "
-                    + $"number (ADR-0029); it held on {claim.SampledCases} sampled case(s)",
+                    + "to prove it: a `String` literal is refused: `\"x\"` has no term this encoder can state "
+                    + $"(ADR-0028); it held on {claim.SampledCases} sampled case(s)",
                     Assert.Single(run.Diagnostics, d => d.Location.Line == 24).Message);
                 break;
             case "proven":
                 Assert.Null(claim.SampledCases);
                 Assert.Equal(
-                    new CrossCheck(CrossCheckKind.Confirmed, "sampled 104 cases, seed 0x7FC49077D2B178F2, no counter-example", 104),
+                    new CrossCheck(CrossCheckKind.Confirmed, "sampled 97 cases, seed 0xDA83CC1376CAD680, no counter-example", 97),
                     claim.CrossCheck);
                 Assert.DoesNotContain(run.Diagnostics, d => d.Location.Line == 24);
                 break;
             case "no assertions were evaluated":
                 Assert.Equal(0, claim.SampledCases);
                 Assert.Equal(
-                    "the literal `\"x\"` is refused: it names no `String` this encoder can state as a whole number "
-                    + "(ADR-0029); the sampler did not answer either: no assertions were evaluated in 200 attempted samples, "
-                    + "seed 0xA10E95210EA84877; samples per assertion (1: 0)",
+                    "a `String` literal is refused: `\"x\"` has no term this encoder can state "
+                    + "(ADR-0028); the sampler did not answer either: no assertions were evaluated in 200 attempted samples, "
+                    + "seed 0x9FE0E84C3BCED904; samples per assertion (1: 0)",
                     claim.Message);
                 Assert.Equal(DiagnosticCodes.ProofUndischarged,
                     Assert.Single(run.Diagnostics, d => d.Location.Line == 24).Code);

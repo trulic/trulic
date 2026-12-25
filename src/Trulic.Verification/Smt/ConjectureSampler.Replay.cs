@@ -1,4 +1,5 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 
@@ -30,10 +31,10 @@ public sealed partial class ConjectureSampler
         DefectKind? Defect = null,
         bool InFilter = false);
 
-    internal static ReplayResult CompleteDomainInput(
-        BoundForall block, BoundFunctionDecl fn, BoundModule hir, WitnessModel? witness, int assertion)
+    internal static ReplayResult CompleteInput(
+        BoundForall block, BoundFunctionDecl fn, BoundModule hir, WitnessModel? witness, bool falsify, int? assertion = null)
     {
-        try { return EvaluatedForall.Of(block, fn, hir).CompleteDomainInput(witness, assertion); }
+        try { return EvaluatedForall.Of(block, fn, hir).CompleteInput(witness, assertion, falsify); }
         catch (OperationCanceledException) { throw; }
         catch (Exception escaped)
         {
@@ -51,17 +52,19 @@ public sealed partial class ConjectureSampler
             return new(ReplayKind.Unknown, $"`{enclosingFunction.Name}` has no body to run");
         try
         {
-            var (bindings, refusal) = ResolveBindings(conjecture, hir, seed: 0);
-            if (refusal is { } refused) return new(ReplayKind.Unknown, refused.Detail);
             var judge = EvaluatedForall.Of(conjecture, enclosingFunction, hir);
             var env = new Dictionary<string, object>(StringComparer.Ordinal);
-            foreach (var binding in bindings)
+            foreach (var binding in conjecture.Bindings)
             {
                 if (!assignment.TryGetValue(binding.Name, out var value))
                     return new(ReplayKind.Unknown, $"binding `{binding.Name}` has no value");
-                if (binding.Record is { } record && !judge.Admits(record, value))
-                    return new(ReplayKind.OutsideDomain, $"{binding.Name} = {Show(value)} fails its type's checks");
                 env[binding.Name] = value;
+            }
+            // Only a type with a generator names the binding whose checks fail; the judge excludes the others.
+            foreach (var binding in ResolveBindings(conjecture, hir, seed: 0).Bindings)
+            {
+                if (binding.Record is { } record && !judge.Admits(record, env[binding.Name]))
+                    return new(ReplayKind.OutsideDomain, $"{binding.Name} = {Show(env[binding.Name])} fails its type's checks");
             }
             var verdict = judge.Judge(env, assertion);
             if (verdict.Kind == CaseKind.Escaped && verdict.Escape is OperationCanceledException)
@@ -71,7 +74,7 @@ public sealed partial class ConjectureSampler
         catch (OperationCanceledException) { throw; }
         catch (Exception escaped)
         {
-            return new(ReplayKind.Unknown, $"{escaped.GetType().Name}: {escaped.Message}", OperationalReason(escaped));
+            return new(ReplayKind.Unknown, CoreEvaluationRefusal.Told(escaped), OperationalReason(escaped));
         }
     }
 
@@ -88,7 +91,7 @@ public sealed partial class ConjectureSampler
             ? new(ReplayKind.Falsified, $"defect ({defect.Label()}): {RuntimeDefects.Text(verdict.Escape!, defect)}; {shown}",
                 Defect: defect, InFilter: verdict.Kind == CaseKind.FilterDefect)
             : new(ReplayKind.Unknown,
-                $"interpreter could not evaluate: {verdict.Escape!.GetType().Name}: {verdict.Escape.Message}; {shown}",
-                OperationalReason(verdict.Escape)),
+                $"interpreter could not evaluate: {CoreEvaluationRefusal.Told(verdict.Escape!)}; {shown}",
+                OperationalReason(verdict.Escape!)),
     };
 }

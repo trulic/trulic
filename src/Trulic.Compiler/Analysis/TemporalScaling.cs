@@ -9,7 +9,7 @@ namespace Trulic.Compiler.Analysis;
 public static class TemporalScaling
 {
     private const string Shape =
-        "System.TimeSpan.FromTicks(checked(({0}).Ticks * ({1})))";
+        Naming.EmittedFrameworkTypeNames.TimeSpan + ".FromTicks(checked(({0}).Ticks * ({1})))";
 
     internal static IReadOnlyDictionary<TemporalMembers.Site, string> Collect(
         ParsedModule module, ModuleAnalysis analysis)
@@ -35,7 +35,7 @@ public static class TemporalScaling
     }
 
     private const string Swapped =
-        "System.TimeSpan.FromTicks(checked(({1}).Ticks * ({0})))";
+        Naming.EmittedFrameworkTypeNames.TimeSpan + ".FromTicks(checked(({0}) * ({1}).Ticks))";
 
     private static bool IsCandidate(SyntaxView node) =>
         node is BinaryExpressionSyntax { Operator: "*" };

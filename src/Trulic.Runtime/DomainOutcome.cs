@@ -22,7 +22,7 @@ public sealed record DomainOutcome<T>(T Result, IReadOnlyList<IDomainIntent> Int
 {
     object? IDomainOutcome.Result => Result;
 
-    private readonly IReadOnlyList<IDomainIntent> _intents = Snapshot(Intents)!;
+    private readonly IReadOnlyList<IDomainIntent> _intents = Snapshot(Intents);
 
     /// <summary>
     /// The intents the function produced, in commit order. The bag is
@@ -31,16 +31,29 @@ public sealed record DomainOutcome<T>(T Result, IReadOnlyList<IDomainIntent> Int
     /// receiver cannot cast the property back to the list it was given
     /// (`README.md`, "a value never changes after it exists").
     /// </summary>
+    /// <exception cref="ArgumentNullException">The bag is null.</exception>
+    /// <exception cref="ArgumentException">The bag contains a null entry.</exception>
     public IReadOnlyList<IDomainIntent> Intents
     {
         get => _intents;
-        init => _intents = Snapshot(value)!;
+        init => _intents = Snapshot(value);
     }
 
-    // Null and empty stay distinct (equality below reads them apart), so a
-    // null passes through rather than becoming an empty collection.
-    private static ReadOnlyCollection<IDomainIntent>? Snapshot(IReadOnlyList<IDomainIntent> intents) =>
-        intents is null ? null : new ReadOnlyCollection<IDomainIntent>(intents.ToArray());
+    // Events filters by type, so a null entry kept here would be an event the
+    // host never sees. Result may be null: a keyed fact group returns it for a
+    // permitted absence.
+    private static ReadOnlyCollection<IDomainIntent> Snapshot(IReadOnlyList<IDomainIntent> Intents)
+    {
+        if (Intents is null) throw new ArgumentNullException(nameof(Intents));
+        var copy = Intents.ToArray();
+        for (var i = 0; i < copy.Length; i++)
+        {
+            if (copy[i] is null)
+                throw new ArgumentException(
+                    $"Intent at index {i} is null; DomainOutcome intents must be non-null.", nameof(Intents));
+        }
+        return new ReadOnlyCollection<IDomainIntent>(copy);
+    }
 
     /// <summary>
     /// Typed view over the subset of <see cref="Intents"/> that are
@@ -60,24 +73,14 @@ public sealed record DomainOutcome<T>(T Result, IReadOnlyList<IDomainIntent> Int
     public bool Equals(DomainOutcome<T>? other) =>
         other is not null
         && EqualityComparer<T>.Default.Equals(Result, other.Result)
-        && IntentsEqual(Intents, other.Intents);
-
-    // Intents is declared non-nullable, but a record ctor does not validate,
-    // and reflection/deserialization can smuggle a null in — equality and
-    // hashing must not NRE on it. Null and empty are deliberately distinct.
-    private static bool IntentsEqual(
-        IReadOnlyList<IDomainIntent>? a, IReadOnlyList<IDomainIntent>? b) =>
-        a is null || b is null ? ReferenceEquals(a, b) : a.SequenceEqual(b);
+        && Intents.SequenceEqual(other.Intents);
 
     public override int GetHashCode()
     {
         var hash = 17;
         hash = (hash * 31) + (Result is null ? 0 : EqualityComparer<T>.Default.GetHashCode(Result));
-        if (Intents is not null)
-        {
-            foreach (var intent in Intents)
-                hash = (hash * 31) + (intent?.GetHashCode() ?? 0);
-        }
+        foreach (var intent in Intents)
+            hash = (hash * 31) + intent.GetHashCode();
         return hash;
     }
 }

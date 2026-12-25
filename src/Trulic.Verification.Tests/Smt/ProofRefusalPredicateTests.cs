@@ -353,6 +353,29 @@ pure Mixed(n: Decimal): Decimal
         Assert.Equal("call to `Opaque` reaches a function whose body is not visible in this module", r.Reason);
     }
 
+    [Fact]
+    public void AnAliasConversion_IsNotCalledAnInvisibleFunction()
+    {
+        var r = Check(@"
+module Test.Refuse
+
+error Bad { Range }
+
+type Trit: Integer
+  check value >= 0 && value <= 2 rejects Bad.Range
+
+pure Same(n: Trit): Trit {
+  return n
+
+  verify ""below two"" forall (n) where n < Trit(2) {
+    (n) == n
+  }
+}
+");
+        Assert.Equal("`Trit(…)` runs the checks of `Trit`, which the proof does not follow here", r!.Reason);
+        Assert.Equal(ProofRefusalPredicate.Kind.Operator, r.RefusalKind);
+    }
+
     /// <summary>
     /// A row that applies the function with <c>it(…)</c>, or with a bare <c>it</c> when it takes no arguments, calls
     /// it there: the refusal its body meets is the first one, ahead of a later call in the row.

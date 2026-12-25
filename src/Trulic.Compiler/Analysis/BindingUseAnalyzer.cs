@@ -31,7 +31,7 @@ internal static class BindingUseAnalyzer
         var hasEffect = LetEffects(hir, analyses.TryFor, unreachable, unreachableIn);
         foreach (var decl in hir.TargetDeclarations)
         {
-            if (decl is BoundProjectionDecl) continue;
+            if (decl is BoundProjectionDecl or BoundConstDecl) continue;
             foreach (var diagnostic in Analyze(decl, hir, scope, errorsAt, errors, hasEffect))
                 yield return diagnostic;
         }
@@ -57,6 +57,16 @@ internal static class BindingUseAnalyzer
                     call, hir, conversions, handled.Contains(call.Syntax), failing.MayFail, failing.Emits))
                 || LandingSites.In(let.Syntax, hir.Analysis).Any(landing => !Under(landing.Node, dead));
         }
+    }
+
+    /// <summary>Whether a call to <paramref name="function"/> can end other than by returning, and whether it can under a
+    /// <c>match</c> that takes what the function declares. The report on a binding reads both of each function its value
+    /// calls.</summary>
+    internal static (bool Fails, bool Escapes) CallCanFail(FunctionDeclarationSyntax function, ModuleAnalysis analysis,
+        Func<ParsedModule, ModuleAnalysis?> analysisOf, Func<string, HashSet<SourceLocation>> unreachableIn)
+    {
+        var failing = new FailingCalls(analysis, analysisOf, unreachableIn);
+        return (failing.MayFail(function, null, handled: false), failing.MayFail(function, null, handled: true));
     }
 
     /// <summary>The nodes under <paramref name="root"/>, without the arms and rows at <paramref name="unreachable"/>.</summary>

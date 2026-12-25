@@ -97,7 +97,7 @@ public static class IntegerRangeAnalyzer
             return;
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.IntegerCheckOutOfRange,
-            $"integer literal `{literal}` is outside the runtime range [{lo}, {hi}] "
+            FormattableString.Invariant($"integer literal `{literal}` is outside the runtime range [{lo}, {hi}] ")
             + $"of the `{target.Name.Format()}` slot required here",
             DiagnosticSeverity.Error,
             location));
@@ -215,7 +215,7 @@ public static class IntegerRangeAnalyzer
             return;
         diagnostics.Add(new Diagnostic(
             DiagnosticCodes.IntegerCheckOutOfRange,
-            $"integer literal `{literal}` is outside the runtime range [{lo}, {hi}] "
+            FormattableString.Invariant($"integer literal `{literal}` is outside the runtime range [{lo}, {hi}] ")
             + $"of the `{target.Name.Format()}` slot required here",
             DiagnosticSeverity.Error,
             location));
@@ -512,8 +512,8 @@ public static class IntegerRangeAnalyzer
         {
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.IntegerCheckOutOfRange,
-                $"integer literal `{literal}` is outside the runtime integer range "
-                + $"[{long.MinValue}, {long.MaxValue}] for this `{operand.DeclaredType}` comparison",
+                FormattableString.Invariant($"integer literal `{literal}` is outside the runtime integer range ")
+                + FormattableString.Invariant($"[{long.MinValue}, {long.MaxValue}] for this `{operand.DeclaredType}` comparison"),
                 DiagnosticSeverity.Error,
                 literalLocation));
             return;
@@ -525,8 +525,8 @@ public static class IntegerRangeAnalyzer
         {
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.IntegerCheckOutOfRange,
-                $"{checkRef} `{operand.Text} {op} {literal}` can never hold for type "
-                + $"`{operand.BaseType}` (range [{lo}, {hi}]) — the constraint is dead in the emitted code",
+                FormattableString.Invariant($"{checkRef} `{operand.Text} {op} {literal}` can never hold for type ")
+                + FormattableString.Invariant($"`{operand.BaseType}` (range [{lo}, {hi}]) — the constraint is dead in the emitted code"),
                 DiagnosticSeverity.Warning,
                 literalLocation));
         }

@@ -195,7 +195,6 @@ public static class CodeGenPipeline
             : EmptyTargetHashes;
 
         var emitted = new List<(string ModuleName, bool IsDomain, string HintName, string SourceText)>();
-        var domainHintCounts = new Dictionary<string, int>(System.StringComparer.Ordinal);
 
         if (orderedModules.Count >= 4)
         {
@@ -223,7 +222,6 @@ public static class CodeGenPipeline
                 foreach (var (hintName, sourceText) in CSharpEmitter.EmitPrepared(prepared[k], branches, isProductionEmit, keepAllCheckParameters, emitVerificationBridge: emitManifests))
                 {
                     emitted.Add((module.Name, true, hintName, sourceText));
-                    domainHintCounts[hintName] = domainHintCounts.TryGetValue(hintName, out var c) ? c + 1 : 1;
                 }
 
                 if (manifests is not null)
@@ -246,7 +244,6 @@ public static class CodeGenPipeline
                 foreach (var (hintName, sourceText) in CSharpEmitter.EmitPrepared(prep, branches, isProductionEmit, keepAllCheckParameters, emitVerificationBridge: emitManifests))
                 {
                     emitted.Add((module.Name, true, hintName, sourceText));
-                    domainHintCounts[hintName] = domainHintCounts.TryGetValue(hintName, out var c) ? c + 1 : 1;
                 }
 
                 if (emitManifests)
@@ -255,7 +252,7 @@ public static class CodeGenPipeline
             }
         }
 
-        return QualifyCollidingHints(emitted, domainHintCounts);
+        return QualifyCollidingHints(emitted);
     }
 
     private static readonly IReadOnlyDictionary<string, ulong> EmptyTargetHashes =
@@ -271,17 +268,24 @@ public static class CodeGenPipeline
         return true;
     }
 
+    /// <summary>Gives each file its own name. A generator refuses two names that differ only in case, and a file system can
+    /// keep only one of them.</summary>
     internal static List<(string HintName, string SourceText)> QualifyCollidingHints(
-        List<(string ModuleName, bool IsDomain, string HintName, string SourceText)> emitted,
-        Dictionary<string, int> domainHintCounts)
+        List<(string ModuleName, bool IsDomain, string HintName, string SourceText)> emitted)
     {
+        var uses = new Dictionary<string, int>(System.StringComparer.OrdinalIgnoreCase);
+        foreach (var (_, isDomain, hintName, _) in emitted)
+            if (isDomain)
+                uses[hintName] = uses.TryGetValue(hintName, out var count) ? count + 1 : 1;
+        var taken = new HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
         var result = new List<(string HintName, string SourceText)>(emitted.Count);
         foreach (var (moduleName, isDomain, hintName, sourceText) in emitted)
         {
-            var qualified = isDomain && domainHintCounts[hintName] > 1
-                ? moduleName + "." + hintName
-                : hintName;
-            result.Add((qualified, sourceText));
+            var qualified = isDomain && uses[hintName] > 1 ? $"{moduleName}.{hintName}" : hintName;
+            var name = qualified;
+            for (var number = 2; !taken.Add(name); number++)
+                name = qualified.Substring(0, qualified.Length - ".g.cs".Length) + $"-{number}.g.cs";
+            result.Add((name, sourceText));
         }
 
         return result;
@@ -372,7 +376,6 @@ public static class CodeGenPipeline
             _manifestFiles = new (string HintName, string SourceText)[n][];
 
             var emitted = new List<(string ModuleName, bool IsDomain, string HintName, string SourceText)>();
-            var domainHintCounts = new Dictionary<string, int>(System.StringComparer.Ordinal);
 
             if (omitInstrumentation && n >= 4)
             {
@@ -396,7 +399,6 @@ public static class CodeGenPipeline
                     foreach (var (hintName, sourceText) in _domainFiles[k])
                     {
                         emitted.Add((module.Name, true, hintName, sourceText));
-                        domainHintCounts[hintName] = domainHintCounts.TryGetValue(hintName, out var c) ? c + 1 : 1;
                     }
                     foreach (var (hintName, sourceText) in _manifestFiles[k])
                     {
@@ -423,7 +425,6 @@ public static class CodeGenPipeline
                     foreach (var (hintName, sourceText) in domains)
                     {
                         emitted.Add((module.Name, true, hintName, sourceText));
-                        domainHintCounts[hintName] = domainHintCounts.TryGetValue(hintName, out var c) ? c + 1 : 1;
                     }
 
                     var manifests = ManifestEmitter.Emit(
@@ -440,7 +441,7 @@ public static class CodeGenPipeline
                 BaselineBranchTables = branches?.Tables ?? EmptyBranchTables;
             }
 
-            BaselineSources = QualifyCollidingHints(emitted, domainHintCounts);
+            BaselineSources = QualifyCollidingHints(emitted);
 
             var importers = new List<int>[n];
             for (var i = 0; i < n; i++) importers[i] = new List<int>();
@@ -605,7 +606,6 @@ public static class CodeGenPipeline
             }
 
             var emitted = new List<(string ModuleName, bool IsDomain, string HintName, string SourceText)>(BaselineSources.Count);
-            var domainHintCounts = new Dictionary<string, int>(System.StringComparer.Ordinal);
 
             var branches = _omitInstrumentation
                 ? null
@@ -619,7 +619,6 @@ public static class CodeGenPipeline
                     foreach (var (hintName, sourceText) in _domainFiles![k])
                     {
                         emitted.Add((module.Name, true, hintName, sourceText));
-                        domainHintCounts[hintName] = domainHintCounts.TryGetValue(hintName, out var c) ? c + 1 : 1;
                     }
                     foreach (var (hintName, sourceText) in _manifestFiles![k])
                         emitted.Add((module.Name, false, hintName, sourceText));
@@ -640,7 +639,6 @@ public static class CodeGenPipeline
                         prep, branches, isProductionEmit: _omitInstrumentation, keepAllCheckParameters: _omitInstrumentation, emitVerificationBridge: true))
                     {
                         emitted.Add((module.Name, true, hintName, sourceText));
-                        domainHintCounts[hintName] = domainHintCounts.TryGetValue(hintName, out var c) ? c + 1 : 1;
                     }
                     foreach (var (hintName, sourceText) in ManifestEmitter.Emit(
                         module, ordered, sourceFile, _config, EmptyTargetHashes, prep))
@@ -652,7 +650,7 @@ public static class CodeGenPipeline
                 }
             }
 
-            return QualifyCollidingHints(emitted, domainHintCounts);
+            return QualifyCollidingHints(emitted);
         }
 
         private static bool SameDeclarationHeaders(ParsedModule a, ParsedModule b)

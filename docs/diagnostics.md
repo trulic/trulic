@@ -36,7 +36,7 @@ reserved range until it is allocated here **and** added to the
 
 1. **Codes are append-only.** A code number is stable from the release that
    introduced it. New codes are added at the end of their range.
-2. **Codes are never renumbered.** A user who writes `"TRULIC2047": "warning"`
+2. **Codes are never renumbered.** A user who writes `"TRULIC2030": "error"`
    in `trulic.json` must get the same rule across releases.
 3. **Codes are never reused.** When a diagnostic is removed, its number is
    retired — not recycled for an unrelated rule. Gaps in the numbering are

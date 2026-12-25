@@ -107,15 +107,14 @@ public sealed class DocsFolderTests : IDisposable
     }
 
     [Theory]
-    [InlineData("Secret", true)]
-    [InlineData("TradeSecret", true)]
-    [InlineData("MissingTag", false)]
-    public void ImportedImplementationHidesQuotesAndKeepsThePublicRule(string tag, bool declare)
+    [InlineData("Secret")]
+    [InlineData("TradeSecret")]
+    public void ImportedImplementationHidesQuotesAndKeepsThePublicRule(string tag)
     {
         var root = Workspace("""{"docs":{"formats":["markdown","html","json"],"source":"embedded"}}""");
         File.WriteAllText(Path.Combine(root, "Lib.trulic"), $$"""
             module Policy.Fraud
-            {{(declare ? $"tag {tag} redacts" : "")}}
+            tag {{tag}} redacts
             private pure Above(n: Integer, threshold: Integer): Boolean {
               return n > threshold
             }
@@ -143,7 +142,6 @@ public sealed class DocsFolderTests : IDisposable
             """);
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
         Assert.True(exit == 0, output);
-        if (!declare) Assert.Contains("TRULIC2047", output, StringComparison.Ordinal);
         var folder = Path.Combine(root, "docs", "generated");
         foreach (var file in Directory.GetFiles(folder))
         {

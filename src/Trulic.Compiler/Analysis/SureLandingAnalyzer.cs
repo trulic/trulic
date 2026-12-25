@@ -197,7 +197,8 @@ internal static class SureLandingAnalyzer
         {
             switch (declaration)
             {
-                case BoundFunctionDecl fn:
+                // The build computes a constant, and TRULIC2211 names no value of it.
+                case BoundFunctionDecl { Synthesized: false } fn:
                     if (fn.Body is { } body)
                         yield return (body, true);
                     foreach (var check in fn.Checks)
@@ -206,6 +207,8 @@ internal static class SureLandingAnalyzer
                         yield return (check.Rejects, true);
                     }
                     foreach (var root in VerifyInputRoots(fn.Verify, wholeRecord: false, boundary: false))
+                        yield return root;
+                    foreach (var root in ClaimRoots(fn.Forall, wholeRecord: false))
                         yield return root;
                     break;
 
@@ -269,6 +272,21 @@ internal static class SureLandingAnalyzer
 
         foreach (var root in VerifyInputRoots(transitions.Verify, transitions.WholeRecord, boundary: false))
             yield return root;
+        foreach (var root in ClaimRoots(transitions.Forall, transitions.WholeRecord))
+            yield return root;
+    }
+
+    // A constant that never lands leaves the claim no input, so no run and no proof would show the mistake.
+    private static IEnumerable<(BoundNode Root, bool Aliases)> ClaimRoots(ImmutableArray<BoundForall> claims, bool wholeRecord)
+    {
+        foreach (var claim in claims)
+        {
+            if (claim.Where is { } where)
+                yield return (where, true);
+            foreach (var row in claim.Rows)
+                foreach (var root in row.Roots(wholeRecord))
+                    yield return (root, true);
+        }
     }
 
     /// <summary>The inputs of each row. An input lands where the row passes it before the subject runs, so it fails

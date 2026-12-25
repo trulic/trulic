@@ -110,7 +110,7 @@ public readonly struct TrulicMap<TKey, TValue> : IEquatable<TrulicMap<TKey, TVal
 
     /// <inheritdoc cref="ToString()"/>
     public string ToString(string? format, IFormatProvider? formatProvider) =>
-        $"{{{string.Join(", ", Items.Select(kvp => $"{InvariantFormat.FormatValue(kvp.Key, format, formatProvider)}: {InvariantFormat.FormatValue(kvp.Value, format, formatProvider)}"))}}}";
+        $"{{{string.Join(", ", Items.Select(kvp => $"{InvariantFormat.Field(kvp.Key, format, formatProvider)}: {InvariantFormat.Field(kvp.Value, format, formatProvider)}"))}}}";
 
     internal static TrulicMap<TKey, TValue> CreateEmpty() => new(EmptyItems);
     internal static TrulicMap<TKey, TValue> CreateFrom((TKey, TValue)[] entries)

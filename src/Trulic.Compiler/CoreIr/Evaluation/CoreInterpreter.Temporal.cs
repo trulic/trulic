@@ -39,7 +39,7 @@ internal sealed partial class CoreInterpreter
             },
             _ => null,
         };
-        return result ?? throw Refuse(call, $"the {call.Name} of a {Kind(value)}");
+        return result ?? throw Refuse(call, $"the {call.Name} of {Kind(value)}");
 
         object Held<T, E>(Result<T, E> shifted, Func<T, object> read) =>
             call.Rejection is { Failure: CoreCheckFailure.None } ? read(shifted.Value)
@@ -90,6 +90,9 @@ internal sealed partial class CoreInterpreter
 
     private static bool IsTimeValue(object? value) =>
         value is DateTimeOffset or DateTime or TimeSpan || HostCalendar.IsCivil(value);
+
+    private static readonly string[] TimeTypes =
+        ["Instant", "LocalDateTime", "Date", "Time", "Duration", "CalendarDuration", "Zone", "DayOfWeek"];
 
     /// <summary>Whether <paramref name="value"/> is a value of the time type <paramref name="type"/>, or null when the
     /// name is of no such type.</summary>

@@ -188,6 +188,54 @@ public partial class CodegenPathParityTests
         AssertStepReasons(after, "TrulicProject", IncrementalStepRunReason.Modified, 1);
     }
 
+    /// <summary>A comment moves lines, and the code of a decorating block states the lines of the union's module.</summary>
+    [Theory]
+    [InlineData("Light")]
+    [InlineData("Signal")]
+    public void Generator_CommentEditAroundADecoratedUnion_MatchesFreshOutput(string edited)
+    {
+        var modules = new Dictionary<string, string>
+        {
+            ["Light"] = """
+                module Demo.Light
+
+                union Light {
+                  Red
+                  Green
+                  transitions {
+                    init Red
+                    Go: Red => Green
+                    verify "go" { Go(Red) == Green }
+                  }
+                }
+                """,
+            ["Signal"] = """
+                module Demo.Signal
+
+                import Demo.Light { Light }
+
+                error Late { TooLate }
+
+                shape Signal {
+                  State: Light
+                  Limit: Integer
+                  transitions on State {
+                    Go(hour: Integer)
+                      check hour <= Limit rejects Late.TooLate
+                  }
+                }
+                """,
+        };
+        AdditionalText[] inputs = [.. modules.Select(module => new NullableAdditionalText($"/project/{module.Key}.trulic", module.Value))];
+        var target = Assert.Single(inputs, input => input.Path.EndsWith($"/{edited}.trulic", StringComparison.Ordinal));
+        var changed = new NullableAdditionalText(target.Path, "// a note\n" + modules[edited]);
+
+        var after = RunTracked(inputs).ReplaceAdditionalText(target, changed).RunGenerators(IncrementalCompilation());
+
+        Assert.NotEmpty(IncrementalResult(after).GeneratedSources);
+        AssertIncrementalOutputEqual(RunTracked([.. inputs.Select(input => input == target ? changed : input)]), after);
+    }
+
     private static string[] IncrementalNamespaces(GeneratorDriver driver) => IncrementalResult(driver).GeneratedSources
         .SelectMany(source => CSharpSyntaxTree.ParseText(source.SourceText).GetRoot().DescendantNodes()
             .OfType<Microsoft.CodeAnalysis.CSharp.Syntax.BaseNamespaceDeclarationSyntax>())

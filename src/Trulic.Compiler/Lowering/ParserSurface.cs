@@ -11,7 +11,7 @@ internal static class ParserSurface
     {
         var declaration = type is null ? null : analysis.DeclarationOf(type);
         return declaration?.Kind is TypeDeclarationKind.Alias or TypeDeclarationKind.Shape or TypeDeclarationKind.Entity
-            or TypeDeclarationKind.Union or TypeDeclarationKind.Enum
+            or TypeDeclarationKind.Union or TypeDeclarationKind.Error or TypeDeclarationKind.Enum
             ? declaration
             : null;
     }

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using Trulic.Compiler.Docs;
+using Trulic.Compiler.Formatting;
 using Trulic.Lsp.Refactoring;
 using Trulic.Lsp.Verification;
 using Trulic.Runtime.Internal.Verification;
@@ -463,7 +464,7 @@ public static class HoverProvider
             if (m.Discriminant is { } discriminant)
                 sb.Append(" = ").Append(discriminant.ToString(System.Globalization.CultureInfo.InvariantCulture));
             if (m.Alias is not null)
-                sb.Append(" as \"").Append(m.Alias.Replace("\\", "\\\\").Replace("\"", "\\\"")).Append('"');
+                sb.Append(" as ").Append(TreeDocBuilder.Quote(m.Alias));
             sb.AppendLine();
         }
 

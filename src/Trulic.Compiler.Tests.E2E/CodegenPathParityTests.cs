@@ -278,6 +278,45 @@ public partial class CodegenPathParityTests
         AssertSourcesEqual("dot-vs-underscore", sourceGenerator: sg, cli: cli);
     }
 
+    /// <summary>The compiler of C# ignores the case of a file name, and a generic type is another type than a plain one
+    /// with its name.</summary>
+    [Fact]
+    public void TypesOfOneName_ByArityOrByCase_GetTheirOwnFiles()
+    {
+        var input = new[]
+        {
+            (Path: "/parity/Box.trulic", Source: """
+                module Acme.Box
+
+                shape BoxFunctions<T> {
+                  Value: T
+                }
+
+                shape Lid {
+                  Width: Integer
+                }
+
+                shape LID {
+                  Height: Integer
+                }
+
+                pure Twice(n: Integer): Integer {
+                  return n * 2
+
+                  verify "twice" { (1) == 2 }
+                }
+                """),
+        };
+
+        var (cli, diagnostics) = RunCliEmit(input, config: null);
+        Assert.DoesNotContain(diagnostics, d => d.Severity == CompilerSeverity.Error);
+        var (sg, _) = RunGenerator(input, configFile: null);
+
+        Assert.Equal(2, cli.Keys.Count(name => name.StartsWith("Acme.Box.BoxFunctions", StringComparison.Ordinal)));
+        Assert.Equal(cli.Count, cli.Keys.Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        AssertSourcesEqual("arity-and-case", sourceGenerator: sg, cli: cli);
+    }
+
     [Fact]
     public void Generator_Attaches_Source_File_To_Parse_Diagnostics()
     {

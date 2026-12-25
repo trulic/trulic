@@ -235,9 +235,13 @@ internal sealed class SameSyntax : IEqualityComparer<BoundNode>
 {
     public static readonly SameSyntax Instance = new();
 
-    public bool Equals(BoundNode? x, BoundNode? y) => ReferenceEquals(x?.Syntax, y?.Syntax);
+    public bool Equals(BoundNode? x, BoundNode? y) => ReferenceEquals(IdentityOf(x), IdentityOf(y));
 
-    public int GetHashCode(BoundNode obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj.Syntax);
+    public int GetHashCode(BoundNode obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(IdentityOf(obj));
+
+    // Every synthesized construct has the same syntax, so each is only itself.
+    private static object? IdentityOf(BoundNode? node) =>
+        ReferenceEquals(node?.Syntax, Synthesis.NoSyntax) ? node : node?.Syntax;
 }
 
 /// <summary>A type as written, with the type it denotes at its position. <see cref="Type"/> is null when

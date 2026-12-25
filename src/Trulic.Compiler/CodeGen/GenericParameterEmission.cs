@@ -1,16 +1,26 @@
 
+using Trulic.Compiler.Naming;
+
 namespace Trulic.Compiler.CodeGen;
 
 internal static class GenericParameterEmission
 {
-    private static readonly string[] RecordMembers =
-    [
-        "EqualityContract", "Equals", "GetHashCode", "ToString", "PrintMembers", "Deconstruct",
-    ];
-
     internal static IReadOnlyDictionary<string, string> For(Hir.BoundRecordDecl decl, bool emitsParsers) =>
         Allocate(decl.TypeParameters, [.. decl.Fields.Select(field => field.Name)], [.. decl.Examples.Select(example => example.Name)],
             decl.Checks.Length > 0, emitsParsers);
+
+    internal static IReadOnlyDictionary<string, string> For(Hir.BoundUnionDecl decl) =>
+        Allocate(decl.TypeParameters, new HashSet<string>(
+            [.. decl.TypeCases.Length > 0 ? ReservedMemberNames.TypeUnionReservedNames : ReservedMemberNames.UnionReservedNames,
+             .. ReservedMemberNames.CommandReservedNames],
+            StringComparer.Ordinal));
+
+    /// <summary>The type parameters of <paramref name="decl"/> as the C# type declares them.</summary>
+    internal static IReadOnlyList<string> EmittedNames(Hir.BoundUnionDecl decl)
+    {
+        var names = For(decl);
+        return [.. decl.TypeParameters.Select(source => Emitted(names, source))];
+    }
 
     internal static string TypeParameterList(
         IReadOnlyList<string> sourceNames,
@@ -36,21 +46,23 @@ internal static class GenericParameterEmission
         bool emitsValidation,
         bool emitsParsers)
     {
-        var memberNames = new HashSet<string>(RecordMembers, StringComparer.Ordinal);
+        var memberNames = new HashSet<string>(ReservedMemberNames.PositionalRecordMembers, StringComparer.Ordinal);
         memberNames.UnionWith(fields);
         memberNames.UnionWith(examples);
         if (emitsValidation)
         {
             memberNames.Add("Create");
-            memberNames.Add("With");
+            memberNames.Add(ReservedMemberNames.WithMember);
         }
         if (emitsParsers)
         {
-            memberNames.Add("Parse");
-            memberNames.Add("ParseInput");
-            memberNames.Add("ParseAt");
+            memberNames.UnionWith(ReservedMemberNames.ParserMemberNames);
         }
+        return Allocate(typeParameters, memberNames);
+    }
 
+    private static Dictionary<string, string> Allocate(IReadOnlyList<string> typeParameters, HashSet<string> memberNames)
+    {
         var claimed = new HashSet<string>(memberNames, StringComparer.Ordinal);
         claimed.UnionWith(typeParameters);
         var result = new Dictionary<string, string>(StringComparer.Ordinal);

@@ -201,7 +201,7 @@ internal static class MatchArmSubsumption
             if (!StatedPattern(arm.Pattern, numericSubject, union, subject.TypeName, unionModule, analysis, bindings))
                 return arm.Pattern is null
                     ? "the arm pattern is missing"
-                    : $"the arm pattern `{Synthesis.FormNameOfSyntax(arm.Pattern.Node)}` is not a form this tier states";
+                    : $"the arm pattern `{Mutation.AstShape.Excerpt(arm.Pattern.Node)}` is not a form this tier states";
             if (arm.Guard is not null && SortOf(arm.Guard, bindings, analysis) != GuardSort.Boolean)
                 return "a guard reads a name or an operator this tier does not state";
         }

@@ -146,7 +146,7 @@ public static class NumericNarrowingAnalyzer
         {
             switch (decl)
             {
-                case BoundFunctionDecl func:
+                case BoundFunctionDecl { Synthesized: false } func:
                     if (func.Body is { } body && func.ReturnType.AsScopeType is { } returnType)
                         WalkReturns(body, returnType, isReturnPosition: true, ctx);
                     CheckRowInputs(func, ctx);
@@ -443,10 +443,6 @@ public static class NumericNarrowingAnalyzer
                             yield return new WalkRoot(field.Value, EmptyScope);
                     break;
                 }
-
-                case BoundConstDecl constant:
-                    yield return new WalkRoot(constant.Value, EmptyScope);
-                    break;
 
                 case BoundUnionDecl { Transitions: { } unionTransitions }:
                     foreach (var root in TransitionNonClaimRoots(unionTransitions, EmptyScope))
@@ -1658,13 +1654,18 @@ public static class NumericNarrowingAnalyzer
 
     private static void WalkValueSites(BoundNode node, Context ctx)
     {
-        if (node is BoundConversion or BoundLanding or BoundPresentRead)
+        if (node is not (BoundConversion or BoundLanding or BoundPresentRead))
         {
-            foreach (var child in HirWalk.EvaluatedChildren(node))
-                WalkValueSites(child, ctx);
-            return;
+            CheckValueSite(node, ctx);
+            if (node is BoundMemberAccess && node.WrittenPath is not null)
+                return;
         }
+        foreach (var child in HirWalk.EvaluatedChildren(node))
+            WalkValueSites(child, ctx);
+    }
 
+    private static void CheckValueSite(BoundNode node, Context ctx)
+    {
         if (node is BoundCall foldCall && FoldSeedOf(foldCall) is { } foldSeed)
         {
             foreach (var leaf in ListLeavesOf(foldSeed))
@@ -1733,6 +1734,12 @@ public static class NumericNarrowingAnalyzer
                 }
                 break;
             }
+            case BoundIndexedFieldUpdate indexed:
+                foreach (var segment in indexed.Segments)
+                    if (segment.Index is { } index)
+                        CheckAtItsSlot(index, ctx);
+                CheckAtItsSlot(indexed.Value, ctx);
+                break;
             case BoundMap { Written: { Head: "Map", Arity: 2 } } map:
                 foreach (var entry in map.Entries)
                 {
@@ -1867,11 +1874,6 @@ public static class NumericNarrowingAnalyzer
                 break;
             }
         }
-
-        if (node is BoundMemberAccess && node.WrittenPath is not null)
-            return;
-        foreach (var child in HirWalk.EvaluatedChildren(node))
-            WalkValueSites(child, ctx);
     }
 
     private static void CheckStoredContainerAtBoundSlot(BoundExpr value, Context ctx)

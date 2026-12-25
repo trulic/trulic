@@ -227,7 +227,7 @@ public static class IfRejectPreconditionAnalyzer
             ifs.Location)
         {
             Help = "declarative `check` preconditions surface in docs, structured error data (#69), " +
-                   "and proof lowering (#201); apply with the 'Convert to precondition check' code action or `trulic fix`",
+                   "and proof lowering (#201); apply with the 'Convert to precondition check' code action or `trulic compile fix`",
         };
 
         return new Finding(diagnostic, rewrite);

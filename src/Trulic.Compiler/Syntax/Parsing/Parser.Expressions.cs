@@ -1962,14 +1962,28 @@ public sealed partial class Parser
 
     private void ParseFieldAssignmentOrIndexed()
     {
-        // Indexed form: the first segment must carry an index.
-        if (IsAnyName(Kind) && Peek().Kind == TokenKind.LBracket)
+        if (AtIndexedPath())
         {
             ParseIndexedFieldAssignment();
             return;
         }
 
         _ = ParseFieldAssignmentInternal();
+    }
+
+    private bool AtIndexedPath()
+    {
+        var at = 0;
+        while (IsAnyName(Peek(at).Kind))
+        {
+            switch (Peek(at + 1).Kind)
+            {
+                case TokenKind.LBracket: return true;
+                case TokenKind.Dot: at += 2; continue;
+                default: return false;
+            }
+        }
+        return false;
     }
 
     private void ParseIndexedFieldAssignment()

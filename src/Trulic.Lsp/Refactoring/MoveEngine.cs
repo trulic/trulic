@@ -41,12 +41,15 @@ public static class MoveEngine
         // A referenced project's module is read-only (ADR-0050): a move that would edit one is refused.
         var touched = (outcome.Edits ?? []).Select(e => e.Uri).Append(sourceUri)
             .Concat(outcome.NewFile is { } created ? [created.Uri] : []);
-        return outcome.Edits is not null && touched.FirstOrDefault(workspace.IsReadOnly) is { } readOnly
-            ? MoveOutcome.Refused(new RenameRefusal(
+        if (outcome.Edits is null)
+            return outcome;
+        if (touched.FirstOrDefault(workspace.IsReadOnly) is { } readOnly)
+            return MoveOutcome.Refused(new RenameRefusal(
                 DiagnosticCodes.RenameOutsideWorkspace,
                 $"The move would edit '{readOnly}', a module of a referenced project, which is read-only.",
-                sourceUri, line, column))
-            : outcome;
+                sourceUri, line, column));
+        return RefactorCheck.Refusal(workspace, outcome.Edits, $"move the declaration to '{targetModuleName}'", sourceUri, line, column,
+            created: outcome.NewFile) is { } refusal ? MoveOutcome.Refused(refusal) : outcome;
     }
 
     private static MoveOutcome MoveCore(
@@ -117,7 +120,7 @@ public static class MoveEngine
             if (!InSpan(reference.Span))
                 continue;
 
-            var key = reference.Key;
+            var key = ImportedFor(reference);
             if (key.Kind is not (SymbolKind.Type or SymbolKind.Function or SymbolKind.Tag))
                 continue;
             if (key.Module == "builtin" || key.Name == declName)
@@ -137,7 +140,7 @@ public static class MoveEngine
 
         // Who needs the moved declaration (references outside its span)
         var declKey = KeyOf(declaration, declName, sourceName);
-        var externalRefs = graph.GetReferences(declKey).Where(r => !InSpan(r.Span)).ToList();
+        var externalRefs = graph.AllReferences.Where(r => ImportedFor(r) == declKey && !InSpan(r.Span)).ToList();
 
         var sourceStillUses = externalRefs.Any(r => r.Span.Uri == sourceUri && r.Usage != UsageKind.Import);
         var referencingUris = externalRefs
@@ -265,8 +268,16 @@ public static class MoveEngine
         }
 
         return new MoveOutcome(
-            plan.ToRangeEdits().OrderBy(e => e.Uri).ThenBy(e => e.StartLine).ToList(), null, newFile);
+            plan.ToRangeEdits().OrderBy(e => e.Uri).ThenBy(e => e.StartLine).ThenBy(e => e.StartColumn)
+                .ThenBy(e => e.EndLine).ThenBy(e => e.EndColumn).ToList(), null, newFile);
     }
+
+    /// <summary>The declaration a module must see for <paramref name="reference"/> to resolve: the union of a case that
+    /// is written as a value, else the referenced symbol. A case in a pattern takes its union from the subject.</summary>
+    private static SymbolKey ImportedFor(SymbolReference reference) =>
+        reference is { Key: { Kind: SymbolKind.Variant } variant, Usage: not UsageKind.InPattern }
+            ? new SymbolKey(SymbolKind.Type, variant.Module, "", variant.Container)
+            : reference.Key;
 
     private static RenameRefusal? CheckForCycle(
         DocumentSnapshot snapshot, string sourceName, string targetModuleName,
@@ -358,7 +369,7 @@ public static class MoveEngine
     {
         var kind = declaration switch
         {
-            FunctionDeclarationSyntax => SymbolKind.Function,
+            FunctionDeclarationSyntax or ConstDeclarationSyntax => SymbolKind.Function,
             TagDeclarationSyntax => SymbolKind.Tag,
             _ => SymbolKind.Type,
         };

@@ -12,6 +12,8 @@ using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Verification.Smt;
 
@@ -31,6 +33,29 @@ internal static partial class LandingProofGenerator
         bool Rebuilt = false)
     {
         public bool KeepsThrow => InLambda || Rebuilt;
+
+        /// <summary>Where a transition's code holds the landing; null for the code of a function or a check.</summary>
+        public ArrowPlace? Arrow { get; init; }
+    }
+
+    /// <param name="Parameters">The parameters of the command.</param>
+    internal sealed record ArrowPlace(bool InGuard, bool InOtherwise, bool IsFact, IReadOnlyList<string> Parameters)
+    {
+        public static ArrowPlace? Of(CodeRoot root)
+        {
+            var node = root.Node.Node;
+            if (root.Kind == CodeRootKind.TransitionInit || node.FirstAncestor(SyntaxKind.TransitionsBlock) is null)
+                return null;
+            var command = node.FirstAncestor(SyntaxKind.Transition) is { } transition
+                ? SyntaxView.Of(transition) as TransitionSyntax
+                : null;
+            return new ArrowPlace(
+                root.Kind == CodeRootKind.TransitionGuard,
+                node.FirstAncestor(SyntaxKind.TransitionArrow) is null && command?.OtherwiseRejects is { } otherwise
+                    && ReferenceEquals(otherwise.Node, node),
+                node.FirstAncestor(SyntaxKind.Fact) is not null,
+                [.. (command?.Params ?? []).Select(p => p.Name).OfType<string>()]);
+        }
     }
 
     internal sealed record Outcome(VerificationResult Result, Diagnostic? Diagnostic);
@@ -80,7 +105,10 @@ internal static partial class LandingProofGenerator
                         || f.Checks.Any(c => ReferenceEquals(c.Condition.Syntax, root.Node.Node))))
                 : null;
             var sites = RootSites.Collect(root, hir);
-            var owed = OwedIn(sites, function, hir);
+            var place = ArrowPlace.Of(root);
+            var owed = OwedIn(sites, function, hir)
+                .Select(o => (Landing: o.Landing with { Arrow = place }, o.Site))
+                .ToList();
             if (owed.Count == 0)
                 continue;
             if (proveOnly)
@@ -901,7 +929,7 @@ internal static partial class LandingProofGenerator
                     var check = failing.Check ?? landing.Checks[0];
                     var bindings = inputs!
                         .Where(input => ReferencesName(shown, input.Name))
-                        .Select(input => (input.Name, Value: Z3Values.Render(model.Eval(input.Term))))
+                        .Select(input => (input.Name, Value: _encoder.Show(model, input.Term)))
                         .Where(input => Z3Values.IsLiteral(input.Value))
                         .Select(input => $"{input.Name} = {input.Value}")
                         .ToList();
@@ -911,13 +939,13 @@ internal static partial class LandingProofGenerator
                         if (field.Name is { } fieldName && read.Contains(fieldName)
                             && keptReads!.TryGetValue(fieldName, out var reads))
                             foreach (var (spelled, readTerm) in reads)
-                                if (Z3Values.Render(model.Eval(readTerm)) is var shownValue && Z3Values.IsLiteral(shownValue)
+                                if (_encoder.Show(model, readTerm) is var shownValue && Z3Values.IsLiteral(shownValue)
                                     && !bindings.Contains($"{spelled} = {shownValue}"))
                                     bindings.Add($"{spelled} = {shownValue}");
-                    var counterexample = Counterexample(landing, shown, sourceFile, target, Z3Values.Render(model.Eval(term)), bindings, check);
+                    var counterexample = Counterexample(landing, shown, sourceFile, target, _encoder.Show(model, term), bindings, check);
                     var fields = inputs!.ToDictionary(input => input.Name,
-                        input => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: Z3Values.Render(model.Eval(input.Term))));
-                    fields["__value"] = new WitnessModel(WitnessKind.Primitive, PrimitiveValue: Z3Values.Render(model.Eval(term)));
+                        input => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: _encoder.Show(model, input.Term)));
+                    fields["__value"] = new WitnessModel(WitnessKind.Primitive, PrimitiveValue: _encoder.Show(model, term));
                     return counterexample with { Result = counterexample.Result with { Witness = new WitnessModel(WitnessKind.Shape, Fields: fields) } };
                 }
                 case Status.SATISFIABLE:
@@ -1084,6 +1112,8 @@ internal static partial class LandingProofGenerator
             {
                 _encoder.PathFactRecorded = null;
             }
+
+            ReadState(site, reading, []);
 
             if (site.UnrecordedCondition)
                 reading.Unread.Add("the condition that leads here");
@@ -1421,12 +1451,14 @@ internal static partial class LandingProofGenerator
             }
         }
 
-        private (Expr Term, List<BoolExpr> Facts)? BindNamed(string name, string typeName, SourceLocation location) =>
+        private (Expr Term, List<BoolExpr> Facts)? BindNamed(
+            string name, string typeName, SourceLocation location, List<(BoundCheck Check, string Why)>? unread = null) =>
             TryBindNamed(typeName, location) is { } bound
-                ? Bind(name, new InputType(ScopeType.Of(bound), null), bound)
-                : Bind(name, new InputType(null, typeName));
+                ? Bind(name, new InputType(ScopeType.Of(bound), null), bound, unread)
+                : Bind(name, new InputType(null, typeName), unread: unread);
 
-        private (Expr Term, List<BoolExpr> Facts)? Bind(string name, InputType type, BoundType? bound = null)
+        private (Expr Term, List<BoolExpr> Facts)? Bind(
+            string name, InputType type, BoundType? bound = null, List<(BoundCheck Check, string Why)>? unread = null)
         {
             Expr input;
             string baseName;
@@ -1445,38 +1477,26 @@ internal static partial class LandingProofGenerator
             _encoder.SeedIntWidth(input, SmtExprEncoder.WidthForBaseType(baseName));
             if (_encoder.RepresentableRange(input, baseName) is { } range)
                 facts.Add(range);
-            foreach (var check in bound is null ? [] : _hir.Checks(_hir.Analysis.AliasChecksOf(bound)))
-            {
-                var depth = _encoder.PathDepth;
-                try
-                {
-                    var env = new Dictionary<string, Expr>(StringComparer.Ordinal) { ["value"] = input };
-                    if (_encoder.Encode(check.Condition, env) is BoolExpr holds)
-                        facts.Add(holds);
-                }
-                catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
-                {
-                    // A check Z3 does not read is no fact about the value.
-                    _encoder.TrimPath(depth);
-                }
-            }
-            if ((bound is null ? null : _hir.Analysis.RecordOf(bound)) is { } record)
-            {
-                foreach (var check in _hir.Checks(record.Checks))
-                {
-                    var depth = _encoder.PathDepth;
-                    try
-                    {
-                        if (_encoder.Encode(check.Condition, CheckEnv(record, input)) is BoolExpr holds)
-                            facts.Add(holds);
-                    }
-                    catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
-                    {
-                        _encoder.TrimPath(depth);
-                    }
-                }
-            }
+            if (bound is not null)
+                AddTypeFacts(bound, input, facts, unread);
             return (input, facts);
+        }
+
+        /// <summary>Adds the checks that a value of the type passed. One that Z3 does not read is no fact, and goes to
+        /// <paramref name="unread"/>.</summary>
+        private void AddTypeFacts(
+            BoundType type, Expr value, List<BoolExpr> facts, List<(BoundCheck Check, string Why)>? unread = null)
+        {
+            var whole = new Dictionary<string, Expr>(StringComparer.Ordinal) { ["value"] = value };
+            foreach (var check in _hir.Checks(_hir.Analysis.AliasChecksOf(type)))
+                if (!TryRan(check.Condition, whole, holds: true, facts, out var why))
+                    unread?.Add((check, why!));
+            if (_hir.Analysis.RecordOf(type) is not { } record)
+                return;
+            var fields = CheckEnv(record, value);
+            foreach (var check in _hir.Checks(record.Checks))
+                if (!TryRan(check.Condition, fields, holds: true, facts, out var why))
+                    unread?.Add((check, why!));
         }
 
         private BoundType? TryBind(ScopeType type)
@@ -1586,8 +1606,8 @@ internal static partial class LandingProofGenerator
                 return env;
             }
             foreach (var field in type.Fields)
-                if (field.Name is { } fieldName)
-                    env[fieldName] = _encoder.Project(term, fieldName);
+                if (field.Name is { } fieldName && TryProject(term, fieldName) is { } value)
+                    env[fieldName] = value;
             return env;
         }
 
@@ -1760,6 +1780,8 @@ internal static partial class LandingProofGenerator
         var value = Describe(landing.Value);
         var check = landing.Checks[0];
         var rejection = RejectionForms.Spelling(check, alias);
+        if (landing.Arrow is { } arrow)
+            return ArrowLandingRemedies(landing, arrow, Written(Describe(check.Condition).Replace("value", value)), rejection);
         var remedies = new List<string>
         {
             HirBinder.Unwrap(landing.Value).WrittenName is { } idName
@@ -1772,6 +1794,31 @@ internal static partial class LandingProofGenerator
         };
         if (!landing.KeepsThrow && rejection is not null)
             remedies.Add($"declare the rejection: `rejects {rejection}`");
+        return "Remedies, in order: " + string.Join("; ", remedies.Select((r, i) => $"{i + 1}) {r}")) + ".";
+    }
+
+    private static string ArrowLandingRemedies(Owed landing, ArrowPlace arrow, string? condition, string? rejection)
+    {
+        var type = landing.Type.Name;
+        var remedies = new List<string>();
+        if (HirBinder.Unwrap(landing.Value).WrittenName is { } name && arrow.Parameters.Contains(name))
+            remedies.Add($"take `{name}` as a `{type}` parameter, so the caller lands it");
+        var holds = condition ?? $"<a condition under which the value is a valid {type}>";
+        if (arrow.InGuard)
+            remedies.Add($"test it first in the `when`: `{holds} && …`");
+        else if (!arrow.InOtherwise)
+        {
+            remedies.Add($"guard the arrow with `when {holds}`"
+                + (arrow.IsFact
+                    ? ", and add an arrow below it for when it does not hold, since a fact refuses no state"
+                    : ""));
+            remedies.Add($"check it on the arrow: `check {holds} rejects <Error>.<Member>`");
+        }
+        var landed = Written(landing.Value);
+        if (!landing.Type.IsRecord)
+            remedies.Add(rejection is null
+                ? $"handle it with `match {type}({landed}) {{ … }}`"
+                : $"handle it with `match {type}({landed}) {{ {rejection} => …  w => … }}`");
         return "Remedies, in order: " + string.Join("; ", remedies.Select((r, i) => $"{i + 1}) {r}")) + ".";
     }
 
@@ -1790,6 +1837,8 @@ internal static partial class LandingProofGenerator
             remedies.Add($"check it on the arrow: `check {condition} rejects <Error>.<Member>`");
             return "Remedies, in order: " + string.Join("; ", remedies.Select((r, i) => $"{i + 1}) {r}")) + ".";
         }
+        if (landing.Arrow is { } arrow)
+            return ArrowLandingRemedies(landing, arrow, spelled is null ? null : Written(spelled), rejection);
         if (spelled is { } guard)
             remedies.Add($"guard the landing with `if ({guard}) {{ … }}`");
         remedies.Add(landing.Rebuilt
@@ -1804,7 +1853,7 @@ internal static partial class LandingProofGenerator
 internal static class Z3Values
 {
     public static bool IsLiteral(string rendered) =>
-        rendered is "true" or "false"
+        rendered is "true" or "false" || rendered.StartsWith('"')
         || (rendered.Length > 0 && rendered.All(c => char.IsDigit(c) || c is '-' or '.' or '/'));
 
     public static (BigInteger Num, BigInteger Den)? Rational(string z3)

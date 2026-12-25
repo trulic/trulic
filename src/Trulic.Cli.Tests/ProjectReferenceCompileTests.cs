@@ -188,7 +188,7 @@ public sealed class ProjectReferenceCompileTests : IDisposable
 
         Assert.True(exit == 0, output);
         var page = File.ReadAllText(Path.Combine(_root, "App", "docs", "generated", "App.Pay.md"));
-        Assert.Contains("`[redacted]` == \"****\"", page, StringComparison.Ordinal);
+        Assert.Contains(@"`[redacted]` == ""\*\*\*\*""", page, StringComparison.Ordinal);
         Assert.DoesNotContain("4111", page, StringComparison.Ordinal);
     }
 

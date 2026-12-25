@@ -472,8 +472,10 @@ internal static class FieldNameAnalyzer
             }
             if (type is null) return null;
             type = analysis.MemberTypeOf(type, segment.Name);
-            if (segment.Index is not null)
-                type = ItemOf(type, analysis);
+            if (segment.Index is null || type is null) continue;
+            var item = ItemOf(type, analysis);
+            if (item is null && !reads) return NoItemToSet(name, i, type);
+            type = item;
         }
         return null;
     }
@@ -561,6 +563,18 @@ internal static class FieldNameAnalyzer
         {
             Help = $"{reason}: set it whole, `{Spelled(name.Path.Take(at))}: …`",
         };
+
+    private static Diagnostic NoItemToSet(Written name, int at, BoundType type)
+    {
+        var field = Spelled([.. name.Path.Take(at), name.Path[at] with { Index = null }]);
+        return new(DiagnosticCodes.InvalidFieldAccess,
+            $"'{type.Name.Format()}' has no item to set through '{Spelled(name.Path.Take(at + 1))}'.",
+            DiagnosticSeverity.Error,
+            name.Location)
+        {
+            Help = $"an index names an item of a `List` or an entry of a `Map`: set the field whole, `{field}: …`",
+        };
+    }
 
     private static List<string>? FieldsOf(BoundType type, ModuleAnalysis analysis)
     {

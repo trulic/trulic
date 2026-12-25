@@ -23,6 +23,7 @@ internal sealed class IncrementalAnalysis
     private readonly ProgramFacts _program;
     private readonly Lazy<CallGraph> _calls;
     private readonly Lazy<Naming.EmitContext> _emitContext;
+    private readonly Lazy<CoreIr.Evaluation.CoreJudge> _judge;
     private readonly Lazy<NumericNarrowingAnalyzer.VisibleAliases>[] _visibleAliases;
     private readonly Lazy<string?>[] _entryRaising;
     private readonly Lazy<StrippedModuleCache?>[] _strippedModules;
@@ -32,6 +33,7 @@ internal sealed class IncrementalAnalysis
     private readonly Lazy<HashSet<string>> _tagAffectedModules;
     private readonly Lazy<HashSet<string>> _tagCalledFunctions;
     private readonly Lazy<HashSet<string>> _checkCalledFunctions;
+    private readonly Lazy<HashSet<string>> _constantCalledFunctions;
     private readonly Lazy<HashSet<string>> _emitAffectedModules;
 
     [Flags]
@@ -206,6 +208,24 @@ internal sealed class IncrementalAnalysis
         return reachable;
     }
 
+    /// <summary>The functions whose bodies the value of a constant can read: those it calls, and those the check of its
+    /// type calls.</summary>
+    private HashSet<string> ComputeConstantCalledFunctions()
+    {
+        var entered = new HashSet<string>(StringComparer.Ordinal);
+        var any = false;
+        foreach (var module in _baseline.Modules)
+            foreach (var constant in VariantDomains.TryModuleSyntax(module)?.Declarations.OfType<ConstDeclarationSyntax>() ?? [])
+            {
+                any = true;
+                if (constant.Value is { } value)
+                    entered.UnionWith(_calls.Value.Entered(module.Name, [value]));
+            }
+        if (any)
+            entered.UnionWith(_checkCalledFunctions.Value);
+        return ReachableFrom(_calls.Value, entered);
+    }
+
     private static HashSet<string> ComputeEmitAffectedModules(IReadOnlyList<ParsedModule> modules)
     {
         var affected = new HashSet<string>(StringComparer.Ordinal);
@@ -258,6 +278,7 @@ internal sealed class IncrementalAnalysis
         Unavailable = unavailable;
         _calls = new Lazy<CallGraph>(() => CallGraph.Build(baseline.Modules));
         _emitContext = new Lazy<Naming.EmitContext>(() => Naming.EmitContext.Build(baseline.Modules));
+        _judge = new Lazy<CoreIr.Evaluation.CoreJudge>(() => CoreIr.Evaluation.CoreJudge.Over(baseline.Analyses!));
         _visibleAliases = [.. baseline.Modules.Select(module => new Lazy<NumericNarrowingAnalyzer.VisibleAliases>(
             () => NumericNarrowingAnalyzer.VisibleAliases.For(module, baseline.Modules)))];
         _entryRaising = [.. baseline.Modules.Select((_, i) => new Lazy<string?>(() => EntryRaising(i, baseline)))];
@@ -271,6 +292,7 @@ internal sealed class IncrementalAnalysis
             _calls.Value, _calls.Value.Modules.Where(node => _tagAffectedModules.Value.Contains(node.Value)).Select(node => node.Key)));
         _checkCalledFunctions = new Lazy<HashSet<string>>(() => ReachableFrom(
             _calls.Value, _calls.Value.Edges.Keys.Where(key => key.StartsWith(CallGraph.CheckNodePrefix, StringComparison.Ordinal))));
+        _constantCalledFunctions = new Lazy<HashSet<string>>(ComputeConstantCalledFunctions);
         _emitAffectedModules = new Lazy<HashSet<string>>(() => ComputeEmitAffectedModules(baseline.Modules));
     }
 
@@ -359,6 +381,10 @@ internal sealed class IncrementalAnalysis
 
     /// <summary>The emitted names of the program, which a change to a function body does not change.</summary>
     internal Naming.EmitContext EmitContext => _emitContext.Value;
+
+    /// <summary>The judge of the declared types, whose checks a change to a function body does not change. The changed
+    /// module holds no typing of them.</summary>
+    internal CoreIr.Evaluation.CoreJudge Judge => _judge.Value;
 
     /// <summary>The aliases visible in the module at <paramref name="moduleIndex"/>, which a change to a function
     /// body does not change.</summary>
@@ -523,6 +549,11 @@ internal sealed class IncrementalAnalysis
             fullBecause = $"{changed.Name} can call an emitting function";
             return null;
         }
+        if (_constantCalledFunctions.Value.Contains($"{changed.Name}.{changedFn.Name}"))
+        {
+            fullBecause = $"the value of a constant reads {changed.Name}.{changedFn.Name}";
+            return null;
+        }
         if (_calls.Value.IntroducesCycle(changed.Name, changedFn))
         {
             fullBecause = "the change closes a call cycle";
@@ -616,6 +647,11 @@ internal sealed class IncrementalAnalysis
             fullBecause = $"a check calls {changed.Name}.{changedFn.Name}, which can now run a check";
             return null;
         }
+        if (preconditionAdvice && UnreadBindingsReadABody() is { } unread)
+        {
+            fullBecause = unread;
+            return null;
+        }
         return new Result(diagnostics, modules, typed)
         {
             ChangedDeclarationIndex = declarationIndex,
@@ -624,6 +660,24 @@ internal sealed class IncrementalAnalysis
             SkeletonHir = skeletonHir,
             ChangedBoundFunction = changedBoundFn,
         };
+
+        // The report on an unread binding says whether its value can fail, which the bodies of the functions it calls decide.
+        string? UnreadBindingsReadABody()
+        {
+            if (changedBoundFn is not null
+                && analysis.ModuleDiagnostics.Any(report => InChange(report)
+                    && report.Diagnostic.Code is DiagnosticCodes.UnusedBinding or DiagnosticCodes.UnusedParameter)
+                && Hir.HirWalk.DescendantsAndSelf(changedBoundFn).OfType<Hir.BoundCall>().Any(call =>
+                    call.Target is Hir.BoundDeclarationSymbol callee && string.Equals(callee.Module, changed.Name, StringComparison.Ordinal)))
+                return $"{changed.Name}.{changedFn.Name} has an unread binding and calls a function of its module";
+            (bool, bool) CanFail(FunctionDeclarationSyntax function, ModuleAnalysis home, IReadOnlyList<ModuleDiagnostic> reports) =>
+                BindingUseAnalyzer.CallCanFail(function, home, _baseline.Analyses!.TryFor, name => SemanticAnalyzer.UnreachableArms(
+                    [.. reports.Where(report => string.Equals(report.ModuleName, name, StringComparison.Ordinal)).Select(report => report.Diagnostic)]));
+            var before = _baseline.Analyses!.For(written);
+            return CanFail((FunctionDeclarationSyntax)writtenFn, before, _baseline.ModuleDiagnostics)
+                    == CanFail(changedFn, before.WithSingleFunction(changed, modules, changedFn), diagnostics)
+                ? null : $"the change decides whether a call to {changed.Name}.{changedFn.Name} can fail";
+        }
     }
 
     /// <summary>The baseline symbol tables, with the table of <paramref name="skeleton"/>'s module reading its

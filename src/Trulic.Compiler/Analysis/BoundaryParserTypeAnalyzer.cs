@@ -64,6 +64,10 @@ public static class BoundaryParserTypeAnalyzer
                                     DiagnosticSeverity.Error,
                                     typeCase.Location)));
                         break;
+                    case ErrorDeclarationSyntax e:
+                        foreach (var variant in e.Variants)
+                            CheckFields(moduleName, e.Name ?? "", [], variant.Fields, analysis, diagnostics);
+                        break;
                     case TypeAliasDeclarationSyntax a:
                         if (a.BaseType is { } baseType
                             && FindUnsupported(baseType, moduleName, a.Name ?? "", [], analysis) is { } bad)
@@ -214,7 +218,6 @@ public static class BoundaryParserTypeAnalyzer
         return analysis.DeclarationOf(bound)?.Kind switch
         {
             TypeDeclarationKind.Trait => new Unsupported(arg.Format(), "is a trait, which has no boundary parser"),
-            TypeDeclarationKind.Error => new Unsupported(arg.Format(), "is an error, which has no boundary parser"),
             _ => new Unsupported(arg.Format(), NoParser),
         };
     }
@@ -276,7 +279,6 @@ public static class BoundaryParserTypeAnalyzer
         return analysis.DeclarationOf(bound)?.Kind switch
         {
             TypeDeclarationKind.Trait => new Unsupported(arg.Format(), "is a trait, which has no boundary parser"),
-            TypeDeclarationKind.Error => new Unsupported(arg.Format(), "is an error, which has no boundary parser"),
             _ => new Unsupported(arg.Format(), NoParser),
         };
     }

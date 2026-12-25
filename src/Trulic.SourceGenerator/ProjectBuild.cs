@@ -471,7 +471,10 @@ internal static class ProjectBuild
             // A referenced project's findings are its own build's to report.
             if (md.ModuleName is not null && ownership?.ReferenceNames.Contains(md.ModuleName) == true)
                 continue;
-            if (md.ModuleName is not null && moduleSources.TryGetValue(md.ModuleName, out var source))
+            var index = md.Diagnostic.SourceFile is { } file ? paths.IndexOf(file) : -1;
+            if (index >= 0)
+                Report(md.Diagnostic, paths[index], texts[index]);
+            else if (md.ModuleName is not null && moduleSources.TryGetValue(md.ModuleName, out var source))
                 Report(md.Diagnostic, source.Path, source.Text);
             else
                 Report(md.Diagnostic, null, null);

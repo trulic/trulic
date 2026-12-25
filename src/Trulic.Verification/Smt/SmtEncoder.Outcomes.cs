@@ -257,6 +257,8 @@ internal sealed partial class SmtEncoder
         bool tolerateUnknownChecks,
         bool preserveCheckObligations = false)
     {
+        // A type parameter declares no check.
+        if (type?.Identity is BoundTypeIdentity.TypeParameter) return;
         if (type is null || _analysis.ResolveBaseType(type) is not { Base: var record })
             throw new EncoderUnknownException("a record input's type does not bind");
         if (_analysis.DeclarationOf(record) is not { } declared) return;
@@ -275,7 +277,7 @@ internal sealed partial class SmtEncoder
             var access = SynthesizedField(receiver, field.Name);
             if (includeNested)
                 AssumeRecordChecks(access,
-                    _analysis.MemberTypeOf(record, field.Name)
+                    _analysis.MemberTypeOf(record, field.Name) ?? field.Type.Type
                         ?? throw new EncoderUnknownException($"the field `{name}.{field.Name}` does not bind"),
                     env, aliases, depth + 1, includeNested: true,
                     tolerateUnknownChecks: tolerateUnknownChecks,
@@ -326,7 +328,7 @@ internal sealed partial class SmtEncoder
                 }
                 catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
                 {
-                    // A row landing check Z3 does not read contributes no fact.
+                    _exprEncoder.LeaveOutCheck(name, ex.Message);
                     _exprEncoder.DropObligationsSince(mark);
                 }
             }

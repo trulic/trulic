@@ -62,7 +62,7 @@ public closed record HappyPathObligation : global::System.IComparable<HappyPathO
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Count = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Count));
+                builder.Append("Count = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Count));
                 return true;
             }
 
@@ -89,9 +89,9 @@ public closed record HappyPathObligation : global::System.IComparable<HappyPathO
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
+        return leftRank switch
         {
-            (Variants.UntakenOutcomes left, Variants.UntakenOutcomes right) => CompareVariant2(left, right),
+            2 => CompareVariant2((Variants.UntakenOutcomes)this, (Variants.UntakenOutcomes)other),
             _ => 0
         };
 

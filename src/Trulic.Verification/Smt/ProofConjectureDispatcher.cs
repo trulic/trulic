@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Threading;
+using System.Text.RegularExpressions;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
@@ -142,9 +143,7 @@ public static class ProofConjectureDispatcher
         var skipped = new List<SkippedClaim>();
         using var executionCancellation = SolverBounds.UseExecutionCancellation(cancellationToken);
 
-        var evidenceLocationFingerprint = collectProofEvidence
-            ? EvidenceLocationFingerprint.Compute(boundModules)
-            : (ulong?)null;
+        var locations = new Lazy<ulong>(() => EvidenceLocationFingerprint.Compute(boundModules));
 
         var externTaint = ExternTaintAnalyzer.Analyze(modules);
 
@@ -225,10 +224,8 @@ public static class ProofConjectureDispatcher
                     if (proofClaimSink is null
                         && cache is not null
                         && cache.TryGetClaim(hir.Name, claimKey, out var cached)
-                        && (!collectProofEvidence
-                            || cached.SampledCases is not null
-                            || (cached.ProofEvidence is not null
-                                && cached.ProofEvidenceLocationFingerprint == evidenceLocationFingerprint)))
+                        && (!collectProofEvidence || cached.SampledCases is not null || cached.ProofEvidence is not null)
+                        && (cached.ProofEvidenceLocationFingerprint is not { } provedAt || provedAt == locations.Value))
                     {
                         hit = cached;
                     }
@@ -332,7 +329,7 @@ public static class ProofConjectureDispatcher
                 cache?.PutClaim(
                     claim.ModuleName,
                     claim.ClaimKey,
-                    ToCache(slot.Result, slot.BlockName, evidenceLocationFingerprint)
+                    ToCache(slot.Result, slot.BlockName, QuotesALine(slot.Result) ? locations.Value : null)
                         with { ReachedOutcomes = ToCache(slot.Reached, claim.Function) });
             }
             if (slot.Reached is { } reached)
@@ -449,7 +446,10 @@ public static class ProofConjectureDispatcher
         if (dischargeResult.Outcome == ProofDischargeEngine.Outcome.Failed)
         {
             if (crossCheck is null)
-                (crossCheck, crossCheckLoss, defect) = ClaimCrossCheck.ReplayCounterexample(block, fn, hir, witness);
+            {
+                var replay = ClaimCrossCheck.ReplayCounterexample(block, fn, hir, witness);
+                (crossCheck, crossCheckLoss, defect, message) = (replay.Check, replay.Reason, replay.Defect, replay.Told(message));
+            }
         }
         else if (dischargeResult.Outcome == ProofDischargeEngine.Outcome.Verified)
         {
@@ -532,7 +532,9 @@ public static class ProofConjectureDispatcher
         var sampled = MapConjectureOutcome(sampleResult.Outcome);
         var state = VerificationStatePolicy.FromPolicy(sampled.ToPolicy().SampledForallState(
                 sampleResult.Declined is ConjectureSampler.Decline.NoSampleReached or ConjectureSampler.Decline.AssertionUnreached
-                    || sampleResult.Reason == VerificationFailureReason.SolverIncomplete)
+                    || sampleResult.Reason == VerificationFailureReason.SolverIncomplete
+                    // Z3 found a counterexample that no run confirmed or refuted.
+                    || refusal.UnreadCheck is not null)
             .StateAfterResourceLoss(sampleResult.Reason == VerificationFailureReason.OperationalResourceFailure));
         var (message, reason, solverRefusal) = state switch
         {
@@ -711,10 +713,16 @@ public static class ProofConjectureDispatcher
     internal static bool IsCacheable(VerificationState state) =>
         state.ToPolicy().IsCacheable();
 
+    /// <summary>Whether the answer names a line of the source, so that it holds only while the source keeps its
+    /// lines.</summary>
+    private static bool QuotesALine(VerificationResult r) =>
+        r.ProofEvidence is not null
+        || new[] { r.Message, r.CrossCheck?.Detail }.Any(text => text is not null && Regex.IsMatch(text, @"\bline [0-9]"));
+
     private static CachedClaim ToCache(
         VerificationResult r,
         string blockName,
-        ulong? evidenceLocationFingerprint = null) =>
+        ulong? evidenceLocationFingerprint) =>
         new(r.EntryName, r.SourceFile, r.Line, r.Column, r.State, r.Message, r.TargetFunction, blockName, r.Reason,
             r.ProofEvidence, evidenceLocationFingerprint, r.SampledCases, CrossCheck: r.CrossCheck, Defect: r.Defect,
             Sample: r.Sample, SolverInputs: r.SolverInputs);
