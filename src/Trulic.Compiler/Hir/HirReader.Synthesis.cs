@@ -150,6 +150,7 @@ internal sealed partial class HirReader
         return Synthesize(unwrapped, scope, types, boundTypes, analysis, binders, typed.TypeOf);
     }
 
+    // A case with much of its own has its own method, to keep the stack of each level small (ADR-0104).
     internal BoundType? Synthesize(
         SyntaxView node,
         IReadOnlyDictionary<string, string> scope,
@@ -167,18 +168,8 @@ internal sealed partial class HirReader
         var lookupKnown = knownTypes ?? KnownTo(analysis);
         if (lookupKnown?.Invoke(node) is { } known)
             return known;
-        if (node is LiteralExpressionSyntax literal)
-            return LiteralShapes.DefaultLiteralTypeName(literal.LiteralKind) is { } name
-                ? analysis.BuiltInType(name, literal.Location)
-                : null;
-        if (node is LiteralPatternSyntax literalPat)
-            return LiteralShapes.DefaultLiteralTypeName(literalPat.LiteralKind) is { } patName
-                ? analysis.BuiltInType(patName, literalPat.Location)
-                : null;
-        if (node is UnaryPatternSyntax { FoldedSignedLiteral: { } folded })
-            return LiteralShapes.DefaultLiteralTypeName(folded.Kind) is { } foldedName
-                ? analysis.BuiltInType(foldedName, node.Location)
-                : null;
+        if (node is LiteralExpressionSyntax or LiteralPatternSyntax or UnaryPatternSyntax { FoldedSignedLiteral: not null })
+            return LiteralType(node, analysis);
 
         if (node is NameExpressionSyntax { Name: { } boundIdName }
             && boundTypes is not null
@@ -199,41 +190,19 @@ internal sealed partial class HirReader
         if (node is QualifiedNameExpressionSyntax { Parts.Count: >= 2 } examplePath
             && !scope.ContainsKey(examplePath.Parts[0])
             && binders?.Contains(examplePath.Parts[0]) != true
-            && analysis.ExampleRoot(examplePath.Parts) is { } exampleRoot
-            && analysis.BindType(exampleRoot.Type) is not null)
+            && NamesAnExample(examplePath.Parts, analysis))
         {
-            if (analysis.ExamplePathType(examplePath.Parts) is { } examplePathType)
-                return analysis.Relocate(examplePathType, node.Location);
-            return SynthesizeLastSegmentAsMember(
-                examplePath.Parts, examplePath.Location, scope, types, boundTypes, analysis, binders);
+            return analysis.ExamplePathType(examplePath.Parts) is { } examplePathType
+                ? analysis.Relocate(examplePathType, node.Location)
+                : SynthesizeLastSegmentAsMember(
+                    examplePath.Parts, examplePath.Location, scope, types, boundTypes, analysis, binders);
         }
 
         if (node is ExpressionStatementSyntax { Expression: { } wrappedExpr })
             return Read(wrappedExpr, scope, types, boundTypes, analysis, binders);
 
         if (node is MatchExpressionSyntax or TableExpressionSyntax || SyntaxBlockReturn.IsLambdaBody(node))
-        {
-            var branchSites = BranchResults(node, scope, types, boundTypes, analysis);
-            var expected = node switch
-            {
-                MatchExpressionSyntax match => match.Arms.Count,
-                TableExpressionSyntax table => table.Rows.Count,
-                _ => SyntaxBlockReturn.ReturnedExpressions((BlockSyntax)node).Count(),
-            };
-            if (expected == 0) return null;
-            if (branchSites.Count != expected) return null;
-            var candidates = new List<BoundType>(branchSites.Count);
-            foreach (var site in branchSites)
-            {
-                if (Read(
-                        site.Node, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is not { } candidate)
-                {
-                    return null;
-                }
-                candidates.Add(candidate);
-            }
-            return ConversionLattice.CommonType(candidates, analysis) is { } common ? analysis.Relocate(common, node.Location) : null;
-        }
+            return SynthesizeBranches(node, scope, types, boundTypes, analysis);
 
         if (node is TernaryExpressionSyntax conditional)
         {
@@ -244,50 +213,22 @@ internal sealed partial class HirReader
                 : null;
         }
 
-        if (node is WithExpressionSyntax { Base: { } withBase } with)
-        {
-            var baseType = Read(
-                withBase, scope, types, boundTypes, analysis, binders);
-            return baseType is null ? null : analysis.Relocate(baseType, with.Location);
-        }
+        if (node is WithExpressionSyntax { Base: { } withBase })
+            return Read(withBase, scope, types, boundTypes, analysis, binders) is { } baseType
+                ? analysis.Relocate(baseType, node.Location)
+                : null;
 
-        if (node is BinaryExpressionSyntax binary)
-        {
-            if (binary.Operator is "==" or "!=" or "<" or "<=" or ">" or ">="
-                or "&&" or "||")
-            {
-                return analysis.BuiltInType("Boolean", binary.Location);
-            }
+        if (node is BinaryExpressionSyntax { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" or "&&" or "||" }
+            or BinaryPatternSyntax { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" or "&&" or "||" }
+            or UnaryExpressionSyntax { Operator: "not" or "!" }
+            or UnaryPatternSyntax { Operator: "not" or "!" })
+            return analysis.BuiltInType("Boolean", node.Location);
 
-            if (binary.Operator is "+" or "-" or "*" && binary.Left is { } bLeft && binary.Right is { } bRight)
-            {
-                var left = Read(bLeft, scope, types, boundTypes, analysis, binders);
-                var right = Read(bRight, scope, types, boundTypes, analysis, binders);
-                return SumResult(binary.Operator, BuiltInBaseName(left, analysis), BuiltInBaseName(right, analysis))
-                    is { } operationResult
-                    ? analysis.BuiltInType(operationResult, binary.Location)
-                    : null;
-            }
-        }
+        if (node is BinaryExpressionSyntax { Operator: "+" or "-" or "*", Left: { } left, Right: { } right } sum)
+            return SynthesizeSum(sum.Operator, left, right, node.Location, scope, types, boundTypes, analysis, binders);
 
-        if (node is BinaryPatternSyntax binaryPat)
-        {
-            if (binaryPat.Operator is "==" or "!=" or "<" or "<=" or ">" or ">="
-                or "&&" or "||")
-            {
-                return analysis.BuiltInType("Boolean", binaryPat.Location);
-            }
-
-            if (binaryPat.Operator is "+" or "-" or "*" && binaryPat.Left is { } bpLeft && binaryPat.Right is { } bpRight)
-            {
-                var left = Read(bpLeft, scope, types, boundTypes, analysis, binders);
-                var right = Read(bpRight, scope, types, boundTypes, analysis, binders);
-                return SumResult(binaryPat.Operator, BuiltInBaseName(left, analysis), BuiltInBaseName(right, analysis))
-                    is { } operationResult
-                    ? analysis.BuiltInType(operationResult, binaryPat.Location)
-                    : null;
-            }
-        }
+        if (node is BinaryPatternSyntax { Operator: "+" or "-" or "*", Left: { } patLeft, Right: { } patRight } patSum)
+            return SynthesizeSum(patSum.Operator, patLeft, patRight, node.Location, scope, types, boundTypes, analysis, binders);
 
         // Grid operations and division preserve Rational through containers.
         if (node is RoundedExpressionSyntax
@@ -300,43 +241,15 @@ internal sealed partial class HirReader
                 : null;
         }
 
-        if (node is UnaryExpressionSyntax unary)
-        {
-            if (unary.Operator is "not" or "!")
-                return analysis.BuiltInType("Boolean", unary.Location);
-            if (unary.Operator == "-" && unary.Operand is { } unaryOp)
-            {
-                var operand = Read(unaryOp, scope, types, boundTypes, analysis, binders);
-                var operandBase = BuiltInBaseName(operand, analysis);
-                return operandBase is not null
-                       && ConversionLattice.IsNumeric(operandBase)
-                    ? analysis.BuiltInType(NegatedBase(operandBase)!, unary.Location)
-                    : null;
-            }
-        }
+        if (node is UnaryExpressionSyntax { Operator: "-", Operand: { } operand })
+            return SynthesizeNegation(operand, node.Location, scope, types, boundTypes, analysis, binders);
 
-        if (node is UnaryPatternSyntax unaryPat)
-        {
-            if (unaryPat.Operator is "not" or "!")
-                return analysis.BuiltInType("Boolean", unaryPat.Location);
-            if (unaryPat.Operator == "-" && unaryPat.Operand is { } unaryPatOp)
-            {
-                var operand = Read(unaryPatOp, scope, types, boundTypes, analysis, binders);
-                var operandBase = BuiltInBaseName(operand, analysis);
-                return operandBase is not null
-                       && ConversionLattice.IsNumeric(operandBase)
-                    ? analysis.BuiltInType(NegatedBase(operandBase)!, unaryPat.Location)
-                    : null;
-            }
-        }
+        if (node is UnaryPatternSyntax { Operator: "-", Operand: { } patOperand })
+            return SynthesizeNegation(patOperand, node.Location, scope, types, boundTypes, analysis, binders);
 
-        if (node is ListExpressionSyntax { Elements.Count: > 0 } list)
-        {
-            var composition = ComposeList(
-                list, scope, types, boundTypes, analysis, binders);
-            if (composition.ElementType is { } element)
-                return analysis.BuiltInType("List", [element], list.Location);
-        }
+        if (node is ListExpressionSyntax { Elements.Count: > 0 } list
+            && ComposeList(list, scope, types, boundTypes, analysis, binders).ElementType is { } element)
+            return analysis.BuiltInType("List", [element], list.Location);
 
         if (node is ConstructExpressionSyntax { Type: { } constructType })
             return analysis.ConstructType(constructType)
@@ -363,116 +276,21 @@ internal sealed partial class HirReader
         }
 
         if (node is IndexExpressionSyntax { Collection: { } indexCollection })
-        {
-            var collection = Read(indexCollection, scope, types, boundTypes, analysis, binders);
-            var resolved = collection is null ? null : analysis.ResolveBaseType(collection);
-            return resolved?.Base switch
-            {
-                { Identity: BoundTypeIdentity.BuiltIn { Name: "List" }, TypeArguments.Count: 1 } listType =>
-                    listType.TypeArguments[0],
-                _ => null,
-            };
-        }
+            return Read(indexCollection, scope, types, boundTypes, analysis, binders) is { } collection
+                ? ListElementOf(collection, analysis)
+                : null;
 
-        if (node is MemberAccessExpressionSyntax { Object: { } memberObj, MemberName: { } memberName } member)
-        {
-            var objectType = Read(memberObj, scope, types, boundTypes, analysis, binders);
-            if (memberName == "Length"
-                && objectType is not null
-                && analysis.ResolveBaseType(objectType)?.Base.Identity is
-                    BoundTypeIdentity.BuiltIn { Name: "String" or "Bytes" or "List" or "Map" })
-            {
-                return analysis.BuiltInType("Integer", member.Location);
-            }
-            if (objectType is not null)
-            {
-                var ownedField = analysis.MemberTypeOf(objectType, memberName)
-                    ?? (memberName == "Value" ? ValueOf(objectType, analysis) : null);
-                if (ownedField is not null)
-                    return analysis.Relocate(ownedField, member.Location);
-            }
-            else if (DeclaredName(memberObj, scope, analysis) is { } declaredObject)
-            {
-                var fieldType = ResolveMemberTypeRef(
-                    declaredObject, memberName, analysis);
-                if (fieldType is not null)
-                    return analysis.BindType(fieldType);
-            }
-        }
+        if (node is MemberAccessExpressionSyntax { Object: { } memberObj, MemberName: { } memberName }
+            && SynthesizeMemberRead(
+                memberObj, memberName, node.Location, scope, types, boundTypes, analysis, binders) is { } memberType)
+            return memberType;
 
-        if (node is CallExpressionSyntax call && AsMemberPath(call.Target, scope) is { } calledMember)
-        {
-            var receiver = ReadMemberObject(calledMember, scope, types, boundTypes, analysis, binders);
-            var signature = IntrinsicCallSignatures.Named(MemberForTyping(calledMember.MemberName, analysis, called: true))
-                .FirstOrDefault(candidate => candidate.Arity == call.Arguments.Count);
-            if (signature is not null)
-            {
-                var intrinsicResult = IntrinsicCallSignatures.ResultOf(signature,
-                    receiver is null
-                        ? null
-                        : IntrinsicCallSignatures.ResolveReceiver(signature, receiver, analysis),
-                    call.Location,
-                    analysis);
-                if (intrinsicResult is not null) return intrinsicResult;
-            }
+        if (node is CallExpressionSyntax call
+            && SynthesizeReceiverCall(call, scope, types, boundTypes, analysis, binders) is { } receiverCall)
+            return receiverCall;
 
-            if (TemporalResult(receiver, calledMember.MemberName, call.Arguments.Count, call.Location, analysis)
-                is { } temporalResult)
-                return temporalResult;
-
-            if (receiver is not null
-                && IntrinsicCallSignatures.KeyedResult(
-                    receiver, calledMember.MemberName, call.Arguments.Count, call.Location, analysis)
-                    is { } keyedResult)
-                return keyedResult;
-
-            if (BytesMembers.Of(calledMember.MemberName) is { } bytesMember
-                && bytesMember.Arity == call.Arguments.Count
-                && BytesMembers.NamesAByteString(MemberObjectTypeName(calledMember, scope, analysis), analysis)
-                && BytesMembers.ResultTypeOf(calledMember.MemberName, call.Location, analysis) is { } bytesResult)
-                return bytesResult;
-
-            if (CollectionIntrinsicBoundResult(
-                    call, call.Location, receiver, calledMember.MemberName, call.Arguments, called: true,
-                    scope, types, boundTypes, analysis, binders) is { } collectionResult)
-                return collectionResult;
-
-            if (call.Arguments.Count == 0
-                && IntrinsicMemberCalls.ZeroArgument(calledMember.MemberName)
-                && call.Target is { } callTarget
-                && Read(callTarget, scope, types, boundTypes, analysis, binders) is { } parenless)
-                return analysis.Relocate(parenless, call.Location);
-        }
-
-        if (AsMemberPath(node, scope) is { } propertyMember)
-        {
-            var signature = IntrinsicCallSignatures.Named(MemberForTyping(propertyMember.MemberName, analysis))
-                .FirstOrDefault(candidate => candidate.Arity == 0 && candidate.AllowsProperty);
-            if (signature is not null)
-            {
-                var receiver = ReadMemberObject(propertyMember, scope, types, boundTypes, analysis, binders);
-                var intrinsicResult = IntrinsicCallSignatures.ResultOf(signature,
-                    receiver is null
-                        ? null
-                        : IntrinsicCallSignatures.ResolveReceiver(signature, receiver, analysis),
-                    node.Location,
-                    analysis);
-                if (intrinsicResult is not null) return intrinsicResult;
-            }
-
-            if (TemporalMembers.ReceiversCarrying(propertyMember.MemberName).Count > 0
-                && TemporalResult(
-                    ReadMemberObject(propertyMember, scope, types, boundTypes, analysis, binders),
-                    propertyMember.MemberName, 0, node.Location, analysis) is { } temporalComponent)
-                return temporalComponent;
-
-            if (CollectionIntrinsicBoundResult(
-                    node, node.Location,
-                    ReadMemberObject(propertyMember, scope, types, boundTypes, analysis, binders),
-                    propertyMember.MemberName, Array.Empty<SyntaxView>(), called: false,
-                    scope, types, boundTypes, analysis, binders) is { } collectionResult)
-                return collectionResult;
-        }
+        if (SynthesizeProperty(node, scope, types, boundTypes, analysis, binders) is { } property)
+            return property;
 
         if (node is CallExpressionSyntax { Target: MemberAccessExpressionSyntax { Object: { } ufcsObj, MemberName: { } ufcsMember } } ufcsCall
             && Read(ufcsObj, scope, types, boundTypes, analysis, binders) is { } ufcsReceiver
@@ -482,6 +300,226 @@ internal sealed partial class HirReader
             return ufcsResult;
         }
 
+        return SynthesizeDeclared(node, scope, types, boundTypes, analysis, binders);
+    }
+
+    private static BoundType? LiteralType(SyntaxView node, ModuleAnalysis analysis) =>
+        (node switch
+        {
+            LiteralExpressionSyntax literal => LiteralShapes.DefaultLiteralTypeName(literal.LiteralKind),
+            LiteralPatternSyntax literal => LiteralShapes.DefaultLiteralTypeName(literal.LiteralKind),
+            UnaryPatternSyntax { FoldedSignedLiteral: { } folded } => LiteralShapes.DefaultLiteralTypeName(folded.Kind),
+            _ => null,
+        }) is { } name
+            ? analysis.BuiltInType(name, node.Location)
+            : null;
+
+    private static bool NamesAnExample(IReadOnlyList<string> parts, ModuleAnalysis analysis) =>
+        analysis.ExampleRoot(parts) is { } root && analysis.BindType(root.Type) is not null;
+
+    private BoundType? SynthesizeBranches(
+        SyntaxView node,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, WrittenType> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis)
+    {
+        var branchSites = BranchResults(node, scope, types, boundTypes, analysis);
+        var expected = node switch
+        {
+            MatchExpressionSyntax match => match.Arms.Count,
+            TableExpressionSyntax table => table.Rows.Count,
+            _ => SyntaxBlockReturn.ReturnedExpressions((BlockSyntax)node).Count(),
+        };
+        if (expected == 0) return null;
+        if (branchSites.Count != expected) return null;
+        var candidates = new List<BoundType>(branchSites.Count);
+        foreach (var site in branchSites)
+        {
+            if (Read(
+                    site.Node, site.Scope, site.Types, site.BoundTypes, analysis, site.Binders) is not { } candidate)
+            {
+                return null;
+            }
+            candidates.Add(candidate);
+        }
+        return ConversionLattice.CommonType(candidates, analysis) is { } common ? analysis.Relocate(common, node.Location) : null;
+    }
+
+    private BoundType? SynthesizeSum(
+        string @operator,
+        SyntaxView left,
+        SyntaxView right,
+        SourceLocation location,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, WrittenType> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders)
+    {
+        var leftType = Read(left, scope, types, boundTypes, analysis, binders);
+        var rightType = Read(right, scope, types, boundTypes, analysis, binders);
+        return SumResult(@operator, BuiltInBaseName(leftType, analysis), BuiltInBaseName(rightType, analysis)) is { } sum
+            ? analysis.BuiltInType(sum, location)
+            : null;
+    }
+
+    private BoundType? SynthesizeNegation(
+        SyntaxView operand,
+        SourceLocation location,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, WrittenType> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders) =>
+        BuiltInBaseName(Read(operand, scope, types, boundTypes, analysis, binders), analysis) is { } operandBase
+        && ConversionLattice.IsNumeric(operandBase)
+            ? analysis.BuiltInType(NegatedBase(operandBase)!, location)
+            : null;
+
+    private static BoundType? ListElementOf(BoundType collection, ModuleAnalysis analysis) =>
+        analysis.ResolveBaseType(collection)?.Base is
+            { Identity: BoundTypeIdentity.BuiltIn { Name: "List" }, TypeArguments: [var element] }
+            ? element
+            : null;
+
+    private BoundType? SynthesizeMemberRead(
+        SyntaxView memberObj,
+        string memberName,
+        SourceLocation location,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, WrittenType> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders)
+    {
+        var objectType = Read(memberObj, scope, types, boundTypes, analysis, binders);
+        if (memberName == "Length"
+            && objectType is not null
+            && analysis.ResolveBaseType(objectType)?.Base.Identity is
+                BoundTypeIdentity.BuiltIn { Name: "String" or "Bytes" or "List" or "Map" })
+        {
+            return analysis.BuiltInType("Integer", location);
+        }
+        if (objectType is not null)
+        {
+            var ownedField = analysis.MemberTypeOf(objectType, memberName)
+                ?? (memberName == "Value" ? ValueOf(objectType, analysis) : null);
+            if (ownedField is not null)
+                return analysis.Relocate(ownedField, location);
+        }
+        else if (DeclaredName(memberObj, scope, analysis) is { } declaredObject)
+        {
+            var fieldType = ResolveMemberTypeRef(
+                declaredObject, memberName, analysis);
+            if (fieldType is not null)
+                return analysis.BindType(fieldType);
+        }
+        return null;
+    }
+
+    private BoundType? SynthesizeReceiverCall(
+        CallExpressionSyntax call,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, WrittenType> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders)
+    {
+        if (AsMemberPath(call.Target, scope) is not { } calledMember)
+            return null;
+        var receiver = ReadMemberObject(calledMember, scope, types, boundTypes, analysis, binders);
+        var signature = IntrinsicCallSignatures.Named(MemberForTyping(calledMember.MemberName, analysis, called: true))
+            .FirstOrDefault(candidate => candidate.Arity == call.Arguments.Count);
+        if (signature is not null)
+        {
+            var intrinsicResult = IntrinsicCallSignatures.ResultOf(signature,
+                receiver is null
+                    ? null
+                    : IntrinsicCallSignatures.ResolveReceiver(signature, receiver, analysis),
+                call.Location,
+                analysis);
+            if (intrinsicResult is not null) return intrinsicResult;
+        }
+
+        if (TemporalResult(receiver, calledMember.MemberName, call.Arguments.Count, call.Location, analysis)
+            is { } temporalResult)
+            return temporalResult;
+
+        if (receiver is not null
+            && IntrinsicCallSignatures.KeyedResult(
+                receiver, calledMember.MemberName, call.Arguments.Count, call.Location, analysis)
+                is { } keyedResult)
+            return keyedResult;
+
+        if (BytesMembers.Of(calledMember.MemberName) is { } bytesMember
+            && bytesMember.Arity == call.Arguments.Count
+            && BytesMembers.NamesAByteString(MemberObjectTypeName(calledMember, scope, analysis), analysis)
+            && BytesMembers.ResultTypeOf(calledMember.MemberName, call.Location, analysis) is { } bytesResult)
+            return bytesResult;
+
+        if (CollectionIntrinsicBoundResult(
+                call, call.Location, receiver, calledMember.MemberName, call.Arguments, called: true,
+                scope, types, boundTypes, analysis, binders) is { } collectionResult)
+            return collectionResult;
+
+        if (call.Arguments.Count == 0
+            && IntrinsicMemberCalls.ZeroArgument(calledMember.MemberName)
+            && call.Target is { } callTarget
+            && Read(callTarget, scope, types, boundTypes, analysis, binders) is { } parenless)
+            return analysis.Relocate(parenless, call.Location);
+        return null;
+    }
+
+    private BoundType? SynthesizeProperty(
+        SyntaxView node,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, WrittenType> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders)
+    {
+        if (AsMemberPath(node, scope) is not { } propertyMember)
+            return null;
+        var signature = IntrinsicCallSignatures.Named(MemberForTyping(propertyMember.MemberName, analysis))
+            .FirstOrDefault(candidate => candidate.Arity == 0 && candidate.AllowsProperty);
+        if (signature is not null)
+        {
+            var receiver = ReadMemberObject(propertyMember, scope, types, boundTypes, analysis, binders);
+            var intrinsicResult = IntrinsicCallSignatures.ResultOf(signature,
+                receiver is null
+                    ? null
+                    : IntrinsicCallSignatures.ResolveReceiver(signature, receiver, analysis),
+                node.Location,
+                analysis);
+            if (intrinsicResult is not null) return intrinsicResult;
+        }
+
+        if (TemporalMembers.ReceiversCarrying(propertyMember.MemberName).Count > 0
+            && TemporalResult(
+                ReadMemberObject(propertyMember, scope, types, boundTypes, analysis, binders),
+                propertyMember.MemberName, 0, node.Location, analysis) is { } temporalComponent)
+            return temporalComponent;
+
+        if (CollectionIntrinsicBoundResult(
+                node, node.Location,
+                ReadMemberObject(propertyMember, scope, types, boundTypes, analysis, binders),
+                propertyMember.MemberName, Array.Empty<SyntaxView>(), called: false,
+                scope, types, boundTypes, analysis, binders) is { } collectionResult)
+            return collectionResult;
+        return null;
+    }
+
+    /// <summary>The type that a declaration gives <paramref name="node"/>, a call or a name that no operation of its
+    /// receiver types.</summary>
+    private BoundType? SynthesizeDeclared(
+        SyntaxView node,
+        IReadOnlyDictionary<string, string> scope,
+        IReadOnlyDictionary<string, WrittenType> types,
+        IReadOnlyDictionary<string, BoundType>? boundTypes,
+        ModuleAnalysis analysis,
+        ISet<string>? binders)
+    {
         if (node is CallExpressionSyntax { Target: { } aliasTarget }
             && AliasCallOf(aliasTarget, analysis, binders) is { } aliasPlan)
             return analysis.Relocate(aliasPlan.ResultType, node.Location);

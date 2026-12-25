@@ -26,4 +26,6 @@ Thus a chain of operators, calls or `else if` counts one level for each link, al
 A generator of Trulic code can reach the limit with such a chain. A decision table or a `let` for each part has no such cost.
 
 A new stage or construct must keep its recursive calls small enough for 256 levels on 1.4 MB.
+A debug build reserves stack for every case of a method on each call.
+So a case with many values of its own belongs in its own method, not in the method that calls itself.
 If that stack or the size of a call changes, measure the depth again before you change the limit.

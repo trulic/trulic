@@ -37,6 +37,27 @@ internal sealed partial class HirBinder
                 positions.Add(new BoundPatternPosition(child, position.Field, position.Describes));
             }
         }
+
+        var outerPositions = positions.ToImmutable();
+        var bound = PatternOf(pattern, type, slot, topLevel, below, ref outerPositions);
+        return Register(bound with
+        {
+            Positions = outerPositions,
+            Binders = [.. HirReader.ArmBindingIdentifiers(pattern)],
+            BindingPositions = [.. HirReader.ArmBindingPositions(pattern)
+                .Select(position => new BoundBindingPosition(position.Name, position.Positional, position.Field))],
+            UnionOwner = WrittenOwners.PatternUnionOwner(pattern, _analysis),
+            OwnerSpelling = WrittenOwners.PatternOwnerSpelling(pattern, _analysis),
+            PayloadBindings = handling is null ? [] : [.. HirReader.KindPayloadBindings(pattern, handling, _analysis)],
+        });
+    }
+
+    // Its own method, so a level of a nested pattern does not hold the stack of every case (ADR-0104).
+    private BoundPattern PatternOf(
+        SyntaxView pattern, BoundType? type, BoundType? slot, bool topLevel, Dictionary<SyntaxNode, BoundPattern> below,
+        ref ImmutableArray<BoundPatternPosition> outerPositions)
+    {
+        var syntax = pattern.Node;
         BoundPattern Child(SyntaxView node)
         {
             var unwrapped = UnwrapExpressionParens(node);
@@ -61,7 +82,6 @@ internal sealed partial class HirBinder
             return (new BoundAsPattern(syntax, type, slot, wildcard, binder), [new BoundPatternPosition(wildcard, null, null)]);
         }
 
-        var outerPositions = positions.ToImmutable();
         BoundPattern bound;
         switch (pattern)
         {
@@ -293,17 +313,7 @@ internal sealed partial class HirBinder
                 bound = new BoundValuePattern(syntax, type, slot, ValueOf(pattern));
                 break;
         }
-
-        return Register(bound with
-        {
-            Positions = outerPositions,
-            Binders = [.. HirReader.ArmBindingIdentifiers(pattern)],
-            BindingPositions = [.. HirReader.ArmBindingPositions(pattern)
-                .Select(position => new BoundBindingPosition(position.Name, position.Positional, position.Field))],
-            UnionOwner = WrittenOwners.PatternUnionOwner(pattern, _analysis),
-            OwnerSpelling = WrittenOwners.PatternOwnerSpelling(pattern, _analysis),
-            PayloadBindings = handling is null ? [] : [.. HirReader.KindPayloadBindings(pattern, handling, _analysis)],
-        });
+        return bound;
     }
 
     private BoundRecordPattern BindRecordPattern(
