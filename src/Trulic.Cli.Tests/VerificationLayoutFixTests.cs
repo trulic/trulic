@@ -286,27 +286,25 @@ public sealed class VerificationLayoutFixTests : IDisposable
             """, functions: 1);
     }
 
-    /// <summary>A comment that ends the signature's line stays there. The formatter would move it, so the fix
-    /// leaves the file to the author, the same on each run, and the build names the block.</summary>
+    /// <summary>A comment that ends the signature's line goes after the brace that joins this line (#1952).</summary>
     [Fact]
-    public void ACommentTheFormatterWouldMove_LeavesTheFileToTheAuthor()
+    public void ACommentThatEndsTheSignature_StaysOnItsLine()
     {
-        const string source = "module M\n\npure Id(n: Integer): Integer // the identity\n    verify \"id\" { (1) == 1 } { return n }\n";
-        var path = Write(source);
-        const string skipped = "  skipped a.trulic (formatting would drop or move a comment)\n"
-            + "Fixed 0 of 1 file(s); 1 skipped: move the comment the formatter would drop or move, then run trulic compile fix again.\n";
+        AssertMovedOnce("""
+            module M
 
-        Assert.Equal((0, skipped), RunFix());
-        Assert.Equal((0, skipped), RunFix());
+            pure Id(n: Integer): Integer // the identity
+                verify "id" { (1) == 1 } { return n } // the end
 
-        Assert.Equal(source, File.ReadAllText(path));
-        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
-        Assert.Equal(1, exit);
-        Assert.Equal(
-            [
-                "  ERR TRULIC2212 a.trulic(4,5): the verification of `Id` comes before its body; a function's verification belongs last inside its body",
-                "Build aborted due to compilation errors.",
-            ],
-            CliCommandHarness.DiagnosticsAndVerdict(output));
+            """, """
+            module M
+
+            pure Id(n: Integer): Integer {  // the identity
+                return n
+
+                verify "id" { (1) == 1 }
+            }  // the end
+
+            """, functions: 1);
     }
 }

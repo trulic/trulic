@@ -8,10 +8,12 @@ internal static class RefactorCheck
 {
     /// <summary>The refusal of a refactoring whose <paramref name="edits"/> put an error in a document that had none,
     /// or null. A document that already had an error does not count, because its errors can change for any edit. A
-    /// missing row does not count either, because a declaration that a refactoring writes has no rows yet.</summary>
+    /// missing row does not count either, because a declaration that a refactoring writes has no rows yet. A rename
+    /// gives the symbols <paramref name="before"/> it, and is refused too when a name would then name another
+    /// declaration, which gives no error.</summary>
     public static RenameRefusal? Refusal(
         TrulicWorkspace workspace, IReadOnlyList<RangeEdit> edits, string what, string uri, int line, int column,
-        IReadOnlyList<FileRename>? moved = null, CreatedFile? created = null)
+        IReadOnlyList<FileRename>? moved = null, CreatedFile? created = null, SymbolGraph? before = null)
     {
         var copy = workspace.Copy();
         // The client refuses an edit of another version, and the plan's lines are not the lines of this text.
@@ -33,6 +35,45 @@ internal static class RefactorCheck
                     DiagnosticCodes.RefactorAddsError,
                     $"Cannot {what}: line {error.Location.Line} of '{at[(at.LastIndexOf('/') + 1)..]}' would have an error. {error.Code}: {error.Message}",
                     uri, line, column);
+        }
+        if (before is null || copy.GetSymbolGraph() is var after && NameThatChanges(before, after, edits, places) is not var (span, name, taken))
+            return null;
+        var named = taken is null ? "another declaration"
+            : $"the {RenameEngine.LabelOf(after, taken)}{(taken.Container.Length > 0 ? $" of '{taken.Container}'" : "")}";
+        return new RenameRefusal(
+            DiagnosticCodes.RenameConflict,
+            $"Cannot {what}: '{name}' on line {span.Line} of '{span.Uri[(span.Uri.LastIndexOf('/') + 1)..]}' would then name {named}.",
+            uri, line, column);
+    }
+
+    /// <summary>The first name that names another declaration after <paramref name="edits"/>, as it is written then, and
+    /// what it names, or null when the graph does not know. A local starts with a lowercase letter, so it hides no
+    /// declaration and is not compared.</summary>
+    private static (SymbolSpan Span, string Name, SymbolKey? Named)? NameThatChanges(
+        SymbolGraph before, SymbolGraph after, IReadOnlyList<RangeEdit> edits, IReadOnlyDictionary<string, string> places)
+    {
+        var byLine = edits.ToLookup(edit => (edit.Uri, edit.StartLine));
+        (string Uri, int Line, int Column) Moved(SymbolSpan span) => (
+            places.GetValueOrDefault(span.Uri, span.Uri),
+            span.Line,
+            span.Column + byLine[(span.Uri, span.Line)].Where(edit => edit.StartColumn < span.Column)
+                .Sum(edit => edit.NewText.Length - (edit.EndColumn - edit.StartColumn)));
+
+        var named = after.AllReferences.ToLookup(
+            reference => (reference.Span.Uri, reference.Span.Line, reference.Span.Column), reference => reference.Key);
+        foreach (var reference in before.AllReferences
+            .OrderBy(r => r.Span.Uri, StringComparer.Ordinal).ThenBy(r => r.Span.Line).ThenBy(r => r.Span.Column))
+        {
+            if (reference.Key.Kind == SymbolKind.Local
+                || before.HasAmbiguousDefinitions(reference.Key)
+                || before.GetDefinition(reference.Key) is not { } definition)
+                continue;
+            var declared = Moved(definition.NameSpan);
+            var now = named[Moved(reference.Span)].Where(key => after.GetDefinition(key) is not null).ToList();
+            if (now.Exists(key => after.IsDeclaredAt(key, declared.Uri, declared.Line, declared.Column)))
+                continue;
+            var renamed = byLine[(reference.Span.Uri, reference.Span.Line)].FirstOrDefault(edit => edit.StartColumn == reference.Span.Column);
+            return (reference.Span, renamed?.NewText ?? reference.Key.Name, now.FirstOrDefault());
         }
         return null;
     }

@@ -38,7 +38,7 @@ _Project: `patterns`_
 - unusable weights reject · `AllocationDrift` · verified
 - off-grid total rejects · `AllocationDrift` · verified
 
-**Evidence in this build** · source `01db70536fcf`
+**Evidence in this build** · source `bb55af9d3df3`
 
 - **Build:** passed
 - **Examples:** 35 passed ([Add](Patterns.Money.md#/declarations/function/416464) 2, [Subtract](Patterns.Money.md#/declarations/function/5375627472616374) 2, [Multiply](Patterns.Money.md#/declarations/function/4d756c7469706c79) 1, [LessThan](Patterns.Money.md#/declarations/function/4c6573735468616e) 3, [GreaterThan](Patterns.Money.md#/declarations/function/477265617465725468616e) 3, [Allocate](Patterns.Money.md#/declarations/function/416c6c6f63617465) 10, [AllocateEvenly](Patterns.Money.md#/declarations/function/416c6c6f636174654576656e6c79) 5, [AllocationDrift](Patterns.Money.md#/declarations/function/416c6c6f636174696f6e4472696674) 9)

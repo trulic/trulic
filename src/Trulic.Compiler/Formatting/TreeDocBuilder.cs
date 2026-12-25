@@ -105,27 +105,50 @@ internal sealed partial class TreeDocBuilder
     public Doc BuildModule()
     {
         var module = _tree.Root.ChildNode(SyntaxKind.Module)!;
-        var entries = new List<Doc> { BuildModuleHeader(module.ChildNode(SyntaxKind.ModuleHeader)!) };
+        var header = module.ChildNode(SyntaxKind.ModuleHeader)!;
+        var entries = new List<Doc> { BuildMember(Member(header, () => BuildModuleHeader(header))) };
 
-        var imports = module.ChildNodes(SyntaxKind.Import).Select(BuildImport).ToList();
+        var imports = new List<(string Path, Doc Content, List<int> Comments)>();
+        foreach (var import in module.ChildNodes(SyntaxKind.Import))
+        {
+            var mark = _taken.Count;
+            var (path, text) = BuildImport(import);
+            var content = BuildMember(Member(import, () => T(text)));
+            imports.Add((path, content, _taken.GetRange(mark, _taken.Count - mark)));
+        }
         if (imports.Count > 0)
         {
+            var sorted = imports.OrderBy(i => i.Path, StringComparer.Ordinal).ToList();
+            RecordOrder(sorted.Select(i => i.Comments).ToList());
             entries.Add(Doc.Nil); // exactly one blank between header and imports
-            foreach (var import in imports.OrderBy(i => i.Path, StringComparer.Ordinal))
-                entries.Add(T(import.Text));
+            entries.AddRange(sorted.Select(i => i.Content));
         }
 
+        var isFirst = true;
         foreach (var item in module.ChildNodes())
         {
             if (item.Kind is SyntaxKind.ModuleHeader or SyntaxKind.Import)
                 continue;
-            AppendTopLevelLeading(entries, TakeLeading(First(item)));
-            entries.Add(item.Kind == SyntaxKind.Rationale ? BuildRationale(item) : BuildDeclaration(item));
+            AppendTopLevelLeading(entries, isFirst ? BelowImports(First(item)) : TakeLeading(First(item)));
+            isFirst = false;
+            entries.Add(BuildMember(Member(item, () =>
+                item.Kind == SyntaxKind.Rationale ? BuildRationale(item) : BuildDeclaration(item))));
         }
 
-        AppendModuleTail(entries, TakeLeading(_tokens[_tokens.Count - 1]));
+        var end = _tokens[_tokens.Count - 1];
+        AppendModuleTail(entries, isFirst ? BelowImports(end) : TakeLeading(end));
 
         return Doc.Join(Doc.Hardline, entries);
+    }
+
+    // An own-line comment above the header or an import goes below the imports, before what follows them.
+    private List<Doc> BelowImports(SyntaxToken next)
+    {
+        var mark = _taken.Count;
+        var leading = TakeLeading(next);
+        foreach (var position in _taken.Skip(mark))
+            _reordered[position] = (next.Span.Start, 0);
+        return leading;
     }
 
     private static Doc BuildModuleHeader(SyntaxNode header)
@@ -321,6 +344,16 @@ internal sealed partial class TreeDocBuilder
     // starts and the place its member takes in the output.
     private readonly Dictionary<int, (int Anchor, int Rank)> _reordered = new();
 
+    /// <summary>Records that the output holds these groups of comments in this order.</summary>
+    private void RecordOrder(List<List<int>> groups)
+    {
+        if (groups.SelectMany(group => group).DefaultIfEmpty(-1).Min() is not (var anchor and >= 0))
+            return;
+        for (var rank = 0; rank < groups.Count; rank++)
+            foreach (var position in groups[rank])
+                _reordered[position] = (anchor, rank);
+    }
+
     /// <summary>The order in which the output holds the comments of the tree: source order, except that the comments
     /// of a member the builder writes out of source order move with it.</summary>
     public IEnumerable<SyntaxTrivia> CommentsInOutputOrder(IEnumerable<SyntaxTrivia> comments) =>
@@ -338,9 +371,10 @@ internal sealed partial class TreeDocBuilder
         SyntaxToken? closing,
         bool blankBetween = false,
         bool spaceBeforeBrace = true,
-        int? blankBefore = null)
+        int? blankBefore = null,
+        Doc? headerComment = null)
     {
-        var headerTrailing = TakeTrailing(headerLine);
+        var headerTrailing = Joined(headerComment, TakeTrailing(headerLine));
         var entries = new List<Doc>();
         for (var i = 0; i < items.Count; i++)
         {
@@ -354,12 +388,7 @@ internal sealed partial class TreeDocBuilder
             }
             AppendMemberLeading(entries, leading, isFirst: entries.Count == 0);
 
-            var outer = _memberStart;
-            _memberStart = item.First.Span.Start;
-            var doc = item.Build();
-            _memberStart = outer;
-            var trailing = Joined(TakeTrailing(item.SelfLine), TakeTrailingAtEnd(item.Last, item.SelfLine));
-            entries.Add(trailing is null ? doc : Doc.Concat(doc, T("  "), trailing));
+            entries.Add(BuildMember(item));
         }
 
         if (closing is not null)
@@ -373,13 +402,27 @@ internal sealed partial class TreeDocBuilder
 
         var opening = Doc.Concat(header, T(spaceBeforeBrace ? " {" : "{"));
         if (headerTrailing is not null)
-            opening = Doc.Concat(opening, T("  "), headerTrailing);
+            opening = Doc.Concat(opening, Doc.Indent(Doc.Concat(T("  "), headerTrailing)));
         if (entries.Count == 0)
             return Doc.Concat(opening, Doc.Hardline, T("}"));
 
         var body = Doc.Indent(Doc.Concat(Doc.Hardline, Doc.Join(Doc.Hardline, entries)));
         return Doc.Concat(opening, body, Doc.Hardline, T("}"));
     }
+
+    /// <summary>The doc of <paramref name="item"/>, then the comments after code on its own line and on its last
+    /// line.</summary>
+    private Doc BuildMember(MemberItem item)
+    {
+        var outer = _memberStart;
+        _memberStart = item.First.Span.Start;
+        var doc = item.Build();
+        _memberStart = outer;
+        return WithComment(doc, Joined(TakeTrailing(item.SelfLine), TakeTrailingAtEnd(item.Last, item.SelfLine)));
+    }
+
+    private static Doc WithComment(Doc code, Doc? comment) =>
+        comment is null ? code : Doc.Concat(code, T("  "), comment);
 
     private static void AppendMemberLeading(List<Doc> entries, List<Doc> leading, bool isFirst)
     {

@@ -65,7 +65,8 @@ public static class RenameEngine
         {
             Version = outcome.DocumentVersions.GetValueOrDefault(e.Uri),
         });
-        return RefactorCheck.Refusal(workspace, [.. edits], $"rename '{outcome.OldName}' to '{outcome.NewName}'", uri, line, column, outcome.FileRenames)
+        return RefactorCheck.Refusal(workspace, [.. edits], $"rename '{outcome.OldName}' to '{outcome.NewName}'", uri, line, column, outcome.FileRenames,
+                before: workspace.GetSymbolGraph())
             is { } refusal ? RenameOutcome.Refused(refusal) : outcome;
     }
 
@@ -342,7 +343,7 @@ public static class RenameEngine
         else if (!IsValidIdentifier(newName, requireUppercase: key.Kind != SymbolKind.Local))
         {
             var expectedCase = key.Kind == SymbolKind.Local ? "lowercase" : "an uppercase";
-            problem = $"'{newName}' is not a valid {(graph.GetDefinition(key)?.BoundDeclaration is BoundConstDecl ? "constant" : KindLabel(key.Kind))} name (must start with {expectedCase} letter and contain only letters, digits, and underscores)";
+            problem = $"'{newName}' is not a valid {LabelOf(graph, key)} name (must start with {expectedCase} letter and contain only letters, digits, and underscores)";
         }
 
         return problem is null
@@ -490,6 +491,10 @@ public static class RenameEngine
 
         return TrulicIdentifier.IsValid(name);
     }
+
+    /// <summary>What <paramref name="key"/> is to an author. A constant has the symbol kind of a function.</summary>
+    internal static string LabelOf(SymbolGraph graph, SymbolKey key) =>
+        graph.GetDefinition(key)?.BoundDeclaration is BoundConstDecl ? "constant" : KindLabel(key.Kind);
 
     private static string KindLabel(SymbolKind kind) => kind switch
     {

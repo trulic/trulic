@@ -237,7 +237,8 @@ public static class MoveEngine
             else if (selectivelyImportsDecl)
             {
                 var remaining = sourceImport!.TypeList.Where(n => n != declName).ToList();
-                var newImportText = FormatSelectiveImport(targetModuleName, null, [declName]);
+                // Two imports cannot share an alias, so the new one takes it only from an import that goes away.
+                var newImportText = FormatSelectiveImport(targetModuleName, remaining.Count > 0 ? null : sourceImport.Alias, [declName]);
                 var node = sourceImport.Node;
                 if (remaining.Count > 0)
                 {

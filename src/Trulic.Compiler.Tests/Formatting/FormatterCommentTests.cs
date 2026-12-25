@@ -44,15 +44,150 @@ public class FormatterCommentTests
     [Fact]
     public void ACommentWithNoPlace_StopsTheFormat_AtThatComment()
     {
-        const string source = "module M\n\ntype Age: Integer\n    check value >= 0 /* nonneg */ rejects E.Bad\n\nerror E { Bad }\n";
+        const string source = "module M\n\npure F(xs: List<Integer>): Integer {\n    return xs\n        .take(1) // the first\n        .sum(x => x)\n}\n";
 
         var result = Formatter.Format(source);
 
         Assert.Null(result.Output);
         var diagnostic = Assert.Single(result.Diagnostics);
         Assert.Equal(DiagnosticCodes.FormatterWouldDropComment, diagnostic.Code);
-        Assert.Contains("'nonneg'", diagnostic.Message, StringComparison.Ordinal);
-        Assert.Equal(new SourceLocation(4, 22), diagnostic.Location);
+        Assert.Contains("'the first'", diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(new SourceLocation(5, 18), diagnostic.Location);
+    }
+
+    [Fact]
+    public void ACommentAtTheEndOfAFormattedLine_StaysOnThatLine()
+    {
+        const string comment = "  // c";
+        var failures = new List<string>();
+        var checkedLines = 0;
+        foreach (var (name, source) in SyntaxTreeTests.Corpus())
+        {
+            // The text of a rationale is prose, where `//` starts no comment.
+            if (Formatter.Format(source).Output?.Replace("\r\n", "\n") is not { } formatted
+                || formatted.Contains("rationale", StringComparison.Ordinal))
+                continue;
+            var lines = formatted.Split('\n');
+            for (var i = 0; i < lines.Length; i++)
+            {
+                // A comment that makes a line too wide wraps it, and a line takes one comment.
+                if (lines[i].Length is 0 || lines[i].Length + comment.Length > FormattingOptions.Default.LineWidth
+                    || lines[i].Contains("//", StringComparison.Ordinal) || lines[i].Contains("/*", StringComparison.Ordinal))
+                    continue;
+                var commented = string.Join("\n", lines.Select((line, at) => at == i ? line + comment : line));
+                checkedLines++;
+                if (Formatter.Format(commented).Output != commented)
+                    failures.Add($"{name}:{i + 1}: {lines[i]}");
+            }
+        }
+
+        Assert.True(checkedLines > 2000, $"only {checkedLines} lines checked");
+        Assert.True(failures.Count == 0, $"{failures.Count} lines:\n" + string.Join("\n", failures.Take(20)));
+    }
+
+    /// <summary>A comment moves with the code it ends: the brace that opens a body joins the signature line, and the
+    /// imports are sorted.</summary>
+    [Fact]
+    public void ACommentAfterCode_StaysWithThatCode_WhenTheLayoutChanges()
+    {
+        const string source = """
+            module M // header
+            import Z // last
+            import A { C, B } // first
+
+            pure F(n: Integer): Integer // signature
+            { // body
+              if (n > 0) { // then
+                return n
+              } // done
+              else { // other
+                return G(n,
+                  1)
+              }
+            } // end of F
+
+            @Note // tag
+            pure G(
+              a: Integer, // left
+              // own line
+              b: Integer // right
+            ): Integer // result
+              // why
+              check a > 0 rejects E.Bad // guard
+            {
+              return [a, // one
+                b].sum(x => x)
+            }
+
+            union U {
+              On, Off
+              transitions {
+                Flip(n: Integer): On => Off // arrow
+                  check n > 0 // condition
+                    rejects E.Bad // error
+                    because "n counts" // cause
+                  // own line of a clause
+                  emits E.Bad // event
+              } // end of transitions
+            } // end of U
+            """;
+        const string expected = """
+            module M  // header
+
+            import A { B, C }  // first
+            import Z  // last
+
+            pure F(n: Integer): Integer {  // signature
+                // body
+                if (n > 0) {  // then
+                    return n
+                }  // done
+                else {  // other
+                    return G(n, 1)
+                }
+            }  // end of F
+
+            @Note  // tag
+            pure G(
+                a: Integer,  // left
+                // own line
+                b: Integer  // right
+            ): Integer  // result
+                // why
+                check a > 0 rejects E.Bad  // guard
+            {
+                return [
+                    a,  // one
+                    b,
+                ].sum(x => x)
+            }
+
+            union U {
+                On
+                Off
+                transitions {
+                    Flip(n: Integer): On => Off  // arrow
+                        check n > 0  // condition
+                            rejects E.Bad  // error
+                            because "n counts"  // cause
+                        // own line of a clause
+                        emits E.Bad  // event
+                }  // end of transitions
+            }  // end of U
+
+            """;
+
+        Assert.Equal(expected, Formatter.FormatOrThrow(source), StringComparer.Ordinal);
+        Assert.Equal(expected, Formatter.FormatOrThrow(expected), StringComparer.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("module M\n// dependency\nimport A // note\n", "module M\n\nimport A  // note\n\n// dependency\n")]
+    [InlineData("module M\n// dependency\nimport A // note\ntype T: Integer\n", "module M\n\nimport A  // note\n\n// dependency\ntype T: Integer\n")]
+    public void ACommentAboveAnImport_GoesBelowTheImports(string source, string expected)
+    {
+        Assert.Equal(expected, Formatter.Format(source).Output);
+        Assert.Equal(expected, Formatter.Format(expected).Output);
     }
 
     /// <summary>A doc comment stays above the declaration or the <c>transitions</c> block that it describes.</summary>
@@ -182,13 +317,12 @@ public class FormatterCommentTests
     /// <summary>The format stops at a comment it would move out of its order, or that a second format would move:
     /// a comment of a member that waits above a braced list, a block comment before code on a line below
     /// <c>return</c>, a comment of a match arm below a comment that waits for the end of the statement, and a
-    /// comment after a line comment before the body, and a comment of a clause that the formatter moves.</summary>
+    /// comment between type arguments.</summary>
     [Theory]
     [InlineData("pure F(k: Integer): Integer\n{\n  return k\n\n  verify \"f\" {\n    (1, // a\n      S { // b\n        A: 1\n        B: 2\n      }) == 1\n  }\n}\n", "12:11 drop b")]
     [InlineData("pure F(n: Integer): S\n{\n  return\n    /* a */ S { // b\n      A: n\n      B: 2\n    }\n}\n", "9:17 drop b")]
     [InlineData("pure F(n: Integer): S\n{\n  return // a\n    match n {\n      0 => S {\n        A: 1 // b\n        B: 2\n      }\n      _ => S { A: n, B: 2 }\n    }\n}\n", "8:10 order a")]
-    [InlineData("pure F(n: Integer): S\n  check n > 0 // a\n    rejects Fault.Bad /* b */\n{\n  return S { A: n, B: 2 }\n}\n", "8:23 again b")]
-    [InlineData("pure F(n: Integer): Integer\n  check n >= 0 // guard\n    rejects Fault.Bad /* cause */\n  rejects Fault // channel\n{\n  return n\n}\n", "8:23 again cause")]
+    [InlineData("shape P<T> { V: T }\npure F(n: Integer): P<Integer>\n{\n  return P</* a */ Integer // b\n  > {\n    V: n\n  }\n}\n", "9:12 again a")]
     public void ACommentThatWouldMove_StopsTheFormat(string function, string named)
     {
         var result = Formatter.Format("module M\nshape S {\n  A: Integer\n  B: Integer\n}\n" + function);

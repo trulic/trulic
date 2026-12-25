@@ -29,7 +29,7 @@ _Project: `src/Trulic.Compiler`_
 - equality domains · `EqualityAccepts` · verified
 - stored carriers · `StoredCarrier` · verified
 
-**Evidence in this build** · source `01db70536fcf`
+**Evidence in this build** · source `bb55af9d3df3`
 
 - **Build:** passed
 - **Examples:** 86 passed ([RankOf](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/52616e6b4f66) 4, [ScalarStep](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/5363616c617253746570) 8, [StepOf](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/537465704f66) 8, [Fills](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/46696c6c73) 7, [NumericJoin](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/4e756d657269634a6f696e) 6, [JoinOf](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/4a6f696e4f66) 4, [CaseFitOf](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/436173654669744f66) 5, [EntersACaseAsAnElement](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/456e7465727341436173654173416e456c656d656e74) 7, [WidensAsATypeArgument](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/576964656e7341734154797065417267756d656e74) 7, [ComparisonCarrier](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/436f6d70617269736f6e43617272696572) 9, [EqualityAccepts](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/457175616c69747941636365707473) 11, [StoredCarrier](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/53746f72656443617272696572) 10)

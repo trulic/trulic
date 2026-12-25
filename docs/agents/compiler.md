@@ -50,9 +50,9 @@ Read this before changing compiler semantics, language constructs, dogfooded mod
 ## Formatter
 
 - `Formatter.Format` formats a module from its lossless `SyntaxTree` (`Formatting/TreeDocBuilder*.cs`), reading each comment from the trivia of the token that holds it. A `///` comment is a token of the declaration that it describes. The builder marks each comment it writes; a comment it does not write, `///` or other, stops the format with TRULIC9002. The formatter then parses its output and formats it again: a comment out of order, or an output that the second format changes, also stops the format with TRULIC9002 ([ADR-0059](../adr/0059-formatter-checks-comment-order.md)).
-- An own-line comment goes before the next member the builder visits after it; a comment after code goes at the end of the member that asks for its line. A comment with line breaks keeps its own bytes.
+- An own-line comment goes before the next member, clause or list item the builder visits after it. A comment after code stays at the end of its line of code; when that line joins others, it goes at the end of the member that asks for its line. A comment with line breaks keeps its own bytes.
 - `Formatter.Format(SyntaxTree)` formats a tree a caller has parsed already, so the formatter does not parse the source again. It parses only its own output, for the check of ADR-0059.
-- A fragment that code writes or quotes, such as a new `check` condition or a suggested verify row, goes through `Formatter.FormatExpression(string)`, `FormatVerifyRow(string, …)` and their peers, so a fragment and a module share one layout.
+- A fragment that code writes or quotes, such as a new `check` condition or a suggested verify row, goes through `Formatter.FormatExpression(string)`, `FormatVerifyRow(string, …)` and their peers, so a fragment and a module share one layout. A list in a fragment takes neither its author's line breaks nor its comments, because a fragment is often quoted on one line.
 - A code action that changes a module edits the source text and then formats the edited text.
 
 ## Source edits

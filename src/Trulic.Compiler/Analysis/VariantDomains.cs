@@ -778,6 +778,7 @@ internal static class VariantDomains
                 || IsImportable(local.First), false);
 
         ParsedModule? recovery = null;
+        ParsedModule? firstVisible = null;
         HashSet<ParsedModule>? visible = null;
         HashSet<ParsedModule>? inaccessible = null;
 
@@ -794,6 +795,7 @@ internal static class VariantDomains
             recovery ??= imported;
             if (found.HasImportable)
             {
+                firstVisible ??= imported;
                 visible ??= new HashSet<ParsedModule>();
                 visible.Add(imported);
             }
@@ -804,11 +806,9 @@ internal static class VariantDomains
             }
         }
 
-        if (visible is { Count: 1 })
-        {
-            foreach (var only in visible) return new(only, true, false);
-        }
-        if (visible is { Count: > 1 }) return new(recovery, false, true) { HasVisibleContest = true };
+        if (visible is { Count: 1 }) return new(firstVisible, true, false);
+        // Recover to a declaration the author can import, so later checks do not blame a private namesake.
+        if (visible is { Count: > 1 }) return new(firstVisible, false, true) { HasVisibleContest = true };
         if (inaccessible is { Count: 1 })
         {
             foreach (var only in inaccessible) return new(only, false, false);

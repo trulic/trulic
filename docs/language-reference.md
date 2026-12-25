@@ -4312,6 +4312,23 @@ return order with {
 }
 ```
 
+It writes a list in brackets on one line when it fits. A list of several elements
+that holds a record, or another braced value, puts one element on each line when
+it does not fit or when a braced value is written over lines. A list of plain
+values stays on one line. A trailing comma keeps any list over lines:
+
+```trulic ignore
+let lines = [
+  Line { Sku: "A-100", Quantity: 1 },
+  Line { Sku: "B-200", Quantity: 2 },
+]
+```
+
+A comment at the end of a line stays with the code that it follows. When a
+comment has no place in the new layout, such as one in the middle of an expression
+that joins onto one line, `trulic compile fix` leaves the file as it is and lists
+it as skipped.
+
 Definitions (shape fields, union variants, error variants, and enum members)
 put one item on each line, as before.
 
@@ -8975,6 +8992,8 @@ after a comparison operator, is **`TRULIC2158`** at the `it` (§3.15.12);
 compare with it in a guard, `v when v == it => …`. Another count, or a bare `it` over a function
 that takes arguments, is **`TRULIC2128`** at the `it`; write `it(…)` with the
 arguments.
+A parameter label in an `it(…)` call or in the call of a transition row, as in
+`it(y: 1, x: 9)`, is **`TRULIC2182`** at the label, and its help gives the order of the parameters.
 
 A row fixes the [declared capabilities](#available-capabilities) once, from
 the labels on the row and the [verification defaults](#handling-contextual-logic-in-verifications).
