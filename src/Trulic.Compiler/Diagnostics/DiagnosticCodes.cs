@@ -28,6 +28,12 @@ public static class DiagnosticCodes
 
     public const string VerificationOutOfPlace = "TRULIC1015";
 
+    public const string NestsTooDeep = "TRULIC1016";
+
+    public const string TextDirectionCharacter = "TRULIC1017";
+
+    public const string UnreadableText = "TRULIC1018";
+
     // Semantic errors (TRULIC2xxx)
     public const string UndefinedType = "TRULIC2001";
     public const string UndefinedSymbol = "TRULIC2002";
@@ -584,6 +590,8 @@ public static class DiagnosticCodes
     public const string RenameAmbiguousSymbol = "TRULIC5010";
 
     public const string RefactorWouldDropComment = "TRULIC5011";
+
+    public const string RefactorAddsError = "TRULIC5012";
 
     public const string IfRejectShouldBePrecondition = "TRULIC6001";
 

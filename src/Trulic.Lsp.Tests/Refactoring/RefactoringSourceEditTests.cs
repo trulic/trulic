@@ -448,6 +448,76 @@ public class RefactoringSourceEditTests
         Assert.All(trees, tree => Assert.Same(trees[0], tree));
     }
 
+    [Theory]
+    [InlineData("rename")]
+    [InlineData("extract function")]
+    [InlineData("extract type")]
+    [InlineData("move")]
+    public void ARefactoringThatWouldAddAnError_IsRefused(string kind)
+    {
+        const string source = "module Ex.Source\n\nerror Fault {\n  Negative\n}\n\nshape Fee {\n  Amount: Integer\n}\n\n"
+            + "pure Total(fee: Fee, extra: Integer): Integer\n  rejects Fault\n  check extra >= 0 rejects Fault.Negative\n{\n  return fee.Amount + extra\n}\n\n"
+            + "pure TargetFunctions(): Integer {\n  return 1\n}\n";
+        const string uri = "file:///source.trulic";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(uri, source);
+        workspace.OpenDocument("file:///target.trulic", "module Mv.Target\n\ntype Unrelated: Integer\n");
+
+        // Each new name is one that the C# of its host already holds (TRULIC2169).
+        var (refusal, edits, line) = kind switch
+        {
+            "rename" when RenameEngine.Rename(workspace, uri, 8, 3, "GetHashCode") is var renamed => (renamed.Refusal, renamed.Edits?.Count, "line 8 of 'source.trulic'"),
+            "extract function" when ExtractEngine.ExtractFunction(workspace, uri, 15, 10, 15, 28, "SourceFunctions") is var function =>
+                (function.Refusal, function.Edits?.Count, "of 'source.trulic'"),
+            "extract type" when ExtractEngine.ExtractType(workspace, uri, 13, 3, "SourceFunctions") is var type =>
+                (type.Refusal, type.Edits?.Count, "of 'source.trulic'"),
+            _ when MoveEngine.Move(workspace, uri, 18, 6, "Mv.Target") is var moved => (moved.Refusal, moved.Edits?.Count, "of 'target.trulic'"),
+            _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+        };
+
+        Assert.Null(edits);
+        Assert.Equal(DiagnosticCodes.RefactorAddsError, refusal?.Code);
+        Assert.Contains($"{line} would have an error. TRULIC", refusal!.Message);
+    }
+
+    [Fact]
+    public void ARefactoringOfAModuleThatAlreadyHasAnError_IsAllowed()
+    {
+        const string uri = "file:///source.trulic";
+        const string source = "module Ex.Source\n\npure Total(extra: Integer): Integer {\n  return extra + missing\n}\n";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(uri, source);
+
+        var outcome = RenameEngine.Rename(workspace, uri, 3, 12, "added");
+
+        Assert.Null(outcome.Refusal);
+        Assert.Equal(2, outcome.Edits!.Count);
+    }
+
+    [Fact]
+    public void Move_ADeclarationThatWritesABareCase_ImportsItsUnionAndLeavesTheRest()
+    {
+        const string moved = "pure IsLarge(n: Integer): Boolean {\n  return Sized(n) == Large\n}\n";
+        const string rest = "const Least: Integer = 2\n\nunion Size {\n  Small\n  Large\n}\n\n"
+            + "pure Sized(n: Integer): Size {\n  return n > Least ? Large : Small\n}\n";
+
+        var (left, into) = Move($"module Mv.Source\n\n{moved}\n{rest}", Target, line: 3, column: 6);
+
+        Assert.Equal($"module Mv.Source\n\n{rest}", left);
+        Assert.Equal($"module Mv.Target\nimport Mv.Source {{ Size, Sized }}\n\ntype Unrelated: Integer\n\n{moved}", into);
+    }
+
+    [Fact]
+    public void Move_AConstant_ImportsItWhereItIsRead()
+    {
+        const string source = "module Mv.Source\n\nconst Least: Integer = 2\n\npure Above(n: Integer): Boolean {\n  return n > Least\n}\n";
+
+        var (left, into) = Move(source, Target, line: 3, column: 7);
+
+        Assert.Equal("module Mv.Source\nimport Mv.Target { Least }\n\npure Above(n: Integer): Boolean {\n  return n > Least\n}\n", left);
+        Assert.Equal("module Mv.Target\n\ntype Unrelated: Integer\n\nconst Least: Integer = 2\n", into);
+    }
+
     private static string Withdraw(string check) =>
         $"module Ex.Checks\n\npure Withdraw(amount: Decimal, balance: Decimal): Decimal\n  {check}\n{{\n  return balance - amount\n}}\n";
 

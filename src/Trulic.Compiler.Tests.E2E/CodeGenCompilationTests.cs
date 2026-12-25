@@ -332,6 +332,25 @@ public class CodeGenCompilationTests
             """);
     }
 
+    [Fact]
+    public void AGenericCheck_WritesItsTypeParameterInAConstruction_Compiles()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.GenWritten
+
+            union Hold<T> { Full(V: T), Empty }
+            shape Wrap<T> { X: T }
+
+            shape Crate<T> {
+              Value: T
+              Other: T
+              check Hold<T>.Empty != Hold<T>.Full(Value) rejects "empty"
+              check Wrap<T> { X: Value } == Wrap<T> { X: Other } rejects "differs"
+              check Map<String, T> { "a": Value } == Map<String, T> { "a": Other } rejects "differs"
+            }
+            """);
+    }
+
     /// <summary>
     /// #399 case 2 — a recursive generic type emits a single recursive C# generic
     /// record and compiles, monomorphization-free. `Thing&lt;T&gt;` refers to
@@ -2822,45 +2841,6 @@ public class CodeGenCompilationTests
               }
             }
             """);
-    }
-
-    [Fact]
-    public void AnUndeclaredTag_KeepsItsWarning_AndTheModuleCompiles()
-    {
-        const string source = """
-            module Test.Undeclared
-
-            @Level(N: 1.5)
-            shape Vault {
-              @Secret Pin: Integer
-              @Owner(Team: "Payments") Slot: Integer
-            }
-
-            union Status {
-              Draft
-              Sent(@PII To: String)
-
-              transitions {
-                Send(to: @PII String) {
-                  Draft => Status.Sent(to)
-                }
-              }
-            }
-
-            pure SlotOf(vault: @Secret Vault): Integer
-            {
-              return vault.Slot
-
-              verify "slot" {
-                (Vault { Pin: 1, Slot: 2 }) == 2
-              }
-            }
-            """;
-        var warnings = Trulic.Compiler.Analysis.SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
-            .Where(d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.UnknownTagReference);
-
-        Assert.Equal([3, 5, 6, 11, 14, 20], warnings.Select(d => d.Location.Line).Order());
-        AssertEmittedCodeCompiles(source);
     }
 
     [Fact]

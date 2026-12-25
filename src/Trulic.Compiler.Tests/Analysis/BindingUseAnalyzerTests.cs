@@ -1339,6 +1339,40 @@ public sealed class BindingUseAnalyzerTests
                 .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
     }
 
+    [Fact]
+    public void ACaseNamedAsAnAliasOfTheModule_HasTwoReadings()
+    {
+        var diagnostics = SemanticAnalyzer.Analyze([
+            TrulicParser.Parse("""
+                module Docs.Mail
+
+                type Email: String
+
+                union Mail {
+                  Email(Text: String)
+                }
+                """),
+            TrulicParser.Parse("""
+                module Shop.Use
+
+                import Docs.Mail { Email, Mail }
+
+                pure Wrap(text: String): Mail
+                {
+                  return Mail.Email(text)
+
+                  verify "wraps" { ("a") == Docs.Mail.Mail.Email("a") }
+                }
+                """),
+        ]).Diagnostics;
+        Assert.Equal(
+            ["TRULIC2130 7:10 'Mail.Email' has two readings: the case 'Email' of the type 'Mail', and the alias 'Email' "
+                + "of the module 'Docs.Mail', which 'Mail' names as an import spelling. Write 'Mail.Mail.Email' for the "
+                + "case or 'Docs.Mail.Email' for the alias, or rename the import or the type."],
+            diagnostics.Where(d => d.Code == DiagnosticCodes.ColorColorCallAmbiguity)
+                .Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
+    }
+
     // A spelling that is also a type would have two readings too, so the message offers the module's path.
     [Fact]
     public void TheSpellingThatTwoReadingsSuggest_IsNotAType()

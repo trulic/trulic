@@ -205,15 +205,13 @@ public class SmtExprEncoderTests
             () => enc.Encode(new BoundNone(TrulicParser.ParseExpression("None").Node, null), new Dictionary<string, Expr>()));
 
         Assert.Equal(
-            "expression form `NoneExpr` is not encoded by the SMT expression encoder",
+            "expression `None` is not encoded by the SMT expression encoder",
             error.Message);
     }
 
     /// <summary>
-    /// An unencodable call names the CALLEE. Every unencodable call is a
-    /// `CallExpr`, so the form name alone answered for a collection gap, a map
-    /// gap and a string gap with one sentence, and a census over these messages
-    /// could not separate them (#897).
+    /// An unencodable call names the CALLEE, so a census over these messages separates a collection gap, a map gap
+    /// and a string gap (#897).
     /// </summary>
     /// <remarks>
     /// Both spellings answer alike. A member-access receiver
@@ -427,7 +425,7 @@ public class SmtExprEncoderTests
         var enc = new SmtExprEncoder(ctx);
         var error = Assert.Throws<EncoderUnknownException>(
             () => enc.EncodeBool(Int(1), new Dictionary<string, Expr>()));
-        Assert.Equal("expression `LiteralExpr` did not encode as Boolean", error.Message);
+        Assert.Equal("expression `1` did not encode as Boolean", error.Message);
     }
 
     [Fact]

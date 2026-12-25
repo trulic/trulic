@@ -366,7 +366,7 @@ public static class FunctionEmitter
     {
         const string vc = EmittedTypeNames.VerificationContext;
         writer.WriteRendered(session.Expressions.ResetLineMapping(writer.CurrentIndent));
-        EmitParameterNormalization(writer, decl);
+        EmitParameterNormalization(session, writer, decl, context);
         var arguments = decl.Parameters.Length == 0
             ? "global::System.Array.Empty<object?>()"
             : $"new object?[] {{ {string.Join(", ", decl.Parameters.Select(p => CSharpSpelling.EscapeCSharpIdentifier(p.Name)))} }}";
@@ -388,9 +388,11 @@ public static class FunctionEmitter
         return $"{vc}.Exited<{returnType}>(__call, __stage, __line, ";
     }
 
-    private static void EmitParameterNormalization(IndentedCodeWriter writer, BoundFunctionDecl decl)
+    private static void EmitParameterNormalization(
+        CodeGenSession session, IndentedCodeWriter writer, BoundFunctionDecl decl, EmitContext? context)
     {
-        writer.WriteRendered(CommonEmitter.EmitInstantParameterNormalization(decl.Parameters, writer.CurrentIndent));
+        writer.WriteRendered(CommonEmitter.EmitInstantParameterNormalization(
+            decl.Parameters, type => session.Common.ResolveType(type, context), writer.CurrentIndent));
         if (decl.Kind == FunctionKind.Contextual)
             writer.WriteRendered(CommonEmitter.EmitCapabilityInstantNormalization(decl.Capabilities, writer.CurrentIndent));
     }
@@ -409,7 +411,7 @@ public static class FunctionEmitter
         writer.WriteRendered(session.Expressions.ResetLineMapping(writer.CurrentIndent));
         // A frame that records the call has normalized the parameters already.
         if (!recordsCall)
-            EmitParameterNormalization(writer, decl);
+            EmitParameterNormalization(session, writer, decl, context);
         EmitParameterBindings(session, writer, decl, core, context);
 
         if (emitsType is not null)

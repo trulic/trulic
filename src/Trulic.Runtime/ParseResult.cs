@@ -116,7 +116,7 @@ public readonly struct ParseResult<T> : IEquatable<ParseResult<T>>, IFormattable
     public string ToString(string? format, IFormatProvider? formatProvider) =>
         _errors is null ? "Uninitialized" :
         IsSuccess
-            ? $"Success({InvariantFormat.FormatValue(_value, format, formatProvider)})"
+            ? $"Success({InvariantFormat.Field(_value, format, formatProvider)})"
             : $"Errors([{string.Join(", ", Errors)}])";
 
     internal static ParseResult<T> CreateSuccess(T value) =>

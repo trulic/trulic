@@ -150,7 +150,7 @@ public readonly struct Option<T> : IEquatable<Option<T>>, IComparable<Option<T>>
 
     /// <inheritdoc cref="ToString()"/>
     public string ToString(string? format, IFormatProvider? formatProvider) =>
-        _isSome ? $"Some({InvariantFormat.FormatValue(_value, format, formatProvider)})" : "None";
+        _isSome ? $"Some({InvariantFormat.Field(_value, format, formatProvider)})" : "None";
 
     internal static Option<T> CreateSome(T value)
     {

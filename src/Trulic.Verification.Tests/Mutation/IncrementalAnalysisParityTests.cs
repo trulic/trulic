@@ -443,6 +443,48 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
         Assert.Equal(alone ? 0 : 2, SemanticAnalyzer.Analyze([variant]).Diagnostics.Count(d => d.Code == DiagnosticCodes.RecursiveCallGraph));
     }
 
+    /// <summary>A changed body gets the diagnostics of a full analysis, also where the rule reads the body from another
+    /// declaration. An analysis that cannot answer for the change alone declines it.</summary>
+    [Theory]
+    [InlineData("F(p: P): P", "p", "p\nverify \"more\" { (P.Sample) is { X: 1, X: 1 } }", "(P.Sample) == P.Sample", "", DiagnosticCodes.DuplicateFieldName)]
+    [InlineData("F(p: P): P", "p", "p\nverify \"more\" { (P.Sample) is { Z: 1 } }", "(P.Sample) == P.Sample", "", DiagnosticCodes.InvalidFieldAccess)]
+    [InlineData("F(c: Color, n: Integer): Integer", "n", "match (c, n) {\n(Green, _) => 1\n(_, _) => 2 }", "(Red, 1) == 1", "", DiagnosticCodes.UnknownVariantPattern)]
+    [InlineData("F(ps: List<P>): List<P>", "ps", "ps.sort(p => Some(p))", "([]) == []", "", DiagnosticCodes.UnorderableKey)]
+    [InlineData("F(n: Integer): Integer", "n", "n + P.Sample.X", "(1) == 1", "", DiagnosticCodes.ExampleReferencedInProduction)]
+    [InlineData("F(n: Integer): Integer", "n", "G(n)", "(1) == 1", "pure G(n: Integer): Integer { return F(n); verify \"v\" { (1) == 1 } }", DiagnosticCodes.RecursiveCallGraph)]
+    [InlineData("F(n: Integer): Integer", "n", "n + C", "(1) == 1", "const C: Integer = F(1)", DiagnosticCodes.ConstantCycle)]
+    [InlineData("F(n: Integer): Integer", "n", "n + 9223372036854775807", "(1) == 1", "const C: Integer = F(1)", DiagnosticCodes.ConstantWithoutValue)]
+    [InlineData("F(n: Integer, d: Pos): Integer", "n + d", "n.mod(d)", "(1, 1) == 2", "", null)]
+    [InlineData("F(n: Integer): Integer", "n", "Keep(n)", "(1) == 1", "pure G(n: Integer): Integer { let x = F(n); return n; verify \"v\" { (1) == 1 } }\npure Keep(p: Pos): Integer { return p; verify \"v\" { (1) == 1 } }", DiagnosticCodes.UnusedBinding)]
+    [InlineData("F(d: Pos): Integer", "d", "d\nverify \"more\" { (0) == 0 }", "(1) == 1", "", DiagnosticCodes.SureLandingFailure)]
+    public void AChangedBody_GetsTheDiagnosticsOfAFullAnalysis(
+        string signature, string before, string after, string rows, string rest, string? code)
+    {
+        ParsedModule Module(string body) => TrulicParser.Parse($$"""
+            module Probe.Changed
+
+            enum Color { Red, Blue }
+            type Pos: Integer
+              check value > 0 rejects "positive"
+            shape P { X: Integer, Y: Integer
+              example Sample { X: 1, Y: 2 } }
+            pure {{signature}} {
+              return {{body}}
+              verify "rows" { {{rows}} }
+            }
+            {{rest}}
+            """);
+        var original = SemanticAnalyzer.Analyze([Module(before)]);
+        Assert.Empty(original.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
+
+        var changed = IncrementalAnalysis.Of(original.Modules.ToList(), null, null, null).Analyze(0, Module(after), out _, preconditionAdvice: true);
+
+        var full = SemanticAnalyzer.Analyze([Module(after)]).Diagnostics;
+        Assert.Equal(code is null ? [] : [code], full.Select(d => d.Code).Where(c => c.StartsWith("TRULIC2", StringComparison.Ordinal)).Distinct());
+        if (changed is not null)
+            Assert.Equal(Keys(full).Order(StringComparer.Ordinal), Keys(changed.Diagnostics).Order(StringComparer.Ordinal));
+    }
+
     private static Parity CompareFixture(string config, params (string Name, string Source)[] files)
     {
         var directory = Directory.CreateTempSubdirectory("trulic-incremental-parity-");

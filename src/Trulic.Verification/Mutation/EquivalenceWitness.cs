@@ -6,6 +6,7 @@ using System.Numerics;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
@@ -196,13 +197,10 @@ internal static class EquivalenceWitness
             : member + " { " + string.Join(", ", payload.Select(field => field.Name + ": " + field.Text)) + " }";
     }
 
-    private static string Display(object? value)
-    {
-        var shown = ConjectureSampler.Show(value);
-        return shown.Length == 0 ? "<empty value>" : shown;
-    }
+    private static string Display(object? value) => ConjectureSampler.Show(value);
 
-    private static object? Zero(string baseType) =>
+    /// <summary>The plainest value of a built-in scalar, for an input that no solver value fixes.</summary>
+    internal static object? Zero(string baseType) =>
         baseType switch
         {
             var whole when WholeNumbers.Contains(whole) => BigInteger.Zero,
@@ -210,7 +208,7 @@ internal static class EquivalenceWitness
             "Rational" => default(Trulic.Runtime.Rational),
             "Boolean" => false,
             "String" => "",
-            var temporal => SmtTimeLiteral.ValueOf(temporal, BigInteger.Zero),
+            var name => HostScalar.Named(name)?.Values[0],
         };
 
     internal static object? Read(string? text, string baseType)
@@ -219,12 +217,15 @@ internal static class EquivalenceWitness
         if (baseType == "Boolean")
             return text.Trim() switch { "true" => true, "false" => false, _ => null };
         if (baseType == "String") return ReadString(text.Trim());
+        if (SmtTypeMapping.IsTimelineName(baseType) && text.StartsWith('"'))
+            return HostScalar.Named(baseType)!.TryRead(text.Trim('"'));
         if (!TryReadRational(text, out var numerator, out var denominator)) return null;
         if (WholeNumbers.Contains(baseType))
             return denominator.IsOne ? numerator : null;
+        if (SmtTypeMapping.IsTimelineName(baseType))
+            return denominator.IsOne ? SmtTimeLiteral.ValueOf(baseType, numerator) : null;
         if (baseType == "Rational") return new Trulic.Runtime.Rational(numerator, denominator);
-        if (baseType == "Decimal") return ToDecimal(numerator, denominator);
-        return denominator.IsOne ? SmtTimeLiteral.ValueOf(baseType, numerator) : null;
+        return baseType == "Decimal" ? ToDecimal(numerator, denominator) : null;
     }
 
     internal static string? Literal(object value, BoundTypeRef type, ModuleAnalysis analysis) =>
@@ -353,32 +354,13 @@ internal static class EquivalenceWitness
                 + rational.Denominator.ToString(CultureInfo.InvariantCulture) + ".0)",
         decimal fraction => DecimalLiteral(fraction),
         bool flag => flag ? "true" : "false",
-        string text => Quote(text),
+        string text => TreeDocBuilder.Quote(text),
         _ => null,
     };
 
-    private static string Quote(string text)
-    {
-        var result = new System.Text.StringBuilder(text.Length + 2).Append('"');
-        foreach (var c in text)
-            result.Append(c switch
-            {
-                '\\' => "\\\\", '"' => "\\\"", '\n' => "\\n", '\t' => "\\t", '\r' => "\\r", '\0' => "\\0",
-                < ' ' => "\\u" + ((int)c).ToString("X4", CultureInfo.InvariantCulture),
-                _ => c.ToString(),
-            });
-        return result.Append('"').ToString();
-    }
-
     internal static string? ReadString(string text)
     {
-        var opaque = SmtTypeMapping.OpaqueSortPrefix + "String!val!";
-        if (text.StartsWith(opaque, StringComparison.Ordinal))
-        {
-            return int.TryParse(text[opaque.Length..], NumberStyles.None, CultureInfo.InvariantCulture, out var element)
-                ? element < 26 ? ((char)('A' + element)).ToString() : "S" + element.ToString(CultureInfo.InvariantCulture)
-                : null;
-        }
+        if (ModelText.IsText(text)) return ModelText.Of(text)?.Witness.PrimitiveValue is { } letter ? ReadString(letter) : null;
         if (text.Length < 2 || text[0] != '"' || text[^1] != '"') return null;
         var body = text[1..^1];
         var result = new System.Text.StringBuilder();

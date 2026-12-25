@@ -555,8 +555,8 @@ public static class ScalarEqualityAnalyzer
     /// <summary>Whether two stored values of <paramref name="left"/> and
     /// <paramref name="right"/>, two declared types other than traits, in that
     /// order, form an equality the declared-pair rule accepts
-    /// (<see cref="ReportIfDeclarationsDiffer"/>): a case's value before its
-    /// union does, the union before it does not. Built-in values and traits
+    /// (<see cref="ReportIfDeclarationsDiffer"/>). A union and a value of one of
+    /// its cases do not, in either order. Built-in values and traits
     /// are other rules' to judge, so they answer false here.</summary>
     internal static bool DeclaredPairCompares(BoundType left, BoundType right, ModuleAnalysis analysis)
     {
@@ -621,7 +621,7 @@ public static class ScalarEqualityAnalyzer
         diagnostics.Add(new Diagnostic(
             code,
             $"`{leftText} {op} {rightText}` is not an equality this language defines: "
-            + TypeProse.Reason(mismatch, "their") + ". " + remedy,
+            + (CaseNotCompared(right, left, analysis) ?? TypeProse.Reason(mismatch, "their")) + ". " + remedy,
             DiagnosticSeverity.Error,
             location));
     }
@@ -657,10 +657,17 @@ public static class ScalarEqualityAnalyzer
                 + $"{string.Join(", ", names.Take(names.Count - 1))} and {names[names.Count - 1]}, and is the type of none of them, "
                 + "so nothing picks one";
         }
-        return fit is { Fit: ConversionLatticePolicy.CaseFit.Variants.Converted, Cases: [{ Step: Conversion.ToTrait } traitCase] }
-            ? $"`{value.Name.Format()}` fills the `{traitCase.Case}` case of `{unionName}` only through its trait, "
-                + "and an equality converts neither operand"
-            : null;
+        return fit switch
+        {
+            { Fit: ConversionLatticePolicy.CaseFit.Variants.Converted, Cases: [{ Step: Conversion.ToTrait } traitCase] } =>
+                $"`{value.Name.Format()}` fills the `{traitCase.Case}` case of `{unionName}` only through its trait, "
+                + "and an equality converts neither operand",
+            { Fit: not ConversionLatticePolicy.CaseFit.Variants.NoCase, Cases: [var only, ..] }
+                when ConversionLattice.IsDeclaredKind(analysis.ResolveBaseType(value)?.Base ?? value, analysis) =>
+                $"`{value.Name.Format()}` fills the `{only.Case}` case of `{unionName}`, "
+                + "and an equality converts neither operand",
+            _ => null,
+        };
     }
 
     private static bool DeclaredBesideBuiltIn(BoundType declared, BoundType builtIn, ModuleAnalysis analysis) =>

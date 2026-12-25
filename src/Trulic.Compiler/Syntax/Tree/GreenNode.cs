@@ -92,10 +92,12 @@ internal sealed class GreenNode : GreenElement
         var width = 0;
         var first = -1;
         var last = -1;
+        var depth = 0;
         for (var i = 0; i < children.Length; i++)
         {
             var child = children[i];
             width += child.FullWidth;
+            if (child is GreenNode node) depth = Math.Max(depth, node.Depth);
             if (child.HasToken)
             {
                 if (first < 0) first = i;
@@ -103,6 +105,7 @@ internal sealed class GreenNode : GreenElement
             }
         }
         _fullWidth = width;
+        Depth = depth + 1;
         _hasToken = first >= 0;
         if (_hasToken)
         {
@@ -114,6 +117,9 @@ internal sealed class GreenNode : GreenElement
     public SyntaxKind Kind { get; }
 
     public GreenElement[] Children { get; }
+
+    /// <summary>The number of nodes on the longest path down from this one, itself included.</summary>
+    public int Depth { get; }
 
     public override int FullWidth => _fullWidth;
 

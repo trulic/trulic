@@ -427,8 +427,7 @@ public static class AliasMixingAnalyzer
     /// <paramref name="right"/>, with their alias chains unwrapped, and then
     /// with their elements unwrapped too, have an equality: a join of the two
     /// (<see cref="ConversionLattice.ComparisonJoin"/>), or, for two operands,
-    /// the declared-pair rule's (<see cref="ScalarEqualityAnalyzer.DeclaredPairCompares"/>),
-    /// where a case's value compares with its union written after it. Two
+    /// the declared-pair rule's (<see cref="ScalarEqualityAnalyzer.DeclaredPairCompares"/>). Two
     /// elements compare in either order where one enters a case of the
     /// other's union as a stored element does (<see cref="ConversionLattice.ElementCase"/>).</summary>
     private static bool RawCompares(BoundType left, BoundType right, bool inside, ModuleAnalysis analysis) =>

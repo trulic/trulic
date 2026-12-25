@@ -455,6 +455,272 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
           verify "no event" { (1) == 1 emits [] }
         }
         """)]
+    [InlineData(9, """
+        // An instance of a generic declaration converts at each slot when its type arguments do, field by field and
+        // inside a container.
+        type Grams: Integer
+        shape Box<T> { V: T }
+        shape Chain<T> { V: T, Next: Option<Chain<T>> }
+        type Boxed: Box<Decimal>
+        shape Shelf { One: Box<Decimal>, Many: List<Box<Decimal>>, ByName: Map<String, Box<Decimal>> }
+        pure Read(b: Box<Decimal>): String {
+          return b.V.Text
+          verify "read" { (Box<Decimal> { V: 1.5 }) == "1.5" }
+        }
+        pure Returned(b: Box<Integer>): Box<Decimal> {
+          return b
+          verify "a return" { (Box<Integer> { V: 3 }) == Box<Decimal> { V: 3.0 } }
+        }
+        pure Passed(b: Box<Grams>): String {
+          return Read(b)
+          verify "an argument" { (Box<Grams> { V: 3 }) == "3" }
+        }
+        pure Named(b: Box<Integer>): String {
+          let wide: Box<Decimal> = b
+          return wide.V.Text + b.V.Text
+          verify "a let" { (Box<Integer> { V: 3 }) == "33" }
+        }
+        pure Shelved(b: Box<Integer>, m: Map<String, Box<Integer>>): Shelf {
+          return Shelf { One: b, Many: [b, b], ByName: m }
+          verify "a field and a container" {
+            (Box<Integer> { V: 3 }, Map { "a": Box<Integer> { V: 4 } }) is { One.V: 3.0, Many.Length: 2, ByName.Length: 1 }
+            (Box<Integer> { V: 3 }, Map { "a": Box<Integer> { V: 4 } }) is { Many: [Box<Decimal> { V: 3.0 }, Box<Decimal> { V: 3.0 }] }
+          }
+        }
+        pure Aliased(b: Box<Integer>): Boxed {
+          return b
+          verify "an alias" { (Box<Integer> { V: 3 }) == Box<Decimal> { V: 3.0 } }
+        }
+        pure Mapped(m: Map<String, Integer>): Map<String, Decimal> {
+          return m
+          verify "a map" { (Map { "a": 3 }) == Map { "a": 3.0 } }
+        }
+        pure Linked(c: Chain<Integer>): Chain<Decimal> {
+          return c
+          verify "a recursive declaration" {
+            (Chain<Integer> { V: 1, Next: Some(Chain<Integer> { V: 2, Next: None }) }) == Chain<Decimal> { V: 1.0, Next: Some(Chain<Decimal> { V: 2.0, Next: None }) }
+          }
+        }
+        """)]
+    [InlineData(10, """
+        shape Span {
+          Lo: Integer
+          Hi: Integer
+
+          check Lo <= Hi rejects "ordered"
+        }
+
+        type Pos: Integer
+          check value > 0 rejects "positive"
+
+        shape Trip { Leg: Span, Size: Pos }
+
+        pure Wider(s: Span, by: Pos): Span {
+          return s with { Hi: s.Hi + by.Value }
+
+          verify "a checked record is expected" {
+            (Span { Lo: 0, Hi: 9 }, Pos(1)) == Span { Lo: 0, Hi: 10 }
+            (Span { Lo: 0, Hi: 9 }, Pos(1)) != Span { Lo: 1, Hi: 10 }
+            (Span { Lo: 0, Hi: 9 }, Pos(1)) == (Span { Lo: 0, Hi: 9 } with { Hi: 10 })
+          }
+        }
+
+        pure Size(n: Integer): Pos {
+          return n > 0 ? Pos(n) : Pos(1)
+
+          verify "a checked number is expected" {
+            (3) == Pos(3)
+            (3) == 3
+            (0) != Pos(3)
+          }
+        }
+
+        pure Plan(s: Span): Trip {
+          return Trip { Leg: s, Size: Pos(2) }
+
+          verify "a checked value is held" {
+            (Span { Lo: 0, Hi: 9 }) == Trip { Leg: Span { Lo: 0, Hi: 9 }, Size: Pos(2) }
+            (Span { Lo: 0, Hi: 9 }) is { Leg: Span { Lo: 0, Hi: 9 }, Size: Pos(2) }
+          }
+        }
+
+        pure Legs(s: Span): List<Span> {
+          return [s, Span { Lo: 0, Hi: 1 }]
+
+          verify "a list of checked values" {
+            (Span { Lo: 0, Hi: 9 }) == [Span { Lo: 0, Hi: 9 }, Span { Lo: 0, Hi: 1 }]
+            (Span { Lo: 0, Hi: 9 }) != [Span { Lo: 0, Hi: 9 }]
+          }
+        }
+        """)]
+    [InlineData(7, """
+        // A name holds the value below the alias, not the alias.
+        type Pos: Integer
+          check value > 0 rejects "positive"
+
+        type Money: Decimal
+
+        shape Line { Count: Pos, Price: Money }
+
+        pure Next(p: Pos): Integer {
+          let n = p.Value
+          return n + 1
+
+          verify "below an alias" {
+            (Pos(3)) == 4
+            (Pos(1)) == 2
+          }
+        }
+
+        pure Same(p: Pos): Pos {
+          let n = p.Value
+          return n
+
+          verify "back into the alias" { (Pos(3)) == Pos(3) }
+        }
+
+        pure Total(line: Line): Rational {
+          let price = line.Price.Value
+          return line.Count > 1 ? price * line.Count.Value : price
+
+          verify "below a field" {
+            (Line { Count: Pos(2), Price: Money(1.5) }) == 3.0
+            (Line { Count: Pos(1), Price: Money(1.5) }) == 1.5
+          }
+        }
+
+        pure Up(xs: List<Integer>, by: Pos): List<Integer> {
+          return xs.map(x => {
+            let step = by.Value
+            return x + step
+          })
+
+          verify "in a lambda" {
+            ([1, 2], Pos(2)) == [3, 4]
+            ([], Pos(2)) == []
+          }
+        }
+        """)]
+    [InlineData(8, """
+        // A member's receiver runs before its argument, an argument can be an alias, and a type can take a .NET name.
+        type Mark: String
+
+        shape System { Pause: Duration }
+
+        pure Doubled(s: System, times: Integer): Duration {
+          return s.Pause * times + times * s.Pause
+
+          verify "a time span scales" { (System { Pause: Duration("PT1H") }, 2) == Duration("PT4H") }
+        }
+
+        pure Parts(text: String, by: Mark): List<String> {
+          return text.split(by)
+
+          verify "an alias separates" {
+            ("a-b", Mark("-")) == ["a", "b"]
+            ("a", Mark("-")) == ["a"]
+          }
+        }
+
+        pure Between(a: Date, b: Date, swap: Boolean): Integer {
+          return (swap ? b : a).daysUntil(swap ? a : b)
+
+          verify "days in both directions" {
+            (Date("2024-02-28"), Date("2024-03-01"), false) == 2
+            (Date("2024-02-28"), Date("2024-03-01"), true) == -2
+            (Date("0001-01-01"), Date("9999-12-31"), false) == 3652058
+          }
+        }
+
+        pure Shown(data: Bytes, day: Date, locale: Locale): String {
+          let first = match data.get(0) { Some(octet) => octet.Text, None => "none" }
+          return first + day.DayOfWeek.Text + locale.Text
+
+          verify "a byte, a weekday and a locale" {
+            ([0x01, 0xff], Date("2024-02-29"), Locale.Turkic) == "1ThursdayTurkic"
+            ([], Date("2024-02-29"), Locale.Invariant) == "noneThursdayInvariant"
+          }
+        }
+        """)]
+    [InlineData(6, """
+        // A field, a case, a state and a function can share a name, and each use reads the one it names.
+        const Value: Integer = 5
+        const Next: Integer = Value + 1
+
+        pure After(n: Integer): Integer {
+          return n + Next
+
+          verify "a constant that reads a constant named Value" { (1) == 7 }
+        }
+
+        union Door {
+          Open
+          Shut
+          Broken
+        }
+
+        shape Room {
+          Door: Door
+          Shut: Door
+
+          transitions on Door {
+            Close: Open => Shut
+
+            verify "a target is a state, also beside a field of its name" {
+              Close(Room { Door: Door.Open, Shut: Door.Broken }) == Room { Door: Door.Shut, Shut: Door.Broken }
+            }
+          }
+        }
+
+        shape Line {
+          Total: Integer
+          check Total(Total) > 1 rejects Low
+        }
+
+        pure Total(n: Integer): Integer {
+          return n + 1
+
+          verify "a function beside a field of its name" { (1) == 2 }
+        }
+
+        type Pinged: Integer
+
+        union Ping {
+          Pinged(N: Integer)
+          Quiet
+        }
+
+        pure Sent(n: Integer): Pinged {
+          emit Ping.Pinged(n)
+          return Pinged(n)
+
+          verify "a type beside a case of its name" { (2) == Pinged(2) emits [Ping.Pinged(2)] }
+        }
+
+        union Mail {
+          Read(Text: String)
+          Lost
+        }
+
+        union Box {
+          Empty
+          Full
+
+          transitions {
+            init Empty
+            Mail {
+              Read m: Empty => Full when m.Text == "go"
+              Read: _ => unchanged
+              Lost: _ => unchanged
+            }
+
+            verify "a fact's field named as a member of every value" {
+              [Mail.Read("go")] == Full
+              [Mail.Read("no")] == Empty
+            }
+          }
+        }
+        """)]
     public void AModuleAnAuthorCanWrite_RunsAlikeInTheEditorAndTheCli(int rows, string source)
     {
         var (modules, paths) = Analyze([("Written.trulic", "module Test.Written\n" + source)]);

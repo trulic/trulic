@@ -280,6 +280,42 @@ public class FormatterTests
         Assert.Equal(src, Fmt(src));
     }
 
+    /// <summary>A character that no reader can see stays an escape. A raw one becomes an escape too.</summary>
+    [Theory]
+    [InlineData(@"\x01", @"\u0001")]
+    [InlineData(@"\0", @"\0")]
+    [InlineData(@"\u202e", @"\u202E")]
+    [InlineData(@"\u2028", @"\u2028")]
+    [InlineData("\u200b", @"\u200B")]
+    [InlineData("\u00a0", @"\u00A0")]
+    [InlineData(@"\ufeff", @"\uFEFF")]
+    [InlineData(@"\uDB40\uDC67", @"\uDB40\uDC67")]
+    [InlineData(@"\uD83D", @"\uD83D")]
+    [InlineData(@"\uD83D\uDE00", "\U0001F600")]
+    [InlineData("\u0645\u200c\u062e", "\u0645\u200c\u062e")]
+    [InlineData(@"\x41\\\"" // é", @"A\\\"" // é")]
+    public void AStringLiteral_ShowsEachCharacter(string written, string formatted)
+    {
+        string Module(string text) => $"module M\n\nconst Text: String = \"{text}\"\n";
+        Assert.Equal(Module(formatted), Fmt(Module(written)));
+        Assert.Equal(Module(formatted), Fmt(Module(formatted)));
+    }
+
+    /// <summary>An index before the last name of a `with` path is part of the path.</summary>
+    [Fact]
+    public void AnIndexInsideAWithPath_RoundTrips()
+    {
+        const string src = """
+            module M
+
+            pure Set(k: Box, i: Integer): Box {
+              return k with { Kept.Lines[i].Qty: 5 }
+            }
+
+            """;
+        Assert.Equal(src, Fmt(src));
+    }
+
     [Fact]
     public void ExampleType_RoundTrips()
     {

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using Trulic.Compiler.Analysis;
 using Trulic.Runtime;
 using Trulic.Runtime.Internal;
 
@@ -42,14 +43,18 @@ internal sealed class EvaluatedRecord : EvaluatedObject
 {
     public EvaluatedRecord(
         string declaration, string name, string fullName, IReadOnlyList<string> fieldNames, object?[] values,
-        IReadOnlyList<int>? identity = null)
+        IReadOnlyList<int>? identity = null, IReadOnlyList<bool>? hidden = null)
         : base(name, fullName)
     {
+        _hidden = hidden;
         Declaration = declaration;
         FieldNames = fieldNames;
         Values = values;
         Identity = identity;
     }
+
+    /// <summary>The fields that the record's text leaves out, or null for none.</summary>
+    private readonly IReadOnlyList<bool>? _hidden;
 
     /// <summary>The indices of an entity's identity fields, which alone decide its equality and hash as the emitted
     /// entity's do; null for a value compared field by field.</summary>
@@ -78,7 +83,7 @@ internal sealed class EvaluatedRecord : EvaluatedObject
         return -1;
     }
 
-    public EvaluatedRecord With(object?[] values) => new(Declaration, HostTypeName, HostTypeFullName, FieldNames, values, Identity);
+    public EvaluatedRecord With(object?[] values) => new(Declaration, HostTypeName, HostTypeFullName, FieldNames, values, Identity, _hidden);
 
     public override bool Equals(object? obj)
     {
@@ -127,16 +132,16 @@ internal sealed class EvaluatedRecord : EvaluatedObject
     }
 
     /// <summary>As a C# record renders itself: <c>Name { A = 1, B = x }</c>.</summary>
-    public override string ToString() => RecordForm(HostTypeName, FieldNames, Values);
+    public override string ToString() => RecordForm(HostTypeName, FieldNames, Values, _hidden);
 
-    internal static string RecordForm(string name, IReadOnlyList<string> fieldNames, object?[] values)
+    internal static string RecordForm(string name, IReadOnlyList<string> fieldNames, object?[] values, IReadOnlyList<bool>? hidden)
     {
         var builder = new StringBuilder(name).Append(" { ");
         for (var i = 0; i < fieldNames.Count; i++)
         {
             if (i > 0)
                 builder.Append(", ");
-            builder.Append(fieldNames[i]).Append(" = ").Append(Describe(values[i]));
+            builder.Append(fieldNames[i]).Append(" = ").Append(TrulicRender.DescribeNested(hidden?[i] == true ? TrulicRender.Redacted : values[i]));
         }
         if (fieldNames.Count > 0)
             builder.Append(' ');
@@ -147,9 +152,14 @@ internal sealed class EvaluatedRecord : EvaluatedObject
 /// <summary>A case of a union or of an error: its payload in declaration order.</summary>
 internal class EvaluatedCase : EvaluatedObject, IFormattable
 {
-    public EvaluatedCase(string owner, string caseName, int rank, string fullName, IReadOnlyList<string> fieldNames, object?[] values)
+    private readonly IReadOnlyList<bool>? _hidden;
+
+    public EvaluatedCase(
+        string owner, string caseName, int rank, string fullName, IReadOnlyList<string> fieldNames, object?[] values,
+        IReadOnlyList<bool>? hidden = null)
         : base(caseName, fullName)
     {
+        _hidden = hidden;
         Owner = owner;
         Rank = rank;
         FieldNames = fieldNames;
@@ -211,7 +221,7 @@ internal class EvaluatedCase : EvaluatedObject, IFormattable
     }
 
     /// <summary>As a C# record renders itself, which a direct <c>ToString</c> of the emitted case gives.</summary>
-    public override string ToString() => EvaluatedRecord.RecordForm(CaseName, FieldNames, Values);
+    public override string ToString() => EvaluatedRecord.RecordForm(CaseName, FieldNames, Values, _hidden);
 
     /// <summary>As the runtime renders a declared variant (§3.1.2): its name, one field in parentheses, or two or
     /// more by name in braces.</summary>
@@ -220,17 +230,20 @@ internal class EvaluatedCase : EvaluatedObject, IFormattable
         if (Values.Length == 0)
             return CaseName;
         if (Values.Length == 1)
-            return $"{CaseName}({TrulicRender.DescribeCase(Values[0]) ?? string.Empty})";
+            return $"{CaseName}({TrulicRender.DescribeNested(Shown(0)) ?? string.Empty})";
         var fields = new string[Values.Length];
         for (var i = 0; i < Values.Length; i++)
-            fields[i] = $"{FieldNames[i]}: {TrulicRender.DescribeCase(Values[i]) ?? string.Empty}";
+            fields[i] = $"{FieldNames[i]}: {TrulicRender.DescribeNested(Shown(i)) ?? string.Empty}";
         return $"{CaseName} {{ {string.Join(", ", fields)} }}";
     }
+
+    private object? Shown(int index) => _hidden?[index] == true ? TrulicRender.Redacted : Values[index];
 }
 
 /// <summary>A case of a union the project emits as a domain event.</summary>
-internal sealed class EvaluatedEventCase(string owner, string caseName, int rank, string fullName, IReadOnlyList<string> fieldNames, object?[] values)
-    : EvaluatedCase(owner, caseName, rank, fullName, fieldNames, values), IDomainEvent;
+internal sealed class EvaluatedEventCase(
+    string owner, string caseName, int rank, string fullName, IReadOnlyList<string> fieldNames, object?[] values, IReadOnlyList<bool>? hidden)
+    : EvaluatedCase(owner, caseName, rank, fullName, fieldNames, values, hidden), IDomainEvent;
 
 /// <summary>A value of a type alias: the value of its base it holds.</summary>
 internal class EvaluatedAlias : EvaluatedObject
@@ -283,10 +296,12 @@ internal sealed class EvaluatedRedactedAlias(string declaration, string name, st
 /// <summary>A value of a union with type cases: the case it holds and the value of that case.</summary>
 internal sealed class EvaluatedTypeUnion : EvaluatedObject
 {
-    public EvaluatedTypeUnion(string declaration, string name, string fullName, int caseIndex, string caseTag, object? value)
+    public EvaluatedTypeUnion(
+        string declaration, string name, string fullName, int caseIndex, string caseTag, object? value, BoundType? caseType = null)
         : base(name, fullName)
     {
         Declaration = declaration;
+        CaseType = caseType;
         CaseIndex = caseIndex;
         CaseTag = caseTag;
         Value = value;
@@ -295,6 +310,10 @@ internal sealed class EvaluatedTypeUnion : EvaluatedObject
     public string Declaration { get; }
 
     public int CaseIndex { get; }
+
+    /// <summary>The type of the type case held, or null for a named case. The value of a container does not hold its
+    /// element types, so a type test reads them here.</summary>
+    public BoundType? CaseType { get; }
 
     public string CaseTag { get; }
 
@@ -315,7 +334,7 @@ internal sealed class EvaluatedTypeUnion : EvaluatedObject
         return CompareValues(Value, other.Value);
     }
 
-    public override string ToString() => TrulicRender.DescribeCase(Value) ?? string.Empty;
+    public override string ToString() => TrulicRender.DescribeNested(Value) ?? string.Empty;
 }
 
 /// <summary>A member of an enum.</summary>
@@ -417,20 +436,6 @@ internal sealed class EvaluatedFunction
     public Func<object?[], object?> Invoke { get; }
 
     public override string ToString() => "<function>";
-}
-
-internal static class EvaluatedText
-{
-    /// <summary>A value as C# string interpolation writes it under the current culture. An emitted case is not
-    /// <see cref="IFormattable"/>, so it writes its record form, though the runtime formats an evaluated one by name.</summary>
-    public static string Interpolated(object? value) =>
-        value switch
-        {
-            null => string.Empty,
-            EvaluatedCase @case => @case.ToString(),
-            IFormattable formattable => formattable.ToString(null, CultureInfo.CurrentCulture),
-            _ => value.ToString() ?? string.Empty,
-        };
 }
 
 /// <summary>The rejection a transition returns, as the runtime's <c>TransitionRejection&lt;TState, TError&gt;</c>

@@ -496,6 +496,20 @@ internal static class AstShape
 
     /// <summary>Formats a <see cref="BoundNode"/> as the canonical CST printer spells it, handling both written nodes
     /// and synthesized replacements built by mutation operators.</summary>
+    /// <summary>The source of a construct on one line, for a message. An author does not know the compiler's name for
+    /// a form.</summary>
+    internal static string Excerpt(BoundNode node) => Excerpt(TryFormat(node));
+
+    /// <inheritdoc cref="Excerpt(BoundNode)"/>
+    internal static string Excerpt(SyntaxNode node) => Excerpt(TryFormat(node));
+
+    private static string Excerpt(string source)
+    {
+        const int longest = 60;
+        var text = string.Join(" ", source.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return text.Length <= longest ? text : text.Substring(0, longest) + "…";
+    }
+
     public static string Format(BoundNode node)
     {
         if (node is BoundExpr expr)

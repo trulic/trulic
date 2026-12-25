@@ -30,7 +30,8 @@ public static class ProofDischargeEngine
         WitnessModel? Witness = null,
         ProofEvidenceReport? ProofEvidence = null,
         CrossCheck? CrossCheck = null,
-        ConfirmedDefect? Defect = null);
+        ConfirmedDefect? Defect = null,
+        string? UnreadCheck = null);
 
     internal enum DomainAnswer
     {
@@ -42,7 +43,7 @@ public static class ProofDischargeEngine
     }
 
     internal readonly record struct DomainInput(DomainAnswer Answer, WitnessModel? Witness, string? Detail, bool Transient = false,
-        VerificationFailureReason? Reason = null, bool Concrete = false);
+        VerificationFailureReason? Reason = null, bool Concrete = false, string? UnreadCheck = null);
 
     internal static DomainInput FindDomainInput(
         BoundForall proof, BoundFunctionDecl enclosingFunction, BoundModule hir, int assertion)
@@ -52,7 +53,8 @@ public static class ProofDischargeEngine
         var found = encoder.FindDomainInput(proof with { Rows = [proof.Rows[assertion]] });
         return found.Status switch
         {
-            SmtEncoder.DischargeStatus.Failed => new DomainInput(DomainAnswer.Input, found.Witness, null, Concrete: found.ConcreteDomain),
+            SmtEncoder.DischargeStatus.Failed => new DomainInput(DomainAnswer.Input, found.Witness, null, Concrete: found.ConcreteDomain,
+                UnreadCheck: found.UnreadCheck),
             SmtEncoder.DischargeStatus.Verified => new DomainInput(DomainAnswer.Empty, null, null),
             _ => new DomainInput(DomainAnswer.Unknown, null, found.Detail,
                 Transient: found.Reason is VerificationFailureReason.TimeoutInDischarge or VerificationFailureReason.OperationalResourceFailure,
@@ -102,11 +104,21 @@ public static class ProofDischargeEngine
 
         CrossCheck? crossCheck = null;
         ConfirmedDefect? confirmed = null;
+        // The counterexample can break the check that the solver did not read, so only a run confirms it.
+        if (discharge is { Status: SmtEncoder.DischargeStatus.Failed, UnreadCheck: { } unread } && !compareCalleeRejections)
+        {
+            var replay = ClaimCrossCheck.ReplayCounterexample(proof, enclosingFunction, hir, discharge.Witness, unread);
+            if (replay.Check.Kind == CrossCheckKind.NotRun && replay.Reason is null or VerificationFailureReason.SolverIncomplete)
+                return new Result(Outcome.Refused, $"Z3 does not read {unread}, and no run confirms its counterexample: "
+                    + replay.Check.Detail, null, Reason: VerificationFailureReason.RefusedOperator, UnreadCheck: unread);
+            discharge = discharge with { Detail = replay.Told(discharge.Detail) };
+        }
         if (discharge.Status == SmtEncoder.DischargeStatus.Failed && fractional && !compareCalleeRejections)
         {
             var replay = ClaimCrossCheck.ReplayCounterexample(proof, enclosingFunction, hir, discharge.Witness);
             crossCheck = replay.Check;
             confirmed = replay.Defect;
+            discharge = discharge with { Detail = replay.Told(discharge.Detail) };
             if (crossCheck.Kind != CrossCheckKind.Confirmed)
                 return new Result(Outcome.Unverified, crossCheck.Detail, null,
                     Reason: replay.Reason ?? (crossCheck.Kind == CrossCheckKind.Disputed
@@ -129,7 +141,8 @@ public static class ProofDischargeEngine
                 Outcome.Verified, null, null, ProofEvidence: discharge.ProofEvidence),
             SmtEncoder.DischargeStatus.Failed => new Result(
                 Outcome.Failed, discharge.Detail, null,
-                Reason: discharge.Reason, Witness: discharge.Witness, CrossCheck: crossCheck, Defect: confirmed),
+                Reason: discharge.Reason, Witness: discharge.Witness, CrossCheck: crossCheck, Defect: confirmed,
+                UnreadCheck: discharge.UnreadCheck),
             SmtEncoder.DischargeStatus.Refused => new Result(
                 Outcome.Refused, discharge.Detail, null, Reason: discharge.Reason),
             _ => new Result(Outcome.Unverified, discharge.Detail, null, Reason: discharge.Reason),

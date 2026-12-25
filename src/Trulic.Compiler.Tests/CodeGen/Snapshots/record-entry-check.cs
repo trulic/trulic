@@ -169,7 +169,7 @@ public closed record Slot : global::System.IComparable<Slot>, global::Trulic.Run
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Item = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Item));
+                builder.Append("Item = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Item));
                 return true;
             }
 
@@ -203,9 +203,9 @@ public closed record Slot : global::System.IComparable<Slot>, global::Trulic.Run
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
+        return leftRank switch
         {
-            (Variants.Held left, Variants.Held right) => CompareVariant0(left, right),
+            0 => CompareVariant0((Variants.Held)this, (Variants.Held)other),
             _ => 0
         };
 
@@ -484,6 +484,7 @@ namespace Snapshot.EntryCheck;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic12AccountErrorWireForm))]
 public closed record AccountError : global::System.IComparable<AccountError>
 {
     private AccountError() { }
@@ -521,6 +522,73 @@ public closed record AccountError : global::System.IComparable<AccountError>
     }
 
     public static readonly AccountError Frozen = new Variants.Frozen();
+
+    public static global::Trulic.Runtime.ParseResult<AccountError> Parse(object? input) => input is global::Trulic.Runtime.Input<AccountError> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<AccountError> Parse(global::Trulic.Runtime.Input<AccountError>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<AccountError> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<AccountError>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<AccountError> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<AccountError> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
+
+    internal static global::Trulic.Runtime.ParseResult<AccountError> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<AccountError> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<AccountError>(errors); }
+        if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Frozen" })); return global::Trulic.Runtime.ParseResult.Failure<AccountError>(errors); }
+        switch (__tag)
+        {
+            case "Frozen":
+            {
+                return global::Trulic.Runtime.ParseResult.Success<AccountError>(global::Snapshot.EntryCheck.AccountError.Frozen);
+            }
+            default:
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Frozen" }));
+                return global::Trulic.Runtime.ParseResult.Failure<AccountError>(errors);
+        }
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic12AccountErrorWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Snapshot.EntryCheck.AccountError>
+{
+    public override global::Snapshot.EntryCheck.AccountError Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Snapshot.EntryCheck.AccountError> parsed;
+        try
+        {
+            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Snapshot.EntryCheck.AccountError.__RestoreAt(document.RootElement, "", __rt) : global::Snapshot.EntryCheck.AccountError.ParseAt(document.RootElement, "", false));
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("AccountError", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.EntryCheck.AccountError value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.EntryCheck.AccountError value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a AccountError");
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Snapshot.EntryCheck.AccountError.Variants.Frozen __w0:
+                writer.WriteString("$type", "Frozen");
+                break;
+        }
+        writer.WriteEndObject();
+    }
 }
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
@@ -615,8 +683,8 @@ public sealed class Account : global::System.IEquatable<Account>, global::System
     {
         global::System.Text.StringBuilder builder = new global::System.Text.StringBuilder();
         builder.Append("Account { ");
-        builder.Append("Balance = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Balance));
-        builder.Append(", Limit = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Limit));
+        builder.Append("Balance = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Balance));
+        builder.Append(", Limit = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Limit));
         builder.Append(" }");
         return builder.ToString();
     }
@@ -976,9 +1044,9 @@ public sealed record Holder(
 
     private bool PrintMembers(global::System.Text.StringBuilder builder)
     {
-        builder.Append("Main = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Main));
-        builder.Append(", Spare = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Spare));
-        builder.Append(", Plain = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Plain));
+        builder.Append("Main = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Main));
+        builder.Append(", Spare = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Spare));
+        builder.Append(", Plain = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Plain));
         return true;
     }
 
@@ -1228,7 +1296,7 @@ public sealed record Box<T>(
 
     private bool PrintMembers(global::System.Text.StringBuilder builder)
     {
-        builder.Append("Items = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Items));
+        builder.Append("Items = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Items));
         return true;
     }
 

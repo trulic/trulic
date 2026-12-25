@@ -612,8 +612,8 @@ public class EmittedCodeExecutionTests
         Assert.Equal(false, Get(Parse(0.001m, 1m, 1m), "IsSuccess"));
         foreach (var (first, second, expected) in new[]
         {
-            (-1m, 2m, "NegativeWeight { Message = 1st }"),
-            (1m, -2m, "NegativeWeight { Message = 2nd }"),
+            (-1m, 2m, "NegativeWeight { Message = \"1st\" }"),
+            (1m, -2m, "NegativeWeight { Message = \"2nd\" }"),
             (0m, 0m, "ZeroWeight { }"),
         })
         {

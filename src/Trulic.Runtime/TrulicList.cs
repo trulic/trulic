@@ -88,8 +88,8 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
         var length = Items.Length;
         if (index < 0 || index >= length)
             throw new ArgumentOutOfRangeException(
-                nameof(index), index,
-                $"Index {index} is out of bounds for a list of length {length}.");
+                nameof(index),
+                FormattableString.Invariant($"Index {index} is out of bounds for a list of length {length}."));
         return (int)index;
     }
 
@@ -217,7 +217,7 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
         if (items.Length == 0) return "[]";
         var formatted = new string[items.Length];
         for (var i = 0; i < items.Length; i++)
-            formatted[i] = InvariantFormat.FormatValue(items[i], format, formatProvider);
+            formatted[i] = InvariantFormat.Field(items[i], format, formatProvider);
         return $"[{string.Join(", ", formatted)}]";
     }
 

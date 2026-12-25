@@ -147,13 +147,14 @@ internal sealed partial class CoreInterpreter
     private void WalkUnion(BoundType type, BoundTypeDeclaration union, object? value, ModuleAnalysis analysis, CoreNode at)
     {
         // A union with type cases holds each value, named cases too, in its wrapper.
+        BoundType? heldType = null;
         if (value is EvaluatedTypeUnion wrapped)
-            value = wrapped.Value;
+            (value, heldType) = (wrapped.Value, wrapped.CaseType);
         foreach (var @case in CheckCarriers.CasesOf(type, union, analysis))
         {
             if (@case.TypeCase)
             {
-                if (ValueIs(value, @case.Payload[0].Type, analysis, at))
+                if (HeldIs(value, heldType, @case.Payload[0].Type, analysis, at))
                 {
                     WalkChecks(@case.Payload[0].Type, value, analysis, at);
                     return;

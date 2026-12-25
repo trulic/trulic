@@ -273,6 +273,7 @@ public static class ProofRefusalPredicate
 
         private Refusal? WalkCallTarget(BoundCall call)
         {
+            if (SmtTimeLiteral.Of(call) is not null) return null;
             var callee = HirBinder.Unwrap(call.Callee);
             if (callee is BoundPath { Parts.Length: 2 } spelling
                 && BuiltInConstructors.Named(spelling.Parts[0], spelling.Parts[1])
@@ -324,6 +325,8 @@ public static class ProofRefusalPredicate
                             landing.Type, landing.Declaring, _hir.Analysis).Count > 0))
                     return null;
                 if (_taintOnly) return null;
+                if (call is not null && _hir.Analysis.AliasCall(call.Callee.Syntax) is not null)
+                    return new Refusal($"`{name}(…)` runs the checks of `{name}`, which the proof does not follow here", at);
                 if (call is not null && VariantsOwner(call) is { } owner)
                 {
                     return new Refusal(

@@ -7,9 +7,10 @@ using Xunit;
 
 namespace Trulic.Verification.Tests.CoreEvaluation;
 
-/// <summary>A type alias over a value with a redacting tag hides that value in each text a run records: the arguments
-/// and results of its calls, a failed row and a failed check. The evaluator and the emitted C# give the same text.</summary>
-public sealed class AliasRedactionTests
+/// <summary>A value with a redacting tag stays out of each text a run records: the arguments and results of its calls, a
+/// failed row and a failed check. The record or the case that holds it shows <c>&lt;redacted&gt;</c> for its field, and a
+/// type alias over it shows its own name. The evaluator and the emitted C# give the same text.</summary>
+public sealed class ValueRedactionTests
 {
     private const string Vault = """
         module Demo.Vault
@@ -121,9 +122,17 @@ public sealed class AliasRedactionTests
     [InlineData("ImportedChain", "Key { Code: 9150, N: 1 }", "<redacted ImportedChain>")]
     [InlineData("Holder", "Holder { Inner: Cred { Pin: 9150, N: 1 }, N: 1 }", "Holder { Inner = <redacted Field>, N = 1 }")]
     [InlineData("Option<Field>", "Some(Cred { Pin: 9150, N: 1 })", "Some(<redacted Field>)")]
+    [InlineData("Cred", "Cred { Pin: 9150, N: 1 }", "Cred { Pin = <redacted>, N = 1 }")]
+    [InlineData("Whole", "Whole { Pin: 9150 }", "Whole { Pin = <redacted> }")]
+    [InlineData("Person", "Person { Pin: 9150 }", "Person { Pin = <redacted> }")]
+    [InlineData("Key", "Key { Code: 9150, N: 1 }", "Key { Code = <redacted>, N = 1 }")]
+    [InlineData("Token", "Token.Held(9150)", "Held(<redacted>)")]
+    [InlineData("Bad", "Bad.Denied(9150)", "Denied(<redacted>)")]
+    [InlineData("Box<Cred>", "Box<Cred> { Item: Cred { Pin: 9150, N: 1 } }", "Box { Item = Cred { Pin = <redacted>, N = 1 } }")]
+    [InlineData("List<Token>", "[Token.Held(9150), Token.Free]", "[Held(<redacted>), Free]")]
     [InlineData("Shown", "Open { Pin: 9150 }", "Open { Pin = 9150 }")]
     [InlineData("Number", "9150", "9150")]
-    public void AnAliasOverATaggedValue_RecordsNoValue(string type, string value, string recorded)
+    public void ATaggedValue_IsLeftOutOfEachText(string type, string value, string recorded)
     {
         var (rows, comparison) = Run($$"""
             pure Read(input: {{type}}): {{type}} {

@@ -180,7 +180,7 @@ Integer total can overflow after enough large rows.
 **Verified behaviors:**
 
 - **adds to the key's running total** _[verified]_ — listed examples checked
-  - <a id="/functions/Accumulate/verify/1/row/1"></a>`(Map<String, Rational> { "a": 1 }, Row("A", 4))` == Map<String, Rational> { "a": 5 } — inferred: `Row("A", 4): MediaImpression` _[verified]_ — returned a value
+  - <a id="/functions/Accumulate/verify/1/row/1"></a>`(Map<String, Rational> { "a": 1 }, Row("A", 4))` == Map\<String, Rational> { "a": 5 } — inferred: `Row("A", 4): MediaImpression` _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 
@@ -212,9 +212,9 @@ sharing one key order.
 **Verified behaviors:**
 
 - **sums the two spellings into one entry** _[verified]_ — listed examples checked
-  - <a id="/functions/Totals/verify/1/row/1"></a>`[Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]` == Map<String, Rational> { "aftonbladet.se": 100 } — inferred: `[Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]: List<MediaImpression>` _[verified]_ — returned a value
+  - <a id="/functions/Totals/verify/1/row/1"></a>`[Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]` == Map\<String, Rational> { "aftonbladet.se": 100 } — inferred: `[Row("Aftonbladet.se", 40), Row("AFTONBLADET.SE", 60)]: List<MediaImpression>` _[verified]_ — returned a value
 - **drops the rows that do not count** _[verified]_ — listed examples checked
-  - <a id="/functions/Totals/verify/2/row/1"></a>`[Row("expressen.se", 0), Row("long tail", 500)]` == Map<String, Rational> {} — inferred: `[Row("expressen.se", 0), Row("long tail", 500)]: List<MediaImpression>` _[verified]_ — returned a value
+  - <a id="/functions/Totals/verify/2/row/1"></a>`[Row("expressen.se", 0), Row("long tail", 500)]` == Map\<String, Rational> {} — inferred: `[Row("expressen.se", 0), Row("long tail", 500)]: List<MediaImpression>` _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 

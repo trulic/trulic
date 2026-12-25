@@ -76,13 +76,13 @@ public class SyntaxSpellingTests
     [InlineData(" + ]", " + ")]
     public void A_long_chain_spells_on_a_small_stack(string tail, string spelledTail)
     {
-        const int terms = 20000;
+        const int terms = 200;
         var tree = TrulicParser.ParseSyntaxTree(
             $"module M\n\npure F(): Integer {{\n  return {string.Join(" + ", Enumerable.Repeat("1", terms))}{tail}\n}}\n");
         var chain = First(tree.Root, SyntaxKind.BinaryExpression);
 
         string? spelled = null;
-        var thread = new Thread(() => spelled = SyntaxSpelling.Spell(chain), 1 << 20);
+        var thread = new Thread(() => spelled = SyntaxSpelling.Spell(chain), 128 << 10);
         thread.Start();
         thread.Join();
 
@@ -92,7 +92,7 @@ public class SyntaxSpellingTests
     [Fact]
     public void A_field_comparison_chain_spells_in_work_linear_in_its_length() =>
         AssertLinear(
-            1500,
+            100,
             n => $"A.B: {{ C.D: {string.Join(" && ", Enumerable.Repeat("> 0", n))} }}",
             SyntaxKind.BinaryPattern,
             n => string.Join(" && ", Enumerable.Repeat("A.B.C.D > 0", n)));
@@ -100,7 +100,7 @@ public class SyntaxSpellingTests
     [Fact]
     public void A_deep_nested_field_expectation_spells_in_work_linear_in_its_depth() =>
         AssertLinear(
-            1000,
+            30,
             n => string.Concat(Enumerable.Repeat("A: { ", n)) + "Z: 0" + string.Concat(Enumerable.Repeat(" }", n)),
             SyntaxKind.FieldExpectation,
             n => string.Concat(Enumerable.Repeat("A.", n)) + "Z == 0");

@@ -302,6 +302,86 @@ public sealed class MutationExecutionTests : IDisposable
         Assert.Contains(expected, line => line.Contains("|DistinguishedByRowFailure|", StringComparison.Ordinal));
     }
 
+    /// <summary>Each engine assesses every variant, and both give one outcome: of a rule whose rows read an example of
+    /// another module, of a function that loses its only event, and of an arm that binds
+    /// <c>when</c>.</summary>
+    [Theory]
+    [InlineData("example", """
+        module Probe.Items
+
+        shape Item { Total: Integer
+          example Ex { Total: 4 } }
+        """, """
+        module Probe.Uses
+        import Probe.Items { Item }
+
+        pure Doubled(i: Item): Integer
+        {
+          return i.Total > 3 ? i.Total * 2 : 0
+
+          verify "doubles" { (Item.Ex) == 8 }
+        }
+        """)]
+    [InlineData("event", """
+        module Probe.Items
+
+        union Event { Logged(Value: Integer) }
+        """, """
+        module Probe.Uses
+        import Probe.Items { Event }
+
+        contextual Log(n: Integer): Integer
+          using [Moment]
+        {
+          emit Event.Logged { Value: n }
+          return n
+
+          verify "log" { (1, Moment: "2026-01-20T12:00:00Z") == 1 }
+        }
+
+        contextual Relay(n: Integer): Integer
+          using [Moment]
+        {
+          return Log(n)
+
+          verify "relay" { (1, Moment: "2026-01-20T12:00:00Z") == 1 }
+        }
+        """)]
+    [InlineData("binder", """
+        module Probe.Items
+
+        union Choice { Card(Amount: Integer), Ready }
+        """, """
+        module Probe.Uses
+        import Probe.Items { Choice }
+
+        pure Fee(c: Choice): Integer
+        {
+          return match c {
+            Choice.Card when(amount) when amount > 0 => when.Amount
+            _ => 7
+          }
+
+          verify "fee" {
+            (Choice.Card(5)) == 5
+            (Choice.Card(0)) == 7
+          }
+        }
+        """)]
+    public void EveryVariant_HasOneOutcomeInBothEngines(string name, string library, string user)
+    {
+        var baseline = Baseline(library, user);
+
+        using var compiled = new MutationRunner();
+        var compiledReport = compiled.Run(baseline, Options() with { UseEvaluator = false });
+        using var evaluated = new MutationRunner();
+        var evaluatedReport = evaluated.Run(baseline, Options());
+
+        Assert.Equal(Render(compiledReport), Render(evaluatedReport));
+        Assert.True(compiledReport.Variants.Count > 0, name);
+        Assert.All(compiledReport.Variants, v => Assert.NotEqual(MutationVariantOutcome.Unassessed, v.Outcome));
+    }
+
     // The parser runs the check of the first field before it reads the second.
     [Fact]
     public void ACheckOfTheFirstField_CompilesInARunThatKeepsEveryCheckParameter()

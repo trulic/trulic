@@ -199,10 +199,10 @@ public class BoundaryParserTypeAnalyzerTests
 
     /// <summary>
     /// The message names the innermost argument that has no element parser,
-    /// with the reason for its kind, at a case, a field and an alias base
+    /// with the reason for its kind, at a case, a field, an error's case and an alias base
     /// alike: <c>List&lt;Integer&gt;</c> inside
     /// <c>Pair&lt;Pair&lt;List&lt;Integer&gt;&gt;&gt;</c> is a container, and a
-    /// trait, an error or a built-in type the parser does not read has no
+    /// trait or a built-in type the parser does not read has no
     /// boundary parser.
     /// </summary>
     [Theory]
@@ -212,9 +212,8 @@ public class BoundaryParserTypeAnalyzerTests
     [InlineData("case", "Pair<Totalled>", "'Totalled' is a trait, which has no boundary parser")]
     [InlineData("field", "Pair<Totalled>", "'Totalled' is a trait, which has no boundary parser")]
     [InlineData("alias", "Pair<Totalled>", "'Totalled' is a trait, which has no boundary parser")]
-    [InlineData("case", "Pair<Pair<Bad>>", "'Bad' is an error, which has no boundary parser")]
-    [InlineData("field", "Pair<Pair<Bad>>", "'Bad' is an error, which has no boundary parser")]
-    [InlineData("alias", "Pair<Pair<Bad>>", "'Bad' is an error, which has no boundary parser")]
+    [InlineData("error", "Option<Pair<List<Integer>>>", "'List<Integer>' is a container, which is not composable as an element parser")]
+    [InlineData("error", "Pair<Pair<Totalled>>", "'Totalled' is a trait, which has no boundary parser")]
     [InlineData("case", "Pair<CalendarDuration>", "'CalendarDuration' is a built-in type, which has no boundary parser")]
     [InlineData("field", "Pair<CalendarDuration>", "'CalendarDuration' is a built-in type, which has no boundary parser")]
     [InlineData("alias", "Pair<CalendarDuration>", "'CalendarDuration' is a built-in type, which has no boundary parser")]
@@ -224,6 +223,7 @@ public class BoundaryParserTypeAnalyzerTests
         {
             "case" => ($"union U<T>({type}, Card)", $"Case '{type}' of union 'U' has a type"),
             "field" => ($"shape H<T> {{\n  P: {type}\n}}", $"Field 'P' has type '{type}',"),
+            "error" => ($"error E {{\n  Held(P: {type})\n}}", $"Field 'P' has type '{type}',"),
             _ => ($"type A: {type}", $"Alias 'A' has base type '{type}',"),
         };
         var only = Assert.Single(Analyze(
@@ -231,7 +231,6 @@ public class BoundaryParserTypeAnalyzerTests
             + "shape Pair<T> {\n  V: T\n}\n"
             + "shape Card {\n  N: Integer\n}\n"
             + "trait Totalled {\n  N: Integer\n}\n"
-            + "error Bad {\n  Oops\n}\n"
             + declaration + "\n"));
 
         Assert.Equal(DiagnosticCodes.BoundaryParserUnsupportedType, only.Code);
@@ -369,10 +368,10 @@ public class BoundaryParserTypeAnalyzerTests
     /// A built-in argument composes when the generated parser reads it as a
     /// scalar, which <c>Duration</c> and <c>Rational</c> are, in a field and in
     /// a type case alike. The analyzer reads the emitter's scalar list, so a
-    /// scalar the emitter parses composes.
+    /// scalar the emitter parses composes. An error composes as a union does.
     /// </summary>
     [Fact]
-    public void EveryScalarTheParserReads_ComposesInAFieldAndACase()
+    public void EveryScalarAndAnError_ComposeInAFieldAndACase()
     {
         Assert.Empty(Analyze("""
             module Test.Scalars
@@ -382,6 +381,12 @@ public class BoundaryParserTypeAnalyzerTests
             shape Holder {
               D: Pair<Duration>
               R: Pair<Rational>
+            }
+            error Bad {
+              Oops(W: Pair<Bad>)
+            }
+            shape Failed {
+              E: Pair<Bad>
             }
             union Lo(Pair<Duration>, Pair<Rational>)
             """));

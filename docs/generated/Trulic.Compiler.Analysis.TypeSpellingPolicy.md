@@ -79,22 +79,22 @@ built-in. Empty for a name that is no known foreign spelling.
 **Verified behaviors:**
 
 - **whole-number spellings** _[verified]_ — listed examples checked
-  - <a id="/functions/ForeignSpellingAdvice/verify/1/row/1"></a>`"Int64"` == "write `Integer`; bound it with a `check` clause" _[verified]_ — returned ``"write `Integer`; bound it with a `check` clause"``
-  - <a id="/functions/ForeignSpellingAdvice/verify/1/row/2"></a>`"Int32"` == "write `Integer`; bound it with a `check` clause" _[verified]_ — returned ``"write `Integer`; bound it with a `check` clause"``
-  - <a id="/functions/ForeignSpellingAdvice/verify/1/row/3"></a>`"Byte"` == "write `Integer`; bound it with a `check` clause" _[verified]_ — returned ``"write `Integer`; bound it with a `check` clause"``
-  - <a id="/functions/ForeignSpellingAdvice/verify/1/row/4"></a>`"int"` == "write `Integer`; bound it with a `check` clause" _[verified]_ — returned ``"write `Integer`; bound it with a `check` clause"``
-  - <a id="/functions/ForeignSpellingAdvice/verify/1/row/5"></a>`"long"` == "write `Integer`; bound it with a `check` clause" _[verified]_ — returned ``"write `Integer`; bound it with a `check` clause"``
-  - <a id="/functions/ForeignSpellingAdvice/verify/1/row/6"></a>`"short"` == "write `Integer`; bound it with a `check` clause" _[verified]_ — returned ``"write `Integer`; bound it with a `check` clause"``
-  - <a id="/functions/ForeignSpellingAdvice/verify/1/row/7"></a>`"uint"` == "write `Integer`; bound it with a `check` clause" _[verified]_ — returned ``"write `Integer`; bound it with a `check` clause"``
-  - <a id="/functions/ForeignSpellingAdvice/verify/1/row/8"></a>`"ulong"` == "write `Integer`; bound it with a `check` clause" _[verified]_ — returned ``"write `Integer`; bound it with a `check` clause"``
+  - <a id="/functions/ForeignSpellingAdvice/verify/1/row/1"></a>`"Int64"` == "write \`Integer\`; bound it with a \`check\` clause" _[verified]_ — returned ``"write `Integer`; bound it with a `check` clause"``
+  - <a id="/functions/ForeignSpellingAdvice/verify/1/row/2"></a>`"Int32"` == "write \`Integer\`; bound it with a \`check\` clause" _[verified]_ — returned ``"write `Integer`; bound it with a `check` clause"``
+  - <a id="/functions/ForeignSpellingAdvice/verify/1/row/3"></a>`"Byte"` == "write \`Integer\`; bound it with a \`check\` clause" _[verified]_ — returned ``"write `Integer`; bound it with a `check` clause"``
+  - <a id="/functions/ForeignSpellingAdvice/verify/1/row/4"></a>`"int"` == "write \`Integer\`; bound it with a \`check\` clause" _[verified]_ — returned ``"write `Integer`; bound it with a `check` clause"``
+  - <a id="/functions/ForeignSpellingAdvice/verify/1/row/5"></a>`"long"` == "write \`Integer\`; bound it with a \`check\` clause" _[verified]_ — returned ``"write `Integer`; bound it with a `check` clause"``
+  - <a id="/functions/ForeignSpellingAdvice/verify/1/row/6"></a>`"short"` == "write \`Integer\`; bound it with a \`check\` clause" _[verified]_ — returned ``"write `Integer`; bound it with a `check` clause"``
+  - <a id="/functions/ForeignSpellingAdvice/verify/1/row/7"></a>`"uint"` == "write \`Integer\`; bound it with a \`check\` clause" _[verified]_ — returned ``"write `Integer`; bound it with a `check` clause"``
+  - <a id="/functions/ForeignSpellingAdvice/verify/1/row/8"></a>`"ulong"` == "write \`Integer\`; bound it with a \`check\` clause" _[verified]_ — returned ``"write `Integer`; bound it with a `check` clause"``
 - **the other spellings** _[verified]_ — listed examples checked
-  - <a id="/functions/ForeignSpellingAdvice/verify/2/row/1"></a>`"DateTime"` == "it names no zone; write `LocalDateTime`, or `Instant` for a point in time" _[verified]_ — returned ``"it names no zone; write `LocalDateTime`, or `Instant` for a point in time"``
-  - <a id="/functions/ForeignSpellingAdvice/verify/2/row/2"></a>`"Guid"` == "write `Uuid`" _[verified]_ — returned ``"write `Uuid`"``
-  - <a id="/functions/ForeignSpellingAdvice/verify/2/row/3"></a>`"string"` == "write `String`" _[verified]_ — returned ``"write `String`"``
-  - <a id="/functions/ForeignSpellingAdvice/verify/2/row/4"></a>`"bool"` == "write `Boolean`" _[verified]_ — returned ``"write `Boolean`"``
-  - <a id="/functions/ForeignSpellingAdvice/verify/2/row/5"></a>`"decimal"` == "write `Decimal`" _[verified]_ — returned ``"write `Decimal`"``
-  - <a id="/functions/ForeignSpellingAdvice/verify/2/row/6"></a>`"double"` == "Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)" _[verified]_ — returned ``"Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)"``
-  - <a id="/functions/ForeignSpellingAdvice/verify/2/row/7"></a>`"float"` == "Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)" _[verified]_ — returned ``"Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)"``
+  - <a id="/functions/ForeignSpellingAdvice/verify/2/row/1"></a>`"DateTime"` == "it names no zone; write \`LocalDateTime\`, or \`Instant\` for a point in time" _[verified]_ — returned ``"it names no zone; write `LocalDateTime`, or `Instant` for a point in time"``
+  - <a id="/functions/ForeignSpellingAdvice/verify/2/row/2"></a>`"Guid"` == "write \`Uuid\`" _[verified]_ — returned ``"write `Uuid`"``
+  - <a id="/functions/ForeignSpellingAdvice/verify/2/row/3"></a>`"string"` == "write \`String\`" _[verified]_ — returned ``"write `String`"``
+  - <a id="/functions/ForeignSpellingAdvice/verify/2/row/4"></a>`"bool"` == "write \`Boolean\`" _[verified]_ — returned ``"write `Boolean`"``
+  - <a id="/functions/ForeignSpellingAdvice/verify/2/row/5"></a>`"decimal"` == "write \`Decimal\`" _[verified]_ — returned ``"write `Decimal`"``
+  - <a id="/functions/ForeignSpellingAdvice/verify/2/row/6"></a>`"double"` == "Trulic has no floating point (ADR-0007); write \`Rational\` for exact arithmetic, or \`Decimal\` for bounded storage (ADR-0044)" _[verified]_ — returned ``"Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)"``
+  - <a id="/functions/ForeignSpellingAdvice/verify/2/row/7"></a>`"float"` == "Trulic has no floating point (ADR-0007); write \`Rational\` for exact arithmetic, or \`Decimal\` for bounded storage (ADR-0044)" _[verified]_ — returned ``"Trulic has no floating point (ADR-0007); write `Rational` for exact arithmetic, or `Decimal` for bounded storage (ADR-0044)"``
 - **names that are no foreign spelling** _[verified]_ — listed examples checked
   - <a id="/functions/ForeignSpellingAdvice/verify/3/row/1"></a>`"Integer"` == "" _[verified]_ — returned `""`
   - <a id="/functions/ForeignSpellingAdvice/verify/3/row/2"></a>`"LocalDateTime"` == "" _[verified]_ — returned `""`

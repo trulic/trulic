@@ -799,7 +799,7 @@ tag DataOwner {
 ```
 
 - Use `propagates` to track the tag when a result depends on the input.
-- Use `redacts` to hide values in the guide and in the hints and counterexamples of a build. Both always hide `@Secret`.
+- Use `redacts` to hide values in the guide, in the hints and counterexamples of a build, and in the text of a record, a case or a command. Each always hides `@Secret`.
 - Replace `blocks [...]` with `redacts`. Keep `propagates` before `redacts` if present.
 - Use constants for structured tag arguments on shape and entity fields and on function and transition parameters. See [§9.2](language-reference.md#92-applying-tags).
 
@@ -829,6 +829,13 @@ See [what the guide retains](language-reference.md#96-generated-documentation-go
 Apply tags to shapes, fields, and function parameters:
 
 ```trulic
+tag DataOwner {
+  Team: String
+  Contact: String
+}
+tag PII propagates
+tag Secret propagates redacts
+
 type Email: String
 
 @DataOwner(Team: "Compliance", Contact: "dpo@example.com")
@@ -1099,7 +1106,7 @@ The cross-field `Total >= Subtotal` check is **deferred until the fields it refe
 
 `InvalidTotal` is a cross-field kind (not a typed-alias one, and cross-field checks are never predicate-inferred), so it surfaces as `Custom:InvalidTotal`.
 
-**Unions** are encoded internally-tagged: `{ "$type": "Card", "Number": "…" }`. The `$type` value selects the variant; payload fields sit beside it. The variant name is synthesized into the error path (`payment.Card.Number`), and a missing or unknown `$type` is an `UnknownUnionTag` at the union's path with `Meta.availableTags` listing the legal variants.
+**Unions** are encoded internally-tagged: `{ "$type": "Card", "Number": "…" }`. The `$type` value selects the variant; payload fields sit beside it. The variant name is synthesized into the error path (`payment.Card.Number`), and a missing or unknown `$type` is an `UnknownUnionTag` at the union's path with `Meta.availableTags` listing the legal variants. An `error` has the same form.
 
 #### Conforming by hand
 

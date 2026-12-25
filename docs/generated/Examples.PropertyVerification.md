@@ -51,8 +51,8 @@ _Project: `examples`_
 ## Verification work
 
 - `Examples.PropertyVerification.Double` at 44:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 4, lost 0. Completed checks per assertion #1 = 196. Evaluator calls 196, reused observations 0.
-- `Examples.PropertyVerification.Sum` at 71:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 125, lost 0. Completed checks per assertion #1 = 75. Evaluator calls 150, reused observations 0.
-- `Examples.PropertyVerification.Sum` at 74:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 8, lost 0. Completed checks per assertion #1 = 192. Evaluator calls 192, reused observations 0.
+- `Examples.PropertyVerification.Sum` at 71:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 0, lost 0. Completed checks per assertion #1 = 200. Evaluator calls 400, reused observations 0.
+- `Examples.PropertyVerification.Sum` at 74:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 0, lost 0. Completed checks per assertion #1 = 200. Evaluator calls 200, reused observations 0.
 - `Examples.PropertyVerification.Abs` at 98:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 105, lost 0. Completed checks per assertion #1 = 95. Evaluator calls 95, reused observations 0.
 - `Examples.PropertyVerification.ApplyDiscount` at 112:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 0, lost 0. Completed checks per assertion #1 = 200. Evaluator calls 200, reused observations 0.
 - `Examples.PropertyVerification.ApplyDiscount` at 115:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 164, lost 0. Completed checks per assertion #1 = 36. Evaluator calls 36, reused observations 0.
@@ -69,7 +69,7 @@ _Project: `examples`_
 - Exploration · questions 10, failures 0, unresolved 4.
 - Inputs from the budget 68. Evaluator calls 148, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-- Claim samples 6 · evaluator calls 869, reused observations 0.
+- Claim samples 6 · evaluator calls 1127, reused observations 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
 

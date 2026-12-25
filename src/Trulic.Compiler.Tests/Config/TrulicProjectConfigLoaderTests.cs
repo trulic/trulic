@@ -1405,4 +1405,15 @@ public class TrulicProjectConfigLoaderTests
         public string Path { get; } = path;
         public void Dispose() { if (Directory.Exists(Path)) Directory.Delete(Path, recursive: true); }
     }
+
+    /// <summary>JSON keeps the last of two values, so the stricter setting would be lost without a word.</summary>
+    [Theory]
+    [InlineData("""{ "docs": {}, "verify": {}, "docs": {} }""", "docs")]
+    [InlineData("""{ "verify": { "failOn": ["sampled"], "failOn": [] } }""", "verify.failOn")]
+    public void ARepeatedKey_IsAnError(string json, string key)
+    {
+        var (_, diagnostics) = TrulicProjectConfigLoader.Parse(json, "trulic.json");
+        var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.ConfigJsonParseError);
+        Assert.Equal($"'{key}' occurs more than once in 'trulic.json'. Keep one of them.", error.Message);
+    }
 }

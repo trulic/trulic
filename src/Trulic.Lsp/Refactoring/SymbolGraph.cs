@@ -12,12 +12,16 @@ public sealed class SymbolGraph
     private readonly Dictionary<SymbolKey, List<SymbolReference>> _references;
     private readonly Dictionary<string, List<(SymbolSpan Span, SymbolKey Key)>> _spansByUri;
     private readonly Dictionary<SymbolKey, (HashSet<string> Names, bool Shared)> _parameterScopes = [];
+    private readonly ILookup<SymbolKey, SymbolKey> _linkedFields;
 
     private SymbolGraph(
         List<SymbolDefinition> definitions,
         List<SymbolReference> references,
-        List<TransitionParameterScope> parameterScopes)
+        List<TransitionParameterScope> parameterScopes,
+        List<(SymbolKey, SymbolKey)> linkedFields)
     {
+        _linkedFields = linkedFields.SelectMany(link => new[] { link, (link.Item2, link.Item1) })
+            .ToLookup(link => link.Item1, link => link.Item2);
         foreach (var scope in parameterScopes)
         {
             if (!_parameterScopes.TryGetValue(scope.Parameter, out var known))
@@ -67,6 +71,7 @@ public sealed class SymbolGraph
         var definitions = new List<SymbolDefinition>();
         var references = new List<SymbolReference>();
         var parameterScopes = new List<TransitionParameterScope>();
+        var linkedFields = new List<(SymbolKey, SymbolKey)>();
         var documents = workspace.GetAllDocumentUris()
             .Select(uri => (Uri: uri, Module: workspace.GetDocumentModule(uri)))
             .Where(document => document.Module is not null)
@@ -101,10 +106,10 @@ public sealed class SymbolGraph
                 document.Uri, table, tokens, hir,
                 subject => subjectUnions.TryGetValue(subject.Syntax, out var union) ? union : null,
                 boundModules);
-            walker.Walk(definitions, references, parameterScopes);
+            walker.Walk(definitions, references, parameterScopes, linkedFields);
         }
 
-        return new SymbolGraph(definitions, references, parameterScopes);
+        return new SymbolGraph(definitions, references, parameterScopes, linkedFields);
     }
 
     public SymbolDefinition? GetDefinition(SymbolKey key) =>
@@ -116,6 +121,16 @@ public sealed class SymbolGraph
     /// decorating block's clauses is also a read of a parameter of another overload. Null for any other symbol.</summary>
     internal (IReadOnlySet<string> Names, bool Shared)? TransitionParameterScope(SymbolKey key) =>
         _parameterScopes.TryGetValue(key, out var scope) ? (scope.Names, scope.Shared) : null;
+
+    /// <summary>The symbols that must keep one name with <paramref name="key"/>, itself first: a trait field and each
+    /// field that supplies it by name.</summary>
+    internal IReadOnlyList<SymbolKey> NamedTogether(SymbolKey key)
+    {
+        var found = new List<SymbolKey> { key };
+        for (var i = 0; i < found.Count; i++)
+            found.AddRange(_linkedFields[found[i]].Where(linked => !found.Contains(linked)).Distinct().ToList());
+        return found;
+    }
 
     public IReadOnlyList<SymbolReference> GetReferences(SymbolKey key) =>
         _references.TryGetValue(key, out var refs) ? refs : [];
@@ -161,6 +176,7 @@ internal sealed class DocumentSymbolWalker
     private List<SymbolDefinition> _definitions = null!;
     private List<SymbolReference> _references = null!;
     private List<TransitionParameterScope> _parameterScopes = null!;
+    private List<(SymbolKey, SymbolKey)> _linkedFields = null!;
 
     // While a transition is walked: the key of each of its parameters, by name. A parameter a decorating block takes
     // over from a union is the union's, and one clause can decorate several overloads, so a name can have several keys.
@@ -170,7 +186,8 @@ internal sealed class DocumentSymbolWalker
     private bool _inVerify;
     private bool _inWith;
 
-    private string? _transitionHost;
+    // The declaration whose fields the walked check or transition reads by bare name.
+    private string? _fieldHost;
     private bool _inPattern;
 
     private readonly Dictionary<string, BoundType?> _locals = new();
@@ -200,8 +217,10 @@ internal sealed class DocumentSymbolWalker
     }
 
     public void Walk(
-        List<SymbolDefinition> definitions, List<SymbolReference> references, List<TransitionParameterScope> parameterScopes)
+        List<SymbolDefinition> definitions, List<SymbolReference> references, List<TransitionParameterScope> parameterScopes,
+        List<(SymbolKey, SymbolKey)> linkedFields)
     {
+        _linkedFields = linkedFields;
         _definitions = definitions;
         _references = references;
         _parameterScopes = parameterScopes;
@@ -211,6 +230,8 @@ internal sealed class DocumentSymbolWalker
 
         foreach (var decl in _hir.Declarations)
             WalkTopLevel(decl);
+        foreach (var (tag, _) in _hir.TagApplications())
+            WalkTag(tag);
     }
 
     private void WalkModuleDeclaration()
@@ -264,6 +285,11 @@ internal sealed class DocumentSymbolWalker
             case BoundTraitDecl trait: WalkTrait(trait); break;
             case BoundFunctionDecl function: WalkFunction(function); break;
             case BoundTagDecl tag: WalkTagDecl(tag); break;
+            case BoundConstDecl constant:
+                AddDefinition(SymbolKind.Function, "", constant.Name, constant, constant.Location);
+                WalkTypeRef(constant.Type);
+                WalkExpr(constant.Value);
+                break;
         }
     }
 
@@ -303,20 +329,27 @@ internal sealed class DocumentSymbolWalker
         var name = record.Name;
         AddDefinition(SymbolKind.Type, "", name, record, record.Location);
 
-        WalkTags(record.Tags);
+        if (record is BoundEntityDecl { IdentityFields: { } identity } && FindNameSpan(record.Location, name) is { } nameSpan)
+        {
+            var from = new SourceLocation(nameSpan.Line, nameSpan.Column + nameSpan.Length);
+            foreach (var field in identity)
+                from = WalkFieldPath([field], name, from, UsageKind.ValuePosition);
+        }
 
         foreach (var traitImpl in record.Traits)
             WalkTypeRef(traitImpl);
+        LinkTraitFields(record);
 
         foreach (var field in record.Fields)
         {
             AddDefinition(SymbolKind.Field, name, field.Name, field, field.Location);
             WalkTypeRef(field.Type);
-            WalkTags(field.Tags);
             if (field.Default is not null)
                 WalkExpr(field.Default);
         }
 
+        var outerHost = _fieldHost;
+        _fieldHost = name;
         WithLocals(name, FieldsAsLocals(record.Fields), () =>
         {
             var declared = new HashSet<string>(StringComparer.Ordinal);
@@ -335,6 +368,7 @@ internal sealed class DocumentSymbolWalker
                 WalkCheck(check);
             }
         });
+        _fieldHost = outerHost;
 
         if (record.Transitions is not null)
             WalkTransitions(record.Transitions, name, record.Fields);
@@ -376,6 +410,16 @@ internal sealed class DocumentSymbolWalker
         }
     }
 
+    /// <summary>Links each trait field that <paramref name="record"/> supplies by a field of the same name.</summary>
+    private void LinkTraitFields(BoundRecordDecl record)
+    {
+        foreach (var trait in record.Traits)
+            foreach (var field in record.Fields)
+                if (FieldKeyOf(trait.Head, field.Name) is { } traitField
+                    && !record.Implementations.Any(i => i.Trait == trait.Head && i.Mappings.Any(m => m.TraitField == field.Name)))
+                    _linkedFields.Add((traitField, new SymbolKey(SymbolKind.Field, _hir.Name, record.Name, field.Name)));
+    }
+
     private void WalkUnion(BoundDecl decl, string name, ImmutableArray<BoundVariant> variants)
     {
         AddDefinition(SymbolKind.Type, "", name, decl, decl.Location);
@@ -387,8 +431,6 @@ internal sealed class DocumentSymbolWalker
             {
                 AddDefinition(SymbolKind.Field, variant.Name, field.Name, field, field.Location);
                 WalkTypeRef(field.Type);
-                // Variant fields carry tag annotations (#117).
-                WalkTags(field.Tags);
             }
         }
     }
@@ -430,12 +472,9 @@ internal sealed class DocumentSymbolWalker
             AddDefinition(SymbolKind.Local, function.Name, param.Name, param, param.Location);
             locals[param.Name] = param.Type.Type;
             WalkTypeRef(param.Type);
-            WalkTags(param.Tags);
         }
 
         WalkTypeRef(function.ReturnType);
-        WalkTags(function.Tags);
-        WalkTags(function.ReturnTags);
         foreach (var channel in function.Rejects)
             WalkRejectsChannel(channel);
 
@@ -468,9 +507,11 @@ internal sealed class DocumentSymbolWalker
                         RawSpanLengthAt(binding.Location, binding.Name));
                     _references.Add(new SymbolReference(key, span, UsageKind.InVerify));
                 }
-                WalkForall(forall.Bindings, forall.Where, forall.Rows, forall.Fulfills,
-                    forall.Location, subjectType.Head,
-                    binding => ForallTypeOf(binding));
+                WithClaimNames($"{function.Name}.{forall.Name}",
+                    forall.Bindings.Where(binding => !function.Parameters.Any(param => param.Name == binding.Name)), () =>
+                    WalkForall(forall.Bindings, forall.Where, forall.Rows, forall.Fulfills,
+                        forall.Location, subjectType.Head,
+                        binding => ForallTypeOf(binding)));
             }
             _predicateSubjectTypeRef = previousSubjectType;
 
@@ -500,8 +541,8 @@ internal sealed class DocumentSymbolWalker
                 WalkFieldAssignments(seed, entityName, transitions.InitSite, UsageKind.ValuePosition));
 
         var entityLocals = FieldsAsLocals(fields);
-        var outerHost = _transitionHost;
-        _transitionHost = fields.Length > 0 ? entityName : null;
+        var outerHost = _fieldHost;
+        _fieldHost = fields.Length > 0 ? entityName : null;
 
         foreach (var entry in transitions.Entries)
         {
@@ -631,7 +672,7 @@ internal sealed class DocumentSymbolWalker
                 });
             }
         }
-        _transitionHost = outerHost;
+        _fieldHost = outerHost;
 
         foreach (var claim in transitions.Never)
         {
@@ -647,10 +688,10 @@ internal sealed class DocumentSymbolWalker
 
         foreach (var forall in transitions.Forall)
         {
-            WithLocals(entityName, [], () =>
+            WithLocals(entityName, [], () => WithClaimNames($"{entityName}.{forall.Name}", forall.Bindings, () =>
                 WalkForall(forall.Bindings, forall.Where, forall.Rows, forall.Fulfills,
                     forall.Location, entityName,
-                    binding => ForallTypeOf(binding)));
+                    binding => ForallTypeOf(binding))));
         }
     }
 
@@ -695,7 +736,29 @@ internal sealed class DocumentSymbolWalker
     private IReadOnlyList<SymbolKey> LocalKeys(string name, bool readsParameter) =>
         readsParameter && _transitionParameters is not null && _transitionParameters.TryGetValue(name, out var keys)
             ? keys
-            : [new SymbolKey(SymbolKind.Local, _hir.Name, _containerFunction, name)];
+            : [LocalKey(name)];
+
+    /// <summary>The key of the local <paramref name="name"/>: the claim's when the claim being walked binds the name,
+    /// else the container's.</summary>
+    private SymbolKey LocalKey(string name) =>
+        new(SymbolKind.Local, _hir.Name, _claimNames.Contains(name) ? _claimContainer : _containerFunction, name);
+
+    /// <summary>Defines <paramref name="bindings"/>, the names that only the claim <paramref name="container"/> binds,
+    /// and runs <paramref name="walk"/> with them. Two claims of one function can bind one name.</summary>
+    private void WithClaimNames(string container, IEnumerable<BoundForallBinding> bindings, Action walk)
+    {
+        _claimContainer = container;
+        foreach (var binding in bindings)
+        {
+            AddDefinition(SymbolKind.Local, container, binding.Name, binding, binding.Location);
+            _claimNames.Add(binding.Name);
+        }
+        walk();
+        _claimNames.Clear();
+    }
+
+    private readonly HashSet<string> _claimNames = new(StringComparer.Ordinal);
+    private string _claimContainer = "";
 
     private void WalkArrowWithSources(BoundTransitionArrow arrow, string entityName, string? unionTypeName)
     {
@@ -1019,38 +1082,48 @@ internal sealed class DocumentSymbolWalker
             var fields = patternItems.Where(i => i.Field is not null).Select(i => i.Field!).ToList();
             if (fields.Count > 0 && subjectTypeName is not null)
                 WalkFieldAssignments(fields, subjectTypeName, expected.Location, UsageKind.InVerify);
-            var previousSubject = _predicateSubjectType;
-            var previousBindings = _predicateSubjectBindings;
-            _predicateSubjectType = subjectTypeName;
-            foreach (var item in patternItems)
-                if (item.Predicate is not null)
-                {
-                    var subjectBound = SubjectBoundType(subjectTypeName, item.Location);
-                    var hasWrittenPath = false;
-                    if (item.BoundPath is { Length: > 0 } boundPath)
-                    {
-                        hasWrittenPath = true;
-                        WalkExpectationPath(boundPath, subjectTypeName, subjectBound, item.Location);
-                    }
-                    else if (SyntaxView.Of(item.Syntax) is FieldExpectationSyntax { Nested: { } nested, Path: { Count: > 0 } outerPath })
-                    {
-                        hasWrittenPath = true;
-                        WalkExpectationPath(outerPath, subjectTypeName, subjectBound, item.Location, out var nestedType);
-                        WalkNestedExpectationPaths(nested, nestedType);
-                    }
-                    _predicateSubjectBindings = SyntaxView.Of(item.Predicate.Syntax) is { } predicateView
-                        ? SubjectMemberBindings.Collect(
-                            predicateView, PredicateMembers(subjectTypeName, expected.Location), _analysis,
-                            node => _hir.SymbolOf(node) is BoundVariantSymbol)
-                        : null;
-                    if (hasWrittenPath)
-                        WalkBoundExpectationPredicate(item.Predicate);
-                    else
-                        WalkExpr(item.Predicate);
-                }
-            _predicateSubjectType = previousSubject;
-            _predicateSubjectBindings = previousBindings;
+            WalkPredicateItems(patternItems, subjectTypeName, null, expected.Location);
         }
+        foreach (var payload in expected.ExpectedPayloads)
+            WalkPredicateItems(payload.Items, null, payload.PayloadCase, payload.Location);
+    }
+
+    /// <summary>Walks the items of an <c>is { … }</c> list that test a field of the subject, which is the type
+    /// <paramref name="subjectTypeName"/> or the case <paramref name="payloadCase"/> of an expected payload.</summary>
+    private void WalkPredicateItems(
+        IEnumerable<BoundExpectationItem> patternItems, string? subjectTypeName, BoundType? payloadCase, SourceLocation location)
+    {
+        var previousSubject = _predicateSubjectType;
+        var previousBindings = _predicateSubjectBindings;
+        _predicateSubjectType = subjectTypeName;
+        foreach (var item in patternItems)
+            if (item.Predicate is not null)
+            {
+                var subjectBound = payloadCase ?? SubjectBoundType(subjectTypeName, item.Location);
+                var hasWrittenPath = false;
+                if (item.BoundPath is { Length: > 0 } boundPath)
+                {
+                    hasWrittenPath = true;
+                    WalkExpectationPath(boundPath, subjectTypeName, subjectBound, item.Location);
+                }
+                else if (SyntaxView.Of(item.Syntax) is FieldExpectationSyntax { Nested: { } nested, Path: { Count: > 0 } outerPath })
+                {
+                    hasWrittenPath = true;
+                    WalkExpectationPath(outerPath, subjectTypeName, subjectBound, item.Location, out var nestedType);
+                    WalkNestedExpectationPaths(nested, nestedType);
+                }
+                _predicateSubjectBindings = SyntaxView.Of(item.Predicate.Syntax) is { } predicateView
+                    ? SubjectMemberBindings.Collect(
+                        predicateView, PredicateMembers(subjectTypeName, location), _analysis,
+                        node => _hir.SymbolOf(node) is BoundVariantSymbol)
+                    : null;
+                if (hasWrittenPath)
+                    WalkBoundExpectationPredicate(item.Predicate);
+                else
+                    WalkExpr(item.Predicate);
+            }
+        _predicateSubjectType = previousSubject;
+        _predicateSubjectBindings = previousBindings;
     }
 
     private BoundType? SubjectBoundType(string? typeName, SourceLocation location) =>
@@ -1169,6 +1242,9 @@ internal sealed class DocumentSymbolWalker
         }
         if (key is not null && !attached)
             _references.Add(new SymbolReference(key, span, Effective(UsageKind.ValuePosition)));
+        if (key is not null && !attached && HirBinder.Unwrap(head) is BoundRecord { Fields: var payload })
+            foreach (var field in payload)
+                WalkCaseField(field, key, null);
     }
 
     private SymbolSpan? RejectionMemberSpan(BoundExpr head, RejectionForm form)
@@ -1224,21 +1300,18 @@ internal sealed class DocumentSymbolWalker
         }
     }
 
-    private void WalkTags(ImmutableArray<BoundTag> tags)
+    private void WalkTag(BoundTag tag)
     {
-        foreach (var tag in tags)
-        {
-            var key = ResolveTypeKey(tag.Name);
-            var span = FindNameSpan(tag.Location, tag.Name);
-            if (key is not null && span is not null)
-                _references.Add(new SymbolReference(key, span, UsageKind.TagUse));
+        var key = ResolveTypeKey(tag.Name);
+        var span = FindNameSpan(tag.Location, tag.Name);
+        if (key is not null && span is not null)
+            _references.Add(new SymbolReference(key, span, UsageKind.TagUse));
 
-            foreach (var arg in tag.Arguments)
-            {
-                // Tag argument paths reference the tag's own fields
-                WalkFieldPath(arg.Path, tag.Name, arg.Location, UsageKind.ValuePosition);
-                WalkExpr(arg.Value);
-            }
+        foreach (var arg in tag.Arguments)
+        {
+            // Tag argument paths reference the tag's own fields
+            WalkFieldPath(arg.Path, tag.Name, arg.Location, UsageKind.ValuePosition);
+            WalkExpr(arg.Value);
         }
     }
 
@@ -1378,23 +1451,18 @@ internal sealed class DocumentSymbolWalker
 
             case BoundTable table:
                 foreach (var input in table.Inputs)
-                {
-                    if (HirBinder.Unwrap(input) is BoundReference { WrittenName: { } inputName } inputRead && _locals.ContainsKey(inputName))
-                    {
-                        var inputSpan = FindNameSpan(table.Location, inputName);
-                        if (inputSpan is not null)
-                            foreach (var inputKey in LocalKeys(inputName, inputRead is BoundParameterReference))
-                                _references.Add(new SymbolReference(inputKey, inputSpan, Effective(UsageKind.ValuePosition)));
-                    }
-                }
+                    WalkExpr(input);
                 foreach (var row in table.Rows)
                 {
+                    var rowLocals = new Dictionary<string, BoundType?>(StringComparer.Ordinal);
                     for (var i = 0; i < row.Patterns.Length; i++)
                     {
                         var column = i < table.Inputs.Length ? table.Inputs[i] : null;
+                        foreach (var (name, type) in CollectPatternLocals(row.Patterns[i], InferType(column)))
+                            rowLocals[name] = type;
                         WalkPattern(row.Patterns[i], name => SubjectVariantKey(column, name));
                     }
-                    WalkExpr(row.Result);
+                    WithLocals(_containerFunction, rowLocals, () => WalkExpr(row.Result));
                 }
                 break;
 
@@ -1405,7 +1473,10 @@ internal sealed class DocumentSymbolWalker
             case BoundMap map:
                 WalkTypeRef(map.Written);
                 foreach (var entry in map.Entries)
+                {
+                    WalkExpr(entry.Key);
                     WalkExpr(entry.Value);
+                }
                 break;
 
             case BoundFieldInit assignment:
@@ -1446,7 +1517,7 @@ internal sealed class DocumentSymbolWalker
                     var name = lambda.Parameters[i].Name;
                     AddDefinition(SymbolKind.Local, "", name, lambda,
                         tokens is not null && i < tokens.Count ? tokens[i].Location : lambda.Location);
-                    parameters[name] = null;
+                    parameters[name] = lambda.Parameters[i].Type;
                 }
                 WithLocals(_containerFunction, parameters, () => WalkExpr(lambda.Body));
                 break;
@@ -1486,8 +1557,8 @@ internal sealed class DocumentSymbolWalker
             return;
         }
 
-        if (_transitionHost is not null && id.Symbol is BoundFieldSymbol
-            && FieldKeyOf(_transitionHost, id.Name) is { } hostField)
+        if (_fieldHost is not null && id.Symbol is BoundFieldSymbol
+            && FieldKeyOf(_fieldHost, id.Name) is { } hostField)
         {
             AddRefAt(hostField, id.Location, id.Name, Effective(UsageKind.ValuePosition));
             return;
@@ -1637,7 +1708,8 @@ internal sealed class DocumentSymbolWalker
             var memberName = parts[1];
             var memberKey = VariantKeyOf(first, memberName)
                 ?? ExampleKeyOf(first, memberName)
-                ?? FieldKeyOf(first, memberName);
+                ?? FieldKeyOf(first, memberName)
+                ?? (TypeCaseOf(first, memberName) is { } typeCase ? ResolveTypeKey(typeCase.Head) : null);
 
             if (memberKey is not null)
             {
@@ -1674,8 +1746,8 @@ internal sealed class DocumentSymbolWalker
             return;
         }
 
-        if (_transitionHost is not null && PathHeadOf(node) is BoundFieldSymbol
-            && FieldKeyOf(_transitionHost, first) is { } hostField)
+        if (_fieldHost is not null && PathHeadOf(node) is BoundFieldSymbol
+            && FieldKeyOf(_fieldHost, first) is { } hostField)
         {
             if (firstSpan is not null)
                 _references.Add(new SymbolReference(hostField, firstSpan, Effective(UsageKind.ValuePosition)));
@@ -1795,7 +1867,7 @@ internal sealed class DocumentSymbolWalker
 
                             var fieldType = FieldTypeOf(currentType, segment.Field);
                             currentType = segment.Index is not null
-                                ? (fieldType?.TypeArguments.Count > 0 ? fieldType.TypeArguments[0] : null)
+                                ? (fieldType is not null && (_analysis.ResolveBaseType(fieldType)?.Base ?? fieldType).TypeArguments is { Count: > 0 } held ? held[^1] : null)
                                 : fieldType;
                         }
                         if (segment.Index is not null)
@@ -1894,7 +1966,7 @@ internal sealed class DocumentSymbolWalker
                 }
                 else if (enumPattern.Member != "_" && !HirNames.IsValueName(enumPattern.Member))
                 {
-                    var memberKey = variantOf(enumPattern.Member);
+                    var memberKey = variantOf(enumPattern.Member) ?? TypeCaseKey(enumPattern, enumPattern.Member);
                     if (memberKey is not null)
                         AddRefAt(memberKey, enumPattern.Location, enumPattern.Member, UsageKind.InPattern);
                 }
@@ -1905,7 +1977,7 @@ internal sealed class DocumentSymbolWalker
                 {
                     if (callHead.WrittenName is { } targetName && targetName != "_" && !HirNames.IsValueName(targetName))
                     {
-                        var ctorKey = variantOf(targetName);
+                        var ctorKey = variantOf(targetName) ?? TypeCaseKey(variant, targetName);
                         if (ctorKey is not null)
                             AddRefAt(ctorKey, callHead.Location, targetName, UsageKind.InPattern);
                         WalkPayload(variant.Payload);
@@ -1922,7 +1994,7 @@ internal sealed class DocumentSymbolWalker
                 }
                 else if (variant.Variant != "_" && !HirNames.IsValueName(variant.Variant))
                 {
-                    var variantKey = variantOf(variant.Variant);
+                    var variantKey = variantOf(variant.Variant) ?? TypeCaseKey(variant, variant.Variant);
                     if (variantKey is not null)
                         AddRefAt(variantKey, variant.Location, variant.Variant, UsageKind.InPattern);
                 }
@@ -1952,6 +2024,13 @@ internal sealed class DocumentSymbolWalker
         _inPattern = wasInPattern;
     }
 
+    /// <summary>The type that <paramref name="name"/> names when it is a type case of the union the pattern meets.</summary>
+    private SymbolKey? TypeCaseKey(BoundPattern pattern, string name) =>
+        (pattern.Slot ?? pattern.Type) is { } union
+        && _analysis.VariantDomainOf(union, _injectionScope ??= _analysis.VariantInjectionScope())?.TypeCaseOf(name) is not null
+            ? ResolveTypeKey(name)
+            : null;
+
     private void WalkRecordPattern(BoundRecordPattern record, Func<string, SymbolKey?> variantOf)
     {
         var head = record.Head!;
@@ -1961,7 +2040,7 @@ internal sealed class DocumentSymbolWalker
         var variantKey = headName.Contains('.')
             ? read is null ? null : VariantKeyOf(read, variantName)
             : variantOf(variantName);
-        if (variantKey is not null && FindNameSpan(head.Location, variantName) is { } headSpan)
+        if (variantKey is not null && AfterOwner(head) is var from && FindNameSpan(from, variantName) is { } headSpan)
             _references.Add(new SymbolReference(variantKey, headSpan, UsageKind.InPattern));
         else if (variantKey is null && !headName.Contains('.')
                  && ResolveTypeKey(headName) is { } typeKey
@@ -1969,6 +2048,17 @@ internal sealed class DocumentSymbolWalker
             _references.Add(new SymbolReference(typeKey, typeSpan, UsageKind.TypePosition));
 
         WalkRecordPatternFields(record, variantKey, variantName, read);
+    }
+
+    /// <summary>Adds the reference to the union before the case in <c>Choice.Card { … }</c>, and returns where the case
+    /// name starts.</summary>
+    private SourceLocation AfterOwner(BoundTypeRef head)
+    {
+        var dot = head.Head.LastIndexOf('.');
+        if (dot < 0 || ResolveTypeKey(head.Head[..dot]) is not { } owner || FindNameSpan(head.Location, head.Head[..dot]) is not { } span)
+            return head.Location;
+        _references.Add(new SymbolReference(owner, span, UsageKind.InPattern));
+        return new SourceLocation(span.Line, span.Column + span.Length);
     }
 
     private void WalkRecordPatternFields(
@@ -2134,9 +2224,10 @@ internal sealed class DocumentSymbolWalker
     {
         var locals = new Dictionary<string, BoundType?>(StringComparer.Ordinal);
 
+        var bindersByName = bound.Descendants().Prepend(bound).OfType<BoundBinderPattern>().ToLookup(binder => binder.Name);
         foreach (var binding in bound.Binders)
         {
-            locals[binding.Name] = null;
+            locals[binding.Name] = bindersByName[binding.Name].Select(binder => binder.Type ?? binder.Slot).FirstOrDefault();
             AddDefinition(SymbolKind.Local, "", binding.Name, bound, binding.Location);
         }
         if (handling is not null)
@@ -2147,7 +2238,7 @@ internal sealed class DocumentSymbolWalker
                 return locals;
             }
             foreach (var (name, type) in bound.PayloadBindings)
-                locals[name] = type is null ? null : _analysis.BindType(type);
+                locals[name] = type is null ? locals.GetValueOrDefault(name) : _analysis.BindType(type);
             return locals;
         }
 
@@ -2173,7 +2264,7 @@ internal sealed class DocumentSymbolWalker
                 if (position.Positional < 0 && position.Field is null && bound is BoundAsPattern { Binder: var named }
                     && named.Name == position.Name)
                     continue;
-                locals[position.Name] = fieldType;
+                locals[position.Name] = fieldType ?? locals.GetValueOrDefault(position.Name);
             }
         }
 
@@ -2182,8 +2273,7 @@ internal sealed class DocumentSymbolWalker
 
     private void AddLocalReference(string name, SourceLocation location)
     {
-        var key = new SymbolKey(SymbolKind.Local, _hir.Name, _containerFunction, name);
-        AddRefAt(key, location, name, Effective(UsageKind.ValuePosition));
+        AddRefAt(LocalKey(name), location, name, Effective(UsageKind.ValuePosition));
     }
 
     private void AddLocalHeadReference(
@@ -2194,8 +2284,7 @@ internal sealed class DocumentSymbolWalker
         var first = parts[0];
         if (firstSpan is not null)
         {
-            var key = new SymbolKey(SymbolKind.Local, _hir.Name, _containerFunction, first);
-            _references.Add(new SymbolReference(key, firstSpan, Effective(UsageKind.ValuePosition)));
+            _references.Add(new SymbolReference(LocalKey(first), firstSpan, Effective(UsageKind.ValuePosition)));
         }
 
         if (!_locals.TryGetValue(first, out var localType) || localType is null)
@@ -2227,7 +2316,7 @@ internal sealed class DocumentSymbolWalker
         if (lastDot < 0 && BareVariantKey(construct) is { } bareVariant)
         {
             AddRefAt(bareVariant, construct.Location, typeName, Effective(UsageKind.ValuePosition));
-            WalkFieldAssignments(construct.Fields, typeName, construct.Location, UsageKind.ValuePosition);
+            WalkCaseAssignments(construct, bareVariant);
             return;
         }
 
@@ -2260,8 +2349,7 @@ internal sealed class DocumentSymbolWalker
                 if (memberSpan is not null)
                     _references.Add(new SymbolReference(variantKey, memberSpan, Effective(UsageKind.ValuePosition)));
 
-                // Construct fields belong to the variant's payload
-                WalkFieldAssignments(construct.Fields, memberName, construct.Location, UsageKind.ValuePosition);
+                WalkCaseAssignments(construct, variantKey);
                 return;
             }
         }
@@ -2275,6 +2363,25 @@ internal sealed class DocumentSymbolWalker
                 _references.Add(new SymbolReference(typeKey, span, Effective(UsageKind.TypePosition)));
         }
         WalkFieldAssignments(construct.Fields, memberName, construct.Location, UsageKind.ValuePosition);
+    }
+
+    private void WalkCaseAssignments(BoundRecord construct, SymbolKey variant)
+    {
+        foreach (var assignment in construct.Fields)
+        {
+            WalkCaseField(assignment, variant, construct.Type);
+            WalkExpr(assignment.Value);
+        }
+    }
+
+    private void WalkCaseField(BoundFieldInit assignment, SymbolKey variant, BoundType? union)
+    {
+        if (assignment.Path is not [var field, ..])
+            return;
+        var after = WalkFieldPath([field], null, assignment.Location, UsageKind.ValuePosition,
+            new SymbolKey(SymbolKind.Field, variant.Module, variant.Name, field));
+        if (union is not null)
+            WalkFieldPath([.. assignment.Path.Skip(1)], CaseFieldType(union, variant.Name, field), after, UsageKind.ValuePosition);
     }
 
     private void WalkFieldAssignments(
@@ -2379,7 +2486,9 @@ internal sealed class DocumentSymbolWalker
         }
     }
 
-    private BoundType? InferType(BoundExpr? expr) => expr is null ? null : HirBinder.Unwrap(expr) switch
+    private BoundType? InferType(BoundExpr? expr) => expr is null ? null : DeclaredTypeOf(expr) ?? HirBinder.Unwrap(expr).Type;
+
+    private BoundType? DeclaredTypeOf(BoundExpr expr) => HirBinder.Unwrap(expr) switch
     {
         BoundFieldReference { WrittenWithSelf: true, SelfObject: { } self } member =>
             InferType(self) is { } owner ? FieldTypeOf(owner, member.Name) : null,
@@ -2600,7 +2709,7 @@ internal sealed class DocumentSymbolWalker
             _ => null,
         };
         if (variants is null || !variants.Contains(variantName, StringComparer.Ordinal))
-            return null;
+            return BoundDeclOf(entry) is BoundTypeAliasDecl { Base.Type: { } aliased } ? VariantKeyOf(aliased, variantName) : null;
 
         return new SymbolKey(SymbolKind.Variant, entry!.ModuleName, entry.Name, variantName);
     }
@@ -2647,9 +2756,9 @@ internal sealed class DocumentSymbolWalker
             BoundRecordDecl record => (record.Name, InlineRejectionNames(record.Checks)),
             _ => ((string?)null, (IEnumerable<string>?)null),
         };
-        return name is null || !variants!.Contains(variantName, StringComparer.Ordinal)
-            ? null
-            : new SymbolKey(SymbolKind.Variant, module.Name, name, variantName);
+        return name is not null && variants!.Contains(variantName, StringComparer.Ordinal)
+            ? new SymbolKey(SymbolKind.Variant, module.Name, name, variantName)
+            : decl is BoundTypeAliasDecl { Base.Type: { } aliased } ? VariantKeyOf(aliased, variantName) : null;
     }
 
     private SymbolKey? FieldKeyOf(string typeName, string fieldName)

@@ -483,6 +483,7 @@ public sealed class InitCommandTests : IDisposable
     [InlineData("order-service", "OrderService.Domain")]
     [InlineData("2fa", "Sample2fa.Domain")]
     [InlineData("---", "Sample.Domain")]
+    [InlineData("Åre-smörgås", "AreSmorgas.Domain")]
     public void TheStarterModule_IsNamedForItsFolder(string folder, string module) =>
         Assert.Equal(module, InitCommand.StarterModuleName(folder));
 

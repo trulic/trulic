@@ -249,8 +249,8 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(
             "ERR TRULIC3017 Refused.trulic(11,7): Indistinguishable mutation variant of 'Examples.Refused.Cap': `>` -> `>=` — "
             + "2 oracle row(s) ran and passed. The equivalence check refused: TRULIC3006 — Z3 did not prove it: encoder could not "
-            + "translate construct: expression form `ListExpr` is not encoded; equivalence interpreter cannot "
-            + "compare: the Text projection of a TrulicList`1 at line 10, column 15. Add a verify row that pins the intended outcome.",
+            + "translate construct: expression `[n]` is not encoded; equivalence interpreter cannot "
+            + "compare: the Text projection of a List at line 10, column 15. Add a verify row that pins the intended outcome.",
             SurvivorDiagnostic(warm.Output, "Examples.Refused.Cap"));
         Assert.Contains("Mutation: 0 variant(s) from 0 changed declaration(s)", warm.Output, StringComparison.Ordinal);
         Assert.DoesNotContain("accept it", warm.Output, StringComparison.Ordinal);
@@ -323,7 +323,7 @@ public sealed class MutationGateTests : IDisposable
 
     // No run replays an arrow on its own, so the hint names the input and drafts no row.
     [Theory]
-    [InlineData("", " An input decides the order (self = Vault { Code: 1 }, code = 0, on = False).")]
+    [InlineData("", " An input decides the order (self = Vault { Code: 1 }, code = 0, on = false).")]
     [InlineData("@Secret ", " An input decides the order, but the hint leaves it out, because a protected value decides it.")]
     public void ChecksOfAnArrowInAnOrderThatNoRowStates_FailWithTheInput(string tag, string input)
     {
@@ -490,10 +490,10 @@ public sealed class MutationGateTests : IDisposable
     /// names no input, row or expected result, as the guide hides them. A public rule keeps its rows.</summary>
     [Theory]
     [InlineData("\ntag Credential redacts\n", "@Credential ", false)]
-    [InlineData("", "@Secret ", false)]
+    [InlineData("\ntag Secret redacts\n", "@Secret ", false)]
     [InlineData("", "", false)]
     [InlineData("\ntag Credential redacts\n", "@Credential ", true)]
-    [InlineData("", "@Secret ", true)]
+    [InlineData("\ntag Secret redacts\n", "@Secret ", true)]
     [InlineData("", "", true)]
     public void AProtectedValue_StaysOutOfTheHint_ColdAndCached(string declaration, string tag, bool constant)
     {
@@ -1023,7 +1023,7 @@ public sealed class MutationGateTests : IDisposable
             """);
         var (exit, output) = Compile("--report", "junit=cases.xml", "--report", "trx=cases.trx");
         Assert.Equal(1, exit);
-        var shown = tag.Length > 0 ? "E.Leak([redacted])" : "E.Leak(KEY5550001)";
+        var shown = tag.Length > 0 ? "E.Leak([redacted])" : "E.Leak(\"KEY5550001\")";
         Assert.Equal("ERR TRULIC3017 Probe.trulic(12,9): Indistinguishable mutation variant of 'Probe.Mutant.Direct': "
             + "drop `|| n == -5` from its check — 2 oracle row(s) ran and passed. An input tells it apart (n = -5): add the row "
             + "`(-5) == ___` to a verify block of `Direct`, and state the result the rule requires. "
@@ -1774,17 +1774,20 @@ public sealed class MutationGateTests : IDisposable
             SurvivorDiagnostic(output, "Probe.Ratio.Ratio"));
     }
 
-    [Fact]
-    public void AStringParameterCheckEdit_SamplesAnUnreadableSolverInput()
+    // The message names a long text by its length, and the row holds it.
+    [Theory]
+    [InlineData(5, "\"AAAAA\"")]
+    [InlineData(100, "String { Length: 100 }")]
+    public void AStringLengthCheckEdit_NamesATextOfTheLengthThatDecides(int limit, string shown)
     {
-        Write("StringCheck.trulic", """
+        Write("StringCheck.trulic", $$"""
             module Probe.StringCheck
 
             error NameError { Invalid }
 
             pure Use(name: String): Integer
               rejects NameError
-              check name.Length > 0 && name.Length < 5 rejects NameError.Invalid
+              check name.Length > 0 && name.Length < {{limit}} rejects NameError.Invalid
             {
               return 1
 
@@ -1798,41 +1801,41 @@ public sealed class MutationGateTests : IDisposable
 
         var (exit, output) = Compile();
 
+        var text = new string('A', limit);
         Assert.Equal(1, exit);
         Assert.Equal(
             "ERR TRULIC3017 StringCheck.trulic(7,9): Indistinguishable mutation variant of 'Probe.StringCheck.Use': "
-            + "drop `&& name.Length < 5` from its check — 2 oracle row(s) ran and passed. Sampling found an input that tells it apart "
-            + "(name = __trulic_unseen): add the row `(\"__trulic_unseen\") == ___` to a verify block of `Use`, "
+            + $"drop `&& name.Length < {limit}` from its check — 2 oracle row(s) ran and passed. An input tells it apart "
+            + $"(name = {shown}): add the row `(\"{text}\") == ___` to a verify block of `Use`, "
             + "and state the result the rule requires. If the rule should accept that input, "
             + "delete the operand instead.",
-            SurvivorDiagnostic(output, "Probe.StringCheck.Use", "drop `&& name.Length < 5`"));
+            SurvivorDiagnostic(output, "Probe.StringCheck.Use", $"drop `&& name.Length < {limit}`"));
         using var evidence = System.Text.Json.JsonDocument.Parse(
             File.ReadAllText(Path.Combine(_dir, ".trulic", "mutation-results.json")));
         var persisted = Assert.Single(evidence.RootElement.GetProperty("Declarations").GetProperty("Probe.StringCheck.Use")
             .GetProperty("Details").EnumerateArray(), variant =>
                 variant.TryGetProperty("Row", out var row)
-                && row.GetString() == "(\"__trulic_unseen\") rejects NameError.Invalid");
+                && row.GetString() == $"(\"{text}\") rejects NameError.Invalid"
+                && variant.GetProperty("Op").GetString() == "CheckOperandDrop");
         Assert.Equal("Disproved", persisted.GetProperty("Equivalence").GetString());
         Assert.Equal("DistinguishedAtInput", persisted.GetProperty("Comparison").GetString());
     }
 
+    // The variant ran as a patch of the original's tree, and the proof read the original's case back from its syntax.
     [Fact]
-    public void AnUnconfirmedSolverDisproof_CannotBecomeSampledEquivalence()
+    public void AnotherCaseInAPayload_IsNotEquivalent()
     {
-        Write("LongSwap.trulic", """
-            module Probe.LongSwap
+        Write("Payload.trulic", """
+            module Probe.Payload
 
-            error NameError { Invalid }
+            enum Two { A, B }
+            union Pick { Nil, Has(T: Two) }
 
-            pure Use(name: String): String
-              rejects NameError
-              check name.Length < 20 rejects NameError.Invalid
-            {
-              return name
+            pure Differs(a: Pick): Boolean {
+              return a != Pick.Has(Two.B)
 
-              verify "name" {
-                ("a") == "a"
-                ("aaaaaaaaaaaaaaaaaaaaaaaaa") rejects NameError.Invalid
+              verify "row" {
+                (Pick.Nil) == true
               }
             }
             """);
@@ -1842,17 +1845,49 @@ public sealed class MutationGateTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Equal(
-            "ERR TRULIC3017 LongSwap.trulic(7,9): Indistinguishable mutation variant of 'Probe.LongSwap.Use': "
-            + "`<` -> `<=` — 2 oracle row(s) ran and passed. The equivalence check refused: TRULIC3006 — "
+            "ERR TRULIC3017 Payload.trulic(7,24): Indistinguishable mutation variant of 'Probe.Payload.Differs': "
+            + "`Two.B` -> `Two.A` — 1 oracle row(s) ran and passed. Sampling found an input that tells it apart (a = Has(A)): "
+            + "add the row `(Pick.Has(Two.A)) == ___` to a verify block of `Differs`, and state the result the rule requires.",
+            SurvivorDiagnostic(output, "Probe.Payload.Differs", "`Two.B` -> `Two.A`"));
+    }
+
+    [Fact]
+    public void AnUnconfirmedSolverDisproof_CannotBecomeSampledEquivalence()
+    {
+        Write("LongText.trulic", """
+            module Probe.LongText
+
+            error NameError { Invalid }
+
+            pure Use(name: String): String
+              rejects NameError
+              check name.Length < 5 || name.Length > 5000 rejects NameError.Invalid
+            {
+              return name
+
+              verify "name" {
+                ("a") == "a"
+                ("aaaaa") rejects NameError.Invalid
+              }
+            }
+            """);
+        Write("mutation-baseline.json", EmptyBaseline);
+
+        var (exit, output) = Compile();
+
+        Assert.Equal(1, exit);
+        Assert.Equal(
+            "ERR TRULIC3017 LongText.trulic(7,9): Indistinguishable mutation variant of 'Probe.LongText.Use': "
+            + "drop `|| name.Length > 5000` from its check — 2 oracle row(s) ran and passed. The equivalence check refused: TRULIC3006 — "
             + "Z3's input holds a value the interpreter cannot build; no difference found on 1000 of 1000 sampled inputs (seed 1285); "
-            + "equivalence remains unresolved. Add a verify row that pins the intended outcome.",
-            SurvivorDiagnostic(output, "Probe.LongSwap.Use", "`<` -> `<=`"));
+            + "equivalence remains unresolved. Add a verify row that pins the intended outcome. Delete the alternative if the rule "
+            + "does not need it.",
+            SurvivorDiagnostic(output, "Probe.LongText.Use", "drop `|| name.Length > 5000`"));
         using var evidence = System.Text.Json.JsonDocument.Parse(
             File.ReadAllText(Path.Combine(_dir, ".trulic", "mutation-results.json")));
-        var variant = Assert.Single(evidence.RootElement.GetProperty("Declarations").GetProperty("Probe.LongSwap.Use")
+        var variant = Assert.Single(evidence.RootElement.GetProperty("Declarations").GetProperty("Probe.LongText.Use")
             .GetProperty("Details").EnumerateArray(), item =>
-                item.GetProperty("Op").GetString() == "RelationalSwap"
-                && item.GetProperty("Edit").GetString() == "< -> <=");
+                item.GetProperty("Edit").GetString() == "name.Length < 5 || name.Length > 5000 -> name.Length < 5");
         Assert.Equal("Refused", variant.GetProperty("Equivalence").GetString());
         Assert.Equal("Z3's input holds a value the interpreter cannot build",
             variant.GetProperty("Sampling").GetProperty("ProverCause").GetString());
@@ -1889,7 +1924,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(
             $"ERR TRULIC3017 StringRow.trulic(7,9): Indistinguishable mutation variant of 'Probe.StringRow.Echo': "
             + $"drop `value == \"{admitted}\" ||` from its check — 2 oracle row(s) ran and passed. Sampling found an input that tells it apart "
-            + $"(value = {admitted}): add the row `(\"{admitted}\") == ___` to a verify block of `Echo`, and state the result "
+            + $"(value = \"{admitted}\"): add the row `(\"{admitted}\") == ___` to a verify block of `Echo`, and state the result "
             + "the rule requires. If the rule should reject that input with E.Bad, delete the alternative instead.",
             SurvivorDiagnostic(output, "Probe.StringRow.Echo", $"drop `value == \"{admitted}\" ||`"));
     }

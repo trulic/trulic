@@ -67,7 +67,7 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 **Verified behaviors:**
 
 - **Redaction masks the email** _[verified]_ — listed examples checked — fulfills [PRIV-14](https://example.com/privacy/14)
-  - `"alice@example.com"` == "***" _[verified]_ — returned `"***"`
+  - `"alice@example.com"` == "\*\*\*" _[verified]_ — returned `"***"`
 
 **Evidence:** no decision · CC 1
 
@@ -111,7 +111,7 @@ PublicProfile {
 **Verified behaviors:**
 
 - **Sanitize profile** _[verified]_ — listed examples checked
-  - `User.Standard` is { DisplayName: "Member", EmailDomain: "***" } _[verified]_ — returned a value
+  - `User.Standard` is { DisplayName: "Member", EmailDomain: "\*\*\*" } _[verified]_ — returned a value
     - checks `result.DisplayName`, `result.EmailDomain`
 
 **Evidence:** no decision · CC 1

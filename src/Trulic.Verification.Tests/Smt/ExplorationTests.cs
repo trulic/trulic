@@ -251,6 +251,7 @@ public sealed class ExplorationTests
     public void NeverSerializeRawInputsOrSeeds()
     {
         var (hir, fn) = Bind("""
+            tag Secret redacts
             @Secret
             private pure Limit(): Integer { return 53951 }
             pure Rate(n: Integer): Boolean {
@@ -568,6 +569,7 @@ public sealed class ExplorationTests
     public void ProtectEvidenceWhenAHelperReadsAProtectedConstant()
     {
         var (hir, fn) = Bind("""
+            tag Secret redacts
             @Secret
             const Threshold: Integer = 53951
             private pure Above(n: Integer): Boolean { return n >= Threshold }
@@ -661,6 +663,7 @@ public sealed class ExplorationTests
     public void ProtectChecksInsideAListOfRecords()
     {
         var (hir, fn) = Bind("""
+            tag Secret redacts
             error E { Bad }
             @Secret
             const Threshold: Integer = 53951

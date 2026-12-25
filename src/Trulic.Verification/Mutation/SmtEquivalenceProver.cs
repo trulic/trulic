@@ -476,7 +476,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         {
             ProofDischargeEngine.Outcome.Verified => EquivalenceAssessment.Proved(),
             ProofDischargeEngine.Outcome.Failed => Disproved(
-                enclosing, analysis, result.Witness, readCases: whereDecided),
+                enclosing, analysis, result.Witness, result.UnreadCheck, readCases: whereDecided),
             ProofDischargeEngine.Outcome.Refused => EquivalenceAssessment.Refused(
                 result.Reason == VerificationFailureReason.DefectFreedomUnproven
                     ? DiagnosticCodes.ProofRefusedDefectReachable
@@ -522,13 +522,14 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         BoundFunctionDecl original,
         ModuleAnalysis analysis,
         WitnessModel? witness,
+        string? unreadCheck,
         bool readCases)
     {
         var (arguments, complete) = EquivalenceWitness.Values(
             original.Parameters.Select(p => (p.Name, ScopeTypeOf(p.Type))), analysis, witness, readCases);
         if (arguments is null) return EquivalenceAssessment.Disproved(readCases ? EquivalenceWitness.Describe(original, analysis, witness) : null);
         return EquivalenceAssessment.Disproved(EquivalenceWitness.Describe(original, analysis, arguments))
-            with { Arguments = arguments, ArgumentsComplete = complete };
+            with { Arguments = arguments, ArgumentsComplete = complete && unreadCheck is null };
     }
 
     internal static (int Index, bool ConditionChanged)? EditedCheck(BoundFunctionDecl original, BoundFunctionDecl mutated)

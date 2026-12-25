@@ -66,6 +66,9 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0034. Make linguistic order a capability](0034-collation-is-a-capability.md)
 - [0044. Keep fractional arithmetic exact until the rule chooses a grid](0044-exact-rational-arithmetic.md)
 - [0045. Let the argument determine possible time rejections](0045-temporal-rejection-kinds-follow-the-argument.md)
+- [0105. Read dates and times from ISO 8601 text only](0105-iso-text-for-dates-and-times.md)
+- [0106. Refuse characters that change the direction of text](0106-text-direction-characters.md)
+- [0107. Print a value the same at every depth](0107-one-text-for-a-value-at-every-depth.md)
 
 ## Examples, proofs and mutation analysis
 
@@ -113,6 +116,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0048. Keep the written rule and its execution in separate representations](0048-typed-hir-lowered-core-ir-and-runtime-internal-quarantine.md)
 - [0049. Evaluate pure rules without a new compilation for each variant](0049-core-ir-evaluator.md)
 - [0051. Preserve the author's source through a parse](0051-lossless-concrete-syntax-tree.md)
+- [0104. Limit how deep code can nest](0104-nesting-limit.md)
 
 ## Editor and formatter
 

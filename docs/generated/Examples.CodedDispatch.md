@@ -159,9 +159,9 @@ Routing overrides without one destination.
 **Verified behaviors:**
 
 - **removes a destination immutably** _[verified]_ — listed examples checked
-  - <a id="/functions/WithoutDestination/verify/1/row/1"></a>`(Map<String, Integer> { "SE": 1, "US": 2 }, "SE")` == Map<String, Integer> { "US": 2 } _[verified]_ — returned a value
+  - <a id="/functions/WithoutDestination/verify/1/row/1"></a>`(Map<String, Integer> { "SE": 1, "US": 2 }, "SE")` == Map\<String, Integer> { "US": 2 } _[verified]_ — returned a value
 - **an absent destination is total** _[verified]_ — listed examples checked
-  - `(Map<String, Integer> { "SE": 1 }, "NO")` == Map<String, Integer> { "SE": 1 } _[verified]_ — returned a value
+  - `(Map<String, Integer> { "SE": 1 }, "NO")` == Map\<String, Integer> { "SE": 1 } _[verified]_ — returned a value
 
 **Evidence:** no decision · CC 1
 

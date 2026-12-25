@@ -367,7 +367,7 @@ public class CodeGenExecutionTests
             asm, "Test.IndexedAliasUpdates", "Run").Invoke(null, null)!;
 
         Assert.Equal(
-            "Holder { Plain = {p: 2}, Direct = {d: 1, new: 3}, Chained = {c: 4}, Rows = [Row { Values = [5] }], ByRow = {r: Row { Values = [6] }} }",
+            "Holder { Plain = {\"p\": 2}, Direct = {\"d\": 1, \"new\": 3}, Chained = {\"c\": 4}, Rows = [Row { Values = [5] }], ByRow = {\"r\": Row { Values = [6] }} }",
             result.ToString());
 
         var missing = Assert.Throws<TargetInvocationException>(() =>
@@ -1592,6 +1592,63 @@ public class CodeGenExecutionTests
     }
 
     [Fact]
+    public void ACommand_HidesATaggedParameterFromItsText()
+    {
+        var assembly = CompileModulesToAssembly("""
+            module Probe.Hide
+            tag Secret redacts
+            tag Plain
+            union Door {
+              Shut
+              Open
+              transitions {
+                init Shut
+                Unlock(pin: @Secret Integer, by: @Plain Integer): Shut => Open
+                verify "unlock" { Unlock(Shut, 1, 2) == Open }
+              }
+            }
+            """);
+
+        var unlock = assembly.GetType("Probe.Hide.Door")!.GetNestedType("Command")!.GetNestedType("Unlock")!;
+        var text = Activator.CreateInstance(unlock, 4711L, 7L)!.ToString();
+
+        Assert.DoesNotContain("4711", text);
+        Assert.Contains("By = 7", text);
+    }
+
+    /// <summary>The converted container names its element types, and another module's type needs its namespace.</summary>
+    [Fact]
+    public void AnInstantBesideAnImportedType_IsConvertedToUtc()
+    {
+        var assembly = CompileModulesToAssembly(
+            """
+            module Lib.Keys
+            type Key: String
+            """,
+            """
+            module App.Log
+            import Lib.Keys { Key }
+            shape Log { Seen: Map<Key, Instant> }
+            shape Page<T> { Items: Map<Key, List<Instant>>, Value: T }
+            union Entry { Read(Seen: Map<Key, Instant>), Blank }
+            pure Has(seen: Map<Key, Instant>, key: Key): Boolean {
+              return seen.containsKey(key)
+              verify "none" { (Map<Key, Instant> { }, "a") == false }
+            }
+            """);
+
+        var log = assembly.GetType("App.Log.Log")!;
+        var seen = log.GetProperty("Seen")!;
+        var key = seen.PropertyType.GetGenericArguments()[0];
+        Assert.Equal("Lib.Keys.Key", key.FullName);
+
+        var json = System.Text.Json.JsonSerializer.Deserialize("""{"Seen":{"a":"2026-01-02T03:00:00+02:00"}}""", log)!;
+        var value = Assert.Single(((System.Collections.IEnumerable)seen.GetValue(json)!).Cast<object>());
+        var at = (DateTimeOffset)value.GetType().GetProperty("Value")!.GetValue(value)!;
+        Assert.Equal((TimeSpan.Zero, 1), (at.Offset, at.Hour));
+    }
+
+    [Fact]
     public void ImportedUnionPayloadMatch_UsesItsDeclaringUnionAcrossALocalNameCollision()
     {
         var asm = CompileModulesToAssembly(
@@ -1696,6 +1753,163 @@ public class CodeGenExecutionTests
             ["mapped: Pass", "unmapped: Fail"],
             ListSlotElementGridTests.RunRows(
                 [UnrelatedTaxable.Replace("Currency: String", "Total: String"), ImportedTaxable, MappedInvoice]));
+
+    /// <summary>A module can take each name that the generated C# gives its own members, types and helpers.</summary>
+    [Fact]
+    public void AModule_CanTakeTheNamesOfTheGeneratedCode() =>
+        Assert.Equal(
+            ["member: Pass", "Case1: Pass", "Case2: Pass", "Case1: Pass", "Case2: Pass", "field: Pass"],
+            ListSlotElementGridTests.RunRows(["""
+                module Test.Names
+                const Value: Integer = 5
+                const Next: Integer = Value + Equals(1)
+
+                pure Equals(n: Integer): Integer {
+                  return n + 1
+
+                  verify "member" { (1) == 2 }
+                }
+
+                shape Card {
+                  N: Integer
+                }
+
+                union Held<Value, Parse> {
+                  Empty
+                  Both(Left: Value, Right: Parse)
+                }
+
+                union Loaded<Value, TryGet>(List<Value>, Map<String, TryGet>, Card)
+
+                union Either(Card, String)
+
+                shape EitherWireForm {
+                  N: Integer
+                }
+
+                entity Task {
+                  Id: Integer
+                  Action: Action
+                }
+
+                union Action {
+                  Start
+                  Stop
+                }
+
+                error With { Low }
+
+                shape Named {
+                  N: Integer
+                  check N > 0 rejects With.Low
+                }
+
+                union Status {
+                  Draft
+                  Paid
+
+                  transitions {
+                    init Draft
+                    Pay: Draft => Paid
+                  }
+                }
+
+                shape Order {
+                  StatusTransitions: Status
+                  Total: Integer
+
+                  transitions on StatusTransitions {
+                    Pay(amount: Integer)
+                      check amount == Total rejects With.Low
+
+                    verify "field" {
+                      Pay(Order { StatusTransitions: Status.Draft, Total: 3 }, 3) == Order { StatusTransitions: Status.Paid, Total: 3 }
+                    }
+                  }
+                }
+
+                pure Read(from: Card, held: Held<String, Integer>): Integer {
+                  let moved = from with { N: from.N + Next }
+                  return match held {
+                    Both b => b.Right
+                    _ => moved.N
+                  }
+
+                  verify "words" {
+                    (Card { N: 1 }, Held.Empty) == 8
+                    (Card { N: 1 }, Held.Both { Left: "a", Right: 6 }) == 6
+                  }
+                }
+
+                pure Make(n: Integer): Named
+                  rejects With
+                {
+                  return Named { N: n }
+
+                  verify "update" {
+                    (1) == Named { N: 1 }
+                    (0) rejects With.Low
+                  }
+                }
+                """]));
+
+    /// <summary>The arrow graph reads a bare target as a state, so the arrow must enter that state, not the state that
+    /// a field of the same name holds.</summary>
+    [Fact]
+    public void ABareTargetNamedAsAField_EntersTheState() =>
+        Assert.Equal(
+            ["shut: Pass"],
+            ListSlotElementGridTests.RunRows(["""
+                module Test.Target
+
+                union Door {
+                  Open
+                  Shut
+                  Broken
+                }
+
+                shape Hall<T> {
+                  Door: Door
+                  Shut: Door
+                  Held: T
+
+                  transitions on Door {
+                    Close: Open => Shut
+                    never ever Open => Broken
+
+                    verify "shut" {
+                      Close(Hall<Integer> { Door: Door.Open, Shut: Door.Broken, Held: 1 }) == Hall<Integer> { Door: Door.Shut, Shut: Door.Broken, Held: 1 }
+                    }
+                  }
+                }
+                """]));
+
+    /// <summary>An instance of a generic union fills a slot of another instance by the case it holds.</summary>
+    [Fact]
+    public void AnInstanceOfAGenericUnion_ConvertsByItsCase() =>
+        Assert.Equal(
+            ["payload: Pass", "bare: Pass", "typed: Pass", "inline: Pass"],
+            ListSlotElementGridTests.RunRows(["""
+                module Test.Instances
+                type Grams: Integer
+                union Held<T> { Full(V: T), Bare }
+                union Mixed<T>(List<T>, String) { Neither(V: T) }
+
+                pure Cased(h: Held<Integer>): Held<Decimal> {
+                  return h
+
+                  verify "payload" { (Held.Full(3)) == Held.Full(3.0) }
+                  verify "bare" { (Held.Bare) == Held.Bare }
+                }
+
+                pure Kept(m: Mixed<Grams>): Mixed<Integer> {
+                  let kept: Mixed<Integer> = m
+                  return kept
+
+                  verify "typed" { ([Grams(3)]) == [3] }
+                  verify "inline" { (Mixed.Neither(3)) == Mixed.Neither(3) }
+                }
+                """]));
 
     /// <summary>A union converts implicitly from a case type that is a shape, even when another module of the project
     /// declares a trait of the same name (#1793). A trait case converts from no value, as C# allows no conversion from an

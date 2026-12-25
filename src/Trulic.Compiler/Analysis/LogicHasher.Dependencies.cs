@@ -91,9 +91,13 @@ public static partial class LogicHasher
 
     /// <summary>Adds the declarations <paramref name="root"/> and every node below it refer to, specification
     /// blocks included, as the typing of <paramref name="analysis"/> resolves them.</summary>
-    private static void CollectBoundReferences(BoundNode root, ModuleAnalysis analysis, HashSet<string> references, bool includeSlotLandings = true)
+    private static void CollectBoundReferences(BoundNode root, ModuleAnalysis analysis, HashSet<string> references, bool includeSlotLandings = true,
+        HashSet<string>? examples = null)
     {
-        var form = new HirForm(analysis, new StringBuilder(256), references, includeSlotLandings: includeSlotLandings && root is not BoundVerifyRow);
+        var form = new HirForm(analysis, new StringBuilder(256), references, includeSlotLandings: includeSlotLandings && root is not BoundVerifyRow)
+        {
+            ExampleOwners = examples,
+        };
         form.Node(root);
         if (root is BoundDecl declaration)
         {

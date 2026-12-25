@@ -140,14 +140,14 @@ internal static class IncrementalProjectPipeline
             {
                 Parallel.For(0, Modules.Length, k =>
                 {
-                    moduleCaches[k] = PrepareOne(k, lookup, analyses, eventUnionNames, calleeEmits, targetHashes, emitManifests);
+                    moduleCaches[k] = PrepareOne(k, lookup, analyses.For(Modules[k]), eventUnionNames, calleeEmits, targetHashes, emitManifests);
                 });
             }
             else
             {
                 for (var k = 0; k < Modules.Length; k++)
                 {
-                    moduleCaches[k] = PrepareOne(k, lookup, analyses, eventUnionNames, calleeEmits, targetHashes, emitManifests);
+                    moduleCaches[k] = PrepareOne(k, lookup, analyses.For(Modules[k]), eventUnionNames, calleeEmits, targetHashes, emitManifests);
                 }
             }
 
@@ -174,7 +174,7 @@ internal static class IncrementalProjectPipeline
             foreach (var kv in baseEmit.Lookup) lookup[kv.Key] = kv.Value;
             lookup[changedMod.Name] = changedMod;
 
-            var changedAnalysis = ModuleAnalysis.Build(changedMod, Modules, TransitionFold.Empty);
+            var changedAnalysis = ModuleAnalysis.Build(changedMod, Modules);
 
             IReadOnlyDictionary<string, ulong> targetHashes;
             LogicHasher.DeclContribution[][]? perModule = null;
@@ -194,22 +194,23 @@ internal static class IncrementalProjectPipeline
             }
 
             var moduleCaches = new ModuleEmitCache[Modules.Length];
-            var changedPrep = CSharpEmitter.Prepare(
-                changedMod, Modules, lookup, baseEmit.EventUnionNames, Config, Paths[changedIdx], baseEmit.CalleeEmits,
-                precomputedAnalysis: changedAnalysis, foldDecorations: true);
-            var changedManifests = emitManifests
-                ? ManifestEmitter.EmitWithHashSlots(changedMod, Modules, Paths[changedIdx], Config, targetHashes, changedPrep)
-                : Array.Empty<ManifestEmitter.EmittedManifest>();
-
-            moduleCaches[changedIdx] = new ModuleEmitCache
-            {
-                Prepared = changedPrep,
-                ManifestFiles = changedManifests,
-            };
+            // The generated code of a decorating block states the lines of the union's transitions.
+            var decorators = new HashSet<ParsedModule>(changedAnalysis.TransitionFold.Unions
+                .SelectMany(union => union.Decorations)
+                .Where(decoration => ReferenceEquals(decoration.Governor.UnionModule, changedMod))
+                .Select(decoration => decoration.Governor.Module));
 
             for (var k = 0; k < Modules.Length; k++)
             {
-                if (k == changedIdx) continue;
+                if (k == changedIdx || decorators.Contains(Modules[k]))
+                {
+                    var analysis = k == changedIdx
+                        ? changedAnalysis
+                        : ModuleAnalysis.Build(Modules[k], Modules, changedAnalysis.TransitionFold);
+                    moduleCaches[k] = PrepareOne(
+                        k, lookup, analysis, baseEmit.EventUnionNames, baseEmit.CalleeEmits, targetHashes, emitManifests);
+                    continue;
+                }
                 var prevMod = baseEmit.Modules[k];
                 var manifestFiles = prevMod.ManifestFiles;
                 if (emitManifests && manifestFiles.Length > 0 && ModuleHashesChanged(Modules[k], baseEmit.TargetHashes, targetHashes))
@@ -243,7 +244,7 @@ internal static class IncrementalProjectPipeline
         private ModuleEmitCache PrepareOne(
             int k,
             IReadOnlyDictionary<string, ParsedModule> lookup,
-            ModuleAnalysisSet analyses,
+            ModuleAnalysis analysis,
             HashSet<string> eventUnionNames,
             IReadOnlyDictionary<(string Module, string Function), bool> calleeEmits,
             IReadOnlyDictionary<string, ulong> targetHashes,
@@ -253,7 +254,7 @@ internal static class IncrementalProjectPipeline
             var sourceFile = Paths[k];
             var prep = CSharpEmitter.Prepare(
                 module, Modules, lookup, eventUnionNames, Config, sourceFile, calleeEmits,
-                precomputedAnalysis: analyses.For(module), foldDecorations: true);
+                precomputedAnalysis: analysis, foldDecorations: true);
             var manifests = emitManifests
                 ? ManifestEmitter.EmitWithHashSlots(module, Modules, sourceFile, Config, targetHashes, prep)
                 : Array.Empty<ManifestEmitter.EmittedManifest>();
@@ -313,16 +314,7 @@ internal static class IncrementalProjectPipeline
 
         if (identityDiagnostics.Count > 0 || !CanPartitionSafely(resolvedModules))
         {
-            var full = SemanticAnalyzer.Analyze(parsedModules, config, modulePaths, configDirectory);
-            return new Plan
-            {
-                ModulesToEmit = full.Modules,
-                ModuleDiagnostics = full.ModuleDiagnostics,
-                ModulePaths = modulePaths,
-                Config = config,
-                Mode = mode,
-                FallbackAnalysis = full,
-            };
+            return FullPlan(parsedModules, modulePaths, config, configDirectory, mode);
         }
 
         var groups = PartitionIntoComponents(resolvedModules, modulePaths);
@@ -380,6 +372,12 @@ internal static class IncrementalProjectPipeline
             }
         }
 
+        // An error can name a declaration of a module that the component does not import.
+        if (components.Length > 1 && components.Any(component => component.HasErrors))
+        {
+            return FullPlan(parsedModules, modulePaths, config, configDirectory, mode);
+        }
+
         var allDiagnostics = new List<ModuleDiagnostic>();
         for (var c = 0; c < components.Length; c++)
         {
@@ -414,6 +412,25 @@ internal static class IncrementalProjectPipeline
             Config = config,
             Mode = mode,
             Components = components,
+        };
+    }
+
+    private static Plan FullPlan(
+        IReadOnlyList<ParsedModule> parsedModules,
+        IReadOnlyList<string> modulePaths,
+        TrulicProjectConfig? config,
+        string? configDirectory,
+        EmitMode mode)
+    {
+        var full = SemanticAnalyzer.Analyze(parsedModules, config, modulePaths, configDirectory);
+        return new Plan
+        {
+            ModulesToEmit = full.Modules,
+            ModuleDiagnostics = full.ModuleDiagnostics,
+            ModulePaths = modulePaths,
+            Config = config,
+            Mode = mode,
+            FallbackAnalysis = full,
         };
     }
 
@@ -474,7 +491,6 @@ internal static class IncrementalProjectPipeline
         var branches = isProduction ? null : new BranchTableSession(collectTables: false, branchIdSessionActive: true);
         var currentBranchId = 0;
         var emitted = new List<(string ModuleName, bool IsDomain, string HintName, string SourceText)>(totalModules * 4);
-        var domainHintCounts = new Dictionary<string, int>(StringComparer.Ordinal);
 
         for (var i = 0; i < globalOrder.Length; i++)
         {
@@ -489,7 +505,6 @@ internal static class IncrementalProjectPipeline
                 {
                     var file = snapshot.Files[d];
                     emitted.Add((module.Name, true, file.HintName, file.SourceText));
-                    domainHintCounts[file.HintName] = domainHintCounts.TryGetValue(file.HintName, out var count) ? count + 1 : 1;
                 }
                 if (!isProduction)
                 {
@@ -507,7 +522,6 @@ internal static class IncrementalProjectPipeline
                         ? RebaseBranchIds(file.SourceText, slots, baseStart)
                         : file.SourceText;
                     emitted.Add((module.Name, true, file.HintName, text));
-                    domainHintCounts[file.HintName] = domainHintCounts.TryGetValue(file.HintName, out var count) ? count + 1 : 1;
                 }
                 currentBranchId = baseStart + snapshot.BranchIdCount;
                 branches!.BranchIdCounter = currentBranchId;
@@ -544,7 +558,6 @@ internal static class IncrementalProjectPipeline
                     }
                     builtFiles.Add(new CachedDomainFile(hintName, sourceText, slots));
                     emitted.Add((module.Name, true, hintName, sourceText));
-                    domainHintCounts[hintName] = domainHintCounts.TryGetValue(hintName, out var count) ? count + 1 : 1;
                 }
                 if (snapshot is null)
                 {
@@ -561,7 +574,7 @@ internal static class IncrementalProjectPipeline
             }
         }
 
-        return CodeGenPipeline.QualifyCollidingHints(emitted, domainHintCounts);
+        return CodeGenPipeline.QualifyCollidingHints(emitted);
     }
 
     private static string RebaseBranchIds(string source, BranchIdSlot[] slots, int newModuleBranchStart)

@@ -2,6 +2,7 @@ using System.Text;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Compiler.Formatting;
 
@@ -433,23 +434,5 @@ internal sealed partial class TreeDocBuilder
         }
     }
 
-    internal static string Quote(string value)
-    {
-        var sb = new StringBuilder(value.Length + 2);
-        sb.Append('"');
-        foreach (var c in value)
-        {
-            switch (c)
-            {
-                case '\\': sb.Append("\\\\"); break;
-                case '"': sb.Append("\\\""); break;
-                case '\n': sb.Append("\\n"); break;
-                case '\t': sb.Append("\\t"); break;
-                case '\r': sb.Append("\\r"); break;
-                default: sb.Append(c); break;
-            }
-        }
-        sb.Append('"');
-        return sb.ToString();
-    }
+    internal static string Quote(string value) => LiteralText.Quote(value);
 }

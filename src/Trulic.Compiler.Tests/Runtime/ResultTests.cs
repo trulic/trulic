@@ -138,7 +138,7 @@ public class ResultTests
 
     [Fact]
     public void Error_ToString() =>
-        Assert.Equal("Error(fail)", Result.Error<int, string>("fail").ToString());
+        Assert.Equal("Error(\"fail\")", Result.Error<int, string>("fail").ToString());
 
     // --- GetHashCode ---
 

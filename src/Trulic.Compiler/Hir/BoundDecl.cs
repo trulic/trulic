@@ -120,6 +120,11 @@ internal sealed record BoundErrorDecl(SyntaxNode Syntax, string Name, Visibility
     : BoundDecl(Syntax, Name, Visibility, Doc)
 {
     public ErrorDeclarationSyntax? WrittenSyntax => Synthesized ? null : SyntaxView.Of(Syntax) as ErrorDeclarationSyntax;
+
+    /// <summary>The union with this error's name and the cases <paramref name="effective"/>: the boundary reads and writes
+    /// an error as it does a union.</summary>
+    public BoundUnionDecl AsUnion(ImmutableArray<BoundVariant> effective) =>
+        new(Syntax, Name, Visibility, Doc, [], effective, [], null);
 }
 
 internal sealed record BoundEnumDecl(SyntaxNode Syntax, string Name, Visibility Visibility, string? Doc, ImmutableArray<BoundEnumMember> Members)
@@ -258,7 +263,31 @@ internal sealed record BoundConstDecl(
     string? Doc,
     BoundTypeRef Type,
     ImmutableArray<BoundTag> Tags,
-    BoundExpr Value) : BoundDecl(Syntax, Name, Visibility, Doc);
+    BoundExpr Value) : BoundDecl(Syntax, Name, Visibility, Doc)
+{
+    /// <summary>A function of no parameters that returns the constant's value. It has every capability, because
+    /// <c>TRULIC2211</c> reports the read of one.</summary>
+    public BoundFunctionDecl AsFunction() => new(
+        Synthesis.NoSyntax, Name, Visibility, null, FunctionKind.Contextual, [], Type, Tags, [],
+        [.. Analysis.Capabilities.Declared], [], [], [],
+        new BoundBlock(
+            Synthesis.NoSyntax,
+            null,
+            [new BoundReturn(Synthesis.NoSyntax, Value) { Synthesized = true, SynthesizedAt = Value.Location, SynthesizedEnd = Value.End }],
+            null)
+        {
+            Synthesized = true,
+            SynthesizedAt = Value.Location,
+            SynthesizedEnd = Value.End,
+        },
+        [],
+        null)
+    {
+        Synthesized = true,
+        SynthesizedAt = Location,
+        SynthesizedEnd = End,
+    };
+}
 
 /// <summary>A declaration kind this binder does not model.</summary>
 internal sealed record BoundUnknownDecl(SyntaxNode Syntax) : BoundDecl(Syntax, "", Visibility.Public, null);

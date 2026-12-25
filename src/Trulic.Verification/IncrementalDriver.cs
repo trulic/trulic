@@ -360,7 +360,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
         IReadOnlyList<BoundModule> boundModules,
         IReadOnlyDictionary<string, ulong> targetHashes)
     {
-        var rowHashes = BuildFunctionVerifyHashes(boundModules);
+        var rowHashes = BuildFunctionVerifyHashes(boundModules, targetHashes);
         for (var i = 0; i < modules.Count; i++)
         {
             var snapshot = modules[i];
@@ -426,10 +426,8 @@ public sealed class IncrementalDriver : IIncrementalDriver
     {
         targetHashes.TryGetValue(owner, out var hash);
         foreach (var verify in block.Verify)
-            foreach (var assertion in verify.Rows)
-                hash = LogicHasher.Combine(
-                    LogicHasher.FoldReferencedDependencies(hash, assertion, owner, targetHashes),
-                    LogicHasher.HirNodeHash(assertion));
+            foreach (var row in verify.Rows)
+                hash = LogicHasher.RowHash(hash, row, owner, targetHashes);
         return LogicHasher.Combine(hash, EvidenceLocationFingerprint.Of(block));
     }
 
@@ -441,9 +439,6 @@ public sealed class IncrementalDriver : IIncrementalDriver
     {
         targetHashes.TryGetValue(CheckOwners.DeclarationTarget(targetFunction), out var hash);
         hash = LogicHasher.Combine(hash, rowHashes.GetValueOrDefault(targetFunction));
-        foreach (var block in fn.VerifyBlocks)
-            foreach (var assertion in block.Rows)
-                hash = LogicHasher.FoldReferencedDependencies(hash, assertion, CheckOwners.DeclarationTarget(targetFunction), targetHashes);
         if (!fn.Visibility.EmitsPublic())
             hash = LogicHasher.Combine(hash, (ulong)fn.Visibility);
         return LogicHasher.Combine(hash, DeadOutcomeRule.Fingerprint(fn.AsBoundFunction()));
@@ -454,7 +449,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
         ArgumentNullException.ThrowIfNull(modules);
         var boundModules = HirBinder.Bind(modules);
         var targetHashes = LogicHasher.ComputeTargetHashes(modules);
-        var rowHashes = BuildFunctionVerifyHashes(boundModules);
+        var rowHashes = BuildFunctionVerifyHashes(boundModules, targetHashes);
         var hashes = new Dictionary<string, ulong>(StringComparer.Ordinal);
         foreach (var module in boundModules)
         {
@@ -483,7 +478,11 @@ public sealed class IncrementalDriver : IIncrementalDriver
         ArgumentNullException.ThrowIfNull(modules);
         var boundModules = HirBinder.Bind(modules);
         var hashes = new Lazy<(IReadOnlyDictionary<string, ulong> Targets, IReadOnlyDictionary<string, ulong> Rows)>(
-            () => (LogicHasher.ComputeTargetHashes(modules), BuildFunctionVerifyHashes(boundModules)));
+            () =>
+            {
+                var targets = LogicHasher.ComputeTargetHashes(modules);
+                return (targets, BuildFunctionVerifyHashes(boundModules, targets));
+            });
         return targetFunction =>
         {
             ArgumentNullException.ThrowIfNull(targetFunction);
@@ -511,10 +510,14 @@ public sealed class IncrementalDriver : IIncrementalDriver
     {
         var moduleList = modules.Select(m => m.Module).ToList();
         var pathList = modules.Select(m => m.FilePath).ToList();
-        var witnessVerifyHashes = BuildFunctionVerifyHashes(boundModules);
+        var witnessVerifyHashes = BuildFunctionVerifyHashes(boundModules, targetHashes);
+        var subjects = new Dictionary<(string Target, ModuleVcClaim Claim), int>();
         foreach (var subject in ModuleVcGenerator.CollectSubjects(moduleList, pathList))
         {
-            var logicHash = ResolveModuleVcHash(subject.TargetFunction, targetHashes);
+            // A subject's name holds its position, which an edit above it can give to another subject of the function.
+            var ordinal = subjects[(subject.TargetFunction, subject.Claim)] =
+                subjects.GetValueOrDefault((subject.TargetFunction, subject.Claim)) + 1;
+            var logicHash = LogicHasher.Combine(ResolveModuleVcHash(subject.TargetFunction, targetHashes), (ulong)ordinal);
             if (subject.Claim == ModuleVcClaim.RejectionCompleteness &&
                 witnessVerifyHashes.TryGetValue(subject.TargetFunction, out var witnessHash))
             {
@@ -534,7 +537,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
     }
 
     private static Dictionary<string, ulong> BuildFunctionVerifyHashes(
-        IEnumerable<BoundModule> modules)
+        IEnumerable<BoundModule> modules, IReadOnlyDictionary<string, ulong> targetHashes)
     {
         var map = new Dictionary<string, ulong>(StringComparer.Ordinal);
         foreach (var module in modules)
@@ -543,8 +546,8 @@ public sealed class IncrementalDriver : IIncrementalDriver
             {
                 ulong hash = 0;
                 foreach (var block in fn.VerifyBlocks)
-                    foreach (var assertion in block.Rows)
-                        hash = LogicHasher.Combine(hash, LogicHasher.HirNodeHash(assertion));
+                    foreach (var row in block.Rows)
+                        hash = LogicHasher.RowHash(hash, row, CheckOwners.DeclarationTarget(fn.Target), targetHashes);
                 map[fn.Target] = hash;
             }
         }
@@ -576,9 +579,13 @@ public sealed class IncrementalDriver : IIncrementalDriver
         targetHashes.TryGetValue(fqn, out var hash);
         foreach (var block in blocks)
         {
+            var rowHash = hash;
             for (int i = 0; i < block.Rows.Length; i++)
             {
                 var assertion = block.Rows[i];
+                // A continued history starts from the state its earlier rows leave.
+                rowHash = LogicHasher.RowHash(
+                    assertion.ContinuesHistory ? rowHash : hash, assertion, CheckOwners.DeclarationTarget(fqn), targetHashes);
                 entries.Add(new EntryDescriptor(
                     Name: VerifyEntryNaming.EntryName(ownerName, block.Name, i, block.Rows.Length),
                     SourceFile: file,
@@ -587,9 +594,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
                     TargetFunction: fqn,
                     Kind: EntryKind.Verify,
                     Tier: VcTier.Instant,
-                    LogicHash: LogicHasher.Combine(
-                        LogicHasher.FoldReferencedDependencies(hash, assertion, CheckOwners.DeclarationTarget(fqn), targetHashes),
-                        LogicHasher.HirNodeHash(assertion))));
+                    LogicHash: rowHash));
             }
         }
     }
@@ -614,9 +619,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
                     TargetFunction: fqn,
                     Kind: EntryKind.Verify,
                     Tier: VcTier.Instant,
-                    LogicHash: LogicHasher.Combine(
-                        LogicHasher.FoldReferencedDependencies(hash, assertion, CheckOwners.DeclarationTarget(fqn), targetHashes),
-                        LogicHasher.HirNodeHash(assertion))));
+                    LogicHash: LogicHasher.RowHash(hash, assertion, CheckOwners.DeclarationTarget(fqn), targetHashes)));
             }
         }
     }

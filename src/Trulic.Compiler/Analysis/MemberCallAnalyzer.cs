@@ -712,6 +712,9 @@ internal static class MemberCallAnalyzer
                         foreach (var row in verify.Rows)
                             foreach (var root in EmittedRowRoots(row, transitionRows: false, wholeRecord: false))
                                 yield return root;
+                    foreach (var forall in fn.Forall)
+                        foreach (var root in ClaimRoots(forall, transitionRows: false, wholeRecord: false))
+                            yield return root;
                     break;
                 case BoundRecordDecl record:
                     if (record.Transitions is { } recordTransitions)
@@ -720,6 +723,9 @@ internal static class MemberCallAnalyzer
                             foreach (var row in verify.Rows)
                                 foreach (var root in EmittedRowRoots(row, transitionRows: true, recordTransitions.WholeRecord))
                                     yield return root;
+                        foreach (var forall in recordTransitions.Forall)
+                            foreach (var root in ClaimRoots(forall, transitionRows: true, recordTransitions.WholeRecord))
+                                yield return root;
                     }
                     foreach (var example in record.Examples)
                         foreach (var field in example.Fields)
@@ -730,9 +736,22 @@ internal static class MemberCallAnalyzer
                         foreach (var row in verify.Rows)
                             foreach (var root in EmittedRowRoots(row, transitionRows: true, unionTransitions.WholeRecord))
                                 yield return root;
+                    foreach (var forall in unionTransitions.Forall)
+                        foreach (var root in ClaimRoots(forall, transitionRows: true, unionTransitions.WholeRecord))
+                            yield return root;
                     break;
             }
         }
+    }
+
+    private static IEnumerable<(BoundNode Root, bool PayloadOnly)> ClaimRoots(
+        BoundForall forall, bool transitionRows, bool wholeRecord)
+    {
+        if (forall.Where is { } where)
+            yield return (where, false);
+        foreach (var row in forall.Rows)
+            foreach (var root in EmittedRowRoots(row, transitionRows, wholeRecord))
+                yield return root;
     }
 
     private static IEnumerable<(BoundNode Root, bool PayloadOnly)> EmittedRowRoots(

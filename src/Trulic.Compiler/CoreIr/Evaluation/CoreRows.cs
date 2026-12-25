@@ -423,7 +423,7 @@ internal sealed partial class CoreInterpreter
     }
 
     private static DomainOutcome<object?> OutcomeOf(object? value) =>
-        value as DomainOutcome<object?> ?? throw Refuse($"a {Kind(value)} where a domain outcome is held");
+        value as DomainOutcome<object?> ?? throw Refuse($"{Kind(value)} where a domain outcome is held");
 
     private static bool FailOnError(IVerificationRunContext ctx, Result<object?, object?> result)
     {
@@ -440,16 +440,28 @@ internal sealed partial class CoreInterpreter
     private readonly record struct Expectation(object? Value, object? Raw, bool Refused, BoundType? ComparisonType);
 
     /// <summary>The expectation <paramref name="value"/> gives. A <paramref name="written"/> value, one the row states,
-    /// refuses where its construction throws on refusal.</summary>
+    /// refuses where a check of its construction throws.</summary>
     private Expectation ExpectationOf(CoreExpr value, bool written, BoundType? target, Frame frame)
+    {
+        if (!written || !BuildsCheckedValue(value))
+            return BuiltExpectationOf(value, target, frame);
+        try
+        {
+            return BuiltExpectationOf(value, target, frame);
+        }
+        catch (Exception refusal) when (refusal is AliasValidationException or RecordValidationException or LandingRejectionException)
+        {
+            throw Refuse(value, "an expected value whose construction throws on refusal");
+        }
+    }
+
+    private Expectation BuiltExpectationOf(CoreExpr value, BoundType? target, Frame frame)
     {
         var analysis = frame.Analysis;
         if (value is CoreLanding { ContainerElements: false, Failure: not CoreCheckFailure.RejectsToCaller, Operand: CoreConversion conversion } landing
             && landing.Type is { } alias && Resolve(alias, analysis) is { } resolved
             && conversion.Conversion is BoundConversionKind.ToAlias or BoundConversionKind.Path or BoundConversionKind.Contents)
         {
-            if (written && BuildRefuses(conversion.Operand))
-                throw Refuse(value, "an expected value whose construction throws on refusal");
             if (BelowAliasEntry(conversion.Operand, conversion.Operand.Type, conversion.Conversion, alias, frame) is { } entry)
             {
                 var top = Math.Min(entry.Hops, resolved.AliasPath.Count - 1);
@@ -466,8 +478,6 @@ internal sealed partial class CoreInterpreter
                 }
             }
         }
-        if (written && BuildRefuses(value))
-            throw Refuse(value, "an expected value whose construction throws on refusal");
         var own = value;
         while (own is CoreConversion { Operand.Type: { } inner, Type: { } outer } narrowing
                && ConversionLattice.UnaliasedType(inner, analysis) is { } held
@@ -495,22 +505,22 @@ internal sealed partial class CoreInterpreter
             : throw Refuse(at, "a numeric comparison join with no conversion");
 
     /// <summary>Whether a check that throws on refusal runs where the row builds <paramref name="value"/>.</summary>
-    private static bool BuildRefuses(CoreExpr value) => value switch
+    private static bool BuildsCheckedValue(CoreExpr value) => value switch
     {
-        CoreLanding landing => landing.Failure == CoreCheckFailure.Throws || BuildRefuses(landing.Operand),
-        CoreAliasCreate create => create.Failure == CoreCheckFailure.Throws || BuildRefuses(create.Argument),
-        CoreRecord record => record.Recheck.Failure == CoreCheckFailure.Throws || record.Fields.Any(field => BuildRefuses(field.Value)),
-        CoreRecordUpdate update => update.Recheck.Failure == CoreCheckFailure.Throws || update.Updates.Any(field => BuildRefuses(field.Value)),
-        CoreListUpdate listUpdate => BuildRefuses(listUpdate.List) || BuildRefuses(listUpdate.Value),
-        CoreMapUpdate mapUpdate => BuildRefuses(mapUpdate.Map) || BuildRefuses(mapUpdate.Value),
-        CoreCaseConstruct construct => construct.Payload.Any(field => BuildRefuses(field.Value)),
-        CoreListLiteral list => list.Elements.Any(BuildRefuses),
-        CoreMapLiteral map => map.Entries.Any(entry => BuildRefuses(entry.Key) || BuildRefuses(entry.Value)),
-        CoreSome some => BuildRefuses(some.Value),
-        CoreConversion conversion => BuildRefuses(conversion.Operand),
-        CoreConditional conditional => BuildRefuses(conditional.Then) || BuildRefuses(conditional.Else),
-        CoreDecision decision => decision.Branches.Any(branch => BuildRefuses(branch.Body)),
-        CoreBlock { Result: { } result } block when block.Statements.All(s => s is CoreLet) => BuildRefuses(result),
+        CoreLanding landing => landing.Failure == CoreCheckFailure.Throws || BuildsCheckedValue(landing.Operand),
+        CoreAliasCreate create => create.Failure == CoreCheckFailure.Throws || BuildsCheckedValue(create.Argument),
+        CoreRecord record => record.Recheck.Failure == CoreCheckFailure.Throws || record.Fields.Any(field => BuildsCheckedValue(field.Value)),
+        CoreRecordUpdate update => update.Recheck.Failure == CoreCheckFailure.Throws || update.Updates.Any(field => BuildsCheckedValue(field.Value)),
+        CoreListUpdate listUpdate => BuildsCheckedValue(listUpdate.List) || BuildsCheckedValue(listUpdate.Value),
+        CoreMapUpdate mapUpdate => BuildsCheckedValue(mapUpdate.Map) || BuildsCheckedValue(mapUpdate.Value),
+        CoreCaseConstruct construct => construct.Payload.Any(field => BuildsCheckedValue(field.Value)),
+        CoreListLiteral list => list.Elements.Any(BuildsCheckedValue),
+        CoreMapLiteral map => map.Entries.Any(entry => BuildsCheckedValue(entry.Key) || BuildsCheckedValue(entry.Value)),
+        CoreSome some => BuildsCheckedValue(some.Value),
+        CoreConversion conversion => BuildsCheckedValue(conversion.Operand),
+        CoreConditional conditional => BuildsCheckedValue(conditional.Then) || BuildsCheckedValue(conditional.Else),
+        CoreDecision decision => decision.Branches.Any(branch => BuildsCheckedValue(branch.Body)),
+        CoreBlock { Result: { } result } block when block.Statements.All(s => s is CoreLet) => BuildsCheckedValue(result),
         _ => false,
     };
 
@@ -553,7 +563,7 @@ internal sealed partial class CoreInterpreter
         if (type is null || Resolve(type, analysis) is not { } resolved)
             return value;
         for (var i = 1; i < resolved.AliasPath.Count; i++)
-            value = value is EvaluatedAlias alias ? alias.Value : throw Refuse($"a {Kind(value)} read below an alias");
+            value = value is EvaluatedAlias alias ? alias.Value : throw Refuse($"{Kind(value)} read below an alias");
         return value;
     }
 
@@ -973,7 +983,7 @@ internal sealed partial class CoreInterpreter
         }
 
         var cast = Cast(Input());
-        var actual = cast is EvaluatedAlias held ? held.Value : throw Refuse(row, $"a {Kind(cast)} where the alias {alias.Name} is held");
+        var actual = cast is EvaluatedAlias held ? held.Value : throw Refuse(row, $"{Kind(cast)} where the alias {alias.Name} is held");
         var expectedCore = row.Expectation.Value ?? throw Refuse(row, "an alias row with no expected value");
         var expected = Eval(expectedCore, frame);
         ComparisonCheck(ctx, "==", LiteralCast(expectedCore, baseBound, frame.Analysis), actual, new Expectation(expected, null, false, null), baseBound, frame);

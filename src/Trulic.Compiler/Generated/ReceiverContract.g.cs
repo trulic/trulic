@@ -49,7 +49,7 @@ public closed record ReceiverContract : global::System.IComparable<ReceiverContr
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("TypeName = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.TypeName));
+                builder.Append("TypeName = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.TypeName));
                 return true;
             }
 
@@ -106,9 +106,9 @@ public closed record ReceiverContract : global::System.IComparable<ReceiverContr
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
+        return leftRank switch
         {
-            (Variants.Exact left, Variants.Exact right) => CompareVariant1(left, right),
+            1 => CompareVariant1((Variants.Exact)this, (Variants.Exact)other),
             _ => 0
         };
 

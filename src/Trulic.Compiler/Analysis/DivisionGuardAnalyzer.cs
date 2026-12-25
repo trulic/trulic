@@ -106,7 +106,8 @@ public static class DivisionGuardAnalyzer
         {
             switch (decl)
             {
-                case BoundFunctionDecl fn:
+                // The build computes a constant, so it knows whether the value divides by zero (TRULIC2211).
+                case BoundFunctionDecl { Synthesized: false } fn:
                     if (fn.Body is { } body)
                         yield return (body, EmptyScope);
                     foreach (var check in fn.Checks)
@@ -387,7 +388,7 @@ public static class DivisionGuardAnalyzer
                 continue;
             if (RootNameIsKnownNonNumeric(divisor, rootScope))
                 continue;
-            if (ProvesNonZero(divisor, facts, factByName: byName, divisorByName: false))
+            if (ProvesNonZero(divisor, facts, hir, factByName: byName, divisorByName: false))
                 continue;
             Report(divisor, byName: false, hir, diagnostics);
         }
@@ -445,7 +446,7 @@ public static class DivisionGuardAnalyzer
         if (IsKnownNonNumeric(divisor, byName, rootScope, hir.Analysis))
             return;
 
-        if (ProvesNonZero(divisor, facts, factByName: byName, divisorByName: byName))
+        if (ProvesNonZero(divisor, facts, hir, factByName: byName, divisorByName: byName))
             return;
 
         Report(divisor, byName, hir, diagnostics);
@@ -598,8 +599,9 @@ public static class DivisionGuardAnalyzer
         BoundExpr divisor, bool byName, IReadOnlyDictionary<string, string> rootScope, ModuleAnalysis analysis)
     {
         var unwrapped = HirBinder.Unwrap(divisor);
+        // Another rule refuses a divisor that has no type, and a division by a value that is no number.
         if (unwrapped is not BoundReference reference)
-            return false;
+            return unwrapped.Type is not { } written || IsGovernedNonNumericType(written, rebound: true, analysis);
 
         var isSelfRead = unwrapped is BoundFieldReference { WrittenWithSelf: true }
             || reference.SelfObject is not null
@@ -611,9 +613,7 @@ public static class DivisionGuardAnalyzer
         if (unwrapped.Type is { } type)
             return IsGovernedNonNumericType(type, rebound, analysis);
 
-        if (rebound)
-            return false;
-        return rootScope.TryGetValue(reference.Name, out var declared) && IsGovernedNonNumericName(declared);
+        return rebound || !rootScope.TryGetValue(reference.Name, out var declared) || IsGovernedNonNumericName(declared);
     }
 
     private static bool RootNameIsKnownNonNumeric(BoundExpr divisor, IReadOnlyDictionary<string, string> rootScope)
@@ -629,6 +629,8 @@ public static class DivisionGuardAnalyzer
 
     private static bool IsGovernedNonNumericType(BoundType type, bool rebound, ModuleAnalysis analysis)
     {
+        if (type.Identity is BoundTypeIdentity.TypeParameter || OperatorAnalyzer.DeclaresNoNumber(type, analysis))
+            return true;
         if (rebound && IsAggregateBuiltIn(type, analysis))
             return true;
         if (type.Identity is not BoundTypeIdentity.BuiltIn { Name: var name })
@@ -834,29 +836,29 @@ public static class DivisionGuardAnalyzer
     }
 
     private static bool ProvesNonZero(
-        BoundExpr divisor, IReadOnlyList<BoundExpr> facts, bool factByName, bool divisorByName)
+        BoundExpr divisor, IReadOnlyList<BoundExpr> facts, BoundModule hir, bool factByName, bool divisorByName)
     {
         // A non-zero numeric literal (or its negation) divides safely.
-        if (AsNumericLiteral(divisor) is { } literal && literal != 0)
+        if (AsNumber(divisor, hir) is { } number && number != 0)
             return true;
 
-        return facts.Any(f => FactProvesNonZero(f, divisor, factByName, divisorByName));
+        return facts.Any(f => FactProvesNonZero(f, divisor, hir, factByName, divisorByName));
     }
 
     private static bool FactProvesNonZero(
-        BoundExpr fact, BoundExpr divisor, bool factByName, bool divisorByName)
+        BoundExpr fact, BoundExpr divisor, BoundModule hir, bool factByName, bool divisorByName)
     {
         if (HirBinder.Unwrap(fact) is not BoundBinary cmp)
             return false;
 
         string op;
         Trulic.Runtime.Rational k;
-        if (SameExpr(cmp.Left, divisor, factByName, divisorByName) && AsNumericLiteral(cmp.Right) is { } kr)
+        if (SameExpr(cmp.Left, divisor, factByName, divisorByName) && AsNumber(cmp.Right, hir) is { } kr)
         {
             op = cmp.Operator;
             k = kr;
         }
-        else if (SameExpr(cmp.Right, divisor, factByName, divisorByName) && AsNumericLiteral(cmp.Left) is { } kl)
+        else if (SameExpr(cmp.Right, divisor, factByName, divisorByName) && AsNumber(cmp.Left, hir) is { } kl)
         {
             op = ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.MirrorComparison(cmp.Operator);
             k = kl;
@@ -868,6 +870,14 @@ public static class DivisionGuardAnalyzer
 
         return ScalarArithmeticPolicy.ScalarArithmeticPolicyFunctions.GuardExcludesZero(op, k.Numerator.Sign);
     }
+
+    /// <summary>The number that a literal, or a constant declared as one, writes.</summary>
+    private static Trulic.Runtime.Rational? AsNumber(BoundExpr node, BoundModule hir) =>
+        AsNumericLiteral(HirBinder.Unwrap(node) is BoundConstReference { Symbol: BoundDeclarationSymbol constant }
+            && (constant.Module == hir.Name ? hir.Syntax : hir.Analysis.ModuleNamed(constant.Module)) is { } module
+            && hir.Declaring(module).Declaration<BoundConstDecl>(constant.Name) is { } declared
+                ? declared.Value
+                : node);
 
     private static Trulic.Runtime.Rational? AsNumericLiteral(BoundExpr node)
     {

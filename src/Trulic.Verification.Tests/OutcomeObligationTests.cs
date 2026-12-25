@@ -143,8 +143,8 @@ public sealed class OutcomeObligationTests : IDisposable
         Assert.Equal(
             new[]
             {
-                "Boundary(1) → True (via Positive \"boundary\": match true {\n    true => 1\n    false => 2\n} == 1)",
-                "Boundary(0) → False (via Positive \"boundary\": 0 rejects Fault.Bad)",
+                "Boundary(1) → true (via Positive \"boundary\": match true {\n    true => 1\n    false => 2\n} == 1)",
+                "Boundary(0) → false (via Positive \"boundary\": 0 rejects Fault.Bad)",
             },
             CallerRows.DocCredit(run)["Test.AliasQuote.Boundary"].Quotes);
     }

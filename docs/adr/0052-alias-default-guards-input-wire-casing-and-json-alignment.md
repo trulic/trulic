@@ -26,3 +26,5 @@ Use the record's boundary parser for JSON.
 A converter on each property cannot enforce a relationship between fields or a restriction on creation ([ADR-0053](0053-domain-governance-explicit-restoration-and-living-docs.md)).
 Reject ambiguous field names under the selected wire casing and preserve the path of a nested error.
 Otherwise the caller may know that a value failed without knowing which input to correct.
+Give an error the form of a union. A record can keep the error that stopped it, and the serializer's own form
+of an error dropped the case and its fields without a warning, so the record could not be read again.

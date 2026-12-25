@@ -52,10 +52,10 @@ public sealed class DecisionEquivalenceTests : IDisposable
     public void Two_arms_that_no_input_shares_are_proved_and_a_shared_input_gives_the_row()
     {
         Assert.Equal("""
-            _ when !open; p when p > total: Indistinguishable, Disproved at paid = 1, total = 0, open = False: (1, 0, false) rejects E.Shut
+            _ when !open; p when p > total: Indistinguishable, Disproved at paid = 1, total = 0, open = false: (1, 0, false) rejects E.Shut
             p when p > total; p when p == total: EquivalentProved
             p when p > total; p when p == total: EquivalentProved
-            p when p > total; _ when open: Indistinguishable, Disproved at paid = 1, total = 0, open = True: (1, 0, true) == "over"
+            p when p > total; _ when open: Indistinguishable, Disproved at paid = 1, total = 0, open = true: (1, 0, true) == "over"
             p when p == total; _ when open: DistinguishedByRowFailure
             true when now < from; true when now == from: EquivalentProved
             true when now < from; true when now <= to: DistinguishedByRowFailure
@@ -130,8 +130,8 @@ public sealed class DecisionEquivalenceTests : IDisposable
     public void A_moment_that_tells_a_variant_apart_is_named_in_the_row()
     {
         Assert.Equal("""
-            >: Indistinguishable, Disproved at on = True, Moment = 2026-02-01T00:00:00Z: (true, Moment: "2026-02-01T00:00:00Z") == false
-            >=: Indistinguishable, Disproved at box = Box { Since: At(2026-03-04T00:00:00.123Z), Until: Some(2026-03-04T00:00:00.123Z) }: (Box { Since: Stamp.At("2026-03-04T00:00:00.123Z"), Until: Some("2026-03-04T00:00:00.123Z") }) == true
+            >: Indistinguishable, Disproved at on = true, Moment = "2026-02-01T00:00:00Z": (true, Moment: "2026-02-01T00:00:00Z") == false
+            >=: Indistinguishable, Disproved at box = Box { Since: At("2026-03-04T00:00:00.123Z"), Until: Some("2026-03-04T00:00:00.123Z") }: (Box { Since: Stamp.At("2026-03-04T00:00:00.123Z"), Until: Some("2026-03-04T00:00:00.123Z") }) == true
             ==: DistinguishedByRowFailure
             """, Judged("""
             contextual Open(on: Boolean): Boolean
@@ -177,7 +177,7 @@ public sealed class DecisionEquivalenceTests : IDisposable
     {
         Assert.Equal("""
             k when k < 0; k when k < m: EquivalentProved
-            k when k < 0; _ when closed: Indistinguishable, Disproved at n = -1, closed = True: (-1, true) rejects E.Low(-1)
+            k when k < 0; _ when closed: Indistinguishable, Disproved at n = -1, closed = true: (-1, true) rejects E.Low(-1)
             """, Judged("""
             pure Same(n: Integer, m: Integer): Integer
               rejects E.Low
@@ -358,11 +358,11 @@ public sealed class DecisionEquivalenceTests : IDisposable
     public void The_checks_of_an_arrow_change_places_only_for_an_input_that_the_arrow_takes()
     {
         Assert.Equal("""
-            check ok; check pay >= Balance: Indistinguishable, Refused (the order of the checks decides an input) at self = { Balance: 1, Limit: 1 }, ok = False, pay = 0: 
+            check ok; check pay >= Balance: Indistinguishable, Refused (the order of the checks decides an input) at self = { Balance: 1, Limit: 1 }, ok = false, pay = 0: 
             check a; check b: EquivalentProved
-            check a; check b: Indistinguishable, Refused (the order of the checks decides an input) at self = Held, a = False, b = False: 
+            check a; check b: Indistinguishable, Refused (the order of the checks decides an input) at self = Held, a = false, b = false: 
             check From <= 5; check To >= 3: EquivalentProved
-            check member; check Balance >= 0: Indistinguishable, Refused (the order of the checks decides an input) at self = { Balance: -1, Since: 2026-01-02 }, force = True, member = False: 
+            check member; check Balance >= 0: Indistinguishable, Refused (the order of the checks decides an input) at self = { Balance: -1, Since: "2026-01-02" }, force = true, member = false: 
             """, Judged("""
             union State { Closed, Open }
 
@@ -491,7 +491,7 @@ public sealed class DecisionEquivalenceTests : IDisposable
         Assert.Equal("""
             Count: 0: EquivalentProved
             Total: Total: EquivalentProved
-            Done: true: Indistinguishable, Refused (the interpreter cannot run this subject) at self = Box { Count: 0, Total: 1, Done: False, Since: 2026-03-04T00:00:00.123Z }: 
+            Done: true: Indistinguishable, Refused (the interpreter cannot run this subject) at self = Box { Count: 0, Total: 1, Done: false, Since: "2026-03-04T00:00:00.123Z" }: 
             """, Judged("""
             shape Box {
               Count: Integer
@@ -522,7 +522,7 @@ public sealed class DecisionEquivalenceTests : IDisposable
             Count: item.Count: EquivalentProved
             Count: order.Count: EquivalentProved
             Count: n: Indistinguishable, Disproved at order = Order { Id: 1, Count: 1, Codes: [] }, n = 0: (Order { Id: 1, Count: 1, Codes: [] }, 0) is { Id: 1, Count: 0, Codes: [] }
-            check a; check b: Indistinguishable, Disproved at item = Item { Id: 1, Count: 0 }, a = False, b = False: 
+            check a; check b: Indistinguishable, Disproved at item = Item { Id: 1, Count: 0 }, a = false, b = false: 
             Count: 1: DistinguishedByRowFailure
             Piece: Item { Id: Piece.Id, Count: n }: Indistinguishable, Refused (the interpreter cannot run this subject) at self = Box { Piece: Item { Id: 1, Count: 0 } }, n = 1: 
             Piece: Item { Id: Piece.Id, Count: Piece.Count }: EquivalentProved
@@ -650,7 +650,7 @@ public sealed class DecisionEquivalenceTests : IDisposable
     public void A_type_parameter_is_not_the_declaration_that_has_its_name()
     {
         Assert.Equal("""
-            Left: p.Right: Indistinguishable, Disproved at p = Pair { Left: 1, Right: 0, Codes: [] }: 
+            Left: p.Right: Indistinguishable, Disproved at p = Pair { Left: 1, Right: 0, Codes: [] }: (Pair { Left: 1, Right: 0, Codes: [] }) == Pair { Left: 0, Right: 0, Codes: [] }
             """, Judged("""
             type Bit: Integer
               check value >= 0 && value <= 1 rejects NotABit("zero or one")
@@ -755,9 +755,9 @@ public sealed class DecisionEquivalenceTests : IDisposable
         Assert.Equal("""
             Name: "x": DistinguishedByRowFailure
             Name: "x": DistinguishedByRowFailure
-            Count: 7: Indistinguishable, Disproved at doc = Doc { Name: , Count: 0, Tags: [], Note: None }, n = 0: (Doc { Name: "", Count: 0, Tags: [], Note: None }, 0) == Doc { Name: "x", Count: 7, Tags: [], Note: Some("y") }
-            Count: 7: Indistinguishable, Disproved at doc = Doc { Name: , Count: 0, Tags: [], Note: None }, n = 0: (Doc { Name: "", Count: 0, Tags: [], Note: None }, 0) == Doc { Name: "x", Count: 7, Tags: [], Note: Some("y") }
-            Note: Some("y"): Indistinguishable, Disproved at doc = Doc { Name: , Count: 0, Tags: [], Note: None }, n = 0: (Doc { Name: "", Count: 0, Tags: [], Note: None }, 0) == Doc { Name: "x", Count: 7, Tags: [], Note: Some("y") }
+            Count: 7: Indistinguishable, Disproved at doc = Doc { Name: "", Count: 0, Tags: [], Note: None }, n = 0: (Doc { Name: "", Count: 0, Tags: [], Note: None }, 0) == Doc { Name: "x", Count: 7, Tags: [], Note: Some("y") }
+            Count: 7: Indistinguishable, Disproved at doc = Doc { Name: "", Count: 0, Tags: [], Note: None }, n = 0: (Doc { Name: "", Count: 0, Tags: [], Note: None }, 0) == Doc { Name: "x", Count: 7, Tags: [], Note: Some("y") }
+            Note: Some("y"): Indistinguishable, Disproved at doc = Doc { Name: "", Count: 0, Tags: [], Note: None }, n = 0: (Doc { Name: "", Count: 0, Tags: [], Note: None }, 0) == Doc { Name: "x", Count: 7, Tags: [], Note: Some("y") }
             """, Judged("""
             shape Doc {
               Name: String

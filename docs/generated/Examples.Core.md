@@ -48,8 +48,8 @@ _Project: `examples`_
 
 ## Verification work
 
-- `Examples.Core.DeletionStatus` at 277:5 · proven. Independent check could not confirm an input. Z3's domain input holds a value the interpreter cannot build.
-- `Examples.Core.DeletionStatus` at 280:5 · proven. Independent check could not confirm an input. Z3's domain input holds a value the interpreter cannot build.
+- `Examples.Core.DeletionStatus` at 277:5 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.
+- `Examples.Core.DeletionStatus` at 280:5 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.
 - `Examples.Core.Order` arguments · search unavailable. Reason · unsupported capabilities. Distinct inputs 0 of 17, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 4, seed 42.
 - `Examples.Core.DeletionStatus` arguments · multi-step history · reached the input budget. Reason · depth 4 of 4, 49 steps, 17 rejections, 6 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 49. Evaluator only. Sources Boundary 17. Independent draws 0. Generator 4, seed 42.
 - `Examples.Core.ApplyDiscount` arguments · search unavailable. Reason · no generator for Billable. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 4, seed 42.

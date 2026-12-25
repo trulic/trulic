@@ -740,9 +740,13 @@ public class EmitNamespaceCollisionAnalyzerTests
         "1:1 Module 'Trulic.Runtime.Internal' emits into namespace 'Trulic.Runtime.Internal', which the Trulic runtime reserves for the helpers that generated code calls. Rename the module.")]
     [InlineData("module Internal\n\nshape Thing {\n  X: Integer\n}\n", "Trulic.Runtime",
         "1:1 Module 'Internal' emits into namespace 'Trulic.Runtime.Internal', which the Trulic runtime reserves for the helpers that generated code calls. Rename the module or change 'namespace_prefix'.")]
+    [InlineData("module Billing.event\n\nshape Thing {\n  X: Integer\n}\n", null,
+        "1:1 Module 'Billing.event' emits into namespace 'Billing.event', and 'event' is a keyword of C#. Rename the module.")]
+    [InlineData("module Billing\n\nshape Thing {\n  X: Integer\n}\n", "Acme.public",
+        "1:1 Module 'Billing' emits into namespace 'Acme.public.Billing', and 'public' is a keyword of C#. Rename the module or change 'namespace_prefix'.")]
     [InlineData("module Trulic\n\nshape Runtime {\n  X: Integer\n}\n", null,
         "3:1 Type 'Runtime' in namespace 'Trulic' hides the namespace 'Trulic.Runtime', which the Trulic runtime reserves for the helpers that generated code calls. Rename the type.")]
-    public void AModuleInTheRuntimeNamespace_IsRefused(string source, string? prefix, string expected)
+    public void AModuleInAReservedNamespace_IsRefused(string source, string? prefix, string expected)
     {
         var result = SemanticAnalyzer.Analyze([Parse(source)], prefix is null ? null : ConfigWithPrefix(prefix));
 
@@ -754,13 +758,37 @@ public class EmitNamespaceCollisionAnalyzerTests
     }
 
     [Theory]
+    [InlineData("module Billing.record.async\n\nshape Internal {\n  X: Integer\n}\n")]
     [InlineData("module Trulic.RuntimeExtras\n\nshape Internal {\n  X: Integer\n}\n")]
     [InlineData("module Acme.Trulic.Runtime\n\nshape Internal {\n  X: Integer\n}\n")]
     [InlineData("module Trulic\n\nshape Runtimes {\n  X: Integer\n}\n")]
-    public void AModuleOutsideTheRuntimeNamespace_IsNotRefused(string source)
+    public void AModuleOutsideAReservedNamespace_IsNotRefused(string source)
     {
         var result = SemanticAnalyzer.Analyze([Parse(source)]);
 
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.ReservedEmitNamespace);
+    }
+
+    [Theory]
+    [InlineData("shape Order {\n  X: Integer\n}\n", "module Sales.Order", true)]
+    [InlineData("enum Order { Open }\n", "module Sales.Order.Lines", true)]
+    [InlineData("trait Order {\n  X: Integer\n}\n", "module Sales.IOrder", true)]
+    [InlineData("shape Order<T> {\n  X: T\n}\n", "module Sales.Order", false)]
+    [InlineData("shape Order {\n  X: Integer\n}\n", "module Sales.Orders", false)]
+    [InlineData("shape Order {\n  X: Integer\n}\n", "module Order.Sales", false)]
+    public void ATypeWithTheNameOfAModulesNamespace_IsRefused(string type, string other, bool refused)
+    {
+        var result = SemanticAnalyzer.Analyze(
+            [Parse("module Sales\n\n" + type), Parse(other + "\n\nshape Line {\n  X: Integer\n}\n")], ConfigWithPrefix("Acme"));
+
+        var collisions = Collisions(result.Diagnostics);
+        if (!refused)
+        {
+            Assert.Empty(collisions);
+            return;
+        }
+        var collision = Assert.Single(collisions);
+        Assert.Equal((DiagnosticSeverity.Error, 3), (collision.Severity, collision.Location.Line));
+        Assert.Contains($"which module '{other.Substring("module ".Length)}' emits into", collision.Message, StringComparison.Ordinal);
     }
 }

@@ -699,7 +699,7 @@ internal static class SampleValues
                 return evaluator.Member(type, variant.Variant, module, at);
             case ConjectureSampler.VariantValue { Payload: { } payload } variant:
                 if (TypeCaseOf(type, variant.Variant, module) is { } caseType)
-                    return evaluator.TypeCase(ToEvaluator(evaluator, payload[0], caseType, module, at)!, type, module, at);
+                    return evaluator.TypeCase(ToEvaluator(evaluator, payload[0], caseType, module, at)!, type, variant.Variant, module, at);
                 return evaluator.PayloadCase(type, variant.Variant, payload.Count, (index, fieldType, owner) =>
                     ToEvaluator(evaluator, payload[index], fieldType, owner, at), module, at);
             case string or bool:
@@ -765,7 +765,7 @@ internal static class SampleValues
                 if (TypeCaseOf(type, variant.Variant, module) is { } caseType)
                 {
                     var held = TryToEvaluator(evaluator, payload[0], caseType, module, at, out var inner);
-                    result = held ? evaluator.TypeCase(inner!, type, module, at) : null;
+                    result = held ? evaluator.TypeCase(inner!, type, variant.Variant, module, at) : null;
                     return held;
                 }
                 var convertedPayload = new object?[payload.Count];

@@ -239,6 +239,7 @@ public static class CSharpEmitter
         var moduleLookup = lookupForNamespaces
             ?? BuildModuleLookup([module]);
         var redactingTags = CollectRedactingTags(traitSource);
+        session.RedactingTags = redactingTags;
         var rejectionScope = RejectionScope.For(module, traitSource);
         foreach (var decl in types)
         {
@@ -296,6 +297,7 @@ public static class CSharpEmitter
         var governors = TransitionOwnership.Governors(allModules ?? (IReadOnlyList<ParsedModule>)[module]);
         foreach (var decl in unions)
         {
+            using var typeParameters = session.Common.EmittingTypeParameters(decl.Name, GenericParameterEmission.For(decl));
             var qualified = module.Name + "." + decl.Name;
             var statusColumn = decl.IsStatusColumn(governors.ContainsKey(qualified));
             var commands = session.Transitions.EmitCommands(decl.TypeParameters, decl.Transitions, emitContext, decl.Name, parserRegistry);

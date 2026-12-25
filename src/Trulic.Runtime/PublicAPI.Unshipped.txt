@@ -209,8 +209,9 @@ static Trulic.Runtime.Internal.TrulicOrdering.Compare<T>(T? left, T? right) -> i
 static Trulic.Runtime.Internal.TrulicOrdering.ComparerOf<T>() -> System.Collections.Generic.IComparer<T>!
 Trulic.Runtime.Internal.TrulicRender
 const Trulic.Runtime.Internal.TrulicRender.Absent = "none" -> string!
+static Trulic.Runtime.Internal.TrulicRender.Redacted.get -> object!
 static Trulic.Runtime.Internal.TrulicRender.Describe(object? value) -> string?
-static Trulic.Runtime.Internal.TrulicRender.DescribeCase(object? value) -> string?
+static Trulic.Runtime.Internal.TrulicRender.DescribeNested(object? value) -> string?
 Trulic.Runtime.Internal.Verification.CanonicalCapabilityDefaults
 static readonly Trulic.Runtime.Internal.Verification.CanonicalCapabilityDefaults.CauseId -> System.Guid
 static readonly Trulic.Runtime.Internal.Verification.CanonicalCapabilityDefaults.Collation -> Trulic.Runtime.Collation!
@@ -516,6 +517,8 @@ static Trulic.Runtime.Internal.TrulicJson.ExactOptions(System.Text.Json.JsonSeri
 static Trulic.Runtime.Internal.TrulicJson.FormatInstant(System.DateTimeOffset value) -> string!
 static Trulic.Runtime.Internal.TrulicJson.InstantStyles.get -> System.Globalization.DateTimeStyles
 static Trulic.Runtime.Internal.TrulicJson.OptionsFor(System.Text.Json.JsonSerializerOptions! options, System.Type! type, bool civilTime) -> System.Text.Json.JsonSerializerOptions!
+static Trulic.Runtime.Internal.TrulicJson.IsDateText(string! text) -> bool
+static Trulic.Runtime.Internal.TrulicJson.IsTimeText(string! text) -> bool
 static Trulic.Runtime.Internal.TrulicJson.TryCivilTime<T>(string? text, out T value) -> bool
 static Trulic.Runtime.Internal.TrulicJson.TryDecimal(object? raw, out decimal value) -> bool
 static Trulic.Runtime.Internal.TrulicJson.TryInstant(object? raw, out System.DateTimeOffset value, out string! code) -> bool

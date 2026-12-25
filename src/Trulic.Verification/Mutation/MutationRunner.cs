@@ -1050,12 +1050,10 @@ internal sealed class MutationRunner : IMutationRunner
                 if (declIdx >= 0)
                 {
                     analysisTally.Record(null);
-                    if (baseline.Modules.Count == 1)
-                    {
-                        var capturedDeclIdx = declIdx;
-                        var capturedBound = patchedBound;
-                        variant.Edit.SetPreboundCache(m => baseHir.WithReplacedFunction(capturedDeclIdx, capturedBound, baseHir.Analysis, m));
-                    }
+                    // A patched node keeps the syntax of the original, and a proof reads names and types by syntax. So a
+                    // proof gets the variant as its own text binds it.
+                    IncrementalAnalysis.Result? Bound() =>
+                        analyses.Analyze(IndexOf(scope.Indices, moduleIndex), variant.Module, out _);
                     if (qualified.Count == 0 && relevant.Count > 0)
                     {
                         return Finish(
@@ -1073,15 +1071,7 @@ internal sealed class MutationRunner : IMutationRunner
                             false, oracleEmpty: false, MutationOutcomePolicy.AgreesSignal);
                         var uncoveredAssessment = ApplyProofAndEquivalence(
                             baseline, [], moduleIndex, variant, options, ref uncoveredOutcome,
-                            () =>
-                            {
-                                var fastCandHir = baseHir.WithReplacedFunction(declIdx, patchedBound, baseHir.Analysis, variant.Module);
-                                var fastOverlay = fastBaselineProgram.WithReplacedFunction(baseModName, fastCandHir, patchedBound, patchedCore);
-                                var eqState = scopeEqState(moduleIndex);
-                                return (eqState.EqScope, new EquivalenceContext(
-                                    eqState.OriginalHir, eqState.OriginalProgram, eqState.OriginalTaint, eqState.OriginalCallGraph,
-                                    eqState.HasExternInScope, fastCandHir, fastOverlay));
-                            },
+                            () => BuildEquivalenceContext(scopeEqState(moduleIndex), variant, Bound(), overlayProgram: null),
                             cancellationToken);
                         return Finish(
                             variant, uncoveredOutcome,
@@ -1103,15 +1093,14 @@ internal sealed class MutationRunner : IMutationRunner
                                 {
                                     Evaluated = fastStored,
                                     EvaluatedFromCache = true,
-                                    PatchedDeclIndex = declIdx,
-                                    PatchedBoundFunction = patchedBound,
+                                    BindLate = Bound,
                                 };
                             }
                         }
                         using var fastWorkScope = VerificationWork.Current.Value?.Scope("variant");
                         var fastEvaluated = MutationEvaluatorStage.RunPatchedFunctionVariant(
                             fastBaselineProgram, baseModName, baseHir, patchedBound, patchedCore,
-                            fastSelected, out var fastRefusal, out var fastOverlayProg, cancellationToken);
+                            fastSelected, out var fastRefusal, cancellationToken);
                         if (fastEvaluated is not null)
                         {
                             return new Pending(moduleIndex, variant, scope, [], [], fastSelected, qualified.Count, disqualifiedCount)
@@ -1119,9 +1108,7 @@ internal sealed class MutationRunner : IMutationRunner
                                 Evaluated = fastEvaluated,
                                 EvaluatorRefusal = fastRefusal,
                                 CacheKey = fastKey,
-                                OverlayProgram = fastOverlayProg,
-                                PatchedDeclIndex = declIdx,
-                                PatchedBoundFunction = patchedBound,
+                                BindLate = Bound,
                             };
                         }
                         // Evaluator refused patched variant: fall through to Roslyn with materialized module.
@@ -1131,8 +1118,7 @@ internal sealed class MutationRunner : IMutationRunner
                         {
                             EvaluatorRefusal = fastRefusal,
                             CacheKey = fastKey,
-                            PatchedDeclIndex = declIdx,
-                            PatchedBoundFunction = patchedBound,
+                            BindLate = Bound,
                         };
                     }
                 }
@@ -1340,7 +1326,7 @@ internal sealed class MutationRunner : IMutationRunner
                 && ReferenceEquals(variantBoundMod.Syntax, variant.Module))
             {
                 evaluated = MutationEvaluatorStage.RunSingleModuleVariant(
-                    baselineProgramForMod, variant.Module.Name, variantBoundMod, runModules, selected, out refusal, cancellationToken);
+                    baselineProgramForMod, variant.Module.Name, variantBoundMod, runModules, scope.RunModulePaths, variantConfig, typed, selected, out refusal, cancellationToken);
             }
             else
             {
@@ -1418,9 +1404,8 @@ internal sealed class MutationRunner : IMutationRunner
         /// <summary>The outcome-cache key of the evaluator run, if the run has one.</summary>
         public string? CacheKey { get; init; }
 
-        public int PatchedDeclIndex { get; init; } = -1;
-
-        public BoundFunctionDecl? PatchedBoundFunction { get; init; }
+        /// <summary>Binds the text of a variant that ran as a patch of the baseline, where a proof needs it.</summary>
+        public Func<IncrementalAnalysis.Result?>? BindLate { get; init; }
     }
 
     private static int FindFunctionDeclIndex(BoundModule hir, string functionName)
@@ -1570,7 +1555,8 @@ internal sealed class MutationRunner : IMutationRunner
 
         var equivalenceAssessment = ApplyProofAndEquivalence(
             baseline, substituted, moduleIndex, variant, options, ref outcome,
-            () => BuildEquivalenceContext(scopeEqState(moduleIndex), variant, pending.IncrementalChange, pending.OverlayProgram, pending.PatchedDeclIndex, pending.PatchedBoundFunction),
+            () => BuildEquivalenceContext(scopeEqState(moduleIndex), variant,
+                pending.BindLate is { } bind ? bind() : pending.IncrementalChange, pending.OverlayProgram),
             cancellationToken);
 
         var result = Finish(
@@ -1599,19 +1585,12 @@ internal sealed class MutationRunner : IMutationRunner
         ScopeEquivalenceState state,
         MutationVariant variant,
         IncrementalAnalysis.Result? changed,
-        Compiler.CoreIr.Evaluation.CoreProgram? overlayProgram,
-        int patchedDeclIndex = -1,
-        BoundFunctionDecl? patchedBoundFunction = null)
+        Compiler.CoreIr.Evaluation.CoreProgram? overlayProgram)
     {
         BoundModule? candidateHir = null;
         if (state.OriginalHir is { } origHir)
         {
-            if (patchedDeclIndex >= 0 && patchedBoundFunction is not null && patchedDeclIndex < origHir.Declarations.Length)
-            {
-                candidateHir = origHir.WithReplacedFunction(
-                    patchedDeclIndex, patchedBoundFunction, origHir.Analysis, variant.Module);
-            }
-            else if (changed is { ChangedDeclarationIndex: >= 0, ChangedBoundFunction: { } changedFn, SkeletonHir: { } skelHir }
+            if (changed is { ChangedDeclarationIndex: >= 0, ChangedBoundFunction: { } changedFn, SkeletonHir: { } skelHir }
                 && changed.ChangedDeclarationIndex < origHir.Declarations.Length)
             {
                 candidateHir = origHir.WithReplacedFunction(
@@ -1621,7 +1600,7 @@ internal sealed class MutationRunner : IMutationRunner
         var candidateProgram = overlayProgram;
         if (candidateProgram is null && state.OriginalProgram is { } origProg && candidateHir is not null)
         {
-            var fn = patchedBoundFunction ?? changed?.ChangedBoundFunction;
+            var fn = changed?.ChangedBoundFunction;
             if (fn is not null)
             {
                 try

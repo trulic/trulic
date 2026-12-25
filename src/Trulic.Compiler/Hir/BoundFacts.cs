@@ -587,6 +587,9 @@ internal sealed class BoundFacts
 
     private readonly NodeTable<BoundType> _misfits = new();
 
+    /// <summary>Each value that does not convert to its slot, with the slot.</summary>
+    internal IEnumerable<KeyValuePair<SyntaxNode, BoundType>> Misfits => _misfits;
+
     private readonly NodeTable<IReadOnlyList<RowSlot>> _rows = new();
     private readonly NodeTable<RowSlot> _rowArguments = new();
 

@@ -24,7 +24,7 @@ public static partial class DocumentationMarkdownEmitter
 
         foreach (var req in docs.Requirements)
         {
-            sb.Append("## ").Append(TrackerLinkSubstitution.Apply(req.Id, docs.Trackers)).Append("\n\n");
+            sb.Append("## ").Append(TrackerLinkSubstitution.Apply(EscapeInline(req.Id), docs.Trackers)).Append("\n\n");
             foreach (var anchor in req.FulfilledBy)
             {
                 sb.Append("- **").Append(anchor.Module).Append("** — ").Append(DocJson.NameOf(anchor.Kind));
@@ -41,7 +41,7 @@ public static partial class DocumentationMarkdownEmitter
                         else if (anchor.TypeAlias is not null)
                             sb.Append(" on type `").Append(anchor.TypeAlias).Append('`');
                         if (anchor.Verification is not null)
-                            sb.Append(" / verify `").Append(anchor.Verification).Append('`');
+                            sb.Append(" / verify ").Append(InlineCode(anchor.Verification));
                         if (anchor.Result is { } result)
                             sb.Append(" — ").Append(result.Label());
                         break;
@@ -633,13 +633,13 @@ public static partial class DocumentationMarkdownEmitter
         public void Label(string name)
         {
             if (Reader is not null) Builder.Append("Author label · ");
-            Builder.Append("**").Append(Reader is null ? name : EscapeInline(name)).Append("**");
+            Builder.Append("**").Append(EscapeInline(name)).Append("**");
         }
 
         public string Reference(string id)
         {
             var linked = Link(id);
-            return string.Equals(linked, id, StringComparison.Ordinal) ? $"`{id}`" : linked;
+            return string.Equals(linked, id, StringComparison.Ordinal) ? InlineCode(id) : linked;
         }
 
         public string References(IEnumerable<string> ids) => string.Join(", ", ids.Select(Reference));
@@ -821,9 +821,9 @@ public static partial class DocumentationMarkdownEmitter
         {
             if (page.Reader is not null) sb.Append("Author label · ");
             else sb.Append($"<a id=\"{id}\"></a>");
-            sb.Append('`').Append(check.Label).Append("` ");
+            sb.Append(InlineCode(check.Label)).Append(' ');
         }
-        sb.Append('`').Append(check.Condition).Append("` rejects `").Append(check.Rejects).Append('`');
+        sb.Append(InlineCode(check.Condition)).Append(" rejects ").Append(InlineCode(check.Rejects));
         if (check.Because is not null)
         {
             if (page.Reader is not null) sb.Append(" · Author’s reason");
@@ -1080,7 +1080,7 @@ public static partial class DocumentationMarkdownEmitter
         {
             sb.Append("| ").Append(entry.Kind.Label())
               .Append(" | `").Append(entry.Declaration).Append('`')
-              .Append(" | `").Append(TableCell(entry.Subject)).Append('`')
+              .Append(" | ").Append(InlineCode(TableCell(entry.Subject)))
               .Append(" | ").Append(entry.Reason is null ? "_none stated_" : TableCell(entry.Reason))
               .Append(" |\n");
         }
@@ -1477,7 +1477,7 @@ public static partial class DocumentationMarkdownEmitter
             AppendDocSummary(sb, claim.Docs);
             if (claim.Because is { } reason) sb.Append(" — because ").Append(EscapeInline(reason));
             AppendResult(page, claim.Result);
-            sb.Append(" — `").Append(claim.Scope).Append('`');
+            sb.Append(" — ").Append(InlineCode(claim.Scope));
             if (claim.Fulfills.Count > 0)
                 sb.Append(" — fulfills ").Append(page.References(claim.Fulfills));
             sb.Append('\n');
@@ -1768,9 +1768,9 @@ public static partial class DocumentationMarkdownEmitter
         sb.Append("| Fact | Arrow |\n|------|-------|\n");
         foreach (var fact in facts)
         {
-            var name = EscapePipe(fact.Text);
+            var name = InlineCode(EscapePipe(fact.Text));
             foreach (var arrow in fact.Arrows)
-                sb.Append("| `").Append(name).Append("` | `").Append(EscapePipe(arrow.Text)).Append('`')
+                sb.Append("| ").Append(name).Append(" | ").Append(InlineCode(EscapePipe(arrow.Text)))
                   .Append(arrow.Uncertified ? " (uncertified)" : "").Append(CheckSpans(arrow.Checks)).Append(" |\n");
         }
         sb.Append('\n');
@@ -1779,13 +1779,8 @@ public static partial class DocumentationMarkdownEmitter
     private static string CheckSpans(IReadOnlyList<DocCheck> checks) =>
         string.Concat(checks.Select(check => " " + CheckCode(check)));
 
-    private static string CheckCode(DocCheck check)
-    {
-        var text = $"check {EscapePipe(check.Condition)} rejects {EscapePipe(check.Rejects)}";
-        var longest = Regex.Matches(text, "`+").Cast<Match>().Select(run => run.Length).DefaultIfEmpty(0).Max();
-        var delimiter = new string('`', longest + 1);
-        return delimiter + text + delimiter;
-    }
+    private static string CheckCode(DocCheck check) =>
+        InlineCode($"check {EscapePipe(check.Condition)} rejects {EscapePipe(check.Rejects)}");
 
     internal static string Signature(DocCommandSignature command) =>
         Signature(command.Key.StartsWith("init ", StringComparison.Ordinal) ? "init " + command.Name : command.Name, command.Params);
@@ -1812,12 +1807,12 @@ public static partial class DocumentationMarkdownEmitter
                 first = false;
                 if (page.Reader is not null && arrow.Anchor.Length > 0)
                     sb.Append(page.Reader.Passage(arrow.Anchor, "Arrow"));
-                sb.Append('`').Append(EscapePipe(name)).Append("` | `").Append(EscapePipe(arrow.Text)).Append('`')
+                sb.Append(InlineCode(EscapePipe(name))).Append(" | ").Append(InlineCode(EscapePipe(arrow.Text)))
                   .Append(CheckSpans(arrow.Checks)).Append(" |\n");
             }
             if (command.Otherwise is { } otherwise)
-                sb.Append("| `").Append(EscapePipe(name)).Append("` | `otherwise rejects ")
-                  .Append(EscapePipe(otherwise)).Append("` |\n");
+                sb.Append("| ").Append(InlineCode(EscapePipe(name))).Append(" | ")
+                  .Append(InlineCode("otherwise rejects " + EscapePipe(otherwise))).Append(" |\n");
         }
         sb.Append('\n');
     }
@@ -1872,17 +1867,18 @@ public static partial class DocumentationMarkdownEmitter
                 + (destination.Row?.Example?.Result is { } result and not (ClaimResult.Verified or ClaimResult.NotRun) ? $" ({result.Label()})" : "")
             : $"{DocJson.NameOf(reference.Kind)} `{reference.Target}.{reference.Entry}`";
 
+    /// <summary>Escapes only what opens a Markdown construct, so an ordinary value stays readable in the raw file.</summary>
+    private static string EscapeValue(string text) => MarkdownInValue.Replace(text, @"\$0");
+
+    private static readonly Regex MarkdownInValue = new(
+        @"[\\`|]|[*~](?!\s)|(?<!\w)_|<(?=[A-Za-z/!?])|&(?=[A-Za-z#])|\](?=[(\[])", RegexOptions.CultureInvariant);
+
     private static string EscapeInline(string text)
     {
         var sb = new StringBuilder(text.Length);
-        foreach (var ch in text)
+        foreach (var ch in ShownText.Visible(text))
         {
-            if (ch is '\r' or '\n')
-            {
-                sb.Append(ch == '\r' ? "\\r" : "\\n");
-                continue;
-            }
-            if (ch is '\\' or '`' or '*' or '_' or '[' or ']' or '<' or '>' or '|')
+            if (ch is '\\' or '`' or '*' or '_' or '[' or ']' or '<' or '>' or '|' or '&' or '~')
                 sb.Append('\\');
             sb.Append(ch);
         }
@@ -1969,7 +1965,7 @@ public static partial class DocumentationMarkdownEmitter
             return refusal.State is { } state
                 ? $"{InlineCode(inputBlock)} is not allowed while {InlineCode(state)}"
                 : $"{InlineCode(inputBlock)} is not allowed on {InlineCode(refusal.Record ?? "")}";
-        return $"{InlineCode(inputBlock)} {EscapePipe(FormatExpected(assertion.Expected))}{suffix}";
+        return $"{InlineCode(inputBlock)} {EscapeValue(FormatExpected(assertion.Expected))}{suffix}";
     }
 
     internal static string FormatExpected(DocExpected expected) => expected switch

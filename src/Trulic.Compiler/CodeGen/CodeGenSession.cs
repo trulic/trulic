@@ -96,6 +96,16 @@ internal sealed class CodeGenSession
 
     public TransitionEmitSession Transitions { get; }
     public string? FlowNamespace { get; set; }
+
+    /// <summary>The tags that keep a value out of the text of the record or the case that holds it.</summary>
+    public IReadOnlyCollection<string> RedactingTags { get; set; } = [];
+
+    /// <summary>Whether the text of a value leaves out its field <paramref name="name"/>.</summary>
+    public bool Hides(IEnumerable<Hir.BoundField> fields, string name) =>
+        fields.Any(field => field.Name == name && Hides(field.Tags));
+
+    /// <summary>Whether <paramref name="tags"/> keep the value they stand on out of a text.</summary>
+    public bool Hides(IEnumerable<Hir.BoundTag> tags) => tags.Any(tag => RedactingTags.Contains(tag.Name));
 }
 
 internal sealed class CommonEmitContext
@@ -302,19 +312,19 @@ internal sealed class CommonEmitContext
         return type.Identity switch
         {
             Analysis.BoundTypeIdentity.BuiltIn { Name: "Option" }
-                when type.TypeArguments.Count == 1 => $"{EmittedTypeNames.Option}<{Recurse(type.TypeArguments[0])}>",
+                when type.TypeArguments.Count == 1 => EmittedTypeNames.Option + arguments,
             Analysis.BoundTypeIdentity.BuiltIn { Name: "Result" }
                 when type.TypeArguments.Count == 2 =>
-                $"{EmittedTypeNames.Result}<{Recurse(type.TypeArguments[0])}, {Recurse(type.TypeArguments[1])}>",
+                EmittedTypeNames.Result + arguments,
             Analysis.BoundTypeIdentity.BuiltIn { Name: "List" }
-                when type.TypeArguments.Count == 1 => $"{EmittedTypeNames.TrulicList}<{Recurse(type.TypeArguments[0])}>",
+                when type.TypeArguments.Count == 1 => EmittedTypeNames.TrulicList + arguments,
             Analysis.BoundTypeIdentity.BuiltIn { Name: "Map" }
                 when type.TypeArguments.Count == 2 =>
-                $"{EmittedTypeNames.TrulicMap}<{Recurse(type.TypeArguments[0])}, {Recurse(type.TypeArguments[1])}>",
+                EmittedTypeNames.TrulicMap + arguments,
             // A map's entry lowers to the host pair (MapEntry).
             Analysis.BoundTypeIdentity.BuiltIn { Name: Analysis.MapEntry.TypeName }
                 when type.TypeArguments.Count == 2 =>
-                $"{EmittedFrameworkTypeNames.KeyValuePair}<{Recurse(type.TypeArguments[0])}, {Recurse(type.TypeArguments[1])}>",
+                EmittedFrameworkTypeNames.KeyValuePair + arguments,
             Analysis.BoundTypeIdentity.BuiltIn builtIn =>
                 MapType(builtIn.Name) + arguments,
             Analysis.BoundTypeIdentity.Declared declared =>

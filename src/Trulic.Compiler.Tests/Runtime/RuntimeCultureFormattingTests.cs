@@ -49,7 +49,7 @@ public class RuntimeCultureFormattingTests
 
     [Fact]
     public void TrulicMap_ToString_IsInvariant() =>
-        InCulture("sv-SE", () => Assert.Equal("{k: 1.5}", TrulicMap.Of(("k", 1.5m)).ToString()));
+        InCulture("sv-SE", () => Assert.Equal("{\"k\": 1.5}", TrulicMap.Of(("k", 1.5m)).ToString()));
 
     [Fact]
     public void ParseResult_Success_ToString_IsInvariant() =>
@@ -71,6 +71,14 @@ public class RuntimeCultureFormattingTests
         // only the default ToString() forces invariant.
         Assert.Equal("[1,5, 2,5]",
             ((IFormattable)TrulicList.Of(1.5m, 2.5m)).ToString(null, CultureInfo.GetCultureInfo("sv-SE")));
+
+    [Fact]
+    public void AHeldDate_HonorsTheCultureThatTheHostNames()
+    {
+        IFormattable day = Option.Some(new DateOnly(2026, 2, 1));
+        Assert.Equal("Some(01/02/2026)", day.ToString(null, CultureInfo.GetCultureInfo("en-GB")));
+        Assert.Equal("Some(2026-02-01)", day.ToString(null, null));
+    }
 
     [Fact]
     public void IFormattable_HonorsFormatString()

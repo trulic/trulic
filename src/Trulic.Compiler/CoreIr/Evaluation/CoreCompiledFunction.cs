@@ -49,6 +49,7 @@ internal static class CoreCompiledFunction
     private static readonly MethodInfo AddIntegerMethod = typeof(TrulicMath).GetMethod(nameof(TrulicMath.AddInteger), [typeof(long), typeof(long)])!;
     private static readonly MethodInfo SubtractIntegerMethod = typeof(TrulicMath).GetMethod(nameof(TrulicMath.SubtractInteger), [typeof(long), typeof(long)])!;
     private static readonly MethodInfo MultiplyIntegerMethod = typeof(TrulicMath).GetMethod(nameof(TrulicMath.MultiplyInteger), [typeof(long), typeof(long)])!;
+    private static readonly MethodInfo NegateMethod = ((Func<long, long>)NegateHelper).Method;
     private static readonly MethodInfo StringConcatMethod = typeof(string).GetMethod(nameof(string.Concat), [typeof(string), typeof(string)])!;
     private static readonly MethodInfo EnterCheckCallHelperMethod = typeof(CoreCompiledFunction).GetMethod(nameof(EnterCheckCallHelper), BindingFlags.NonPublic | BindingFlags.Static)!;
     private static readonly MethodInfo ExitBoolCheckHelperMethod = typeof(CoreCompiledFunction).GetMethod(nameof(ExitBoolCheckHelper), BindingFlags.NonPublic | BindingFlags.Static)!;
@@ -63,6 +64,9 @@ internal static class CoreCompiledFunction
             ctx.ExitCall(call, 0, line, CallExit.Returned, holds ? BoxedTrue : BoxedFalse);
         return holds;
     }
+
+    // .NET compiles Expression.NegateChecked over an operand that holds a try block to an invalid program.
+    private static long NegateHelper(long value) => checked(-value);
 
     private static readonly object BoxedTrue = true;
     private static readonly object BoxedFalse = false;
@@ -509,10 +513,15 @@ internal static class CoreCompiledFunction
                 }
                 case LiteralKind.Integer or LiteralKind.Decimal when targetClr == typeof(decimal):
                 {
-                    var digits = raw.IndexOf('_') >= 0 ? raw.Replace("_", string.Empty) : raw;
-                    if (decimal.TryParse(digits, NumberStyles.Number, CultureInfo.InvariantCulture, out var dec))
-                        return Expression.Constant(dec, typeof(decimal));
-                    return Fail();
+                    if (CoreInterpreter.LiteralDigits(literal) is not { } digits) return Fail();
+                    try
+                    {
+                        return Expression.Constant(CoreInterpreter.NumberAt("Decimal", digits), typeof(decimal));
+                    }
+                    catch (Exception inexact) when (inexact is InvalidOperationException or OverflowException)
+                    {
+                        return Fail();
+                    }
                 }
                 case LiteralKind.Boolean when targetClr == typeof(bool):
                     return Expression.Constant(string.Equals(raw, "true", StringComparison.OrdinalIgnoreCase), typeof(bool));
@@ -535,7 +544,7 @@ internal static class CoreCompiledFunction
             if (unary.Operator == CoreUnaryOperator.Negate)
             {
                 if (operand.Type == typeof(long))
-                    return WrapArithmeticFault(Expression.NegateChecked(operand), unary);
+                    return WrapArithmeticFault(Expression.Call(NegateMethod, operand), unary);
                 if (operand.Type == typeof(decimal))
                     return WrapArithmeticFault(Expression.Negate(operand), unary);
             }

@@ -168,6 +168,8 @@ public sealed class ModuleConstantTests
                 () == "2026-01-01T00:00:00Z"
               }
             }
+
+            tag Secret redacts
             """);
 
         Assert.Equal(
@@ -442,14 +444,97 @@ public sealed class ModuleConstantTests
 
         Assert.Equal(
             [
-                "TRULIC2211 15:25 Constant 'Ratio' has no value: it divides by zero",
                 "TRULIC2115 3:24 a `String` cannot fill the `Integer` slot required here by constant 'Limit': a `String` is not an `Integer`, and this language defines no conversion between them.",
                 "TRULIC2115 7:22 a `Bytes` cannot fill the `Integer` slot required here by constant 'Raw': a `Bytes` is not an `Integer`, and this language defines no conversion between them.",
                 "TRULIC2115 9:23 a `Bytes` cannot fill the `Boolean` slot required here by constant 'Copy': a `Bytes` is not a `Boolean`, and this language defines no conversion between them.",
                 "TRULIC2115 11:32 a `Bytes` cannot fill the `Integer` slot required here by parameter 'n' of function 'PlusOne': a `Bytes` is not an `Integer`, and this language defines no conversion between them.",
+                "TRULIC2211 15:25 Constant 'Ratio' has no value: it divides by zero",
             ],
             errors.Select(Show));
     }
+
+    /// <summary>The evaluator runs a value that a function could not return, so the value obeys the rules of a function
+    /// body first, and each mistake is one report.</summary>
+    [Theory]
+    [InlineData("Integer", "Missing", "TRULIC2002 21:24 Value 'Missing' is not defined")]
+    [InlineData("Integer", "Twice(1, 2)", "TRULIC2128 21:24 'Twice' takes 1 argument, and this call passes 2.")]
+    [InlineData("Boolean", "Score(1) == 1", "TRULIC2094 21:24 operator `==` compares `Score` with its base type `Integer`")]
+    [InlineData("Integer", "Limit.Nope", "TRULIC2123 21:30 Member 'Nope' is not declared for this value")]
+    [InlineData("Boolean", "!Limit", "TRULIC2004 21:25 The operand of `!` must be a `Boolean`")]
+    [InlineData("Integer", "Limit(1)", "TRULIC2157 21:24 `Limit` names nothing callable here")]
+    [InlineData("Integer", "Twice(1)(2)", "TRULIC2157 21:24 `Twice(1)` is a value, and only a function can be called")]
+    [InlineData("Integer", "Row { N: 1 }.N", "TRULIC2001 21:24 Type 'Row' is not defined")]
+    [InlineData("Integer", "Late(1)", "TRULIC2211 21:24 Constant 'Probe' has no value: it calls the contextual function 'Late'")]
+    public void A_value_obeys_the_rules_of_a_function_body(string type, string value, string expected)
+    {
+        var error = Assert.Single(Errors($$"""
+            module Demo.Rules
+
+            type Score: Integer
+
+            const Limit: Integer = 20
+
+            pure Twice(n: Integer): Integer
+            {
+              return n * 2
+
+              verify "doubles" { (3) == 6 }
+            }
+
+            contextual Late(n: Integer): Integer
+              using [Moment]
+            {
+              return Moment > "2026-01-01T00:00:00Z" ? n : 0
+
+              verify "late" { (1) == 0 }
+            }
+            const Probe: {{type}} = {{value}}
+            """));
+
+        Assert.StartsWith(expected, Show(error), StringComparison.Ordinal);
+    }
+
+    /// <summary>The build computes a constant, so it needs no guard for a divisor or an option that it can read. A
+    /// function that divides by a constant needs none either.</summary>
+    [Fact]
+    public void A_number_that_a_constant_writes_guards_a_division()
+    {
+        var errors = Errors("""
+            module Demo.Divides
+
+            const Pack: Integer = 20
+
+            const None0: Integer = 0
+
+            const Share: Rational = 7 / (Pack - 19)
+
+            const First: Integer = [Pack].get(0).Value
+
+            pure Packs(n: Integer): Rational
+            {
+              return n / Pack
+
+              verify "packs" { (40) == 2 }
+            }
+
+            pure Broken(n: Integer): Rational
+            {
+              return n / None0
+
+              verify "broken" { (40) == 2 }
+            }
+            """);
+
+        Assert.Equal(
+            ["TRULIC2053 20:14 divisor `None0` is not guaranteed to be non-zero, so this division can throw at runtime"],
+            errors.Select(Show));
+    }
+
+    [Fact]
+    public void An_extern_module_holds_no_constant() =>
+        Assert.Equal(
+            ["TRULIC2040 3:1 'extern module' may contain only extern declarations, error types, and unions; 'Limit' is a constant declaration."],
+            Errors("extern module Demo.Host impl \"Host.cs\"\n\nconst Limit: Integer = 20\n").Select(Show));
 
     [Fact]
     public void A_constant_without_its_type_or_its_value_is_a_parse_error_that_shows_the_form()

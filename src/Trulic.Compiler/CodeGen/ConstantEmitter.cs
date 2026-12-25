@@ -12,11 +12,14 @@ namespace Trulic.Compiler.CodeGen;
 /// has already judged it (TRULIC2210, TRULIC2211). Outside production the computation records into no row.</summary>
 internal static class ConstantEmitter
 {
+    private const string HolderField = "__value";
+
     internal static string HolderName(string name) => $"__Constant_{name}";
 
     internal static string Emit(BoundConstDecl decl, EmitContext? context, IReadOnlyDictionary<string, string>? docCrefs, CodeGenSession session)
     {
-        using var functionsClass = session.Expressions.InFunctionsClass();
+        // The holder class is where the value is computed, so a function or constant is read through the class around it.
+        using var functionsClass = session.Expressions.InFunctionsClass(inside: false);
         var core = session.Core?.DeclarationsOf<CoreConstant>().FirstOrDefault(constant => constant.Name == decl.Name)
             ?? throw new System.InvalidOperationException($"constant '{decl.Name}' has no core IR in the module being emitted");
         var writer = new IndentedCodeWriter(level: 1);
@@ -28,12 +31,12 @@ internal static class ConstantEmitter
         writer.WriteRendered(CommonEmitter.EmitFunctionXmlDocText(
             decl.Doc, indent: writer.CurrentIndent, capabilities: [], crefs: docCrefs));
         var holder = HolderName(decl.Name);
-        writer.WriteLine($"{decl.Visibility.CSharpAccessibility()} static {type} {CSharpSpelling.EscapeCSharpIdentifier(decl.Name)} => {holder}.Value;");
+        writer.WriteLine($"{decl.Visibility.CSharpAccessibility()} static {type} {CSharpSpelling.EscapeCSharpIdentifier(decl.Name)} => {holder}.{HolderField};");
         writer.WriteLine();
         using (writer.Block($"private static class {holder}"))
             writer.WriteRenderedLine(session.IsProductionEmit
-                ? $"internal static readonly {type} Value = {value};"
-                : $"internal static readonly {type} Value = {EmittedTypeNames.VerificationContext}.Unrecorded(() => {value});");
+                ? $"internal static readonly {type} {HolderField} = {value};"
+                : $"internal static readonly {type} {HolderField} = {EmittedTypeNames.VerificationContext}.Unrecorded(() => {value});");
         return writer.ToString();
     }
 }

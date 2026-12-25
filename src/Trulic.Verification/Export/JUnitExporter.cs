@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Xml.Linq;
+using Trulic.Compiler.Formatting;
 
 using Trulic.Verification.VerificationPolicy;
 
@@ -38,7 +39,7 @@ public static class JUnitExporter
                     ? new XElement("system-out", VerificationRunNotes.NoRowsEvaluated + ".")
                     : null));
 
-        return doc.ToString(SaveOptions.None);
+        return ReportXml.Text(doc);
     }
 
     private static XElement BuildCase(BuildProblem p)
@@ -68,7 +69,7 @@ public static class JUnitExporter
         {
             case "failure":
                 var failureMessage = r.State == VerificationState.Failed && (r.Actual is not null || r.Expected is not null)
-                    ? $"actual: {r.Actual}; expected: {r.Expected}"
+                    ? $"actual: {Shown(r.Actual)}; expected: {Shown(r.Expected)}"
                     : (r.Message ?? "unverified");
                 element.Add(new XElement("failure",
                     new XAttribute("message", failureMessage),
@@ -85,12 +86,14 @@ public static class JUnitExporter
         return element;
     }
 
+    private static string? Shown(string? value) => value is null ? null : ShownText.Value(value);
+
     private static string BuildFailureBody(VerificationResult r)
     {
         var sb = new System.Text.StringBuilder();
         if (r.Message is not null) sb.Append(r.Message).Append('\n');
-        if (r.Actual is not null) sb.Append("Actual:   ").Append(r.Actual).Append('\n');
-        if (r.Expected is not null) sb.Append("Expected: ").Append(r.Expected).Append('\n');
+        if (r.Actual is not null) sb.Append("Actual:   ").Append(Shown(r.Actual)).Append('\n');
+        if (r.Expected is not null) sb.Append("Expected: ").Append(Shown(r.Expected)).Append('\n');
         sb.Append("Source:   ").Append(r.SourceFile);
         if (r.Line > 0)
             sb.Append('(').Append(r.Line).Append(',').Append(r.Column).Append(')');

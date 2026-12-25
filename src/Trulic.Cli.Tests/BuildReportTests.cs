@@ -35,11 +35,12 @@ public sealed class BuildReportTests : IDisposable
 
     private void Write(string file, string body) => File.WriteAllText(Path.Combine(_root, file), body);
 
-    private void Compile(int expected, params string[] extra)
+    private string Compile(int expected, params string[] extra)
     {
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile",
             ["--report", "junit=cases.xml", "--report", "trx=cases.trx", .. extra]);
         Assert.True(exit == expected, output);
+        return output;
     }
 
     internal static void Check(string root, params (string Name, string Outcome)[] expected)
@@ -89,6 +90,37 @@ public sealed class BuildReportTests : IDisposable
         Assert.Equal(skipped, (int)counters.Attribute("notExecuted")!);
         Assert.Equal(expected.Length - failed - errors - skipped, (int)counters.Attribute("passed")!);
         Assert.Equal(failed + errors > 0 ? "Failed" : "Passed", (string?)summary.Attribute("outcome"));
+    }
+
+    /// <summary>XML has no form for a control character, and a console obeys one. Two values that differ in a space
+    /// at the end must not look alike.</summary>
+    [Fact]
+    public void AValueThatDoesNotShow_IsALiteralInTheConsoleAndInEachReport()
+    {
+        Write("trulic.json", Minimum);
+        Write("Echo.trulic", """
+            module Shop.Echo
+            pure Echo(s: String): String
+            {
+              return s
+
+              verify "bell \u0007" {
+                ("a ") == "a"
+                ("x\u0002") == "x\u001b[31m"
+              }
+            }
+            """);
+
+        var output = Compile(1).ReplaceLineEndings("\n");
+
+        Assert.Contains("Echo \"bell \\u0007\" row 1 (s = \"a \")\n       expected a\n       actual   \"a \"\n", output, StringComparison.Ordinal);
+        Assert.Contains("row 2 (s = \"x\\u0002\")\n       expected \"x\\u001B[31m\"\n       actual   \"x\\u0002\"\n", output, StringComparison.Ordinal);
+        Assert.Equal(
+            ["actual: \"a \"; expected: a", "actual: \"x\\u0002\"; expected: \"x\\u001B[31m\""],
+            XElement.Load(Path.Combine(_root, "cases.xml")).Descendants("failure").Select(f => (string)f.Attribute("message")!)
+                .Where(message => message.StartsWith("actual", StringComparison.Ordinal)));
+        var trx = XElement.Load(Path.Combine(_root, "cases.trx"));
+        Assert.Equal(2, trx.Descendants(trx.Name.Namespace + "StdOut").Count(text => text.Value.Contains("Actual: \"", StringComparison.Ordinal)));
     }
 
     [Fact]
@@ -391,14 +423,23 @@ public sealed class BuildReportTests : IDisposable
 
               verify "secret" { (987654) == 987655 }
             }
+            pure Opens(code: @Secret String): Boolean
+            {
+              return code == "sesame"
+
+              verify "code" { ("sesame") == true }
+              verify "never" forall (code: String) { (code) == false }
+            }
             """);
-        Compile(1);
+        var output = Compile(1);
+        Assert.Contains("a `String` literal is refused: [redacted]", output);
+        Assert.DoesNotContain("sesame", output);
         foreach (var file in new[] { "cases.xml", "cases.trx" })
         {
             var xml = File.ReadAllText(Path.Combine(_root, file));
             Assert.Contains("TRULIC3017", xml);
             Assert.Contains("[redacted]", xml);
-            Assert.DoesNotMatch("987654|987655|1000001", xml);
+            Assert.DoesNotMatch("987654|987655|1000001|sesame", xml);
         }
     }
 }

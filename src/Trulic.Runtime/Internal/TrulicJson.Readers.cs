@@ -39,6 +39,10 @@ public static partial class TrulicJson
         "yyyy-MM-dd HH:mm",
     };
 
+    private static readonly string[] Dates = { "yyyy-MM-dd" };
+
+    private static readonly string[] Times = { "HH:mm:ss.FFFFFFF", "HH:mm" };
+
     /// <summary>Read a numeric token, exact numeric text, or a supported CLR number.</summary>
     public static bool TryRational(object? raw, out Rational value)
     {
@@ -118,22 +122,36 @@ public static partial class TrulicJson
         return false;
     }
 
-    /// <summary>Read invariant text for a DateOnly or TimeOnly value.</summary>
+    /// <summary>Whether the text is a day in the one format that a <c>Date</c> accepts.</summary>
+    public static bool IsDateText(string text) =>
+        System.DateTime.TryParseExact(text, Dates, CultureInfo.InvariantCulture, DateTimeStyles.None, out _);
+
+    /// <summary>Whether the text is a time of day in a format that a <c>Time</c> accepts.</summary>
+    public static bool IsTimeText(string text) =>
+        System.DateTime.TryParseExact(text, Times, CultureInfo.InvariantCulture, DateTimeStyles.NoCurrentDateDefault, out var time)
+        // The host reads `24:00` as midnight, which is another time of the day.
+        && time.Date == System.DateTime.MinValue;
+
+    /// <summary>Read ISO 8601 text for a DateOnly or TimeOnly value.</summary>
     public static bool TryCivilTime<T>(string? text, out T value) where T : struct
     {
-        if (typeof(T) == DateOnlyType || typeof(T) == TimeOnlyType)
-            return CivilReader<T>.Parse(text, CultureInfo.InvariantCulture, DateTimeStyles.None, out value);
+        if (text is not null && (typeof(T) == DateOnlyType || typeof(T) == TimeOnlyType && IsTimeText(text)))
+        {
+            return CivilReader<T>.Parse(text, typeof(T) == DateOnlyType ? Dates : Times, CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out value);
+        }
         value = default;
         return false;
     }
 
-    private delegate bool CivilParser<T>(string? text, IFormatProvider provider, DateTimeStyles styles, out T value);
+    private delegate bool CivilParser<T>(string? text, string[] formats, IFormatProvider provider, DateTimeStyles styles,
+        out T value);
 
     private static class CivilReader<T>
     {
         // The civil types are absent from netstandard2.0. Bind the typed reader once.
-        public static readonly CivilParser<T> Parse = (CivilParser<T>)typeof(T).GetMethod("TryParse",
-            [typeof(string), typeof(IFormatProvider), typeof(DateTimeStyles), typeof(T).MakeByRefType()])!
+        public static readonly CivilParser<T> Parse = (CivilParser<T>)typeof(T).GetMethod("TryParseExact",
+            [typeof(string), typeof(string[]), typeof(IFormatProvider), typeof(DateTimeStyles), typeof(T).MakeByRefType()])!
             .CreateDelegate(typeof(CivilParser<T>));
     }
 }

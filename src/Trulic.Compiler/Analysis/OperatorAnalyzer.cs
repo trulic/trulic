@@ -172,7 +172,7 @@ internal static class OperatorAnalyzer
 
     private static void CheckExpressions(BoundModule hir, List<Diagnostic> diagnostics)
     {
-        foreach (var root in ExpressionRoots(hir, includeForall: true))
+        foreach (var root in ExpressionRoots(hir))
         {
             foreach (var node in HirWalk.EvaluatedDescendantsAndSelf(root))
             {
@@ -191,6 +191,15 @@ internal static class OperatorAnalyzer
                         {
                             diagnostics.Add(refusal);
                         }
+                        if (!HirReader.IsOrderingOperator(op)
+                            && binary.Left.Type is { } leftType && binary.Right.Type is { } rightType
+                            && (DeclaresNoNumber(leftType, hir.Analysis) ? leftType
+                                : DeclaresNoNumber(rightType, hir.Analysis) ? rightType : null) is { } operand)
+                        {
+                            diagnostics.Add(RefuseScalar(
+                                $"`{leftType.Name.Format()} {op} {rightType.Name.Format()}`",
+                                $"`{op}` takes scalar operands, and `{operand.Name.Format()}` is not one", binary.Location));
+                        }
                         break;
                     }
                     case BoundUnary { Operator: "-" } unary:
@@ -205,6 +214,12 @@ internal static class OperatorAnalyzer
             }
         }
     }
+
+    internal static bool DeclaresNoNumber(BoundType type, ModuleAnalysis analysis) =>
+        analysis.ResolveBaseType(type)?.Base is { } declared
+        && (declared.Identity is BoundTypeIdentity.BuiltIn builtIn
+            ? SymbolTable.IsBuiltInErrorTypeName(builtIn.Name)
+            : analysis.DeclarationOf(declared) is not (null or { Declaration: TypeAliasDeclarationSyntax }));
 
     private static void CheckImplicitRendering(
         SourceLocation location, string? left, string? right, List<Diagnostic> diagnostics)
@@ -666,7 +681,7 @@ internal static class OperatorAnalyzer
         foreach (var type in DeclaredTypes(hir))
             foreach (var nested in SelfAndArguments(type))
                 Check(nested);
-        foreach (var root in ExpressionRoots(hir, includeForall: false))
+        foreach (var root in ExpressionRoots(hir))
         {
             foreach (var node in HirWalk.EvaluatedDescendantsAndSelf(root))
             {
@@ -698,7 +713,7 @@ internal static class OperatorAnalyzer
     private static void CheckSorts(BoundModule hir, List<Diagnostic> diagnostics)
     {
         var analysis = hir.Analysis;
-        foreach (var root in ExpressionRoots(hir, includeForall: false))
+        foreach (var root in ExpressionRoots(hir))
         {
             foreach (var node in HirWalk.EvaluatedDescendantsAndSelf(root))
             {
@@ -1007,9 +1022,9 @@ internal static class OperatorAnalyzer
         }
     }
 
-    private static IEnumerable<BoundNode> ExpressionRoots(BoundModule hir, bool includeForall)
+    private static IEnumerable<BoundNode> ExpressionRoots(BoundModule hir)
     {
-        foreach (var root in hir.DeclarationTagArguments(emittedOnly: !includeForall))
+        foreach (var root in hir.DeclarationTagArguments())
             yield return root;
         foreach (var decl in hir.TargetDeclarations)
         {
@@ -1027,12 +1042,9 @@ internal static class OperatorAnalyzer
                         foreach (var row in verify.Rows)
                             foreach (var root in row.Roots(wholeRecord: false))
                                 yield return root;
-                    if (includeForall)
-                    {
-                        foreach (var forall in fn.Forall)
-                            foreach (var root in ForallRoots(forall, wholeRecord: false))
-                                yield return root;
-                    }
+                    foreach (var forall in fn.Forall)
+                        foreach (var root in ForallRoots(forall, wholeRecord: false))
+                            yield return root;
                     break;
 
                 case BoundRecordDecl record:
@@ -1042,7 +1054,7 @@ internal static class OperatorAnalyzer
                         yield return check.Rejects;
                     }
                     if (record.Transitions is { } recordTransitions)
-                        foreach (var root in TransitionExpressionRoots(recordTransitions, includeForall))
+                        foreach (var root in TransitionExpressionRoots(recordTransitions))
                             yield return root;
                     foreach (var example in record.Examples)
                         foreach (var field in example.Fields)
@@ -1050,7 +1062,7 @@ internal static class OperatorAnalyzer
                     break;
 
                 case BoundUnionDecl { Transitions: { } unionTransitions }:
-                    foreach (var root in TransitionExpressionRoots(unionTransitions, includeForall))
+                    foreach (var root in TransitionExpressionRoots(unionTransitions))
                         yield return root;
                     break;
 
@@ -1100,8 +1112,7 @@ internal static class OperatorAnalyzer
         }
     }
 
-    private static IEnumerable<BoundNode> TransitionExpressionRoots(
-        BoundTransitions transitions, bool includeForall)
+    private static IEnumerable<BoundNode> TransitionExpressionRoots(BoundTransitions transitions)
     {
         foreach (var root in TransitionCodeRoots(transitions))
             yield return root;
@@ -1111,12 +1122,9 @@ internal static class OperatorAnalyzer
                 foreach (var root in row.Roots(transitions.WholeRecord))
                     yield return root;
 
-        if (includeForall)
-        {
-            foreach (var forall in transitions.Forall)
-                foreach (var root in ForallRoots(forall, transitions.WholeRecord))
-                    yield return root;
-        }
+        foreach (var forall in transitions.Forall)
+            foreach (var root in ForallRoots(forall, transitions.WholeRecord))
+                yield return root;
     }
 
     private static IEnumerable<BoundNode> ArrowRoots(BoundTransitionArrow arrow)

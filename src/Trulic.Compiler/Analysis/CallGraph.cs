@@ -207,15 +207,10 @@ public sealed class CallGraph
                 if (func.FunctionKind == FunctionKind.Extern || func.Body is null) continue;
 
                 var qualified = moduleName + "." + (func.Name ?? "");
-                CollectFromFunction(func, qualified, moduleName, importedModules, importAliases, byShortName, graph, bodyGraph);
-
-                CollectConstructionEdges(func.Body, qualified, moduleName, importedModules, typeQualifiers, typeByShortName, graph);
-                foreach (var check in func.Checks)
+                foreach (var node in RunBy(func))
                 {
-                    if (check.Condition is not null)
-                        CollectConstructionEdges(check.Condition, qualified, moduleName, importedModules, typeQualifiers, typeByShortName, graph);
-                    if (check.RejectsExpr is not null)
-                        CollectConstructionEdges(check.RejectsExpr, qualified, moduleName, importedModules, typeQualifiers, typeByShortName, graph);
+                    CollectCallEdges(node, moduleName, importedModules, importAliases, byShortName, graph, graph[qualified], bodyGraph[qualified]);
+                    CollectConstructionEdges(node, moduleName, importedModules, typeQualifiers, typeByShortName, graph, graph[qualified]);
                 }
             }
         }
@@ -227,13 +222,13 @@ public sealed class CallGraph
             {
                 if (check.Condition is not null)
                 {
-                    CollectCallEdges(check.Condition, key, typeModule, imports.Modules, imports.Aliases, byShortName, graph, alsoInto: null);
-                    CollectConstructionEdges(check.Condition, key, typeModule, imports.Modules, imports.TypeQualifiers, typeByShortName, graph);
+                    CollectCallEdges(check.Condition, typeModule, imports.Modules, imports.Aliases, byShortName, graph, graph[key]);
+                    CollectConstructionEdges(check.Condition, typeModule, imports.Modules, imports.TypeQualifiers, typeByShortName, graph, graph[key]);
                 }
                 if (check.RejectsExpr is not null)
                 {
-                    CollectCallEdges(check.RejectsExpr, key, typeModule, imports.Modules, imports.Aliases, byShortName, graph, alsoInto: null);
-                    CollectConstructionEdges(check.RejectsExpr, key, typeModule, imports.Modules, imports.TypeQualifiers, typeByShortName, graph);
+                    CollectCallEdges(check.RejectsExpr, typeModule, imports.Modules, imports.Aliases, byShortName, graph, graph[key]);
+                    CollectConstructionEdges(check.RejectsExpr, typeModule, imports.Modules, imports.TypeQualifiers, typeByShortName, graph, graph[key]);
                 }
             }
         }
@@ -241,34 +236,23 @@ public sealed class CallGraph
         return new CallGraph(graph, bodyGraph, locations, displayNames, nodeModules, externNodes, externJustifications, byShortName, importsByModule, typeByShortName);
     }
 
-    internal bool IntroducesCycle(string moduleName, FunctionDeclarationSyntax func)
+    /// <summary>The nodes of this graph that <paramref name="nodes"/>, written in the module
+    /// <paramref name="moduleName"/>, call or construct.</summary>
+    internal HashSet<string> Entered(string moduleName, IEnumerable<SyntaxView> nodes)
     {
-        if (func.FunctionKind == FunctionKind.Extern || func.Body is null)
-            return false;
-        if (!_importsByModule.TryGetValue(moduleName, out var imports))
-            return false;
-
-        var qualified = moduleName + "." + (func.Name ?? "");
-        var tempGraph = new Dictionary<string, HashSet<string>>(1, StringComparer.Ordinal)
-        {
-            [qualified] = new HashSet<string>(StringComparer.Ordinal),
-        };
-        var tempBody = new Dictionary<string, HashSet<string>>(1, StringComparer.Ordinal)
-        {
-            [qualified] = new HashSet<string>(StringComparer.Ordinal),
-        };
-        CollectFromFunction(func, qualified, moduleName, imports.Modules, imports.Aliases, _byShortName, tempGraph, tempBody);
-        CollectConstructionEdges(func.Body, qualified, moduleName, imports.Modules, imports.TypeQualifiers, _typeByShortName, tempGraph);
-        foreach (var check in func.Checks)
-        {
-            if (check.Condition is not null)
-                CollectConstructionEdges(check.Condition, qualified, moduleName, imports.Modules, imports.TypeQualifiers, _typeByShortName, tempGraph);
-            if (check.RejectsExpr is not null)
-                CollectConstructionEdges(check.RejectsExpr, qualified, moduleName, imports.Modules, imports.TypeQualifiers, _typeByShortName, tempGraph);
-        }
-
-        return IntroducesCycleEdges(qualified, tempGraph[qualified]);
+        var entered = new HashSet<string>(StringComparer.Ordinal);
+        if (_importsByModule.TryGetValue(moduleName, out var imports))
+            foreach (var node in nodes)
+            {
+                CollectCallEdges(node, moduleName, imports.Modules, imports.Aliases, _byShortName, Edges, entered);
+                CollectConstructionEdges(node, moduleName, imports.Modules, imports.TypeQualifiers, _typeByShortName, Edges, entered);
+            }
+        return entered;
     }
+
+    internal bool IntroducesCycle(string moduleName, FunctionDeclarationSyntax func) =>
+        func.FunctionKind != FunctionKind.Extern && func.Body is not null
+        && IntroducesCycleEdges(moduleName + "." + (func.Name ?? ""), Entered(moduleName, RunBy(func)));
 
     private bool IntroducesCycleEdges(string qualified, HashSet<string> newEdges)
     {
@@ -314,28 +298,17 @@ public sealed class CallGraph
         return dot < 0 ? path : path.Substring(dot + 1);
     }
 
-    private static void CollectFromFunction(
-        FunctionDeclarationSyntax func,
-        string callerQualified,
-        string callerModule,
-        HashSet<string> importedModules,
-        Dictionary<string, List<Claimant>> importAliases,
-        Dictionary<string, List<FunctionOwner>> byShortName,
-        Dictionary<string, HashSet<string>> graph,
-        Dictionary<string, HashSet<string>> bodyGraph)
+    /// <summary>What a function runs: its body and its checks.</summary>
+    private static IEnumerable<SyntaxView> RunBy(FunctionDeclarationSyntax func)
     {
-        void WalkSemantic(SyntaxView node) =>
-            CollectCallEdges(node, callerQualified, callerModule, importedModules, importAliases, byShortName, graph, bodyGraph);
-
         if (func.Body is not null)
-            WalkSemantic(func.Body);
-
+            yield return func.Body;
         foreach (var check in func.Checks)
         {
             if (check.Condition is not null)
-                WalkSemantic(check.Condition);
+                yield return check.Condition;
             if (check.RejectsExpr is not null)
-                WalkSemantic(check.RejectsExpr);
+                yield return check.RejectsExpr;
         }
     }
 
@@ -346,12 +319,12 @@ public sealed class CallGraph
 
     private static void CollectConstructionEdges(
         SyntaxView node,
-        string callerQualified,
         string callerModule,
         HashSet<string> importedModules,
         Dictionary<string, string> typeQualifiers,
         Dictionary<string, List<string>> typeByShortName,
-        Dictionary<string, HashSet<string>> graph)
+        IReadOnlyDictionary<string, HashSet<string>> graph,
+        HashSet<string> into)
     {
         foreach (var (qualifier, typeName) in CollectConstructedTypeRefs(node))
         {
@@ -360,7 +333,7 @@ public sealed class CallGraph
             if (owner is null) continue;
             var key = CheckNodeKey(owner, typeName);
             if (graph.ContainsKey(key))
-                graph[callerQualified].Add(key);
+                into.Add(key);
         }
     }
 
@@ -422,21 +395,21 @@ public sealed class CallGraph
 
     private static void CollectCallEdges(
         SyntaxView node,
-        string callerQualified,
         string callerModule,
         HashSet<string> importedModules,
         Dictionary<string, List<Claimant>> importAliases,
         Dictionary<string, List<FunctionOwner>> byShortName,
-        Dictionary<string, HashSet<string>> graph,
-        Dictionary<string, HashSet<string>>? alsoInto)
+        IReadOnlyDictionary<string, HashSet<string>> graph,
+        HashSet<string> into,
+        HashSet<string>? alsoInto = null)
     {
         foreach (var (qualifier, calleeName) in CollectCalleeRefs(node))
         {
             var calleeQualified = ResolveCallee(qualifier, calleeName, callerModule, importedModules, importAliases, byShortName);
             if (calleeQualified is not null && graph.ContainsKey(calleeQualified))
             {
-                graph[callerQualified].Add(calleeQualified);
-                alsoInto?[callerQualified].Add(calleeQualified);
+                into.Add(calleeQualified);
+                alsoInto?.Add(calleeQualified);
             }
         }
     }

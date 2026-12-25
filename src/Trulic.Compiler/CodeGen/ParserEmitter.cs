@@ -200,6 +200,7 @@ public static class ParserEmitter
             BoundTypeAliasDecl a => EmitAlias(a, registry),
             BoundShapeDecl or BoundEntityDecl => EmitShapeLike((BoundRecordDecl)decl, registry, genericParameterNames),
             BoundUnionDecl u => EmitUnion(u, registry),
+            BoundErrorDecl e => EmitUnion(e.AsUnion(registry.Session.Core?.Source is { } hir ? hir.EffectiveVariantsOf(e) : e.Variants), registry),
             BoundEnumDecl en => EmitEnum(en, registry),
             _ => null,
         };
@@ -702,7 +703,7 @@ public static class ParserEmitter
     private static bool StructuredKey(BoundTypeRef keyType, Registry registry) =>
         keyType.Type is { } bound
         && registry.Analysis.ResolveBaseType(bound)?.Base is { Identity: BoundTypeIdentity.Declared } resolved
-        && registry.Analysis.DeclarationOf(resolved)?.Kind is TypeDeclarationKind.Shape or TypeDeclarationKind.Union;
+        && registry.Analysis.DeclarationOf(resolved)?.Kind is TypeDeclarationKind.Shape or TypeDeclarationKind.Union or TypeDeclarationKind.Error;
 
     private static void EmitMapParse(
         StringBuilder sb, string ind, string rawExpr, string pathExpr, BoundTypeRef keyType, BoundTypeRef valType,
@@ -866,12 +867,14 @@ public static class ParserEmitter
     private static string EmitTypeUnion(BoundUnionDecl decl, Registry registry)
     {
         var name = decl.Name;
-        var tpDecl = decl.TypeParameters.Length > 0 ? $"<{string.Join(", ", decl.TypeParameters)}>" : "";
+        var names = GenericParameterEmission.For(decl);
+        var typeParams = GenericParameterEmission.EmittedNames(decl);
+        var tpDecl = GenericParameterEmission.TypeParameterList(decl.TypeParameters, names);
         var resultType = $"{name}{tpDecl}";
         var tpSet = new HashSet<string>(decl.TypeParameters, StringComparer.Ordinal);
         var factoryOwner = FactoryOwner(registry, name, tpDecl);
         var delegateParams = string.Concat(decl.TypeParameters
-            .Select(tp => $", {EmittedFrameworkTypeNames.Func}<object?, string, bool, {EmittedTypeNames.ParseResult}<{tp}>> {DelegateName(tp)}"));
+            .Select(tp => $", {EmittedFrameworkTypeNames.Func}<object?, string, bool, {EmittedTypeNames.ParseResult}<{GenericParameterEmission.Emitted(names, tp)}>> {DelegateName(tp)}"));
         var delegateArgs = string.Concat(decl.TypeParameters.Select(tp => $", {DelegateName(tp)}"));
         var available = string.Join(", ", decl.TypeCases.Select(typeCase => typeCase.CaseName).Concat(decl.Variants.Select(v => v.Name)));
         var unknownTag = $"errors.Add(new {EmittedTypeNames.ParseError}(path, \"UnknownUnionTag\", null, new {EmittedFrameworkTypeNames.Dictionary}<string, string> {{ [\"availableTags\"] = {Quote(available)} }}));";
@@ -879,7 +882,7 @@ public static class ParserEmitter
         var governed = decl.Transitions is not null;
         var initState = decl.Transitions?.InitState;
         var sb = new StringBuilder();
-        EmitEntryPoints(sb, resultType, $"{EmittedFrameworkTypeNames.IReadOnlyDictionary}<string, object?>", delegateParams, delegateArgs, decl.TypeParameters);
+        EmitEntryPoints(sb, resultType, $"{EmittedFrameworkTypeNames.IReadOnlyDictionary}<string, object?>", delegateParams, delegateArgs, typeParams);
         sb.AppendLine();
         sb.AppendLine($"    internal static {EmittedTypeNames.ParseResult}<{resultType}> ParseAt(object? input, string path, bool draft{delegateParams}) => __ParseCore(input, path, draft, null{delegateArgs});");
         sb.AppendLine();
@@ -1115,7 +1118,7 @@ public static class ParserEmitter
             if (!visited.Add(key))
                 return false;
             var decl = analysis.DeclarationOf(resolved);
-            if (decl?.Kind is TypeDeclarationKind.Shape or TypeDeclarationKind.Entity or TypeDeclarationKind.Union)
+            if (decl?.Kind is TypeDeclarationKind.Shape or TypeDeclarationKind.Entity or TypeDeclarationKind.Union or TypeDeclarationKind.Error)
                 return true;
             foreach (var arg in resolved.TypeArguments)
                 if (TypeContainsRecordOrUnion(arg, analysis, includeTypeParameters, visited))
@@ -1142,7 +1145,7 @@ public static class ParserEmitter
 
     private static bool AcceptsExistingChild(BoundTypeRef type, Registry registry) =>
         type.Type is { } bound
-        && registry.Analysis.DeclarationOf(bound)?.Kind is TypeDeclarationKind.Shape or TypeDeclarationKind.Entity or TypeDeclarationKind.Union;
+        && registry.Analysis.DeclarationOf(bound)?.Kind is TypeDeclarationKind.Shape or TypeDeclarationKind.Entity or TypeDeclarationKind.Union or TypeDeclarationKind.Error;
 
     private static bool IsOption(BoundTypeRef type) =>
         type.Arity == 1 && Registry.IsBuiltIn(type, "Option");
@@ -1158,13 +1161,15 @@ public static class ParserEmitter
         if (decl.TypeCases.Length > 0)
             return EmitTypeUnion(decl, registry);
         var name = decl.Name;
-        var tpDecl = decl.TypeParameters.Length > 0 ? $"<{string.Join(", ", decl.TypeParameters)}>" : "";
+        var names = GenericParameterEmission.For(decl);
+        var typeParams = GenericParameterEmission.EmittedNames(decl);
+        var tpDecl = GenericParameterEmission.TypeParameterList(decl.TypeParameters, names);
         var resultType = $"{name}{tpDecl}";
         var tpSet = new HashSet<string>(decl.TypeParameters, StringComparer.Ordinal);
         var factoryOwner = FactoryOwner(registry, name, tpDecl);
 
         var delegateParams = string.Concat(decl.TypeParameters
-            .Select(tp => $", {EmittedFrameworkTypeNames.Func}<object?, string, bool, {EmittedTypeNames.ParseResult}<{tp}>> {DelegateName(tp)}"));
+            .Select(tp => $", {EmittedFrameworkTypeNames.Func}<object?, string, bool, {EmittedTypeNames.ParseResult}<{GenericParameterEmission.Emitted(names, tp)}>> {DelegateName(tp)}"));
         var delegateArgs = string.Concat(decl.TypeParameters.Select(tp => $", {DelegateName(tp)}"));
         var available = string.Join(", ", decl.Variants.Select(v => v.Name));
 
@@ -1172,7 +1177,7 @@ public static class ParserEmitter
         var initState = decl.Transitions?.InitState;
         var allUnit = decl.TypeParameters.Length == 0 && decl.Variants.Length > 0 && decl.Variants.All(v => v.Fields.Length == 0);
         var sb = new StringBuilder();
-        EmitEntryPoints(sb, resultType, $"{EmittedFrameworkTypeNames.IReadOnlyDictionary}<string, object?>", delegateParams, delegateArgs, decl.TypeParameters);
+        EmitEntryPoints(sb, resultType, $"{EmittedFrameworkTypeNames.IReadOnlyDictionary}<string, object?>", delegateParams, delegateArgs, typeParams);
         sb.AppendLine();
         sb.AppendLine($"    internal static {EmittedTypeNames.ParseResult}<{resultType}> ParseAt(object? input, string path, bool draft{delegateParams}) => __ParseCore(input, path, draft, null{delegateArgs});");
         sb.AppendLine();

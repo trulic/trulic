@@ -45,7 +45,7 @@ public closed record CallbackContract : global::System.IComparable<CallbackContr
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("ArgumentIndex = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.ArgumentIndex));
+                builder.Append("ArgumentIndex = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.ArgumentIndex));
                 return true;
             }
 
@@ -73,8 +73,8 @@ public closed record CallbackContract : global::System.IComparable<CallbackContr
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("SeedIndex = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.SeedIndex));
-                builder.Append(", ArgumentIndex = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.ArgumentIndex));
+                builder.Append("SeedIndex = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.SeedIndex));
+                builder.Append(", ArgumentIndex = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.ArgumentIndex));
                 return true;
             }
 
@@ -100,7 +100,7 @@ public closed record CallbackContract : global::System.IComparable<CallbackContr
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("ArgumentIndex = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.ArgumentIndex));
+                builder.Append("ArgumentIndex = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.ArgumentIndex));
                 return true;
             }
 
@@ -129,11 +129,11 @@ public closed record CallbackContract : global::System.IComparable<CallbackContr
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
+        return leftRank switch
         {
-            (Variants.Element left, Variants.Element right) => CompareVariant1(left, right),
-            (Variants.Fold left, Variants.Fold right) => CompareVariant2(left, right),
-            (Variants.Reduce left, Variants.Reduce right) => CompareVariant3(left, right),
+            1 => CompareVariant1((Variants.Element)this, (Variants.Element)other),
+            2 => CompareVariant2((Variants.Fold)this, (Variants.Fold)other),
+            3 => CompareVariant3((Variants.Reduce)this, (Variants.Reduce)other),
             _ => 0
         };
 

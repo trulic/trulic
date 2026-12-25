@@ -162,15 +162,25 @@ internal sealed partial class BoundModule
     /// <summary>When set by an incremental single-function bind, only this declaration changed and needs checking.</summary>
     internal int? SingleDeclarationIndex { get; init; }
 
-    internal IEnumerable<BoundDecl> TargetDeclarations =>
+    /// <summary>The module before that change, whose typed IR holds what is written in each other declaration.</summary>
+    internal BoundModule? BeforeChange { get; init; }
+
+    private IEnumerable<BoundDecl> WrittenTargets =>
         SingleDeclarationIndex is { } index && (uint)index < (uint)Declarations.Length
             ? [Declarations[index]]
             : Declarations;
 
-    internal IEnumerable<T> TargetDeclarationsOf<T>() where T : BoundDecl =>
-        SingleDeclarationIndex is { } index && (uint)index < (uint)Declarations.Length
-            ? (Declarations[index] is T single ? [single] : [])
-            : Declarations.OfType<T>();
+    private ImmutableArray<BoundDecl> _targetDeclarations;
+
+    /// <summary>The declarations to check. The rules of a function body apply to a constant's value, so each constant
+    /// comes with the function that returns it.</summary>
+    internal IEnumerable<BoundDecl> TargetDeclarations =>
+        _targetDeclarations.IsDefault
+            ? _targetDeclarations = [.. WrittenTargets.SelectMany(declaration =>
+                declaration is BoundConstDecl constant ? [constant, constant.AsFunction()] : new[] { declaration })]
+            : _targetDeclarations;
+
+    internal IEnumerable<T> TargetDeclarationsOf<T>() where T : BoundDecl => TargetDeclarations.OfType<T>();
 
     /// <summary>Returns a module keeping all sibling declarations from this module while replacing the declaration
     /// at <paramref name="declarationIndex"/> with <paramref name="function"/> and using <paramref name="analysis"/>.</summary>
@@ -178,6 +188,40 @@ internal sealed partial class BoundModule
         int declarationIndex, BoundFunctionDecl function, ModuleAnalysis analysis, ParsedModule syntax) =>
         new(syntax, Imports, Declarations.SetItem(declarationIndex, function), () => Diagnostics,
             ReferencedTypes, analysis, _bySyntax, _slotted, _rootValues);
+
+    private BoundNode? Bound(SyntaxNode syntax) =>
+        _bySyntax.TryGetValue(syntax, out var node) ? node
+        : BeforeChange is { } before && SyntaxBeforeChange(syntax) is { } kept ? before.Bound(kept)
+        : null;
+
+    private BoundExpr? Wrapped(SyntaxNode syntax) =>
+        _slotted.TryGetValue(syntax, out var wrapped) ? wrapped
+        : _bySyntax.TryGetValue(syntax, out var node) ? node as BoundExpr
+        : BeforeChange is { } before && SyntaxBeforeChange(syntax) is { } kept ? before.Wrapped(kept)
+        : null;
+
+    /// <summary>The node of the module before the change that <paramref name="syntax"/> is, in a declaration that the
+    /// change keeps; null in the changed one.</summary>
+    private SyntaxNode? SyntaxBeforeChange(SyntaxNode syntax)
+    {
+        if (!ReferenceEquals(syntax.Tree, SyntaxTree) || BeforeChange?.SyntaxTree is not { } written)
+            return null;
+        var declaration = syntax;
+        var depth = 0;
+        for (; declaration.Parent is { Kind: not SyntaxKind.Module } parent; depth++)
+            declaration = parent;
+        var index = ModuleSyntax.Of(syntax.Tree)?.Declarations.ToList().FindIndex(d => ReferenceEquals(d.Node, declaration)) ?? -1;
+        if (index < 0 || index == SingleDeclarationIndex || ModuleSyntax.Of(written)?.Declarations is not { } before || index >= before.Count)
+            return null;
+        // The change can move a declaration, and an incremental analysis blanks what it does not read of one, so a node
+        // is found by its place from the start of its declaration.
+        SyntaxNode? at = before[index].Node;
+        var shift = at.Span.Start - declaration.Span.Start;
+        for (; at is not null && depth > 0; depth--)
+            at = at.ChildNodes().FirstOrDefault(child =>
+                child.Span.Start <= syntax.Span.Start + shift && syntax.Span.End + shift <= child.Span.End);
+        return at?.Kind == syntax.Kind ? at : null;
+    }
 
     /// <summary>The diagnostics the analysis reported for this module.</summary>
     public ImmutableArray<Diagnostic> Diagnostics => _diagnostics.Value;
@@ -301,7 +345,7 @@ internal sealed partial class BoundModule
             : null;
 
     /// <summary>The node bound for <paramref name="syntax"/>, before any conversion to its slot.</summary>
-    public BoundNode? Node(SyntaxNode syntax) => _bySyntax.TryGetValue(syntax, out var node) ? node : null;
+    public BoundNode? Node(SyntaxNode syntax) => Bound(syntax);
 
     public BoundNode? Node(SyntaxView syntax) => Node(syntax.Node);
 
@@ -311,8 +355,7 @@ internal sealed partial class BoundModule
 
     /// <summary>The value bound for <paramref name="syntax"/> as it fills its slot: under the read of an option a
     /// presence test narrows, the conversion and the landings the slot gives it.</summary>
-    public BoundExpr? Slotted(SyntaxNode syntax) =>
-        _slotted.TryGetValue(syntax, out var wrapped) ? wrapped : Expression(syntax);
+    public BoundExpr? Slotted(SyntaxNode syntax) => Wrapped(syntax);
 
     public BoundExpr? Slotted(SyntaxView syntax) => Slotted(syntax.Node);
 
@@ -581,7 +624,7 @@ internal sealed partial class BoundModule
 
     /// <summary>Every node of the declarations that need checking (just the single changed declaration during
     /// incremental analysis, or all declarations otherwise).</summary>
-    internal IEnumerable<BoundNode> TargetNodes() => TargetDeclarations.SelectMany(HirWalk.DescendantsAndSelf);
+    internal IEnumerable<BoundNode> TargetNodes() => WrittenTargets.SelectMany(HirWalk.DescendantsAndSelf);
 
     private sealed class ModuleIdentity : IEqualityComparer<ParsedModule>
     {

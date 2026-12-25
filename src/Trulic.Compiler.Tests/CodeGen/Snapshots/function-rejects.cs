@@ -11,6 +11,7 @@ namespace Snapshot.Functions;
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
+[global::System.Text.Json.Serialization.JsonConverterAttribute(typeof(__Trulic13DivisionErrorWireForm))]
 public closed record DivisionError : global::System.IComparable<DivisionError>
 {
     private DivisionError() { }
@@ -42,7 +43,7 @@ public closed record DivisionError : global::System.IComparable<DivisionError>
 
             protected override bool PrintMembers(global::System.Text.StringBuilder builder)
             {
-                builder.Append("Attempted = ").Append(global::Trulic.Runtime.Internal.TrulicRender.Describe(this.Attempted));
+                builder.Append("Attempted = ").Append(global::Trulic.Runtime.Internal.TrulicRender.DescribeNested(this.Attempted));
                 return true;
             }
 
@@ -65,9 +66,9 @@ public closed record DivisionError : global::System.IComparable<DivisionError>
             _ => throw new global::System.InvalidOperationException()
         };
         if (leftRank != rightRank) return leftRank < rightRank ? -1 : 1;
-        return (this, other) switch
+        return leftRank switch
         {
-            (Variants.DivideByZero left, Variants.DivideByZero right) => CompareVariant0(left, right),
+            0 => CompareVariant0((Variants.DivideByZero)this, (Variants.DivideByZero)other),
             _ => 0
         };
 
@@ -80,6 +81,85 @@ public closed record DivisionError : global::System.IComparable<DivisionError>
     }
 
     public static DivisionError DivideByZero(long attempted) => new Variants.DivideByZero(attempted);
+
+    public static global::Trulic.Runtime.ParseResult<DivisionError> Parse(object? input) => input is global::Trulic.Runtime.Input<DivisionError> __in ? Parse(__in) : ParseAt(input, "", false);
+    public static global::Trulic.Runtime.ParseResult<DivisionError> Parse(global::Trulic.Runtime.Input<DivisionError>? input) => input is not null ? input.ParseWith(ParseAt) : ParseAt(null, "", false);
+    public static global::Trulic.Runtime.Input<DivisionError> ParseInput(object? input) => global::Trulic.Runtime.Input.Create<DivisionError>(input, ParseAt);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<DivisionError> __Restore(object? input, global::Trulic.Runtime.Internal.RestorationToken __token) => __RestoreAt(input, "", __token);
+    [global::System.ComponentModel.EditorBrowsable(global::System.ComponentModel.EditorBrowsableState.Never)]
+    public static global::Trulic.Runtime.ParseResult<DivisionError> __RestoreAt(object? input, string path, global::Trulic.Runtime.Internal.RestorationToken __token) => __token is not null ? __ParseCore(input, path, false, __token) : throw new global::System.ArgumentNullException(nameof(__token));
+
+    internal static global::Trulic.Runtime.ParseResult<DivisionError> ParseAt(object? input, string path, bool draft) => __ParseCore(input, path, draft, null);
+
+    private static global::Trulic.Runtime.ParseResult<DivisionError> __ParseCore(object? input, string path, bool draft, global::Trulic.Runtime.Internal.RestorationToken? __restoreToken)
+    {
+        global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
+        if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<DivisionError>(errors); }
+        if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
+        { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "DivideByZero" })); return global::Trulic.Runtime.ParseResult.Failure<DivisionError>(errors); }
+        switch (__tag)
+        {
+            case "DivideByZero":
+            {
+                string __vp = __TrulicParseSupport.Combine(path, "DivideByZero");
+                long Attempted = default!;
+                bool __present_Attempted = map.TryGetValue("Attempted", out object? __raw_Attempted);
+                if (__TrulicParseSupport.IsNull(__raw_Attempted)) { if (!draft || __present_Attempted) errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Attempted"), "MissingRequired")); }
+                else if (global::Trulic.Runtime.Internal.TrulicJson.TryUnwrapHostValue<long>(__raw_Attempted, out long __hv_Attempted)) { Attempted = __hv_Attempted; }
+                else
+                {
+                    if (__TrulicParseSupport.TryLong(__raw_Attempted, out long __v_0)) { Attempted = __v_0; _ = true; }
+                    else errors.Add(new global::Trulic.Runtime.ParseError(__TrulicParseSupport.Combine(__vp, "Attempted"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Attempted)));
+                }
+                return errors.Count == 0 ? draft ? default : global::Trulic.Runtime.ParseResult.Success<DivisionError>(global::Snapshot.Functions.DivisionError.DivideByZero(Attempted)) : global::Trulic.Runtime.ParseResult.Failure<DivisionError>(errors);
+            }
+            default:
+                errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "DivideByZero" }));
+                return global::Trulic.Runtime.ParseResult.Failure<DivisionError>(errors);
+        }
+    }
+}
+
+[global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
+internal sealed class __Trulic13DivisionErrorWireForm : global::System.Text.Json.Serialization.JsonConverter<global::Snapshot.Functions.DivisionError>
+{
+    public override global::Snapshot.Functions.DivisionError Read(ref global::System.Text.Json.Utf8JsonReader reader, global::System.Type typeToConvert, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        int __depth = reader.CurrentDepth;
+        using global::System.Text.Json.JsonDocument document = global::System.Text.Json.JsonDocument.ParseValue(ref reader);
+        global::Trulic.Runtime.ParseResult<global::Snapshot.Functions.DivisionError> parsed;
+        try
+        {
+            parsed = (global::Trulic.Runtime.Internal.TrulicJson.GetRestorationToken(options) is { } __rt ? global::Snapshot.Functions.DivisionError.__RestoreAt(document.RootElement, "", __rt) : global::Snapshot.Functions.DivisionError.ParseAt(document.RootElement, "", false));
+        }
+        catch (global::System.Text.Json.JsonException __jex) when (__depth > 0)
+        {
+            throw global::Trulic.Runtime.Internal.TrulicJson.PrepareBoundaryException(__jex, nestedInHost: true);
+        }
+        if (parsed.IsSuccess) return parsed.Value;
+        throw global::Trulic.Runtime.Internal.TrulicJson.ThrowParseFailure("DivisionError", parsed.Errors, __depth > 0);
+    }
+
+    public override void Write(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.Functions.DivisionError value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        __Write0(writer, value, options);
+    }
+
+    private static void __Write0(global::System.Text.Json.Utf8JsonWriter writer, global::Snapshot.Functions.DivisionError value, global::System.Text.Json.JsonSerializerOptions options)
+    {
+        if (value is null) throw new global::System.Text.Json.JsonException("not a DivisionError");
+        writer.WriteStartObject();
+        switch (value)
+        {
+            case global::Snapshot.Functions.DivisionError.Variants.DivideByZero __w0:
+                writer.WriteString("$type", "DivideByZero");
+                writer.WritePropertyName("Attempted");
+                writer.WriteNumberValue(__w0.Attempted);
+                break;
+        }
+        writer.WriteEndObject();
+    }
 }
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]

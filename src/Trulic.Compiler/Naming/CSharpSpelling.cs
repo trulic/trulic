@@ -1,34 +1,16 @@
 using System.Text;
+using Trulic.Runtime.Internal;
 
 namespace Trulic.Compiler.Naming;
 
 /// <summary>How generated C# spells a Trulic name or literal: escapes, casing, and runtime calls.</summary>
 public static class CSharpSpelling
 {
+    /// <summary>The body of a literal. C# reads each escape that Trulic writes.</summary>
     public static string EscapeStringLiteral(string value)
     {
-        var sb = new StringBuilder(value.Length + 2);
-        foreach (char c in value)
-        {
-            switch (c)
-            {
-                case '\\': sb.Append("\\\\"); break;
-                case '"': sb.Append("\\\""); break;
-                case '\n': sb.Append("\\n"); break;
-                case '\r': sb.Append("\\r"); break;
-                case '\t': sb.Append("\\t"); break;
-                case '\0': sb.Append("\\0"); break;
-                case '\u2028': sb.Append("\\u2028"); break;
-                case '\u2029': sb.Append("\\u2029"); break;
-                default:
-                    if (char.IsControl(c))
-                        sb.Append("\\u").Append(((int)c).ToString("X4"));
-                    else
-                        sb.Append(c);
-                    break;
-            }
-        }
-        return sb.ToString();
+        var literal = LiteralText.Quote(value);
+        return literal.Substring(1, literal.Length - 2);
     }
 
     public static string CapabilityReference(string capability) =>
@@ -42,9 +24,8 @@ public static class CSharpSpelling
     internal static string OrderingComparer(string type) =>
         $"{EmittedTypeNames.TrulicOrdering}.ComparerOf<{type}>()";
 
-    private static readonly HashSet<string> CSharpKeywords = new()
+    private static readonly HashSet<string> ReservedKeywords = new()
     {
-        // Reserved keywords
         "abstract", "as", "base", "bool", "break", "byte", "case", "catch", "char",
         "checked", "class", "const", "continue", "decimal", "default", "delegate",
         "do", "double", "else", "enum", "event", "explicit", "extern", "false",
@@ -55,12 +36,19 @@ public static class CSharpSpelling
         "short", "sizeof", "stackalloc", "static", "string", "struct", "switch",
         "this", "throw", "true", "try", "typeof", "uint", "ulong", "unchecked",
         "unsafe", "ushort", "using", "virtual", "void", "volatile", "while",
-        // Contextual keywords significant in lambda/expression contexts
-        "async", "await", "dynamic", "nameof", "var", "yield",
     };
 
+    /// <summary>Keywords only in some positions, such as a lambda or an expression.</summary>
+    private static readonly HashSet<string> ContextualKeywords = new()
+    {
+        "async", "await", "dynamic", "from", "nameof", "var", "yield",
+    };
+
+    /// <summary>True when C# never reads <paramref name="name"/> as an identifier.</summary>
+    internal static bool IsReservedKeyword(string name) => ReservedKeywords.Contains(name);
+
     public static string EscapeCSharpIdentifier(string name) =>
-        CSharpKeywords.Contains(name) ? $"@{name}" : name;
+        ReservedKeywords.Contains(name) || ContextualKeywords.Contains(name) ? $"@{name}" : name;
 
     public static string ToCamelCase(string name) =>
         string.IsNullOrEmpty(name) ? name : char.ToLowerInvariant(name[0]) + name[1..];

@@ -3078,7 +3078,7 @@ public class TrulicCoverageTests : IDisposable
         var boundary = Row(run, "Test.CoverageAliasBoundary.Share", 33);
         Assert.Equal(VerificationState.Unverified, boundary.State);
         Assert.Equal(["Test.CoverageAliasBoundary.Plus(100) checks=0 body=True line=17 Returned 101",
-            "check:Test.CoverageAliasBoundary.Rate() checks=1 body=False line=0 Returned False"], Calls(boundary));
+            "check:Test.CoverageAliasBoundary.Rate() checks=1 body=False line=0 Returned false"], Calls(boundary));
 
         var share = Assert.Single(TrulicCoverage.Compute(run), f => f.Target == "Test.CoverageAliasBoundary.Share");
 
@@ -3199,7 +3199,7 @@ public class TrulicCoverageTests : IDisposable
             },
             RowPin(percent));
         Assert.Equal(["Test.CoverageLanding.Percent(101) checks=0 body=True line=18 Rejected OutOfRange",
-            "check:Test.CoverageLanding.Rate() checks=1 body=False line=0 Returned False"], Calls(Row(run, percent.Target, 23)));
+            "check:Test.CoverageLanding.Rate() checks=1 body=False line=0 Returned false"], Calls(Row(run, percent.Target, 23)));
     }
 
     // Line numbers are load-bearing. `Cap` rejects through its check, which
@@ -3312,10 +3312,10 @@ public class TrulicCoverageTests : IDisposable
         }
 
         Assert.Equal(
-            "03/01/2026 00:00:00 +00:00 | Moment=03/02/2026 00:00:00 +00:00, CauseId=00000000-0000-0000-0000-000000000001",
+            "2026-03-01T00:00:00.0000000+00:00 | Moment=2026-03-02T00:00:00.0000000+00:00, CauseId=00000000-0000-0000-0000-000000000001",
             Record(10));
         Assert.Equal(
-            "03/01/2026 00:00:00 +00:00 | Moment=01/01/2026 00:00:00 +00:00, CauseId=00000000-0000-0000-0000-000000000001",
+            "2026-03-01T00:00:00.0000000+00:00 | Moment=2026-01-01T00:00:00.0000000+00:00, CauseId=00000000-0000-0000-0000-000000000001",
             Record(11));
     }
 

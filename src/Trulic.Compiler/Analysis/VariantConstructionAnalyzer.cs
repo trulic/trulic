@@ -88,6 +88,8 @@ public static class VariantConstructionAnalyzer
             }
             if (target is null
                 || target.Variant.Fields.Count >= 2
+                // A member of a declared enum that takes arguments is TypeChecker's to refuse.
+                || !isPattern && target.Union.IsEnum
                 || target.Variant.Fields.Count == argCount
                    && target.Variant.TypeCase is null)
             {
