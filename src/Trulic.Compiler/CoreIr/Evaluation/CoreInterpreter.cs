@@ -1458,6 +1458,8 @@ internal sealed partial class CoreInterpreter
         var analysis = frame.Analysis;
         if (ModuleAnalysis.SameType(source, target) || SameHostType(source, target))
             return true;
+        if (analysis.UnionOfCase(source) is { } instance)
+            return ConvertContainerProbe(instance, target, frame, depth, at);
         var sourceBase = Resolve(source, analysis)?.Base;
         var targetBase = Resolve(target, analysis)?.Base;
         if (sourceBase is not null && targetBase is not null && ConversionLattice.IsGenericInstancePair(sourceBase, targetBase, analysis))

@@ -882,7 +882,7 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
         }
         """)]
     // Values of a narrower instance, a copy and an argument, at the types that their slots give.
-    [InlineData(16, """
+    [InlineData(18, """
         shape Box<T> { V: T }
 
         shape Pair<T> { A: T, B: T }
@@ -937,6 +937,19 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
           }
 
           verify "a case as an argument" { (Slot.Full(2), []) == [Slot.Full(2.0), Slot.Full(7.0)] }
+        }
+
+        pure HeldCase(s: Slot<Integer>, all: List<Option<List<Slot<Decimal>>>>): Boolean {
+          match s {
+            Full full => {
+              let held = Some([full])
+              return all.contains(held)
+            }
+            _ => { return false }
+          }
+
+          verify "a stored case" { (Slot.Full(2), [Some([Slot.Full(2.0)])]) == true }
+          verify "another stored case" { (Slot.Full(2), [Some([Slot.Full(3.0)])]) == false }
         }
 
         pure Later(first: Boolean, n: Integer, b: Pair<Decimal>): Decimal {
