@@ -70,8 +70,7 @@ internal static class RefactorCheck
                 continue;
             var declared = Moved(definition.NameSpan);
             var now = named[Moved(reference.Span)].Where(key => after.GetDefinition(key) is not null).ToList();
-            if (now.Exists(key => after.HasAmbiguousDefinitions(key)
-                || after.GetDefinition(key)!.NameSpan is var span && (span.Uri, span.Line, span.Column) == declared))
+            if (now.Exists(key => after.IsDeclaredAt(key, declared.Uri, declared.Line, declared.Column)))
                 continue;
             var renamed = byLine[(reference.Span.Uri, reference.Span.Line)].FirstOrDefault(edit => edit.StartColumn == reference.Span.Column);
             return (reference.Span, renamed?.NewText ?? reference.Key.Name, now.FirstOrDefault());

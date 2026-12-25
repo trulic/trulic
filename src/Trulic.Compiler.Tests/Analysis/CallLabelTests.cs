@@ -157,6 +157,8 @@ public class CallLabelTests
     [InlineData("Go(Off, 1) == On then Step(z: 1) == Dim", "Step(z)", "z: 1")]
     [InlineData("Set(Off, v: 1) == On", "Set(state, v)", "v: 1")]
     [InlineData("Set(Off, 1, v: 2) == On", "Set(state, v)", "v: 2")]
+    [InlineData("Put(v: 1) == Off", "Put(v)", "v: 1")]
+    [InlineData("Go(Off, 1, 2, x: 3) == Dim", "Go(state, x)", "x: 3")]
     [InlineData("Go(Off, 1, 2, 3) == Dim", null)]
     [InlineData("Go(Off, 1, 2) == Dim", null)]
     public void ALabelInATransitionRow_NamesTheOverloadThatHasIt(string row, string? form, params string[] labels)
@@ -174,6 +176,8 @@ public class CallLabelTests
                 Step(z: Integer): On => Dim
                 Set(v: Integer): Off => On
                 Set(v: Boolean): Off => Dim
+                Put(v: Integer): Off => On
+                Put(v: Integer): init => Off
 
                 verify "go" {
             {{row}}
@@ -182,6 +186,8 @@ public class CallLabelTests
                   Step(On, 1) == Dim
                   Set(Off, 1) == On
                   Set(Off, true) == Dim
+                  Put(Off, 1) == On
+                  Put(1) == Off
                 }
               }
             }
@@ -191,7 +197,7 @@ public class CallLabelTests
             Assert.Equal(row.Contains('3') ? ["TRULIC2128"] : [], errors.Select(e => e.Code));
             return;
         }
-        Assert.Equal(labels.Select(label => ("TRULIC2182", 15, row.IndexOf(label, StringComparison.Ordinal) + 1)), errors.OrderBy(e => e.Location.Column).Select(e => (e.Code, e.Location.Line, e.Location.Column)));
+        Assert.Equal(labels.Select(label => ("TRULIC2182", 17, row.IndexOf(label, StringComparison.Ordinal) + 1)), errors.OrderBy(e => e.Location.Column).Select(e => (e.Code, e.Location.Line, e.Location.Column)));
         Assert.All(errors, e => Assert.Contains($"the order `{form}`, without", e.Help, StringComparison.Ordinal));
     }
 

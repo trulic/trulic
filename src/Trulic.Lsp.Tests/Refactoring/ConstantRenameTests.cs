@@ -337,6 +337,10 @@ public class ConstantRenameTests
           Kept(Id: Integer)
         }
 
+        union Held {
+          Other(Floor: Integer)
+        }
+
         pure Send(n: Integer): Sent
         {
           return Sent.Left { Id: n }

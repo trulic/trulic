@@ -9,6 +9,7 @@ public sealed class SymbolGraph
 {
     private readonly Dictionary<SymbolKey, SymbolDefinition> _definitions;
     private readonly HashSet<SymbolKey> _ambiguousKeys;
+    private readonly HashSet<(SymbolKey Key, string Uri, int Line, int Column)> _declared = [];
     private readonly Dictionary<SymbolKey, List<SymbolReference>> _references;
     private readonly Dictionary<string, List<(SymbolSpan Span, SymbolKey Key)>> _spansByUri;
     private readonly Dictionary<SymbolKey, (HashSet<string> Names, bool Shared)> _parameterScopes = [];
@@ -34,6 +35,7 @@ public sealed class SymbolGraph
         _ambiguousKeys = new HashSet<SymbolKey>();
         foreach (var def in definitions)
         {
+            _declared.Add((def.Key, def.NameSpan.Uri, def.NameSpan.Line, def.NameSpan.Column));
             if (_definitions.ContainsKey(def.Key))
                 _ambiguousKeys.Add(def.Key);
             _definitions[def.Key] = def;
@@ -116,6 +118,10 @@ public sealed class SymbolGraph
         _definitions.TryGetValue(key, out var def) ? def : null;
 
     public bool HasAmbiguousDefinitions(SymbolKey key) => _ambiguousKeys.Contains(key);
+
+    /// <summary>Whether a declaration of <paramref name="key"/> has its name there; an ambiguous key has more than
+    /// one.</summary>
+    public bool IsDeclaredAt(SymbolKey key, string uri, int line, int column) => _declared.Contains((key, uri, line, column));
 
     /// <summary>For a transition parameter: the names its transition already uses, and whether a read of it in a
     /// decorating block's clauses is also a read of a parameter of another overload. Null for any other symbol.</summary>
