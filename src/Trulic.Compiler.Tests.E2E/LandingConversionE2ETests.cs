@@ -998,7 +998,7 @@ public sealed class LandingConversionE2ETests
     /// with the element's check.</summary>
     [Fact]
     public void AnItemAddedToAWrittenList_LandsAtTheElementOfTheSlot() =>
-        BuiltInHeadE2ETests.AssertEveryRowPasses(18, """
+        BuiltInHeadE2ETests.AssertEveryRowPasses(21, """
             module Test.Added
 
             error E { Zero }
@@ -1050,6 +1050,12 @@ public sealed class LandingConversionE2ETests
               verify "nested" { (1) == [[1.0], [1.0]] }
             }
 
+            pure Branch(n: Integer, d: Decimal): List<List<Decimal>> {
+              return [[n]].add(n > 1 ? [n] : [d])
+              verify "a narrower list" { (2, 0.5) == [[2.0], [2.0]] }
+              verify "a list of the slot" { (1, 0.5) == [[1.0], [0.5]] }
+            }
+
             pure Field(n: Integer): Bag {
               return Bag { L: [n].add(n) }
               verify "field" { (1) == Bag { L: [1.0, 1.0] } }
@@ -1059,6 +1065,12 @@ public sealed class LandingConversionE2ETests
               let pair = Pair { A: [1.5], B: [n].add(2.5) }
               return pair.B.Length
               verify "peer" { (1) == 2 }
+            }
+
+            pure PeerBelow(n: Integer): List<Rational> {
+              let pair = Pair { B: [].add(n), A: [1.5] }
+              return pair.B
+              verify "an empty list before its peer" { (2) == [2.0] }
             }
 
             pure PeerReceiver(n: Integer): Integer {

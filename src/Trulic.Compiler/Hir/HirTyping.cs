@@ -3838,11 +3838,6 @@ internal sealed partial class HirTyping
                 RecordMappedResults(mapperBody);
                 return _analysis.BuiltInType("List", [produced], map.Location);
             }
-            // An empty list has only the type that a peer gives. The first item says what the list holds, so a merge around it
-            // sees a sibling alias.
-            if (_inherited.Contains(node) && ListBuilders.AddedTo(node) is var (empty, first) && ListBuilders.AlwaysEmpty(empty)
-                && _typed.TypeOf(first) is { } held && !MentionsAParameter(held))
-                return _analysis.BuiltInType("List", [held], node.Location);
             if (SubjectApplications.AppliedFunction(node, rowOwner) is { ReturnType: { } subjectReturn }
                 && !(node is CallExpressionSyntax { Target: { } applied } && _typed.SubjectReadByName(applied) is not null))
                 return _analysis.BindType(subjectReturn);
@@ -5058,7 +5053,13 @@ internal sealed partial class HirTyping
                     Hole(argument, CallbackRefusal(callbackOf!, $"this argument {MapEntry.TypeClause(value)}", null),
                         DiagnosticCodes.IntrinsicCallTypeMismatch);
             }
-            if (OwnListOfASiblingAdded(call) is { } own) _typed.RecordReceiver(call, own);
+            if (OwnListOfASiblingAdded(call) is { TypeArguments: [var held] } own)
+            {
+                _typed.RecordReceiver(call, own);
+                // An item that has only the type of the slot is judged by what it holds.
+                if (HeldListType(call.Arguments[0]) is { } holds && _typed.TypeOf(call.Arguments[0]) is { } typed && !ModuleAnalysis.SameType(holds, typed))
+                    Value(call.Arguments[0], env, held);
+            }
         }
 
         /// <summary>The list type of the slot, when <paramref name="node"/> adds an item to a list written at that slot:
@@ -5078,12 +5079,26 @@ internal sealed partial class HirTyping
         {
             if (!_inherited.Contains(call) || ListBuilders.AddedTo(call) is not var (receiver, item))
                 return null;
-            var added = ResultFlow.Leaves(item).Select(_typed.TypeOf).OfType<BoundType>().ToList();
-            var lists = ResultFlow.Leaves(receiver).Where(list => !ListBuilders.AlwaysEmpty(list)).Select(_typed.TypeOf).ToList();
+            var added = ResultFlow.Leaves(item).Select(HeldListType).OfType<BoundType>().ToList();
+            var lists = ResultFlow.Leaves(receiver).Where(list => !ListBuilders.AlwaysEmpty(list)).Select(HeldListType).ToList();
             return lists.All(list => list is { TypeArguments: [var element] }
                     && added.Any(type => ConversionLattice.Siblings(type, element, _analysis) is not null))
                 ? lists.FirstOrDefault()
                 : null;
+        }
+
+        /// <summary>The type that the items of a written list give it. An empty list has only the type that a peer gives, so
+        /// the first item added to it says what it holds.</summary>
+        private BoundType? HeldListType(SyntaxView node)
+        {
+            if (ListBuilders.AddedTo(node) is var (receiver, first))
+                return !ListBuilders.AlwaysEmpty(receiver) ? HeldListType(receiver)
+                    : HeldListType(first) is { } held ? _analysis.BuiltInType("List", [held], node.Location) : null;
+            var parts = ResultFlow.Branches(node) ? ResultFlow.Leaves(node).ToList() : node is ListExpressionSyntax list ? list.Elements : [];
+            var types = parts.Select(HeldListType).ToList();
+            if (types.FirstOrDefault() is not { } common || !types.All(type => type is not null && ModuleAnalysis.SameType(type, common)))
+                return _typed.TypeOf(node);
+            return node is ListExpressionSyntax ? _analysis.BuiltInType("List", [common], node.Location) : common;
         }
 
         /// <summary>Records the entry that a row's head names. True when the row took its own arguments.</summary>

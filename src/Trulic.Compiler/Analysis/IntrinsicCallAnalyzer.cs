@@ -552,6 +552,8 @@ public static class IntrinsicCallAnalyzer
         var (mapKey, mapValue) = kind == "Map" && baseType.TypeArguments.Count == 2
             ? (baseType.TypeArguments[0], baseType.TypeArguments[1])
             : ((BoundType?)null, (BoundType?)null);
+        // An item of a written list converts to its element type as an element of a list literal does.
+        var toWrittenList = call.View is { } built && ListBuilders.AddedTo(built) is not null;
         for (var i = 0; i < expected.Count; i++)
         {
             var argExpr = HirBinder.Unwrap(call.Arguments[i]);
@@ -566,6 +568,7 @@ public static class IntrinsicCallAnalyzer
             {
                 foreach (var (resultNode, resultType, resultSlot, outerSlot) in BranchArgumentMismatches(argExpr, slot, analysis))
                 {
+                    if (toWrittenList && ConversionLattice.StoredLands(resultType, resultSlot, analysis)) continue;
                     var boundResult = hir.Bind(resultNode.Node);
                     var resultEnd = boundResult.End;
                     var (resultName, resultSlotName) = TypeProse.Spellings(resultType, resultSlot);
@@ -590,9 +593,7 @@ public static class IntrinsicCallAnalyzer
                 continue;
             }
             if (slot is null || argument is null || analysis.ValueFitsSlot(argument, slot)) continue;
-            // An item of a written list converts to its element type as an element of a list literal does.
-            if (call.View is { } built && ListBuilders.AddedTo(built) is not null
-                && ConversionLattice.StoredLands(argument, slot, analysis)) continue;
+            if (toWrittenList && ConversionLattice.StoredLands(argument, slot, analysis)) continue;
             if (argExpr.View is { } constArgView && IntrinsicCallSignatures.ConstantSpellsSlot(constArgView, slot, analysis)) continue;
 
             var position = expected.Count > 1 ? $" at position {i + 1}" : string.Empty;
