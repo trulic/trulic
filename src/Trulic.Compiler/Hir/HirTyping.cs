@@ -1785,6 +1785,7 @@ internal sealed partial class HirTyping
                 CallExpressionSyntax { Target: MemberAccessExpressionSyntax { Object: { } receiver } } builder
                     when CalledMember(builder.Target) is "add" or "set" && OpenBuilder(receiver) =>
                     builder.Arguments.Prepend(receiver),
+                CallExpressionSyntax when ListBuilders.AddedTo(node) is var (built, added) => [built, added],
                 CallExpressionSyntax { Target: QualifiedNameExpressionSyntax { Parts: ["List", "Repeat"] }, Arguments: [var repeated, _] } =>
                     [repeated],
                 CallExpressionSyntax { Arguments: [var seed, LambdaExpressionSyntax { Parameters.Count: 2, Body: { } stepBody }] } fold
@@ -2906,9 +2907,12 @@ internal sealed partial class HirTyping
                 _typed.RecordConversion(node, Conversion.None.Instance);
                 _typed.ForgetMisfit(node);
             }
-            // A branch walked again at a slot no longer joins its results.
+            // A branch walked again at a slot no longer joins its results, and has the type that the slot gives.
             if (node is TernaryExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax)
+            {
                 _typed.ForgetJoin(node);
+                if (expected is not null) _typed.ForgetTransient(node);
+            }
             if (typer._rowSlots.Contains(node))
                 foreach (var part in node switch
                          {
@@ -5071,15 +5075,23 @@ internal sealed partial class HirTyping
                 ? list
                 : null;
 
-        /// <summary>The receiver's own list type, when a peer gives the slot of <paramref name="node"/> and the item is a
-        /// sibling of the receiver's element: a slot that a peer gives is no target for sibling aliases.</summary>
-        private BoundType? OwnListOfASiblingAdded(SyntaxView node) =>
-            _inherited.Contains(node) && ListBuilders.AddedTo(node) is var (receiver, item)
-            && _typed.TypeOf(receiver) is { TypeArguments: [var element] } own
-            && _typed.TypeOf(item) is { } added
-            && ConversionLattice.Siblings(added, element, _analysis) is not null
-                ? own
+        /// <summary>The type of the list that <paramref name="node"/> starts from, when a peer gives the slot and the item is
+        /// a sibling of that list's element: a slot that a peer gives is no target for sibling aliases.</summary>
+        private BoundType? OwnListOfASiblingAdded(SyntaxView node)
+        {
+            if (!_inherited.Contains(node) || ListBuilders.AddedTo(node) is not var (receiver, item))
+                return null;
+            var added = ResultFlow.Leaves(item).Select(_typed.TypeOf).OfType<BoundType>().ToList();
+            var starts = StartingLists(receiver).Where(list => !ListBuilders.AlwaysEmpty(list)).Select(_typed.TypeOf).ToList();
+            return starts.All(list => list is { TypeArguments: [var element] }
+                    && added.Any(type => ConversionLattice.Siblings(type, element, _analysis) is not null))
+                ? starts.FirstOrDefault()
                 : null;
+        }
+
+        /// <summary>The lists that a chain of <c>add</c> calls starts from, one for each branch.</summary>
+        private static IEnumerable<SyntaxView> StartingLists(SyntaxView built) => ResultFlow.Leaves(built).SelectMany(leaf =>
+            ListBuilders.AddedTo(leaf) is var (receiver, _) ? StartingLists(receiver) : [leaf]);
 
         /// <summary>Records the entry that a row's head names. True when the row took its own arguments.</summary>
         private bool RowHead(CallExpressionSyntax call, NameExpressionSyntax entry, TransitionHead transition, ImmutableDictionary<string, Symbol> env)

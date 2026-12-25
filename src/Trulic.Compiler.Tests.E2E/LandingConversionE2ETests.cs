@@ -998,10 +998,12 @@ public sealed class LandingConversionE2ETests
     /// with the element's check.</summary>
     [Fact]
     public void AnItemAddedToAWrittenList_LandsAtTheElementOfTheSlot() =>
-        BuiltInHeadE2ETests.AssertEveryRowPasses(14, """
+        BuiltInHeadE2ETests.AssertEveryRowPasses(18, """
             module Test.Added
 
             error E { Zero }
+
+            type Id: Integer
 
             type Key: Integer
               check value > 0 rejects E.Zero
@@ -1057,6 +1059,20 @@ public sealed class LandingConversionE2ETests
               let pair = Pair { A: [1.5], B: [n].add(2.5) }
               return pair.B.Length
               verify "peer" { (1) == 2 }
+            }
+
+            pure PeerReceiver(n: Integer): Integer {
+              let pair = Pair { A: [1.5], B: (n > 1 ? [n] : [n].add(n)).add(n) }
+              return pair.B.Length
+              verify "a list" { (2) == 2 }
+              verify "a list with an added item" { (1) == 3 }
+            }
+
+            pure PeerItem(n: Integer, b: Id): Option<Integer> {
+              let pair = Pair { A: [1], B: [b].add(n > 1 ? n : b) }
+              return pair.B.get(1)
+              verify "a base value" { (2, Id(7)) == Some(2) }
+              verify "an alias value" { (1, Id(7)) == Some(7) }
             }
 
             pure Keys(n: Integer, m: Integer): List<Key> rejects E.Zero {

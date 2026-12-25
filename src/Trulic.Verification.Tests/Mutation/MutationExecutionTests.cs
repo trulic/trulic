@@ -422,17 +422,13 @@ public sealed class MutationExecutionTests : IDisposable
     [Fact]
     public void ARowTheEvaluatorRefuses_SendsItsVariantsToCompiledCSharp_AndTheRunSaysWhy()
     {
-        // The evaluator holds no case of a generic union, so it refuses the scope's rows, and their variants run as
-        // compiled C#.
+        // The evaluator refuses the Text of a list, so it refuses the scope's rows, and their variants run as compiled C#.
         const string lower = """
             module Probe.EvalLower
 
-            union Box<T> { Full(Item: T), Empty }
-
             pure Size(n: Integer): Integer
             {
-              let box: Box<Integer> = Box.Full(n)
-              if (n == 3 && box != Box.Empty) {
+              if (n == 3 && [n].Text != "") {
                 return 3
               }
               return 2
@@ -462,17 +458,14 @@ public sealed class MutationExecutionTests : IDisposable
     [Fact]
     public void AVariantThatReachesWhatTheEvaluatorRefuses_FallsBackToCompiledCSharp_AndTheRunSaysWhich()
     {
-        // The baseline rows of Late never reach the generic union, so the scope's rows run on the evaluator. The variant that
+        // The baseline rows of Late never reach the Text of a list, so the scope's rows run on the evaluator. The variant that
         // deletes the guard reaches it, the evaluator refuses that variant's run, and the variant runs as compiled C#.
         const string late = """
             module Probe.EvalFallback
 
-            union Box<T> { Full(Item: T), Empty }
-
             pure Held(n: Integer): Integer
             {
-              let box: Box<Integer> = Box.Full(n)
-              return box == Box.Empty ? 0 : n
+              return [n].Text == "" ? 0 : n
 
               verify "held" {
                 (3) == 3

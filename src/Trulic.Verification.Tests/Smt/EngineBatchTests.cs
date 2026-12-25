@@ -456,19 +456,15 @@ public sealed class EngineBatchTests
     {
         var (hir, fn) = Bind("""
             module Check.Choices
-            union Choice<T> {
-              Full(Item: T)
-              Empty
-            }
-            pure Due(n: Integer): Choice<Integer> {
-              return Choice.Full(n)
-              verify "one" { (1) == Choice.Full(1) }
+            pure Due(n: Integer): Boolean {
+              return [n].Text == ""
+              verify "one" { (1) == false }
             }
             """);
         using var batch = new EngineBatch(hir, ["Choices.trulic"]);
         var actual = Assert.Single(batch.Run(fn, new(1, 42)).Trials).Engines!;
         Assert.Equal(ComparisonState.Refused, actual.State);
-        Assert.Equal("a case of the generic Choice at line 7, column 10", actual.Reason);
+        Assert.Equal("the Text projection of a List at line 3, column 10", actual.Reason);
     }
 
     [Fact]

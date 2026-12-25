@@ -442,20 +442,14 @@ public class IncrementalDriverTests : IDisposable
     [Fact]
     public void ExecuteEntries_RowTheEvaluatorRefuses_CompilesTheClosure_AndSaysWhy()
     {
-        // The evaluator holds no case of a generic union, so it refuses the row, and the whole load compiles: one load
-        // never mixes the evidence of two branch tables.
+        // The evaluator refuses the Text of a list, so it refuses the row, and the whole load compiles: one load never
+        // mixes the evidence of two branch tables.
         var module = Parse("""
             module Test.Boxes
 
-            union Box<T> { Full(Item: T), Empty }
-
             pure Size(n: Integer): Integer
             {
-              let box: Box<Integer> = Box.Full(n)
-              return match box {
-                Box.Full(item) => item
-                Box.Empty => 0
-              }
+              return [n].Text == "" ? 0 : n
 
               verify "size" {
                 (3) == 3
@@ -1746,16 +1740,13 @@ public class IncrementalDriverTests : IDisposable
     [Fact]
     public void Dispose_UnloadsTheAssemblyLoadContext()
     {
-        // The evaluator refuses a row over a generic union, so the closure compiles and loads an ALC.
+        // The evaluator refuses the Text of a list, so the closure compiles and loads an ALC.
         var module = Parse("""
             module Test.Disp
 
-            union Box<T> { Full(Item: T), Empty }
-
             pure J(n: Integer): Boolean
             {
-              let box: Box<Integer> = Box.Full(n)
-              return box != Box.Empty
+              return [n].Text != ""
 
               verify "J basic" {
                 (3) == true
