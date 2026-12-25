@@ -281,8 +281,8 @@ internal sealed partial class HirReader
                 : null;
 
         if (node is MemberAccessExpressionSyntax { Object: { } memberObj, MemberName: { } memberName }
-            && SynthesizeMemberRead(
-                memberObj, memberName, node.Location, scope, types, boundTypes, analysis, binders) is { } memberType)
+            && TrySynthesizeMemberRead(
+                memberObj, memberName, node.Location, scope, types, boundTypes, analysis, binders, out var memberType))
             return memberType;
 
         if (node is CallExpressionSyntax call
@@ -383,7 +383,9 @@ internal sealed partial class HirReader
             ? element
             : null;
 
-    private BoundType? SynthesizeMemberRead(
+    /// <summary>Whether <paramref name="memberName"/> is a field that the object declares. A field whose own type does not
+    /// bind has a null <paramref name="type"/>.</summary>
+    private bool TrySynthesizeMemberRead(
         SyntaxView memberObj,
         string memberName,
         SourceLocation location,
@@ -391,7 +393,8 @@ internal sealed partial class HirReader
         IReadOnlyDictionary<string, WrittenType> types,
         IReadOnlyDictionary<string, BoundType>? boundTypes,
         ModuleAnalysis analysis,
-        ISet<string>? binders)
+        ISet<string>? binders,
+        out BoundType? type)
     {
         var objectType = Read(memberObj, scope, types, boundTypes, analysis, binders);
         if (memberName == "Length"
@@ -399,23 +402,21 @@ internal sealed partial class HirReader
             && analysis.ResolveBaseType(objectType)?.Base.Identity is
                 BoundTypeIdentity.BuiltIn { Name: "String" or "Bytes" or "List" or "Map" })
         {
-            return analysis.BuiltInType("Integer", location);
+            type = analysis.BuiltInType("Integer", location);
+            return true;
         }
         if (objectType is not null)
         {
             var ownedField = analysis.MemberTypeOf(objectType, memberName)
                 ?? (memberName == "Value" ? ValueOf(objectType, analysis) : null);
-            if (ownedField is not null)
-                return analysis.Relocate(ownedField, location);
+            type = ownedField is null ? null : analysis.Relocate(ownedField, location);
+            return ownedField is not null;
         }
-        else if (DeclaredName(memberObj, scope, analysis) is { } declaredObject)
-        {
-            var fieldType = ResolveMemberTypeRef(
-                declaredObject, memberName, analysis);
-            if (fieldType is not null)
-                return analysis.BindType(fieldType);
-        }
-        return null;
+        var declaredField = DeclaredName(memberObj, scope, analysis) is { } declaredObject
+            ? ResolveMemberTypeRef(declaredObject, memberName, analysis)
+            : null;
+        type = declaredField is null ? null : analysis.BindType(declaredField);
+        return declaredField is not null;
     }
 
     private BoundType? SynthesizeReceiverCall(

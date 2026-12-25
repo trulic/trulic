@@ -22,6 +22,7 @@ public sealed class NestingLimitTests
     [InlineData("receiver calls")]
     [InlineData("calls")]
     [InlineData("match")]
+    [InlineData("match subject")]
     [InlineData("if")]
     [InlineData("else if")]
     [InlineData("conditional")]
@@ -88,6 +89,7 @@ public sealed class NestingLimitTests
             "calls" => ("pure G(a: Integer): Integer { return a\n  verify \"g\" { (1) == 1 } }\n",
                 $"return {Times("G(")}a{Times(")")}"),
             "match" => ("", $"return {Times("match a { 1 => ")}a{Times(", _ => 1 }")}"),
+            "match subject" => ("", $"return {Times("match ")}a{Times(" { 1 => 1, _ => 0 }")}"),
             "if" => ("", $"{Times("if (b) { ")}return 1{Times(" }")}\n  return a"),
             "else if" => ("", string.Concat(Enumerable.Range(0, depth).Select(i => $"if (a == {i + 2}) {{ return {i} }} else "))
                 + "{ return a }"),
