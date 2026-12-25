@@ -20,22 +20,28 @@ internal static class AstDump
     /// Renders the module's syntax tree. Pass <paramref name="includeSpans"/> false to compare
     /// two trees that say the same thing at different positions.
     /// </summary>
-    public static string Render(ParsedModule module, bool includeSpans = true, bool canonicalizeImports = false) =>
-        Render(module.Syntax, includeSpans, canonicalizeImports);
+    public static string Render(ParsedModule module, bool includeSpans = true, bool canonical = false) =>
+        Render(module.Syntax, includeSpans, canonical);
 
     /// <summary>
     /// Renders the syntax view tree. Pass <paramref name="includeSpans"/> false to compare
-    /// two trees that say the same thing at different positions.
+    /// two trees that say the same thing at different positions, and <paramref name="canonical"/> true to compare
+    /// two spellings that the formatter treats as one.
     /// </summary>
-    public static string Render(SyntaxView root, bool includeSpans = true, bool canonicalizeImports = false)
+    public static string Render(SyntaxView root, bool includeSpans = true, bool canonical = false)
     {
         var sb = new StringBuilder();
-        RenderNode(root, sb, 0, includeSpans, canonicalizeImports);
+        RenderNode(root, sb, 0, includeSpans, canonical);
         return sb.ToString();
     }
 
-    private static void RenderNode(SyntaxView node, StringBuilder sb, int indent, bool includeSpans, bool canonicalizeImports)
+    private static void RenderNode(SyntaxView node, StringBuilder sb, int indent, bool includeSpans, bool canonical)
     {
+        // The formatter orders imports, and writes the pattern `-(1)` as `-1`.
+        string? signed = null;
+        if (canonical && node is UnaryPatternSyntax { FoldedSignedLiteral: { } folded, Operand: { } literal })
+            (node, signed) = (literal, folded.RawValue);
+
         sb.Append(node.GetType().Name);
         if (includeSpans)
             sb.Append(' ').Append(Span(node));
@@ -43,18 +49,20 @@ internal static class AstDump
         foreach (var prop in Properties(node.GetType()))
         {
             var value = prop.GetValue(node);
-            if (canonicalizeImports)
+            if (canonical)
             {
                 if (node is ModuleSyntax && prop.Name == nameof(ModuleSyntax.Imports) && value is IReadOnlyList<ImportSyntax> imports)
                     value = imports.OrderBy(i => i.ModulePath, StringComparer.Ordinal).ToList();
                 else if (node is ImportSyntax && prop.Name == nameof(ImportSyntax.TypeList) && value is IReadOnlyList<string> types)
                     value = types.OrderBy(t => t, StringComparer.Ordinal).ToList();
+                else if (signed is not null && prop.Name == nameof(LiteralPatternSyntax.RawValue))
+                    value = signed;
             }
-            RenderProperty(prop.Name, value, sb, indent + 1, includeSpans, canonicalizeImports);
+            RenderProperty(prop.Name, value, sb, indent + 1, includeSpans, canonical);
         }
     }
 
-    private static void RenderProperty(string name, object? value, StringBuilder sb, int indent, bool includeSpans, bool canonicalizeImports)
+    private static void RenderProperty(string name, object? value, StringBuilder sb, int indent, bool includeSpans, bool canonical)
     {
         var pad = new string(' ', indent * 2);
 
@@ -66,7 +74,7 @@ internal static class AstDump
 
             case SyntaxView child:
                 sb.Append(pad).Append(name).Append(": ");
-                RenderNode(child, sb, indent, includeSpans, canonicalizeImports);
+                RenderNode(child, sb, indent, includeSpans, canonical);
                 break;
 
             case string s:
@@ -90,7 +98,7 @@ internal static class AstDump
                 for (var i = 0; i < items.Count; i++)
                 {
                     sb.Append(' ', (indent + 1) * 2).Append('[').Append(i).Append("] ");
-                    RenderNode(items[i], sb, indent + 1, includeSpans, canonicalizeImports);
+                    RenderNode(items[i], sb, indent + 1, includeSpans, canonical);
                 }
                 break;
             }

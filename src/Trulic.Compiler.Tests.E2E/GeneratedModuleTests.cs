@@ -13,9 +13,10 @@ using SyntaxKind = Trulic.Compiler.Syntax.Tree.SyntaxKind;
 
 namespace Trulic.Compiler.Tests.E2E;
 
-/// <summary>Compiles modules that nobody wrote: a module of the documentation, the examples or the emitter snapshots with
-/// one to three changes. A change puts another node of the same kind in the place of a node, most often one of the same
-/// module, or replaces or deletes a token. Most changed modules are wrong, and a diagnostic must say so.</summary>
+/// <summary>Compiles modules that nobody wrote: a module of the documentation, the examples, the emitter snapshots or
+/// <c>Constructs</c> with one to three changes. A change puts another node in the place of a node, most often one of the
+/// same kind and the same module, or replaces or deletes a token. Most changed modules are wrong, and a diagnostic must
+/// say so.</summary>
 public sealed class GeneratedModuleTests(ITestOutputHelper output)
 {
     private static readonly int? NightlySeed =
@@ -27,7 +28,49 @@ public sealed class GeneratedModuleTests(ITestOutputHelper output)
     private static readonly Lazy<Dictionary<string, ParsedModule>> Library = new(() =>
         Files("examples", "stdlib", "patterns").Select(TrulicParser.Parse).ToDictionary(module => module.Name));
 
+    /// <summary>The constructs that a change cannot start from. The root is the whole file, <c>HistoryState</c> has no text,
+    /// and no valid module holds the others.</summary>
+    private static readonly HashSet<SyntaxKind> OutOfReach =
+    [
+        SyntaxKind.SourceFile, SyntaxKind.HistoryState, SyntaxKind.Error,
+        // Retired spellings that still parse, so that a diagnostic can name the new one.
+        SyntaxKind.RemovedNamespaceClause, SyntaxKind.ProjectionDeclaration, SyntaxKind.ProjectionInit, SyntaxKind.WhenHandler,
+        SyntaxKind.TaggedClause, SyntaxKind.IsExpectation, SyntaxKind.IsNotExpectation, SyntaxKind.NeverBlock,
+        // Forms that the analysis always refuses.
+        SyntaxKind.IndexExpression, SyntaxKind.ListPattern, SyntaxKind.MemberAccessPattern,
+    ];
+
     private enum Outcome { NotParsed, Refused, Accepted }
+
+    /// <summary>The nodes of the valid modules. A change picks a kind before a node, so a rare construct changes as often
+    /// as a common one.</summary>
+    private sealed class Nodes
+    {
+        public Nodes(IEnumerable<SyntaxTree> trees)
+        {
+            var all = trees.SelectMany(tree => tree.Root.DescendantNodes()).Where(node => node.Span.Length > 0).ToList();
+            ByKind = ByKindOf(all);
+            ByParent = all.GroupBy(node => node.Parent!.Kind).ToDictionary(place => place.Key, ByKindOf);
+            OneSpelling = [.. ByKind.Where(own => own.Value.DistinctBy(node => node.ToString()).Count() == 1).Select(own => own.Key)];
+        }
+
+        public SortedDictionary<SyntaxKind, List<SyntaxNode>> ByKind { get; }
+
+        /// <summary>The nodes that stand in the same kind of place, by the kind of their parent.</summary>
+        public Dictionary<SyntaxKind, SortedDictionary<SyntaxKind, List<SyntaxNode>>> ByParent { get; }
+
+        /// <summary>The kinds with one text, such as <c>_</c> and <c>unchanged</c>. Another node of the kind changes nothing.</summary>
+        public HashSet<SyntaxKind> OneSpelling { get; }
+
+        public static SyntaxNode Any(SortedDictionary<SyntaxKind, List<SyntaxNode>> nodes, Random random)
+        {
+            var ofKind = nodes.ElementAt(random.Next(nodes.Count)).Value;
+            return ofKind[random.Next(ofKind.Count)];
+        }
+
+        private static SortedDictionary<SyntaxKind, List<SyntaxNode>> ByKindOf(IEnumerable<SyntaxNode> nodes) =>
+            new(nodes.GroupBy(node => node.Kind).ToDictionary(own => own.Key, own => own.ToList()));
+    }
 
     /// <summary>How far a module went. An accepted module can have no row to run and no claim to answer.</summary>
     private sealed class Journey
@@ -43,25 +86,18 @@ public sealed class GeneratedModuleTests(ITestOutputHelper output)
     {
         var seed = NightlySeed ?? 2032;
         var random = new Random(seed);
-        var trees = Modules().Where(IsAccepted).Select(SyntaxTree.Parse).ToList();
-        var kinds = trees
-            .SelectMany(tree => tree.Root.DescendantNodes())
-            .Where(node => node.Span.Length > 0)
-            .GroupBy(node => node.Kind)
-            .OrderBy(nodes => nodes.Key)
-            .ToDictionary(nodes => nodes.Key, nodes => nodes.ToList());
-        var order = kinds.Keys.ToList();
+        var nodes = new Nodes(Modules().Where(IsAccepted).Select(SyntaxTree.Parse));
+        // Put a new construct in a module of the folder Constructs.
+        Assert.Equal(OutOfReach.Order(), Enum.GetValues<SyntaxKind>().Except(nodes.ByKind.Keys));
 
         var journeys = new List<Journey>();
         var failures = new SortedDictionary<string, string>(StringComparer.Ordinal);
         for (var i = 0; i < (NightlySeed.HasValue ? 50_000 : 1_000); i++)
         {
-            // The first change picks the kind before the node, so a rare construct changes as often as a common one.
-            var ofKind = kinds[order[random.Next(order.Count)]];
             var journey = new Journey();
-            var source = Replace(ofKind[random.Next(ofKind.Count)], kinds, random, journey);
+            var source = Replace(Nodes.Any(nodes.ByKind, random), nodes, random, journey);
             for (var more = random.Next(3); more > 0; more--)
-                source = Change(SyntaxTree.Parse(source), kinds, random, journey);
+                source = Change(SyntaxTree.Parse(source), nodes, random, journey);
 
             if (journey.Changed.Count == 0)
                 continue;
@@ -74,12 +110,12 @@ public sealed class GeneratedModuleTests(ITestOutputHelper output)
         Report(seed, journeys);
         Assert.True(failures.Count == 0, $"seed {seed}: {string.Join("\n\n", failures.Values)}");
         Assert.True(journeys.Count(journey => journey.Outcome == Outcome.Refused) > 200, "too few changed modules reach the analysis");
-        Assert.True(journeys.Count(journey => journey.Outcome == Outcome.Accepted) > 100, "too few changed modules compile");
+        Assert.True(journeys.Count(journey => journey.Outcome == Outcome.Accepted) > 75, "too few changed modules compile");
     }
 
     private void Report(int seed, List<Journey> journeys)
     {
-        var constructs = Enum.GetValues<SyntaxKind>()
+        var constructs = Enum.GetValues<SyntaxKind>().Except(OutOfReach)
             .Select(kind => (Kind: kind, Changed: journeys.Where(journey => journey.Changed.Contains(kind)).ToList())).ToList();
         string Without(Func<Journey, bool> stage) =>
             string.Join(", ", constructs.Where(c => c.Changed.Count > 0 && !c.Changed.Any(stage)).Select(c => c.Kind));
@@ -116,8 +152,11 @@ public sealed class GeneratedModuleTests(ITestOutputHelper output)
             .Where(snippet => !snippet.IsIgnored)
             .Select(snippet => DocSnippetChecker.Prepare(snippet.Code))
             .Concat(Files("examples", "stdlib", "patterns"))
-            .Concat(Files(Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests", "CodeGen", "Snapshots")))
+            .Concat(Files(TestFolder("CodeGen", "Snapshots"), TestFolder("Constructs")))
             .Distinct(StringComparer.Ordinal);
+
+    private static string TestFolder(params string[] path) =>
+        Path.Combine([GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests", .. path]);
 
     private static IEnumerable<string> Files(params string[] folders) =>
         folders.SelectMany(folder => Directory.EnumerateFiles(Path.Combine(AppContext.BaseDirectory, folder), "*.trulic", SearchOption.AllDirectories))
@@ -207,12 +246,12 @@ public sealed class GeneratedModuleTests(ITestOutputHelper output)
         return source;
     }
 
-    private static string Change(SyntaxTree tree, Dictionary<SyntaxKind, List<SyntaxNode>> kinds, Random random, Journey journey)
+    private static string Change(SyntaxTree tree, Nodes nodes, Random random, Journey journey)
     {
         if (random.Next(4) > 0)
         {
-            var nodes = tree.Root.DescendantNodes().Where(node => node.Span.Length > 0).ToList();
-            return nodes.Count == 0 ? tree.Text : Replace(nodes[random.Next(nodes.Count)], kinds, random, journey);
+            var own = tree.Root.DescendantNodes().Where(node => node.Span.Length > 0).ToList();
+            return own.Count == 0 ? tree.Text : Replace(own[random.Next(own.Count)], nodes, random, journey);
         }
         var tokens = tree.Root.DescendantTokens().Where(token => token.Text.Length > 0).ToList();
         var token = tokens[random.Next(tokens.Count)];
@@ -220,13 +259,22 @@ public sealed class GeneratedModuleTests(ITestOutputHelper output)
         return Splice(token.Parent!, token.Span.Start, token.Span.End, text, journey);
     }
 
-    private static string Replace(SyntaxNode node, Dictionary<SyntaxKind, List<SyntaxNode>> kinds, Random random, Journey journey)
+    private static string Replace(SyntaxNode node, Nodes nodes, Random random, Journey journey)
     {
-        var siblings = random.Next(10) < 7
-            ? node.Tree.Root.DescendantNodes().Where(other => other.Kind == node.Kind && other != node && other.Span.Length > 0).ToList()
-            : [];
-        var from = siblings.Count > 0 ? siblings : kinds.GetValueOrDefault(node.Kind) ?? [node];
-        return Splice(node, node.Span.Start, node.Span.End, from[random.Next(from.Count)].ToString(), journey);
+        SyntaxNode other;
+        if ((nodes.OneSpelling.Contains(node.Kind) || random.Next(10) == 0) && nodes.ByParent.TryGetValue(node.Parent!.Kind, out var place))
+        {
+            other = Nodes.Any(place, random);
+        }
+        else
+        {
+            var siblings = random.Next(10) < 7
+                ? node.Tree.Root.DescendantNodes().Where(sibling => sibling.Kind == node.Kind && sibling != node && sibling.Span.Length > 0).ToList()
+                : [];
+            var from = siblings.Count > 0 ? siblings : nodes.ByKind.GetValueOrDefault(node.Kind) ?? [node];
+            other = from[random.Next(from.Count)];
+        }
+        return Splice(node, node.Span.Start, node.Span.End, other.ToString(), journey);
     }
 
     // Equal text in another place is no change.

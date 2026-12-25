@@ -33,7 +33,8 @@ import { REPO_ROOT, Token, loadTrulicGrammar, paintedScope, tokenizeWith } from 
 // it, but the grammar gives it no scope: the formatter's snapshots that keep a
 // retired `projection` as written are not unhighlighted keywords.
 const RETIRED = retiredSpellings();
-const KEYWORDS = new Set([...lexerKeywords()].filter((word) => !RETIRED.has(word)));
+// `from` is a keyword only after the `]` of a row of facts, so the lexer does not know it.
+const KEYWORDS = new Set([...lexerKeywords(), "from"].filter((word) => !RETIRED.has(word)));
 const HARD_KEYWORDS = new Set([...hardLexerKeywords()].filter((word) => !RETIRED.has(word)));
 const BUILT_IN_TYPES = new Set([...builtInTypeNames(), ...builtInGenericNames()]);
 
@@ -85,10 +86,9 @@ describe("grammar sweep over every tracked .trulic file", () => {
 
   it("puts no keyword scope on a word the lexer does not know", () => {
     // The limit, measured: this reports a stale word only where the corpus
-    // spells it. Restoring the `moment` rule turns it red; restoring the `from`
-    // rule does not, because every tracked `from` sits in a comment.
-    // `grammarScopes.test.ts` covers those five words by name, over source it
-    // writes itself.
+    // spells it. Restoring the `moment` rule turns it red.
+    // `grammarScopes.test.ts` covers such words by name, `from` as an ordinary
+    // name among them, over source it writes itself.
     expect(violations((t) => spuriousKeywordScope(t, KEYWORDS))).toEqual([]);
   });
 

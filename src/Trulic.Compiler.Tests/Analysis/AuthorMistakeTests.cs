@@ -62,6 +62,8 @@ public sealed class AuthorMistakeTests
         { Returns("Item", "{ Count: n, Text: \"a\", Size: 1 }"), DiagnosticCodes.InvalidFieldAccess, "'Size'" },
         { Returns("Item", "{ Count: Color.Red, Text: \"a\" }"), DiagnosticCodes.DeclaredTypeMismatch, "by field 'Count' of 'Item'" },
         { "const Limit: Weigth = 1", DiagnosticCodes.UndefinedType, "'Weigth'" },
+        { Returns("Item", "Item { \"Count\": n }"), DiagnosticCodes.UnexpectedToken, "not the entries of a map" },
+        { Returns("Status", "Status.Open { \"Count\": n }"), DiagnosticCodes.UnexpectedToken, "not the entries of a map" },
 
         // Values at a slot of another type.
         { Returns("Weight", "Date(\"2024-01-01\")"), DiagnosticCodes.ScalarSlotTypeMismatch, "`Weight`" },
@@ -223,7 +225,8 @@ public sealed class AuthorMistakeTests
     [MemberData(nameof(Mistakes))]
     public void AMistake_GetsOneDiagnostic(string source, string code, string says)
     {
-        var errors = SemanticAnalyzer.Analyze([TrulicParser.Parse(Declarations + source)]).Diagnostics
+        var (module, unparsed) = TrulicParser.TryParse(Declarations + source);
+        var errors = (unparsed.Count > 0 ? unparsed : SemanticAnalyzer.Analyze([module!]).Diagnostics)
             .Where(d => d.Severity == DiagnosticSeverity.Error && !IsMissingEvidence(d.Code))
             .ToList();
 

@@ -212,8 +212,9 @@ This control does not analyze or run the changed modules.
 
 ### Changed modules to compile
 
-Each module comes from the documentation, the examples or the emitter snapshots and has one to three changes. A change replaces
-a node with another of the same kind, most often one of the same module, or replaces or deletes a token.
+Each module comes from the documentation, the examples, the emitter snapshots or the test folder `Constructs`, and has one to
+three changes. A change replaces a node, or replaces or deletes a token. The new node most often has the same kind and comes
+from the same module. One time in ten it is any construct that can stand in the same kind of place.
 A module compiles with the examples, patterns and standard library modules that it imports.
 A wrong module must get a diagnostic. A module without an error goes through the generated C#, the documentation, the rows and
 the proofs. No stage may throw, and each module has two minutes.
@@ -221,9 +222,12 @@ A stack overflow ends the test process. The module is then in the temporary fold
 The control does not compile the generated C#. It does not tell whether a diagnostic is the right one.
 The pull request set is a smoke test. A rare crash needs the nightly set.
 
-The nightly summary shows how far each construct went. It counts the modules with a change to that construct that were refused,
-compiled, ran a row or got an answer to a claim. A zero shows a construct that the control does not test at that stage.
-A count does not show that the row or the claim read the changed construct.
+The control fails when no valid module holds a construct of the language. Add the construct to a module in `Constructs`.
+The control leaves out the constructs that no valid module can hold, such as `is` in an expectation and a pattern for a list.
+
+The nightly summary shows how far each construct went. It counts the modules where a change replaced or deleted that construct, and
+how many of them were refused, compiled, ran a row or got an answer to a claim. A zero shows a construct that the control does
+not test at that stage. A count does not show that the row or the claim read the changed construct.
 
 ### Refunds after capture
 

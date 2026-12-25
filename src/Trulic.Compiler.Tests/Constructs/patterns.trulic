@@ -1,0 +1,91 @@
+module Constructs.Patterns
+
+shape Box<T> {
+  Item: T
+}
+
+shape Bag<T, U> {
+  Left: T
+  Right: U
+}
+
+shape Sack<U, T> {
+  Left: T
+  Right: U
+}
+
+union Held(Box<Integer>, Box<String>, Bag<Integer, String>) {
+  Nothing
+}
+
+enum Size {
+  Small = 1
+  Large = 2
+}
+
+enum Weight {
+  Light = 3
+  Heavy as "heavy_load"
+}
+
+enum Color {
+  Red as "red_paint"
+  Blue
+}
+
+// The formatter removes the parentheses of these patterns. The parser must still read them.
+pure Count(held: Held): Integer {
+  return match held {
+    Box<Integer> { Item: -(1) } => 0
+    Box<Integer> box => box.Item
+    Box<String> => 2
+    Bag<Integer, String> { Left: (3), Right: _ } => 4
+    Bag<Integer, String> bag => bag.Left
+    (Nothing) => 5
+  }
+
+  verify "each case" {
+    (Box { Item: -1 }) == 0
+    (Box { Item: 7 }) == 7
+    (Box { Item: "a" }) == 2
+    (Bag { Left: 3, Right: "b" }) == 4
+    (Bag { Left: 9, Right: "b" }) == 9
+    (Held.Nothing) == 5
+  }
+}
+
+pure Flip(on: Boolean, size: Size): Boolean {
+  return match (on, size) {
+    (false, Size.Small) => true
+    (true, _) => false
+    (_, Large) => true
+  }
+
+  verify "each switch" {
+    (false, Size.Small) == true
+    (true, Size.Small) == false
+    (true, Size.Large) == false
+    (false, Size.Large) == true
+  }
+}
+
+pure Price(weight: Weight, color: Color): Integer {
+  return match (weight, color) {
+    (Weight.Light, Color.Red) => 1
+    (Heavy, Color.Blue) => 2
+    (_, _) => 3
+  }
+
+  verify "each price" {
+    (Weight.Light, Color.Red) == 1
+    (Weight.Heavy, Color.Blue) == 2
+    (Weight.Heavy, Color.Red) == 3
+    (Weight.Light, Color.Blue) == 3
+  }
+}
+
+pure Swap(sack: Sack<String, Integer>): Bag<String, Integer> {
+  return Bag<String, Integer> { Left: sack.Right, Right: sack.Left }
+
+  verify "swap" { (Sack<String, Integer> { Left: 1, Right: "a" }) is { Left: "a", Right: 1 } }
+}

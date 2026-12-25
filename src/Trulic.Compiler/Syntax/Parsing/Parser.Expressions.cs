@@ -1446,7 +1446,8 @@ public sealed partial class Parser
             OpenAt(start, ExprOrPattern(SyntaxKind.ConstructExpression));
             SkipNewlines();
             var allSimpleBinders = ParseConstructFieldList(
-                isMapLiteral, "to close the constructor", "constructor fields", expectedPayload && !isMapLiteral);
+                isMapLiteral, "to close the constructor", "constructor fields", expectedPayload && !isMapLiteral,
+                allowEntries: isMapConstructor);
             CloseNode();
             return !isMapLiteral && typeArgCount == 0 && partCount == 1 && allSimpleBinders
                 && firstName.Value.Length > 0 && char.IsUpper(firstName.Value[0])
@@ -1509,7 +1510,8 @@ public sealed partial class Parser
     }
 
     /// <summary>A constructor's or a record pattern's braced fields, opening at the current <c>{</c>.</summary>
-    private bool ParseConstructFieldList(bool isMap, string closeContext, string itemNoun, bool expectedPayload = false)
+    private bool ParseConstructFieldList(
+        bool isMap, string closeContext, string itemNoun, bool expectedPayload = false, bool allowEntries = false)
     {
         var savedCanFollow = _canFollowWithMatchGuard;
         _canFollowWithMatchGuard = false;
@@ -1519,7 +1521,7 @@ public sealed partial class Parser
             using var node = Node(SyntaxKind.ConstructFieldList);
             Advance(); // {
             SkipNewlines();
-            var allSimpleBinders = ParseConstructFields(isMap, expectedPayload);
+            var allSimpleBinders = ParseConstructFields(isMap, expectedPayload, allowEntries);
             SkipNewlines();
             ExpectMemberListClose(TokenKind.RBrace, closeContext, itemNoun);
             return allSimpleBinders;
@@ -1530,7 +1532,7 @@ public sealed partial class Parser
         }
     }
 
-    private bool ParseConstructFields(bool isMap, bool expectedPayload = false)
+    private bool ParseConstructFields(bool isMap, bool expectedPayload, bool allowEntries)
     {
         var total = 0;
         var mapEntries = 0;
@@ -1559,6 +1561,14 @@ public sealed partial class Parser
             {
                 InPatternContext(ParseVerifyPatternItem);
                 allSimpleBinders = false;
+            }
+            else if (!allowEntries && IsMapEntryKey(Kind))
+            {
+                throw Error(
+                    "a construction sets the fields of a value, not the entries of a map",
+                    Current,
+                    label: "a field name goes here",
+                    help: "write `Field: value` to set a field, or `Map<K, V> { \"key\": value }` to build a map");
             }
             else
             {

@@ -61,7 +61,7 @@ public partial class FormatterCorpusRoundTripTests
 
     /// <summary>The tree of <paramref name="source"/> as text, without spans, import order and layout hints.</summary>
     internal static string Meaning(string source, string what = "a module") =>
-        LayoutNeutral(AstDump.Render(FormatterCorpus.Parse(source, what), includeSpans: false, canonicalizeImports: true));
+        LayoutNeutral(AstDump.Render(FormatterCorpus.Parse(source, what), includeSpans: false, canonical: true));
 
     /// <summary>
     /// Drops the trailing-comma flags, which are layout HINTS the tree carries
