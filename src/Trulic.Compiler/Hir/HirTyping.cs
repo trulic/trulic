@@ -5179,6 +5179,8 @@ internal sealed partial class HirTyping
             CollectionOperationContract? callbackOf, ImmutableDictionary<string, Symbol> env, BoundType? expected)
         {
             var seedIndex = intrinsic is { Name: "fold" } && call.Arguments.Count == 2 ? 0 : -1;
+            // The slot of a field of a generic construction can be an open type parameter, which waits for the fold's own type.
+            if (seedIndex == 0 && expected is not null && MentionsTypeParameter(expected)) expected = null;
             var takesCallback = callbackOf?.CallbackArgumentIndex == i;
             if (i == seedIndex + 1 && seedIndex >= 0 && call.Arguments[i] is LambdaExpressionSyntax seeded
                 && _typed.TypeOf(call.Arguments[seedIndex]) is null
@@ -5190,7 +5192,8 @@ internal sealed partial class HirTyping
                 {
                     _lambdaHints[(step, 0)] = accumulator;
                     _foldAccumulators[call] = accumulator;
-                    if (!_lambdaResults.ContainsKey(step))
+                    // A later walk can give the call a slot, and the seed that takes it moves the accumulator there.
+                    if (!_lambdaResults.TryGetValue(step, out var earlier) || !ModuleAnalysis.SameType(earlier, accumulator))
                     {
                         _lambdaResults[step] = accumulator;
                         if (step.Body is { } stepBody)
@@ -5345,14 +5348,37 @@ internal sealed partial class HirTyping
 
         private void WithChildren(WithExpressionSyntax with, ImmutableDictionary<string, Symbol> env, BoundType? expected)
         {
-            // The copy has the type of its record, so a union or a trait at the slot takes the copy and not
-            // the record it copies.
-            var recordSlot = expected is not null && _analysis.ResolveBaseType(expected)?.Base is { } slotBase
-                && _analysis.ResolvedDeclarationOf(slotBase) is { IsRecord: false } ? null : expected;
+            // The copy has the type of its record, so the slot takes the copy and not the record it copies. Only a record
+            // that the slot types takes it, and an alias at the slot has no fields to copy.
+            var recordSlot = expected is null ? null : _analysis.ResolveBaseType(expected)?.Base ?? expected;
+            if (recordSlot is not null
+                && (_analysis.ResolvedDeclarationOf(recordSlot) is { IsRecord: false }
+                    || with.Base is { } copied && !IsTypedByItsSlot(copied, recordSlot)))
+                recordSlot = null;
+            // An earlier walk without the slot gave the record its own type.
+            if (recordSlot is not null && with.Base is { } rebuilt)
+            {
+                _typed.ForgetTransient(with);
+                _typed.ForgetTransient(Unwrap(rebuilt));
+            }
             var baseType = with.Base is { } withBase ? Value(withBase, env, recordSlot) : null;
             foreach (var assignment in with.Assignments)
                 Assignment(assignment, env, baseType);
         }
+
+        /// <summary>True when the record that <paramref name="value"/> gives has its type from <paramref name="slot"/>: it is
+        /// built here without type arguments, or its branches share no type. A fold keeps the type of an earlier walk.</summary>
+        private bool IsTypedByItsSlot(SyntaxView value, BoundType slot) =>
+            ResultFlow.Branches(value) && Peek(value) is null
+            || ResultFlow.Leaves(value).Any(leaf => Unwrap(leaf) switch
+            {
+                ConstructExpressionSyntax construct => construct.Type is not { TypeArgs.Count: > 0 },
+                WithExpressionSyntax { Base: { } inner } => IsTypedByItsSlot(inner, slot),
+                CallExpressionSyntax { Target: { } target, Arguments: [var seed, LambdaExpressionSyntax] } fold =>
+                    CalledMember(target) == "fold" && IsTypedByItsSlot(seed, slot)
+                    && (_typed.TypeOf(fold) is not { } earlier || ModuleAnalysis.SameType(earlier, slot)),
+                _ => false,
+            });
 
         private void BinaryChildren(SyntaxView binary, string op, SyntaxView leftNode, SyntaxView rightNode, ImmutableDictionary<string, Symbol> env)
         {

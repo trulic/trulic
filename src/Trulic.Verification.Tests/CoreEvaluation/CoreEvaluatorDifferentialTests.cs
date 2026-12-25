@@ -843,6 +843,158 @@ public sealed class CoreEvaluatorDifferentialTests(ITestOutputHelper output)
           verify "its alias" { (Cat { Name: "c" }, Tabby(Cat { Name: "b" })) == [Tabby(Cat { Name: "b" })] }
         }
         """)]
+    // A union that lists a trait holds each shape and entity that declares it.
+    [InlineData(7, """
+        trait Named { Name: String }
+
+        shape Cat : Named { Name: String, Lives: Integer }
+
+        entity Dog(Id) : Named { Id: Integer, Name: String }
+
+        shape Box<T> : Named { Name: String, V: T }
+
+        shape Rock { Mass: Integer }
+
+        union Pet(Rock, Named, Integer)
+
+        const Tom: Pet = Cat { Name: "tom", Lives: 9 }
+
+        pure NameOf(pet: Pet): String {
+          return match pet {
+            Rock rock => "rock"
+            Named named => named.Name
+            Integer number => "a number"
+          }
+
+          verify "a shape" { (Cat { Name: "a", Lives: 1 }) == "a" }
+          verify "an entity" { (Dog { Id: 1, Name: "b" }) == "b" }
+          verify "a generic shape" { (Box<Integer> { Name: "c", V: 1 }) == "c" }
+          verify "a shape that declares no trait" { (Rock { Mass: 1 }) == "rock" }
+          verify "a failing row" { (4) == "4" }
+        }
+
+        pure Held(cat: Cat): Boolean {
+          let pet: Pet = cat
+          return pet == Tom
+
+          verify "the constant" { (Cat { Name: "tom", Lives: 9 }) == true }
+          verify "another cat" { (Cat { Name: "tom", Lives: 8 }) == false }
+        }
+        """)]
+    // Values of a narrower instance, a copy and an argument, at the types that their slots give.
+    [InlineData(18, """
+        shape Box<T> { V: T }
+
+        shape Pair<T> { A: T, B: T }
+
+        union Slot<T> {
+          Full(V: T)
+          Both(A: T, B: T)
+          Empty
+        }
+
+        pure Bound(s: Slot<Integer>): Slot<Decimal> {
+          return match s {
+            Both both => both with { A: 7 }
+            Full full => full
+            Empty => Slot.Empty
+          }
+
+          verify "an updated case" { (Slot.Both { A: 1, B: 2 }) == Slot.Both { A: 7.0, B: 2.0 } }
+          verify "a case" { (Full(3)) == Full(3.0) }
+        }
+
+        pure Copied(box: Box<Integer>, n: Integer): Box<Decimal> {
+          return box with { V: n }
+
+          verify "copied" { (Box { V: 1 }, 5) == Box { V: 5.0 } }
+          verify "a failing copy" { (Box { V: 1 }, 5) == Box { V: 1.0 } }
+        }
+
+        error E { High }
+
+        type Small: Box<Decimal>
+          check value.V < 10 rejects E.High
+          verify "small" { (Box { V: 1 }) == Small(Box { V: 1.0 }) }
+
+        pure Entered(n: Integer): Small rejects E.High {
+          return Box { V: 1 } with { V: n }
+
+          verify "a copy enters its alias" { (5) == Small(Box { V: 5.0 }) }
+          verify "a copy fails the check" { (50) rejects E.High }
+        }
+
+        pure Reduced(ns: List<Integer>): Box<Decimal> {
+          return ns.fold(Box { V: 1 }, (acc, n) => acc) with { V: 0.5 }
+
+          verify "a copy of a fold" { ([1]) == Box { V: 0.5 } }
+        }
+
+        pure Case(s: Slot<Integer>, all: List<Slot<Decimal>>): List<Slot<Decimal>> {
+          return match s {
+            Full full => all.add(full).add(full with { V: 7 })
+            _ => all
+          }
+
+          verify "a case as an argument" { (Slot.Full(2), []) == [Slot.Full(2.0), Slot.Full(7.0)] }
+        }
+
+        pure HeldCase(s: Slot<Integer>, all: List<Option<List<Slot<Decimal>>>>): Boolean {
+          match s {
+            Full full => {
+              let held = Some([full])
+              return all.contains(held)
+            }
+            _ => { return false }
+          }
+
+          verify "a stored case" { (Slot.Full(2), [Some([Slot.Full(2.0)])]) == true }
+          verify "another stored case" { (Slot.Full(2), [Some([Slot.Full(3.0)])]) == false }
+        }
+
+        pure Later(first: Boolean, n: Integer, b: Pair<Decimal>): Decimal {
+          let pair = first ? Pair { A: 1, B: 2 } with { A: n } : b
+          return FirstOf(pair)
+
+          verify "a type from a later use" { (true, 4, Pair { A: 0.5, B: 0.5 }) == 4.0 }
+        }
+
+        pure FirstOf(pair: Pair<Decimal>): Decimal {
+          return pair.A
+
+          verify "first" { (Pair { A: 0.5, B: 1.5 }) == 0.5 }
+        }
+
+        pure Arms(n: Integer, d: Decimal): List<Rational> {
+          let items = match n > 1 {
+            true => [n]
+            false => [d, 1.5]
+          }
+          return items
+
+          verify "a narrower arm" { (2, 0.5) == [2] }
+        }
+
+        pure Folded(ns: List<Integer>): List<Rational> {
+          let pair = Pair { A: [1.5], B: ns.fold([0], (acc, n) => [n]) }
+          return pair.B
+
+          verify "a step beside a wider field" { ([1, 2]) == [2] }
+        }
+
+        pure Added(rows: List<List<Decimal>>, n: Integer): List<List<Decimal>> {
+          return rows.add([n])
+
+          verify "added" { ([[0.5]], 2) == [[0.5], [2.0]] }
+        }
+
+        pure Has(rows: List<List<Decimal>>, n: Integer): Boolean {
+          return rows.contains([n])
+
+          verify "an equal list" { ([[2.0]], 2) == true }
+          verify "another list" { ([[2.5]], 2) == false }
+        }
+        """)]
     public void AModuleAnAuthorCanWrite_RunsAlikeInTheEditorAndTheCli(int rows, string source)
     {
         var (modules, paths) = Analyze([("Written.trulic", "module Test.Written\n" + source)]);

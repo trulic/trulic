@@ -432,6 +432,8 @@ internal sealed partial class ExpressionEmitSession
         int depth,
         Dictionary<string, Recursion> converting)
     {
+        if (analysis.UnionOfCase(source) is { } union)
+            return ConvertContainerValue($"(({Common.SpellBoundType(union, BoundTypeNamespace)})({value}))", union, target, analysis, depth, converting);
         var sourceResolution = analysis.ResolveBaseType(source);
         var targetResolution = analysis.ResolveBaseType(target);
         var sourceBase = sourceResolution?.Base;

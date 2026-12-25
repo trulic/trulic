@@ -5515,7 +5515,9 @@ takes and the type it was given: `s.contains(1)` over a `String` is `` `contains
 on a `String` takes a `String` argument, and `1` has type `Integer` ``. A list
 element, a map key and a map value take the receiver's own type arguments,
 and an integer literal there takes the type of its slot (§3): `xs.add(1)` over
-a `List<Decimal>` is legal. A list written at a slot (a list literal, a
+a `List<Decimal>` is legal. A container or a generic instance converts there as
+at a declared slot (§3.3.1, §3.9.8): over a `List<List<Decimal>>`, `rows.add([n])`
+holds an `Integer` `n` as a `Decimal`. A list written at a slot (a list literal, a
 `List.Repeat` or an `add` to one) has the slot's element type, so an added item
 lands there as an element of a literal does: at a `List<Decimal>`, `[n].add(1.5)`
 holds an `Integer` `n` as a `Decimal`. Where another field infers the slot, as in
@@ -8460,6 +8462,8 @@ pure UpdateStatus(order: Order, newStatus: OrderStatus): Order {
 - Creates a new `Order` instance with the updated `Status` field
 - All other fields (`Id`, `Total`) are copied from the original
 - The original `order` remains unchanged
+- The copy has the type of its base, and fills a slot as a value of that type does (§3.9.8): over a
+  `b: Box<Integer>`, `b with { V: 7 }` fills a `Box<Decimal>` slot, and `b with { V: 1.5 }` is `TRULIC2115`
 
 The base is a shape, an entity or the union case a pattern binds (`Green g => g with { Level: 2 }`).
 Any other value has no fields to set: `n with { X: 1 }` over an `Integer`, a `String`, a list, a map's entry, an

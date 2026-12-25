@@ -475,9 +475,12 @@ internal sealed partial class ExpressionEmitSession
     private string BranchAt(CoreExpr value, BoundType? join)
     {
         var written = Value(value);
-        if (join is null || value.Type is not { } own || ModuleAnalysis.SameType(own, join) || _typeAnalysis is not { } analysis
-            || value is CoreConversion or CoreLanding or CoreBlock
-            || Stripped(value) is CoreNone or CoreLiteral { Kind: LiteralKind.None })
+        var given = value;
+        while (given is CoreBlock { Statements.Length: 0, Result: { } result })
+            given = result;
+        if (join is null || given.Type is not { } own || ModuleAnalysis.SameType(own, join) || _typeAnalysis is not { } analysis
+            || given is CoreConversion or CoreLanding or CoreBlock
+            || Stripped(given) is CoreNone or CoreLiteral { Kind: LiteralKind.None })
             return written;
         return ConvertContainerValue(written, own, join, analysis, depth: 0) ?? written;
     }
