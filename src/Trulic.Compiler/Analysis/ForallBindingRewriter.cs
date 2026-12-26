@@ -84,6 +84,13 @@ public static class ForallBindingRewriter
                     .ToList();
             }
         }
+        return new RewriteResult(source, 0, Array.Empty<Diagnostic>(), Plans(tree, diagnostics));
+    }
+
+    /// <summary>One plan for each <c>forall</c> block of <paramref name="tree"/> that <paramref name="diagnostics"/> report
+    /// a missing binding for. It adds every binding the block misses.</summary>
+    internal static IReadOnlyList<Plan> Plans(SyntaxTree tree, IEnumerable<Diagnostic> diagnostics)
+    {
         var findings = diagnostics
             .Where(d => d.MissingForallBinding is not null)
             .ToList();
@@ -116,6 +123,6 @@ public static class ForallBindingRewriter
                 }
             }
         }
-        return new RewriteResult(source, 0, Array.Empty<Diagnostic>(), plans);
+        return plans;
     }
 }

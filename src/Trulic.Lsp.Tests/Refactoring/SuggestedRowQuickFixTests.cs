@@ -2,6 +2,7 @@ using System.Threading;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Trulic.Lsp.Verification;
+using Trulic.Verification.Fixes;
 using LspDiagnostic = OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic;
 using LspRange = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 
@@ -491,7 +492,9 @@ public class SuggestedRowQuickFixTests
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, TwoOneLineBlocks, version: 1);
 
-        var first = Assert.Single(await ActionsAsync(workspace, TwoDiagnostics(workspace, signRow)));
+        var both = (await ActionsAsync(workspace, TwoDiagnostics(workspace, signRow))).ToList();
+        Assert.Equal(2, both.Count);
+        var first = both[0];
         Assert.Equal($"Add verify row `{signRow}` to Sign, then state the result", first.Title);
         var firstEdit = EditOf(first, workspace);
         Assert.Equal((9, 16, 9, 26), (firstEdit.Range.Start.Line, firstEdit.Range.Start.Character, firstEdit.Range.End.Line, firstEdit.Range.End.Character));
@@ -515,7 +518,7 @@ public class SuggestedRowQuickFixTests
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(Uri, TwoOneLineBlocks, version: 7);
 
-        var action = Assert.Single(await ActionsAsync(workspace, TwoDiagnostics(workspace)));
+        var action = Assert.Single(await ActionsAsync(workspace, [TwoDiagnostics(workspace)[0]]));
         var change = Assert.Single(action.Edit!.DocumentChanges!);
         Assert.Equal(7, change.TextDocumentEdit!.TextDocument.Version);
 
@@ -604,10 +607,10 @@ public class SuggestedRowQuickFixTests
         const string source = "module M\r\npure F(n: Integer): Integer\r\n{\r\n    return n\r\n\r\n    verify \"f\" { (1) == 1 /* C\r\nD */ }\r\n}\r\n";
         var module = Trulic.Compiler.Syntax.TrulicParser.TryParse(source).Module!;
 
-        var edit = TrulicCodeActionHandler.PlanSuggestedRowEdit(Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(source), module, "F", "(2) == ___", null);
+        var edit = DiagnosticFixes.SuggestedRowEdit(Trulic.Compiler.Syntax.Tree.SyntaxTree.Parse(source), module, "F", "(2) == ___", null);
 
         Assert.NotNull(edit);
-        var updated = Apply(source, edit);
+        var updated = Trulic.Compiler.Syntax.Tree.TextChange.Apply(source, [edit.Value]);
         Assert.Contains("/* C\r\nD */", updated, StringComparison.Ordinal);
         Assert.DoesNotContain("\r\r", updated, StringComparison.Ordinal);
         Assert.DoesNotMatch("(?<!\r)\n", updated);

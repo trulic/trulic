@@ -60,16 +60,17 @@ public class CliPolicyAdapterTests
     [Fact]
     public void ReportKindOf_MapsEveryKindName_AndNothingElse()
     {
-        var kinds = new[] { "junit", "trx", "cobertura", "proofs" }
+        var kinds = new[] { "junit", "trx", "cobertura", "proofs", "diagnostics" }
             .ToDictionary(name => name, Trulic.Cli.CliPolicy.CliPolicyFunctions.ReportKindOf);
 
         Assert.Equal(ReportKind.Junit, kinds["junit"]);
         Assert.Equal(ReportKind.Trx, kinds["trx"]);
         Assert.Equal(ReportKind.Cobertura, kinds["cobertura"]);
         Assert.Equal(ReportKind.Proofs, kinds["proofs"]);
-        // Four names, four kinds, and Unknown for the rest: the union bounds
-        // the population, so a fifth kind fails here until it gets a name.
-        Assert.Equal(5, typeof(ReportKind.Variants).GetNestedTypes().Length);
+        Assert.Equal(ReportKind.Diagnostics, kinds["diagnostics"]);
+        // Five names, five kinds, and Unknown for the rest: the union bounds
+        // the population, so a sixth kind fails here until it gets a name.
+        Assert.Equal(6, typeof(ReportKind.Variants).GetNestedTypes().Length);
         Assert.Equal(ReportKind.Unknown, Trulic.Cli.CliPolicy.CliPolicyFunctions.ReportKindOf("JUnit"));
         Assert.Equal(ReportKind.Unknown, Trulic.Cli.CliPolicy.CliPolicyFunctions.ReportKindOf(""));
     }

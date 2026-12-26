@@ -2,7 +2,6 @@ using System.Threading;
 using OmniSharp.Extensions.LanguageServer.Protocol;
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
 using Trulic.Compiler.Diagnostics;
-using Trulic.Lsp.Refactoring;
 using LspDiagnostic = OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic;
 using LspRange = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 
@@ -40,21 +39,47 @@ public class ValueNameFixTests
         return workspace;
     }
 
+    private static IReadOnlyList<CodeAction> FixesAt(TrulicWorkspace workspace, int line, int column) =>
+        [.. new TrulicCodeActionHandler(workspace).FixActions(Uri, new Container<LspDiagnostic>(new LspDiagnostic
+        {
+            Code = DiagnosticCodes.PascalCaseValueName,
+            Range = new LspRange(new Position(line - 1, column - 1), new Position(line - 1, column)),
+            Message = "value name",
+        })).Select(item => item.CodeAction!)];
+
     [Fact]
     public void TheFix_RenamesTheParameterAndItsReads_AndLeavesTheTypeAndItsCases()
     {
         // `Status:` of the parameter is line 8, column 11.
-        var fix = ValueNameFix.At(Open(Source), Uri, 8, 11);
+        var fix = Assert.Single(FixesAt(Open(Source), 8, 11));
 
-        Assert.NotNull(fix);
-        Assert.Equal("Rename 'Status' to 'status'", fix.Value.Title);
-        var edits = fix.Value.Outcome.Edits!
-            .Select(e => (e.Line, e.Column, e.NewText))
-            .OrderBy(e => e.Line).ThenBy(e => e.Column)
+        Assert.Equal("Rename 'Status' to 'status'", fix.Title);
+        var edits = Assert.Single(fix.Edit!.DocumentEdits()).Value
+            .Select(e => (e.Range.Start.Line + 1, e.Range.Start.Character + 1, e.NewText))
+            .OrderBy(e => e)
             .ToList();
         Assert.Equal(
             [(8, 11, "status"), (9, 16, "status"), (11, 10, "status")],
             edits);
+    }
+
+    [Fact]
+    public void TheFix_RenamesTheLabelsOfTheParameter_InEachDocument()
+    {
+        const string callerUri = "file:///caller.trulic";
+        const string caller = "module Test.Caller\n\nimport Test.Values { Make, Status }\n\npure Draft(n: Integer): Status {\n  return Make(Status: Status.Draft, Count: n)\n}\n";
+        var labelled = Source.Replace("    _ => Status\n  }\n", "    _ => Status\n  }\n\n  verify \"labels\" {\n    (Status: Status.Draft, Count: 3) == Status.Ready(3)\n  }\n", StringComparison.Ordinal);
+        var workspace = Open(labelled);
+        workspace.OpenDocument(callerUri, caller);
+
+        var edits = Assert.Single(FixesAt(workspace, 8, 27)).Edit!.DocumentEdits();
+
+        Assert.Equal(["(8,27) count", "(10,27) count", "(15,28) count"], Shown(edits.Single(e => e.Key.ToString() == Uri).Value));
+        Assert.Equal(["(6,37) count"], Shown(edits.Single(e => e.Key.ToString() == callerUri).Value));
+
+        static IEnumerable<string> Shown(IEnumerable<TextEdit> edits) =>
+            edits.OrderBy(e => (e.Range.Start.Line, e.Range.Start.Character))
+                .Select(e => $"({e.Range.Start.Line + 1},{e.Range.Start.Character + 1}) {e.NewText}");
     }
 
     [Fact]
@@ -68,7 +93,7 @@ public class ValueNameFixTests
             }
             """;
 
-        Assert.Null(ValueNameFix.At(Open(taken), Uri, 3, 10));
+        Assert.Empty(FixesAt(Open(taken), 3, 10));
     }
 
     [Fact]
@@ -82,7 +107,7 @@ public class ValueNameFixTests
             }
             """;
 
-        Assert.Null(ValueNameFix.At(Open(clean), Uri, 3, 10));
+        Assert.Empty(FixesAt(Open(clean), 3, 10));
     }
 
     [Fact]

@@ -12,6 +12,7 @@ using Trulic.Compiler.Docs;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification;
+using Trulic.Verification.Fixes;
 using Trulic.Verification.Mutation;
 using Trulic.Verification.Smt;
 using MutationBaseline = Trulic.Verification.Mutation.MutationBaseline;
@@ -31,7 +32,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         public bool Verbose { get; init; }
 
         [CommandOption("--report <KIND=PATH>")]
-        [Description("Write a report: junit=<file>, trx=<file>, cobertura=<file> (.trulic line and decision coverage) or proofs=<dir> (checked Z3 proof artifacts). Repeat for several kinds")]
+        [Description("Write a report: junit=<file>, trx=<file>, cobertura=<file> (.trulic line and decision coverage), proofs=<dir> (checked Z3 proof artifacts) or diagnostics=<file> (JSON of each diagnostic and its fixes). Repeat for several kinds")]
         public string[] Reports { get; init; } = [];
 
         [CommandOption("--docs-source <MODE>")]
@@ -101,6 +102,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             return 1;
         }
 
+        using var collected = DiagnosticOutput.WithReport(reports.Results?.Diagnostics);
         try
         {
             return await BuildAsync(settings, reports, cancellationToken).ConfigureAwait(false);
@@ -198,6 +200,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         TrulicRoot workspace, Settings settings, ReportRequests reports, ProofArtifactWriter? proofs, CancellationToken cancellationToken)
     {
         using var sourceRoot = DiagnosticOutput.WithSourceRoot(workspace.Directory);
+        reports.Results?.Diagnostics?.Enter(workspace.Directory, workspace.ConfigPath);
         foreach (var diag in workspace.Diagnostics)
             DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
 
@@ -232,6 +235,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             outcomes.Add(await BuildProjectAsync(member.WithDocsSource(source), settings, reports, proofs, build, cancellationToken).ConfigureAwait(false));
         }
 
+        reports.Results?.Diagnostics?.Enter(workspace.Directory, workspace.ConfigPath);
         var runs = outcomes.Select(o => o.Run).OfType<WorkspaceMemberRun>().ToList();
         var errors = 0;
         var proofErrors = 0;
@@ -399,6 +403,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         ExplorationFeedback.Clear(system.Directory);
         var displayRoot = member?.DisplayRoot ?? system.Directory;
         using var sourceRoot = DiagnosticOutput.WithSourceRoot(displayRoot);
+        reports.Results?.Diagnostics?.Enter(displayRoot, system.ConfigPath);
 
         foreach (var diag in system.Diagnostics)
             DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
@@ -455,7 +460,10 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
                     DiagnosticCodes.FileNotFormatted,
                     "File is not formatted. Run `trulic compile fix`.",
                     DiagnosticSeverity.Warning,
-                    new Trulic.Compiler.Syntax.SourceLocation(1, 1)), relative));
+                    new Trulic.Compiler.Syntax.SourceLocation(1, 1))
+                {
+                    Fix = DiagnosticFixes.Format(tree, formatted.Output),
+                }, relative));
             }
         }
 
@@ -479,6 +487,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             collectInputs: explore);
         sw.Stop();
         proofs?.AddProject(run);
+        reports.Results?.Diagnostics?.Analyzed(run, sources, projects);
 
         var withheld = FailedExample.WithheldClaims(run.Modules, run.Results);
         var attributed = TrulicProjectConfigLoader.ApplyOverrides(run.ModuleDiagnostics, config)

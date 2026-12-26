@@ -48,6 +48,9 @@ public sealed record VerifyRun(
     public IReadOnlyDictionary<string, IReadOnlySet<Coverage.OutcomeKey>> UntakenOutcomes { get; init; } =
         new Dictionary<string, IReadOnlySet<Coverage.OutcomeKey>>();
 
+    /// <summary>The findings behind <see cref="DeadOutcomes"/>, each with the diagnostic it reports.</summary>
+    internal IReadOnlyList<DeadOutcomeRule.Finding> DeadOutcomeFindings { get; init; } = [];
+
     internal IReadOnlyList<Compiler.Docs.DocSearch> Searches { get; init; } = [];
 
     internal Smt.ExplorationInputs? Inputs { get; init; }

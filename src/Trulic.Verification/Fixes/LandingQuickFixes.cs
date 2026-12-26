@@ -1,9 +1,11 @@
 using System.Text.RegularExpressions;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
 
-namespace Trulic.Lsp.Refactoring;
+namespace Trulic.Verification.Fixes;
 
 internal static class LandingQuickFixes
 {

@@ -47,39 +47,40 @@ public static class MemberSpellingRewriter
             analysis = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory, projects);
         }
         var (indexOf, shared) = SourceRewriteSupport.BuildUniqueModuleIndex(analysis.Modules);
-        var sites = sources.Select(_ => new List<(int Line, int Column, string Name)>()).ToList();
+        var sites = sources.Select(_ => new List<Diagnostic>()).ToList();
         foreach (var (moduleName, diagnostic) in analysis.ModuleDiagnostics)
         {
-            if (diagnostic.Code != DiagnosticCodes.MemberSpelling || diagnostic.Found is not { } name
+            if (diagnostic.Code != DiagnosticCodes.MemberSpelling
                 || moduleName is null || shared.Contains(moduleName) || !indexOf.TryGetValue(moduleName, out var index))
                 continue;
-            sites[index].Add((diagnostic.Location.Line, diagnostic.Location.Column, name));
+            sites[index].Add(diagnostic);
         }
         return [.. sources.Select((source, i) => sites[i].Count == 0 ? (source, 0) : Apply(source, sites[i]))];
     }
 
-    private static (string Output, int Applied) Apply(string source, IEnumerable<(int Line, int Column, string Name)> sites)
+    private static (string Output, int Applied) Apply(string source, IEnumerable<Diagnostic> sites)
     {
         var tree = SyntaxTree.Parse(source);
-        var names = new SortedDictionary<int, SyntaxToken>();
-        foreach (var (line, column, name) in sites)
-        {
-            var at = tree.GetOffset(new SourceLocation(line, column));
-            if (at < 0) continue;
-            var token = tree.FindToken(at);
-            if ((NameAfter(token, at, name) ?? NameBeforeAColon(token, at, name)) is { } found)
-                names[found.Span.Start] = found;
-        }
-        var changes = new List<TextChange>();
-        foreach (var token in names.Values)
-        {
-            var renamed = MemberSpellings.CollectionReplacement(token.Text)
-                ?? MemberSpellings.CurrentOf(token.Text) ?? token.Text;
-            var end = EmptyArgumentList(token) is { } close ? close.Span.End : token.Span.End;
-            if (renamed == token.Text && end == token.Span.End) continue;
-            changes.Add(new TextChange(new SourceSpan(token.Span.Start, end - token.Span.Start), renamed));
-        }
-        return changes.Count == 0 ? (source, 0) : (TextChange.Apply(source, changes), changes.Count);
+        var changes = new SortedDictionary<int, TextChange>();
+        foreach (var site in sites)
+            if (Plan(tree, site) is { } change)
+                changes[change.Span.Start] = change;
+        return changes.Count == 0 ? (source, 0) : (TextChange.Apply(source, changes.Values), changes.Count);
+    }
+
+    /// <summary>The change that writes the member <paramref name="diagnostic"/> names as Trulic spells it.</summary>
+    internal static TextChange? Plan(SyntaxTree tree, Diagnostic diagnostic)
+    {
+        var at = tree.GetOffset(diagnostic.Location);
+        if (at < 0 || diagnostic.Found is not { } name) return null;
+        var start = tree.FindToken(at);
+        if ((NameAfter(start, at, name) ?? NameBeforeAColon(start, at, name)) is not { } token) return null;
+        var renamed = MemberSpellings.CollectionReplacement(token.Text)
+            ?? MemberSpellings.CurrentOf(token.Text) ?? token.Text;
+        var end = EmptyArgumentList(token) is { } close ? close.Span.End : token.Span.End;
+        return renamed == token.Text && end == token.Span.End
+            ? null
+            : new TextChange(new SourceSpan(token.Span.Start, end - token.Span.Start), renamed);
     }
 
     /// <summary>The member name at <paramref name="at"/>, or the first one after a dot in the member path

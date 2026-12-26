@@ -139,7 +139,7 @@ public sealed class CompileArgumentsTests : IDisposable
     {
         var (exit, output) = Run(args);
 
-        Assert.Equal($"Error: Unknown --report kind '{kind}'. Valid: junit, trx, cobertura, proofs.\n", output);
+        Assert.Equal($"Error: Unknown --report kind '{kind}'. Valid: junit, trx, cobertura, proofs, diagnostics.\n", output);
         Assert.Equal(1, exit);
         Assert.Empty(Directory.GetFiles(_root, "*.xml"));
         Assert.Empty(Directory.GetFiles(_root, "*.trx"));

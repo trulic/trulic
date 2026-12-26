@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trulic.dev/spec/diagnostics-report.schema.json",
+  "title": "Trulic Diagnostics Report",
+  "description": "The file that `trulic compile --report diagnostics=<FILE>` writes. Any change MUST bump `schemaVersion` and add an entry to `diagnostics-report.CHANGELOG.md`.",
+  "type": "object",
+  "required": ["schemaVersion", "toolchain", "diagnostics"],
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": { "const": "1.0" },
+    "toolchain": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The Trulic version that wrote the report."
+    },
+    "diagnostics": {
+      "type": "array",
+      "description": "Each diagnostic that the build printed, in the same order. A build that stops early lists what it found before it stopped.",
+      "items": { "$ref": "#/$defs/diagnostic" }
+    }
+  },
+  "$defs": {
+    "file": {
+      "type": "string",
+      "minLength": 1,
+      "description": "A path from the folder of the root `trulic.json`, with `/` separators."
+    },
+    "position": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "diagnostic": {
+      "type": "object",
+      "required": ["code", "severity", "message", "help", "file", "line", "column", "link", "fixes"],
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "pattern": "^TRULIC[0-9]{4}$",
+          "description": "The stable code. The wording of `message` and `help` can change."
+        },
+        "severity": {
+          "enum": ["error", "warning", "info"],
+          "description": "The severity after the `diagnostics` settings in `trulic.json`."
+        },
+        "message": { "type": "string" },
+        "help": { "type": ["string", "null"] },
+        "file": {
+          "oneOf": [{ "$ref": "#/$defs/file" }, { "type": "null" }]
+        },
+        "line": {
+          "oneOf": [{ "$ref": "#/$defs/position" }, { "type": "null" }],
+          "description": "The line, from 1, or null when the diagnostic is about the whole file or project."
+        },
+        "column": {
+          "oneOf": [{ "$ref": "#/$defs/position" }, { "type": "null" }],
+          "description": "The column, from 1, in UTF-16 code units."
+        },
+        "link": {
+          "type": "string",
+          "format": "uri",
+          "description": "The documentation of the code, for the version that wrote the report."
+        },
+        "fixes": {
+          "type": "array",
+          "description": "The quick fixes that an editor offers for the diagnostic.",
+          "items": { "$ref": "#/$defs/fix" }
+        }
+      }
+    },
+    "fix": {
+      "type": "object",
+      "required": ["title", "applies", "edits"],
+      "additionalProperties": false,
+      "properties": {
+        "title": { "type": "string", "minLength": 1 },
+        "applies": {
+          "enum": ["automatic", "choice"],
+          "description": "`automatic`: `trulic compile fix` makes this fix. `choice`: the author decides, because the fix leaves a blank, takes something away or is one of several answers."
+        },
+        "edits": {
+          "type": "array",
+          "minItems": 1,
+          "description": "Text edits that belong together and do not overlap. Each position is in the text that the build read, so apply them from the last position to the first. The edits of two fixes can overlap: apply one fix, then build again.",
+          "items": { "$ref": "#/$defs/edit" }
+        }
+      }
+    },
+    "edit": {
+      "type": "object",
+      "required": ["file", "startLine", "startColumn", "endLine", "endColumn", "newText"],
+      "additionalProperties": false,
+      "description": "Replaces the text from the start position up to the end position with `newText`. An insertion has two equal positions.",
+      "properties": {
+        "file": { "$ref": "#/$defs/file" },
+        "startLine": { "$ref": "#/$defs/position" },
+        "startColumn": { "$ref": "#/$defs/position" },
+        "endLine": { "$ref": "#/$defs/position" },
+        "endColumn": { "$ref": "#/$defs/position" },
+        "newText": { "type": "string" }
+      }
+    }
+  }
+}

@@ -24,6 +24,9 @@ trulic compile
 # Write TRX / JUnit XML and Cobertura coverage for CI integration
 trulic compile --report trx=results.trx --report cobertura=coverage.xml
 
+# Write each diagnostic and its fixes as JSON for a review tool or an agent
+trulic compile --report diagnostics=diagnostics.json
+
 # Export checked Z3 proof artifacts for verified proof claims
 trulic compile --report proofs=proof-artifacts
 

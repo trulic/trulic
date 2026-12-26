@@ -254,9 +254,10 @@ Every command acts on one **system**: the folder of the first `trulic.json` at o
 trulic compile
 
 # Write reports for CI: TRX or JUnit XML, Cobertura coverage over the .trulic
-# sources (see docs/coverage.md), checked Z3 proof artifacts
+# sources (see docs/coverage.md), diagnostics with their fixes, checked Z3 proof artifacts
 trulic compile --report junit=results.xml
 trulic compile --report trx=results.trx --report cobertura=coverage/trulic.xml
+trulic compile --report diagnostics=diagnostics.json
 trulic compile --report proofs=proof-artifacts
 
 # Record the mutation baseline so later builds can reuse current measurements.
@@ -316,6 +317,40 @@ A configuration or compilation error can stop a run before verification.
 The report names missing obligations individually and summarizes other causes in `trulic compile (aborted)`.
 Ctrl+C exits 130. A write failure fails the command and appears in any other writable test report.
 Invalid command lines write no reports.
+
+<a id="diagnostics-report"></a>
+
+**A diagnostics report gives a tool the fixes that the editor offers.** `--report diagnostics=FILE` writes JSON for each diagnostic, also when the build fails. An entry holds the code, the severity, the location, the message, the help line, a link and the fixes. Each fix is a list of text edits and says when it applies:
+
+| `applies` | Meaning |
+| --- | --- |
+| `automatic` | `trulic compile fix` makes the same change |
+| `choice` | The change states intent, such as an expected result or which name to keep. A person decides |
+
+```json
+{
+  "code": "TRULIC2232",
+  "severity": "warning",
+  "message": "`Shop.Money` is imported, but nothing in this module uses it",
+  "help": null,
+  "file": "order.trulic",
+  "line": 2,
+  "column": 1,
+  "link": "https://github.com/trulic/trulic/blob/main/docs/diagnostic-codes.md#trulic2232",
+  "fixes": [
+    {
+      "title": "Remove the import of `Shop.Money`",
+      "applies": "automatic",
+      "edits": [
+        { "file": "order.trulic", "startLine": 2, "startColumn": 1, "endLine": 3, "endColumn": 1, "newText": "" }
+      ]
+    }
+  ]
+}
+```
+
+Lines and columns start at 1, a column counts UTF-16 code units, and the end of an edit is not part of it. Apply one fix, then build again: two fixes can change the same text.
+A failed claim or extra input is not a diagnostic. Read it in the JUnit or TRX report. The [schema](spec/diagnostics-report.schema.json) defines every field, and its [changelog](spec/diagnostics-report.CHANGELOG.md) names each change.
 
 **The mutation step shows its progress.** It prints its plan first, then a live display on a terminal or a line in a log when a phase passes into a new tenth; `--verbose` adds each survivor as it is found and the slowest declarations. The first Ctrl+C stops the build, prints what it measured and exits 130; the next build reuses the finished variant runs the outcome cache keeps. See [§6.12](language-reference.md#612-mutation-analysis).
 
