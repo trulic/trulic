@@ -33,7 +33,12 @@ public static class TrulicParseSupport
     public static IReadOnlyDictionary<string, string> MetaActual(object? raw) =>
         new Dictionary<string, string>
         {
-            ["actual"] = raw is null ? "null" : (Convert.ToString(raw, CultureInfo.InvariantCulture) ?? "null"),
+            ["actual"] = raw switch
+            {
+                null => "null",
+                JsonElement { ValueKind: JsonValueKind.String } json when !TryText(json, out _) => json.GetRawText(),
+                _ => Convert.ToString(raw, CultureInfo.InvariantCulture) ?? "null",
+            },
         };
 
     public static object? KeyValue(string key) =>
@@ -79,9 +84,16 @@ public static class TrulicParseSupport
         if (raw is JsonElement && ReadJson(raw) is { ValueKind: JsonValueKind.Object } jo)
         {
             var copy = new Dictionary<string, object?>();
-            foreach (JsonProperty prop in jo.EnumerateObject()) copy[prop.Name] = Unwrap(prop.Value);
-            map = copy;
-            return true;
+            try
+            {
+                foreach (JsonProperty prop in jo.EnumerateObject()) copy[prop.Name] = Unwrap(prop.Value);
+                map = copy;
+                return true;
+            }
+            catch (InvalidOperationException)
+            {
+                // A name with half of a surrogate pair names no field.
+            }
         }
         map = ImmutableDictionary<string, object?>.Empty;
         return false;
@@ -89,16 +101,32 @@ public static class TrulicParseSupport
 
     public static object? Unwrap(object? raw)
     {
+        if (raw is TextValues texts) return texts.Text ?? raw;
         if (raw is not JsonElement) return raw;
         JsonElement je = ReadJson(raw);
         return je.ValueKind switch
         {
-            JsonValueKind.String => je.GetString(),
+            JsonValueKind.String => TryText(je, out string text) ? text : je,
             JsonValueKind.True => true,
             JsonValueKind.False => false,
             JsonValueKind.Null or JsonValueKind.Undefined => null,
             _ => je,
         };
+    }
+
+    /// <summary>Reads JSON text. It fails for half of a surrogate pair, such as <c>"\ud800"</c>.</summary>
+    private static bool TryText(JsonElement json, out string text)
+    {
+        try
+        {
+            text = json.GetString()!;
+            return true;
+        }
+        catch (InvalidOperationException)
+        {
+            text = "";
+            return false;
+        }
     }
 
     public static bool AsList(object? raw, out IReadOnlyList<object?> list)

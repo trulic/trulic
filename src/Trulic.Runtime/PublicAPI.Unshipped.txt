@@ -598,3 +598,10 @@ static Trulic.Runtime.Internal.HostInput.Require<T, E>(Trulic.Runtime.Result<T, 
 Trulic.Runtime.Internal.Verification.IVerificationFlowRecorder
 Trulic.Runtime.Internal.Verification.IVerificationFlowRecorder.RecordDelivery(string! sender, string! message, string! recipient, string! key) -> void
 Trulic.Runtime.Internal.Verification.IVerificationFlowRecorder.RecordFlow(string! trace) -> void
+Trulic.Runtime.Internal.TextValues
+Trulic.Runtime.Internal.TextValues.Count.get -> int
+Trulic.Runtime.Internal.TextValues.GetEnumerator() -> System.Collections.Generic.IEnumerator<object?>!
+Trulic.Runtime.Internal.TextValues.Text.get -> string?
+Trulic.Runtime.Internal.TextValues.TextValues(System.Collections.Generic.IReadOnlyList<string?>! texts) -> void
+Trulic.Runtime.Internal.TextValues.this[int index].get -> object?
+override Trulic.Runtime.Internal.TextValues.ToString() -> string!

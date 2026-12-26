@@ -1,0 +1,74 @@
+module Shop.Orders
+
+tag Secret redacts
+
+type OrderId: Integer
+  check value > 0 rejects InvalidOrderId
+
+  verify "positive" {
+    (1) == 1
+    (0) rejects InvalidOrderId
+  }
+
+type Quantity: Integer
+  check value > 0 rejects InvalidQuantity
+
+  verify "positive" {
+    (1) == 1
+    (0) rejects InvalidQuantity
+  }
+
+enum Channel { Web, Phone }
+
+union Status {
+  Draft
+  Paid(Reference: String)
+}
+
+shape Line {
+  Sku: String
+  Count: Quantity
+}
+
+shape Contact {
+  Name: String
+  Phones: Map<String, Quantity>
+}
+
+entity Order {
+  Id: OrderId
+  Channel: Channel
+  Lines: List<Line>
+  Tags: List<String>
+  @Secret
+  Contact: Option<Contact>
+  Gift: Boolean
+  Status: Status
+
+  transitions on Status {
+    init Draft
+
+    Pay(reference: String): Draft => Paid(reference)
+
+    verify "payment" {
+      Pay(Order.New, "p-1") is { Status: Status.Paid("p-1") }
+      then Pay("p-2") rejects NotAllowed
+    }
+  }
+
+  example New {
+    Id: 6
+    Channel: Channel.Web
+    Lines: [Line { Sku: "A", Count: 2 }]
+    Tags: []
+    Contact: None
+    Gift: false
+    Status: Status.Draft
+  }
+}
+
+/// A filter for the list of orders.
+shape OrderQuery {
+  Channel: Option<Channel>
+  Page: Quantity
+}
