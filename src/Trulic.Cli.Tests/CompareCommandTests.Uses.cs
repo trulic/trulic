@@ -445,6 +445,33 @@ public sealed partial class CompareCommandTests
 
         """;
 
+    private const string FixedInput = """
+        module Test.Fees
+
+        type Weight: Integer
+          check value <= 1000 rejects TooMuch
+
+          verify "a weight" {
+            (1000) == 1000
+            (1001) rejects Weight.TooMuch
+          }
+
+        pure Fee(kg: Weight, n: Integer): Integer {
+          return kg > 20 ? 12 : (n > 0 ? 6 : 5)
+
+          verify "fee" {
+            (20, 0) == 5
+            (20, 1) == 6
+            (21, 0) == 12
+          }
+
+          verify "price" forall (n: Integer) {
+            (20, n) >= 5
+          }
+        }
+
+        """;
+
     private const string ByCast = """
         module Test.Fees
 
@@ -496,6 +523,31 @@ public sealed partial class CompareCommandTests
           }
 
           verify "light" forall (kg) where kg <= R.Limit && kg >= Limit {
+            (kg) == 5
+          }
+        }
+
+        """;
+
+    private const string OneOfTwo = """
+        module Test.A
+
+        const Limit: Integer = 20
+
+        module Test.Fees
+
+        import Test.A as R
+        import Test.A
+
+        pure Fee(kg: Integer): Integer {
+          return kg > 20 ? 12 : 5
+
+          verify "fee" {
+            (20) == 5
+            (21) == 12
+          }
+
+          verify "light" forall (kg) where kg <= R.Limit && kg <= Limit {
             (kg) == 5
           }
         }
@@ -860,6 +912,12 @@ public sealed partial class CompareCommandTests
                 These laws are about the remaining values only: Test.Fees.Fee "price".
             1 lost, 0 changed, 0 unmatched. 4 claims kept their evidence, and 2 are new.
             """ },
+        { "an alias that takes a fixed value beside a binding", FixedInput, Edited(FixedInput, ("  check value <= 1000 rejects TooMuch\n", "  check value <= 1000 rejects TooMuch\n  check value >= 0 rejects TooLittle\n"), ("    (1000) == 1000\n", "    (1000) == 1000\n    (0) == 0\n    (-1) rejects Weight.TooLittle\n")), 0, """
+            Changed behavior (1)
+              Test.Fees.Weight accepts fewer values
+                New check: value >= 0
+            0 lost, 1 changed, 0 unmatched. 6 claims kept their evidence, and 2 are new.
+            """ },
         { "an alias that the rule converts to", ByCast, Edited(ByCast, ("value <= 1000", "value <= 30"), ("(1000) == 1000\n    (1001)", "(30) == 30\n    (31)")), 1, """
             Unmatched claims (2)
               Test.Fees.Weight
@@ -880,6 +938,13 @@ public sealed partial class CompareCommandTests
               Test.Fees.Fee "light" forall (kg: Integer) where kg <= R.Limit && kg >= Limit: (kg) == 5
                 The law is proven in both builds.
                 The condition used Test.Fees.Limit before, and uses Test.A.Limit now.
+            0 lost, 0 changed, 1 unmatched. 2 claims kept their evidence, and 0 are new.
+            """ },
+        { "one of two names of a constant that moves to another", OneOfTwo, Edited(OneOfTwo, ("import Test.A as R\nimport Test.A\n", "import Test.A as R\n\nconst Limit: Integer = 5\n")), 1, """
+            Unmatched claims (1)
+              Test.Fees.Fee "light" forall (kg: Integer) where kg <= R.Limit && kg <= Limit: (kg) == 5
+                The law is proven in both builds.
+                The condition used Test.A.Limit before, and uses Test.Fees.Limit now.
             0 lost, 0 changed, 1 unmatched. 2 claims kept their evidence, and 0 are new.
             """ },
         { "a label and a tag", Machine, Edited(Machine, ("check IsSoon(age)", "check \"in-time\" IsSoon(age)"), ("  Total: Integer", "  @Slow\n  Total: Integer")), 0, """

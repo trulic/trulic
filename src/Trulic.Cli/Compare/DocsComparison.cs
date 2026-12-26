@@ -114,7 +114,7 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
             && (Rebound(old.Uses, now.Uses, !IsOther(old, now)).Any() || Rebound(old.Signature, now.Signature, !IsOther(old, now)).Any());
 
         /// <summary>The names that mean another declaration now. When the text is the same, a name can also move to a declaration
-        /// that the text named before.</summary>
+        /// that the text named before, or keep the old meaning in another place.</summary>
         private IEnumerable<(string Old, string Now)> Rebound(IReadOnlyList<string> olds, IReadOnlyList<string> nows, bool isSameText)
         {
             if (_isSameSource) yield break;
@@ -122,6 +122,9 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
             foreach (var old in olds.Where(old => !nows.Contains(Now(old))))
                 if (nows.Where(now => (isSameText || !kept.Contains(now)) && after.Declarations[now].Local == before.Declarations[old].Local).OrderBy(kept.Contains).FirstOrDefault() is { } other)
                     yield return (old, other);
+            foreach (var now in isSameText ? nows.Where(now => !kept.Contains(now)) : [])
+                if (olds.FirstOrDefault(old => nows.Contains(Now(old)) && before.Declarations[old].Local == after.Declarations[now].Local) is { } old)
+                    yield return (old, now);
         }
 
         private IEnumerable<string> Rebound(string what, IReadOnlyList<string> olds, IReadOnlyList<string> nows, bool isSameText = true) =>
@@ -373,9 +376,9 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
         private IEnumerable<string> Settled(Claim law) => Limits(law).Where(IsShown);
 
         /// <summary>The types that limit the values of a law: the types of its bindings, and each type whose checks decide whether
-        /// the call returns. The cases of a type that an input names are no limit.</summary>
+        /// the call returns. The cases of a type that an input names are no limit, and neither is the type of a fixed input.</summary>
         private HashSet<string> Limits(Claim law) => !law.IsLaw ? [] :
-            [.. Types(law.BindingUses), .. Types(law.InputUses.Concat((law.NarrowedBy ?? []).SelectMany(Rejecting))).Where(HasChecks)];
+            [.. Types(law.BindingUses), .. Types(law.InputUses.Where(name => !law.FixedNames.Contains(before.Declarations[name].Local)).Concat((law.NarrowedBy ?? []).SelectMany(Rejecting))).Where(HasChecks)];
 
         /// <summary>The types that a function can reject for, such as <c>Weight</c> of <c>rejects Weight.TooMuch</c>.</summary>
         private IEnumerable<string> Rejecting(string function) => before.Owners.TryGetValue(("function", function), out var owner) && before.Declarations.TryGetValue(function, out var code)

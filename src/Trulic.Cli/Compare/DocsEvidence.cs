@@ -31,6 +31,9 @@ internal sealed partial class DocsEvidence
         public IReadOnlyList<string> BindingUses { get; init; } = [];
         public IReadOnlyList<string> WhereUses { get; init; } = [];
         public IReadOnlyList<string> InputUses { get; init; } = [];
+        /// <summary>The names in the types and the texts of the inputs that hold no binding, such as <c>20</c> in <c>(20, n)</c>, when no
+        /// other input has them.</summary>
+        public IReadOnlySet<string> FixedNames { get; init; } = new HashSet<string>();
         public IReadOnlyList<string> ExpectedUses { get; init; } = [];
         /// <summary>The parts of the outcome that the claim fixes: <see cref="WholeResult"/>, each field that it names, the
         /// rejection or the events, and each of their fields. A bound such as <c>&lt; 5</c> fixes none.</summary>
@@ -187,6 +190,8 @@ internal sealed partial class DocsEvidence
     /// <summary>The text with other names for the values that it reads.</summary>
     internal static string Rename(string text, IReadOnlyDictionary<string, string> names) =>
         Words().Replace(text, word => names.GetValueOrDefault(word.Value, word.Value));
+
+    private static IEnumerable<string> NamesIn(string text) => Words().Matches(text).Select(word => word.Value);
 
     [GeneratedRegex("""
         "(?:[^"\\]|\\.)*"|\b[A-Za-z_]\w*
@@ -390,8 +395,13 @@ internal sealed partial class DocsEvidence
                 {
                     var inferred = Items(row, "inferred").GroupBy(value => Text(value, "value") ?? "", StringComparer.Ordinal)
                         .ToDictionary(group => group.Key, group => Text(group.First(), "type"), StringComparer.Ordinal);
-                    owner.Claims.Add(Assertion(owner, row) with
+                    var stated = Assertion(owner, row);
+                    var names = Items(law, "bindings").Select(binding => Text(binding, "name")!).ToHashSet(StringComparer.Ordinal);
+                    var inputs = Items(row, "inputs").Zip(stated.Arguments, (input, argument) => NamesIn($"{Shown(Get(input, "value")!.Value)} "
+                        + owner.Parameters.Where(parameter => parameter.Name == argument.Name).Select(parameter => parameter.Type).FirstOrDefault()).ToList()).ToLookup(names.Overlaps);
+                    owner.Claims.Add(stated with
                     {
+                        FixedNames = inputs[false].SelectMany(input => input).Except(inputs[true].SelectMany(input => input)).ToHashSet(StringComparer.Ordinal),
                         IsLaw = true, Name = name, Standing = standing, Result = label, Reason = reason,
                         Place = owner.Place with { Anchor = $"/{section}/{owner.Name}/forall/{index + 1}", Line = Number(law, "line") },
                         Bindings = [.. Items(law, "bindings").Select(binding => Text(binding, "name")!).Zip(Items(law, "bindings"), (binding, written) => (binding,
