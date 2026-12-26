@@ -85,9 +85,6 @@ public sealed class HelpRenderingTests
     private static (int ExitCode, string Output, Exception? Thrown) RenderHelp(
         string version, params string[] path)
     {
-        var originalConsole = AnsiConsole.Console;
-        var originalOut = Console.Out;
-        var originalErr = Console.Error;
         var originalCulture = CultureInfo.CurrentCulture;
         var originalUiCulture = CultureInfo.CurrentUICulture;
 
@@ -101,9 +98,7 @@ public sealed class HelpRenderingTests
 
         var stdout = new StringWriter();
         var stderr = new StringWriter();
-        AnsiConsole.Console = test;
-        Console.SetOut(stdout);
-        Console.SetError(stderr);
+        using var consoleScope = CliCommandHarness.UseConsole(test, stdout, stderr);
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         CultureInfo.CurrentUICulture = CultureInfo.InvariantCulture;
         try
@@ -130,9 +125,6 @@ public sealed class HelpRenderingTests
         }
         finally
         {
-            AnsiConsole.Console = originalConsole;
-            Console.SetOut(originalOut);
-            Console.SetError(originalErr);
             CultureInfo.CurrentCulture = originalCulture;
             CultureInfo.CurrentUICulture = originalUiCulture;
         }
@@ -308,18 +300,17 @@ public sealed class HelpRenderingTests
     {
         var baseline = RenderAllHelpPages(PinnedVersion);
 
-        var originalConsole = AnsiConsole.Console;
         var originalCulture = CultureInfo.CurrentCulture;
         var originalUiCulture = CultureInfo.CurrentUICulture;
         var originalColumns = Environment.GetEnvironmentVariable("COLUMNS");
+        var hostile = new TestConsole();
+        hostile.Profile.Width = 40;
+        hostile.Profile.Capabilities.Ansi = true;
+        hostile.Profile.Capabilities.ColorSystem = ColorSystem.TrueColor;
+        hostile.Profile.Capabilities.Unicode = true;
+        using var consoleScope = CliCommandHarness.UseConsole(hostile);
         try
         {
-            var hostile = new TestConsole();
-            hostile.Profile.Width = 40;
-            hostile.Profile.Capabilities.Ansi = true;
-            hostile.Profile.Capabilities.ColorSystem = ColorSystem.TrueColor;
-            hostile.Profile.Capabilities.Unicode = true;
-            AnsiConsole.Console = hostile;
             CultureInfo.CurrentCulture = new CultureInfo("tr-TR");
             CultureInfo.CurrentUICulture = new CultureInfo("tr-TR");
             Environment.SetEnvironmentVariable("COLUMNS", "40");
@@ -328,7 +319,6 @@ public sealed class HelpRenderingTests
         }
         finally
         {
-            AnsiConsole.Console = originalConsole;
             CultureInfo.CurrentCulture = originalCulture;
             CultureInfo.CurrentUICulture = originalUiCulture;
             Environment.SetEnvironmentVariable("COLUMNS", originalColumns);
@@ -394,29 +384,21 @@ public sealed class HelpRenderingTests
     {
         var atPinnedWidth = RenderHelp([]).Output;
 
-        var originalConsole = AnsiConsole.Console;
         var narrow = new TestConsole();
         narrow.Profile.Width = 60;
         narrow.Profile.Capabilities.Ansi = false;
         narrow.Profile.Capabilities.ColorSystem = ColorSystem.NoColors;
-        AnsiConsole.Console = narrow;
-        try
+        using var consoleScope = CliCommandHarness.UseConsole(narrow);
+        var app = new CommandApp();
+        app.Configure(config =>
         {
-            var app = new CommandApp();
-            app.Configure(config =>
-            {
-                CliApp.Configure(config);
-                config.Settings.Console = narrow;
-                config.SetApplicationVersion(PinnedVersion);
-            });
-            app.Run(["--help"]);
+            CliApp.Configure(config);
+            config.Settings.Console = narrow;
+            config.SetApplicationVersion(PinnedVersion);
+        });
+        app.Run(["--help"]);
 
-            Assert.NotEqual(atPinnedWidth, Normalize(narrow.Output));
-        }
-        finally
-        {
-            AnsiConsole.Console = originalConsole;
-        }
+        Assert.NotEqual(atPinnedWidth, Normalize(narrow.Output));
     }
 
     /// <summary>

@@ -14,7 +14,6 @@ namespace Trulic.Cli.Tests;
 /// union emits: when a protected value reaches the events, each such field is hidden. An <c>is { … }</c> item that tests
 /// a hidden field is hidden after its path (#1861).
 /// </summary>
-[Collection("CliConsole")]
 public sealed class DocsEventPayloadRedactionTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "trulic-event-payloads-" + Guid.NewGuid().ToString("N"));

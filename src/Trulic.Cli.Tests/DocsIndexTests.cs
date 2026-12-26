@@ -15,7 +15,6 @@ namespace Trulic.Cli.Tests;
 /// cannot go red from the emitter's side: which file the build writes, and
 /// whether the links it renders point at files that same build produced.
 /// </summary>
-[Collection("CliConsole")]
 public sealed class DocsIndexTests : IDisposable
 {
     private readonly List<string> _roots = [];

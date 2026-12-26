@@ -13,7 +13,6 @@ namespace Trulic.Cli.Tests;
 /// checks stay shown. A private helper's evidence hides the same fields in the rejection the run observed and in the
 /// caller row it quotes, events included.
 /// </summary>
-[Collection("CliConsole")]
 public sealed class DocsRejectionPayloadRedactionTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "trulic-rejection-payloads-" + Guid.NewGuid().ToString("N"));

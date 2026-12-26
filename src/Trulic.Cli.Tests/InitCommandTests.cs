@@ -14,7 +14,6 @@ namespace Trulic.Cli.Tests;
 /// the csproj, no CI workflow (<c>trulic compile</c> is the gate, #922), and
 /// next-steps output that references only current commands.
 /// </summary>
-[Collection("CliConsole")]
 public sealed class InitCommandTests : IDisposable
 {
     private readonly string _dir;

@@ -11,7 +11,6 @@ namespace Trulic.Cli.Tests;
 /// <c>trulic compile</c> in a project with <c>references</c> (ADR-0050): the referenced project's modules resolve
 /// the imports, and the build reports, measures and documents only the project it runs in.
 /// </summary>
-[Collection("CliConsole")]
 public sealed class ProjectReferenceCompileTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "trulic-references-" + Guid.NewGuid().ToString("N"));

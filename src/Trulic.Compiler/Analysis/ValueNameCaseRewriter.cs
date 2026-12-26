@@ -20,22 +20,32 @@ public static class ValueNameCaseRewriter
         Config.TrulicProjectConfig? config = null,
         IReadOnlyList<string>? paths = null,
         string? configDirectory = null,
-        ProjectBoundaries? projects = null)
+        ProjectBoundaries? projects = null,
+        AnalysisResult? precomputedAnalysis = null)
     {
         if (sources is null) throw new ArgumentNullException(nameof(sources));
         var unchanged = sources.Select(s => new RewriteResult(s, 0)).ToList();
-        var parsed = new SourceModule[sources.Count];
-        var trees = new SyntaxTree[sources.Count];
-        for (var i = 0; i < sources.Count; i++)
+        IReadOnlyList<ParsedModule> modules;
+        SyntaxTree[]? trees = null;
+        if (precomputedAnalysis is not null && precomputedAnalysis.Modules.Count == sources.Count)
         {
-            var (sourceModule, _, tree) = SourceModule.TryParseWithTree(sources[i]);
-            if (sourceModule is null)
-                return unchanged;
-            parsed[i] = sourceModule;
-            trees[i] = tree;
+            modules = precomputedAnalysis.Modules;
+        }
+        else
+        {
+            var parsed = new SourceModule[sources.Count];
+            trees = new SyntaxTree[sources.Count];
+            for (var i = 0; i < sources.Count; i++)
+            {
+                var (sourceModule, _, tree) = SourceModule.TryParseWithTree(sources[i]);
+                if (sourceModule is null)
+                    return unchanged;
+                parsed[i] = sourceModule;
+                trees[i] = tree;
+            }
+            modules = parsed.Select(m => m.Module).ToList();
         }
 
-        var modules = parsed.Select(m => m.Module).ToList();
         // Nothing to rename: skip the analysis, which is the expensive part.
         var flagged = modules
             .Select(m => ValueNameCase.Sites(m).Where(s => !ValueNameCase.IsValueName(s.Name)).ToList())
@@ -43,11 +53,11 @@ public static class ValueNameCaseRewriter
         if (flagged.All(f => f.Count == 0))
             return unchanged;
 
-        var boundModules = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory, projects).Hir;
+        var boundModules = (precomputedAnalysis ?? SemanticAnalyzer.Analyze(modules, config, paths, configDirectory, projects)).Hir;
         return sources
             .Select((source, i) => flagged[i].Count == 0
                 ? unchanged[i]
-                : Apply(source, trees[i], Edits(boundModules[i])))
+                : Apply(source, trees is not null ? trees[i] : SyntaxTree.Parse(source), Edits(boundModules[i])))
             .ToList();
     }
 

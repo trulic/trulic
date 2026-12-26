@@ -12,7 +12,6 @@ namespace Trulic.Cli.Tests;
 /// the default rewrites in place and is idempotent, a parse error bails, and
 /// a system with nothing to fix exits zero.
 /// </summary>
-[Collection("CliConsole")]
 public sealed class CompileFixCommandTests : IDisposable
 {
     private readonly string _dir;

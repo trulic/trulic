@@ -15,7 +15,6 @@ namespace Trulic.Cli.Tests;
 /// both the Markdown and JSON artifacts, so a refused, unverified or skipped
 /// claim is never presented as established behavior.
 /// </summary>
-[Collection("CliConsole")]
 public sealed class DocsVerificationStatusTests
 {
     // The collection-bearing scope prevents proof; the raw String binding

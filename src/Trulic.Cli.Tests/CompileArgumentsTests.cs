@@ -19,7 +19,6 @@ namespace Trulic.Cli.Tests;
 /// rewrite when a released Spectre passes these tests without it.
 /// </para>
 /// </summary>
-[Collection("CliConsole")]
 public sealed class CompileArgumentsTests : IDisposable
 {
     private readonly string _root = CliCommandHarness.MakeRoot(
@@ -170,33 +169,19 @@ public sealed class CompileArgumentsTests : IDisposable
 
     private (int Exit, string Output) Run(params string[] args)
     {
-        var original = AnsiConsole.Console;
-        var originalOut = Console.Out;
-        var originalErr = Console.Error;
         var test = new TestConsole();
         test.Profile.Width = 1000;
         var stdout = new StringWriter();
-        AnsiConsole.Console = test;
-        Console.SetOut(stdout);
-        Console.SetError(stdout);
-        try
+        using var consoleScope = CliCommandHarness.UseConsole(test, stdout, stdout);
+        using var start = CommandInput.StartIn(_root);
+        var app = new CommandApp();
+        app.Configure(config =>
         {
-            using var start = CommandInput.StartIn(_root);
-            var app = new CommandApp();
-            app.Configure(config =>
-            {
-                CliApp.Configure(config);
-                config.Settings.Console = test;
-            });
-            var exit = app.Run(CliApp.Arguments(args));
-            var output = (test.Output + stdout).ReplaceLineEndings("\n").Replace(_root, "<root>", StringComparison.Ordinal);
-            return (exit, output);
-        }
-        finally
-        {
-            AnsiConsole.Console = original;
-            Console.SetOut(originalOut);
-            Console.SetError(originalErr);
-        }
+            CliApp.Configure(config);
+            config.Settings.Console = test;
+        });
+        var exit = app.Run(CliApp.Arguments(args));
+        var output = (test.Output + stdout).ReplaceLineEndings("\n").Replace(_root, "<root>", StringComparison.Ordinal);
+        return (exit, output);
     }
 }

@@ -1,18 +1,36 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFile, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { read, root } from "./docs.mjs";
-import { stripVTControlCharacters } from "node:util";
+import { promisify, stripVTControlCharacters } from "node:util";
 
 const cli = process.env.TRULIC_CLI || "trulic";
+const execFileAsync = promisify(execFile);
 
 function run(cwd, args, expected = 0) {
   const result = spawnSync(cli, args, { cwd, encoding: "utf8", env: { ...process.env, NO_COLOR: "1" } });
   if (result.error) throw result.error;
   assert.equal(result.status, expected, result.stdout + result.stderr);
   return stripVTControlCharacters(result.stdout).replaceAll("\r\n", "\n").trimEnd();
+}
+
+async function runAsync(cwd, args, expected = 0) {
+  try {
+    const { stdout, stderr } = await execFileAsync(cli, args, {
+      cwd,
+      encoding: "utf8",
+      maxBuffer: 16 * 1024 * 1024,
+      env: { ...process.env, NO_COLOR: "1" },
+    });
+    assert.equal(0, expected, stdout + stderr);
+    return stripVTControlCharacters(stdout).replaceAll("\r\n", "\n").trimEnd();
+  } catch (err) {
+    if (err.code === undefined || typeof err.code !== "number") throw err;
+    assert.equal(err.code, expected, (err.stdout ?? "") + (err.stderr ?? ""));
+    return stripVTControlCharacters(err.stdout ?? "").replaceAll("\r\n", "\n").trimEnd();
+  }
 }
 
 export const version = run(root, ["--version"]);
@@ -40,16 +58,16 @@ export const boundaryRow = "(20) == 5";
 const starter = code => "module Shipping.Parcels\n\n" + code.replace(/^ +/gm, spaces => spaces.repeat(2)) + "\n";
 
 // Each download must work without the repository's other modules or mutation baseline.
-export function checkedDownload(file, source) {
+export async function checkedDownload(file, source) {
   const project = mkdtempSync(join(tmpdir(), "trulic-download-"));
   try {
     writeFileSync(join(project, "trulic.json"), JSON.stringify({ docs: { formats: ["markdown", "json"] } }));
     const path = join(project, file);
     writeFileSync(path, source);
     // The starter uses four spaces. The repository uses two, so line breaks can change too.
-    run(project, ["compile", "fix"]);
+    await runAsync(project, ["compile", "fix"]);
     const weak = file === "MutationUnderConstrained.trulic";
-    const output = run(project, ["compile"], weak ? 1 : 0);
+    const output = await runAsync(project, ["compile"], weak ? 1 : 0);
     assert.doesNotMatch(output, /\bWRN TRULIC\d+/, output);
     const { build, modules } = JSON.parse(readFileSync(join(project, "docs/generated/docs.json"), "utf8"));
     assert.equal(build.outcome, weak ? "failed" : "passed", output);
@@ -90,19 +108,19 @@ export function parcelEvidence(module, strengthened) {
   return { fn, rows, variant };
 }
 
-export function walkthrough() {
+export async function walkthrough() {
   const scratch = mkdtempSync(join(tmpdir(), "trulic-site-"));
   try {
-    run(scratch, ["init", "Shipping.Domain"]);
+    await runAsync(scratch, ["init", "Shipping.Domain"]);
     const project = join(scratch, "Shipping.Domain");
     const config = join(project, "trulic.json");
     const settings = JSON.parse(readFileSync(config, "utf8"));
     settings.docs = { formats: ["markdown", "json"] };
     writeFileSync(config, JSON.stringify(settings));
 
-    function compile(code, strengthened) {
+    async function compile(code, strengthened) {
       writeFileSync(join(project, "domain/Sample.trulic"), code);
-      const output = run(project, ["compile", "--verbose", "--report", "cobertura=coverage.xml"], strengthened ? 0 : 1);
+      const output = await runAsync(project, ["compile", "--verbose", "--report", "cobertura=coverage.xml"], strengthened ? 0 : 1);
       const { modules, build } = JSON.parse(readFileSync(join(project, "docs/generated/docs.json"), "utf8"));
       assert.equal(build.outcome, strengthened ? "passed" : "failed");
       assert.deepEqual((build.diagnostics ?? []).map(d => [d.severity, d.code, d.file]),
@@ -122,11 +140,11 @@ export function walkthrough() {
       return { ...result, code, passes: passes.join("\n"), measured, verdict, diagnostic: build.diagnostics?.[0] };
     }
 
-    const before = compile(starter(initial), false);
+    const before = await compile(starter(initial), false);
     assert.deepEqual(before.variant.comparedInput, [{ name: "weightKg", display: "20" }]);
     assert.equal(before.variant.row, boundaryRow);
     assert.equal(fixed.replace("    " + boundaryRow + "\n", ""), initial);
-    const after = compile(starter(fixed), true);
+    const after = await compile(starter(fixed), true);
     assert.ok(before.diagnostic.message.includes("(20) == ___"), before.diagnostic.message);
     console.log("ParcelFee: both branches covered, TRULIC3017 identifies 20 kg, all %d rows pass after the fix.",
       after.rows.length);

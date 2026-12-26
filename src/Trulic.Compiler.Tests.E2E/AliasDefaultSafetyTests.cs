@@ -19,6 +19,20 @@ namespace Trulic.Compiler.Tests.E2E;
 /// </summary>
 public sealed class AliasDefaultSafetyTests
 {
+    private static readonly Lazy<MetadataReference[]> CachedRefs = new(() =>
+    [
+        MetadataReference.CreateFromFile(typeof(object).Assembly.Location),
+        MetadataReference.CreateFromFile(typeof(Enumerable).Assembly.Location),
+        MetadataReference.CreateFromFile(typeof(Console).Assembly.Location),
+        MetadataReference.CreateFromFile(typeof(System.Collections.Immutable.ImmutableArray).Assembly.Location),
+        MetadataReference.CreateFromFile(typeof(JsonSerializer).Assembly.Location),
+        MetadataReference.CreateFromFile(typeof(Option).Assembly.Location),
+        MetadataReference.CreateFromFile(typeof(System.Numerics.BigInteger).Assembly.Location),
+        MetadataReference.CreateFromFile(Assembly.Load("System.Runtime").Location),
+        MetadataReference.CreateFromFile(Assembly.Load("System.Collections").Location),
+        MetadataReference.CreateFromFile(Assembly.Load("netstandard").Location),
+    ], LazyThreadSafetyMode.ExecutionAndPublication);
+
     private static Assembly CompileAndLoad(string trulicSource, string? hostCSharp = null, string? extraModule = null)
     {
         var modules = new List<ParsedModule> { TrulicParser.Parse(trulicSource) };
@@ -37,24 +51,10 @@ public sealed class AliasDefaultSafetyTests
         if (hostCSharp is not null)
             trees.Add(CSharpSyntaxTree.ParseText(hostCSharp, path: "Host.cs"));
 
-        var refs = new List<MetadataReference>
-        {
-            MetadataReference.CreateFromFile(typeof(object).Assembly.Location),
-            MetadataReference.CreateFromFile(typeof(Enumerable).Assembly.Location),
-            MetadataReference.CreateFromFile(typeof(Console).Assembly.Location),
-            MetadataReference.CreateFromFile(typeof(System.Collections.Immutable.ImmutableArray).Assembly.Location),
-            MetadataReference.CreateFromFile(typeof(JsonSerializer).Assembly.Location),
-            MetadataReference.CreateFromFile(typeof(Option).Assembly.Location),
-            MetadataReference.CreateFromFile(typeof(System.Numerics.BigInteger).Assembly.Location),
-            MetadataReference.CreateFromFile(Assembly.Load("System.Runtime").Location),
-            MetadataReference.CreateFromFile(Assembly.Load("System.Collections").Location),
-            MetadataReference.CreateFromFile(Assembly.Load("netstandard").Location),
-        };
-
         var compilation = CSharpCompilation.Create(
             $"AliasSafety_{Guid.NewGuid():N}",
             trees,
-            refs,
+            CachedRefs.Value,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         using var ms = new MemoryStream();

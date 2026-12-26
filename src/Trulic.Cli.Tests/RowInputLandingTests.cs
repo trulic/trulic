@@ -9,7 +9,6 @@ namespace Trulic.Cli.Tests;
 /// constant input and the run a computed one. A parameter whose tag redacts, or a protected value passed in, keeps the
 /// value out of the diagnostic, the row's failure, the docs and the reports.
 /// </summary>
-[Collection("CliConsole")]
 public sealed class RowInputLandingTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "trulic-row-input-" + Guid.NewGuid().ToString("N"));

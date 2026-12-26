@@ -15,7 +15,6 @@ namespace Trulic.Cli.Tests;
 /// The workflow commands a build writes in GitHub Actions, and the exit a
 /// cancelled build gives.
 /// </summary>
-[Collection("CliConsole")]
 public sealed class GitHubActionsOutputTests : IDisposable
 {
     private const string WeakSource = """

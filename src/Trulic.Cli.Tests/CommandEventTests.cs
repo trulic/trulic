@@ -7,7 +7,6 @@ using Xunit;
 
 namespace Trulic.Cli.Tests;
 
-[Collection("CliConsole")]
 public sealed class CommandEventTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("command-events-").FullName;

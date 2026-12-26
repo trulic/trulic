@@ -17,7 +17,6 @@ namespace Trulic.Cli.Tests;
 /// tests could not see.
 /// </para>
 /// </summary>
-[Collection("CliConsole")]
 public sealed class RejectionObligationExitCodeTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("trulic-3002-").FullName;

@@ -15,6 +15,7 @@ public sealed class VerificationScheduler : IDisposable
     private readonly HashSet<ResourceUse> _unfinished = [];
     private readonly TaskCompletionSource _disposalCompleted = new(TaskCreationOptions.RunContinuationsAsynchronously);
     internal Task DisposalCompleted => _disposalCompleted.Task;
+    internal TimeSpan DisposeDrainTimeout { get; set; } = TimeSpan.FromSeconds(5);
     internal Task WorkIdle
     {
         get { lock (_cyclesLock) return Task.WhenAll(_unfinished.Select(use => use.Completion.Task)); }
@@ -679,7 +680,7 @@ public sealed class VerificationScheduler : IDisposable
             _cycles.Clear();
         }
 #pragma warning disable VSTHRD002 // Keep the bounded synchronous shutdown; release resources only after all users finish.
-        try { drained.Wait(TimeSpan.FromSeconds(5)); }
+        try { drained.Wait(DisposeDrainTimeout); }
         catch (AggregateException) { }
 #pragma warning restore VSTHRD002
         if (drained.IsCompleted) ReleaseResources();

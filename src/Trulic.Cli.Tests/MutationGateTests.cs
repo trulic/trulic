@@ -25,7 +25,6 @@ namespace Trulic.Cli.Tests;
 /// can be written. The output pins cover the mutation step and verdict after
 /// the build summary.
 /// </summary>
-[Collection("CliConsole")]
 public sealed class MutationGateTests : IDisposable
 {
     [Fact]
@@ -812,10 +811,8 @@ public sealed class MutationGateTests : IDisposable
         Write("mutation-baseline.json", EmptyBaseline);
         var system = Assert.IsType<TrulicRoot>(TrulicRoot.Find(_dir));
         Assert.False(system.HasErrors);
-        var original = AnsiConsole.Console;
         var console = new TestConsole();
-        AnsiConsole.Console = console;
-        try
+        using (CliCommandHarness.UseConsole(console))
         {
             var result = MutationGate.Run(system, new VerifyRun([], []), updateBaseline: false,
                 hasErrorDiagnostics: false, hasFailingStates: false, default);
@@ -823,10 +820,6 @@ public sealed class MutationGateTests : IDisposable
             Assert.Null(result.Evidence);
             Assert.Equal("Error: mutation analysis could not run: baseline run carries no modules.\n",
                 console.Output.ReplaceLineEndings("\n"));
-        }
-        finally
-        {
-            AnsiConsole.Console = original;
         }
     }
 

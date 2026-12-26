@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -166,31 +167,46 @@ internal static class HostCompilation
         return diagnostics;
     }
 
+    private static readonly Lazy<ImmutableArray<MetadataReference>> CachedReferences = new(() =>
+    {
+        var platform = (string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!;
+        var references = platform
+            .Split(Path.PathSeparator)
+            .Where(p => p.EndsWith(".dll", StringComparison.Ordinal))
+            .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p))
+            .ToList();
+        references.Add(MetadataReference.CreateFromFile(typeof(Trulic.Runtime.Option<>).Assembly.Location));
+        return [.. references];
+    }, LazyThreadSafetyMode.ExecutionAndPublication);
+
+    private static readonly ConcurrentDictionary<string, ImmutableArray<SyntaxTree>> CachedGeneratedTrees = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, MetadataReference> CachedReferencedDomains = new(StringComparer.Ordinal);
+
     /// <summary>Compiles the generated domain separately so the analyzer receives metadata symbols.</summary>
     internal static ImmutableArray<Diagnostic> AnalyzeAgainstReferencedDomain(string hostSource, string? module = null, DiagnosticAnalyzer? analyzer = null)
     {
-        var generated = Generate(hostSource: "", module is null ? null : [new InMemoryAdditionalText("/domain/Discard.trulic", module)]);
-        var domain = CSharpCompilation.Create(
-            assemblyName: "Host.Domain.Compiled",
-            syntaxTrees: generated.SyntaxTrees,
-            references: References(),
-            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var domainRef = CachedReferencedDomains.GetOrAdd(module ?? DomainModule, static source =>
+        {
+            var generated = Generate(hostSource: "", [new InMemoryAdditionalText("/domain/Discard.trulic", source)]);
+            var domain = CSharpCompilation.Create(
+                assemblyName: "Host.Domain.Compiled",
+                syntaxTrees: generated.SyntaxTrees,
+                references: CachedReferences.Value,
+                options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
-        using var image = new MemoryStream();
-        var emit = domain.Emit(image);
-        Assert.True(
-            emit.Success,
-            "the generated domain must compile on its own:\n  "
-                + string.Join("\n  ", emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
-        image.Position = 0;
-
-        var references = References().ToList();
-        references.Add(MetadataReference.CreateFromStream(image));
+            using var image = new MemoryStream();
+            var emit = domain.Emit(image);
+            Assert.True(
+                emit.Success,
+                "the generated domain must compile on its own:\n  "
+                    + string.Join("\n  ", emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)));
+            return MetadataReference.CreateFromImage(image.ToArray());
+        });
 
         var compilation = CSharpCompilation.Create(
             assemblyName: "Trulic.AnalyzerHost",
             syntaxTrees: [CSharpSyntaxTree.ParseText(hostSource, path: HostFilePath)],
-            references: references,
+            references: CachedReferences.Value.Add(domainRef),
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         return Run(compilation, analyzer);
@@ -199,19 +215,54 @@ internal static class HostCompilation
     internal static ImmutableArray<Diagnostic> AnalyzeDiscards(string hostSource, string module, bool referenced)
         => referenced
             ? AnalyzeAgainstReferencedDomain(hostSource, module, new DiscardedOutcomeAnalyzer())
-            : Run(Generate(hostSource, [new InMemoryAdditionalText("/domain/Discard.trulic", module)]), new DiscardedOutcomeAnalyzer());
+            : Run(GenerateForCachedSingleModule(hostSource, "/domain/Discard.trulic", module), new DiscardedOutcomeAnalyzer());
 
     internal static ImmutableArray<Diagnostic> AnalyzeAliasDefaults(string hostSource, string module, bool referenced)
         => referenced
             ? AnalyzeAgainstReferencedDomain(hostSource, module, new AliasDefaultAnalyzer())
-            : Run(Generate(hostSource, [new InMemoryAdditionalText("/domain/Aliases.trulic", module)]), new AliasDefaultAnalyzer());
+            : Run(GenerateForCachedSingleModule(hostSource, "/domain/Aliases.trulic", module), new AliasDefaultAnalyzer());
+
+    private static CSharpCompilation GenerateForCachedSingleModule(string hostSource, string modulePath, string moduleSource)
+    {
+        var generatedTrees = CachedGeneratedTrees.GetOrAdd(modulePath + "\0" + moduleSource, _ =>
+        {
+            var baseCompilation = CSharpCompilation.Create(
+                assemblyName: "Trulic.AnalyzerHost",
+                syntaxTrees: [],
+                references: CachedReferences.Value,
+                options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+            var driver = CSharpGeneratorDriver.Create(
+                generators: [new TrulicGenerator().AsSourceGenerator()],
+                additionalTexts: [new InMemoryAdditionalText(modulePath, moduleSource)],
+                parseOptions: new CSharpParseOptions(LanguageVersion.Latest));
+
+            driver.RunGeneratorsAndUpdateCompilation(baseCompilation, out var updated, out var generatorDiagnostics);
+            var generatorErrors = generatorDiagnostics
+                .Where(d => d.Severity == DiagnosticSeverity.Error)
+                .ToList();
+            Assert.True(
+                generatorErrors.Count == 0,
+                "the fixture module must compile:\n  " + string.Join("\n  ", generatorErrors));
+            return updated.SyntaxTrees.ToImmutableArray();
+        });
+
+        return CSharpCompilation.Create(
+            assemblyName: "Trulic.AnalyzerHost",
+            syntaxTrees: generatedTrees.Insert(0, CSharpSyntaxTree.ParseText(hostSource, path: HostFilePath)),
+            references: CachedReferences.Value,
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+    }
 
     private static CSharpCompilation Generate(string hostSource, AdditionalText[]? modules = null, SyntaxTree[]? impls = null)
     {
+        if (modules is null && impls is null)
+            return GenerateForCachedSingleModule(hostSource, "/domain/Domain.trulic", DomainModule);
+
         var compilation = CSharpCompilation.Create(
             assemblyName: "Trulic.AnalyzerHost",
             syntaxTrees: [CSharpSyntaxTree.ParseText(hostSource, path: HostFilePath), .. impls ?? []],
-            references: References(),
+            references: CachedReferences.Value,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         var driver = CSharpGeneratorDriver.Create(
@@ -229,18 +280,6 @@ internal static class HostCompilation
             "the fixture module must compile:\n  " + string.Join("\n  ", generatorErrors));
 
         return (CSharpCompilation)updated;
-    }
-
-    private static List<MetadataReference> References()
-    {
-        var platform = (string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!;
-        var references = platform
-            .Split(Path.PathSeparator)
-            .Where(p => p.EndsWith(".dll", StringComparison.Ordinal))
-            .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p))
-            .ToList();
-        references.Add(MetadataReference.CreateFromFile(typeof(Trulic.Runtime.Option<>).Assembly.Location));
-        return references;
     }
 
     private sealed class InMemoryAdditionalText(string path, string text) : AdditionalText

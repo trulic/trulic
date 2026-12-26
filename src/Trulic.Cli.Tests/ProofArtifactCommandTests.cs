@@ -11,7 +11,6 @@ using Xunit;
 
 namespace Trulic.Cli.Tests;
 
-[Collection("CliConsole")]
 public sealed class ProofArtifactCommandTests : IDisposable
 {
     private readonly string _workspace = Path.Combine(

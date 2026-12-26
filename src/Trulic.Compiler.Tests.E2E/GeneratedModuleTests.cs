@@ -86,13 +86,16 @@ public sealed class GeneratedModuleTests(ITestOutputHelper output)
     {
         var seed = NightlySeed ?? 2032;
         var random = new Random(seed);
-        var nodes = new Nodes(Modules().Where(IsAccepted).Select(SyntaxTree.Parse));
+        var candidates = Modules().ToArray();
+        var accepted = new bool[candidates.Length];
+        Parallel.For(0, candidates.Length, i => accepted[i] = IsAccepted(candidates[i]));
+        var nodes = new Nodes(candidates.Where((_, i) => accepted[i]).Select(SyntaxTree.Parse));
         // Put a new construct in a module of the folder Constructs.
         Assert.Equal(OutOfReach.Order(), Enum.GetValues<SyntaxKind>().Except(nodes.ByKind.Keys));
 
-        var journeys = new List<Journey>();
-        var failures = new SortedDictionary<string, string>(StringComparer.Ordinal);
-        for (var i = 0; i < (NightlySeed.HasValue ? 50_000 : 1_000); i++)
+        var total = NightlySeed.HasValue ? 50_000 : 1_000;
+        var cases = new List<(string Source, Journey Journey)>(total);
+        for (var i = 0; i < total; i++)
         {
             var journey = new Journey();
             var source = Replace(Nodes.Any(nodes.ByKind, random), nodes, random, journey);
@@ -101,14 +104,37 @@ public sealed class GeneratedModuleTests(ITestOutputHelper output)
 
             if (journey.Changed.Count == 0)
                 continue;
-            var problem = Run(source, journey);
-            journeys.Add(journey);
-            if (problem is not null && failures.TryAdd(problem, ""))
-                failures[problem] = $"{problem}\n{Reduce(source, problem)}";
+            cases.Add((source, journey));
         }
 
+        var failures = new System.Collections.Concurrent.ConcurrentDictionary<string, string>(StringComparer.Ordinal);
+        var nextIndex = -1;
+        var workerCount = Math.Max(1, Math.Min(Environment.ProcessorCount, cases.Count));
+        var workers = Enumerable.Range(0, workerCount).Select(workerId => Task.Run(() =>
+        {
+            var breadcrumb = Path.Combine(Path.GetTempPath(), $"trulic-changed-module-{Environment.ProcessId}-{workerId}.trulic");
+            try
+            {
+                while (true)
+                {
+                    var index = Interlocked.Increment(ref nextIndex);
+                    if (index >= cases.Count) break;
+                    var (source, journey) = cases[index];
+                    var problem = Run(source, journey, breadcrumb);
+                    if (problem is not null && failures.TryAdd(problem, ""))
+                        failures[problem] = $"{problem}\n{Reduce(source, problem, breadcrumb)}";
+                }
+            }
+            finally
+            {
+                if (File.Exists(breadcrumb)) File.Delete(breadcrumb);
+            }
+        })).ToArray();
+        Task.WaitAll(workers);
+
+        var journeys = cases.Select(c => c.Journey).ToList();
         Report(seed, journeys);
-        Assert.True(failures.Count == 0, $"seed {seed}: {string.Join("\n\n", failures.Values)}");
+        Assert.True(failures.Count == 0, $"seed {seed}: {string.Join("\n\n", failures.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Value))}");
         Assert.True(journeys.Count(journey => journey.Outcome == Outcome.Refused) > 200, "too few changed modules reach the analysis");
         Assert.True(journeys.Count(journey => journey.Outcome == Outcome.Accepted) > 75, "too few changed modules compile");
     }
@@ -144,7 +170,9 @@ public sealed class GeneratedModuleTests(ITestOutputHelper output)
     private static bool IsAccepted(string source)
     {
         var journey = new Journey();
-        return Run(source, journey) is null && journey.Outcome == Outcome.Accepted;
+        var breadcrumb = Path.Combine(Path.GetTempPath(), $"trulic-changed-module-{Environment.ProcessId}-seed-{Environment.CurrentManagedThreadId}.trulic");
+        try { return Run(source, journey, breadcrumb) is null && journey.Outcome == Outcome.Accepted; }
+        finally { if (File.Exists(breadcrumb)) File.Delete(breadcrumb); }
     }
 
     private static IEnumerable<string> Modules() =>
@@ -176,9 +204,9 @@ public sealed class GeneratedModuleTests(ITestOutputHelper output)
     }
 
     /// <summary>The exception or the hang that stops the toolchain on <paramref name="source"/>.</summary>
-    private static string? Run(string source, Journey journey)
+    private static string? Run(string source, Journey journey, string breadcrumb)
     {
-        File.WriteAllText(Current, source);
+        File.WriteAllText(breadcrumb, source);
         Exception? thrown = null;
         // On a thread of its own, a module that the toolchain never finishes fails the test.
         var thread = new Thread(() =>
@@ -188,7 +216,6 @@ public sealed class GeneratedModuleTests(ITestOutputHelper output)
         }) { IsBackground = true };
         thread.Start();
         var ended = thread.Join(HangGuard.Bound);
-        File.Delete(Current);
         return !ended ? "no answer within the time limit" : thrown is null ? null : Describe(thrown);
     }
 
@@ -228,7 +255,7 @@ public sealed class GeneratedModuleTests(ITestOutputHelper output)
     }
 
     // The source without each declaration that the problem does not need.
-    private static string Reduce(string source, string problem)
+    private static string Reduce(string source, string problem, string breadcrumb)
     {
         for (var smaller = true; smaller;)
         {
@@ -236,7 +263,7 @@ public sealed class GeneratedModuleTests(ITestOutputHelper output)
             foreach (var item in SyntaxTree.Parse(source).Root.ChildNode(SyntaxKind.Module)!.ChildNodes().Skip(1))
             {
                 var without = source.Remove(item.Span.Start, item.Span.Length);
-                if (Run(without, new()) != problem)
+                if (Run(without, new(), breadcrumb) != problem)
                     continue;
                 source = without;
                 smaller = true;

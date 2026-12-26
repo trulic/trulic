@@ -18,7 +18,6 @@ namespace Trulic.Cli.Tests;
 /// but 1 when <c>verify.failOn</c> names it. These run the real command against
 /// on-disk fixtures; the mapping itself is unit-tested in Trulic.Verification.
 /// </summary>
-[Collection("CliConsole")]
 public sealed class CompileCommandTests
 {
     [Fact]
@@ -2061,12 +2060,10 @@ public sealed class CompileCommandTests
 
         Assert.False(Trulic.Cli.Build.ResultOutput.PrintsByDefault(credited));
         Assert.True(Trulic.Cli.Build.ResultOutput.PrintsByDefault(lost));
-        var original = Spectre.Console.AnsiConsole.Console;
         var console = new Spectre.Console.Testing.TestConsole();
         console.Profile.Width = 200;
-        Spectre.Console.AnsiConsole.Console = console;
-        try { Trulic.Cli.Build.ResultOutput.RenderResult(lost, Directory.GetCurrentDirectory()); }
-        finally { Spectre.Console.AnsiConsole.Console = original; }
+        using (CliCommandHarness.UseConsole(console))
+            Trulic.Cli.Build.ResultOutput.RenderResult(lost, Directory.GetCurrentDirectory());
         var lines = console.Output.Split('\n').Select(line => line.TrimEnd('\r')).Where(line => line.Length > 0).ToArray();
         Assert.Equal(2, lines.Length);
         Assert.StartsWith("  PASS ", lines[0], StringComparison.Ordinal);

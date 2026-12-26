@@ -11,7 +11,6 @@ namespace Trulic.Cli.Tests;
 /// written, field paths included, a rejecting row shows its <c>reject</c>, and each row names the verify rows that
 /// took it. A row that reads a protected value stays hidden in every format.
 /// </summary>
-[Collection("CliConsole")]
 public sealed class DocsDecisionTableTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "trulic-decision-table-" + Guid.NewGuid().ToString("N"));

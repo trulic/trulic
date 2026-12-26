@@ -21,7 +21,6 @@ namespace Trulic.Cli.Tests;
 /// real modules and analysis and sets each claim's rows to the state it
 /// shows. A build that runs no claims writes every claim as not run.
 /// </summary>
-[Collection("CliConsole")]
 public sealed class DocsClaimStatesTests : IDisposable
 {
     private const string Module = "Test.Docs.States";

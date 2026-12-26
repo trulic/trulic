@@ -13,7 +13,6 @@ namespace Trulic.Cli.Tests;
 /// <c>Price</c>'s rows took the side its own row does not, with the call and
 /// what it gave. A function no caller's row credits has no such section.
 /// </summary>
-[Collection("CliConsole")]
 public sealed class DocsCallerCreditTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("trulic-docs-callers-").FullName;

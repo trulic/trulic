@@ -7,7 +7,6 @@ namespace Trulic.Cli.Tests;
 /// reads it: the next <c>trulic compile</c> runs the reader's rows again, measures its variants again, and shows the
 /// new value in the guide, whether the rule reads the constant in an expression or as a comparison pattern operand
 /// (#1965). A declaration that does not read the constant keeps its evidence.</summary>
-[Collection("CliConsole")]
 public sealed class ConstantThresholdEditTests : IDisposable
 {
     private readonly string _dir;

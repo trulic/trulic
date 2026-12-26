@@ -17,7 +17,6 @@ namespace Trulic.Cli.Tests;
 /// identifies invalid and dependency-blocked modules, and reports stale output
 /// when the folder cannot be replaced.
 /// </summary>
-[Collection("CliConsole")]
 public sealed class FailedBuildDocsTests : IDisposable
 {
     private readonly List<string> _roots = [];

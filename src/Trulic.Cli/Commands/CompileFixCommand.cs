@@ -45,16 +45,24 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
                 DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
         }
         var exit = 0;
+        var verifiedCleanMembers = new HashSet<string>(ProjectFolders.Comparer);
         foreach (var member in CompileCommand.InReferenceOrder(system.Members))
         {
             var folder = Path.GetRelativePath(system.Directory, member.Directory).Replace('\\', '/');
             AnsiConsole.MarkupLine($"[bold]Member {Markup.Escape(folder)}[/]");
-            exit = Math.Max(exit, FixProject(member, settings, cancellationToken));
+            var memberExit = FixProject(member, settings, cancellationToken, verifiedCleanMembers);
+            if (memberExit == 0)
+                verifiedCleanMembers.Add(ProjectFolders.Canonical(member.Directory));
+            exit = Math.Max(exit, memberExit);
         }
         return exit;
     }
 
-    private static int FixProject(TrulicRoot system, Settings settings, CancellationToken cancellationToken)
+    private static int FixProject(
+        TrulicRoot system,
+        Settings settings,
+        CancellationToken cancellationToken,
+        HashSet<string>? verifiedCleanMembers = null)
     {
         using var sourceRoot = DiagnosticOutput.WithSourceRoot(system.Directory);
 
@@ -99,6 +107,8 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         var projects = Trulic.Compiler.Analysis.ProjectBoundaries.For(system);
         if (projects is not null)
         {
+            var allRefsVerifiedClean = verifiedCleanMembers is not null
+                && projects.Projects.Skip(1).All(p => verifiedCleanMembers.Contains(ProjectFolders.Canonical(p.Directory)));
             var parsedReferences = new List<Trulic.Verification.ParsedSource>();
             var referenceSources = new List<(string Path, string Source, SourceModule? Module)>();
             foreach (var filePath in projects.ReferenceFiles)
@@ -109,13 +119,16 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
                 parsedReferences.Add(parsed);
                 referenceSources.Add((filePath, source, parsed.Source));
             }
-            var failures = Trulic.Verification.VerifyRunner.ReferenceFailures(projects, parsedReferences, cancellationToken).ToList();
-            if (failures.Count > 0)
+            if (!allRefsVerifiedClean)
             {
-                foreach (var failure in failures)
-                    DiagnosticOutput.WriteDiagnosticLine(failure.Diagnostic, sourceFile: null);
-                AnsiConsole.MarkupLine("[red]Error:[/] a referenced project does not analyze clean; not fixing.");
-                return 1;
+                var failures = Trulic.Verification.VerifyRunner.ReferenceFailures(projects, parsedReferences, cancellationToken).ToList();
+                if (failures.Count > 0)
+                {
+                    foreach (var failure in failures)
+                        DiagnosticOutput.WriteDiagnosticLine(failure.Diagnostic, sourceFile: null);
+                    AnsiConsole.MarkupLine("[red]Error:[/] a referenced project does not analyze clean; not fixing.");
+                    return 1;
+                }
             }
             foreach (var (filePath, source, module) in referenceSources)
             {
@@ -154,38 +167,80 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             systemSources[i] = tables[i].Output;
             modules[i] = SourceModule.TryParse(tables[i].Output, systemPaths[i]).Module!;
         }
-        var forallBindings = systemSources.Select(source => ForallBindingRewriter.Rewrite(source, modules)).ToArray();
+        AnalysisResult? sharedAnalysis = null;
+        AnalysisResult? TryGetAnalysis(IReadOnlyList<string> sources)
+        {
+            if (sharedAnalysis is not null) return sharedAnalysis;
+            var parsed = new ParsedModule[sources.Count];
+            for (var i = 0; i < sources.Count; i++)
+            {
+                var (mod, _) = TrulicParser.TryParse(sources[i]);
+                if (mod is null) return null;
+                parsed[i] = mod;
+            }
+            sharedAnalysis = SemanticAnalyzer.Analyze(parsed, system.Config, systemPaths, system.Directory, projects);
+            return sharedAnalysis;
+        }
+
+        // Reuse one analysis across all files in ForallBindingRewriter instead of analyzing O(N) times.
+        var initialForallAnalysis = TryGetAnalysis(systemSources);
+        var forallBindings = systemSources.Select((source, i) =>
+            i < files.Count
+                ? ForallBindingRewriter.Rewrite(source, modules, initialForallAnalysis)
+                : new ForallBindingRewriter.RewriteResult(source, 0, [], [])).ToArray();
+        var currentSources = forallBindings.Select(result => result.Output!).ToList();
+        if (forallBindings.Any(r => r.Applied > 0))
+            sharedAnalysis = null;
+
         var qualifiers = QualifierSpellingRewriter.Rewrite(
-            forallBindings.Select(result => result.Output!).ToList(), system.Config, systemPaths, system.Directory, projects);
+            currentSources, system.Config, systemPaths, system.Directory, projects, TryGetAnalysis(currentSources));
+        if (qualifiers.Any(r => r.Applied > 0)) { sharedAnalysis = null; currentSources = qualifiers.Select(r => r.Output).ToList(); }
+
         var imports = MissingImportRewriter.Rewrite(
-            qualifiers.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory, projects);
+            currentSources, system.Config, systemPaths, system.Directory, projects, TryGetAnalysis(currentSources));
+        if (imports.Any(r => r.Applied > 0)) { sharedAnalysis = null; currentSources = imports.Select(r => r.Output).ToList(); }
 
         var valueNames = ValueNameCaseRewriter.Rewrite(
-            imports.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory, projects);
+            currentSources, system.Config, systemPaths, system.Directory, projects, TryGetAnalysis(currentSources));
+        if (valueNames.Any(r => r.Applied > 0)) { sharedAnalysis = null; currentSources = valueNames.Select(r => r.Output).ToList(); }
+
         var members = MemberSpellingRewriter.Rewrite(
-            valueNames.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory, projects);
+            currentSources, system.Config, systemPaths, system.Directory, projects, TryGetAnalysis(currentSources));
+        if (members.Any(r => r.Applied > 0)) { sharedAnalysis = null; currentSources = members.Select(r => r.Output).ToList(); }
+
         var letMatches = LetMatchRejectionRewriter.Rewrite(
-            members.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory, projects);
-        var guardModules = new SourceModule[letMatches.Count];
-        for (var i = 0; i < letMatches.Count; i++)
+            currentSources, system.Config, systemPaths, system.Directory, projects, TryGetAnalysis(currentSources));
+        if (letMatches.Any(r => r.Applied > 0)) { sharedAnalysis = null; currentSources = letMatches.Select(r => r.Output).ToList(); }
+
+        AnalysisResult guards;
+        if (sharedAnalysis is not null)
         {
-            var (guardModule, guardDiags) = SourceModule.TryParse(letMatches[i].Output, systemPaths[i]);
-            if (guardModule is null)
-            {
-                var name = Path.GetRelativePath(system.Directory, systemPaths[i]);
-                AnsiConsole.MarkupLine($"  [red]✗[/] {Markup.Escape(name)} (cannot parse after rewrite)");
-                DiagnosticOutput.WriteParseDiagnostics(guardDiags, letMatches[i].Output, name);
-                return 1;
-            }
-            guardModules[i] = guardModule;
+            guards = sharedAnalysis;
         }
-        var guards = SemanticAnalyzer.Analyze(
-            guardModules.Select(m => m.Module).ToArray(), system.Config, systemPaths, system.Directory, projects);
-        var preconditions = new IfRejectRewriter.RewriteResult[guardModules.Length];
-        for (var i = 0; i < guardModules.Length; i++)
+        else
+        {
+            var guardModules = new SourceModule[letMatches.Count];
+            for (var i = 0; i < letMatches.Count; i++)
+            {
+                var (guardModule, guardDiags) = SourceModule.TryParse(letMatches[i].Output, systemPaths[i]);
+                if (guardModule is null)
+                {
+                    var name = Path.GetRelativePath(system.Directory, systemPaths[i]);
+                    AnsiConsole.MarkupLine($"  [red]✗[/] {Markup.Escape(name)} (cannot parse after rewrite)");
+                    DiagnosticOutput.WriteParseDiagnostics(guardDiags, letMatches[i].Output, name);
+                    return 1;
+                }
+                guardModules[i] = guardModule;
+            }
+            guards = SemanticAnalyzer.Analyze(
+                guardModules.Select(m => m.Module).ToArray(), system.Config, systemPaths, system.Directory, projects);
+            sharedAnalysis = guards;
+        }
+        var preconditions = new IfRejectRewriter.RewriteResult[currentSources.Count];
+        for (var i = 0; i < currentSources.Count; i++)
         {
             var rewrites = guards.PreconditionRewrites?[i] ?? [];
-            var result = IfRejectRewriter.Rewrite(letMatches[i].Output, rewrites, options);
+            var result = IfRejectRewriter.Rewrite(currentSources[i], rewrites, options);
             if (result.Output is null)
             {
                 var path = systemPaths[i];
@@ -198,11 +253,18 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             }
             preconditions[i] = result;
         }
+        if (preconditions.Any(r => r.Applied > 0))
+        {
+            sharedAnalysis = null;
+            currentSources = preconditions.Select((result, i) => result.Output ?? letMatches[i].Output).ToList();
+        }
         var rowLabels = VerifyRowLabelRewriter.Rewrite(
-            preconditions.Select((result, i) => result.Output ?? letMatches[i].Output).ToList(),
-            system.Config, systemPaths, system.Directory, projects);
+            currentSources, system.Config, systemPaths, system.Directory, projects, TryGetAnalysis(currentSources));
+        if (rowLabels.Any(r => r.Applied > 0)) { sharedAnalysis = null; currentSources = rowLabels.Select(r => r.Output).ToList(); }
+
         var deadOutcomes = Trulic.Verification.DeadOutcomeRemoval.Rewrite(
-            rowLabels.Select(r => r.Output).ToList(), system.Config, systemPaths, system.Directory, projects, cancellationToken);
+            currentSources, system.Config, systemPaths, system.Directory, projects,
+            ownSourceCount: files.Count, precomputedAnalysis: TryGetAnalysis(currentSources), cancellationToken);
         // `--check` skips verify-row suggestions so CI runs rows once in `trulic compile` (#1276).
         var rows = settings.Check
             ? deadOutcomes.Select(r => new Trulic.Verification.RowSuggestion.RewriteResult(r.Output, 0)).ToList()

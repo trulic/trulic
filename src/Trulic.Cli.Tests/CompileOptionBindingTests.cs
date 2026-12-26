@@ -5,7 +5,6 @@ using Xunit;
 
 namespace Trulic.Cli.Tests;
 
-[Collection("CliConsole")]
 public sealed class CompileOptionBindingTests
 {
     public static IEnumerable<object[]> Cells =>

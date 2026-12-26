@@ -15,7 +15,6 @@ namespace Trulic.Cli.Tests;
 /// The build owns <c>docs/generated</c> (#922): each build replaces the folder
 /// whole with what it renders, in the formats <c>docs.formats</c> names.
 /// </summary>
-[Collection("CliConsole")]
 public sealed class DocsFolderTests : IDisposable
 {
     private readonly List<string> _roots = [];
