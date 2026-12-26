@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text.RegularExpressions;
 using Microsoft.CodeAnalysis;
 
 namespace Trulic.Analyzers.Tests;
@@ -38,7 +39,7 @@ public sealed class SiblingAliasEqualityAnalyzerTests
         {
             public static object Check(
                 UserId user, UserId other, OrderId order, Row row, Weight weight, AdminId admin, RootId root, GuestId guest,
-                Email email, Code code, UserId? maybeUser, OrderId? maybeOrder, Loose loose, Slack slack, bool pick)
+                Email email, Code code, UserId? maybeUser, OrderId? maybeOrder, Loose loose, Slack slack, (OrderId, OrderId) pair, bool pick)
                 => {{expression}};
         }
 
@@ -48,20 +49,23 @@ public sealed class SiblingAliasEqualityAnalyzerTests
         """;
 
     [Theory]
-    [InlineData("user == order", "UserId", "OrderId", "==")]
-    [InlineData("user != order", "UserId", "OrderId", "!=")]
-    [InlineData("row == user", "Row", "UserId", "==")]
-    [InlineData("email == code", "Email", "Code", "==")]
-    [InlineData("row == weight", "Row", "Weight", "==")]
-    [InlineData("admin == order", "AdminId", "OrderId", "==")]
-    [InlineData("admin == guest", "AdminId", "GuestId", "==")]
-    [InlineData("root != guest", "RootId", "GuestId", "!=")]
-    [InlineData("maybeUser == maybeOrder", "UserId", "OrderId", "==")]
-    [InlineData("maybeUser == order", "UserId", "OrderId", "==")]
-    [InlineData("(user) == (order)", "UserId", "OrderId", "==")]
-    [InlineData("(pick ? user : other) == order", "UserId", "OrderId", "==")]
-    public void EqualityOfTwoDifferentAliases_IsAnError(string comparison, string left, string right, string op)
+    [InlineData("user == order", "UserId", "OrderId", "==", "(long)user == (long)order")]
+    [InlineData("user != order", "UserId", "OrderId", "!=", "(long)user != (long)order")]
+    [InlineData("row == user", "Row", "UserId", "==", "(long)row == (long)user")]
+    [InlineData("email == code", "Email", "Code", "==", "(string)email == (string)code")]
+    [InlineData("row == weight", "Row", "Weight", "==", "(long)row == (decimal)weight")]
+    [InlineData("admin == order", "AdminId", "OrderId", "==", "(long)admin == (long)order")]
+    [InlineData("admin == guest", "AdminId", "GuestId", "==", "(long)admin == (long)guest")]
+    [InlineData("root != guest", "RootId", "GuestId", "!=", "(long)root != (long)guest")]
+    [InlineData("maybeUser == maybeOrder", "UserId", "OrderId", "==", "(long?)maybeUser == (long?)maybeOrder")]
+    [InlineData("maybeUser == order", "UserId", "OrderId", "==", "(long?)maybeUser == (long)order")]
+    [InlineData("(user) == (order)", "UserId", "OrderId", "==", "(long)(user) == (long)(order)")]
+    [InlineData("(user, 1) == (order, 1)", "UserId", "OrderId", "==", "((long)user, 1) == ((long)order, 1)")]
+    [InlineData("pair == (user, order)", "OrderId", "UserId", "==", "((long)pair.Item1, pair.Item2) == ((long)user, order)")]
+    [InlineData("(pick ? user : other) == order", "UserId", "OrderId", "==", "(long)(pick ? user : other) == (long)order")]
+    public void EqualityOfTwoDifferentAliases_IsAnErrorThatItsCastsAnswer(string comparison, string left, string right, string op, string cast)
     {
+        var casts = Regex.Matches(cast, @"\((long\??|decimal|string)\)").Select(match => match.Groups[1].Value).ToList();
         foreach (var referenced in new[] { false, true })
         {
             var diagnostic = Assert.Single(HostCompilation.AnalyzeAliasEqualities(Host(comparison), Module, referenced));
@@ -71,8 +75,9 @@ public sealed class SiblingAliasEqualityAnalyzerTests
             Assert.Equal(comparison, diagnostic.Location.SourceTree!.GetText().ToString(diagnostic.Location.SourceSpan));
             Assert.Equal(
                 $"'{left}' and '{right}' are different Trulic aliases, so '{op}' compares only their base values. "
-                + "Compare two values of one alias, or write '.Value' on both sides to compare the base values.",
+                + $"Compare two values of one alias, or cast the sides to '{casts[0]}' and '{casts[1]}' to compare the base values.",
                 diagnostic.GetMessage(CultureInfo.InvariantCulture));
+            Assert.Empty(HostCompilation.AnalyzeAliasEqualities(Host(cast), Module, referenced));
         }
     }
 
@@ -89,6 +94,7 @@ public sealed class SiblingAliasEqualityAnalyzerTests
     [InlineData("root == admin")]
     [InlineData("user.Value == order.Value")]
     [InlineData("(long)user == (long)order")]
+    [InlineData("(user, order) == (other, order)")]
     [InlineData("user < order")]
     [InlineData("user + order")]
     [InlineData("loose == slack")]

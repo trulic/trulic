@@ -2272,7 +2272,8 @@ above, also when the alias has no check, so `Price p = raw;` does not compile
 In C#, `==` and `!=` between two different aliases would compare their base
 values. The analyzer that ships with `Trulic.Runtime` refuses them with
 `TRULICA005`, as a module does with TRULIC2093, unless one alias is built on
-the other. Write `.Value` on both sides to compare the base values.
+the other. Cast both sides to the base type to compare the base values.
+`alias.Equals(baseValue)` compiles and answers false.
 
 `default(Alias)` and `new Alias()` run no code, so they hold the base type's
 default value without a check. Generated host entries re-run the checks on each

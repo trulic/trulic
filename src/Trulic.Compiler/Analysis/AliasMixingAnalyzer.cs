@@ -451,14 +451,19 @@ public static class AliasMixingAnalyzer
 
     private static BoundType Base(BoundType type, ModuleAnalysis analysis) => analysis.ResolveBaseType(type)?.Base ?? type;
 
+    /// <summary>Whether <paramref name="left"/> and <paramref name="right"/> are containers of one kind, or instances of
+    /// one user-declared generic.</summary>
+    private static bool OneInstantiatedDeclaration(BoundType left, BoundType right, ModuleAnalysis analysis) =>
+        IsComparisonContainer(left) && Equals(left.Identity, right.Identity) && left.TypeArguments.Count == right.TypeArguments.Count
+        || ConversionLattice.IsGenericInstancePair(left, right, analysis);
+
     /// <summary>Whether two containers of one kind, element by element, meet
     /// a pair the lattice refuses: two distinct aliases, or an alias beside
     /// its own base. <paramref name="open"/> holds the pairs on this path, so
     /// an alias that names itself is read once.</summary>
     private static bool AliasesBelow(BoundType left, BoundType right, ModuleAnalysis analysis, HashSet<string> open)
     {
-        if (!IsComparisonContainer(left) || !Equals(left.Identity, right.Identity)
-            || left.TypeArguments.Count != right.TypeArguments.Count
+        if (!OneInstantiatedDeclaration(left, right, analysis)
             || !open.Add(left.Name.Format() + " | " + right.Name.Format()))
             return false;
         for (var i = 0; i < left.TypeArguments.Count; i++)
@@ -482,7 +487,7 @@ public static class AliasMixingAnalyzer
     {
         var l = Base(left, analysis);
         var r = Base(right, analysis);
-        if (IsComparisonContainer(l) && Equals(l.Identity, r.Identity) && l.TypeArguments.Count == r.TypeArguments.Count
+        if (OneInstantiatedDeclaration(l, r, analysis)
             && open.Add(l.Name.Format() + " | " + r.Name.Format()))
             for (var i = 0; i < l.TypeArguments.Count; i++)
                 if (!RawCompares(l.TypeArguments[i], r.TypeArguments[i], inside: true, analysis))
@@ -491,13 +496,13 @@ public static class AliasMixingAnalyzer
     }
 
     /// <summary><paramref name="type"/> with every alias layer unwrapped,
-    /// down through the elements of its built-in containers.
+    /// down through the elements of its containers and generic instances.
     /// <paramref name="open"/> holds the types on this path, so an alias that
     /// names itself is unwrapped once.</summary>
     private static BoundType Raw(BoundType type, ModuleAnalysis analysis, HashSet<string> open)
     {
         var resolved = Base(type, analysis);
-        if (!IsComparisonContainer(resolved))
+        if (!OneInstantiatedDeclaration(resolved, resolved, analysis))
             return resolved;
         if (!open.Add(resolved.Name.Format()))
             return type;

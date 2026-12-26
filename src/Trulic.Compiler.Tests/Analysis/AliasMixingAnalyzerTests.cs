@@ -963,11 +963,14 @@ public class AliasMixingAnalyzerTests
     public static TheoryData<string, string, bool> SiblingMerges()
     {
         var data = new TheoryData<string, string, bool>();
-        foreach (var carrier in new[] { "[#]|List<#>", "Some(#)|Option<#>", "Box { V: # }|Box<#>", "Held.One(#)|Held<#>", "Box { V: [#] }|Box<List<#>>" })
+        foreach (var carrier in new[] { "[#]|List<#>", "Some(#)|Option<#>", "Box { V: # }|Box<#>", "Held.One(#)|Held<#>", "Held.One { Item: # }|Held<#>", "Box { V: [#] }|Box<List<#>>",
+                     "Map { \"a\": # }|Map<String, #>" })
         foreach (var merge in new[]
                  {
                      "c ? {0} : {1}|#", "[{0}, {1}]|List<#>", "match n { 1 => {0}, _ => {1} }|#",
                      "Map {{ \"a\": {0}, \"b\": {1} }}|Map<String, #>", "Pair {{ A: {0}, B: {1} }}|Pair<#>",
+                     "ns.fold({0}, (a, x) => {1})|#",
+                     "Box {{ V: c ? {0} : {1} }}|Box<#>",
                  })
         foreach (var read in new[] { false, true })
             data.Add(carrier, merge, read);
@@ -986,7 +989,7 @@ public class AliasMixingAnalyzerTests
             .Replace("{{", "{").Replace("}}", "}");
 
         Assert.Equal([DiagnosticCodes.DistinctAliasMixing], GenericErrors($$"""
-            pure F(c: Boolean, n: Integer, u: UserId, o: OrderId): {{(read ? result.Replace("#", type.Replace("#", "Integer")) : "Integer")}} {
+            pure F(c: Boolean, n: Integer, ns: List<Integer>, u: UserId, o: OrderId): {{(read ? result.Replace("#", type.Replace("#", "Integer")) : "Integer")}} {
               let r = {{initializer}}
               return {{(read ? "r" : "1")}}
             }
@@ -1001,6 +1004,8 @@ public class AliasMixingAnalyzerTests
     [InlineData("pure F(u: UserId, o: OrderId): Fixed<UserId> { return Fixed { V: u, Owner: o } }")]
     [InlineData("pure F(a: Box<AdminId>): Box<UserId> { return a }")]
     [InlineData("pure F(u: Box<UserId>, n: UserId): Boolean { return u == Box { V: n } }")]
+    [InlineData("pure F(u: Held<UserId>, a: AdminId): Boolean { return u == Held.One(a) }")]
+    [InlineData("pure F(u: UserId, a: AdminId, ns: List<Integer>): Integer { let r = ns.fold(Box { V: u }, (b, x) => Box { V: a }); return 1 }")]
     [InlineData("pure F(c: Boolean, u: Box<UserId>, a: Box<AdminId>): Box<UserId> { return c ? u : a }")]
     public void GenericsWithoutSiblingsAtOneType_AreAccepted(string function) => Assert.Empty(GenericErrors(function));
 
@@ -1010,7 +1015,28 @@ public class AliasMixingAnalyzerTests
     [InlineData("pure F(u: Box<UserId>, o: Box<OrderId>): Boolean { return u == o }", DiagnosticCodes.DistinctAliasMixing)]
     [InlineData("pure F(u: Box<UserId>, o: OrderId): Boolean { return u != Box { V: o } }", DiagnosticCodes.DistinctAliasMixing)]
     [InlineData("pure F(u: List<Held<UserId>>, o: List<Held<OrderId>>): Boolean { return u == o }", DiagnosticCodes.DistinctAliasMixing)]
+    [InlineData("pure F(u: Held<UserId>, o: OrderId): Boolean { return u == Held.One(o) }", DiagnosticCodes.DistinctAliasMixing)]
+    [InlineData("pure F(u: Held<UserId>, o: OrderId): Boolean { return Held.One(o) != u }", DiagnosticCodes.DistinctAliasMixing)]
+    [InlineData("pure F(u: Held<UserId>, o: OrderId, ns: List<Integer>): Boolean { return u == ns.fold(Held.One(o), (a, x) => Held.One(o)) }", DiagnosticCodes.DistinctAliasMixing)]
     [InlineData("pure F(u: Fixed<UserId>, o: Fixed<OrderId>): Boolean { return u == o }", DiagnosticCodes.DistinctAliasMixing)]
     public void AGenericOfASibling_IsRefusedAtASlotAndAnEquality(string function, string code) =>
         Assert.Equal([code], GenericErrors(function));
+
+    /// <summary>Unwrapping the two operands leaves siblings where the aliases hold a list or a generic of siblings, so
+    /// the help names the elements too.</summary>
+    [Theory]
+    [InlineData("List<UserId>", "List<OrderId>")]
+    [InlineData("Box<UserId>", "Box<OrderId>")]
+    [InlineData("Held<List<UserId>>", "Held<List<OrderId>>")]
+    public void AliasesOverContainersOfSiblings_AreToldToUnwrapTheElements(string left, string right)
+    {
+        var refusal = Assert.Single(SemanticAnalyzer.Analyze([TrulicParser.Parse($$"""
+            {{Generics}}
+            type Left: {{left}}
+            type Right: {{right}}
+            pure F(l: Left, r: Right): Boolean { return l == r }
+            """)]).Diagnostics, d => d.Code == DiagnosticCodes.DistinctAliasMixing);
+
+        Assert.Equal("unwrap every alias layer on both operands and on each element they hold before comparing the underlying values", refusal.Help);
+    }
 }

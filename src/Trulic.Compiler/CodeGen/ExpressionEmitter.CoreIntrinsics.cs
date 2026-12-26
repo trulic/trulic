@@ -23,8 +23,8 @@ internal sealed partial class ExpressionEmitSession
             && ContainerLiteralAt(conversion.Operand, slot) is { } literal)
             return literal;
         if (conversion.Conversion is BoundConversionKind.Contents && conversion.Type is { } listSlot
-            && BuildsTheSlot(conversion.Operand, listSlot))
-            return Value(conversion.Operand);
+            && BuiltAt(conversion.Operand, listSlot) is { } built)
+            return built;
         return Converted(conversion.Operand, conversion.Operand.Type, conversion.Conversion, conversion.Type);
     }
 
@@ -228,8 +228,8 @@ internal sealed partial class ExpressionEmitSession
     private string LandingValue(CoreLanding landing)
     {
         if (landing.ContainerElements)
-            return landing.Type is { } slot && BuildsTheSlot(landing.Operand, slot)
-                ? Value(landing.Operand)
+            return landing.Type is { } slot && BuiltAt(landing.Operand, slot) is { } built
+                ? built
                 : ContentsValue(Value(landing.Operand), landing.Operand.Type, landing.Type);
         if (landing.Operand is CoreConversion conversion
             && landing.Type is { } alias && _typeAnalysis?.ResolveBaseType(alias) is { } resolved
@@ -382,6 +382,11 @@ internal sealed partial class ExpressionEmitSession
         return string.Join(", ", parts);
     }
 
+    /// <summary>The list an operation builds at the element type of <paramref name="slot"/>, entered into the aliases of
+    /// the slot. Null when the operation does not build the list the slot holds.</summary>
+    private string? BuiltAt(CoreExpr operand, BoundType slot) =>
+        BuildsTheSlot(operand, slot) ? AliasedFrom(Value(operand), AliasHopsOf(slot), slot) : null;
+
     /// <summary>Whether <paramref name="operand"/> is an operation that already gives each element at the element type of
     /// <paramref name="slot"/>, by its callback, its repeated value or the list it adds to, so the list it builds is the
     /// slot's.</summary>
@@ -409,9 +414,9 @@ internal sealed partial class ExpressionEmitSession
         {
             if (ModuleAnalysis.SameType(own, accumulator)) return Value(operand);
             if (converted.Conversion is BoundConversionKind.Contents)
-                return BuildsTheSlot(operand, accumulator)
-                    ? Value(operand)
-                    : ContainerLiteralAt(operand, accumulator) ?? ContentsValue(Value(operand), own, accumulator);
+                return BuiltAt(operand, accumulator)
+                    ?? ContainerLiteralAt(operand, accumulator)
+                    ?? ContentsValue(Value(operand), own, accumulator);
         }
         if (seed is CoreLiteral { Kind: LiteralKind.Integer } or CoreUnary { Operand: CoreLiteral { Kind: LiteralKind.Integer } }
             && BuiltInNameOf(accumulator) is "Integer" or "Decimal" && BuiltInNameOf(seed.Type) is "Integer" or null)

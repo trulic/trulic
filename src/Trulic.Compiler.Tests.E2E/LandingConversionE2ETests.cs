@@ -526,6 +526,51 @@ public sealed class LandingConversionE2ETests
               verify "number" { (5) == 5 }
             }
             """, ["shape", "number"]),
+        // Operations that build the list at the slot's own element type, so no element converts.
+        ["built-list-at-an-alias"] = ("""
+            module Landing
+            type Line: List<Decimal>
+            type Sub: Line
+            pure Built(n: Integer): Sub
+            {
+              return n > 1 ? [n].add(n) : List.Repeat(n, 2)
+
+              verify "added" { (2) == Sub(Line([2.0, 2.0])) }
+              verify "repeated" { (1) == Sub(Line([1.0, 1.0])) }
+            }
+            pure Mapped(xs: List<Integer>): Line
+            {
+              return xs.map(x => x)
+
+              verify "mapped" { ([3]) == Line([3.0]) }
+            }
+            """, ["added", "repeated", "mapped"]),
+        ["built-list-at-an-alias-of-checked-elements"] = ("""
+            module Landing
+            type Count: Integer
+              check value > 0 rejects NotPositive("positive")
+            type Counts: List<Count>
+            pure Repeated(n: Integer): Counts
+              rejects Count.NotPositive
+            {
+              return List.Repeat(n, 2)
+
+              verify "held" { (1) == Counts([1, 1]) }
+              verify "element" { (0) rejects Count.NotPositive }
+            }
+            """, ["held", "element"]),
+        ["bytes-literal-at-an-alias"] = ("""
+            module Landing
+            type Tag: Bytes
+              check value.Length < 3 rejects TooLong("too long")
+            type Sub: Tag
+            pure Make(): Sub
+            {
+              return [0x01, 0x02]
+
+              verify "bytes" { () == [0x01, 0x02] }
+            }
+            """, ["bytes"]),
     };
 
     public static TheoryData<string> Forms() => [.. Modules.Keys];

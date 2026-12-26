@@ -416,16 +416,22 @@ internal sealed partial class ExpressionEmitSession
 
     private string ListValue(CoreListLiteral list)
     {
+        var built = BuiltInNameOf(list.Type) == "Bytes" ? BytesOf(list) : ListOf(list);
+        return list.Type is { } type && _typeAnalysis?.ResolveBaseType(type) is { AliasHops: > 0 } resolved
+            ? LandUpThePath(built, resolved)
+            : built;
+    }
+
+    private string BytesOf(CoreListLiteral list) =>
+        $"{EmittedTypeNames.TrulicBytes}.From(new byte[] {{ {string.Join(", ", list.Elements.Select(item => item is CoreBinary or CoreUnary { Operand: not CoreLiteral } ? $"checked((byte)({Value(item)}))" : Value(item)))} }})";
+
+    private string ListOf(CoreListLiteral list)
+    {
         var element = ListElementOf(list.Type);
-        if (BuiltInNameOf(list.Type) == "Bytes")
-            return $"{EmittedTypeNames.TrulicBytes}.From(new byte[] {{ {string.Join(", ", list.Elements.Select(item => item is CoreBinary or CoreUnary { Operand: not CoreLiteral } ? $"checked((byte)({Value(item)}))" : Value(item)))} }})";
         var elements = string.Join(", ", list.Elements.Select(item => ElementAt(item, element)));
-        var landed = element is null
+        return element is null
             ? $"{EmittedTypeNames.TrulicList}.Of({elements})"
             : $"{EmittedTypeNames.TrulicList}.Of<{Common.ResolveType(element)}>({elements})";
-        return list.Type is { } type && _typeAnalysis?.ResolveBaseType(type) is { AliasHops: > 0 } resolved
-            ? LandUpThePath(landed, resolved)
-            : landed;
     }
 
     /// <summary>An element of a list or an option built in place, at the element type of the container: a value of

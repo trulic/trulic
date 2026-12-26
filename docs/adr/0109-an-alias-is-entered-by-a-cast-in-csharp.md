@@ -12,7 +12,7 @@ The reader saw neither check. [ADR-0041](0041-a-landing-is-a-call-that-can-rejec
 Make C# follow the [coercion rule of a module](../language-reference.md#331-coercion-lattice-nominal-isolation):
 
 - An alias reads as its base type, and as each type on its alias chain, without a cast. This direction runs no check.
-- A base value enters an alias only where the host writes it: `Create`, `Parse`, the constructor or a cast. A cast says `Alias(value)` in C#.
+- A base value enters an alias only where the host writes it: `Create`, `Parse`, the constructor or a cast. The cast `(Alias)value` is the C# form of `Alias(value)` in a module.
 - A host analyzer refuses `==` and `!=` between two aliases when neither is built on the other. Both sides read as the base type, so C# accepts the comparison by itself.
 
 The rule is the same for an alias without a check. A plain number that enters `UserId` and `OrderId` without a word can put one id in the place of the other.
@@ -28,5 +28,6 @@ Entry only through `Create` has no short form for a value that the host knows is
 
 The comparison rule needs the analyzer. A host that turns analyzers off can compare two ids by their base values.
 The analyzer ships with the runtime package, so a host that references a compiled domain library gets it too.
+`alias.Equals(baseValue)` still compiles. It calls `Equals(object)` and answers false, because a base value is not the alias.
 Order comparisons stay legal, as they are in a module.
 Reopen this decision if C# gets a way to refuse an operator between two types.

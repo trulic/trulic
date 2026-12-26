@@ -21,7 +21,7 @@ public sealed class SiblingAliasEqualityAnalyzer : DiagnosticAnalyzer
         title: "Two different Trulic aliases are compared",
         messageFormat:
             "'{0}' and '{1}' are different Trulic aliases, so '{2}' compares only their base values. "
-            + "Compare two values of one alias, or write '.Value' on both sides to compare the base values.",
+            + "Compare two values of one alias, or cast the sides to '{3}' and '{4}' to compare the base values.",
         category: "Trulic",
         defaultSeverity: DiagnosticSeverity.Error,
         isEnabledByDefault: true,
@@ -46,38 +46,68 @@ public sealed class SiblingAliasEqualityAnalyzer : DiagnosticAnalyzer
             return;
 
         context.RegisterOperationAction(
-            operationContext => Analyze(operationContext, aliasAttribute),
-            OperationKind.Binary);
+            operationContext =>
+            {
+                var (kind, left, right) = operationContext.Operation switch
+                {
+                    IBinaryOperation binary => (binary.OperatorKind, binary.LeftOperand, binary.RightOperand),
+                    ITupleBinaryOperation tuples => (tuples.OperatorKind, tuples.LeftOperand, tuples.RightOperand),
+                    _ => default,
+                };
+                if (kind is BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals)
+                    Compare(operationContext, kind, Written(left), Written(right), aliasAttribute);
+            },
+            OperationKind.Binary, OperationKind.TupleBinary);
     }
 
-    private static void Analyze(OperationAnalysisContext context, INamedTypeSymbol aliasAttribute)
+    /// <summary>Tuples compare element by element.</summary>
+    private static void Compare(
+        OperationAnalysisContext context, BinaryOperatorKind kind, ITypeSymbol? left, ITypeSymbol? right, INamedTypeSymbol aliasAttribute)
     {
-        var comparison = (IBinaryOperation)context.Operation;
-        if (comparison.OperatorKind is not (BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals))
+        if (left is INamedTypeSymbol { IsTupleType: true, TupleElements: var lefts }
+            && right is INamedTypeSymbol { IsTupleType: true, TupleElements: var rights })
+        {
+            for (var i = 0; i < Math.Min(lefts.Length, rights.Length); i++)
+                Compare(context, kind, lefts[i].Type, rights[i].Type, aliasAttribute);
             return;
-        if (AliasOf(comparison.LeftOperand, aliasAttribute) is not { } left
-            || AliasOf(comparison.RightOperand, aliasAttribute) is not { } right
-            || Widens(left, right, aliasAttribute)
-            || Widens(right, left, aliasAttribute))
+        }
+        if (AliasOf(left, aliasAttribute) is not { } leftAlias
+            || AliasOf(right, aliasAttribute) is not { } rightAlias
+            || Widens(leftAlias, rightAlias, aliasAttribute)
+            || Widens(rightAlias, leftAlias, aliasAttribute))
         {
             return;
         }
 
         context.ReportDiagnostic(Diagnostic.Create(
             Rule,
-            comparison.Syntax.GetLocation(),
-            left.Name,
-            right.Name,
-            comparison.OperatorKind is BinaryOperatorKind.Equals ? "==" : "!="));
+            context.Operation.Syntax.GetLocation(),
+            leftAlias.Name,
+            rightAlias.Name,
+            kind is BinaryOperatorKind.Equals ? "==" : "!=",
+            BaseCast(left, leftAlias, aliasAttribute),
+            BaseCast(right, rightAlias, aliasAttribute)));
     }
 
-    /// <summary>The alias an operand holds before C# converts it. An explicit cast or <c>.Value</c> states the base
+    /// <summary>The type of the operand before C# converts it. An explicit cast or <c>.Value</c> states the base
     /// comparison, so it is not looked through.</summary>
-    private static INamedTypeSymbol? AliasOf(IOperation operand, INamedTypeSymbol aliasAttribute)
+    private static ITypeSymbol? Written(IOperation operand)
     {
         while (operand is IConversionOperation { IsImplicit: true } conversion)
             operand = conversion.Operand;
-        return AliasOf(operand.Type, aliasAttribute);
+        return operand is ITupleOperation tuple ? tuple.NaturalType : operand.Type;
+    }
+
+    /// <summary>The type below every alias of <paramref name="alias"/>, nullable where the operand is.</summary>
+    private static string BaseCast(ITypeSymbol? operand, INamedTypeSymbol alias, INamedTypeSymbol aliasAttribute)
+    {
+        ITypeSymbol? held = alias;
+        while (AliasOf(held, aliasAttribute) is { } step)
+            held = HeldBy(step);
+        var spelled = (held ?? alias).ToDisplayString(NullableFlowState.NotNull, SymbolDisplayFormat.MinimallyQualifiedFormat);
+        return held is { IsValueType: true } && !SymbolEqualityComparer.Default.Equals(operand, alias)
+            ? spelled + "?"
+            : spelled;
     }
 
     private static INamedTypeSymbol? AliasOf(ITypeSymbol? type, INamedTypeSymbol aliasAttribute)
@@ -101,11 +131,14 @@ public sealed class SiblingAliasEqualityAnalyzer : DiagnosticAnalyzer
         return false;
     }
 
-    private static INamedTypeSymbol? BaseAliasOf(INamedTypeSymbol alias, INamedTypeSymbol aliasAttribute)
+    private static INamedTypeSymbol? BaseAliasOf(INamedTypeSymbol alias, INamedTypeSymbol aliasAttribute) =>
+        AliasOf(HeldBy(alias), aliasAttribute);
+
+    private static ITypeSymbol? HeldBy(INamedTypeSymbol alias)
     {
         foreach (var member in alias.GetMembers("Value"))
             if (member is IPropertySymbol { Type: var held })
-                return AliasOf(held, aliasAttribute);
+                return held;
         return null;
     }
 }

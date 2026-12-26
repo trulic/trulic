@@ -4707,6 +4707,23 @@ internal sealed partial class HirTyping
                 Retract(index, index + 1);
         }
 
+        /// <summary>Withdraws each refusal of <paramref name="refused"/> at a slot within <paramref name="parts"/>, whose
+        /// merge or comparison is refused instead.</summary>
+        private void WithdrawSlotRefusalsWithin(IReadOnlyList<SyntaxView> parts, ConversionLattice.SiblingPair refused)
+        {
+            for (var index = _holes.Count - 1; index >= 0; index--)
+            {
+                var node = _holes[index].Node;
+                if (_holes[index].Code is DiagnosticCodes.DeclaredTypeMismatch or DiagnosticCodes.DistinctAliasMixing
+                    && parts.Any(part => BringsEvidence(part, node))
+                    && _expectedAt.TryGetValue(node, out var slot)
+                    && _typed.TypeOf(node) is { } source
+                    && ConversionLattice.Siblings(source, slot, _analysis) is { } pair
+                    && SamePair(pair, refused))
+                    Retract(index, index + 1);
+            }
+        }
+
         private BoundType AgreeingInstance(BoundType owner, string module, string declaration, IReadOnlyList<string> parameters,
             Dictionary<string, List<BoundType>> bindings) =>
             owner with
@@ -4755,7 +4772,7 @@ internal sealed partial class HirTyping
             {
                 var hole = _holes[index];
                 if (hole.Code == DiagnosticCodes.DeclaredTypeMismatch
-                    && fields.Any(part => part.Value.Equals(hole.Node) || Holds(part.Value, hole.Node, 0, int.MaxValue)))
+                    && fields.Any(part => BringsEvidence(part.Value, hole.Node)))
                 {
                     withdrawn.Add((hole, _declarationHoles.Contains(hole.Node)));
                     Retract(index, index + 1);
@@ -4772,8 +4789,7 @@ internal sealed partial class HirTyping
             for (var i = withdrawn.Count - 1; i >= 0; i--)
             {
                 var (hole, declarationHole) = withdrawn[i];
-                if (refused && (readersSlot || !fields.Any(part => Agrees(part.Pattern)
-                        && (part.Value.Equals(hole.Node) || Holds(part.Value, hole.Node, 0, int.MaxValue)))))
+                if (refused && (readersSlot || !fields.Any(part => Agrees(part.Pattern) && BringsEvidence(part.Value, hole.Node))))
                     continue;
                 Hole(hole.Node, hole.Message, hole.Code);
                 if (declarationHole) _declarationHoles.Add(hole.Node);
@@ -4882,10 +4898,81 @@ internal sealed partial class HirTyping
         private BoundType? OwnType(SyntaxView part) =>
             typer._unpinnedTypes.TryGetValue(part, out var type) ? type : null;
 
-        /// <summary>The type <paramref name="part"/> brings to a merge. A later read of the <c>let</c> rebuilds a
-        /// construction at its slot, so the part keeps the type it had before that read (#1493).</summary>
-        private BoundType? EvidenceType(SyntaxView part) =>
-            _pinnedValues > 0 && OwnType(part) is { } own && !MentionsAParameter(own) ? own : _typed.TypeOf(part);
+        /// <summary>The type <paramref name="part"/> brings to a merge. A slot that is not a target, such as a later read
+        /// of the <c>let</c> or the seed of a fold, types a construction at itself, so the construction brings the type
+        /// its own parts give it (#1493).</summary>
+        private BoundType? EvidenceType(SyntaxView part)
+        {
+            var node = Unwrap(part);
+            BoundType? built;
+            if (GenericParts(node) is (var module, var declaration, var owner, var parameters, var fields))
+            {
+                var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
+                foreach (var (pattern, value) in fields)
+                    if (EvidenceType(value) is { } own)
+                        ModuleAnalysis.BindTypeParameters(pattern, own, module, declaration, bindings);
+                built = parameters.All(parameter => bindings.TryGetValue(parameter, out var types) && types.Count == 1 && !MentionsAParameter(types[0]))
+                    ? _analysis.Relocate(owner with { TypeArguments = [.. parameters.Select(parameter => bindings[parameter][0])] }, node.Location)
+                    : null;
+            }
+            else
+                built = node switch
+                {
+                    ListExpressionSyntax list when Agreed(list.Elements) is { } element =>
+                        _analysis.BuiltInType("List", [element], node.Location),
+                    SomeExpressionSyntax { Value: { } value } when EvidenceType(value) is { } held =>
+                        _analysis.BuiltInType("Option", [held], node.Location),
+                    ConstructExpressionSyntax map when OpenMap(map)
+                        && Agreed(map.Assignments.Select(entry => entry.Key)) is { } key
+                        && Agreed(map.Assignments.Select(entry => entry.Value)) is { } value =>
+                        _analysis.BuiltInType("Map", [key, value], node.Location),
+                    CallExpressionSyntax { Target: { } target, Arguments: [var seed, LambdaExpressionSyntax] }
+                        when CalledMember(target) == "fold" && _typed.TypeOf(part) is not null => EvidenceType(seed),
+                    _ => null,
+                };
+            return built ?? _typed.TypeOf(part);
+
+            BoundType? Agreed(IEnumerable<SyntaxView?> values)
+            {
+                var types = values.Select(value => value is null ? null : EvidenceType(value)).ToList();
+                return types is [{ } first, ..] && types.All(type => type is not null && ModuleAnalysis.SameType(type, first)) ? first : null;
+            }
+        }
+
+        /// <summary>Whether <paramref name="node"/> is <paramref name="part"/> or one of the parts that give it its type
+        /// in <see cref="EvidenceType"/>.</summary>
+        private bool BringsEvidence(SyntaxView part, SyntaxView node) =>
+            part.Equals(node) || (GenericParts(Unwrap(part)) is { Parts: var fields } ? fields.Select(field => field.Value)
+                : Unwrap(part) is ConstructExpressionSyntax map && OpenMap(map)
+                    ? map.Assignments.SelectMany(entry => new[] { entry.Key, entry.Value }).OfType<SyntaxView>()
+                : Unwrap(part) is CallExpressionSyntax { Target: { } target, Arguments: [var seed, LambdaExpressionSyntax { Body: { } step }] }
+                    && CalledMember(target) == "fold"
+                    ? [seed, .. SyntaxBlockReturn.LambdaResults(step)]
+                : HeldParts(Unwrap(part))).Any(each => BringsEvidence(each, node));
+
+        /// <summary>The generic declaration that <paramref name="node"/> builds without a written instance, and each part
+        /// beside the type its declaration gives it.</summary>
+        private (string Module, string Declaration, BoundType Owner, IReadOnlyList<string> Parameters,
+            IReadOnlyList<(BoundType Pattern, SyntaxView Value)> Parts)? GenericParts(SyntaxView node)
+        {
+            if (GenericFields(node) is { } fields)
+                return (fields.Module, fields.Declaration, fields.Owner, fields.Parameters, [.. fields.Fields.Select(field => (field.Pattern, field.Value))]);
+            if (node is not CallExpressionSyntax call || WritesItsInstance(call.Target) || GenericVariant(call) is not { } variant
+                || GenericPayloadOf(variant) is not { } payload
+                || _analysis.GenericUnionOf(variant.Owner) is not (var module, var union, var parameters))
+                return null;
+            var parts = new List<(BoundType Pattern, SyntaxView Value)>();
+            foreach (var (argument, field) in call.Arguments.Zip(payload, (argument, field) => (argument, field)))
+                if (_analysis.BindType(field.Type) is { } pattern)
+                    parts.Add((pattern, argument));
+            return (module, union, _analysis.ResolveBaseType(variant.Owner)?.Base ?? variant.Owner, parameters, parts);
+        }
+
+        private bool WritesItsInstance(SyntaxView? target) =>
+            target is QualifiedNameExpressionSyntax { Parts: { Count: > 1 } parts } path
+            && (path.HeadTypeArguments.Count > 0
+                || _analysis.ConstructType(string.Join(".", parts.Take(parts.Count - 1)), path.Location) is { } owner
+                    && _analysis.ResolveBaseType(owner)?.Base.TypeArguments.Count > 0);
 
         public void KeepUnpinnedTypes()
         {
@@ -4928,19 +5015,7 @@ internal sealed partial class HirTyping
                     .Where(result => result.Type is not null).Select(result => (result.Leaf, result.Type!)).ToList();
                 if (SiblingJoin(results, _analysis) is not { } refusal)
                     continue;
-                for (var index = _holes.Count - 1; index >= 0; index--)
-                {
-                    var hole = _holes[index];
-                    if (hole.Code is not (DiagnosticCodes.DeclaredTypeMismatch or DiagnosticCodes.DistinctAliasMixing)
-                        || !new[] { refusal.Earlier, refusal.Other }.Any(part => part.Equals(hole.Node)
-                            || Holds(part, hole.Node, 0, int.MaxValue))
-                        || !_expectedAt.TryGetValue(hole.Node, out var slot)
-                        || _typed.TypeOf(hole.Node) is not { } source
-                        || ConversionLattice.Siblings(source, slot, _analysis) is not { } pair)
-                        continue;
-                    if (SamePair(pair, refusal.Pair))
-                        Retract(index, index + 1);
-                }
+                WithdrawSlotRefusalsWithin([refusal.Earlier, refusal.Other], refusal.Pair);
                 Hole(refusal.Other, SiblingJoinMessage(refusal.Pair), DiagnosticCodes.DistinctAliasMixing);
                 if (!refused)
                     _typed.RecordJoin(node, new BranchJoin(false, null, false, results) { RefusedSiblings = true },
@@ -5419,14 +5494,24 @@ internal sealed partial class HirTyping
             if (Takes(leftNode)
                 && (!Takes(rightNode) || HoleShaped(leftNode) && !HoleShaped(rightNode)))
             {
-                var right = Value(rightNode, env, null);
-                Value(leftNode, env, right);
+                ComparedAt(leftNode, Value(rightNode, env, null));
             }
             else
             {
                 var left = Value(leftNode, env, null);
-                Value(rightNode, env,
-                    Takes(rightNode) && (!Takes(leftNode) || HoleShaped(rightNode)) ? left : null);
+                ComparedAt(rightNode, Takes(rightNode) && (!Takes(leftNode) || HoleShaped(rightNode)) ? left : null);
+            }
+            // The other operand is no target, so a variant that holds a sibling keeps its own type for the comparison.
+            void ComparedAt(SyntaxView operand, BoundType? other)
+            {
+                if (equality && other is not null && !HoleShaped(operand)) Inherit(operand);
+                Value(operand, env, other);
+                if (!equality || other is null || EvidenceType(operand) is not { } own
+                    || ConversionLattice.AllSiblings(own, other, _analysis) is not { Count: > 0 } pairs)
+                    return;
+                foreach (var pair in pairs)
+                    WithdrawSlotRefusalsWithin([operand], pair);
+                _typed.RecordType(operand, own);
             }
             if (comparison && SubjectPathOf(leftNode, env) is { } path
                 && string.Equals(path, SubjectPathOf(rightNode, env), StringComparison.Ordinal))

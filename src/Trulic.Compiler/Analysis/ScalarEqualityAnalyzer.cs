@@ -563,7 +563,7 @@ public static class ScalarEqualityAnalyzer
         static bool Declared(BoundType type, ModuleAnalysis analysis) =>
             ConversionLattice.IsDeclaredKind(type, analysis)
             && analysis.DeclarationOf(type)?.Kind != TypeDeclarationKind.Trait;
-        if (!Declared(left, analysis) || !Declared(right, analysis))
+        if (!Declared(left, analysis) || !Declared(right, analysis) || ConversionLattice.Siblings(left, right, analysis) is not null)
             return false;
         var refusals = new List<Diagnostic>();
         ReportIfDeclarationsDiffer(left, right, "==", new SourceLocation(0, 0), analysis, refusals);
