@@ -174,7 +174,7 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
         private List<string> DomainCauses(Owner old, Owner now)
         {
             if (!_isTraced || _changed.Count == 0) return [];
-            var causes = Causes("The check", ReachValues(old.CheckUses)).ToList();
+            List<string> causes = [.. Causes("The check", ReachValues(old.CheckUses)), .. Rebound("The check", old.CheckUses, now.CheckUses)];
             if (TypeKinds.Contains(old.Kind) && _changed.Contains(old.FullName) && !IsShown(old.FullName)) causes.Add("Its code changed, and the files do not show how.");
             if (!RejectsInside(before, old) && !RejectsInside(after, now)) return causes;
             if (HasOtherRule(old)) causes.Add("The rule changed, and it can reject inputs.");

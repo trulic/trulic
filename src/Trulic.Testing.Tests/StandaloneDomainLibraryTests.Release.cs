@@ -87,7 +87,7 @@ public sealed partial class StandaloneDomainLibraryTests
             // An in-host project holds C# of its own. The project that contains the folder of a library does not count.
             var workspace = File.ReadAllText(Path.Combine(workDir, "trulic.json"));
             File.WriteAllText(Path.Combine(workDir, "trulic.json"), workspace.Replace("{ \"projects\"", "{ \"layout\": \"in-host\", \"projects\"", StringComparison.Ordinal));
-            Assert.Equal("TRUE", WritesDocumentation(orders));
+            Assert.Equal("true", WritesDocumentation(orders), ignoreCase: true);
             File.WriteAllText(Path.Combine(workDir, "trulic.json"), workspace);
             var settings = File.ReadAllText(Path.Combine(orders, "trulic.json"));
             File.WriteAllText(Path.Combine(orders, "trulic.json"), settings.Replace("{ ", "{ \"layout\": \"in-host\", ", StringComparison.Ordinal));
@@ -96,7 +96,7 @@ public sealed partial class StandaloneDomainLibraryTests
 
             // A project that asks for the file also asks for the warnings about its comments.
             var silent = File.ReadAllText(project);
-            File.WriteAllText(project, silent.Replace("</Project>", "<PropertyGroup><GenerateDocumentationFile>true</GenerateDocumentationFile></PropertyGroup></Project>", StringComparison.Ordinal));
+            File.WriteAllText(project, silent.Replace("</Project>", "<PropertyGroup><GenerateDocumentationFile>TRUE</GenerateDocumentationFile></PropertyGroup></Project>", StringComparison.Ordinal));
             var documented = DotnetCli.Run("build -c Release", orders);
             Assert.True(documented.ExitCode == 0, documented.Output);
             Assert.Contains("Checksums.impl.cs(3,20): warning CS1570", documented.Output, StringComparison.Ordinal);

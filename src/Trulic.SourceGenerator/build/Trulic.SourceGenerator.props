@@ -56,9 +56,9 @@
 
   <!-- A domain library ships the /// comments of its rules as an XML documentation file beside the DLL, unless the
        project sets GenerateDocumentationFile itself. An in-host project also holds C# of its own, so it keeps the
-       SDK's default. The project's own "true" replaces this "TRUE", so the build can tell who asked for the file. -->
+       SDK's default. MSBuild ignores the case of a Boolean, so this spelling tells the build that the value is the default. -->
   <PropertyGroup Condition="'$(GenerateDocumentationFile)' == '' and '$(DocumentationFile)' == '' and '$(_TrulicConfigDirectory)' != ''">
-    <GenerateDocumentationFile Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch($([System.IO.File]::ReadAllText('$(_TrulicConfigDirectory)/trulic.json')), '&quot;layout&quot;\s*:\s*&quot;in-host&quot;'))">TRUE</GenerateDocumentationFile>
+    <GenerateDocumentationFile Condition="!$([System.Text.RegularExpressions.Regex]::IsMatch($([System.IO.File]::ReadAllText('$(_TrulicConfigDirectory)/trulic.json')), '&quot;layout&quot;\s*:\s*&quot;in-host&quot;'))">trUe</GenerateDocumentationFile>
   </PropertyGroup>
 
   <ItemGroup>
@@ -165,7 +165,7 @@
       <WarningsAsErrors>$(WarningsAsErrors);CS9057</WarningsAsErrors>
       <!-- The compiler checks /// comments only when it writes the file. A project that did not ask for the file must not
            get new warnings for its own C#, and a rule without a comment is no defect. -->
-      <NoWarn Condition="$(GenerateDocumentationFile.Equals('TRUE'))">$(NoWarn);CS0419;CS1570;CS1571;CS1572;CS1573;CS1574;CS1580;CS1581;CS1584;CS1587;CS1589;CS1590;CS1591;CS1592;CS1598;CS1658;CS1710;CS1711;CS1712;CS1723;CS1734;CS1735</NoWarn>
+      <NoWarn Condition="$(GenerateDocumentationFile.Equals('trUe'))">$(NoWarn);CS0419;CS1570;CS1571;CS1572;CS1573;CS1574;CS1580;CS1581;CS1584;CS1587;CS1589;CS1590;CS1591;CS1592;CS1598;CS1658;CS1710;CS1711;CS1712;CS1723;CS1734;CS1735</NoWarn>
       <_TrulicGeneratorSentinelFile>$(IntermediateOutputPath)TrulicGeneratorSentinel.g.cs</_TrulicGeneratorSentinelFile>
       <_TrulicBuildContextFile>$(IntermediateOutputPath)TrulicBuildContext.g.txt</_TrulicBuildContextFile>
       <_TrulicIntermediateFull>$([MSBuild]::NormalizePath('$(MSBuildProjectDirectory)', '$(IntermediateOutputPath)'))</_TrulicIntermediateFull>

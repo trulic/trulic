@@ -455,11 +455,13 @@ internal sealed partial class DocsEvidence
             };
         }
 
-        /// <summary>What a row fixes of a rejection or of the events: each case, and each field of it that the row compares.</summary>
+        /// <summary>What a row fixes of a rejection or of the events: each case, and each field of it that the row compares. Two
+        /// events of one case count apart.</summary>
         private static IEnumerable<string> Payload(JsonElement row, string part, IReadOnlyList<string> cases)
         {
             if (cases.Count == 0) return [];
-            var heads = cases.Select(text => Words().Matches(text.Split('(', '{')[0]).LastOrDefault()?.Value ?? text).ToList();
+            var names = cases.Select(text => Words().Matches(text.Split('(', '{')[0]).LastOrDefault()?.Value ?? text).ToList();
+            var heads = names.Select((name, i) => $"{name}#{names.Take(i).Count(other => other == name)}").ToList();
             var fields = Items(row, "checks").Where(check => Text(check, "by") is "value" or "identity").Select(check => Text(check, "path")!)
                 .Where(path => path.StartsWith(part, StringComparison.Ordinal)).Select(path =>
                 {

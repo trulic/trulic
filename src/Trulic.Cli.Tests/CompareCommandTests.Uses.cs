@@ -36,6 +36,41 @@ public sealed partial class CompareCommandTests
 
         """;
 
+    private const string CheckedImports = """
+        module Test.Big
+
+        const Limit: Integer = 10
+
+        module Test.Small
+
+        const Limit: Integer = 5
+
+        module Test.Fees
+
+        import Test.Big as R
+
+        error FeeError {
+          TooHeavy
+        }
+
+        pure Fee(kg: Integer): Integer rejects FeeError
+          check kg <= R.Limit rejects FeeError.TooHeavy
+        {
+          return 5
+
+          verify "fee" {
+            (5) == 5
+            (10) == 5
+            (11) rejects TooHeavy
+          }
+
+          verify "price" forall (kg) {
+            (kg) == 5
+          }
+        }
+
+        """;
+
     private const string SameNames = """
         module Test.Fees
 
@@ -211,6 +246,38 @@ public sealed partial class CompareCommandTests
             verify "a capture" {
               Capture(Payment { Id: 1, Status: PayState.Authorized }, 5) is { Status: PayState.Captured } emits [PaymentEvent.Captured { Id: 1, Fee: 10 }]
               Capture(Payment { Id: 2, Status: PayState.Authorized }, 7) is { Status: PayState.Captured } emits [PaymentEvent.Captured { Id: 2, Fee: 14 }]
+            }
+          }
+        }
+
+        """;
+
+    private const string TwoEvents = """
+        module Test.Payments
+
+        union PaymentEvent {
+          Captured(Id: Integer, Fee: Integer)
+        }
+
+        union PayState {
+          Authorized
+          Captured
+        }
+
+        entity Payment {
+          Id: Integer
+          Status: PayState
+
+          transitions on Status {
+            init Authorized
+
+            Capture(amount: Integer): Authorized => Captured
+              emits PaymentEvent.Captured { Id: Id, Fee: amount }
+              emits PaymentEvent.Captured { Id: Id + 1, Fee: amount * 2 }
+
+            verify "a capture" {
+              Capture(Payment { Id: 1, Status: PayState.Authorized }, 5) is { Status: PayState.Captured } emits [PaymentEvent.Captured { Id: 1, Fee: 5 }, PaymentEvent.Captured { Id: 2, Fee: 10 }]
+              Capture(Payment { Id: 2, Status: PayState.Authorized }, 7) is { Status: PayState.Captured } emits [PaymentEvent.Captured { Id: 2, Fee: 7 }, PaymentEvent.Captured { Id: 3, Fee: 14 }]
             }
           }
         }
@@ -460,6 +527,18 @@ public sealed partial class CompareCommandTests
                 The condition used Test.Big.Limit before, and uses Test.Small.Limit now.
             0 lost, 0 changed, 1 unmatched. 2 claims kept their evidence, and 0 are new.
             """ },
+        { "an import of another module under the same name, for a check", CheckedImports, Edited(CheckedImports, ("Test.Big as R", "Test.Small as R"), ("(10) == 5", "(10) rejects TooHeavy")), 1, """
+            Changed behavior (1)
+              Test.Fees.Fee "fee": (10) == 5
+                Now: rejects TooHeavy
+                The rule of Fee changed too.
+            Unmatched claims (1)
+              Test.Fees.Fee can accept other values
+                The check used Test.Big.Limit before, and uses Test.Small.Limit now.
+                These laws are about the values of the new build: Test.Fees.Fee "price".
+            Rules that changed: Test.Fees.Fee
+            0 lost, 1 changed, 1 unmatched. 2 claims kept their evidence, and 0 are new.
+            """ },
         { "a constant with the name of a field", SameNames, Edited(SameNames, ("Limit: Integer = 5", "Limit: Integer = 7")), 0, """
             Values that changed: Test.Fees.Limit
             0 lost, 0 changed, 0 unmatched. 4 claims kept their evidence, and 0 are new.
@@ -530,6 +609,17 @@ public sealed partial class CompareCommandTests
             Unmatched claims (1)
               Test.Payments.Payment "a capture": Capture(Payment { Id: 1, Status: PayState.Authorized }, 5) is { Status: PayState.Captured } emits [PaymentEvent.Captured { Id: 1, Fee: 10 }]
                 Now: is { Status: PayState.Captured } emits [PaymentEvent.Captured { Id: 1 }]
+                The claim does not fix all of the result, so it can say less than before.
+            Rules that changed: Test.Payments.Payment.Capture
+            0 lost, 1 changed, 1 unmatched. 0 claims kept their evidence, and 0 are new.
+            """ },
+        { "two events of one case, the second without one of its values", TwoEvents, Edited(TwoEvents, ("amount * 2", "amount * 3"), ("{ Id: 2, Fee: 10 }", "{ Id: 2 }"), ("Fee: 14", "Fee: 21")), 1, """
+            Changed behavior (1)
+              Test.Payments.Payment "a capture": Capture(Payment { Id: 2, Status: PayState.Authorized }, 7) is { Status: PayState.Captured } emits [PaymentEvent.Captured { Id: 2, Fee: 7 }, PaymentEvent.Captured { Id: 3, Fee: 14 }]
+                Now: is { Status: PayState.Captured } emits [PaymentEvent.Captured { Id: 2, Fee: 7 }, PaymentEvent.Captured { Id: 3, Fee: 21 }]
+            Unmatched claims (1)
+              Test.Payments.Payment "a capture": Capture(Payment { Id: 1, Status: PayState.Authorized }, 5) is { Status: PayState.Captured } emits [PaymentEvent.Captured { Id: 1, Fee: 5 }, PaymentEvent.Captured { Id: 2, Fee: 10 }]
+                Now: is { Status: PayState.Captured } emits [PaymentEvent.Captured { Id: 1, Fee: 5 }, PaymentEvent.Captured { Id: 2 }]
                 The claim does not fix all of the result, so it can say less than before.
             Rules that changed: Test.Payments.Payment.Capture
             0 lost, 1 changed, 1 unmatched. 0 claims kept their evidence, and 0 are new.
