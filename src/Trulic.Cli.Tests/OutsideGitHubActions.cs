@@ -22,5 +22,6 @@ public sealed class OutsideGitHubActions : XunitTestFramework
     {
         Environment.SetEnvironmentVariable("GITHUB_ACTIONS", null);
         Environment.SetEnvironmentVariable("GITHUB_STEP_SUMMARY", null);
+        CliCommandHarness.InstallAsyncLocalConsole();
     }
 }

@@ -9,7 +9,6 @@ using Xunit;
 namespace Trulic.Cli.Tests;
 
 /// <summary>The guide search reads each passage that the page discloses and opens it at its own address.</summary>
-[Collection("CliConsole")]
 public sealed class GuideSearchTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "trulic-guide-search-" + Guid.NewGuid().ToString("N"));

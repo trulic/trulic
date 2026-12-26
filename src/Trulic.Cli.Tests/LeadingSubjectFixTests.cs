@@ -7,7 +7,6 @@ namespace Trulic.Cli.Tests;
 
 /// <summary><c>trulic compile fix</c> deletes the <c>it</c> that starts a function's verify row (TRULIC2214) and
 /// nothing else: labels, their order, comments and each <c>it</c> inside an expectation or a law stay.</summary>
-[Collection("CliConsole")]
 public sealed class LeadingSubjectFixTests : IDisposable
 {
     private readonly string _dir;

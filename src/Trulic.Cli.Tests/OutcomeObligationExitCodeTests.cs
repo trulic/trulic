@@ -6,7 +6,6 @@ using Xunit;
 
 namespace Trulic.Cli.Tests;
 
-[Collection("CliConsole")]
 public sealed class OutcomeObligationExitCodeTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("trulic-3005-").FullName;

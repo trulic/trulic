@@ -11,7 +11,6 @@ namespace Trulic.Cli.Tests;
 /// file (#217), at Warning by default and Error when <c>trulic.json</c>
 /// overrides it.
 /// </summary>
-[Collection("CliConsole")]
 public sealed class CompileFormattingCheckTests : IDisposable
 {
     private readonly string _dir;

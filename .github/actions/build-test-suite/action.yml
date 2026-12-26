@@ -1,0 +1,32 @@
+name: Build Linux test suite
+description: Restore the shared core build outputs and compile one or more test projects without rebuilding core project references.
+inputs:
+  projects:
+    description: Whitespace-separated project paths relative to the repository root
+    required: true
+  z3:
+    description: Whether the test project transitively restores Microsoft.Z3
+    default: 'true'
+runs:
+  using: composite
+  steps:
+    - uses: ./.github/actions/cache-z3-feed
+      if: inputs.z3 == 'true'
+
+    - uses: ./.github/actions/cache-nuget
+
+    - uses: ./.github/actions/restore-linux-build
+
+    - name: Build test project(s)
+      shell: bash
+      env:
+        PROJECTS: ${{ inputs.projects }}
+      run: |
+        set -euo pipefail
+        for proj in $PROJECTS; do
+          dotnet build "$proj" -c Release \
+            -p:BuildProjectReferences=false \
+            -p:ProduceReferenceAssembly=false \
+            -p:UseAppHost=false \
+            -p:EnableNETAnalyzers=false
+        done

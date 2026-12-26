@@ -11,7 +11,6 @@ namespace Trulic.Cli.Tests;
 /// (TRULIC2212) last into the body (ADR-0073). Each case pins the whole file the first run writes, shows that a
 /// second run changes nothing, and builds the result, so a row that moved to another function fails the build.
 /// </summary>
-[Collection("CliConsole")]
 public sealed class VerificationLayoutFixTests : IDisposable
 {
     private readonly string _dir;

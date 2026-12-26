@@ -12,7 +12,6 @@ namespace Trulic.Cli.Tests;
 /// the default rewrites in place and is idempotent, a parse error bails, and
 /// a system with nothing to fix exits zero.
 /// </summary>
-[Collection("CliConsole")]
 public sealed class CompileFixCommandTests : IDisposable
 {
     private readonly string _dir;
@@ -101,6 +100,78 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.Equal(0, RunFix().ExitCode);
         Assert.Equal(fixedSource, File.ReadAllText(path));
         Assert.Equal(0, RunFix("--check").ExitCode);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ForallBindingFix_WorksUnderFolderModuleNames(bool check)
+    {
+        Write("trulic.json", """{ "module_names": { "mode": "folders", "prefix": "Acme" } }""");
+        Directory.CreateDirectory(Path.Combine(_dir, "Billing"));
+        var source = """
+            module Rules
+
+            pure Sum(a: Integer, b: Integer): Integer
+            {
+                return a + b
+
+                verify "sum" forall (a) {
+                    (a, b) == a + b
+                }
+            }
+            """.ReplaceLineEndings("\n") + "\n";
+        var path = Write(Path.Combine("Billing", "Rules.trulic"), source);
+
+        var (exit, output) = check ? RunFix("--check") : RunFix();
+
+        if (check)
+        {
+            Assert.Equal(1, exit);
+            Assert.Contains("1 fix(es)", output, StringComparison.Ordinal);
+            Assert.Equal(source, File.ReadAllText(path));
+        }
+        else
+        {
+            Assert.True(exit == 0, output);
+            Assert.Contains("forall (a, b)", File.ReadAllText(path), StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void ForallBindingFix_WorksWhenTwoFilesDeclareTheSameModuleName()
+    {
+        Write("trulic.json", "{}");
+        var aSource = """
+            module Dup
+
+            pure Sum(a: Integer, b: Integer): Integer
+            {
+                return a + b
+
+                verify "sum" forall (a) {
+                    (a, b) == a + b
+                }
+            }
+            """.ReplaceLineEndings("\n") + "\n";
+        var bSource = """
+            module Dup
+
+            pure Other(x: Integer): Integer
+            {
+                return x
+            }
+            """.ReplaceLineEndings("\n") + "\n";
+        var aPath = Write("A.trulic", aSource);
+        Write("B.trulic", bSource);
+
+        var (checkExit, checkOutput) = RunFix("--check");
+        Assert.Equal(1, checkExit);
+        Assert.Contains("1 fix(es)", checkOutput, StringComparison.Ordinal);
+
+        var (fixExit, fixOutput) = RunFix();
+        Assert.True(fixExit == 0, fixOutput);
+        Assert.Contains("forall (a, b)", File.ReadAllText(aPath), StringComparison.Ordinal);
     }
 
     [Theory]

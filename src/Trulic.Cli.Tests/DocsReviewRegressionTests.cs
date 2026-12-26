@@ -9,7 +9,6 @@ using Xunit;
 
 namespace Trulic.Cli.Tests;
 
-[Collection("CliConsole")]
 public sealed class DocsReviewRegressionTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "trulic-doc-review-" + Guid.NewGuid().ToString("N"));

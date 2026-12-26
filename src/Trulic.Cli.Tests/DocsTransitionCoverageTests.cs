@@ -15,7 +15,6 @@ namespace Trulic.Cli.Tests;
 /// table and the JSON <c>transitionCoverage</c>; a chain it could state reads
 /// without the mark.
 /// </summary>
-[Collection("CliConsole")]
 public sealed class DocsTransitionCoverageTests
 {
     // `<` over String is outside the solver's fragment, so the chain's

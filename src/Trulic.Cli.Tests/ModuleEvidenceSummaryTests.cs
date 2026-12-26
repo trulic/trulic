@@ -10,7 +10,6 @@ namespace Trulic.Cli.Tests;
 /// The evidence summary at the start of each module page (#1047, ADR-0076): the build verdict apart from each
 /// claim's result, and each count reconciled with the results the build recorded in Markdown, HTML and JSON.
 /// </summary>
-[Collection("CliConsole")]
 public sealed class ModuleEvidenceSummaryTests : IDisposable
 {
     private const string RushFee = """

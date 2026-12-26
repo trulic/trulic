@@ -24,7 +24,18 @@ public static class DeadOutcomeRemoval
         string? configDirectory = null,
         ProjectBoundaries? projects = null,
         CancellationToken cancellationToken = default) =>
-        Rewrite(sources, config, paths, configDirectory, cancellationToken, out _, projects);
+        Rewrite(sources, config, paths, configDirectory, projects, ownSourceCount: null, precomputedAnalysis: null, cancellationToken);
+
+    public static IReadOnlyList<RewriteResult> Rewrite(
+        IReadOnlyList<string> sources,
+        Compiler.Config.TrulicProjectConfig? config,
+        IReadOnlyList<string>? paths,
+        string? configDirectory,
+        ProjectBoundaries? projects,
+        int? ownSourceCount,
+        AnalysisResult? precomputedAnalysis = null,
+        CancellationToken cancellationToken = default) =>
+        Rewrite(sources, config, paths, configDirectory, cancellationToken, out _, projects, ownSourceCount, precomputedAnalysis);
 
     internal static IReadOnlyList<RewriteResult> Rewrite(
         IReadOnlyList<string> sources,
@@ -33,7 +44,9 @@ public static class DeadOutcomeRemoval
         string? configDirectory,
         CancellationToken cancellationToken,
         out int runs,
-        ProjectBoundaries? projects = null)
+        ProjectBoundaries? projects = null,
+        int? ownSourceCount = null,
+        AnalysisResult? precomputedAnalysis = null)
     {
         ArgumentNullException.ThrowIfNull(sources);
         runs = 0;
@@ -41,20 +54,39 @@ public static class DeadOutcomeRemoval
             return [.. sources.Select(source => new RewriteResult(source, 0))];
         var current = sources.ToList();
         var applied = new int[sources.Count];
+        var writableCount = ownSourceCount is { } count ? Math.Min(count, sources.Count) : sources.Count;
         // A removal that did not compile is not tried again on a later pass.
         var refused = new HashSet<(int Source, string Text)>();
+        var maxParallelSmt = Smt.SmtParallelism.Resolve(config?.Verify?.MaxParallelSmt);
+        var initialAnalysis = precomputedAnalysis;
         while (true)
         {
-            if (Analyze(current, config, paths, configDirectory, projects) is not { } baseline
-                || baseline.Errors > 0)
+            Analyzed? baseline;
+            if (initialAnalysis is not null && initialAnalysis.Modules.Count == current.Count)
+            {
+                baseline = new Analyzed(initialAnalysis, RejectedFor(initialAnalysis.Diagnostics, config));
+                initialAnalysis = null;
+            }
+            else
+            {
+                baseline = Analyze(current, config, paths, configDirectory, projects);
+            }
+            if (baseline is null || baseline.Errors > 0)
                 break;
-            var findings = DeadOutcomeRule.Run(baseline.Analysis.Modules, cancellationToken: cancellationToken).Findings;
+            IReadOnlySet<string>? limitToModules = writableCount < baseline.Analysis.Modules.Count
+                ? baseline.Analysis.Modules.Take(writableCount).Select(m => m.Name).ToHashSet(StringComparer.Ordinal)
+                : null;
+            var findings = DeadOutcomeRule.Run(
+                baseline.Analysis.Modules,
+                maxParallelSmt: maxParallelSmt,
+                limitToModules: limitToModules,
+                cancellationToken: cancellationToken).Findings;
             runs++;
             var changed = false;
             foreach (var group in findings.GroupBy(f => f.ModuleIndex))
             {
                 var index = group.Key;
-                if (index >= current.Count) continue;
+                if (index >= writableCount) continue;
                 SyntaxTree? tree = null;
                 foreach (var finding in group
                     .OrderByDescending(f => f.Key.Line)

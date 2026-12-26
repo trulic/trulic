@@ -17,10 +17,17 @@ public static class MissingImportRewriter
         Config.TrulicProjectConfig? config = null,
         IReadOnlyList<string>? paths = null,
         string? configDirectory = null,
-        ProjectBoundaries? projects = null)
+        ProjectBoundaries? projects = null,
+        AnalysisResult? precomputedAnalysis = null)
     {
         if (sources is null) throw new ArgumentNullException(nameof(sources));
-        var (current, applied) = SourceRewriteSupport.IterateToFixpoint(sources, s => Pass(s, config, paths, configDirectory, projects));
+        var initial = precomputedAnalysis;
+        var (current, applied) = SourceRewriteSupport.IterateToFixpoint(sources, s =>
+        {
+            var reused = initial;
+            initial = null;
+            return Pass(s, config, paths, configDirectory, projects, reused);
+        });
         return [.. current.Select((output, i) => new RewriteResult(output, applied[i]))];
     }
 
@@ -115,12 +122,21 @@ public static class MissingImportRewriter
         Config.TrulicProjectConfig? config,
         IReadOnlyList<string>? paths,
         string? configDirectory,
-        ProjectBoundaries? projects)
+        ProjectBoundaries? projects,
+        AnalysisResult? precomputedAnalysis)
     {
-        if (SourceRewriteSupport.TryParseAll(sources) is not { } modules)
-            return sources.Select(s => (s, 0)).ToList();
+        AnalysisResult analysis;
+        if (precomputedAnalysis is not null)
+        {
+            analysis = precomputedAnalysis;
+        }
+        else
+        {
+            if (SourceRewriteSupport.TryParseAll(sources) is not { } modules)
+                return sources.Select(s => (s, 0)).ToList();
 
-        var analysis = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory, projects);
+            analysis = SemanticAnalyzer.Analyze(modules, config, paths, configDirectory, projects);
+        }
         var boundModules = analysis.Hir;
         var (indexOf, shared) = SourceRewriteSupport.BuildUniqueModuleIndex(analysis.Modules);
         // Across projects, an import reaches only the importer's own project and the projects it references.

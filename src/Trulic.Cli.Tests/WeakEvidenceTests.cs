@@ -5,7 +5,6 @@ using Xunit;
 namespace Trulic.Cli.Tests;
 
 /// <summary>The front page of the guide names the rules that the build checked least, with one next step for each (#2083).</summary>
-[Collection("CliConsole")]
 public sealed class WeakEvidenceTests : IDisposable
 {
     private const string Heading = "## Weakest evidence\n\nThe build checked these rules least. Start with the first.\n\n"

@@ -14,7 +14,6 @@ namespace Trulic.Cli.Tests;
 /// → render) so the derived name is observed in the rendered docs and the
 /// diagnostics exactly as a project would see it.
 /// </summary>
-[Collection("CliConsole")]
 public sealed class ModuleNamesFolderModeTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("trulic-modnames-").FullName;

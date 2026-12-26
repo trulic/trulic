@@ -31,9 +31,7 @@ public class GeneratedFormatTests(ITestOutputHelper output)
             .ToDictionary(nodes => nodes.Key, nodes => nodes.ToList());
         var order = kinds.Keys.ToList();
 
-        var formatted = 0;
-        var stopped = 0;
-        var failures = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        var cases = new List<(string Source, FormattingOptions Options)>();
         for (var i = 0; i < (NightlySeed.HasValue ? 20_000 : 1_500); i++)
         {
             var ofKind = kinds[order[random.Next(order.Count)]];
@@ -46,18 +44,25 @@ public class GeneratedFormatTests(ITestOutputHelper output)
             if (!IsAccepted(SyntaxTree.Parse(source)))
                 continue;
 
-            var options = new FormattingOptions(random.Next(2) == 0 ? 100 : 40);
-            var problem = Problem(source, options, out var stoppedAtComment);
-            if (stoppedAtComment)
-                stopped++;
-            else
-                formatted++;
-            if (problem is not null && failures.TryAdd(problem, ""))
-                failures[problem] = $"{problem}, width {options.LineWidth}\n{Reduce(source, options)}";
+            cases.Add((source, new FormattingOptions(random.Next(2) == 0 ? 100 : 40)));
         }
 
+        var formatted = 0;
+        var stopped = 0;
+        var failures = new System.Collections.Concurrent.ConcurrentDictionary<string, string>(StringComparer.Ordinal);
+        Parallel.ForEach(cases, item =>
+        {
+            var problem = Problem(item.Source, item.Options, out var stoppedAtComment);
+            if (stoppedAtComment)
+                Interlocked.Increment(ref stopped);
+            else
+                Interlocked.Increment(ref formatted);
+            if (problem is not null && failures.TryAdd(problem, ""))
+                failures[problem] = $"{problem}, width {item.Options.LineWidth}\n{Reduce(item.Source, item.Options)}";
+        });
+
         output.WriteLine($"seed {seed}: {formatted} formatted, {stopped} stopped at a comment");
-        Assert.True(failures.Count == 0, $"seed {seed}: {string.Join("\n\n", failures.Values)}");
+        Assert.True(failures.Count == 0, $"seed {seed}: {string.Join("\n\n", failures.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => p.Value))}");
         Assert.True(formatted > 500, $"only {formatted} changed modules formatted");
     }
 

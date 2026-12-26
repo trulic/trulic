@@ -23,16 +23,16 @@ public static class ForallBindingRewriter
         IReadOnlyList<Plan> Plans);
 
     public static RewriteResult Rewrite(
-        string source, IReadOnlyList<SourceModule> systemModules)
+        string source, IReadOnlyList<SourceModule> systemModules, AnalysisResult? precomputedAnalysis = null, string? resolvedModuleName = null)
     {
         if (systemModules is null) throw new ArgumentNullException(nameof(systemModules));
-        return Rewrite(source, [.. systemModules.Select(m => m.Module)]);
+        return Rewrite(source, [.. systemModules.Select(m => m.Module)], precomputedAnalysis, resolvedModuleName);
     }
 
     public static RewriteResult Rewrite(
-        string source, IReadOnlyList<ParsedModule>? systemModules = null)
+        string source, IReadOnlyList<ParsedModule>? systemModules = null, AnalysisResult? precomputedAnalysis = null, string? resolvedModuleName = null)
     {
-        var planned = Plans(source, systemModules);
+        var planned = Plans(source, systemModules, precomputedAnalysis, resolvedModuleName);
         if (planned.Output is null || planned.Plans.Count == 0)
             return planned;
 
@@ -41,14 +41,14 @@ public static class ForallBindingRewriter
     }
 
     public static RewriteResult Plans(
-        string source, IReadOnlyList<SourceModule> systemModules)
+        string source, IReadOnlyList<SourceModule> systemModules, AnalysisResult? precomputedAnalysis = null, string? resolvedModuleName = null)
     {
         if (systemModules is null) throw new ArgumentNullException(nameof(systemModules));
-        return Plans(source, [.. systemModules.Select(m => m.Module)]);
+        return Plans(source, [.. systemModules.Select(m => m.Module)], precomputedAnalysis, resolvedModuleName);
     }
 
     public static RewriteResult Plans(
-        string source, IReadOnlyList<ParsedModule>? systemModules = null)
+        string source, IReadOnlyList<ParsedModule>? systemModules = null, AnalysisResult? precomputedAnalysis = null, string? resolvedModuleName = null)
     {
         if (source is null) throw new ArgumentNullException(nameof(source));
         var (parsed, parseDiagnostics, tree) = SourceModule.TryParseWithTree(source);
@@ -56,22 +56,33 @@ public static class ForallBindingRewriter
             return new RewriteResult(null, 0, parseDiagnostics, []);
 
         var module = parsed.Module;
-        var modules = systemModules is null
-            ? new List<ParsedModule> { module }
-            : systemModules.Where(candidate => candidate.Name != module.Name).Append(module).ToList();
         IReadOnlyList<Diagnostic> diagnostics;
-        if (modules.Count == 1)
+        if (precomputedAnalysis is not null)
         {
-            var symbols = new SymbolTable(module.Name);
-            symbols.Register(module);
-            diagnostics = UndefinedReferenceAnalyzer.Analyze(module, symbols);
+            var targetName = resolvedModuleName ?? module.Name;
+            diagnostics = precomputedAnalysis.ModuleDiagnostics
+                .Where(item => item.ModuleName == targetName)
+                .Select(item => item.Diagnostic)
+                .ToList();
         }
         else
         {
-            diagnostics = SemanticAnalyzer.Analyze(modules).ModuleDiagnostics
-                .Where(item => item.ModuleName == module.Name)
-                .Select(item => item.Diagnostic)
-                .ToList();
+            var modules = systemModules is null
+                ? new List<ParsedModule> { module }
+                : systemModules.Where(candidate => candidate.Name != module.Name).Append(module).ToList();
+            if (modules.Count == 1)
+            {
+                var symbols = new SymbolTable(module.Name);
+                symbols.Register(module);
+                diagnostics = UndefinedReferenceAnalyzer.Analyze(module, symbols);
+            }
+            else
+            {
+                diagnostics = SemanticAnalyzer.Analyze(modules).ModuleDiagnostics
+                    .Where(item => item.ModuleName == module.Name)
+                    .Select(item => item.Diagnostic)
+                    .ToList();
+            }
         }
         var findings = diagnostics
             .Where(d => d.MissingForallBinding is not null)

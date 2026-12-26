@@ -15,7 +15,6 @@ namespace Trulic.Cli.Tests;
 /// A rejection is not a returned value and stays shown; an <c>@PII</c> or
 /// untagged return stays shown.
 /// </summary>
-[Collection("CliConsole")]
 public sealed class DocsCallerQuoteRedactionTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "trulic-caller-quotes-" + Guid.NewGuid().ToString("N"));

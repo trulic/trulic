@@ -1,8 +1,11 @@
 using System;
 using System.IO;
+using System.Text;
 using System.Threading;
+using System.Threading.Tasks;
 using Spectre.Console;
 using Spectre.Console.Cli;
+using Spectre.Console.Rendering;
 using Spectre.Console.Testing;
 using Xunit;
 
@@ -10,13 +13,80 @@ namespace Trulic.Cli.Tests;
 
 /// <summary>
 /// Runs a single CLI command through a real <see cref="CommandApp"/> with the
-/// global Spectre console and <see cref="Console.Out"/> redirected for capture.
-/// Spectre.Console.Testing 0.55 ships no CommandAppTester, so we drive the app
-/// directly. Tests using it share the <see cref="CliConsoleGroup"/> so the
-/// global-console mutation is serialized.
+/// global Spectre console and <see cref="Console.Out"/> redirected per async
+/// execution flow via <see cref="AsyncLocal{T}"/> so test classes can run in
+/// parallel without sharing captured output.
 /// </summary>
 internal static class CliCommandHarness
 {
+    private static readonly object InstallLock = new();
+    private static bool Installed;
+    private static readonly AsyncLocal<IAnsiConsole?> ConsoleOverride = new();
+    private static readonly AsyncLocal<TextWriter?> OutOverride = new();
+    private static readonly AsyncLocal<TextWriter?> ErrOverride = new();
+
+    internal static void InstallAsyncLocalConsole()
+    {
+        if (Volatile.Read(ref Installed)) return;
+        lock (InstallLock)
+        {
+            if (Installed) return;
+            AnsiConsole.Console = new RoutingAnsiConsole(AnsiConsole.Console);
+            Console.SetOut(new RoutingTextWriter(Console.Out, OutOverride));
+            Console.SetError(new RoutingTextWriter(Console.Error, ErrOverride));
+            Volatile.Write(ref Installed, true);
+        }
+    }
+
+    internal static IDisposable UseConsole(IAnsiConsole console, TextWriter? stdout = null, TextWriter? stderr = null)
+    {
+        InstallAsyncLocalConsole();
+        var prevConsole = ConsoleOverride.Value;
+        var prevOut = OutOverride.Value;
+        var prevErr = ErrOverride.Value;
+        ConsoleOverride.Value = console;
+        if (stdout is not null) OutOverride.Value = stdout;
+        if (stderr is not null) ErrOverride.Value = stderr;
+        return new Scope(() =>
+        {
+            ConsoleOverride.Value = prevConsole;
+            OutOverride.Value = prevOut;
+            ErrOverride.Value = prevErr;
+        });
+    }
+
+    private sealed class Scope(Action restore) : IDisposable
+    {
+        public void Dispose() => restore();
+    }
+
+    private sealed class RoutingAnsiConsole(IAnsiConsole fallback) : IAnsiConsole
+    {
+        private IAnsiConsole Target => ConsoleOverride.Value ?? fallback;
+        public Profile Profile => Target.Profile;
+        public IAnsiConsoleCursor Cursor => Target.Cursor;
+        public IAnsiConsoleInput Input => Target.Input;
+        public IExclusivityMode ExclusivityMode => Target.ExclusivityMode;
+        public RenderPipeline Pipeline => Target.Pipeline;
+        public void Clear(bool home) => Target.Clear(home);
+        public void Write(IRenderable renderable) => Target.Write(renderable);
+        public void WriteAnsi(Action<AnsiWriter> action) => Target.WriteAnsi(action);
+    }
+
+    private sealed class RoutingTextWriter(TextWriter fallback, AsyncLocal<TextWriter?> slot) : TextWriter
+    {
+        private TextWriter Target => slot.Value ?? fallback;
+        public override Encoding Encoding => Target.Encoding;
+        public override void Write(char value) => Target.Write(value);
+        public override void Write(char[] buffer, int index, int count) => Target.Write(buffer, index, count);
+        public override void Write(string? value) => Target.Write(value);
+        public override void Write(ReadOnlySpan<char> buffer) => Target.Write(buffer);
+        public override void WriteLine() => Target.WriteLine();
+        public override void WriteLine(string? value) => Target.WriteLine(value);
+        public override void WriteLine(ReadOnlySpan<char> buffer) => Target.WriteLine(buffer);
+        public override void Flush() => Target.Flush();
+        public override Task FlushAsync() => Target.FlushAsync();
+    }
     public static (int ExitCode, string Output) Run<TCommand>(string verb, params string[] args)
         where TCommand : class, ICommand
     {
@@ -152,32 +222,22 @@ internal static class CliCommandHarness
         string verb, string[] args, CancellationToken cancellationToken)
         where TCommand : class, ICommand
     {
-        var original = AnsiConsole.Console;
-        var originalOut = Console.Out;
-        var originalErr = Console.Error;
         var test = new TestConsole();
         test.Profile.Width = 200;
         var stdout = new StringWriter();
         var stderr = new StringWriter();
-        AnsiConsole.Console = test;
-        Console.SetOut(stdout);
-        Console.SetError(stderr);
-        try
+        using var _ = UseConsole(test, stdout, stderr);
+        var app = new CommandApp();
+        app.Configure(c =>
         {
-            var app = new CommandApp();
-            app.Configure(c => c.AddCommand<TCommand>(verb));
-            var full = new string[args.Length + 1];
-            full[0] = verb;
-            Array.Copy(args, 0, full, 1, args.Length);
-            var exit = app.Run(full, cancellationToken);
-            return (exit, test.Output + stdout, stderr.ToString());
-        }
-        finally
-        {
-            AnsiConsole.Console = original;
-            Console.SetOut(originalOut);
-            Console.SetError(originalErr);
-        }
+            c.Settings.Console = test;
+            c.AddCommand<TCommand>(verb);
+        });
+        var full = new string[args.Length + 1];
+        full[0] = verb;
+        Array.Copy(args, 0, full, 1, args.Length);
+        var exit = app.Run(full, cancellationToken);
+        return (exit, test.Output + stdout, stderr.ToString());
     }
 }
 

@@ -13,7 +13,6 @@ using Xunit;
 
 namespace Trulic.Cli.Tests;
 
-[Collection("CliConsole")]
 public sealed class ExplorationCommandTests : IDisposable
 {
     private readonly string _root = Directory.CreateTempSubdirectory("trulic-explore-").FullName;

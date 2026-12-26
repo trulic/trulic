@@ -14,7 +14,6 @@ namespace Trulic.Cli.Tests;
 /// pin that a semantic error in one file is rendered with that file's name and
 /// never a clean sibling's.
 /// </summary>
-[Collection("CliConsole")]
 public sealed class MultiFileDiagnosticAttributionTests : IDisposable
 {
     private readonly string _dir;

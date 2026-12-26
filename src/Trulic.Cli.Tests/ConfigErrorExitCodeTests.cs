@@ -12,7 +12,6 @@ namespace Trulic.Cli.Tests;
 /// <c>ERR TRULIC4001</c> followed by a pass, exit 0, so CI ran without the
 /// project's severity overrides.
 /// </summary>
-[Collection("CliConsole")]
 public sealed class ConfigErrorExitCodeTests : IDisposable
 {
     private readonly string _dir;

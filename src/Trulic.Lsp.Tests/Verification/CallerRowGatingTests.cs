@@ -627,7 +627,7 @@ public class CallerRowGatingTests
                 }
                 else
                 {
-                    var bound = System.TimeSpan.FromSeconds(30);
+                    var bound = System.TimeSpan.FromMilliseconds(200);
                     var clock = System.Diagnostics.Stopwatch.StartNew();
                     var error = await Assert.ThrowsAsync<Xunit.Sdk.TrueException>(() => WaitUntilAsync(FinalCalleeMatches, bound));
                     Assert.Equal("Timed out waiting for the condition.", error.Message);

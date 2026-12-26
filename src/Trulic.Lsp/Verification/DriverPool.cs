@@ -32,6 +32,7 @@ internal sealed class DriverPool : IDisposable
     private int _disposed;
 
     public long ReconciledTopologyVersion => Volatile.Read(ref _reconciledTopologyVersion);
+    internal TimeSpan DisposeDrainTimeout { get; set; } = TimeSpan.FromSeconds(5);
 
     internal Task WorkIdle
     {
@@ -362,6 +363,7 @@ internal sealed class DriverPool : IDisposable
             initialImplPaths: initialImplPaths,
             publishDecorations: _publishDecorations,
             publishResults: _publishResults);
+        scheduler.DisposeDrainTimeout = DisposeDrainTimeout;
         return new Shard(scheduler, memberFiles);
     }
 
@@ -412,7 +414,7 @@ internal sealed class DriverPool : IDisposable
         if (pending.Length > 0)
         {
 #pragma warning disable VSTHRD002 // synchronous drain in Dispose; no async Dispose
-            try { Task.WaitAll(pending, TimeSpan.FromSeconds(5)); }
+            try { Task.WaitAll(pending, DisposeDrainTimeout); }
             catch { /* faults/cancellation during shutdown are expected */ }
 #pragma warning restore VSTHRD002
         }

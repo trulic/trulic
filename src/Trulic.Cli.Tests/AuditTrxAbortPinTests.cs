@@ -24,7 +24,6 @@ namespace Trulic.Cli.Tests;
 /// aborting diagnostics and pointing where they point) is pinned in detail by
 /// <c>CompileCommandTests</c>; this class pins the turn itself.</para>
 /// </summary>
-[Collection("CliConsole")]
 public sealed class AuditTrxAbortPinTests : IDisposable
 {
     private readonly string _dir;

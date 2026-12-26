@@ -8,7 +8,6 @@ namespace Trulic.Cli.Tests;
 /// Ast rewrite it replaced: an edit next to a comment keeps the comment a comment and itself, an operand moved to a
 /// receiver reads as that operand, and the variant's text is not held to the rules the parser applies to code an
 /// author wrote.</summary>
-[Collection("CliConsole")]
 public sealed class MutationTextEditCompileTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "trulic-text-edit-" + Guid.NewGuid().ToString("N"));

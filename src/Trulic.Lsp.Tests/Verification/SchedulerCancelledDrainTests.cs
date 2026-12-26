@@ -11,6 +11,7 @@ public sealed class SchedulerCancelledDrainTests
     {
         var driver = new HeldDriver();
         var scheduler = VerificationScheduler.Create(driver);
+        scheduler.DisposeDrainTimeout = TimeSpan.FromMilliseconds(100);
         Task? dispose = null;
         try
         {
@@ -19,10 +20,10 @@ public sealed class SchedulerCancelledDrainTests
             var remove = scheduler.RemoveModuleAsync("a.trulic");
             await driver.Cancelled.Task.WaitAsync(HangGuard.Bound);
             dispose = Task.Run(scheduler.Dispose);
-            await Task.WhenAny(driver.Disposed.Task, Task.Delay(TimeSpan.FromSeconds(5)));
+            await dispose.WaitAsync(HangGuard.Bound);
+            Assert.False(driver.Disposed.Task.IsCompleted);
             driver.Release.Set();
             var removalError = await Record.ExceptionAsync(() => remove.WaitAsync(HangGuard.Bound));
-            await dispose.WaitAsync(HangGuard.Bound);
             await driver.Disposed.Task.WaitAsync(HangGuard.Bound);
             Assert.Equal((false, true, 1, (string?)null),
                 (driver.DisposedWhileExecuting, driver.Removed, driver.DisposeCount, removalError?.GetType().Name));
@@ -53,6 +54,7 @@ public sealed class SchedulerCancelledDrainTests
         using var pool = new SemaphoreSlim(1, 1);
         var driver = new HeldDriver();
         var scheduler = VerificationScheduler.Create(driver, sharedWorkerPool: shared ? pool : null);
+        scheduler.DisposeDrainTimeout = TimeSpan.FromMilliseconds(100);
         Task? dispose = null;
         try
         {
@@ -69,10 +71,10 @@ public sealed class SchedulerCancelledDrainTests
                 _ => scheduler.ExecuteAllAsync(),
             };
             dispose = Task.Run(scheduler.Dispose);
-            await Task.WhenAny(driver.Disposed.Task, Task.Delay(TimeSpan.FromSeconds(5)));
+            await dispose.WaitAsync(HangGuard.Bound);
+            Assert.False(driver.Disposed.Task.IsCompleted);
             driver.Release.Set();
             var error = await Record.ExceptionAsync(() => waiter.WaitAsync(HangGuard.Bound));
-            await dispose.WaitAsync(HangGuard.Bound);
             await driver.Disposed.Task.WaitAsync(HangGuard.Bound);
             Assert.Equal((false, 1, (string?)null), (driver.DisposedWhileExecuting, driver.DisposeCount, error?.GetType().Name));
             var pending = typeof(VerificationScheduler).GetField("_unfinished", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!.GetValue(scheduler)!;
@@ -93,7 +95,10 @@ public sealed class SchedulerCancelledDrainTests
     public async Task PoolDisposal_KeepsTheCancelledShardAndRemovalAlive()
     {
         var driver = new HeldDriver();
-        var pool = new DriverPool(1, null, _ => { }, _ => { }, (_, _) => { }, null, _ => driver);
+        var pool = new DriverPool(1, null, _ => { }, _ => { }, (_, _) => { }, null, _ => driver)
+        {
+            DisposeDrainTimeout = TimeSpan.FromMilliseconds(100),
+        };
         Task? dispose = null;
         try
         {
@@ -103,10 +108,10 @@ public sealed class SchedulerCancelledDrainTests
             var remove = pool.RemoveModuleAsync([], "a.trulic");
             await driver.Cancelled.Task.WaitAsync(HangGuard.Bound);
             dispose = Task.Run(pool.Dispose);
-            await Task.WhenAny(driver.Disposed.Task, Task.Delay(TimeSpan.FromSeconds(5)));
+            await dispose.WaitAsync(HangGuard.Bound);
+            Assert.False(driver.Disposed.Task.IsCompleted);
             driver.Release.Set();
             var error = await Record.ExceptionAsync(() => remove.WaitAsync(HangGuard.Bound));
-            await dispose.WaitAsync(HangGuard.Bound);
             await driver.Disposed.Task.WaitAsync(HangGuard.Bound);
             Assert.Equal((false, true, 1, (string?)null),
                 (driver.DisposedWhileExecuting, driver.Removed, driver.DisposeCount, error?.GetType().Name));

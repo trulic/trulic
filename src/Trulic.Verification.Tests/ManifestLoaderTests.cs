@@ -243,15 +243,29 @@ public class ManifestLoaderTests
     /// netstandard.dll (the surface <c>Trulic.Runtime</c> targets) are
     /// resolvable from the fixture.
     /// </summary>
+    private static readonly Lazy<MetadataReference[]> CachedTrustedReferences = new(() =>
+    {
+        var trusted = (string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES");
+        if (string.IsNullOrEmpty(trusted))
+            return [];
+
+        return trusted!
+            .Split(Path.PathSeparator)
+            .Where(p => p.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
+            .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p))
+            .ToArray();
+    }, LazyThreadSafetyMode.ExecutionAndPublication);
+
+    private static readonly Lazy<MetadataReference> CachedRuntimeReference = new(() =>
+        MetadataReference.CreateFromFile(typeof(Trulic.Runtime.Internal.Verification.VerifyEntry).Assembly.Location),
+        LazyThreadSafetyMode.ExecutionAndPublication);
+
     private static Assembly CompileFixture(string source, bool referenceTrulicRuntime = true)
     {
         var syntaxTree = CSharpSyntaxTree.ParseText(source);
-        var references = TrustedAssemblyReferences();
+        IEnumerable<MetadataReference> references = CachedTrustedReferences.Value;
         if (referenceTrulicRuntime)
-        {
-            references = references.Append(MetadataReference.CreateFromFile(
-                typeof(Trulic.Runtime.Internal.Verification.VerifyEntry).Assembly.Location));
-        }
+            references = references.Append(CachedRuntimeReference.Value);
 
         var compilation = CSharpCompilation.Create(
             assemblyName: "FixtureAssembly_" + Guid.NewGuid().ToString("N"),
@@ -272,15 +286,4 @@ public class ManifestLoaderTests
         return Assembly.Load(ms.ToArray());
     }
 
-    private static IEnumerable<MetadataReference> TrustedAssemblyReferences()
-    {
-        var trusted = (string?)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES");
-        if (string.IsNullOrEmpty(trusted))
-            return System.Array.Empty<MetadataReference>();
-
-        return trusted!
-            .Split(Path.PathSeparator)
-            .Where(p => p.EndsWith(".dll", StringComparison.OrdinalIgnoreCase))
-            .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p));
-    }
 }

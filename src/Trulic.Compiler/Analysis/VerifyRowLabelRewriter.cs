@@ -17,21 +17,30 @@ public static class VerifyRowLabelRewriter
         TrulicProjectConfig? config = null,
         IReadOnlyList<string>? paths = null,
         string? configDirectory = null,
-        ProjectBoundaries? projects = null)
+        ProjectBoundaries? projects = null,
+        AnalysisResult? precomputedAnalysis = null)
     {
-        var parsed = new SourceModule[sources.Count];
-        var trees = new SyntaxTree[sources.Count];
-        for (var i = 0; i < sources.Count; i++)
+        AnalysisResult analysis;
+        SyntaxTree[]? trees = null;
+        if (precomputedAnalysis is not null && precomputedAnalysis.Modules.Count == sources.Count)
         {
-            var (sourceModule, _, tree) = SourceModule.TryParseWithTree(sources[i]);
-            if (sourceModule is null)
-                return sources.Select(source => new RewriteResult(source, 0)).ToList();
-            parsed[i] = sourceModule;
-            trees[i] = tree;
+            analysis = precomputedAnalysis;
         }
-
-        var analysis = SemanticAnalyzer.Analyze(
-            parsed.Select(m => m.Module).ToList(), config, paths, configDirectory, projects);
+        else
+        {
+            var parsed = new SourceModule[sources.Count];
+            trees = new SyntaxTree[sources.Count];
+            for (var i = 0; i < sources.Count; i++)
+            {
+                var (sourceModule, _, tree) = SourceModule.TryParseWithTree(sources[i]);
+                if (sourceModule is null)
+                    return sources.Select(source => new RewriteResult(source, 0)).ToList();
+                parsed[i] = sourceModule;
+                trees[i] = tree;
+            }
+            analysis = SemanticAnalyzer.Analyze(
+                parsed.Select(m => m.Module).ToList(), config, paths, configDirectory, projects);
+        }
         var (indexOf, shared) = SourceRewriteSupport.BuildUniqueModuleIndex(analysis.Modules);
 
         var diagnostics = sources.Select(_ => new List<Diagnostic>()).ToList();
@@ -49,7 +58,9 @@ public static class VerifyRowLabelRewriter
         var results = new List<RewriteResult>(sources.Count);
         for (var i = 0; i < sources.Count; i++)
         {
-            results.Add(Apply(sources[i], trees[i], boundModules[i], diagnostics[i]));
+            results.Add(diagnostics[i].Count == 0
+                ? new RewriteResult(sources[i], 0)
+                : Apply(sources[i], trees is not null ? trees[i] : SyntaxTree.Parse(sources[i]), boundModules[i], diagnostics[i]));
         }
         return results;
     }

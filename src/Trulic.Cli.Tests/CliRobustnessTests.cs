@@ -12,7 +12,6 @@ namespace Trulic.Cli.Tests;
 /// error on every command that acts on a system, and a known <c>--report</c>
 /// kind must write its artifact.
 /// </summary>
-[Collection("CliConsole")]
 public sealed class CliRobustnessTests : IDisposable
 {
     private readonly string _dir;

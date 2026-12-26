@@ -58,12 +58,7 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
         finally { Directory.Delete(root, recursive: true); }
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public async Task ProofReport_PreservesLatestHistoryAcrossProcesses(bool proofs, bool existingHistory)
+    internal static async Task VerifyProofReportHistoryAcrossProcessesAsync(bool proofs, bool existingHistory)
     {
         var root = Path.Combine(Path.GetTempPath(), "trulic-proof-history-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(root);
@@ -297,4 +292,32 @@ public sealed class CallerProvenanceTests(Xunit.Abstractions.ITestOutputHelper o
         await process.WaitForExitAsync(timeout.Token);
         return (process.ExitCode, await stdout + await stderr);
     }
+}
+
+public sealed class CallerProvenanceHistoryColdTests
+{
+    [Fact]
+    public Task ProofReport_PreservesLatestHistoryAcrossProcesses_NoProofs_Cold() =>
+        CallerProvenanceTests.VerifyProofReportHistoryAcrossProcessesAsync(proofs: false, existingHistory: false);
+}
+
+public sealed class CallerProvenanceHistoryWarmTests
+{
+    [Fact]
+    public Task ProofReport_PreservesLatestHistoryAcrossProcesses_NoProofs_Warm() =>
+        CallerProvenanceTests.VerifyProofReportHistoryAcrossProcessesAsync(proofs: false, existingHistory: true);
+}
+
+public sealed class CallerProvenanceHistoryProofsColdTests
+{
+    [Fact]
+    public Task ProofReport_PreservesLatestHistoryAcrossProcesses_Proofs_Cold() =>
+        CallerProvenanceTests.VerifyProofReportHistoryAcrossProcessesAsync(proofs: true, existingHistory: false);
+}
+
+public sealed class CallerProvenanceHistoryProofsWarmTests
+{
+    [Fact]
+    public Task ProofReport_PreservesLatestHistoryAcrossProcesses_Proofs_Warm() =>
+        CallerProvenanceTests.VerifyProofReportHistoryAcrossProcessesAsync(proofs: true, existingHistory: true);
 }

@@ -13,7 +13,6 @@ namespace Trulic.Cli.Tests;
 /// keeps each variant's identity as the run measured it (#1392). A
 /// <c>@PII</c> value without <c>redacts</c> stays visible.
 /// </summary>
-[Collection("CliConsole")]
 public sealed class DocsMutationRedactionTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "trulic-mutation-redaction-" + Guid.NewGuid().ToString("N"));

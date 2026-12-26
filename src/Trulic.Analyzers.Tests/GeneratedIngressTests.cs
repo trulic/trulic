@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using Microsoft.CodeAnalysis;
 
 namespace Trulic.Analyzers.Tests;
@@ -107,7 +108,12 @@ public class GeneratedIngressTests
         Assert.All(moments, ingress => Assert.True(GeneratedCallSite.IsGenerated(ingress.Symbol)));
     }
 
-    private static List<(ISymbol Symbol, string Shape, string Description)> Ingresses(string[] modulePaths)
+    private static readonly ConcurrentDictionary<string, List<(ISymbol Symbol, string Shape, string Description)>> CachedIngresses = new(StringComparer.Ordinal);
+
+    private static List<(ISymbol Symbol, string Shape, string Description)> Ingresses(string[] modulePaths) =>
+        CachedIngresses.GetOrAdd(string.Join("\0", modulePaths), _ => ComputeIngresses(modulePaths));
+
+    private static List<(ISymbol Symbol, string Shape, string Description)> ComputeIngresses(string[] modulePaths)
     {
         var compilation = modulePaths.Length == 0
             ? HostCompilation.GeneratedDomain()

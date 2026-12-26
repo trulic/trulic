@@ -11,7 +11,6 @@ namespace Trulic.Cli.Tests;
 /// <c>trulic compile</c> in a project with <c>references</c> (ADR-0050): the referenced project's modules resolve
 /// the imports, and the build reports, measures and documents only the project it runs in.
 /// </summary>
-[Collection("CliConsole")]
 public sealed class ProjectReferenceCompileTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "trulic-references-" + Guid.NewGuid().ToString("N"));
@@ -406,6 +405,27 @@ public sealed class ProjectReferenceCompileTests : IDisposable
         var orders = Write("App/Orders.trulic", OrdersWithoutImport);
 
         var (exit, output) = CliCommandHarness.RunIn<CompileFixCommand>(Path.Combine(_root, "App"), "fix");
+
+        Assert.Equal(1, exit);
+        Assert.Contains("TRULIC4018: The referenced project 'Lib' does not analyze clean", output, StringComparison.Ordinal);
+        Assert.Contains("Error: a referenced project does not analyze clean; not fixing.", output, StringComparison.Ordinal);
+        Assert.Equal(OrdersWithoutImport, File.ReadAllText(orders));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void WorkspaceCompileFix_FixesNothingWhileAReferenceDoesNotAnalyze(bool check)
+    {
+        Write("trulic.json", """{ "projects": ["Lib", "App"] }""");
+        LibAndApp(Money.Replace("return Add(a, a)", "return Add(a, missing)", StringComparison.Ordinal));
+        // Normalize Lib's formatting first so `fix --check` reports "Nothing to fix" on Lib while Lib still has TRULIC2002.
+        Assert.Equal(0, CliCommandHarness.RunIn<CompileFixCommand>(Path.Combine(_root, "Lib"), "fix").ExitCode);
+        var orders = Write("App/Orders.trulic", OrdersWithoutImport);
+
+        var (exit, output) = check
+            ? CliCommandHarness.RunIn<CompileFixCommand>(_root, "fix", "--check")
+            : CliCommandHarness.RunIn<CompileFixCommand>(_root, "fix");
 
         Assert.Equal(1, exit);
         Assert.Contains("TRULIC4018: The referenced project 'Lib' does not analyze clean", output, StringComparison.Ordinal);

@@ -993,12 +993,7 @@ public sealed class BoundaryInputCasingJsonTests
             .ToList();
 
         // Compile Lib assembly first with Pascal casing, then App assembly referencing Lib with Camel casing.
-        var refs = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-            .Split(Path.PathSeparator)
-            .Select(path => MetadataReference.CreateFromFile(path))
-            .Cast<MetadataReference>()
-            .Append(MetadataReference.CreateFromFile(typeof(Option).Assembly.Location))
-            .ToList();
+        var refs = CachedTrustedReferences.Value.ToList();
 
         var libComp = CSharpCompilation.Create(
             "CrossCasingLib_" + Guid.NewGuid().ToString("N"),
@@ -1327,6 +1322,13 @@ public sealed class BoundaryInputCasingJsonTests
             [expected, "True", "True", "True", "True", $"UnknownUnionTag at \"{error}\"", $"InvalidFormat at \"{field}\""], results);
     }
 
+    private static readonly Lazy<MetadataReference[]> CachedTrustedReferences = new(() =>
+        ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
+            .Split(Path.PathSeparator)
+            .Select(path => (MetadataReference)MetadataReference.CreateFromFile(path))
+            .Append(MetadataReference.CreateFromFile(typeof(Option).Assembly.Location))
+            .ToArray(), LazyThreadSafetyMode.ExecutionAndPublication);
+
     private static Assembly Compile(string trulicSource, TrulicProjectConfig? config, string extraHostSources, EmitMode mode = EmitMode.Verification)
     {
         var module = TrulicParser.Parse(trulicSource);
@@ -1341,17 +1343,10 @@ public sealed class BoundaryInputCasingJsonTests
             .Append(CSharpSyntaxTree.ParseText(extraHostSources, path: "HostHarness.cs"))
             .ToList();
 
-        var refs = ((string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!)
-            .Split(Path.PathSeparator)
-            .Select(path => MetadataReference.CreateFromFile(path))
-            .Cast<MetadataReference>()
-            .Append(MetadataReference.CreateFromFile(typeof(Option).Assembly.Location))
-            .ToList();
-
         var compilation = CSharpCompilation.Create(
             "BoundaryInputCasingJson_" + Guid.NewGuid().ToString("N"),
             trees,
-            refs,
+            CachedTrustedReferences.Value,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         using var ms = new MemoryStream();

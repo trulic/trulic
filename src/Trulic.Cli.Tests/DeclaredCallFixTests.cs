@@ -4,7 +4,6 @@ using Xunit;
 
 namespace Trulic.Cli.Tests;
 
-[Collection("CliConsole")]
 public sealed class DeclaredCallFixTests : IDisposable
 {
     private readonly string _root = CliCommandHarness.MakeRoot(Path.Combine(Path.GetTempPath(), Path.GetRandomFileName()));

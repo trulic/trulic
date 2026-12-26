@@ -5,7 +5,6 @@ using Xunit;
 
 namespace Trulic.Cli.Tests;
 
-[Collection("CliConsole")]
 public sealed class EvidencePersistenceTests : IDisposable
 {
     private readonly string _root = Path.Combine(Path.GetTempPath(), "trulic-evidence-" + Guid.NewGuid().ToString("N"));

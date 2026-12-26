@@ -46,24 +46,29 @@ for (const owner of [graph, money, payment, shipping]) {
 }
 assert.deepEqual(payment.forallClaims.map(c => c.result.kind), ["proven"]);
 
-const { before, after } = walkthrough();
-assert.deepEqual(after.rows, parcel.rows);
-const json = JSON.stringify(parcel.fn, null, 2);
 const eligibility = declaration("Core", "pure ShippingFee(");
-const downloads = new Map();
 const examples = ["MutationUnderConstrained", "MutationStrengthened", "Orders", "WeightedSettlement"];
 if (modules.some(module => module.name === "Commerce.Fulfilment")) examples.push("Fulfilment");
-for (const name of examples) {
-  const file = name + ".trulic";
-  downloads.set(file, checkedDownload(file, read("examples/" + file)));
-}
-// ShippingFee imports two aliases. Include their checks and examples in the standalone module.
-downloads.set("Core.trulic", checkedDownload("Core.trulic", [
-  "module Examples.Core",
-  excerpt("Shared", "type Money:", "\n\n"),
-  excerpt("Shared", "type ZipCode:", "\n\n"),
-  eligibility,
-].join("\n\n") + "\n"));
+const downloadSpecs = [
+  ...examples.map(name => {
+    const file = name + ".trulic";
+    return [file, read("examples/" + file)];
+  }),
+  // ShippingFee imports two aliases. Include their checks and examples in the standalone module.
+  ["Core.trulic", [
+    "module Examples.Core",
+    excerpt("Shared", "type Money:", "\n\n"),
+    excerpt("Shared", "type ZipCode:", "\n\n"),
+    eligibility,
+  ].join("\n\n") + "\n"],
+];
+const [{ before, after }, ...checkedDownloads] = await Promise.all([
+  walkthrough(),
+  ...downloadSpecs.map(async ([file, source]) => [file, await checkedDownload(file, source)]),
+]);
+assert.deepEqual(after.rows, parcel.rows);
+const json = JSON.stringify(parcel.fn, null, 2);
+const downloads = new Map(checkedDownloads);
 
 const documentation = read("docs/generated/index.html");
 const styles = documentation.match(/<style>[\s\S]*?<\/style>/)?.[0];
