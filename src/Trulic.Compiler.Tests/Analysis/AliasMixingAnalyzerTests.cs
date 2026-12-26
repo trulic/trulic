@@ -1010,6 +1010,10 @@ public class AliasMixingAnalyzerTests
     [InlineData("pure F(c: Boolean, u: Box<UserId>, a: Box<AdminId>): Box<UserId> { return c ? u : a }")]
     [InlineData("pure F(c: Boolean, v: Held<Held<Integer>>, u: UserId, o: OrderId): Boolean { return v == Held.One(Held<Integer>.One(c ? u : o)) }")]
     [InlineData("pure F(c: Boolean, u: UserId, o: OrderId): Either<Integer, Integer> { let r = c ? Either.Left(u) : Either.Right(o); return r }")]
+    [InlineData("pure F(c: Boolean, ns: List<Integer>, u: UserId, o: OrderId): List<Integer> { let r = c ? ns.fold([u], (a, n) => a.add(n)) : [o]; return r }")]
+    [InlineData("pure F(c: Boolean, ns: List<Integer>, u: UserId, o: OrderId): List<Integer> { let r = c ? ns.fold([u], (a, n) => { let b = a.add(n); return b }) : [o]; return r }")]
+    [InlineData("pure F(c: Boolean, ns: List<Integer>, u: UserId, o: OrderId): Box<Integer> { let r = c ? ns.fold(Box { V: u }, (a, n) => Box { V: n }) : Box { V: o }; return r }")]
+    [InlineData("pure F(c: Boolean, n: Integer, u: UserId, o: OrderId): Pair<Integer> { let r = c ? Pair { A: u, B: n } : Pair { A: o, B: n }; return r }")]
     public void GenericsWithoutSiblingsAtOneType_AreAccepted(string function) => Assert.Empty(GenericErrors(function));
 
     [Theory]
@@ -1023,8 +1027,26 @@ public class AliasMixingAnalyzerTests
     [InlineData("pure F(u: Held<UserId>, o: OrderId, ns: List<Integer>): Boolean { return u == ns.fold(Held.One(o), (a, x) => Held.One(o)) }", DiagnosticCodes.DistinctAliasMixing)]
     [InlineData("pure F(u: Fixed<UserId>, o: Fixed<OrderId>): Boolean { return u == o }", DiagnosticCodes.DistinctAliasMixing)]
     [InlineData("pure F(u: UserId, o: OrderId, ns: List<Integer>): Either<Integer, String> { let r = ns.fold(Either.Left(u), (a, x) => Either.Left(o)); return r }", DiagnosticCodes.DistinctAliasMixing)]
+    [InlineData("pure F(c: Boolean, ns: List<Integer>, u: UserId, o: OrderId): List<Integer> { let r = c ? ns.fold([u], (a, n) => a.add(1)) : [o]; return r }", DiagnosticCodes.DistinctAliasMixing)]
+    [InlineData("pure F(c: Boolean, u: UserId, o: OrderId): Pair<Integer> { let r = c ? Pair { A: u, B: 1 } : Pair { A: o, B: 1 }; return r }", DiagnosticCodes.DistinctAliasMixing)]
+    [InlineData("pure F(c: Boolean, u: UserId, a: AdminId, o: OrderId): Pair<Integer> { let r = c ? Pair { A: u, B: a } : Pair { A: o, B: o }; return r }", DiagnosticCodes.DistinctAliasMixing)]
+    [InlineData("pure F(c: Boolean, u: UserId, a: AdminId, o: OrderId): Map<String, Integer> { let r = c ? Map { \"a\": u, \"b\": a } : Map { \"a\": o }; return r }", DiagnosticCodes.DistinctAliasMixing)]
     public void AGenericOfASibling_IsRefusedAtASlotAndAnEquality(string function, string code) =>
         Assert.Equal([code], GenericErrors(function));
+
+    /// <summary>The step gives back what it is given, so the siblings meet at the comparison and not in the fold.</summary>
+    [Theory]
+    [InlineData("u == ns.fold(Held.One(o), (a, n) => a)")]
+    [InlineData("ns.fold(Held.One(o), (a, n) => a) == u")]
+    public void AFoldThatKeepsItsSeed_IsRefusedAtTheComparison(string comparison)
+    {
+        var refusal = Assert.Single(SemanticAnalyzer.Analyze([TrulicParser.Parse(
+                $"{Generics}pure F(u: Held<UserId>, ns: List<Integer>, o: OrderId): Boolean {{ return {comparison} }}")]).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification);
+
+        Assert.Equal(DiagnosticCodes.DistinctAliasMixing, refusal.Code);
+        Assert.StartsWith("operator `==` mixes distinct constrained aliases", refusal.Message);
+    }
 
     /// <summary>The refusal of a merge replaces the refusals of the parts that make it, not one at a field with a type of
     /// its own.</summary>

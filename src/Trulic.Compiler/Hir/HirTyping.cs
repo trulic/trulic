@@ -2211,6 +2211,9 @@ internal sealed partial class HirTyping
         }
         private readonly Dictionary<LambdaExpressionSyntax, BoundType> _lambdaResults = new();
 
+        /// <summary>The seed that the first parameter of each fold step starts from.</summary>
+        private readonly Dictionary<LambdaExpressionSyntax, SyntaxView> _foldSeeds = new();
+
         /// <summary>Why each lambda is refused as a whole: its operation passes another number of values, or it is an
         /// argument that no operation calls. Each is its own cause, whatever its body holds.</summary>
         private readonly Dictionary<LambdaExpressionSyntax, string> _refusedCallbacks = new();
@@ -4905,62 +4908,112 @@ internal sealed partial class HirTyping
         /// <summary>The type <paramref name="part"/> brings to a merge. A slot that is not a target, such as a later read
         /// of the <c>let</c> or the seed of a fold, types each of the <see cref="SlotParts"/> at itself, so a value that is
         /// built there brings the type its own parts give it (#1493).</summary>
-        private BoundType? EvidenceType(SyntaxView part)
+        private BoundType? EvidenceType(SyntaxView part) => OwnEvidence(part) ?? _typed.TypeOf(part);
+
+        /// <summary><see cref="EvidenceType"/> without the type of the slot: null for a part that takes any type its slot
+        /// gives, such as a literal or an empty list. In a fold step a <c>let</c> brings what its value brings, because the
+        /// slot of the fold does not reach it.</summary>
+        private BoundType? OwnEvidence(SyntaxView part, bool inStep = false)
         {
             var node = Unwrap(part);
             var typed = _typed.TypeOf(part);
-            return node switch
+            switch (node)
             {
-                _ when GenericParts(node) is (var module, var declaration, var owner, var parameters, var fields) =>
-                    Instance(module, declaration, owner, parameters, fields),
-                ListExpressionSyntax list => Built("List", Common(list.Elements)),
-                SomeExpressionSyntax { Value: { } value } => Built("Option", EvidenceType(value)),
-                ConstructExpressionSyntax map when OpenMap(map) =>
-                    Built("Map", Common(map.Assignments.Select(entry => entry.Key)), Common(map.Assignments.Select(entry => entry.Value))),
-                CallExpressionSyntax { Arguments: [var repeated, _] } repeat when ListBuilders.IsRepeat(repeat) =>
-                    Built("List", EvidenceType(repeated)),
-                CallExpressionSyntax { Target: MemberAccessExpressionSyntax { Object: { } receiver } } added when CalledMember(added.Target) is "add" or "set" =>
-                    !OpenBuilder(receiver) ? EvidenceType(receiver)
-                    : added.Arguments is [var key, var entry] ? Built("Map", EvidenceType(key), EvidenceType(entry))
-                    : added.Arguments is [var item] ? Built("List", EvidenceType(item)) : null,
-                CallExpressionSyntax { Target: { } target, Arguments: [LambdaExpressionSyntax { Body: { } mapped }] } when CalledMember(target) == "map" =>
-                    typed is not null && IsBuiltIn(typed, "List") ? Built("List", Common(SyntaxBlockReturn.LambdaResults(mapped))) : null,
-                CallExpressionSyntax { Target: { } target, Arguments: [var seed, LambdaExpressionSyntax] } when CalledMember(target) == "fold" =>
-                    typed is null ? null : EvidenceType(seed),
-                TernaryExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax => Common(ResultFlow.Leaves(node)),
-                _ => null,
-            } ?? typed;
-
-            BoundType? Built(string name, params BoundType?[] arguments) =>
-                arguments.All(argument => argument is not null) ? _analysis.BuiltInType(name, [.. arguments.OfType<BoundType>()], node.Location) : null;
-
-            BoundType? Common(IEnumerable<SyntaxView?> values)
-            {
-                var types = values.Select(value => value is null ? null : EvidenceType(value)).ToList();
-                return types.Count > 0 && types.All(type => type is not null) ? ConversionLattice.CommonType([.. types.OfType<BoundType>()], _analysis) : null;
+                case LiteralExpressionSyntax:
+                    return null;
+                case var _ when GenericParts(node) is (var module, var declaration, var owner, var parameters, var fields):
+                    var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
+                    foreach (var (pattern, value) in fields)
+                        if (OwnEvidence(value, inStep) is { } own)
+                            ModuleAnalysis.BindTypeParameters(pattern, own, module, declaration, bindings);
+                    return Built(owner, [.. parameters.Select(parameter => bindings.TryGetValue(parameter, out var types)
+                        && Joined(types) is { } joined && !MentionsAParameter(joined) ? joined : null)]);
+                case ListExpressionSyntax list:
+                    return ListOf(Common(list.Elements));
+                case SomeExpressionSyntax { Value: { } value }:
+                    return BuiltIn("Option", OwnEvidence(value, inStep));
+                case ConstructExpressionSyntax map when OpenMap(map):
+                    return BuiltIn("Map", Common(map.Assignments.Select(entry => entry.Key)), Common(map.Assignments.Select(entry => entry.Value)));
+                case CallExpressionSyntax { Arguments: [var repeated, _] } repeat when ListBuilders.IsRepeat(repeat):
+                    return ListOf(OwnEvidence(repeated, inStep));
+                case CallExpressionSyntax { Target: MemberAccessExpressionSyntax { Object: { } receiver } } added when CalledMember(added.Target) is "add" or "set":
+                    var grown = OpenBuilder(receiver) ? null : OwnEvidence(receiver, inStep);
+                    // Only an accumulator widens to the items that a step adds; another receiver gives each item its type.
+                    return grown is not null && !GrowsAnAccumulator(receiver) ? grown : Joined([grown, added.Arguments switch
+                    {
+                        [var key, var entry] => BuiltIn("Map", OwnEvidence(key, inStep), OwnEvidence(entry, inStep)),
+                        [var item] => ListOf(OwnEvidence(item, inStep)),
+                        _ => null,
+                    }]);
+                case CallExpressionSyntax { Target: { } target, Arguments: [LambdaExpressionSyntax { Body: { } mapped }] }
+                    when CalledMember(target) == "map" && typed is not null && IsBuiltIn(typed, "List"):
+                    return ListOf(Common(SyntaxBlockReturn.LambdaResults(mapped)));
+                case CallExpressionSyntax { Target: { } target, Arguments: [var seed, LambdaExpressionSyntax { Body: { } step }] }
+                    when CalledMember(target) == "fold":
+                    var started = OwnEvidence(seed, inStep);
+                    return started is { TypeArguments.Count: 0 } ? typed
+                        : Joined([started, .. SyntaxBlockReturn.LambdaResults(step).Select(result => OwnEvidence(result, inStep: true))]);
+                case NameExpressionSyntax when AccumulatorSeed(node) is { } start:
+                    return OwnEvidence(start, inStep);
+                case NameExpressionSyntax when inStep && _typed.SymbolOf(node) is Symbol.Let { Statement: { TypeAnnotation: null, Value: { } bound } }:
+                    return OwnEvidence(bound, inStep);
+                case TernaryExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax:
+                    return Common(ResultFlow.Leaves(node));
+                default:
+                    return typed;
             }
 
-            // A parameter that no part gives, such as the other side of an `Either`, keeps what the slot gives it.
-            BoundType? Instance(string module, string declaration, BoundType owner, IReadOnlyList<string> parameters,
-                IReadOnlyList<(BoundType Pattern, SyntaxView Value)> fields)
+            BoundType? Common(IEnumerable<SyntaxView?> values) => Joined(values.Select(value => value is null ? null : OwnEvidence(value, inStep)));
+
+            BoundType? Joined(IEnumerable<BoundType?> types)
             {
-                var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
-                foreach (var (pattern, value) in fields)
-                    if (EvidenceType(value) is { } own)
-                        ModuleAnalysis.BindTypeParameters(pattern, own, module, declaration, bindings);
+                var given = types.OfType<BoundType>().ToList();
+                return given.Count == 0 ? null : given.Skip(1).Aggregate((BoundType?)given[0], (joined, type) => joined is null ? null : WidestOf(joined, type));
+            }
+
+            BoundType? ListOf(BoundType? element) => BuiltIn("List", element);
+
+            BoundType? BuiltIn(string name, params BoundType?[] arguments) =>
+                arguments.OfType<BoundType>().FirstOrDefault() is { } any
+                && _analysis.BuiltInType(name, [.. arguments.Select(argument => argument ?? any)], node.Location) is { } type
+                    ? Built(type, arguments) : null;
+
+            // A parameter that no part gives, such as the other side of an `Either`, keeps what the slot gives it.
+            BoundType? Built(BoundType type, BoundType?[] arguments)
+            {
+                if (arguments.All(argument => argument is null)) return null;
                 var given = typed is null ? null : _analysis.ResolveBaseType(typed)?.Base;
-                var arguments = parameters.Select((parameter, i) =>
-                    bindings.TryGetValue(parameter, out var types) && ConversionLattice.CommonType(types, _analysis) is { } common && !MentionsAParameter(common)
-                        ? common
-                        : given?.TypeArguments.Count == parameters.Count ? given.TypeArguments[i] : null).ToList();
-                return arguments.All(argument => argument is not null)
-                    ? _analysis.Relocate(owner with { TypeArguments = [.. arguments.OfType<BoundType>()] }, node.Location)
-                    : null;
+                var filled = arguments.Select((argument, i) =>
+                    argument ?? (given?.TypeArguments.Count == arguments.Length ? given.TypeArguments[i] : null)).OfType<BoundType>().ToList();
+                return filled.Count == arguments.Length ? _analysis.Relocate(type with { TypeArguments = [.. filled] }, node.Location) : null;
             }
         }
 
+        private SyntaxView? AccumulatorSeed(SyntaxView node) =>
+            _typed.SymbolOf(node) is Symbol.LambdaParam { Index: 0, Lambda: var step } && _foldSeeds.TryGetValue(step, out var seed) ? seed : null;
+
+        private bool GrowsAnAccumulator(SyntaxView receiver) => Unwrap(receiver) switch
+        {
+            CallExpressionSyntax { Target: MemberAccessExpressionSyntax { Object: { } inner } } call when CalledMember(call.Target) is "add" or "set" => GrowsAnAccumulator(inner),
+            NameExpressionSyntax name => AccumulatorSeed(name) is not null,
+            _ => false,
+        };
+
+        /// <summary>The type that holds a value of each type, whatever slot it lands in: an alias widens to the one it is
+        /// declared from, or to the base that both share. Null when no type holds both.</summary>
+        private BoundType? WidestOf(BoundType left, BoundType right)
+        {
+            if (ModuleAnalysis.SameType(left, right) || _analysis.AliasChainContains(right, left)) return left;
+            if (_analysis.AliasChainContains(left, right)) return right;
+            if (_analysis.ResolveBaseType(left)?.Base is not { } leftBase || _analysis.ResolveBaseType(right)?.Base is not { } rightBase) return null;
+            if (leftBase.TypeArguments.Count == 0 || !Equals(leftBase.Identity, rightBase.Identity) || leftBase.TypeArguments.Count != rightBase.TypeArguments.Count)
+                return ConversionLattice.CommonType([leftBase, rightBase], _analysis) ?? NumericJoin(leftBase, rightBase, left.Location);
+            var arguments = leftBase.TypeArguments.Zip(rightBase.TypeArguments, WidestOf).OfType<BoundType>().ToList();
+            return arguments.Count == leftBase.TypeArguments.Count ? leftBase with { TypeArguments = [.. arguments] } : null;
+        }
+
         /// <summary>Whether <paramref name="node"/> is <paramref name="part"/> or one of the parts that give it its type
-        /// in <see cref="EvidenceType"/>.</summary>
+        /// in <see cref="OwnEvidence"/>.</summary>
         private bool BringsEvidence(SyntaxView part, SyntaxView node) =>
             part.Equals(node) || Unwrap(part) is var held
                 && (held.Equals(node) || SlotParts(held).Any(each => BringsEvidence(each, node)));
@@ -5283,6 +5336,7 @@ internal sealed partial class HirTyping
                 _followers.Add(seeded.Node);
             if (i == seedIndex + 1 && seedIndex >= 0 && call.Arguments[i] is LambdaExpressionSyntax { Parameters.Count: 2 } step)
             {
+                _foldSeeds[step] = call.Arguments[seedIndex];
                 if (FoldAccumulator(call, call.Arguments[seedIndex], expected, intrinsic?.Receiver) is { } accumulator)
                 {
                     _lambdaHints[(step, 0)] = accumulator;
