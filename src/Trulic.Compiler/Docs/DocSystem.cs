@@ -528,7 +528,12 @@ public sealed record DocExample(
     string? Docs,
     [property: DocOptional]
     [property: Description("Field assignments, in source order.")]
-    IReadOnlyList<DocExampleAssignment> Assignments);
+    IReadOnlyList<DocExampleAssignment> Assignments)
+{
+    [DocOptional]
+    [Description("On a record whose state machine declares `init`: `initial` when the example is in that state, else `assumed`. An example states an assumed state, and is no evidence that a transition reaches it.")]
+    public string? StartKind { get; init; }
+}
 
 public sealed record DocExampleAssignment(
     [property: Description("Dot-separated field path.")]

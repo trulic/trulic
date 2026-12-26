@@ -1605,7 +1605,8 @@ public static partial class DocumentationMarkdownEmitter
         foreach (var ex in examples)
         {
             sb.Append("**Example `").Append(ex.Name)
-              .Append(ex.Type is null ? "" : ": " + ex.Type).Append("`**");
+              .Append(ex.Type is null ? "" : ": " + ex.Type).Append("`**")
+              .Append(ex.StartKind == "assumed" ? " _(assumed start)_" : "");
             AppendDocSummary(sb, ex.Docs);
             sb.Append("\n\n");
 

@@ -543,6 +543,50 @@ public class DocumentationMarkdownEmitterTests
             next < 0 ? section : section[..(next + 1)]);
     }
 
+    /// <summary>An example states its state, so the page marks one that is not where the state machine starts (#1769).</summary>
+    [Theory]
+    [InlineData("init Draft", new[] { "**Example `Fresh`**", "**Example `Live`** _(assumed start)_" })]
+    [InlineData("", new[] { "**Example `Fresh`**", "**Example `Live`**" })]
+    public void AnExampleOutsideTheInitialState_IsMarkedAsAssumed(string init, string[] headings)
+    {
+        var md = EmitMarkdown($$"""
+            module Test.Trans
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Doc {
+              Status: Status
+
+              example Fresh {
+                Status: Status.Draft
+              }
+
+              example Live {
+                Status: Status.Active
+              }
+
+              transitions on Status {
+                {{init}}
+                Activate: Draft => Active
+              }
+            }
+
+            shape Plain {
+              Id: Integer
+
+              example One {
+                Id: 1
+              }
+            }
+            """);
+
+        Assert.Equal([.. headings, "**Example `One`**"],
+            md.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("**Example", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public void GenericTypes_RenderWithTypeArguments()
     {

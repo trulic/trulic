@@ -616,7 +616,7 @@ public static partial class DocSystemBuilder
             [.. shape.Fields.Select(field => Field(scope, field))],
             Checks(scope, shape.Checks, "/shapes/" + shape.Name, shape.Name),
             ImplementBlocks(shape.Implementations),
-            [.. shape.Examples.Select(example => Example(scope, example, shape.ProtectedFields()))],
+            [.. shape.Examples.Select(example => Example(scope, example, shape))],
             graph,
             coverage)
         {
@@ -640,7 +640,7 @@ public static partial class DocSystemBuilder
             [.. entity.Fields.Select(field => Field(scope, field))],
             Checks(scope, entity.Checks, "/entities/" + entity.Name, entity.Name),
             ImplementBlocks(entity.Implementations),
-            [.. entity.Examples.Select(example => Example(scope, example, entity.ProtectedFields()))],
+            [.. entity.Examples.Select(example => Example(scope, example, entity))],
             graph,
             coverage)
         {
@@ -864,8 +864,9 @@ public static partial class DocSystemBuilder
             block.Trait,
             [.. block.Mappings.Select(m => new DocTraitMapping(m.TraitField, string.Join(".", m.Source)))]))];
 
-    private static DocExample Example(ModuleScope scope, BoundExample example, IReadOnlyList<BoundField> fields)
+    private static DocExample Example(ModuleScope scope, BoundExample example, BoundRecordDecl owner)
     {
+        var fields = owner.ProtectedFields();
         var redacting = scope.Context.Redaction.Tags;
         var assignments = example.Fields.Select(assignment =>
         {
@@ -879,7 +880,12 @@ public static partial class DocSystemBuilder
                         : new DocValue.Redacted(),
                     scope.InferredOf(assignment.Value));
         }).ToList();
-        return new DocExample(example.Name, example.Type?.Spelling, Docs(example.Doc), assignments);
+        return new DocExample(example.Name, example.Type?.Spelling, Docs(example.Doc), assignments)
+        {
+            StartKind = owner.Transitions is { InitState: { } initial, TargetField: { } governed }
+                ? InState(example.Fields, governed, initial) ? "initial" : "assumed"
+                : null,
+        };
     }
 
     private static DocFunction Function(ModuleScope scope, BoundFunctionDecl function, FunctionObligations? obligations)

@@ -1525,6 +1525,10 @@
             "$ref": "#/$defs/exampleAssignment"
           },
           "description": "Field assignments, in source order."
+        },
+        "startKind": {
+          "type": "string",
+          "description": "On a record whose state machine declares `init`: `initial` when the example is in that state, else `assumed`. An example states an assumed state, and is no evidence that a transition reaches it."
         }
       }
     },

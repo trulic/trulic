@@ -241,6 +241,25 @@ public sealed class TestProjectExamplesTests
         Assert.Equal("a\"b 1", Run(tests, "var box = Shop.Boxes.BoxExamples.One; return box.Item + \" \" + box.Size;", library));
     }
 
+    [Fact]
+    public void AProjectWithAnError_GivesNoExample_AndItsOwnBuildReportsTheError()
+    {
+        var tests = ExamplesOf(new Project("Shop", "{}", ("Orders.trulic", """
+            module Shop.Orders
+
+            shape Order {
+              Id: Integer
+
+              example First {
+                Id: missing
+              }
+            }
+            """)));
+
+        Assert.Empty(tests.Diagnostics);
+        Assert.Equal(["__TrulicExamples.g.cs"], tests.Sources.Select(source => source.Hint));
+    }
+
     // ---------------------------------------------------------------------
 
     private static readonly string Root = Path.GetFullPath(Path.Combine(Path.GetTempPath(), "trulic-examples"));

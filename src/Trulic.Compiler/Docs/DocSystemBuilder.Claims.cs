@@ -421,26 +421,20 @@ public static partial class DocSystemBuilder
                 : ((BoundExampleSymbol)BoundModule.SymbolOf(subject)!).Name;
             var ex = record.Examples.FirstOrDefault(e => string.Equals(e.Name, exampleName, StringComparison.Ordinal));
             if (ex is not null)
-            {
-                var statusField = ex.Fields.FirstOrDefault(f => f.Path.Length > 0 && string.Equals(f.Path[0], targetField, StringComparison.Ordinal));
-                if (statusField is null)
-                    return true;
-                return BoundModule.SymbolOf(HirBinder.Unwrap(statusField.Value)) is BoundVariantSymbol ev
-                    && string.Equals(ev.Name, initState, StringComparison.Ordinal);
-            }
+                return InState(ex.Fields, targetField, initState);
         }
 
-        // Direct record construction: starts in init if TargetField is omitted or equals initState.
-        if (subject is BoundRecord rec && transitions.TargetField is { } rtf)
-        {
-            var statusField = rec.Fields.FirstOrDefault(f => f.Path.Length > 0 && string.Equals(f.Path[0], rtf, StringComparison.Ordinal));
-            if (statusField is null)
-                return true;
-            return BoundModule.SymbolOf(HirBinder.Unwrap(statusField.Value)) is BoundVariantSymbol rv
-                && string.Equals(rv.Name, initState, StringComparison.Ordinal);
-        }
+        return subject is BoundRecord rec && transitions.TargetField is { } rtf && InState(rec.Fields, rtf, initState);
+    }
 
-        return false;
+    /// <summary>Whether <paramref name="fields"/> put a record in <paramref name="state"/>. A record that leaves
+    /// <paramref name="governed"/> out is in its initial state.</summary>
+    private static bool InState(IEnumerable<BoundFieldInit> fields, string governed, string state)
+    {
+        var stated = fields.FirstOrDefault(f => f.Path.Length > 0 && string.Equals(f.Path[0], governed, StringComparison.Ordinal));
+        return stated is null
+            || BoundModule.SymbolOf(HirBinder.Unwrap(stated.Value)) is BoundVariantSymbol variant
+            && string.Equals(variant.Name, state, StringComparison.Ordinal);
     }
 
     private static DocComparison Comparison(string op) => op switch

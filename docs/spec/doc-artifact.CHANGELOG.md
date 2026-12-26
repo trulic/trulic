@@ -18,7 +18,7 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.74 — What a build ran with (#1889, #1777)
+## 0.74 — What a build ran with (#1889, #1777, #1769)
 
 `revision.toolchain` gives the version of Trulic that built the artifact, such as `0.5.0`, or `0.5.0-alpha.0.12` for a build between two releases. Earlier versions gave the version of an assembly.
 The optional `revision.settings` lists each setting that differs from its default and can change the library, its evidence or which result stops the build. An option of the build, such as `--explore-budget`, counts over the setting in `trulic.json`. Each has a `name` and a `value`. In a workspace, `project` gives the folder of its member.
@@ -29,6 +29,7 @@ Its `uses` and `signature` give the qualified names that the code and the signat
 A claim gives the names that it uses in `inputUses` and `expectedUses`, a law also in `bindingUses` and `whereUses`, and a check in `uses`. A part that hides a protected value has none.
 The optional `files` lists the other files that the build wrote, each with its `name` and `sha256`.
 A law has the `line` of its claim in the source.
+An example of a record whose state machine declares `init` has a `startKind`: `initial` in that state, else `assumed`.
 
 ## 0.73 — Weakest evidence (#2083)
 
