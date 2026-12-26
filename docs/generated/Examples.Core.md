@@ -519,7 +519,7 @@ Flags: Flags.Default
 Audit: Audit.Initial
 ```
 
-**Example `Confirmed`**
+**Example `Confirmed`** _(assumed start)_
 
 ```trulic
 Id: "11111111-1111-1111-1111-111111111111"
@@ -531,7 +531,7 @@ Flags: Flags.Default
 Audit: Audit.Initial
 ```
 
-**Example `Paid`**
+**Example `Paid`** _(assumed start)_
 
 ```trulic
 Id: "11111111-1111-1111-1111-111111111111"
