@@ -26,6 +26,15 @@ internal sealed partial class CoreEvaluator
     /// <summary>Starts a run bound by the budget and by <paramref name="cancellationToken"/>.</summary>
     public void BeginRun(CancellationToken cancellationToken = default) => _interpreter.BeginRun(cancellationToken);
 
+    /// <summary>The value of the example <paramref name="name"/> that <paramref name="module"/> declares on
+    /// <paramref name="owner"/>, whose type is <paramref name="type"/>.</summary>
+    public object? Example(CoreProgramModule module, BoundType type, string owner, string name, CancellationToken cancellationToken)
+    {
+        BeginRun(cancellationToken);
+        var at = Program.Declaration(module.Name, owner)?.Decl ?? throw new CoreEvaluationRefusal($"{owner} has no core IR");
+        return _interpreter.Example(type, name, module, at);
+    }
+
     /// <summary>The <c>forall</c> block written at <paramref name="at"/> on <c>module.function</c>.</summary>
     public CoreForallScope? Forall(string module, string function, SourceLocation at) =>
         _interpreter.ForallScope(module, function, at);
