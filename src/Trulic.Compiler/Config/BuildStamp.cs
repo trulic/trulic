@@ -5,7 +5,8 @@ namespace Trulic.Compiler.Config;
 
 /// <summary>The assembly metadata that a production build writes into a domain library. It names the inputs of the build,
 /// so <c>trulic release</c> can find the docs of the same rules (ADR-0112).</summary>
-/// <param name="ImplDigest">The digest of the C# files that the modules bind, or null when they bind none.</param>
+/// <param name="ImplDigest">The digest of the C# files that the modules bind, those of referenced projects included, or null when
+/// they bind none.</param>
 /// <param name="Toolchain">The version of the generator, without the commit.</param>
 public sealed record BuildStamp(string SourceDigest, string SettingsDigest, string? ImplDigest, string Toolchain)
 {
@@ -15,6 +16,13 @@ public sealed record BuildStamp(string SourceDigest, string SettingsDigest, stri
     private const string ToolchainKey = "Trulic.Toolchain";
 
     internal const string HintName = "__TrulicBuildStamp.g.cs";
+
+    /// <summary>The files behind <see cref="ImplDigest"/>. A project that references the library reads them from its DLL.</summary>
+    public IReadOnlyList<ImplFile> Implementations { get; init; } = [];
+
+    internal const string ImplFilePrefix = ImplKey + ":";
+
+    internal static string KeyOf(string module, string path) => $"{ImplFilePrefix}{module}:{path}";
 
     /// <summary>The stamp among the metadata of an assembly, or null when the assembly has none.</summary>
     public static BuildStamp? Read(IReadOnlyDictionary<string, string> metadata)
@@ -33,12 +41,14 @@ public sealed record BuildStamp(string SourceDigest, string SettingsDigest, stri
         void Add(string key, string? value)
         {
             if (value is not null)
-                text.Append($"[assembly: global::{typeof(AssemblyMetadataAttribute).FullName}(\"{key}\", \"{value}\")]\n");
+                text.Append($"[assembly: global::{typeof(AssemblyMetadataAttribute).FullName}(@\"{key.Replace("\"", "\"\"")}\", \"{value}\")]\n");
         }
         Add(SourceKey, SourceDigest);
         Add(SettingsKey, SettingsDigest);
         Add(ImplKey, ImplDigest);
         Add(ToolchainKey, Toolchain);
+        foreach (var file in Implementations)
+            Add(KeyOf(file.Module, file.Path), file.Digest);
         return text.ToString();
     }
 }

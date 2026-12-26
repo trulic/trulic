@@ -167,6 +167,7 @@ public static partial class DocSystemBuilder
             Events = events,
             Revision = revision,
             Explanations = DocExplanations.English(built),
+            Code = context.Code.All,
         };
         return new DocBuild(system, diagnostics) { Linked = linked };
     }
@@ -252,6 +253,7 @@ public static partial class DocSystemBuilder
             RejectionErrors = inferred.RejectionErrors(Hir);
             ModuleLookup = ModuleVisibility.BuildModuleLookup(modules);
             ParseErrors = config.Docs.Renders(DocsConfig.OpenApi) ? new ParseErrorSurface(Hir, config) : null;
+            Code = new DeclarationCode(Hir, Redaction);
         }
 
         /// <summary>The typed IR of each module of the build, in its order, which every page, trust entry and
@@ -274,6 +276,8 @@ public static partial class DocSystemBuilder
         public IReadOnlyDictionary<string, ParsedModule> ModuleLookup { get; }
 
         public ParseErrorSurface? ParseErrors { get; }
+
+        public DeclarationCode Code { get; }
 
         /// <summary>The typed IR of the module that declares <paramref name="declaration"/>, bound over this build's
         /// modules when the build holds no such module.</summary>

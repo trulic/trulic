@@ -125,8 +125,7 @@
               ]
             }
           ],
-          "reads": [],
-          "codeDigest": "2e50d67e755e7483d917654c3a4295478d934b8d4431d3904b7d3dc4413f80d3"
+          "reads": []
         },
         {
           "target": {
@@ -154,8 +153,7 @@
               ]
             }
           ],
-          "reads": [],
-          "codeDigest": "514cde24e7b23408e13636759161318c6f10491db343251d462f866bc1931449"
+          "reads": []
         },
         {
           "target": {
@@ -177,8 +175,7 @@
               ]
             }
           ],
-          "reads": [],
-          "codeDigest": "0d879eadc44a314765eedccbe97ef7cbb73b54179d1cd3c80622f01e1180dcbe"
+          "reads": []
         },
         {
           "target": {
@@ -191,8 +188,7 @@
           "calls": [],
           "calledBy": [],
           "types": [],
-          "reads": [],
-          "codeDigest": "bc340212f18b09ae38c902bd133c132635fe6fe82497d4e300a11ccb87ec1753"
+          "reads": []
         }
       ]
     }
@@ -205,5 +201,33 @@
     "sourceDigest": "1a8b8988ead44a8f004209569ba714ad0f5e4b8f82de8f77fa4577747b786695",
     "logicDigest": "7085ffe5197e4a439bbfb82df784fe1df84fee8b11cdc86c139816c8f66f3e8d",
     "toolchain": "development build"
-  }
+  },
+  "code": [
+    {
+      "name": "Test.Degenerate.Code",
+      "kind": "alias",
+      "digest": "c9861a6825ff7443356067043097a05d5ccfe15b18f2fb44453b9eda82518917"
+    },
+    {
+      "name": "Test.Degenerate.Identity",
+      "kind": "function",
+      "digest": "89d8b90e2dc29ac9f5e62e6b55653847952dfb8d44c41de2363d0673d31c86b6",
+      "uses": [
+        "Test.Degenerate.Tiny"
+      ],
+      "signature": [
+        "Test.Degenerate.Tiny"
+      ]
+    },
+    {
+      "name": "Test.Degenerate.Mode",
+      "kind": "union",
+      "digest": "7e90e51f56353dedcd66d5ed0ced5a05096d4bacae14c997b59b941dd41ef4d2"
+    },
+    {
+      "name": "Test.Degenerate.Tiny",
+      "kind": "shape",
+      "digest": "035bb31ba0c8b13e1f58fdc6e94ffe150ec0ef0a2fc4d602b4b269f9ef4e204a"
+    }
+  ]
 }

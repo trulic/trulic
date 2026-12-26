@@ -88,6 +88,13 @@
       "$ref": "#/$defs/revision",
       "description": "Identity of the domain revision these views describe, used to match evidence and release records without mixing stale results (#1767)."
     },
+    "code": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/code"
+      },
+      "description": "The code of each declaration of the project and of the projects that it references, with each transition and each named example. Sorted by name, then kind."
+    },
     "files": {
       "type": "array",
       "items": {
@@ -225,6 +232,20 @@
             "$ref": "#/$defs/exampleCapability"
           },
           "description": "The capabilities shared by a concrete function row and its expectation, in declaration order."
+        },
+        "inputUses": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Qualified names of what the inputs use. `code` states the code of each. Absent when an input hides a protected value."
+        },
+        "expectedUses": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Qualified names of what the expectation uses. Absent when it hides a protected value."
         }
       }
     },
@@ -466,6 +487,13 @@
         "because": {
           "type": "string",
           "description": "The `because \"…\"` rationale."
+        },
+        "uses": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Qualified names of what the condition uses. Absent when it hides a protected value."
         }
       }
     },
@@ -682,6 +710,42 @@
           }
         }
       ]
+    },
+    "code": {
+      "type": "object",
+      "required": [
+        "name",
+        "kind"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Qualified name, such as `Shop.Orders.Order`. A transition and a named example follow their type: `Shop.Orders.Order.Pay`."
+        },
+        "kind": {
+          "type": "string",
+          "description": "The kind of a declaration, or `transition`, `example`, or `transitions` for the parts of a `transitions` block that all its transitions share."
+        },
+        "digest": {
+          "type": "string",
+          "description": "SHA-256 hex digest of the own code, without layout, documentation, labels, tags, examples and claims. Absent when the code holds a protected value."
+        },
+        "uses": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Qualified names of what the code uses: the body and the checks of a function, the fields, cases and checks of a type. Sorted."
+        },
+        "signature": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Qualified names of the types that the parameters, the result and the rejections name, and of the type that holds a transition or a named example. Sorted."
+        }
+      }
     },
     "command": {
       "type": "object",
@@ -1034,10 +1098,6 @@
             "$ref": "#/$defs/declarationTarget"
           },
           "description": "The module constants the declaration reads, its checks, rules and verify blocks included. Sorted by module, then name. Empty when it reads none."
-        },
-        "codeDigest": {
-          "type": "string",
-          "description": "The digest of the code of the declaration and of all that it uses, without layout, documentation, named examples and claims. Omitted when the code holds a protected value."
         }
       }
     },
@@ -2021,6 +2081,20 @@
           "type": "integer",
           "minimum": 1,
           "description": "The source line of the claim, from one."
+        },
+        "bindingUses": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Qualified names of the types that the bindings name. `code` states the code of each."
+        },
+        "whereUses": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Qualified names of what the domain restriction uses. Absent when it hides a protected value."
         }
       },
       "allOf": [
@@ -3381,7 +3455,7 @@
         },
         "implDigest": {
           "type": "string",
-          "description": "SHA-256 hex digest of the C# files that the `impl` clauses of the member bind. Absent when they bind none."
+          "description": "SHA-256 hex digest of the C# files that the `impl` clauses of the member and of the projects that it references bind. Absent when they bind none."
         }
       }
     },
@@ -3665,7 +3739,7 @@
         },
         "implDigest": {
           "type": "string",
-          "description": "SHA-256 hex digest of the C# files that the `impl` clauses of the project bind. Absent when they bind none."
+          "description": "SHA-256 hex digest of the C# files that the `impl` clauses of the project and of the projects that it references bind. Absent when they bind none."
         },
         "projects": {
           "type": "array",

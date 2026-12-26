@@ -386,7 +386,7 @@ public sealed class TrulicGenerator : IIncrementalGenerator
                 spc.AddSource(hintName, sourceText);
             }
             if (productionEmit && config is not null)
-                ProjectBuild.AddStamp(spc, modulesToEmit, modulesToEmit, modulePaths, config, hostCSharp);
+                ProjectBuild.AddStamp(spc, modulesToEmit, modulePaths, config, hostCSharp);
         });
     }
 

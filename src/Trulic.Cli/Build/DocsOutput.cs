@@ -322,14 +322,10 @@ internal static class DocsOutput
         return files;
     }
 
-    /// <summary>The digest of the files that the rows ran against. An edit after the run is not part of it.</summary>
-    private static string? ImplDigest(VerifyRun run)
-    {
-        var own = run.Modules.Zip(run.ModulePaths).Where(module => !run.ReferenceModules.Contains(module.First.Name)).ToList();
-        return ExternImplPaths.DigestOf([.. own.Select(module => module.First)], [.. own.Select(module => module.Second)],
-            path => (run.ImplTexts is { } ran ? ran.GetValueOrDefault(path) : File.Exists(path) ? File.ReadAllText(path) : null) is { } text
-                ? Digest.OfText(text) : null);
-    }
+    /// <summary>The digest of the files that the rows ran against, those of referenced projects included. An edit after the run
+    /// is not part of it.</summary>
+    private static string? ImplDigest(VerifyRun run) => ExternImplPaths.DigestOf(ExternImplPaths.FilesOf(run.Modules, run.ModulePaths, (_, _, path) =>
+        (run.ImplTexts is { } ran ? ran.GetValueOrDefault(path) : File.Exists(path) ? File.ReadAllText(path) : null) is { } text ? Digest.OfText(text) : null));
 
     /// <summary>One project's doc model from its run, with its findings reported under <paramref name="project"/>
     /// and named from <paramref name="directory"/>.</summary>

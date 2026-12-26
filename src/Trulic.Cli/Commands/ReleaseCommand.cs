@@ -121,7 +121,7 @@ public sealed class ReleaseCommand : Command<ReleaseCommand.Settings>
             Verdict.OtherSettings => $"{library.Path} was built with other settings than {Shown(docsFolder)}, "
                 + (project!.Settings.Count == 0 ? "which used the default settings" : $"which used {string.Join(", ", project.Settings.Select(setting => $"{setting.Name} = {setting.Value}"))}")
                 + $". {again} An option of `trulic compile`, such as --no-explore, also changes a setting.",
-            Verdict.OtherImplementation => $"{library.Path} holds other C# code behind an `impl` clause than the build of {Shown(docsFolder)}. {again}",
+            Verdict.OtherImplementation => $"{library.Path} holds or uses other C# code behind an `impl` clause than the build of {Shown(docsFolder)}. {again}",
             _ => throw new ArgumentOutOfRangeException(nameof(verdict), verdict, null),
         };
     }

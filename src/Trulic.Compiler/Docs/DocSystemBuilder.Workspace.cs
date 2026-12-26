@@ -92,6 +92,8 @@ public static partial class DocSystemBuilder
             Events = MergeEvents(systems.SelectMany(system => system.Events), modules, buildStatus),
             Revision = mergedRevision,
             Explanations = DocExplanations.English(modules),
+            Code = [.. systems.SelectMany(system => system.Code).GroupBy(code => (code.Name, code.Kind)).Select(group => group.First())
+                .OrderBy(code => code.Name, StringComparer.Ordinal).ThenBy(code => code.Kind, StringComparer.Ordinal)],
         };
     }
 

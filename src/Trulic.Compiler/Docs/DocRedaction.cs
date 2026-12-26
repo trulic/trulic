@@ -393,6 +393,10 @@ internal sealed class DocRedaction
             DocRowDisclosure.ReadsHiddenAt(node, parameters, Results, module, Fields)
             || node is BoundFieldReference field && Fields.Contains(field.Name));
 
+    /// <summary>Whether <paramref name="code"/> holds or reads a protected value.</summary>
+    public bool ProtectsCode(BoundModule module, BoundNode code) =>
+        ReadsHidden(module, code, []) || HiddenExpressions(module, code) is { Count: > 0 };
+
     public HashSet<SyntaxNode>? HiddenExpressions(BoundModule module, BoundNode root)
     {
         var hidden = Fields.CollectRedacted(root, call => DocRowDisclosure.ProtectedArguments(call, module, Tags));

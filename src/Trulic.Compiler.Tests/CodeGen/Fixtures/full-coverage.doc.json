@@ -597,6 +597,9 @@
                         "path": "result.Total",
                         "by": "value"
                       }
+                    ],
+                    "inputUses": [
+                      "Test.FullCoverage.OrderEvent"
                     ]
                   }
                 ],
@@ -788,6 +791,14 @@
                         "path": "result.Status",
                         "by": "value"
                       }
+                    ],
+                    "inputUses": [
+                      "Test.FullCoverage.Order",
+                      "Test.FullCoverage.Order.Confirm",
+                      "Test.FullCoverage.Order.Draft"
+                    ],
+                    "expectedUses": [
+                      "Test.FullCoverage.OrderStatus"
                     ]
                   }
                 ],
@@ -1083,6 +1094,9 @@
                       "path": "result",
                       "by": "value"
                     }
+                  ],
+                  "inputUses": [
+                    "Test.FullCoverage.OrderStatus"
                   ]
                 },
                 {
@@ -1125,6 +1139,9 @@
                       "path": "result",
                       "by": "value"
                     }
+                  ],
+                  "inputUses": [
+                    "Test.FullCoverage.OrderStatus"
                   ]
                 }
               ],
@@ -1322,8 +1339,7 @@
               ]
             }
           ],
-          "reads": [],
-          "codeDigest": "2ea952fd6f261136ce81fc71944a19848d532ab712574197a64fea3c48070196"
+          "reads": []
         },
         {
           "target": {
@@ -1345,8 +1361,7 @@
               ]
             }
           ],
-          "reads": [],
-          "codeDigest": "0e041791e6802315a64454523f211ab3108c144d85d41e2b8a772cd863563f9c"
+          "reads": []
         },
         {
           "target": {
@@ -1433,8 +1448,7 @@
               ]
             }
           ],
-          "reads": [],
-          "codeDigest": "9364cdbdddb0074a4a3aa26d7158480d30251bc5eb7ab3c18bffe08d8a15c497"
+          "reads": []
         },
         {
           "target": {
@@ -1470,8 +1484,7 @@
               ]
             }
           ],
-          "reads": [],
-          "codeDigest": "29122500e55fe584a3fd53adb67f1535c0fc8a92defbcec0a4e055aaab4b36ab"
+          "reads": []
         },
         {
           "target": {
@@ -1529,8 +1542,7 @@
               ]
             }
           ],
-          "reads": [],
-          "codeDigest": "26038369cb789fc95bfc812e68ab065e40ab1d97e8bacf1acd0add237320569f"
+          "reads": []
         },
         {
           "target": {
@@ -1572,8 +1584,7 @@
               ]
             }
           ],
-          "reads": [],
-          "codeDigest": "dd154ccc66a70dc1310f86c7e8f95a6a92e6b1fb3cc8df5f440e4fe9419ffcf5"
+          "reads": []
         },
         {
           "target": {
@@ -1615,8 +1626,7 @@
               ]
             }
           ],
-          "reads": [],
-          "codeDigest": "0f2ff33ba249cb862536b10683b4e10f1027c6d51265224564c9639d3a223768"
+          "reads": []
         },
         {
           "target": {
@@ -1674,8 +1684,7 @@
               ]
             }
           ],
-          "reads": [],
-          "codeDigest": "9a0166d8c90de474514e1dcca73c6f5785fc5d2dcdf64e553bc1073019231a34"
+          "reads": []
         },
         {
           "target": {
@@ -1703,8 +1712,7 @@
               ]
             }
           ],
-          "reads": [],
-          "codeDigest": "42b87cccaaf97df464df031b3dd6ebfb1db0aa4150968501b0fb730b187da7ec"
+          "reads": []
         },
         {
           "target": {
@@ -1734,8 +1742,7 @@
               ]
             }
           ],
-          "reads": [],
-          "codeDigest": "92cbacc13011896590b2ca71f5f1a1d60e1f627853e3f5e25b324bff86e9f41e"
+          "reads": []
         },
         {
           "target": {
@@ -1757,8 +1764,7 @@
               ]
             }
           ],
-          "reads": [],
-          "codeDigest": "017fd6f12caa5db04cd312d075e8af5644f12478920943372876f60b7a7f2f0e"
+          "reads": []
         },
         {
           "target": {
@@ -1780,8 +1786,7 @@
               ]
             }
           ],
-          "reads": [],
-          "codeDigest": "649e392c76b2a0a26d83b65e1cdd70a73f8dfc3ef6ced5f02b2d770983f9bf9b"
+          "reads": []
         }
       ]
     }
@@ -1968,5 +1973,178 @@
     "sourceDigest": "aba005e2ad5ff66b11549f8ef8061407039295714c26914a865328b3d1a92cb7",
     "logicDigest": "1852ece32e84047fa5ede1777b91ed71e96f632c84d74f803aded625454c14d2",
     "toolchain": "development build"
-  }
+  },
+  "code": [
+    {
+      "name": "Test.FullCoverage.AnonymizeEmail",
+      "kind": "function"
+    },
+    {
+      "name": "Test.FullCoverage.AuditEvent",
+      "kind": "union",
+      "digest": "a11494ad2422e64f9f2ed7b0c6ae635b8de5ae7915e524935b9019a3a6485198"
+    },
+    {
+      "name": "Test.FullCoverage.Billable",
+      "kind": "trait",
+      "digest": "4730dc4f9de090bfcad9bccc968a8e85aca3510ae083050a33bc7d8b975f1789",
+      "uses": [
+        "Test.FullCoverage.Money"
+      ]
+    },
+    {
+      "name": "Test.FullCoverage.CanCancel",
+      "kind": "function",
+      "digest": "26236453eb67e49306a4249e368cff3901dd62b8b92fee717bf2de7836326d5d",
+      "uses": [
+        "Test.FullCoverage.OrderStatus"
+      ],
+      "signature": [
+        "Test.FullCoverage.OrderStatus"
+      ]
+    },
+    {
+      "name": "Test.FullCoverage.Invoice",
+      "kind": "shape",
+      "digest": "d5817af24ea7fc6d388d7c3228d0870b76aad6b007fa36bea49f6aea42b749cd",
+      "uses": [
+        "Test.FullCoverage.Billable",
+        "Test.FullCoverage.Money"
+      ]
+    },
+    {
+      "name": "Test.FullCoverage.LineItem",
+      "kind": "shape",
+      "digest": "8e10ba6f77c15298479bdb782b0478f69db7fa1e12a0d82df71cfc7d9c2d17c0",
+      "uses": [
+        "Test.FullCoverage.Quantity"
+      ]
+    },
+    {
+      "name": "Test.FullCoverage.LineItem.Standard",
+      "kind": "example",
+      "uses": [
+        "Test.FullCoverage.Quantity"
+      ],
+      "signature": [
+        "Test.FullCoverage.LineItem"
+      ]
+    },
+    {
+      "name": "Test.FullCoverage.Money",
+      "kind": "alias",
+      "digest": "8694759591647eb10beff93a87feb8efb884b7113f2b9ddcc62fb2a9958518b5"
+    },
+    {
+      "name": "Test.FullCoverage.Order",
+      "kind": "entity",
+      "digest": "c7eba081a1370e14cad8f1655427715449dd5e2c71531d2fb3d84a3dc5dd75f3",
+      "uses": [
+        "Test.FullCoverage.Billable",
+        "Test.FullCoverage.LineItem",
+        "Test.FullCoverage.Money",
+        "Test.FullCoverage.OrderStatus"
+      ]
+    },
+    {
+      "name": "Test.FullCoverage.Order.Confirm",
+      "kind": "transition",
+      "digest": "8f366570310f50400c2199727fd87206eb180a1df0262f3c9baf16618fe539db",
+      "uses": [
+        "Test.FullCoverage.Order.transitions",
+        "Test.FullCoverage.OrderStatus"
+      ],
+      "signature": [
+        "Test.FullCoverage.Order"
+      ]
+    },
+    {
+      "name": "Test.FullCoverage.Order.Draft",
+      "kind": "example",
+      "digest": "c9f5ec0e7348d8a987c806304fc209ce6f41533f7a9fd980a23dae145cfcbb79",
+      "uses": [
+        "Test.FullCoverage.LineItem",
+        "Test.FullCoverage.LineItem.Standard",
+        "Test.FullCoverage.Money",
+        "Test.FullCoverage.OrderStatus"
+      ],
+      "signature": [
+        "Test.FullCoverage.Order"
+      ]
+    },
+    {
+      "name": "Test.FullCoverage.Order.Pay",
+      "kind": "transition",
+      "digest": "c4d4d5ff16c3d46da21f44520aff867b4ffb0646bebd11a54e25f759fabed8b3",
+      "uses": [
+        "Test.FullCoverage.Order.transitions",
+        "Test.FullCoverage.OrderStatus"
+      ],
+      "signature": [
+        "Test.FullCoverage.Order"
+      ]
+    },
+    {
+      "name": "Test.FullCoverage.Order.transitions",
+      "kind": "transitions",
+      "digest": "fc74c017db2c4df63063bf1dbbd743152af89aaa4143dc2d1e02d89ba0cab691",
+      "signature": [
+        "Test.FullCoverage.Order"
+      ]
+    },
+    {
+      "name": "Test.FullCoverage.OrderCount",
+      "kind": "shape",
+      "digest": "c6cb884417e5eb12a0cc87ea87eaefae6d38d4dda7fe3547157e1840dd6536ac"
+    },
+    {
+      "name": "Test.FullCoverage.OrderCount.transitions",
+      "kind": "transitions",
+      "digest": "cfcec152981c57e790fb76448ff956616df18d7b06cfab56222b0b5e8642dce8",
+      "uses": [
+        "Test.FullCoverage.OrderEvent"
+      ],
+      "signature": [
+        "Test.FullCoverage.OrderCount"
+      ]
+    },
+    {
+      "name": "Test.FullCoverage.OrderError",
+      "kind": "error",
+      "digest": "eaf941ad9590fb852cda8b9b1e1ed722b357eb8792f6b3146f1e4110824e5d1c",
+      "uses": [
+        "Test.FullCoverage.Money"
+      ]
+    },
+    {
+      "name": "Test.FullCoverage.OrderEvent",
+      "kind": "union",
+      "digest": "2b7742291d23369494895cae9460ff9280afa78bbd953c71523babfa8f4d39cc"
+    },
+    {
+      "name": "Test.FullCoverage.OrderStatus",
+      "kind": "union",
+      "digest": "71564419e282b3e7b5300e829a4dab5b4f222f9b55a5d1b0f235db9e0e58e2ab"
+    },
+    {
+      "name": "Test.FullCoverage.Quantity",
+      "kind": "alias",
+      "digest": "898a6007056d817200a2214096b8a6c40f380c659023495aead613a2047505ed"
+    },
+    {
+      "name": "Test.FullCoverage.SubmitOrder",
+      "kind": "function",
+      "digest": "2d1ffd7e98062fb7fb769a59a4e203e2883b55b268d480688e0fcc3b58c28107",
+      "uses": [
+        "Test.FullCoverage.Order",
+        "Test.FullCoverage.OrderError",
+        "Test.FullCoverage.OrderEvent",
+        "Test.FullCoverage.OrderStatus"
+      ],
+      "signature": [
+        "Test.FullCoverage.Order",
+        "Test.FullCoverage.OrderError"
+      ]
+    }
+  ]
 }

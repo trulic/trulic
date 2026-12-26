@@ -200,12 +200,20 @@ internal sealed class CSharpInputSnapshot : IEquatable<CSharpInputSnapshot>
 {
     public static readonly CSharpInputSnapshot Empty = new(ImmutableArray<CSharpFileSummary>.Empty);
 
-    public CSharpInputSnapshot(ImmutableArray<CSharpFileSummary> files)
+    public CSharpInputSnapshot(ImmutableArray<CSharpFileSummary> files, ImmutableArray<(string Key, string Digest)> referenced = default)
     {
         Files = files;
+        Referenced = referenced.IsDefault ? ImmutableArray<(string, string)>.Empty : referenced;
     }
 
     public ImmutableArray<CSharpFileSummary> Files { get; }
+
+    /// <summary>The digests that the <see cref="BuildStamp"/> of each referenced library states for its C# files.</summary>
+    public ImmutableArray<(string Key, string Digest)> Referenced { get; }
+
+    /// <summary>The digest that a referenced library states for a file behind one of its modules, or null when none does.</summary>
+    public string? ReferencedDigestOf(string module, string path) =>
+        Referenced.FirstOrDefault(entry => entry.Key == BuildStamp.KeyOf(module, path)).Digest;
 
     /// <summary>The digest of the file at a canonical path, or null when the build does not compile it.</summary>
     public string? TextDigestOf(string canonicalPath) =>
@@ -216,7 +224,7 @@ internal sealed class CSharpInputSnapshot : IEquatable<CSharpInputSnapshot>
     {
         if (other is null) return false;
         if (ReferenceEquals(this, other)) return true;
-        if (Files.Length != other.Files.Length) return false;
+        if (Files.Length != other.Files.Length || !Referenced.SequenceEqual(other.Referenced)) return false;
         for (var i = 0; i < Files.Length; i++)
         {
             if (!Files[i].Equals(other.Files[i]))
@@ -353,18 +361,25 @@ internal static class LibraryBoundary
 
     public static CSharpInputSnapshot Capture(Compilation compilation, bool digests, CancellationToken cancellationToken)
     {
-        var trees = compilation.SyntaxTrees;
-        if (!trees.Any())
-            return CSharpInputSnapshot.Empty;
-
         var builder = ImmutableArray.CreateBuilder<CSharpFileSummary>();
-        foreach (var tree in trees)
+        foreach (var tree in compilation.SyntaxTrees)
         {
             cancellationToken.ThrowIfCancellationRequested();
             builder.Add(Summarize(tree, digests, cancellationToken));
         }
-        return new CSharpInputSnapshot(builder.ToImmutable());
+        return new CSharpInputSnapshot(builder.ToImmutable(), digests ? ReferencedDigests(compilation).ToImmutableArray() : default);
     }
+
+    private static IEnumerable<(string Key, string Digest)> ReferencedDigests(Compilation compilation) =>
+        from reference in compilation.References
+        let assembly = compilation.GetAssemblyOrModuleSymbol(reference) as IAssemblySymbol
+        where assembly is not null
+        from attribute in assembly.GetAttributes()
+        where attribute.AttributeClass?.Name == nameof(System.Reflection.AssemblyMetadataAttribute) && attribute.ConstructorArguments.Length == 2
+        let key = attribute.ConstructorArguments[0].Value as string
+        let digest = attribute.ConstructorArguments[1].Value as string
+        where key is not null && digest is not null && key.StartsWith(BuildStamp.ImplFilePrefix, StringComparison.Ordinal)
+        select (key, digest);
 
     public static CSharpFileSummary Summarize(SyntaxTree tree, bool digests, CancellationToken cancellationToken)
     {

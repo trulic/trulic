@@ -13,10 +13,10 @@ internal sealed record ComparisonEntry(ComparisonGroup Group, string Title, IRea
 /// <summary>What a new build lost or changed against an old one.</summary>
 /// <param name="Kept">The number of claims whose evidence stayed.</param>
 /// <param name="Added">The number of claims that only the new build has.</param>
-/// <param name="Rewritten">The rules whose text differs.</param>
+/// <param name="Rules">The rules whose own code differs.</param>
 /// <param name="Values">The constants and the named examples with another value.</param>
 /// <param name="Notes">What the files cannot show.</param>
-internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, int Kept, int Added, IReadOnlyList<string> Rewritten, IReadOnlyList<string> Values, IReadOnlyList<string> Notes)
+internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, int Kept, int Added, IReadOnlyList<string> Rules, IReadOnlyList<string> Values, IReadOnlyList<string> Notes)
 {
     public int Count(ComparisonGroup group) => Entries.Count(entry => entry.Group == group);
 
@@ -30,9 +30,14 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
 
         private readonly List<ComparisonEntry> _entries = [];
         private readonly List<string> _notes = [];
-        private readonly HashSet<Owner> _changed = [];
-        /// <summary>The rules that a file leaves out without a digest, so a change to one does not show.</summary>
-        private readonly HashSet<Owner> _unseen = [];
+        private readonly bool _isSameSource = before.Source == after.Source;
+        /// <summary>Whether both files state their code and what each claim uses.</summary>
+        private readonly bool _isTraced = before.StatesCode && after.StatesCode;
+        /// <summary>The declarations of the old build whose own code is gone, or is other code now.</summary>
+        private readonly HashSet<string> _changed = new(StringComparer.Ordinal);
+        /// <summary>The new names of the declarations that only moved to another module.</summary>
+        private readonly Dictionary<string, string> _moved = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, HashSet<string>> _reached = new(StringComparer.Ordinal);
         private readonly List<(Claim Before, Claim After, bool IsKept)> _laws = [];
         private readonly HashSet<Claim> _narrowed = [];
         private int _kept;
@@ -54,56 +59,111 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
                 Values(old, now, causes);
             Measurements();
 
+            if (!_isSameSource && !_isTraced) Untraced(shared);
             if (before.Settings is null)
-                _notes.Add($"The old file does not state the settings of its build.");
+                _notes.Add("The old file does not state the settings of its build.");
             if (before.NumericModel != after.NumericModel)
                 _notes.Add($"The builds calculate with different number models: {before.NumericModel}, then {after.NumericModel}.");
-            if (before.StatesDigests && after.StatesDigests && before.Implementations != after.Implementations)
+            if (_isTraced && before.Implementations != after.Implementations)
                 _notes.Add("The C# code behind the extern declarations differs, and the files do not show how.");
-            if (_unseen.Count != 0)
-                _notes.Add($"A change to these rules does not show here, because a file leaves them out: {string.Join(", ", _unseen.Select(owner => owner.FullName).Order(StringComparer.Ordinal))}.");
+            Protected(shared);
             return new([.. _entries.OrderBy(entry => entry.Group)], _kept, _added,
-                Named(owner => owner.Kind == "transition" || owner.Kind == "function" && !SameRule(owner)), Named(owner => owner.Kind is "const" or "example"), _notes);
+                Changed(name => before.Owners.GetValueOrDefault(("function", name)) is { } owner ? HasOtherRule(owner)
+                    : before.Declarations.TryGetValue(name, out var code) ? code.Kinds.Any(kind => kind is "function" or "transition" or "transitions") : before.Owners.ContainsKey(("transition", name))),
+                Changed(name => before.Declarations.TryGetValue(name, out var code) ? code.IsValue : before.Owners.ContainsKey(("const", name)) || before.Owners.ContainsKey(("example", name))), _notes);
 
-            List<string> Named(Func<Owner, bool> isListed) => [.. _changed.Where(isListed).Select(owner => owner.FullName).Order(StringComparer.Ordinal)];
+            List<string> Changed(Func<string, bool> isListed) => [.. _changed.Where(name => !IsGone(name) && isListed(name)).Order(StringComparer.Ordinal)];
         }
 
         // ---- What changed below the claims.
 
         private void FindChanges(List<(Owner Old, Owner Now)> shared)
         {
-            if (before.Source == after.Source) return;
-            foreach (var (old, now) in shared)
+            if (_isSameSource) return;
+            if (!_isTraced)
             {
-                if (old.Digest is not null && old.Digest == now.Digest) continue;
-                if (old.IsHidden || now.IsHidden)
-                {
-                    if (!before.StatesDigests || !after.StatesDigests) _unseen.Add(old);
-                    else if (old.Digest is null || now.Digest is null) _notes.Add($"{old.FullName} has protected values. The files hide them, so a change to one does not show here.");
-                }
-                else if (old.Rule != now.Rule || !SameValues(old, now))
-                {
-                    _changed.Add(old);
-                }
+                _changed.UnionWith(shared.Where(pair => !pair.Old.IsHidden && !pair.Now.IsHidden && (pair.Old.Rule != pair.Now.Rule || !SameValues(pair.Old, pair.Now))).Select(pair => pair.Old.FullName));
+                return;
             }
-
-            // A digest covers all that a declaration uses. The change is in the declaration when no other explains it.
-            var differing = shared.Where(pair => pair.Old.Digest is not null && pair.Now.Digest is not null && pair.Old.Digest != pair.Now.Digest).Select(pair => pair.Old).ToHashSet();
-            _changed.UnionWith(differing.Where(owner => !before.Reach(owner, signature: true).Any(used => differing.Contains(used) || IsChanged(used))).ToList());
+            var arrived = after.Declarations.Values.Where(code => code.Digest is not null && !before.Declarations.ContainsKey(code.Name)).ToLookup(code => (code.Local, code.Digest));
+            foreach (var code in before.Declarations.Values.Where(code => !after.Declarations.ContainsKey(code.Name)))
+                if (arrived[(code.Local, code.Digest)].ToList() is [var moved])
+                    _moved[code.Name] = moved.Name;
+            foreach (var code in before.Declarations.Values)
+                if (IsGone(code.Name) || code.Digest is not null && after.Declarations[Now(code.Name)] is { Digest: not null } now && now.Digest != code.Digest || IsRebound(code.Name))
+                    _changed.Add(code.Name);
         }
 
-        private bool IsGone(Owner owner) => !after.Owners.ContainsKey((owner.Kind, owner.FullName));
+        private string Now(string name) => _moved.GetValueOrDefault(name, name);
 
-        private bool IsChanged(Owner owner) => _changed.Contains(owner) || _unseen.Contains(owner) || IsGone(owner);
+        private bool IsGone(string name) => _isTraced && !after.Declarations.ContainsKey(Now(name));
+
+        /// <summary>Whether the same words of a declaration now name something else, as after a change of an import.</summary>
+        private bool IsRebound(string name) => before.Declarations.TryGetValue(name, out var old) && after.Declarations.TryGetValue(Now(name), out var now)
+            && (Rebound(old.Uses, now.Uses).Any() || Rebound(old.Signature, now.Signature).Any());
+
+        private IEnumerable<(string Old, string Now)> Rebound(IReadOnlyList<string> olds, IReadOnlyList<string> nows)
+        {
+            if (_isSameSource) yield break;
+            var kept = olds.Select(Now).ToHashSet(StringComparer.Ordinal);
+            foreach (var old in olds.Where(old => !nows.Contains(Now(old))))
+                if (nows.FirstOrDefault(now => !kept.Contains(now) && after.Declarations[now].Local == before.Declarations[old].Local) is { } other)
+                    yield return (old, other);
+        }
+
+        private IEnumerable<string> Rebound(string what, IReadOnlyList<string> olds, IReadOnlyList<string> nows) =>
+            Rebound(olds, nows).Select(pair => $"{what} used {pair.Old} before, and uses {pair.Now} now.");
+
+        /// <summary>The declaration and each other one that can decide what it does or which values it has. A type that a function
+        /// only takes or returns is not among them when both files show it: <see cref="Values"/> reports that one.</summary>
+        private HashSet<string> Reach(string name)
+        {
+            if (_reached.TryGetValue(name, out var known)) return known;
+            var reached = new HashSet<string>(StringComparer.Ordinal);
+            var open = new Stack<string>([name]);
+            while (open.TryPop(out var each))
+            {
+                if (!before.Declarations.TryGetValue(each, out var code) || !reached.Add(each)) continue;
+                var passed = code.IsType || code.IsValue ? [] : Types(code.Signature);
+                foreach (var next in code.Uses.Where(next => !before.Declarations[next].IsType || !code.IsValue && !(passed.Contains(next) && IsShown(next))))
+                    open.Push(next);
+            }
+            return _reached[name] = reached;
+        }
+
+        /// <summary>What decides the values that <paramref name="names"/> give. The type of a stated value does not.</summary>
+        private IEnumerable<string> ReachValues(IEnumerable<string> names) =>
+            _changed.Count == 0 || !_isTraced ? [] : names.Where(name => before.Declarations.TryGetValue(name, out var code) && !code.IsType).SelectMany(Reach).Distinct(StringComparer.Ordinal);
+
+        /// <summary>The types that make up <paramref name="names"/>.</summary>
+        private HashSet<string> Types(IEnumerable<string> names)
+        {
+            var reached = new HashSet<string>(StringComparer.Ordinal);
+            var open = new Stack<string>(names);
+            while (open.TryPop(out var name))
+                if (before.Declarations.TryGetValue(name, out var code) && code.IsType && reached.Add(name))
+                    foreach (var next in code.Uses)
+                        open.Push(next);
+            return reached;
+        }
+
+        /// <summary>Whether both files show the type, and a change to it. The docs hold no type of a referenced project.</summary>
+        private bool IsShown(string type) => before.TypeOwner(type) is { } old && after.TypeOwner(type) is { } now && (!_changed.Contains(type) || old.Shown != now.Shown && !IsRebound(type));
 
         /// <summary>Whether the declaration, or something that it uses, changed.</summary>
-        private bool IsAltered(Owner old, Owner now) => old.Digest is not null && now.Digest is not null ? old.Digest != now.Digest
-            : _changed.Contains(old) || before.Reach(old, signature: true).Any(used => _changed.Contains(used) || IsGone(used));
+        private bool IsAltered(Owner owner) => Own(owner).Any(name => _changed.Contains(name) || _isTraced && Reach(name).Overlaps(_changed));
 
-        private IEnumerable<string> Causes(string what, IEnumerable<Owner> used) => used.Where(IsChanged).OrderBy(owner => owner.FullName, StringComparer.Ordinal)
-            .Select(owner => $"{what} depends on {owner.FullName}, {(IsGone(owner) ? "which is not in the new build" : _unseen.Contains(owner) ? "and the files do not show whether that changed" : "which changed")}.");
+        /// <summary>The names of a declaration and of its transitions.</summary>
+        private IEnumerable<string> Own(Owner owner) => owner.Kind is not ("union" or "shape" or "entity") ? [owner.FullName]
+            : before.Declarations.Values.Where(code => code.Name.StartsWith(owner.FullName + ".", StringComparison.Ordinal) && code.Kinds.Any(kind => kind is "transition" or "transitions")).Select(code => code.Name)
+                .Concat(before.Owners.Keys.Where(key => key.Kind == "transition" && key.Name.StartsWith(owner.FullName + ".", StringComparison.Ordinal)).Select(key => key.Name)).Append(owner.FullName).Distinct();
 
-        private bool SameRule(Owner old) => !old.IsHidden && old.Rule == after.Owners[(old.Kind, old.FullName)].Rule;
+        private IEnumerable<string> Causes(string what, IEnumerable<string> used) => used.Where(_changed.Contains).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)
+            .Select(name => $"{what} depends on {name}, which {(IsGone(name) ? "is not in the new build" : "changed")}.");
+
+        /// <summary>Whether more changed than the checks, which the files show.</summary>
+        private bool HasOtherRule(Owner old) => _changed.Contains(old.FullName) && after.Owners.TryGetValue((old.Kind, old.FullName), out var now)
+            && (old.IsHidden || now.IsHidden || old.Rule != now.Rule || _isTraced && (old.Shown == now.Shown || IsRebound(old.FullName)));
 
         /// <summary>Whether the two declarations state the same checks, fields and cases.</summary>
         private static bool SameValues(Owner old, Owner now) => old.BaseType == now.BaseType
@@ -113,17 +173,18 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
         /// <summary>Why a declaration with the same checks can accept other values than before.</summary>
         private List<string> DomainCauses(Owner old, Owner now)
         {
-            if (old.Digest is not null && old.Digest == now.Digest) return [];
-            var causes = Causes("The check", before.Reach(old.Checks, old.Module, old, valuesOnly: true)).ToList();
+            if (!_isTraced || _changed.Count == 0) return [];
+            var causes = Causes("The check", ReachValues(old.CheckUses)).ToList();
+            if (TypeKinds.Contains(old.Kind) && _changed.Contains(old.FullName) && !IsShown(old.FullName)) causes.Add("Its code changed, and the files do not show how.");
             if (!RejectsInside(before, old) && !RejectsInside(after, now)) return causes;
-            if (_unseen.Contains(old)) causes.Add("A file leaves the rule out, and the rule can reject inputs.");
-            else if (_changed.Contains(old) && !SameRule(old)) causes.Add("The rule changed, and it can reject inputs.");
-            return [.. causes, .. Causes("The rule", before.Reach(old, signature: false)).Where(cause => !causes.Contains(cause.Replace("The rule", "The check", StringComparison.Ordinal)))];
+            if (HasOtherRule(old)) causes.Add("The rule changed, and it can reject inputs.");
+            return [.. causes, .. Causes("The rule", Reach(old.FullName).Where(name => name != old.FullName)).Where(cause => !causes.Contains(cause.Replace("The rule", "The check", StringComparison.Ordinal)))];
         }
 
         /// <summary>Whether a call can reject for another reason than the checks of the declaration.</summary>
-        private static bool RejectsInside(DocsEvidence evidence, Owner owner) => owner.Rejects && (owner.IsHidden || owner.Kind == "transition"
-            || owner.Texts.Exists(text => Names(text).Contains("reject")) || evidence.Reach(owner, signature: false).Any(used => used.Rejects || used.Checks.Count != 0));
+        private static bool RejectsInside(DocsEvidence evidence, Owner owner) => owner.Rejects && (owner.IsHidden || owner.Kind == "transition" || owner.HasReject
+            || evidence.Declarations.TryGetValue(owner.FullName, out var code) && code.Uses.Any(used => evidence.Declarations[used].Kinds.Contains("function")
+                && (evidence.Owners.GetValueOrDefault(("function", used)) is not { Rejects: false, Checks.Count: 0 })));
 
         // ---- A claim whose declaration is gone.
 
@@ -156,17 +217,12 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
             if (old.Protected is not null || now.Protected is not null)
             {
                 Counted(old, now, Results(old), Results(now), "claims");
-                if (before.Source != after.Source)
-                    _notes.Add($"{old.FullName} is protected. The files count its results and hide the rest, so another change to it does not show here.");
             }
             else
             {
                 Claims(old, now, [.. old.Claims.Where(claim => !claim.IsLaw)], [.. now.Claims.Where(claim => !claim.IsLaw)]);
                 Claims(old, now, [.. old.Claims.Where(claim => claim.IsLaw)], [.. now.Claims.Where(claim => claim.IsLaw)]);
             }
-
-            if (before.Source != after.Source && old.Claims.Exists(claim => claim.IsProtected))
-                _notes.Add($"The claims of {old.FullName} have protected values. The files hide them, so a change to one does not show here.");
 
             foreach (var entry in now.Assumptions.Where(entry => !old.Assumptions.Exists(each => Basis(each) == Basis(entry))))
                 _entries.Add(new(ComparisonGroup.Lost, old.FullName, [entry.Kind == "externReached"
@@ -220,18 +276,9 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
                 var others = free.Where(claim => claim.HasSubject && Subject(claim) == group.Key && group.All(each => ScopeOf(each, claim).IsSame)).ToList();
                 // A law must say one thing in each build. The examples of one input can say several.
                 if (others.Count == 0 || group.First().IsLaw && (others.Count > 1 || group.Count() > 1)) continue;
-                var finding = Policy.FindingOfExpectation(IsAltered(old, now), group.All(claim => IsFixedBy(claim, others)),
-                    Policy.Weaker(group.MaxBy(each => Strength(each.Standing))!.Standing, others.MaxBy(each => Strength(each.Standing))!.Standing));
-                Add(finding switch { Finding.Lost => ComparisonGroup.Lost, Finding.Unmatched => ComparisonGroup.Unmatched, _ => ComparisonGroup.Changed }, group.First(), others[0],
-                    [$"Now: {string.Join("; ", others.Select(each => each.ExpectedText))}", .. group.Skip(1).Select(each => $"Before, also: {each.ExpectedText}"),
-                        .. finding switch
-                        {
-                            Finding.Lost => new[] { Verdicts(group.First(), others[0]) },
-                            Finding.Unmatched when !IsAltered(old, now) => [_unseen.Contains(old) || before.Reach(old, signature: true).Any(_unseen.Contains)
-                                ? $"The files do not show whether the rule of {old.Name} changed." : $"The rule of {old.Name} is the same, so the new claim says something else about the same result."],
-                            Finding.Unmatched => ["The new claim fixes less of the result."],
-                            _ => [],
-                        }]);
+                Expectation(group.First(), others[0], group.All(claim => IsFixedBy(claim, others)),
+                    Policy.Weaker(group.MaxBy(each => Strength(each.Standing))!.Standing, others.MaxBy(each => Strength(each.Standing))!.Standing),
+                    [$"Now: {string.Join("; ", others.Select(each => each.ExpectedText))}", .. group.Skip(1).Select(each => $"Before, also: {each.ExpectedText}")]);
                 if (group.First().IsLaw) _laws.Add((group.First(), others[0], false));
                 unmatched.RemoveAll(group.Contains);
                 free.RemoveAll(others.Contains);
@@ -243,7 +290,7 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
             var kind = unmatched[0].IsLaw ? "law" : "example";
             _entries.Add(new(free.Count == 0 ? ComparisonGroup.Lost : ComparisonGroup.Unmatched, old.FullName,
                 [$"{Number(unmatched.Count, kind)} of the old build {(unmatched.Count == 1 ? "is" : "are")} not in the new one:", .. unmatched.Select(claim => $"  {claim.Title}   ({claim.Result})"),
-                    .. unmatched.SelectMany(InputCauses).Distinct(),
+                    .. unmatched.SelectMany(claim => InputCauses(claim, claim)).Distinct(),
                     .. free.Count == 0 ? Array.Empty<string>() : [$"The new build has {Number(free.Count, "other " + kind)}:", .. free.Take(MostShown).Select(claim => $"  {claim.Title}   ({claim.Result})"),
                         .. free.Count > MostShown ? new[] { $"  and {free.Count - MostShown} more" } : []]],
                 unmatched[0].Place, free.Count == 0 ? now.Place : free[0].Place));
@@ -257,12 +304,12 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
             var finding = Policy.FindingOf(scope.Domain, old.Standing, now.Standing);
             var assumes = old.Standing is Standing.Variants.Proven && now.Standing is Standing.Variants.Proven && now.Assumptions is not null && now.Assumptions != old.Assumptions;
             var kept = finding is Finding.Kept && !assumes;
-            var results = kept && old.Standing is not Standing.Variants.Open
-                ? Causes("The result", before.Reach(old.ExpectedTexts, old.Owner.Module, old.Owner, valuesOnly: true)).ToList() : [];
+            List<string> results = kept && old.Standing is not Standing.Variants.Open
+                ? [.. Causes("The expectation", ReachValues(old.ExpectedUses).Except(Own(old.Owner)).Except(Settled(old))), .. Rebound("The expectation", old.ExpectedUses, now.ExpectedUses)] : [];
             if (old.IsLaw) _laws.Add((old, now, kept && results.Count == 0));
             if (results.Count != 0)
             {
-                Add(ComparisonGroup.Changed, old, now, results);
+                Expectation(old, now, IsFixedBy(old, [now]), false, results);
                 return;
             }
             if (kept)
@@ -274,28 +321,54 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
                 [Verdicts(old, now), .. scope.Differences, .. assumes ? new[] { $"The proof now assumes: {now.Assumptions}" } : []]);
         }
 
-        /// <summary>Whether the new claims fix each part of the result that the old one fixes.</summary>
+        /// <summary>A claim that says something else about the same inputs than before.</summary>
+        private void Expectation(Claim old, Claim now, bool fixesAsMuch, bool weaker, IReadOnlyList<string> details)
+        {
+            var altered = IsAltered(old.Owner);
+            var finding = Policy.FindingOfExpectation(altered, fixesAsMuch, weaker);
+            Add(finding switch { Finding.Lost => ComparisonGroup.Lost, Finding.Unmatched => ComparisonGroup.Unmatched, _ => ComparisonGroup.Changed }, old, now, [.. details, .. finding switch
+            {
+                Finding.Lost => new[] { Verdicts(old, now) },
+                Finding.Unmatched when !altered && _isTraced => [$"The rule of {old.Owner.Name} is the same, so the claim says something else about the same result."],
+                Finding.Unmatched when !altered => [$"The files show no change to the rule of {old.Owner.Name}."],
+                Finding.Unmatched => ["The claim does not fix all of the result, so it can say less than before."],
+                _ => [],
+            }]);
+        }
+
+        /// <summary>Whether the new claims fix each part of the outcome that the old one fixes.</summary>
         private static bool IsFixedBy(Claim old, IReadOnlyList<Claim> now)
         {
             var fixes = now.SelectMany(claim => claim.Fixes).ToHashSet(StringComparer.Ordinal);
-            return fixes.Contains(WholeResult) ? old.Fixes.All(part => part is not ("emits") || fixes.Contains(part)) : old.Fixes.Count != 0 && old.Fixes.All(fixes.Contains);
+            var ends = fixes.Contains(WholeResult) || fixes.Contains("rejection");
+            return old.Fixes.Count != 0 && old.Fixes.All(part => fixes.Contains(part) || (part.IndexOf(':', StringComparison.Ordinal), part) switch
+            {
+                // Another case has other fields.
+                (> 0 and var at, _) => part.IndexOf('.', at) is > 0 and var field ? !fixes.Contains(part[..field]) : ends || fixes.Contains(part[..at]),
+                (_, "events") => fixes.Contains("rejection"),
+                _ => ends,
+            });
         }
 
-        private IEnumerable<string> InputCauses(Claim claim) => Causes("The input", before.Reach(claim.InputTexts, claim.Owner.Module, valuesOnly: true));
+        private IEnumerable<string> InputCauses(Claim old, Claim now) =>
+            [.. Causes("The input", ReachValues(old.InputUses.Except(old.Owner.Kind == "function" ? [] : Own(old.Owner)))), .. Rebound("The input", old.InputUses, now.InputUses)];
+
+        /// <summary>The types of a law whose change the files show, so <see cref="Values"/> judges them.</summary>
+        private IEnumerable<string> Settled(Claim law) => Types(law.BindingUses).Where(IsShown);
 
         private static string Verdicts(Claim old, Claim now) => old.Result == now.Result ? $"The {(old.IsLaw ? "law" : "example")} is {now.Result} in both builds."
             : $"{Capital(old.Result)} before, {now.Result} now." + string.Concat(Sentence(now.Reason).Select(reason => " " + reason));
 
         private void Add(ComparisonGroup group, Claim old, Claim now, IReadOnlyList<string> details)
         {
-            var rule = _changed.Contains(old.Owner) && old.Owner.Kind == "function" && !SameRule(old.Owner);
+            var rule = old.Owner.Kind == "function" && HasOtherRule(old.Owner);
             _entries.Add(new(group, $"{old.Owner.FullName} {old.Title}", [.. details, .. rule ? new[] { $"The rule of {old.Owner.Name} changed too." } : []], old.Place, now.Place));
         }
 
         /// <summary>The inputs of a law in the new build against those in the old one.</summary>
         private (Domain Domain, bool IsSame, IReadOnlyList<string> Differences) ScopeOf(Claim old, Claim now)
         {
-            var differences = InputCauses(old).ToList();
+            var differences = InputCauses(old, now).ToList();
             var comparable = differences.Count == 0;
             if (!old.IsLaw) return (comparable ? Domain.Same : Domain.Unknown, comparable, differences);
             var added = Difference(now.Conditions, old.Conditions);
@@ -312,25 +385,35 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
                 else if (type != other.Type)
                 {
                     differences.Add($"{name} was {type ?? "of an unknown type"}, and is now {other.Type ?? "of an unknown type"}.");
-                    if (type is not null && other.Type is not null && Unwraps(after, now.Owner.Module, other.Type, type)) narrower++;
-                    else if (type is not null && other.Type is not null && Unwraps(before, old.Owner.Module, type, other.Type)) wider++;
+                    if (type is not null && other.Type is not null && Unwraps(after, now.BindingUses, other.Type, type)) narrower++;
+                    else if (type is not null && other.Type is not null && Unwraps(before, old.BindingUses, type, other.Type)) wider++;
                     else comparable = false;
                 }
             }
             if (old.Bindings.Count != now.Bindings.Count) comparable = false;
 
-            if (old.NarrowedBy is { } calls && now.NarrowedBy is { } others)
+            if (old.NarrowedBy is { } narrowing && now.NarrowedBy is { } others)
             {
-                var newCalls = others.Except(calls, StringComparer.Ordinal).ToList();
+                var newCalls = others.Except(narrowing, StringComparer.Ordinal).ToList();
                 differences.AddRange(newCalls.Select(call => $"Now limited to inputs that {call} accepts."));
                 narrower += newCalls.Count;
-                wider += calls.Except(others, StringComparer.Ordinal).Count();
+                wider += narrowing.Except(others, StringComparer.Ordinal).Count();
             }
 
-            var called = Causes("The condition", before.Reach(old.Conditions, old.Owner.Module, valuesOnly: true)).ToList();
-            if (called.Count != 0)
+            var settled = Settled(old).ToHashSet(StringComparer.Ordinal);
+            var calls = old.NarrowedBy?.Intersect(now.NarrowedBy ?? []).Where(target => !before.Owners.ContainsKey(("function", target)) && !before.Owners.ContainsKey(("transition", target))) ?? [];
+            List<string> causes =
+            [
+                // The docs hold no type and no function of a referenced project, so no other entry reports them.
+                .. Causes("The domain", _changed.Count == 0 ? [] : Types(old.BindingUses).Where(type => before.TypeOwner(type) is null).SelectMany(Reach).Except(settled)),
+                .. Causes("The domain", _changed.Count == 0 ? [] : calls.SelectMany(Reach)),
+                .. Rebound("The domain", old.BindingUses, now.BindingUses),
+                .. Causes("The condition", ReachValues(old.WhereUses).Except(settled)),
+                .. Rebound("The condition", old.WhereUses, now.WhereUses),
+            ];
+            if (causes.Count != 0)
             {
-                differences.AddRange(called);
+                differences.AddRange(causes.Distinct());
                 comparable = false;
             }
             var domain = Policy.DomainOf(comparable, narrower, wider);
@@ -338,13 +421,13 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
         }
 
         /// <summary>Whether <paramref name="name"/> is an alias over <paramref name="type"/>, so it has some of its values.</summary>
-        private static bool Unwraps(DocsEvidence evidence, string module, string name, string type)
+        private static bool Unwraps(DocsEvidence evidence, IReadOnlyList<string> uses, string name, string type)
         {
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            while (seen.Add(name) && evidence.Reach([name], module).FirstOrDefault(owner => owner.Name == name && owner.BaseType is not null) is { } alias)
+            var seen = new HashSet<Owner>();
+            while (uses.Select(used => evidence.Owners.GetValueOrDefault(("alias", used))).FirstOrDefault(owner => owner?.Name == name) is { BaseType: { } below } alias && seen.Add(alias))
             {
-                if (alias.BaseType == type) return true;
-                (name, module) = (alias.BaseType!, alias.Module);
+                if (below == type) return true;
+                (name, uses) = (below, evidence.Declarations[alias.FullName].Uses);
             }
             return false;
         }
@@ -383,9 +466,11 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
 
             var affected = _laws.Where(pair => pair.Before.Standing is not Standing.Variants.Open && (old.Kind is "function" or "transition"
                 ? pair.After.NarrowedBy is { } calls && calls.Contains(old.FullName) && pair.Before.NarrowedBy?.Contains(old.FullName) != false
-                : before.Reach(pair.Before.Bindings.Select(binding => binding.Type ?? string.Join(" ", pair.Before.Owner.Parameters.Select(parameter => parameter.Type))), pair.Before.Owner.Module).Contains(old))).ToList();
+                : Types(pair.Before.BindingUses).Contains(old.FullName))).ToList();
+            // The cases of an error are no inputs until a law takes them.
+            if (affected.Count == 0 && old.Kind is "error" or "trait") return;
             // Without a law to judge, a rule that can reject is a rule with another text.
-            if (affected.Count == 0 && SameValues(old, now) && causes.All(cause => cause.StartsWith("The rule", StringComparison.Ordinal) || cause.StartsWith("A file", StringComparison.Ordinal))) return;
+            if (affected.Count == 0 && SameValues(old, now) && causes.All(cause => cause.StartsWith("The rule", StringComparison.Ordinal))) return;
             var domain = Policy.DomainOf(comparable, narrower, wider);
             var group = affected.Count == 0 ? ComparisonGroup.Changed : domain switch
             {
@@ -419,7 +504,7 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
                 credited += old.Variants?.Values.Count(variant => variant.Standing is VariantStanding.SampledCredit) ?? 0;
                 if (!after.Rules.TryGetValue(target, out var now) || old.Owner is null || now.Owner is null) continue;
                 var place = (Before: old.Owner.Place, After: now.Owner.Place);
-                var same = !IsChanged(old.Owner) && old.Owner.Rule == now.Owner.Rule && old.Owner.Checks.SequenceEqual(now.Owner.Checks) && old.Outcomes.Count == now.Outcomes.Count;
+                var same = !Own(old.Owner).Any(_changed.Contains) && old.Owner.Rule == now.Owner.Rule && old.Owner.Checks.SequenceEqual(now.Owner.Checks) && old.Outcomes.Count == now.Outcomes.Count;
 
                 var lost = same
                     ? [.. now.Outcomes.Where((outcome, i) => outcome.LacksExample && !old.Outcomes[i].LacksExample)]
@@ -466,6 +551,34 @@ internal sealed record DocsComparison(IReadOnlyList<ComparisonEntry> Entries, in
             VariantStanding.Equivalent => "equivalent to the rule",
             _ => "unresolved",
         } + (variant.Cause is { } cause ? $" ({cause})" : "");
+
+        // ---- What the files cannot show.
+
+        /// <summary>A build of an earlier Trulic. A claim of it can read the same as a new one and mean something else.</summary>
+        private void Untraced(List<(Owner Old, Owner Now)> shared)
+        {
+            var hidden = shared.Where(pair => pair.Old.IsHidden || pair.Now.IsHidden).Select(pair => pair.Old.FullName);
+            _entries.Add(new(ComparisonGroup.Unmatched, $"The {(before.StatesCode ? "new" : "old")} file does not state what each claim uses",
+            [
+                "An earlier Trulic wrote it. A claim can read the same in both files, and mean something else after a change below it.",
+                "Compile that source with this Trulic, and compare its docs.json.", .. Listed("Declarations that differ", _changed), .. Listed("Rules that a file leaves out", hidden),
+            ], null, null));
+        }
+
+        /// <summary>The digest of code with a protected value would let a reader try values, so the file omits it.</summary>
+        private void Protected(List<(Owner Old, Owner Now)> shared)
+        {
+            if (_isSameSource) return;
+            var names = before.Declarations.Values.Where(code => after.Declarations.TryGetValue(Now(code.Name), out var now) && (code.Digest is null || now.Digest is null)).Select(code => code.Name)
+                .Concat(shared.Where(pair => pair.Old.Protected is not null || pair.Now.Protected is not null || pair.Old.Claims.Exists(claim => claim.IsProtected)).Select(pair => pair.Old.FullName));
+            _notes.AddRange(Listed("The files hide protected values, so a change to one of them does not show here. Declarations with such values", names));
+        }
+
+        private static IEnumerable<string> Listed(string what, IEnumerable<string> names)
+        {
+            var all = names.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+            return all.Count == 0 ? [] : [$"{what}: {string.Join(", ", all.Take(MostShown))}{(all.Count > MostShown ? $" and {all.Count - MostShown} more" : "")}."];
+        }
 
         // ---- Claims that the files only count.
 

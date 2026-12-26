@@ -156,7 +156,7 @@ public sealed partial class CompareCommandTests : IDisposable
                 old: old/docs/generated/Shipping.Rates.md#/functions/Fee/forall/2  line 35
                 new: new/docs/generated/Shipping.Rates.md#/functions/Fee/forall/2  line 37
 
-            Rules with another text: Shipping.Rates.Fee
+            Rules that changed: Shipping.Rates.Fee
             2 lost, 0 changed, 0 unmatched. 6 claims kept their evidence, and 1 is new.
 
             """.ReplaceLineEndings("\n"), output);
@@ -218,7 +218,7 @@ public sealed partial class CompareCommandTests : IDisposable
               Shipping.Rates.Fee "price" forall (kg: Weight): (kg) == (kg <= 20 ? 5 : 12)
                 Now: == (kg <= 20 ? 5 : 14)
                 The rule of Fee changed too.
-            Rules with another text: Shipping.Rates.Fee
+            Rules that changed: Shipping.Rates.Fee
             0 lost, 2 changed, 0 unmatched. 6 claims kept their evidence, and 0 are new.
             """ },
         { "an example that is gone", Edited(Rates, ("    (21) == 12\n", "")), 1, """
@@ -300,7 +300,7 @@ public sealed partial class CompareCommandTests : IDisposable
               Shipping.Labels.Label
                 The evidence now relies on Shipping.Carrier.Rounded, which host code supplies.
                 The carrier rounds in the same way.
-            Rules with another text: Shipping.Labels.Label
+            Rules that changed: Shipping.Labels.Label
             1 lost, 0 changed, 0 unmatched. 1 claim kept its evidence, and 0 are new.
             """.ReplaceLineEndings("\n"), output);
         Assert.Equal(1, exit);
@@ -358,6 +358,7 @@ public sealed partial class CompareCommandTests : IDisposable
     [InlineData("later", "A later Trulic wrote the file: it has the format 9.0, and this Trulic reads formats up to <format>.")]
     [InlineData("failed", "The build that wrote the file failed: 1 module(s) failed to compile.")]
     [InlineData("unrun", "The file has no evidence, because the build that wrote it ran no claims.")]
+    [InlineData("empty", "The file has no evidence, because the build that wrote it ran no claims.")]
     [InlineData("other", "The file is not a docs.json of Trulic.")]
     [InlineData("text", "The file is not JSON.")]
     public void AFileWithoutUsableEvidence_IsRefused(string kind, string reason)
@@ -368,6 +369,7 @@ public sealed partial class CompareCommandTests : IDisposable
         {
             case "later": Edit("new", docs => docs["version"] = "9.0"); break;
             case "unrun": Edit("new", docs => docs["revision"]!.AsObject().Remove("evidenceRevision")); break;
+            case "empty": Edit("new", docs => docs["modules"] = new JsonArray()); break;
             case "other": File.WriteAllText(Docs("new"), "{}"); break;
             case "text": File.WriteAllText(Docs("new"), "docs"); break;
         }

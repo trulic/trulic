@@ -22,6 +22,9 @@ public static partial class LogicHasher
         private HashSet<string>? _references;
         internal HashSet<string>? ExampleOwners { get; init; }
 
+        /// <summary>Whether a named example and a transition are references too, as <c>Module.Owner.Name</c>.</summary>
+        internal bool NamesMembers { get; init; }
+
         internal HirForm(
             ModuleAnalysis? analysis,
             StringBuilder text,
@@ -842,6 +845,14 @@ public static partial class LogicHasher
         private void Symbol(BoundSymbol? symbol)
         {
             _out.Symbol(symbol);
+            if (NamesMembers && symbol switch
+            {
+                BoundExampleSymbol example => example.Owner,
+                BoundMemberSymbol member => member.ExampleOwner,
+                BoundTransitionSymbol transition => transition.Owner,
+                _ => null,
+            } is { Identity: BoundTypeIdentity.Declared owner })
+                _references?.Add($"{owner.ModuleName}.{owner.Name}.{symbol!.Name}");
             switch (symbol)
             {
                 case BoundDeclarationSymbol declaration:

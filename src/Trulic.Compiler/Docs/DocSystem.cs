@@ -52,6 +52,10 @@ public sealed record DocSystem(
     public DocRevision? Revision { get; init; }
 
     [DocOptional]
+    [Description("The code of each declaration of the project and of the projects that it references, with each transition and each named example. Sorted by name, then kind.")]
+    public IReadOnlyList<DocCode> Code { get; init; } = [];
+
+    [DocOptional]
     [Description("The other files that the build wrote beside this one, sorted by name. `trulic release` refuses a folder whose files differ from them.")]
     public IReadOnlyList<DocFile> Files { get; init; } = [];
 }
@@ -86,7 +90,7 @@ public sealed record DocRevision(
     public IReadOnlyList<DocSetting> Settings { get; init; } = [];
 
     [DocOptional]
-    [Description("SHA-256 hex digest of the C# files that the `impl` clauses of the project bind. Absent when they bind none.")]
+    [Description("SHA-256 hex digest of the C# files that the `impl` clauses of the project and of the projects that it references bind. Absent when they bind none.")]
     public string? ImplDigest { get; init; }
 
     [DocOptional]
@@ -100,7 +104,7 @@ public sealed record DocProjectRevision(
     [property: Description("SHA-256 hex digest of the Trulic source texts of the member and of the projects it references.")]
     string SourceDigest,
     [property: DocOptional]
-    [property: Description("SHA-256 hex digest of the C# files that the `impl` clauses of the member bind. Absent when they bind none.")]
+    [property: Description("SHA-256 hex digest of the C# files that the `impl` clauses of the member and of the projects that it references bind. Absent when they bind none.")]
     string? ImplDigest);
 
 public sealed record DocSetting(
@@ -314,7 +318,12 @@ public sealed record DocCheck(
     string? Message,
     [property: DocOptional]
     [property: Description("The `because \"…\"` rationale.")]
-    string? Because);
+    string? Because)
+{
+    [DocOptional]
+    [Description("Qualified names of what the condition uses. Absent when it hides a protected value.")]
+    public IReadOnlyList<string> Uses { get; init; } = [];
+}
 
 public sealed record DocTypeAlias(
     string Name,
@@ -759,6 +768,14 @@ public sealed record DocForallClaim(
     [Description("The source line of the claim, from one.")]
     public int? Line { get; init; }
 
+    [DocOptional]
+    [Description("Qualified names of the types that the bindings name. `code` states the code of each.")]
+    public IReadOnlyList<string> BindingUses { get; init; } = [];
+
+    [DocOptional]
+    [Description("Qualified names of what the domain restriction uses. Absent when it hides a protected value.")]
+    public IReadOnlyList<string> WhereUses { get; init; } = [];
+
     /// <summary>The scope as the page writes it, such as <c>forall (n: Integer) where n &gt; 0</c>.</summary>
     [JsonIgnore]
     public string Scope => "forall (" + string.Join(", ", Bindings.Select(b => b.Type is null ? b.Name : $"{b.Name}: {b.Type}")) + ")"
@@ -850,6 +867,14 @@ public sealed record DocAssertion(
     [DocOptional]
     [Description("The capabilities shared by a concrete function row and its expectation, in declaration order.")]
     public IReadOnlyList<DocExampleCapability> Capabilities { get; init; } = [];
+
+    [DocOptional]
+    [Description("Qualified names of what the inputs use. `code` states the code of each. Absent when an input hides a protected value.")]
+    public IReadOnlyList<string> InputUses { get; init; } = [];
+
+    [DocOptional]
+    [Description("Qualified names of what the expectation uses. Absent when it hides a protected value.")]
+    public IReadOnlyList<string> ExpectedUses { get; init; } = [];
 }
 
 public sealed record DocExampleCapability(

@@ -504,7 +504,7 @@ Lost evidence (1)
     old: accepted/Shipping.Rates.md#/functions/Fee/forall/1  line 13
     new: docs/generated/Shipping.Rates.md#/functions/Fee/forall/1  line 15
 
-Rules with another text: Shipping.Rates.Fee
+Rules that changed: Shipping.Rates.Fee
 1 lost, 0 changed, 0 unmatched. 3 claims kept their evidence, and 1 is new.
 ```
 
@@ -514,7 +514,7 @@ The report has three groups:
 - **Changed behavior**: the rule changed, and its claims expect another result for the same inputs.
 - **Unmatched claims**: claims whose inputs have no known relation, or whose new expectation says less. The command does not guess.
 
-A claim can change below its text. When a constant in the check of an alias changes, a law over that alias is about other values. The report names the constant.
+A claim can change below its text. When a constant in the check of an alias changes, a law over that alias is about other values. The report names the constant, also when it belongs to a referenced project.
 
 The command exits with 1 for lost evidence or an unmatched claim. When you accept the change, replace the kept file.
 [ADR-0111](adr/0111-compare-evidence-by-the-claim.md) gives the reasons.
@@ -1377,7 +1377,7 @@ trulic release bin/Release/Orders.Domain.1.2.0.nupkg
 The last command compares the package with `docs/generated`. It writes `Orders.Domain.1.2.0.trulic-release.json` beside the package. The record holds:
 
 - the digest of the package, of its DLL and of its XML documentation file
-- the digests of the `.trulic` files and of the C# files behind `impl` clauses, and the settings that differ from the default
+- the digests of the `.trulic` files and of the C# files behind `impl` clauses, those of referenced projects included, and the settings that differ from the default
 - the versions of Trulic, Z3 and each dependency
 - the digest of each file in the docs
 
@@ -1399,7 +1399,7 @@ trulic release Orders.Domain.1.2.0.nupkg --check --docs docs
 
 The checks run on a verification build of the same files, not on the DLL in the package. Install the package from a local folder into a test application before you publish it. A failed check there does not change the record.
 
-The `///` comments of the rules ship as an XML documentation file, so an editor shows them in the application. Set `<GenerateDocumentationFile>false</GenerateDocumentationFile>` in the project to leave the file out, or `true` to get warnings about the comments of your C# files.
+The `///` comments of the rules ship as an XML documentation file, so an editor shows them in the application. Set `<GenerateDocumentationFile>false</GenerateDocumentationFile>` in the project to leave the file out, or `true` to get the warnings of the C# compiler about comments too.
 In a workspace, run the command once for each package. The docs of the workspace cover all of them.
 [ADR-0112](adr/0112-bind-a-package-to-its-evidence.md) gives the reasons and the limits.
 

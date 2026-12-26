@@ -33,14 +33,14 @@ internal sealed class ReleaseDocs
             using var document = JsonDocument.Parse(text);
             var root = document.RootElement;
             if (root.ValueKind != JsonValueKind.Object || Text(root, "version") is not { } stated || !Version.TryParse(stated, out var version)
-                || Get(root, "modules") is not { ValueKind: JsonValueKind.Array })
+                || Get(root, "modules") is not { ValueKind: JsonValueKind.Array } modules)
                 throw new UnusableReleaseException("The file is not a docs.json of Trulic.");
             if (version != Version.Parse(DocSystem.ArtifactVersion))
                 throw new UnusableReleaseException($"{(version < Version.Parse(DocSystem.ArtifactVersion) ? "An earlier" : "A later")} Trulic wrote the file: it has the format {stated}, and this Trulic writes the format {DocSystem.ArtifactVersion}. Run `trulic compile`.");
 
             var build = Get(root, "build");
             var revision = Get(root, "revision");
-            var verified = Text(revision, "evidenceRevision");
+            var verified = modules.GetArrayLength() == 0 ? null : Text(revision, "evidenceRevision");
             return new ReleaseDocs
             {
                 Passed = Text(build, "outcome") == DocJson.NameOf(DocBuildOutcome.Passed),

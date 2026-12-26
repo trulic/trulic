@@ -34,7 +34,7 @@ internal static class ComparisonOutput
         }
 
         Line();
-        foreach (var (title, names) in new[] { ("Rules with another text", comparison.Rewritten), ("Values that changed", comparison.Values) })
+        foreach (var (title, names) in new[] { ("Rules that changed", comparison.Rules), ("Values that changed", comparison.Values) })
             if (names.Count != 0)
                 Line($"{title}: {string.Join(", ", names.Take(MostRules))}{(names.Count > MostRules ? $" and {names.Count - MostRules} more" : "")}");
         foreach (var note in comparison.Notes) Line($"Note: {note}");

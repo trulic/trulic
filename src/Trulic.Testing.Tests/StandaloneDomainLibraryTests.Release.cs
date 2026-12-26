@@ -31,6 +31,24 @@ public sealed partial class StandaloneDomainLibraryTests
                         (0) rejects InvalidAmount
                     }
                 """);
+            File.WriteAllText(Path.Combine(shared, "domain", "Ledger.trulic"), """
+                extern module Shared.Ledger impl "Ledger.impl.cs"
+
+                public extern Units(amount: Integer): Integer
+                    because "the ledger counts whole units"
+                    verify "units" {
+                        (5) == 5
+                    }
+                """);
+            var ledger = Path.Combine(shared, "domain", "Ledger.impl.cs");
+            File.WriteAllText(ledger, """
+                namespace Shared.Ledger;
+
+                public static partial class LedgerFunctions
+                {
+                    private static partial long Units__Impl(long amount) => amount;
+                }
+                """);
             var orders = Scaffold(workDir, "Orders.Domain");
             WriteOrderAndChecksums(orders);
             // The build does not start to check the comments of C# that the project already had.
@@ -66,12 +84,23 @@ public sealed partial class StandaloneDomainLibraryTests
             using (var contents = ZipFile.OpenRead(Pack(shared, "undocumented", "-p:GenerateDocumentationFile=false")))
                 Assert.Null(contents.GetEntry("lib/net11.0/Shared.Domain.xml"));
 
-            // A member has the layout of its workspace, and an in-host project holds C# of its own.
-            Assert.Equal("true", WritesDocumentation(orders));
+            // An in-host project holds C# of its own. The project that contains the folder of a library does not count.
             var workspace = File.ReadAllText(Path.Combine(workDir, "trulic.json"));
             File.WriteAllText(Path.Combine(workDir, "trulic.json"), workspace.Replace("{ \"projects\"", "{ \"layout\": \"in-host\", \"projects\"", StringComparison.Ordinal));
-            Assert.NotEqual("true", WritesDocumentation(orders));
+            Assert.Equal("TRUE", WritesDocumentation(orders));
             File.WriteAllText(Path.Combine(workDir, "trulic.json"), workspace);
+            var settings = File.ReadAllText(Path.Combine(orders, "trulic.json"));
+            File.WriteAllText(Path.Combine(orders, "trulic.json"), settings.Replace("{ ", "{ \"layout\": \"in-host\", ", StringComparison.Ordinal));
+            Assert.Equal("false", WritesDocumentation(orders));
+            File.WriteAllText(Path.Combine(orders, "trulic.json"), settings);
+
+            // A project that asks for the file also asks for the warnings about its comments.
+            var silent = File.ReadAllText(project);
+            File.WriteAllText(project, silent.Replace("</Project>", "<PropertyGroup><GenerateDocumentationFile>true</GenerateDocumentationFile></PropertyGroup></Project>", StringComparison.Ordinal));
+            var documented = DotnetCli.Run("build -c Release", orders);
+            Assert.True(documented.ExitCode == 0, documented.Output);
+            Assert.Contains("Checksums.impl.cs(3,20): warning CS1570", documented.Output, StringComparison.Ordinal);
+            File.WriteAllText(project, silent);
 
             RunInCleanHost(workDir);
 
@@ -90,7 +119,14 @@ public sealed partial class StandaloneDomainLibraryTests
             // Orders names the types of Shared, and reads their fields, by the settings of Shared.
             File.WriteAllText(Path.Combine(shared, "trulic.json"), """{ "namespace_prefix": "Acme", "boundary": { "casing": "camel" } }""");
             Compile(workDir);
-            Release(workDir, 1, package, "was built with other settings than docs/generated, which used references.namespace_prefix = Acme for Shared.Money, references.boundary.casing = camel for Shared.Money.");
+            Release(workDir, 1, package, "was built with other settings than docs/generated, which used references.namespace_prefix = Acme for Shared.Ledger, Shared.Money, references.boundary.casing = camel for Shared.Ledger, Shared.Money.");
+            package = Pack(orders, "packages");
+            Release(workDir, 0, package, "Orders.Domain 1.0.0 holds the rules");
+
+            // The C# code of Shared runs for Orders too.
+            File.WriteAllText(ledger, File.ReadAllText(ledger).Replace("=> amount;", "=> amount + 0;", StringComparison.Ordinal));
+            Compile(workDir);
+            Release(workDir, 1, package, "holds or uses other C# code behind an `impl` clause than the build of docs/generated.");
             Release(workDir, 0, Pack(orders, "packages"), "Orders.Domain 1.0.0 holds the rules");
         }
         finally
@@ -133,7 +169,7 @@ public sealed partial class StandaloneDomainLibraryTests
     {
         var release = DotnetCli.Run($"\"{_feed.CliAssembly}\" release \"{package}\" {options}", workDir);
         Assert.True(release.ExitCode == exit, release.Output);
-        Assert.Contains(expected, release.Output, StringComparison.Ordinal);
+        Assert.True(release.Output.Contains(expected, StringComparison.Ordinal), release.Output);
     }
 
     private static void CopyFiles(string from, string to)

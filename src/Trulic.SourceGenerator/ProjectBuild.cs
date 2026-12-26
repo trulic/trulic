@@ -501,7 +501,7 @@ internal static class ProjectBuild
             report.Context.AddSource(hintName, sourceText);
         }
         if (options.ProductionEmit)
-            AddStamp(report.Context, resolved, ownModules, ownModulePaths, emitConfig, csharpInputs);
+            AddStamp(report.Context, resolved, paths, emitConfig, csharpInputs);
     }
 
     /// <summary>Writes the <see cref="BuildStamp"/> of a domain library. A host unit has none: its DLL also holds C# that
@@ -509,18 +509,22 @@ internal static class ProjectBuild
     public static void AddStamp(
         SourceProductionContext context,
         IReadOnlyList<ParsedModule> modules,
-        IReadOnlyList<ParsedModule> ownModules,
-        IReadOnlyList<string> ownModulePaths,
+        IReadOnlyList<string> modulePaths,
         TrulicProjectConfig config,
         CSharpInputSnapshot csharpInputs)
     {
         if (config.Layout != ProjectLayout.Library || modules.Count == 0)
             return;
+        var implementations = ExternImplPaths.FilesOf(modules, modulePaths, (module, file, path) =>
+            csharpInputs.TextDigestOf(path) ?? csharpInputs.ReferencedDigestOf(module, file));
         var stamp = new BuildStamp(
             DocSystemBuilder.SourceDigest(modules),
             EffectiveSetting.DigestOf(EffectiveSetting.Of(config)),
-            ExternImplPaths.DigestOf(ownModules, ownModulePaths, csharpInputs.TextDigestOf),
-            Toolchain);
+            ExternImplPaths.DigestOf(implementations),
+            Toolchain)
+        {
+            Implementations = implementations,
+        };
         context.AddSource(BuildStamp.HintName, stamp.ToCSharp());
     }
 

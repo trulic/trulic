@@ -234,7 +234,7 @@ public sealed class ReleaseCommandTests : IDisposable
         Assert.Equal((1, $"Error: lib/net11.0/Orders.dll was built with other settings than docs/generated, which used the default settings. {again} {option}"), Release());
 
         Pack(("Trulic.ImplDigest", "other"));
-        Assert.Equal((1, $"Error: lib/net11.0/Orders.dll holds other C# code behind an `impl` clause than the build of docs/generated. {again}"), Release());
+        Assert.Equal((1, $"Error: lib/net11.0/Orders.dll holds or uses other C# code behind an `impl` clause than the build of docs/generated. {again}"), Release());
 
         Pack(("Trulic.Toolchain", "0.4.9"));
         Assert.Equal((1, $"Error: Trulic 0.4.9 generated lib/net11.0/Orders.dll, and this is Trulic {TrulicVersion.Current}. "
@@ -274,6 +274,11 @@ public sealed class ReleaseCommandTests : IDisposable
         File.Delete(In("docs/generated/Orders.Approval.md"));
         File.WriteAllText(In("docs/generated/.nojekyll"), "");
         Assert.Equal(0, Release().Exit);
+
+        var built = File.ReadAllText(In("docs/generated/docs.json"));
+        EditDocs(docs => docs["modules"] = new JsonArray());
+        Assert.Equal((1, "Error: docs/generated holds no evidence, because the build that wrote it ran no claims. Run `trulic compile`."), Release());
+        File.WriteAllText(In("docs/generated/docs.json"), built);
 
         // Two nightly builds of one release can differ.
         foreach (var other in new[] { "0.4.9", TrulicVersion.Current + ".1" })
@@ -352,7 +357,7 @@ public sealed class ReleaseCommandTests : IDisposable
             Assert.Equal(own, Verified("amount"));
 
         Pack(("Trulic.ImplDigest", other!));
-        Assert.Equal((1, "Error: lib/net11.0/Orders.dll holds other C# code behind an `impl` clause than the build of docs/generated. "
+        Assert.Equal((1, "Error: lib/net11.0/Orders.dll holds or uses other C# code behind an `impl` clause than the build of docs/generated. "
             + "Run `trulic compile` and `dotnet pack -c Release` on the same files."), Release());
     }
 
