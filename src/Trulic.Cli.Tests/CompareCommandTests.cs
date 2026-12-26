@@ -6,6 +6,7 @@ using System.Text.RegularExpressions;
 using Trulic.Cli.Commands;
 using Trulic.Compiler.Docs;
 using Trulic.Testing;
+using Trulic.Verification;
 using Xunit;
 
 namespace Trulic.Cli.Tests;
@@ -87,7 +88,8 @@ public sealed class CompareCommandTests : IDisposable
     {
         var (exit, output) = CliCommandHarness.RunIn<CompareCommand>(_root, "compare",
             Path.GetRelativePath(_root, Docs(old)), Path.GetRelativePath(_root, Docs(now)));
-        return (exit, Regex.Replace(output.ReplaceLineEndings("\n"), "source [0-9a-f]{12}", "source <digest>"));
+        var tool = TrulicVersion.Release is { } release ? $"Trulic {release}" : "a development build of Trulic";
+        return (exit, Regex.Replace(output.ReplaceLineEndings("\n"), "source [0-9a-f]{12}", "source <digest>").Replace(tool, "<this Trulic>", StringComparison.Ordinal));
     }
 
     /// <summary>The report without the two builds and without the links.</summary>
@@ -138,8 +140,8 @@ public sealed class CompareCommandTests : IDisposable
         var (exit, output) = Compare();
 
         Assert.Equal("""
-            Old: old/docs/generated/docs.json, source <digest>, a development build of Trulic
-            New: new/docs/generated/docs.json, source <digest>, a development build of Trulic
+            Old: old/docs/generated/docs.json, source <digest>, <this Trulic>
+            New: new/docs/generated/docs.json, source <digest>, <this Trulic>
 
             Lost evidence (2)
 
@@ -328,6 +330,30 @@ public sealed class CompareCommandTests : IDisposable
         void Verdict(string build, string verdict) => Edit(build, docs => docs["modules"]!.AsArray().SelectMany(module => module!["outcomeOwners"]!.AsArray())
             .Single(owner => (string?)owner!["target"] == "Shipping.Rates.Fee")!["evidence"]!["variants"]![0]!["verdict"] = verdict);
     }
+
+    /// <summary>Trulic 0.4 wrote its assembly version, 1.0.0.0, and no settings.</summary>
+    [Fact]
+    public void AFileOfAnEarlierTrulic_IsComparedWithoutItsReleaseAndSettings()
+    {
+        Compile("old", 0, ("rates.trulic", Rates));
+        Compile("new", 0, ("rates.trulic", Rates));
+        Edit("old", docs =>
+        {
+            docs["version"] = "0.64";
+            docs["revision"]!["toolchain"] = "1.0.0.0";
+            docs["revision"]!.AsObject().Remove("settings");
+        });
+
+        Assert.Equal((0, """
+            Old: old/docs/generated/docs.json, source <digest>, an earlier version of Trulic
+            New: new/docs/generated/docs.json, source <digest>, <this Trulic>
+
+            Note: The old file does not state the settings of its build.
+            0 lost, 0 changed, 0 unmatched. 8 claims kept their evidence, and 0 are new.
+
+            """.ReplaceLineEndings("\n")), Compare());
+    }
+
     [Theory]
     [InlineData("later", "A later Trulic wrote the file: it has the format 9.0, and this Trulic reads formats up to <format>.")]
     [InlineData("failed", "The build that wrote the file failed: 1 module(s) failed to compile.")]

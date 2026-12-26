@@ -50,7 +50,16 @@ public sealed record DocSystem(
     [DocOptional]
     [Description("Identity of the domain revision these views describe, used to match evidence and release records without mixing stale results (#1767).")]
     public DocRevision? Revision { get; init; }
+
+    [DocOptional]
+    [Description("The other files that the build wrote beside this one, sorted by name. `trulic release` refuses a folder whose files differ from them.")]
+    public IReadOnlyList<DocFile> Files { get; init; } = [];
 }
+
+public sealed record DocFile(
+    string Name,
+    [property: Description("SHA-256 hex digest of the text, with LF line ends.")]
+    string Sha256);
 
 public sealed record DocRevision(
     [property: Description("SHA-256 hex digest of the canonical Trulic source texts in this system.")]
@@ -71,9 +80,26 @@ public sealed record DocRevision(
     public const string DevelopmentBuild = "development build";
 
     [DocOptional]
-    [Description("The settings of `trulic.json` that differ from their default and can change the library, its evidence or which result stops the build.")]
+    [Description("The settings that differ from their default and can change the library, its evidence or which result stops the build: those of `trulic.json`, with the options of this build over them.")]
     public IReadOnlyList<DocSetting> Settings { get; init; } = [];
+
+    [DocOptional]
+    [Description("SHA-256 hex digest of the C# files that the `impl` clauses of the project bind. Absent when they bind none.")]
+    public string? ImplDigest { get; init; }
+
+    [DocOptional]
+    [Description("The revision of each workspace member. Absent in the docs of one project.")]
+    public IReadOnlyList<DocProjectRevision> Projects { get; init; } = [];
 }
+
+public sealed record DocProjectRevision(
+    [property: Description("The folder of the workspace member.")]
+    string Project,
+    [property: Description("SHA-256 hex digest of the Trulic source texts of the member and of the projects it references.")]
+    string SourceDigest,
+    [property: DocOptional]
+    [property: Description("SHA-256 hex digest of the C# files that the `impl` clauses of the member bind. Absent when they bind none.")]
+    string? ImplDigest);
 
 public sealed record DocSetting(
     [property: DocOptional]

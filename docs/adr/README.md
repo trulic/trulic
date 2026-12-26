@@ -144,8 +144,10 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 
 - [0094. Separate source access from protection of a rule](0094-guide-disclosure.md)
 - [0108. Name the rules with the weakest evidence first](0108-weakest-evidence-first.md)
+- [0111. Compare the evidence of two builds by what each claim says](0111-compare-evidence-by-the-claim.md)
 
 ## Distribution
 
 - [0089. Keep one stable line while the next release develops on main](0089-release-channels.md)
 - [0093. Match website claims to the stable release](0093-stable-website.md)
+- [0112. Bind a package to its evidence with a release record](0112-bind-a-package-to-its-evidence.md)

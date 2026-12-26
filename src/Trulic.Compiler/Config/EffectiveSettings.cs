@@ -37,4 +37,8 @@ public sealed record EffectiveSetting(string Name, string Value)
             settings.Add(new($"diagnostics.{code}", severity.ToString().ToLowerInvariant()));
         return settings;
     }
+
+    /// <summary>The digest of the settings, for a comparison of two builds.</summary>
+    public static string DigestOf(IEnumerable<EffectiveSetting> settings) =>
+        Digest.OfParts(settings.Select(setting => $"{setting.Name}={setting.Value}"));
 }

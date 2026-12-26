@@ -41,7 +41,12 @@ internal static class ComparisonOutput
             + $"{DocsComparison.Number(comparison.Kept, "claim")} kept {(comparison.Kept == 1 ? "its" : "their")} evidence, and {comparison.Added} {(comparison.Added == 1 ? "is" : "are")} new.");
     }
 
-    private static string Tool(DocsEvidence evidence) => evidence.Toolchain == DocRevision.DevelopmentBuild ? $"a {evidence.Toolchain} of Trulic" : $"Trulic {evidence.Toolchain}";
+    private static string Tool(DocsEvidence evidence) => evidence.Toolchain switch
+    {
+        null => "an earlier version of Trulic",
+        DocRevision.DevelopmentBuild => $"a {DocRevision.DevelopmentBuild} of Trulic",
+        var release => $"Trulic {release}",
+    };
 
     private static IEnumerable<string> Settings(DocsEvidence before, DocsEvidence after)
     {

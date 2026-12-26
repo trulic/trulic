@@ -130,13 +130,15 @@ internal sealed class CSharpFileSummary : IEquatable<CSharpFileSummary>
         SdkInfrastructureKind sdkKind,
         ImmutableArray<string> disallowedSdkAttributes,
         ImmutableArray<BoundaryIssue> fileIssues,
-        ImmutableArray<DeclaredFunctionsClass> classes)
+        ImmutableArray<DeclaredFunctionsClass> classes,
+        string? textDigest)
     {
         FilePath = filePath;
         SdkKind = sdkKind;
         DisallowedSdkAttributes = disallowedSdkAttributes;
         FileIssues = fileIssues;
         Classes = classes;
+        TextDigest = textDigest;
     }
 
     public string FilePath { get; }
@@ -144,12 +146,15 @@ internal sealed class CSharpFileSummary : IEquatable<CSharpFileSummary>
     public ImmutableArray<string> DisallowedSdkAttributes { get; }
     public ImmutableArray<BoundaryIssue> FileIssues { get; }
     public ImmutableArray<DeclaredFunctionsClass> Classes { get; }
+    /// <summary>The digest of the file for a <see cref="BuildStamp"/>, or null when the build writes no stamp.</summary>
+    public string? TextDigest { get; }
 
     public bool Equals(CSharpFileSummary? other)
     {
         if (other is null) return false;
         if (ReferenceEquals(this, other)) return true;
         if (!string.Equals(FilePath, other.FilePath, StringComparison.Ordinal)
+            || !string.Equals(TextDigest, other.TextDigest, StringComparison.Ordinal)
             || SdkKind != other.SdkKind
             || DisallowedSdkAttributes.Length != other.DisallowedSdkAttributes.Length
             || FileIssues.Length != other.FileIssues.Length
@@ -201,6 +206,11 @@ internal sealed class CSharpInputSnapshot : IEquatable<CSharpInputSnapshot>
     }
 
     public ImmutableArray<CSharpFileSummary> Files { get; }
+
+    /// <summary>The digest of the file at a canonical path, or null when the build does not compile it.</summary>
+    public string? TextDigestOf(string canonicalPath) =>
+        Files.FirstOrDefault(file => !string.IsNullOrWhiteSpace(file.FilePath)
+            && ProjectFolders.SamePath(ProjectFolders.CanonicalOrParent(file.FilePath), canonicalPath))?.TextDigest;
 
     public bool Equals(CSharpInputSnapshot? other)
     {
@@ -341,7 +351,7 @@ internal static class LibraryBoundary
         "Microsoft.Bcl.AsyncInterfaces.dll",
     };
 
-    public static CSharpInputSnapshot Capture(Compilation compilation, CancellationToken cancellationToken)
+    public static CSharpInputSnapshot Capture(Compilation compilation, bool digests, CancellationToken cancellationToken)
     {
         var trees = compilation.SyntaxTrees;
         if (!trees.Any())
@@ -351,13 +361,14 @@ internal static class LibraryBoundary
         foreach (var tree in trees)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            builder.Add(Summarize(tree, cancellationToken));
+            builder.Add(Summarize(tree, digests, cancellationToken));
         }
         return new CSharpInputSnapshot(builder.ToImmutable());
     }
 
-    public static CSharpFileSummary Summarize(SyntaxTree tree, CancellationToken cancellationToken)
+    public static CSharpFileSummary Summarize(SyntaxTree tree, bool digests, CancellationToken cancellationToken)
     {
+        var textDigest = digests ? Digest.OfText(tree.GetText(cancellationToken).ToString()) : null;
         var root = tree.GetRoot(cancellationToken) as CompilationUnitSyntax;
         if (root is null)
         {
@@ -366,7 +377,8 @@ internal static class LibraryBoundary
                 SdkInfrastructureKind.None,
                 ImmutableArray<string>.Empty,
                 ImmutableArray<BoundaryIssue>.Empty,
-                ImmutableArray<DeclaredFunctionsClass>.Empty);
+                ImmutableArray<DeclaredFunctionsClass>.Empty,
+                textDigest);
         }
 
         var (sdkKind, disallowedSdkAttrs) = ClassifySdkInfrastructure(root);
@@ -390,7 +402,8 @@ internal static class LibraryBoundary
             sdkKind,
             disallowedSdkAttrs,
             fileIssues.ToImmutable(),
-            classes.ToImmutable());
+            classes.ToImmutable(),
+            textDigest);
     }
 
     /// <summary>Validates compiled C# inputs in a standalone domain library (TRULIC4024, TRULIC4025), or validates
@@ -543,7 +556,7 @@ internal static class LibraryBoundary
         IReadOnlyList<ExternImplTarget> targets,
         CancellationToken cancellationToken)
     {
-        var summary = Summarize(tree, cancellationToken);
+        var summary = Summarize(tree, digests: false, cancellationToken);
         return ValidateExternImplSummary(summary, targets);
     }
 

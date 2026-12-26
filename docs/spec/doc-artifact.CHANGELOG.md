@@ -21,7 +21,9 @@ When the shape changes:
 ## 0.74 — What a build ran with (#1889, #1777)
 
 `revision.toolchain` gives the release of Trulic that built the artifact. A build between two releases gives `development build`. Earlier versions gave the version of an assembly.
-The optional `revision.settings` lists each setting of `trulic.json` that differs from its default and can change the library, its evidence or which result stops the build. Each has a `name` and a `value`. In a workspace, `project` gives the folder of its member.
+The optional `revision.settings` lists each setting that differs from its default and can change the library, its evidence or which result stops the build. An option of the build, such as `--explore-budget`, counts over the setting in `trulic.json`. Each has a `name` and a `value`. In a workspace, `project` gives the folder of its member.
+The optional `revision.implDigest` is the digest of the C# files behind `impl` clauses. In a workspace, `revision.projects` gives the `sourceDigest` and the `implDigest` of each member.
+The optional `files` lists the other files that the build wrote, each with its `name` and `sha256`.
 A law has the `line` of its claim in the source.
 
 ## 0.73 — Weakest evidence (#2083)

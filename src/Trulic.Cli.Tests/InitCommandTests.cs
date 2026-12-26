@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using Trulic.Cli.Commands;
 using Trulic.Testing;
+using Trulic.Verification;
 using Xunit;
 
 namespace Trulic.Cli.Tests;
@@ -70,9 +71,9 @@ public sealed class InitCommandTests : IDisposable
         Assert.Equal(0, exit);
 
         var csproj = ReadFile("Acme.Domain.csproj");
-        // The generator reference is what makes `dotnet build` emit domain code;
-        // Trulic.Runtime flows transitively so no separate reference is needed.
-        Assert.Contains("Trulic.SourceGenerator", csproj);
+        // A package of the library depends on the runtime alone.
+        Assert.Contains($"<PackageReference Include=\"Trulic.SourceGenerator\" Version=\"{TrulicVersion.Current}\" PrivateAssets=\"all\" />", csproj);
+        Assert.Contains($"<PackageReference Include=\"Trulic.Runtime\" Version=\"{TrulicVersion.Current}\" />", csproj);
         // The package's props add trulic.json and every .trulic file (#1186).
         Assert.DoesNotContain("AdditionalFiles", csproj);
     }

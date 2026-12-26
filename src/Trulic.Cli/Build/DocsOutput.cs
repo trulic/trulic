@@ -19,7 +19,8 @@ internal sealed record WorkspaceMemberRun(
     VerifyRun Run,
     IReadOnlyDictionary<string, MutationRatchet.Entry>? Evidence,
     IReadOnlyList<FunctionCoverage>? Coverage,
-    DocBuildStatus? BuildStatus = null);
+    DocBuildStatus? BuildStatus = null,
+    IReadOnlyList<EffectiveSetting>? Settings = null);
 
 /// <summary>One workspace-level diagnostic finding, carrying structured duplicate-module identity for TRULIC2060.</summary>
 internal sealed record WorkspaceFinding(Diagnostic Diagnostic, string? SourceFile, string? DuplicateModule = null);
@@ -73,13 +74,14 @@ internal static class DocsOutput
         CancellationToken cancellationToken,
         IReadOnlyList<FunctionCoverage>? precomputedCoverage = null,
         DocsOutputHooks? hooks = null,
-        DocBuildStatus? buildStatus = null)
+        DocBuildStatus? buildStatus = null,
+        IReadOnlyList<EffectiveSetting>? settings = null)
     {
         var errors = 0;
         var build = BuildDocs(
             system.Directory, system, run, verified, evidence, precomputedCoverage,
             run.ReferenceModules.Count == 0 ? null : run.OwnModules.Select(m => m.Name).ToHashSet(StringComparer.Ordinal),
-            linkable: null, buildStatus, ref errors);
+            linkable: null, buildStatus, settings, ref errors);
         return Write(system.Directory, system.Config.Docs, build.System, errors, hooks, cancellationToken);
     }
 
@@ -145,7 +147,7 @@ internal static class DocsOutput
                 }
                 var build = BuildDocs(
                     workspace.Directory, completed.Project, run, verified, completed.Evidence, completed.Coverage,
-                    run.OwnModules.Select(m => m.Name).ToHashSet(StringComparer.Ordinal), linkable, completed.BuildStatus, ref errors);
+                    run.OwnModules.Select(m => m.Name).ToHashSet(StringComparer.Ordinal), linkable, completed.BuildStatus, completed.Settings, ref errors);
                 builds.Add(new DocMemberBuild(folder, build));
                 if (build.System.Build is { } status)
                     statuses.Add(status);
@@ -322,6 +324,13 @@ internal static class DocsOutput
         return files;
     }
 
+    private static string? ImplDigest(VerifyRun run)
+    {
+        var own = run.Modules.Zip(run.ModulePaths).Where(module => !run.ReferenceModules.Contains(module.First.Name)).ToList();
+        return ExternImplPaths.DigestOf([.. own.Select(module => module.First)], [.. own.Select(module => module.Second)],
+            path => File.Exists(path) ? Digest.OfText(File.ReadAllText(path)) : null);
+    }
+
     /// <summary>One project's doc model from its run, with its findings reported under <paramref name="project"/>
     /// and named from <paramref name="directory"/>.</summary>
     private static DocBuild BuildDocs(
@@ -334,6 +343,7 @@ internal static class DocsOutput
         ISet<string>? documented,
         ISet<string>? linkable,
         DocBuildStatus? buildStatus,
+        IReadOnlyList<EffectiveSetting>? settings,
         ref int errors)
     {
         var config = project.Config;
@@ -364,6 +374,8 @@ internal static class DocsOutput
                 SourceFiles = SourceFiles(project, run),
                 EvidenceRevision = verified ? DocSystemBuilder.SourceDigest(run.Modules) : null,
                 Toolchain = Toolchain,
+                Settings = settings,
+                ImplDigest = ImplDigest(run),
                 Claims = claims,
                 VerificationDefaults = verified ? new Dictionary<string, string>(StringComparer.Ordinal)
                 {
@@ -439,9 +451,12 @@ internal static class DocsOutput
         var staged = 0;
         var replaced = false;
 
+        var files = new List<DocFile>();
+
         void WriteArtifact(string fileName, string contents)
         {
             File.WriteAllText(Path.Combine(stagingDir, fileName), contents);
+            files.Add(new DocFile(fileName, Digest.OfText(contents)));
             staged++;
         }
 
@@ -452,10 +467,7 @@ internal static class DocsOutput
             SweepLeftovers(parentDir);
             Directory.CreateDirectory(stagingDir);
 
-
             var json = formats.Renders(DocsConfig.Json);
-            if (json)
-                WriteArtifact("docs.json", DocumentationJsonEmitter.Emit(docs));
             // A failed build can lack a module, and the document has no place to say so.
             if (formats.Renders(DocsConfig.OpenApi) && docs.Build is not { Outcome: DocBuildOutcome.Failed })
                 WriteArtifact(DocumentationOpenApiEmitter.FileName, DocumentationOpenApiEmitter.Emit(docs));
@@ -512,6 +524,10 @@ internal static class DocsOutput
                     WriteArtifact(HtmlFileName, DocumentationHtmlEmitter.Emit(docs, pages, MermaidScript.Text, badgeMark, hasJson: json));
                 }
             }
+
+            // Last, because it lists the others.
+            if (json)
+                WriteArtifact("docs.json", DocumentationJsonEmitter.Emit(docs with { Files = [.. files.OrderBy(file => file.Name, StringComparer.Ordinal)] }));
 
             Swap(stagingDir, outputDir, id, activeHooks);
             replaced = true;

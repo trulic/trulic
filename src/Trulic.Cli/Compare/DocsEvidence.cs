@@ -87,7 +87,8 @@ internal sealed partial class DocsEvidence
 
     internal const string RedactedValue = "kind:\"redacted\"";
 
-    private static readonly Version StatesSettings = new(0, 74);
+    /// <summary>The first format that states the settings and the release. An earlier one gives 1.0.0.0 for each release.</summary>
+    private static readonly Version StatesBuild = new(0, 74);
 
     private static readonly HashSet<string> Unstated = new(StringComparer.Ordinal)
     {
@@ -97,7 +98,8 @@ internal sealed partial class DocsEvidence
 
     public required string File { get; init; }
     public required string Source { get; init; }
-    public required string Toolchain { get; init; }
+    /// <summary>The release that wrote the file, or null when the file does not state it.</summary>
+    public required string? Toolchain { get; init; }
     public required string NumericModel { get; init; }
     /// <summary>The settings that differ from the default, or null when the file does not state them.</summary>
     public required IReadOnlyDictionary<string, string>? Settings { get; init; }
@@ -192,9 +194,9 @@ internal sealed partial class DocsEvidence
             {
                 File = file,
                 Source = source,
-                Toolchain = Text(revision, "toolchain") ?? "unknown",
+                Toolchain = version < StatesBuild ? null : Text(revision, "toolchain"),
                 NumericModel = Text(root, "numericModel") ?? "unknown",
-                Settings = version < StatesSettings ? null : Items(revision, "settings").ToDictionary(
+                Settings = version < StatesBuild ? null : Items(revision, "settings").ToDictionary(
                     setting => (Text(setting, "project") is { } project ? project + ": " : "") + Text(setting, "name"), setting => Text(setting, "value") ?? "", StringComparer.Ordinal),
             };
             foreach (var owner in _owners)

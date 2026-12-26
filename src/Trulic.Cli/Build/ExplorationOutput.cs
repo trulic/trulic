@@ -54,17 +54,10 @@ internal static class ExplorationOutput
         settings.Explore || settings.Rule is not null || settings.Budget is not null || settings.Seed is not null
         || settings.Engines is not null || settings.Claims is not null;
 
-    internal static int Run(VerifyRun run, TrulicRoot project, CompileCommand.Settings settings, BuildReports? reports,
-        CancellationToken token, out Action<MutationGateOutcome>? suggest, out IReadOnlyList<DocSearch> searches,
-        out Action? publish)
+    private static ExplorationConfig Effective(TrulicRoot project, CompileCommand.Settings settings)
     {
-        publish = null;
-        searches = [];
-        suggest = null;
-        var config = project.Config.Verify?.Explore;
-        var requested = Requested(settings);
-        config ??= new();
-        config = config with
+        var config = project.Config.Verify?.Explore ?? new();
+        return config with
         {
             Rule = settings.Rule ?? config.Rule,
             Seed = Number(settings.Seed) ?? config.Seed,
@@ -72,6 +65,29 @@ internal static class ExplorationOutput
             Engines = settings.Engines ?? config.Engines,
             Claims = settings.Claims is null ? config.Claims : settings.Claims == "on",
         };
+    }
+
+    /// <summary>The settings of <c>trulic.json</c> with the exploration options of this build over them.</summary>
+    internal static IReadOnlyList<EffectiveSetting> SettingsOf(TrulicRoot project, CompileCommand.Settings settings)
+    {
+        var effective = EffectiveSetting.Of(project.Config with
+        {
+            Verify = (project.Config.Verify ?? new()) with { Explore = Effective(project, settings) },
+        });
+        return settings.NoExplore
+            ? [.. effective.Where(setting => !setting.Name.StartsWith("verify.explore.", StringComparison.Ordinal)), new("verify.explore", "off")]
+            : effective;
+    }
+
+    internal static int Run(VerifyRun run, TrulicRoot project, CompileCommand.Settings settings, BuildReports? reports,
+        CancellationToken token, out Action<MutationGateOutcome>? suggest, out IReadOnlyList<DocSearch> searches,
+        out Action? publish)
+    {
+        publish = null;
+        searches = [];
+        suggest = null;
+        var requested = Requested(settings);
+        var config = Effective(project, settings);
         var pathToBaseline = Path.Combine(project.Directory, MutationRatchet.FileName);
         var baseline = File.Exists(pathToBaseline) ? MutationRatchet.Read(File.ReadAllText(pathToBaseline)).Stored : null;
         var checks = ProjectExploration.RunProject(run, config, token, baseline);

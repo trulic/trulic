@@ -17,7 +17,7 @@ namespace Trulic.Testing.Tests;
 /// and "layout": "in-host" opt-out.
 /// </summary>
 [Collection(OutOfProcessBuilds.Name)]
-public sealed class StandaloneDomainLibraryTests : IClassFixture<StandaloneDomainLibraryTests.PackagedFeedFixture>
+public sealed partial class StandaloneDomainLibraryTests : IClassFixture<StandaloneDomainLibraryTests.PackagedFeedFixture>
 {
     private readonly PackagedFeedFixture _feed;
 

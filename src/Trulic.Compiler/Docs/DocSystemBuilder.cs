@@ -41,6 +41,12 @@ public sealed record DocRunFacts
     /// <summary>The <see cref="DocSystemBuilder.SourceDigest"/> of the inputs to verification.</summary>
     public string? EvidenceRevision { get; init; }
 
+    /// <summary>The settings of the build, or null for the settings of its <c>trulic.json</c>.</summary>
+    public IReadOnlyList<EffectiveSetting>? Settings { get; init; }
+
+    /// <summary>The <see cref="DocRevision.ImplDigest"/> of the build.</summary>
+    public string? ImplDigest { get; init; }
+
     /// <summary>The <see cref="DocRevision.Toolchain"/> of the build.</summary>
     public string Toolchain { get; init; } = DocRevision.DevelopmentBuild;
 }
@@ -102,7 +108,8 @@ public static partial class DocSystemBuilder
         var rawRun = run ?? new DocRunFacts();
         var revision = ComputeRevision(modules, rawRun.EvidenceRevision, rawRun.HasEvidence, rawRun.Toolchain) with
         {
-            Settings = [.. EffectiveSetting.Of(config ?? TrulicProjectConfig.Empty).Select(setting => new DocSetting(null, setting.Name, setting.Value))],
+            ImplDigest = rawRun.ImplDigest,
+            Settings = [.. (rawRun.Settings ?? EffectiveSetting.Of(config ?? TrulicProjectConfig.Empty)).Select(setting => new DocSetting(null, setting.Name, setting.Value))],
         };
         var effectiveRun = revision.StaleEvidence
             ? new DocRunFacts { BuildStatus = rawRun.BuildStatus, EvidenceRevision = rawRun.EvidenceRevision, SourceFiles = rawRun.SourceFiles }
@@ -167,7 +174,7 @@ public static partial class DocSystemBuilder
     /// <summary>The digest of the text of <paramref name="modules"/>. A checkout that writes its line ends as CRLF has
     /// the same digest.</summary>
     public static string SourceDigest(IReadOnlyList<ParsedModule> modules) =>
-        HashStrings(modules
+        Digest.OfParts(modules
             .OrderBy(m => m.Name, StringComparer.Ordinal)
             .Select(m => $"{m.Name}\n{m.SyntaxTree?.Root.ToFullString().Replace("\r\n", "\n") ?? ""}"));
 
@@ -176,29 +183,13 @@ public static partial class DocSystemBuilder
     {
         var sourceDigest = SourceDigest(modules);
         var hashes = LogicHasher.ComputeTargetHashes(modules);
-        var logicDigest = HashStrings(hashes
+        var logicDigest = Digest.OfParts(hashes
             .OrderBy(kv => kv.Key, StringComparer.Ordinal)
             .Select(kv => $"{kv.Key}={kv.Value:x16}"));
         // Row coordinates and expectations can change without a change to the Logic Hash.
         var stale = (hasEvidence || evidenceRevision is not null)
             && !string.Equals(evidenceRevision, sourceDigest, StringComparison.OrdinalIgnoreCase);
         return new DocRevision(sourceDigest, logicDigest, toolchain, evidenceRevision, stale);
-    }
-
-    private static string HashStrings(IEnumerable<string> parts)
-    {
-        using var sha = System.Security.Cryptography.SHA256.Create();
-        var sb = new System.Text.StringBuilder();
-        foreach (var part in parts)
-        {
-            sb.Append(part);
-            sb.Append('\0');
-        }
-        var bytes = sha.ComputeHash(System.Text.Encoding.UTF8.GetBytes(sb.ToString()));
-        var hex = new System.Text.StringBuilder(bytes.Length * 2);
-        foreach (var b in bytes)
-            hex.Append(b.ToString("x2", System.Globalization.CultureInfo.InvariantCulture));
-        return hex.ToString();
     }
 
     /// <summary>A documentation model for a failed build that produced no analyzable modules: diagnostics and

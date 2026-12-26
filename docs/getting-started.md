@@ -268,6 +268,12 @@ trulic compile --update-baseline
 trulic compile fix
 trulic compile fix --check
 
+# Report the evidence that a build lost against an accepted one
+trulic compare accepted/docs.json docs/generated/docs.json
+
+# Bind the package of a domain library to the docs of its exact rules
+trulic release bin/Release/Orders.Domain.1.2.0.nupkg
+
 # Print what a diagnostic code means, with an example and its corrections
 trulic explain TRULIC3020
 ```

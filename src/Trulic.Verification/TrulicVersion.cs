@@ -5,19 +5,16 @@ using System.IO.Hashing;
 using System.Linq;
 using System.Numerics;
 using System.Reflection;
+using Trulic.Compiler.Config;
 
 namespace Trulic.Verification;
 
 public static class TrulicVersion
 {
-    public static string Current { get; } = Resolve();
+    public static string Current { get; } = ToolchainVersion.Of(typeof(TrulicVersion).Assembly);
 
-    /// <summary>The release this toolchain is, or null for a build between two releases: MinVer then adds the number of
-    /// commits since the tag to the prerelease, as in <c>0.5.0-alpha.0.12</c>.</summary>
-    public static string? Release { get; } = ReleaseOf(Current);
-
-    internal static string? ReleaseOf(string version) =>
-        version.IndexOf('-') is var dash && dash >= 0 && version.Substring(dash).Split('.').Length > 2 ? null : version;
+    /// <summary>The release this toolchain is, or null for a build between two releases.</summary>
+    public static string? Release { get; } = ToolchainVersion.ReleaseOf(Current);
 
     public static string ProofCacheKey => s_proofCacheKey.Value;
 
@@ -56,18 +53,5 @@ public static class TrulicVersion
         foreach (var id in moduleVersionIds.OrderBy(id => id))
             hash.Append(id.ToByteArray());
         return hash.GetCurrentHashAsUInt64().ToString("x16", CultureInfo.InvariantCulture);
-    }
-
-    private static string Resolve()
-    {
-        var info = typeof(TrulicVersion).Assembly
-            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?
-            .InformationalVersion;
-
-        if (string.IsNullOrEmpty(info))
-            return "0.0.0";
-
-        var plus = info!.IndexOf('+');
-        return plus >= 0 ? info.Substring(0, plus) : info;
     }
 }

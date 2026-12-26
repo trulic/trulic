@@ -87,6 +87,13 @@
     "revision": {
       "$ref": "#/$defs/revision",
       "description": "Identity of the domain revision these views describe, used to match evidence and release records without mixing stale results (#1767)."
+    },
+    "files": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/file"
+      },
+      "description": "The other files that the build wrote beside this one, sorted by name. `trulic release` refuses a folder whose files differ from them."
     }
   },
   "$defs": {
@@ -1889,6 +1896,23 @@
         }
       }
     },
+    "file": {
+      "type": "object",
+      "required": [
+        "name",
+        "sha256"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "sha256": {
+          "type": "string",
+          "description": "SHA-256 hex digest of the text, with LF line ends."
+        }
+      }
+    },
     "flow": {
       "type": "object",
       "required": [
@@ -3335,6 +3359,28 @@
         }
       ]
     },
+    "projectRevision": {
+      "type": "object",
+      "required": [
+        "project",
+        "sourceDigest"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "The folder of the workspace member."
+        },
+        "sourceDigest": {
+          "type": "string",
+          "description": "SHA-256 hex digest of the Trulic source texts of the member and of the projects it references."
+        },
+        "implDigest": {
+          "type": "string",
+          "description": "SHA-256 hex digest of the C# files that the `impl` clauses of the member bind. Absent when they bind none."
+        }
+      }
+    },
     "protectedImplementation": {
       "type": "object",
       "required": [
@@ -3611,7 +3657,18 @@
           "items": {
             "$ref": "#/$defs/setting"
           },
-          "description": "The settings of `trulic.json` that differ from their default and can change the library, its evidence or which result stops the build."
+          "description": "The settings that differ from their default and can change the library, its evidence or which result stops the build: those of `trulic.json`, with the options of this build over them."
+        },
+        "implDigest": {
+          "type": "string",
+          "description": "SHA-256 hex digest of the C# files that the `impl` clauses of the project bind. Absent when they bind none."
+        },
+        "projects": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/projectRevision"
+          },
+          "description": "The revision of each workspace member. Absent in the docs of one project."
         }
       }
     },

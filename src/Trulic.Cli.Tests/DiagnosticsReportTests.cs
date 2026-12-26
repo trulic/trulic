@@ -163,6 +163,7 @@ public sealed class DiagnosticsReportTests : IDisposable
 
         Assert.Equal(1, exit);
         Assert.Contains("Diagnostics written:", output);
+        var branch = TrulicVersion.Release is { } release ? $"v{release}" : "main";
         Assert.Equal($$"""
             {
               "schemaVersion": "1.0",
@@ -176,7 +177,7 @@ public sealed class DiagnosticsReportTests : IDisposable
                   "file": "trulic.json",
                   "line": null,
                   "column": null,
-                  "link": "https://github.com/trulic/trulic/blob/main/docs/diagnostic-codes.md#trulic4006",
+                  "link": "https://github.com/trulic/trulic/blob/{{branch}}/docs/diagnostic-codes.md#trulic4006",
                   "fixes": []
                 },
                 {
@@ -187,7 +188,7 @@ public sealed class DiagnosticsReportTests : IDisposable
                   "file": "b.trulic",
                   "line": 4,
                   "column": 1,
-                  "link": "https://github.com/trulic/trulic/blob/main/docs/diagnostic-codes.md#trulic1001",
+                  "link": "https://github.com/trulic/trulic/blob/{{branch}}/docs/diagnostic-codes.md#trulic1001",
                   "fixes": []
                 },
                 {
@@ -198,7 +199,7 @@ public sealed class DiagnosticsReportTests : IDisposable
                   "file": "a.trulic",
                   "line": 4,
                   "column": 12,
-                  "link": "https://github.com/trulic/trulic/blob/main/docs/diagnostic-codes.md#trulic2002",
+                  "link": "https://github.com/trulic/trulic/blob/{{branch}}/docs/diagnostic-codes.md#trulic2002",
                   "fixes": []
                 },
                 {
@@ -209,7 +210,7 @@ public sealed class DiagnosticsReportTests : IDisposable
                   "file": "a.trulic",
                   "line": 7,
                   "column": 10,
-                  "link": "https://github.com/trulic/trulic/blob/main/docs/diagnostic-codes.md#trulic6006",
+                  "link": "https://github.com/trulic/trulic/blob/{{branch}}/docs/diagnostic-codes.md#trulic6006",
                   "fixes": [
                     {
                       "title": "Label this verify-row input and its suffix",

@@ -33,6 +33,12 @@ trulic compile --report proofs=proof-artifacts
 # Apply the automatic fixes and the formatter; --check only reports
 trulic compile fix --check
 
+# Report the evidence that a build lost against an accepted one
+trulic compare accepted/docs.json docs/generated/docs.json
+
+# Bind the package of a domain library to the docs of its exact rules
+trulic release bin/Release/Orders.Domain.1.2.0.nupkg
+
 # Print what a diagnostic code means and how to correct it
 trulic explain TRULIC3020
 

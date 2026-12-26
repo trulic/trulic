@@ -97,6 +97,7 @@ pure FindingOf(domain: Domain, before: Standing, after: Standing): Finding {
 
   verify "scope before strength" {
     (Domain.Narrower, before: Standing.Open, after: Standing.Open) == Finding.Kept
+    (Domain.Unknown, before: Standing.Open, after: Standing.Checked) == Finding.Kept
     (Domain.Unknown, before: Standing.Proven, after: Standing.Proven) == Finding.Unmatched
     (Domain.Unknown, before: Standing.Proven, after: Standing.Open) == Finding.Unmatched
     (Domain.Narrower, before: Standing.Proven, after: Standing.Proven) == Finding.Lost

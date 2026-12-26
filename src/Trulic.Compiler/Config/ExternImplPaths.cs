@@ -36,6 +36,27 @@ public static class ExternImplPaths
         return ToReadOnly(map);
     }
 
+    /// <summary>The digest of the C# files that the modules bind, or null when they bind none.</summary>
+    /// <param name="textDigest">The <see cref="Digest.OfText"/> of the file at a canonical path, or null when there is none.</param>
+    public static string? DigestOf(
+        IReadOnlyList<ParsedModule> modules,
+        IReadOnlyList<string> modulePaths,
+        Func<string, string?> textDigest)
+    {
+        var files = new List<string>();
+        for (var i = 0; i < modules.Count && i < modulePaths.Count; i++)
+        {
+            if (!modules[i].IsExtern)
+                continue;
+            foreach (var rel in modules[i].ImplPaths)
+            {
+                var digest = TryResolveContained(modulePaths[i], rel, out _, out var canonical, out _) ? textDigest(canonical) : null;
+                files.Add($"{modules[i].Name}\n{rel}\n{digest}");
+            }
+        }
+        return files.Count == 0 ? null : Digest.OfParts(files.OrderBy(file => file, StringComparer.Ordinal));
+    }
+
     /// <summary>One <c>TRULIC3012</c> error per <c>impl</c> path that does not resolve inside its declaring module's
     /// directory. <c>dotnet build</c> and <c>trulic compile</c> both report these, in both layouts.</summary>
     public static IReadOnlyList<Diagnostic> ResolutionFailures(
