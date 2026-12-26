@@ -305,6 +305,10 @@ public sealed class DiagnosticsReportTests : IDisposable
         "module A\ntag Secret propagates redacts\npure Open(pin: @Secret Integer): Integer\n verify \"open\" { (1234567) == 1234567 }\n{ return pin }")]
     [InlineData(DiagnosticCodes.VerificationBeforeBody, 1,
         "module A\ntag Secret propagates redacts\nenum Rank { Low, Captain }\npure Open(rank: @Secret Rank): Rank\n verify \"open\" { (Rank.Captain) == Rank.Captain }\n{ return rank }")]
+    [InlineData(DiagnosticCodes.FileNotFormatted, 0,
+        "module A\n\ntag Secret propagates redacts\n\nenum Ra\u0301nk {\n    Low\n    Ca\u0301ptain\n}\n\nshape Account {\n    @Secret\n    Level: Ra\u0301nk\n\n    example Test {\n        Level:    Ra\u0301nk.Ca\u0301ptain\n    }\n}\n")]
+    [InlineData(DiagnosticCodes.FileNotFormatted, 0,
+        "module A\n\ntag Secret propagates redacts\n\npure Open(pin: @Secret Integer): Integer {\n    return pin\n\n    verify \"open\" { (1234567) == 1234567 }\n}\n\npure Two(n: Integer): Integer {\n    return   n // not 1234567\n\n    verify \"two\" { (2) == 2 }\n}\n")]
     public void AFixThatWritesAProtectedValue_IsLeftOut(string code, int exit, string source)
     {
         Write("a.trulic", source);
@@ -313,7 +317,113 @@ public sealed class DiagnosticsReportTests : IDisposable
 
         Assert.Empty(Assert.Single(reported, d => Text(d!["code"]) == code)!["fixes"]!.AsArray());
         Assert.DoesNotContain("1234567", reported.ToJsonString());
-        Assert.DoesNotContain("Captain", reported.ToJsonString());
+        Assert.DoesNotContain("ptain", reported.ToJsonString());
+    }
+
+    /// <summary>No analysis tells which value a tag protects in a file that does not parse.</summary>
+    [Fact]
+    public void AParseErrorInAFileWithTags_StatesNothingFromTheFile()
+    {
+        Write("a.trulic", """
+            module A
+            tag Secret propagates redacts
+            pure Open(user: String, pin: @Secret String): String {
+                return user
+                verify "open" { ("alice" "PRIVATE_SAMPLE") == "alice" }
+            }
+            """);
+
+        var error = Assert.Single(Reported(exit: 1));
+
+        Assert.Equal((DiagnosticCodes.UnexpectedToken, "[redacted]", "a.trulic"), (Text(error!["code"]), Text(error["message"]), Text(error["file"])));
+        Assert.Null(error["help"]);
+        Assert.Empty(error["fixes"]!.AsArray());
+    }
+
+    [Fact]
+    public void AParseErrorBesideAConfidentialFunction_IsReported()
+    {
+        Write("a.trulic", "module A\ntag Secret propagates redacts\n@Secret\npure Opens(pin: Integer): Boolean { return pin == 7\n verify \"opens\" { (1) == false } }");
+        Write("b.trulic", "module B\n\npure Half(\n");
+
+        var error = Assert.Single(Reported(exit: 1), d => Text(d!["file"]) == "b.trulic");
+
+        Assert.Equal("expected a parameter name, found end of file", Text(error!["message"]));
+    }
+
+    private const string Landing = """
+        module A
+
+        type Quantity: Integer
+          check value >= 0 rejects BelowZero
+
+          verify "zero is a quantity" {
+            (0) == 0
+            (-1) rejects Quantity.BelowZero
+          }
+
+        pure Left(stock: Quantity, asked: Quantity): Quantity /* what remains */ {
+          return stock - asked
+
+          verify "the rest stays" {
+            (stock: 5, asked: 2) == 3
+          }
+        }
+
+        """;
+
+    /// <summary>The fixes of a public function state its own values, also when another function holds the same value under
+    /// a tag.</summary>
+    [Fact]
+    public void AFixOutsideAProtectedFunction_IsReported()
+    {
+        Write("a.trulic", Landing + """
+            tag Secret propagates redacts
+
+            private pure Conceal(token: @Secret Integer): @Secret Integer {
+              return token
+
+              verify "conceal" {
+                (0) == 0
+                (1) == 1
+              }
+            }
+            """);
+
+        var landing = Assert.Single(Reported(exit: 1), d => Text(d!["code"]) == DiagnosticCodes.UnprovenLanding);
+
+        Assert.Equal(
+            [
+                "Declare `rejects Quantity.BelowZero` on Left and add the row `(0, 1) rejects Quantity.BelowZero`",
+                "Handle `Quantity.BelowZero`: wrap `stock - asked` in `match Quantity(…)`",
+            ], Fixes(landing, "choice").Select(fix => Text(fix["title"])));
+    }
+
+    [Fact]
+    public void TheFormatOfAPublicFunction_IsReportedBesideAProtectedFunction()
+    {
+        Write("a.trulic", "module A\n\ntag Secret propagates redacts\n\npure Open(pin: @Secret Boolean): Boolean {\n    return pin\n\n    verify \"open\" {\n"
+            + "        (true) == true\n        (false) == false\n    }\n}\n\npure Two(n: Integer): Boolean {\n    return   n == 2 ? true : false\n\n    verify \"two\" {\n"
+            + "        (2) == true\n        (3) == false\n    }\n}\n");
+
+        var format = Assert.Single(Reported(exit: 0).SelectMany(d => Fixes(d, "automatic")));
+
+        Assert.Equal(["    return n == 2 ? true : false\n"], format["edits"]!.AsArray().Select(edit => Text(edit!["newText"])));
+    }
+
+    [Fact]
+    public void ARejectionDeclaredOnTheSignature_KeepsTheCommentBeforeTheBrace()
+    {
+        Write("a.trulic", Landing);
+
+        var landing = Assert.Single(Reported(exit: 1), d => Text(d!["code"]) == DiagnosticCodes.UnprovenLanding);
+        Apply(Fixes(landing, "choice").Take(1));
+
+        Assert.Equal(Landing
+                .Replace(" /* what remains */ {", " /* what remains */\n  rejects Quantity.BelowZero\n{", StringComparison.Ordinal)
+                .Replace("(stock: 5, asked: 2) == 3", "(stock: 5, asked: 2) == 3\n    (0, 1) rejects Quantity.BelowZero", StringComparison.Ordinal),
+            File.ReadAllText(Path.Combine(_root, "a.trulic")));
+        Assert.DoesNotContain(Reported(exit: 0), d => Text(d!["severity"]) == "error");
     }
 
     [Fact]

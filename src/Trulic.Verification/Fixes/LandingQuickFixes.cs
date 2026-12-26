@@ -159,10 +159,12 @@ internal static class LandingQuickFixes
                 return null;
             if (!SyntaxEdits.StartsLine(open))
             {
-                // `): Integer {` becomes `): Integer`, the clause, and `{` on its own line.
+                // `): Integer {` becomes `): Integer`, the clause, and `{` on its own line. A comment stays on the first line.
                 if (open.PreviousToken() is not { } before || before.Location.Line != open.Location.Line)
                     return null;
-                return new TextChange(new SourceSpan(before.Span.End, open.Span.Start - before.Span.End),
+                var start = open.Span.Start;
+                while (tree.Text[start - 1] is ' ' or '\t') start--;
+                return new TextChange(new SourceSpan(start, open.Span.Start - start),
                     $"{newline}{clauseIndent}rejects {rejection}{newline}{functionIndent}");
             }
             next = open;

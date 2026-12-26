@@ -2,6 +2,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Docs;
 
@@ -80,6 +81,22 @@ public sealed class DocDiagnosticRedaction
     internal bool ProtectsEvidenceAt(string module, SourceLocation at, bool generated) =>
         _protectedByModule.TryGetValue(module, out var declarations)
         && declarations.Any(decl => (generated || !decl.GeneratedOnly) && Contains(decl.Start, decl.End, at));
+
+    /// <summary>Whether a value written from <paramref name="start"/> to <paramref name="end"/> can be protected: a tag
+    /// protects the evidence of a declaration there, or the implementation of a function in the module.</summary>
+    internal bool ProtectsPartOf(string module, SourceLocation start, SourceLocation end) =>
+        _implementationModules.Contains(module)
+        || _protectedByModule.TryGetValue(module, out var declarations)
+        && declarations.Any(decl => Contains(decl.Start, decl.End, start) || Contains(start, end, decl.Start));
+
+    /// <summary>Whether the text of a file that does not parse can state a protected value. No analysis tells which of its
+    /// values a tag protects.</summary>
+    internal static bool HoldsTag(SyntaxTree? unparsed) =>
+        unparsed is null || unparsed.Root.DescendantTokens().Any(token => token.Kind == TokenKind.At);
+
+    /// <summary>The diagnostic without its text, for a file that <see cref="HoldsTag"/>.</summary>
+    internal static DocBuildDiagnostic Withhold(DocBuildDiagnostic diagnostic) =>
+        diagnostic with { Message = DocRedaction.Placeholder, Help = null };
 
     public DocBuildDiagnostic ToDocDiagnostic(
         Diagnostic diagnostic,

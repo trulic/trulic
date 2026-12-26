@@ -4,7 +4,6 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
-using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Verification;
@@ -51,7 +50,7 @@ internal sealed class DiagnosticsReport
 
     /// <summary>What a project's analysis read, from which the fixes are planned.</summary>
     public void Analyzed(VerifyRun run, IEnumerable<ParsedSource> sources, ProjectBoundaries? projects) =>
-        _projects.Add(new Project(run, [.. sources.Select(s => s.Source).OfType<SourceModule>()], projects));
+        _projects.Add(new Project(run, [.. sources], projects));
 
     public void Add(Diagnostic diagnostic, string? sourceFile) =>
         _printed.Add(new Printed(diagnostic, (sourceFile ?? diagnostic.SourceFile ?? _configFile) is { } file
@@ -69,10 +68,13 @@ internal sealed class DiagnosticsReport
             .Select(project => (Project: project, Module: canonical is null ? -1 : project.IndexOf(canonical)))
             .FirstOrDefault(found => found.Module >= 0);
 
-        // A diagnostic that no module owns can state what any of the modules protects.
-        var protectedBy = (owner is null ? _projects : [owner])
-            .Select(project => project.Redaction.ToDocDiagnostic(diagnostic, owner?.NameOf(module), file))
-            .FirstOrDefault(shown => shown.Message != diagnostic.Message);
+        // A diagnostic that no file owns can state what any of the modules protects.
+        var unparsed = canonical is null ? null
+            : _projects.Select(project => project.ShownOfUnparsed(canonical, diagnostic)).FirstOrDefault(d => d is not null);
+        List<DocBuildDiagnostic> shown = unparsed is not null ? [unparsed]
+            : [.. (owner is null ? _projects : [owner]).Select(project => project.Redaction.ToDocDiagnostic(diagnostic, owner?.NameOf(module), file))];
+        var message = shown.FirstOrDefault(d => d.Message != diagnostic.Message)?.Message ?? diagnostic.Message;
+        var help = shown.Any(d => d.Help != diagnostic.Help) ? null : diagnostic.Help;
         return new ReportedDiagnostic(
             diagnostic.Code,
             diagnostic.Severity switch
@@ -82,13 +84,13 @@ internal sealed class DiagnosticsReport
                 DiagnosticSeverity.Info => "info",
                 _ => throw new ArgumentOutOfRangeException(nameof(printed), diagnostic.Severity, null),
             },
-            protectedBy?.Message ?? diagnostic.Message,
-            protectedBy is null ? diagnostic.Help : null,
+            message,
+            help,
             file,
             diagnostic.Location.Line > 0 ? diagnostic.Location.Line : null,
             diagnostic.Location.Column > 0 ? diagnostic.Location.Column : null,
             DiagnosticLinks.For(diagnostic.Code),
-            owner is null || protectedBy is not null ? [] : [.. owner.FixesFor(module, diagnostic).Select(fix => new ReportedFix(
+            owner is null || message != diagnostic.Message ? [] : [.. owner.FixesFor(module, diagnostic, $"{message}\n{help}").Select(fix => new ReportedFix(
                 fix.Title, fix.Automatic ? "automatic" : "choice", [.. fix.Edits.Select(edit => Edit(owner, edit))]))]);
     }
 
@@ -102,41 +104,25 @@ internal sealed class DiagnosticsReport
 
     private string Shown(string path) => Path.GetRelativePath(_root, path).Replace('\\', '/');
 
-    /// <summary>The words by which new text can state a protected value.</summary>
-    /// <param name="Modules">The modules whose source the generated documentation withholds.</param>
-    /// <param name="Words">The names in the values that a page hides.</param>
-    private sealed record ProtectedText(HashSet<string> Modules, HashSet<string> Words)
-    {
-        public static ProtectedText Of(IReadOnlyList<BoundModule> modules)
-        {
-            var hidden = new DocHiddenSource(modules);
-            return new ProtectedText(DocListing.Withheld(modules, new DocRedaction(modules)),
-                [.. modules.SelectMany(module => hidden.Of(module.Syntax)).SelectMany(value => value.DescendantTokens())
-                    .Select(token => token.Text).Where(text => TrulicIdentifier.IsStart(text[0]))]);
-        }
-
-        /// <summary>A name in a hidden value, or any literal: the source can repeat a hidden literal at a place that no
-        /// page hides.</summary>
-        public bool IsIn(string module, string text) => Modules.Contains(module) && Lexer.Tokenize(text).Tokens.Any(token =>
-            token.Kind is TokenKind.StringLiteral or TokenKind.IntegerLiteral or TokenKind.DecimalLiteral or TokenKind.HexLiteral
-            || Words.Contains(token.Value));
-    }
-
     private sealed class Project
     {
         private readonly VerifyRun _run;
         private readonly IReadOnlyList<string> _files;
         private readonly Lazy<FixScope?> _scope;
         private readonly Lazy<DocDiagnosticRedaction> _redaction;
-        private readonly Lazy<ProtectedText> _protected;
+        private readonly Lazy<FixDisclosure> _disclosure;
+        private readonly Dictionary<string, bool> _unparsed;
 
-        public Project(VerifyRun run, IReadOnlyList<SourceModule> sources, ProjectBoundaries? projects)
+        public Project(VerifyRun run, IReadOnlyList<ParsedSource> parsed, ProjectBoundaries? projects)
         {
             _run = run;
+            var sources = parsed.Select(s => s.Source).OfType<SourceModule>().ToList();
+            _unparsed = new(parsed.Where(s => s.Source is null).DistinctBy(s => ProjectFolders.Canonical(s.Path), ProjectFolders.Comparer)
+                .Select(s => KeyValuePair.Create(ProjectFolders.Canonical(s.Path), DocDiagnosticRedaction.HoldsTag(s.Tree))), ProjectFolders.Comparer);
             _files = [.. run.ModulePaths.Select(ProjectFolders.Canonical)];
             _redaction = new(() => run.Analysis is { } analysis
                 ? DocDiagnosticRedaction.ForBoundModules(analysis.Hir) : new DocDiagnosticRedaction(run.Modules));
-            _protected = new(() => ProtectedText.Of(run.Analysis?.Hir ?? []));
+            _disclosure = new(() => new FixDisclosure(run.Analysis?.Hir ?? [], Redaction));
             _scope = new(() => run.Analysis is not { } analysis || sources.Count != run.Modules.Count ? null
                 : new FixScope(
                     [.. sources.Select((source, i) => new FixModule(source, analysis.Hir[i], Reported(run.Modules[i].Name)))], run.Config)
@@ -147,6 +133,13 @@ internal sealed class DiagnosticsReport
         }
 
         public DocDiagnosticRedaction Redaction => _redaction.Value;
+
+        /// <summary>The diagnostic as a page shows it when <paramref name="file"/> does not parse, or null when it does. The
+        /// file stands for the module it does not give.</summary>
+        public DocBuildDiagnostic? ShownOfUnparsed(string file, Diagnostic diagnostic) =>
+            !_unparsed.TryGetValue(file, out var holdsTag) ? null
+            : holdsTag ? DocDiagnosticRedaction.Withhold(Redaction.ToDocDiagnostic(diagnostic, file, file))
+            : Redaction.ToDocDiagnostic(diagnostic, file, file);
 
         /// <summary>The index of the module that the project itself declares in <paramref name="file"/>, or -1.</summary>
         public int IndexOf(string file)
@@ -162,12 +155,13 @@ internal sealed class DiagnosticsReport
         public (string Path, SyntaxTree Tree) FileOf(int module) =>
             (Path.GetFullPath(_run.ModulePaths[module]), _scope.Value!.Modules[module].Source.Tree);
 
-        public IReadOnlyList<DiagnosticFix> FixesFor(int module, Diagnostic diagnostic) =>
+        /// <param name="shown">The text of the diagnostic as the report shows it.</param>
+        public IReadOnlyList<DiagnosticFix> FixesFor(int module, Diagnostic diagnostic, string shown) =>
             _scope.Value is { } scope
                 // A build writes its own files. The files of a referenced project are its own build's.
                 ? [.. DiagnosticFixes.For(scope, module, diagnostic)
-                    .Where(fix => fix.Edits.All(edit => !_run.ReferenceModules.Contains(NameOf(edit.Module))
-                        && !_protected.Value.IsIn(NameOf(edit.Module), edit.Change.NewText)))]
+                    .Where(fix => fix.Edits.All(edit => !_run.ReferenceModules.Contains(NameOf(edit.Module)))
+                        && !_disclosure.Value.WritesProtectedValue(scope, fix, shown))]
                 : [];
 
         private IReadOnlyList<Diagnostic> Reported(string module) =>
