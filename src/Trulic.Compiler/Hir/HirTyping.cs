@@ -2616,7 +2616,16 @@ internal sealed partial class HirTyping
             _holeNodes.Contains(node.Node) || SyntaxWalk.Children(node).Any(HoleBeneath);
 
         private bool CausedBeneath(SyntaxView node) =>
-            SyntaxWalk.Children(node).Any(_mapJoins.Contains(node) || _ownJoinRefusals.Contains(node) ? JoinCauseBeneath : HoleBeneath);
+            SyntaxWalk.Children(node).Any(_mergeRefusals.Contains(node) ? ReportedBeneath
+                : _mapJoins.Contains(node) || _ownJoinRefusals.Contains(node) ? JoinCauseBeneath : HoleBeneath);
+
+        /// <summary>The parts whose merge is refused for a sibling alias. The refusal withdraws the refusals of the slots
+        /// beneath it, so a hole there that reports nothing does not explain it.</summary>
+        private readonly HashSet<SyntaxView> _mergeRefusals = [];
+
+        private bool ReportedBeneath(SyntaxView node) =>
+            _holes.Exists(hole => hole.Node.Equals(node) && hole.Message is not null) && !CausedBeneath(node)
+            || SyntaxWalk.Children(node).Any(ReportedBeneath);
 
         private readonly HashSet<SyntaxView> _letValues = [];
 
@@ -4911,15 +4920,16 @@ internal sealed partial class HirTyping
         private BoundType? EvidenceType(SyntaxView part) => OwnEvidence(part) ?? _typed.TypeOf(part);
 
         /// <summary><see cref="EvidenceType"/> without the type of the slot: null for a part that takes any type its slot
-        /// gives, such as a literal or an empty list. In a fold step a <c>let</c> brings what its value brings, because the
-        /// slot of the fold does not reach it.</summary>
+        /// gives, such as a literal, an empty list or a generic case without a payload. In a fold step a <c>let</c> brings
+        /// what its value brings, because the slot of the fold does not reach it.</summary>
         private BoundType? OwnEvidence(SyntaxView part, bool inStep = false)
         {
             var node = Unwrap(part);
             var typed = _typed.TypeOf(part);
             switch (node)
             {
-                case LiteralExpressionSyntax:
+                case LiteralExpressionSyntax or NoneExpressionSyntax:
+                case NameExpressionSyntax or QualifiedNameExpressionSyntax when GenericVariant(node) is not null && !WritesItsInstance(node):
                     return null;
                 case var _ when GenericParts(node) is (var module, var declaration, var owner, var parameters, var fields):
                     var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
@@ -5084,7 +5094,11 @@ internal sealed partial class HirTyping
                 if (SiblingJoin(results, _analysis) is not { } refusal)
                     continue;
                 WithdrawSlotRefusalsWithin([refusal.Earlier, refusal.Other], refusal.Pair);
+                // The refusal says more than a hole that only follows it, or that asks for a type.
+                if (_holes.FindIndex(hole => hole.Code == DiagnosticCodes.TypeNotInferred && hole.Node.Equals(refusal.Other)) is >= 0 and var untyped)
+                    Retract(untyped, untyped + 1);
                 Hole(refusal.Other, SiblingJoinMessage(refusal.Pair), DiagnosticCodes.DistinctAliasMixing);
+                _mergeRefusals.Add(refusal.Other);
                 if (!refused)
                     _typed.RecordJoin(node, new BranchJoin(false, null, false, results) { RefusedSiblings = true },
                         new BranchDisagreement(node, refusal.Other, refusal.Pair.Value, refusal.Pair.Slot,

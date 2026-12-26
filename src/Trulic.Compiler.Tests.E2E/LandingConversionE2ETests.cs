@@ -509,6 +509,54 @@ public sealed class LandingConversionE2ETests
               verify "seed" { ([], 1) == 1 }
             }
             """, ["step", "seed"]),
+        // The seed's own values already have the alias of the accumulator, whatever holds or chooses them.
+        ["fold-seed-built-from-an-alias"] = ("""
+            module Landing
+            type Total: Integer
+              check value > 0 rejects NotPositive("positive")
+            type Ids: List<Total>
+            pure InSome(xs: List<Integer>, a: Total): Option<Total>
+            {
+              return xs.fold(Some(a), (acc, x) => x > 5 ? Some(Total(9)) : acc)
+
+              verify "some" { ([2], 1) == Some(1) }
+              verify "stepped" { ([6], 1) == Some(9) }
+            }
+            pure Chosen(xs: List<Integer>, c: Boolean, a: Total, b: Total): Total
+            {
+              return xs.fold(c ? a : b, (acc, x) => acc)
+
+              verify "first" { ([2], true, 1, 4) == 1 }
+              verify "second" { ([2], false, 1, 4) == 4 }
+            }
+            pure Matched(xs: List<Integer>, known: Option<Total>): Total
+            {
+              return xs.fold(match known { Some(k) => k, None => Total(7) }, (acc, x) => acc)
+
+              verify "known" { ([2], Some(3)) == 3 }
+              verify "unknown" { ([2], None) == 7 }
+            }
+            pure Annotated(xs: List<Integer>, a: Total): Integer
+            {
+              let held: Option<Total> = xs.fold(Some(a), (acc, x) => acc)
+              return match held { Some(t) => t, None => 0 }
+
+              verify "annotated" { ([2], 5) == 5 }
+            }
+            pure Nested(xs: List<Integer>, c: Boolean, a: Total): Option<List<Total>>
+            {
+              return xs.fold(Some(c ? [a] : [a, a]), (acc, x) => acc)
+
+              verify "one" { ([2], true, 1) == Some([1]) }
+              verify "two" { ([2], false, 1) == Some([1, 1]) }
+            }
+            pure Widened(xs: List<Integer>, c: Boolean, a: Total, b: Total): Decimal
+            {
+              return xs.fold(c ? a : b, (acc, x) => acc)
+
+              verify "wide" { ([2], true, 1, 4) == 1.0 }
+            }
+            """, ["some", "stepped", "first", "second", "known", "unknown", "annotated", "one", "two", "wide"]),
         ["type-case-of-an-alias"] = ("""
             module Landing
             shape Pair<T> { V: T }

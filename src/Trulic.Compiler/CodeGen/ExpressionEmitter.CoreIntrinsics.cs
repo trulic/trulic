@@ -410,14 +410,11 @@ internal sealed partial class ExpressionEmitSession
     /// container converts to it, and a whole-number literal takes its host width.</summary>
     private string FoldSeed(CoreExpr seed, BoundType accumulator)
     {
-        if (seed is CoreConversion { Operand: { Type: { } own } operand } converted)
-        {
-            if (ModuleAnalysis.SameType(own, accumulator)) return Value(operand);
-            if (converted.Conversion is BoundConversionKind.Contents)
-                return BuiltAt(operand, accumulator)
-                    ?? ContainerLiteralAt(operand, accumulator)
-                    ?? ContentsValue(Value(operand), own, accumulator);
-        }
+        seed = AtAccumulator(seed, accumulator);
+        if (seed is CoreConversion { Conversion: BoundConversionKind.Contents, Operand: { Type: { } own } operand })
+            return BuiltAt(operand, accumulator)
+                ?? ContainerLiteralAt(operand, accumulator)
+                ?? ContentsValue(Value(operand), own, accumulator);
         if (seed is CoreLiteral { Kind: LiteralKind.Integer } or CoreUnary { Operand: CoreLiteral { Kind: LiteralKind.Integer } }
             && BuiltInNameOf(accumulator) is "Integer" or "Decimal" && BuiltInNameOf(seed.Type) is "Integer" or null)
             return $"({Common.MapType(BuiltInNameOf(accumulator)!)})({Value(seed)})";
@@ -426,6 +423,43 @@ internal sealed partial class ExpressionEmitSession
             && !whole.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
             return EmitIntegerLiteral(whole);
         return Value(seed);
+    }
+
+    /// <summary>A <c>fold</c> types its seed at a slot without aliases, so a value of the alias that the accumulator holds
+    /// converts to its base there. This drops that conversion, and enters any other value of the base into the alias.</summary>
+    private CoreExpr AtAccumulator(CoreExpr seed, BoundType accumulator)
+    {
+        switch (seed)
+        {
+            case CoreConversion { Operand: var operand }
+                when AtAccumulator(operand, accumulator) is { Type: { } held } entered && ModuleAnalysis.SameType(held, accumulator):
+                return entered;
+            case CoreConditional conditional:
+                return conditional with
+                {
+                    Type = accumulator,
+                    Then = AtAccumulator(conditional.Then, accumulator),
+                    Else = AtAccumulator(conditional.Else, accumulator),
+                };
+            case CoreDecision decision:
+                return decision with
+                {
+                    Type = accumulator,
+                    Branches = [.. decision.Branches.Select(branch => branch with { Body = AtAccumulator(branch.Body, accumulator) })],
+                };
+            case CoreBlock { Statements.Length: 0, Result: { } result } block:
+                return block with { Type = accumulator, Result = AtAccumulator(result, accumulator) };
+            case CoreSome some when BaseOf(accumulator) is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var payload] }:
+                return some with { Type = accumulator, Value = AtAccumulator(some.Value, payload) };
+            case CoreListLiteral list when ListElementOf(accumulator) is { } element && BuiltInNameOf(accumulator) == "List":
+                return list with { Type = accumulator, Elements = [.. list.Elements.Select(item => AtAccumulator(item, element))] };
+        }
+        if (seed.Type is not { } given || ModuleAnalysis.SameType(given, accumulator)) return seed;
+        var path = _typeAnalysis?.ResolveBaseType(accumulator)?.AliasPath;
+        for (var hops = 1; hops < path?.Count; hops++)
+            if (ModuleAnalysis.SameType(path[hops], given))
+                return new CoreConversion(seed.Origin, accumulator, seed, new BoundConversionKind.ToAlias(hops));
+        return seed;
     }
 
     /// <summary>The C# types an operation of a collection names: its receiver's elements, its result, and the key a
