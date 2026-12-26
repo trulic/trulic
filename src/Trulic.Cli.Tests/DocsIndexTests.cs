@@ -314,7 +314,7 @@ public sealed class DocsIndexTests : IDisposable
         Assert.Equal(1, Build(input));
 
         var files = Directory.GetFiles(output).Select(p => Path.GetFileName(p)!).Order(StringComparer.Ordinal).ToArray();
-        Assert.Equal(["Links.Left.md", "Links.Right.md", "README.md", "docs.json", "index.html"], files);
+        Assert.Equal(["GLOSSARY.md", "Links.Left.md", "Links.Right.md", "README.md", "docs.json", "index.html"], files);
 
         using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "docs.json")));
         var build = json.RootElement.GetProperty("build");
@@ -365,9 +365,9 @@ public sealed class DocsIndexTests : IDisposable
             .Select(f => f!)
             .ToHashSet(StringComparer.Ordinal);
 
-        // Two module pages, GOVERNANCE.md, and the index itself.
-        Assert.Equal(4, pages.Count);
-        Assert.Equal(3, targets.Count);
+        // Two module pages, GLOSSARY.md, GOVERNANCE.md, and the index itself.
+        Assert.Equal(5, pages.Count);
+        Assert.Equal(4, targets.Count);
 
         foreach (var target in targets)
             Assert.True(File.Exists(Path.Combine(output, target)), $"Index links '{target}', which no file matches.");
@@ -417,6 +417,10 @@ public sealed class DocsIndexTests : IDisposable
 
             - [`Alpha`](Test.Index.Alpha.md) _[verified]_ — Alpha's stated reason.
             - [`Refused`](Test.Index.Refused.md) _[refused]_
+
+            ## Derived views
+
+            - [Glossary](GLOSSARY.md)
 
             ## System evidence
 

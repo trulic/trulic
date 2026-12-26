@@ -46,6 +46,7 @@ public static class DocumentationHtmlEmitter
             return path switch
             {
                 "README.md" => "#index",
+                "GLOSSARY.md" => "#glossary",
                 "REQUIREMENTS.md" => "#requirements",
                 "FLOWS.md" => pages.Any(p => p.Id == "flows") ? "#flows" : null,
                 "EVENT-FLOW.md" => pages.Any(p => p.Id == "event-flow") ? "#event-flow" : null,

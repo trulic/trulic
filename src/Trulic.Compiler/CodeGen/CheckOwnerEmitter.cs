@@ -47,7 +47,7 @@ internal sealed class CheckOwnerEmitter
     {
         var core = CoreOf<CoreTypeAlias>(session, decl.Name);
         return new CheckOwnerEmitter(session, decl.Name, [("value", baseType)], Pair(decl.Name, core.Checks, decl.Checks,
-            check => Reads(check, node => node is CoreLocalRef { Local.Id: var id } && id == core.Value.Id ? "value" : null)),
+            check => CoreWalk.DescendantsAndSelf(check.Condition).Any(node => node is CoreLocalRef { Local.Id: var id } && id == core.Value.Id) ? ["value"] : []),
             core.Locals, core.Value);
     }
 
@@ -57,7 +57,7 @@ internal sealed class CheckOwnerEmitter
     {
         var core = CoreOf<CoreRecordDecl>(session, name);
         return new CheckOwnerEmitter(session, name, fields, Pair(name, core.Checks, checks,
-            check => Reads(check, node => node is CoreMember { Object: CoreSelf, Member: var field } ? field : null)),
+            check => check.FieldsRead),
             core.Locals, value: null);
     }
 
@@ -154,7 +154,4 @@ internal sealed class CheckOwnerEmitter
         }
         return checks;
     }
-
-    private static ImmutableHashSet<string> Reads(CoreCheck check, Func<CoreNode, string?> read) =>
-        CoreWalk.DescendantsAndSelf(check.Condition).Select(read).OfType<string>().ToImmutableHashSet(StringComparer.Ordinal);
 }

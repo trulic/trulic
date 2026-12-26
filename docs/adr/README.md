@@ -107,6 +107,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0054. Preserve closed cases for C# callers](0054-net11-csharp15-closed-hierarchies.md)
 - [0074. Check that a .NET caller supplied a value](0074-dotnet-caller-contract.md)
 - [0109. Require a cast where C# puts a base value into an alias](0109-an-alias-is-entered-by-a-cast-in-csharp.md)
+- [0110. Describe the errors of a parser in an OpenAPI file of its own](0110-parse-errors-in-openapi.md)
 
 ## Compiler and verification runtime
 

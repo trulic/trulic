@@ -197,9 +197,11 @@ public static partial class DocumentationMarkdownEmitter
             WriteIndexGroup(sb, IndexNode.Build(docs.Modules), level: startLevel, docs.Trackers, badgeMark, moduleErrors);
         }
 
-        if (hasRequirements || hasGovernance || docs.Events.Count > 0)
+        var hasGlossary = HasGlossary(docs);
+        if (hasGlossary || hasRequirements || hasGovernance || docs.Events.Count > 0)
         {
             sb.Append("\n## Derived views\n\n");
+            if (hasGlossary) sb.Append("- [Glossary](GLOSSARY.md)\n");
             if (hasRequirements) sb.Append("- [Requirements Coverage](REQUIREMENTS.md)\n");
             if (docs.Events.Count > 0) sb.Append("- [Event flow](EVENT-FLOW.md)\n");
             if (HasFlows(docs)) sb.Append("- [Flows](FLOWS.md)\n");

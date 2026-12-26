@@ -108,8 +108,9 @@ public sealed record DocsConfig(IReadOnlyList<string> Formats)
     public const string Markdown = "markdown";
     public const string Html = "html";
     public const string Json = "json";
+    public const string OpenApi = "openapi";
 
-    public static readonly IReadOnlyList<string> AllFormats = [Markdown, Html, Json];
+    public static readonly IReadOnlyList<string> AllFormats = [Markdown, Html, Json, OpenApi];
 
     public static readonly DocsConfig Default = new([Markdown]);
 

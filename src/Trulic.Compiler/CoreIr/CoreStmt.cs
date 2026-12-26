@@ -25,4 +25,9 @@ internal sealed record CoreBody(CoreOrigin Origin, CoreBlock Block, bool NeedsLa
 /// <see cref="NeedsLandingCatch"/> holds when the condition lands a value that rejects through the caller.</summary>
 internal sealed record CoreCheck(
     CoreOrigin Origin, string? Label, CoreExpr Condition, CoreExpr Rejects, string? Because, bool NeedsLandingCatch)
-    : CoreNode(Origin);
+    : CoreNode(Origin)
+{
+    /// <summary>The fields of its own record that the condition reads.</summary>
+    public ImmutableHashSet<string> FieldsRead =>
+        [.. CoreWalk.DescendantsAndSelf(Condition).Select(node => node is CoreMember { Object: CoreSelf, Member: var name } ? name : null).OfType<string>()];
+}

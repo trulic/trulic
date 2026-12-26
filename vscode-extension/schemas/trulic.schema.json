@@ -197,10 +197,10 @@
         },
         "formats": {
           "type": "array",
-          "items": { "enum": ["markdown", "html", "json"] },
+          "items": { "enum": ["markdown", "html", "json", "openapi"] },
           "uniqueItems": true,
           "default": ["markdown"],
-          "description": "The formats to render: markdown (a page per module and a README.md index), html (pages for a browser), json (the docs.json artifact for tools). An empty list means the default, [\"markdown\"]. A list with neither markdown nor html warns TRULIC4012, because no page is written for a reader."
+          "description": "The formats to render: markdown (a page per module and a README.md index), html (pages for a browser), json (the docs.json artifact for tools), openapi (openapi.json, with the 400 response of each type a host parses). An empty list means the default, [\"markdown\"]. A list with neither markdown nor html warns TRULIC4012, because no page is written for a reader."
         }
       }
     },
