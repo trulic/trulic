@@ -19,6 +19,14 @@ Rank findings by these consequences, the worst first:
 - When a finding is one instance of a pattern, name the pattern and list every instance in the diff.
 - Mark a defect as pre-existing under [Fix what the change breaks; file what `main` already has](../../AGENTS.md#testing-guidelines), and give the outputs of both runs.
 
+## Changes to generated JSON
+
+A generic type reaches JSON through many positions, and a defect in one position often repeats in the next. Check them together, before you write the first finding.
+
+- Follow each declared type argument through each container and declaration that the change reaches: a list, an option, a map value, a nested generic record and a union case. `IntegerJsonWriteTests` holds the expected set.
+- For each converter that the generated code attaches to a property, check what the host can still control: a converter that the host registers for the type or as `JsonConverter<object>`, a naming policy on the enclosing record, an alias of the type, and the exact `JsonException.Path` of a rejected nested value. `UnionJsonRoundTripTests.PlainInlineUnionFields_PreserveJsonExceptionPathAndHostConverters` shows the pattern.
+- Run semantic analysis on a probe module before you emit it. C# from a module with errors proves nothing.
+
 ## Skip
 
 - Regenerated output: `docs/generated/`, golden files, and `mutation-baseline.json`. Review the generator change and the property the output pins, not each line. Flag a golden change that the PR does not explain.
