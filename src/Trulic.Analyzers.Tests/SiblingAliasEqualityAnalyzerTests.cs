@@ -39,7 +39,7 @@ public sealed class SiblingAliasEqualityAnalyzerTests
         {
             public static object Check(
                 UserId user, UserId other, OrderId order, Row row, Weight weight, AdminId admin, RootId root, GuestId guest,
-                Email email, Code code, UserId? maybeUser, OrderId? maybeOrder, Loose loose, Slack slack, (OrderId, OrderId) pair, bool pick)
+                Email email, Code code, UserId? maybeUser, OrderId? maybeOrder, Loose loose, Slack slack, (OrderId, int) orderLine, (UserId, int)? maybeLine, bool pick)
                 => {{expression}};
         }
 
@@ -61,7 +61,6 @@ public sealed class SiblingAliasEqualityAnalyzerTests
     [InlineData("maybeUser == order", "UserId", "OrderId", "==", "(long?)maybeUser == (long)order")]
     [InlineData("(user) == (order)", "UserId", "OrderId", "==", "(long)(user) == (long)(order)")]
     [InlineData("(user, 1) == (order, 1)", "UserId", "OrderId", "==", "((long)user, 1) == ((long)order, 1)")]
-    [InlineData("pair == (user, order)", "OrderId", "UserId", "==", "((long)pair.Item1, pair.Item2) == ((long)user, order)")]
     [InlineData("(pick ? user : other) == order", "UserId", "OrderId", "==", "(long)(pick ? user : other) == (long)order")]
     public void EqualityOfTwoDifferentAliases_IsAnErrorThatItsCastsAnswer(string comparison, string left, string right, string op, string cast)
     {
@@ -82,6 +81,25 @@ public sealed class SiblingAliasEqualityAnalyzerTests
     }
 
     [Theory]
+    [InlineData("orderLine == (user, 1)")]
+    [InlineData("(user, null) == (order, \"x\")")]
+    [InlineData("(user, default) == (order, 1)")]
+    [InlineData("maybeLine != orderLine")]
+    [InlineData("maybeLine == (order, 1)")]
+    [InlineData("((user, 1), 2) == (orderLine, 2)")]
+    [InlineData("(user, order) == (order, order)")]
+    public void ATupleThatHoldsTwoDifferentAliasesAtOnePosition_IsAnError(string comparison)
+    {
+        foreach (var referenced in new[] { false, true })
+        {
+            var diagnostic = Assert.Single(HostCompilation.AnalyzeAliasEqualities(Host(comparison), Module, referenced));
+
+            Assert.Equal(SiblingAliasEqualityAnalyzer.DiagnosticId, diagnostic.Id);
+            Assert.Equal(comparison, diagnostic.Location.SourceTree!.GetText().ToString(diagnostic.Location.SourceSpan));
+        }
+    }
+
+    [Theory]
     [InlineData("user == other")]
     [InlineData("maybeUser == user")]
     [InlineData("maybeUser == null")]
@@ -95,6 +113,8 @@ public sealed class SiblingAliasEqualityAnalyzerTests
     [InlineData("user.Value == order.Value")]
     [InlineData("(long)user == (long)order")]
     [InlineData("(user, order) == (other, order)")]
+    [InlineData("maybeLine == (user, 1)")]
+    [InlineData("maybeLine == null")]
     [InlineData("user < order")]
     [InlineData("user + order")]
     [InlineData("loose == slack")]

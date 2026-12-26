@@ -1769,36 +1769,40 @@ internal sealed partial class HirTyping
         private void Inherit(SyntaxView node)
         {
             if (!_inherited.Add(node)) return;
-            IEnumerable<SyntaxView> parts = node switch
-            {
-                TernaryExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or BlockSyntax or ExpressionStatementSyntax =>
-                    ResultFlow.Leaves(node).Where(leaf => !leaf.Equals(node)),
-                ListExpressionSyntax list => list.Elements,
-                VerifyFactSequenceSyntax seq => seq.Elements,
-                ConstructExpressionSyntax map when OpenMap(map) =>
-                    map.Assignments.SelectMany(entry => new[] { entry.Key, entry.Value }.OfType<SyntaxView>()),
-                ConstructExpressionSyntax { Type: { } openType } open when OpenGeneric(open) is not null =>
-                    ParameterisedFields(open.Assignments, _analysis.ConstructFields(openType)),
-                ConstructExpressionSyntax brace when GenericBraceVariant(brace, null) is { } variant =>
-                    ParameterisedFields(brace.Assignments, GenericPayloadOf(variant)),
-                SomeExpressionSyntax { Value: { } someVal } => [someVal],
-                CallExpressionSyntax call when GenericVariant(call) is { } positional =>
-                    call.Arguments.Where((argument, i) => GenericPayloadOf(positional) is { } payload && i < payload.Count
-                        && _analysis.BindType(payload[i].Type) is { } declared && MentionsTypeParameter(declared)),
-                CallExpressionSyntax { Target: MemberAccessExpressionSyntax { Object: { } receiver } } builder
-                    when CalledMember(builder.Target) is "add" or "set" && OpenBuilder(receiver) =>
-                    builder.Arguments.Prepend(receiver),
-                CallExpressionSyntax when ListBuilders.AddedTo(node) is var (built, added) => [built, added],
-                CallExpressionSyntax { Target: QualifiedNameExpressionSyntax { Parts: ["List", "Repeat"] }, Arguments: [var repeated, _] } =>
-                    [repeated],
-                CallExpressionSyntax { Arguments: [var seed, LambdaExpressionSyntax { Parameters.Count: 2, Body: { } stepBody }] } fold
-                    when CalledMember(fold.Target) == "fold" => [seed, stepBody],
-                CallExpressionSyntax { Arguments: [LambdaExpressionSyntax { Body: { } mappedBody }] } mapped
-                    when CalledMember(mapped.Target) == "map" => [mappedBody],
-                _ => [],
-            };
-            foreach (var part in parts) Inherit(part);
+            foreach (var part in SlotParts(node)) Inherit(part);
         }
+
+        /// <summary>The parts of <paramref name="node"/> that a slot at it types: the results of its branches, and the
+        /// parts that give a value it builds its type arguments. A value that writes its instance has none.</summary>
+        private IEnumerable<SyntaxView> SlotParts(SyntaxView node) => node switch
+        {
+            TernaryExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax or BlockSyntax or ExpressionStatementSyntax =>
+                ResultFlow.Leaves(node).Where(leaf => !leaf.Equals(node)),
+            ListExpressionSyntax list => list.Elements,
+            VerifyFactSequenceSyntax seq => seq.Elements,
+            ConstructExpressionSyntax map when OpenMap(map) =>
+                map.Assignments.SelectMany(entry => new[] { entry.Key, entry.Value }.OfType<SyntaxView>()),
+            ConstructExpressionSyntax { Type: { } openType } open when OpenGeneric(open) is not null =>
+                ParameterisedFields(open.Assignments, _analysis.ConstructFields(openType)),
+            ConstructExpressionSyntax brace when GenericBraceVariant(brace, null) is { } variant =>
+                ParameterisedFields(brace.Assignments, GenericPayloadOf(variant)),
+            SomeExpressionSyntax { Value: { } someVal } => [someVal],
+            CallExpressionSyntax call when GenericVariant(call) is { } positional =>
+                WritesItsInstance(call.Target) ? []
+                    : call.Arguments.Where((argument, i) => GenericPayloadOf(positional) is { } payload && i < payload.Count
+                        && _analysis.BindType(payload[i].Type) is { } declared && MentionsTypeParameter(declared)),
+            CallExpressionSyntax { Target: MemberAccessExpressionSyntax { Object: { } receiver } } builder
+                when CalledMember(builder.Target) is "add" or "set" && OpenBuilder(receiver) =>
+                builder.Arguments.Prepend(receiver),
+            CallExpressionSyntax when ListBuilders.AddedTo(node) is var (built, added) => [built, added],
+            CallExpressionSyntax { Target: QualifiedNameExpressionSyntax { Parts: ["List", "Repeat"] }, Arguments: [var repeated, _] } =>
+                [repeated],
+            CallExpressionSyntax { Arguments: [var seed, LambdaExpressionSyntax { Parameters.Count: 2, Body: { } stepBody }] } fold
+                when CalledMember(fold.Target) == "fold" => [seed, stepBody],
+            CallExpressionSyntax { Arguments: [LambdaExpressionSyntax { Body: { } mappedBody }] } mapped
+                when CalledMember(mapped.Target) == "map" => [mappedBody],
+            _ => [],
+        };
 
         private IEnumerable<SyntaxView> ParameterisedFields(
             IEnumerable<FieldAssignmentSyntax> assignments, IReadOnlyList<VariantField>? fields) =>
@@ -4899,56 +4903,67 @@ internal sealed partial class HirTyping
             typer._unpinnedTypes.TryGetValue(part, out var type) ? type : null;
 
         /// <summary>The type <paramref name="part"/> brings to a merge. A slot that is not a target, such as a later read
-        /// of the <c>let</c> or the seed of a fold, types a construction at itself, so the construction brings the type
-        /// its own parts give it (#1493).</summary>
+        /// of the <c>let</c> or the seed of a fold, types each of the <see cref="SlotParts"/> at itself, so a value that is
+        /// built there brings the type its own parts give it (#1493).</summary>
         private BoundType? EvidenceType(SyntaxView part)
         {
             var node = Unwrap(part);
-            BoundType? built;
-            if (GenericParts(node) is (var module, var declaration, var owner, var parameters, var fields))
+            var typed = _typed.TypeOf(part);
+            return node switch
+            {
+                _ when GenericParts(node) is (var module, var declaration, var owner, var parameters, var fields) =>
+                    Instance(module, declaration, owner, parameters, fields),
+                ListExpressionSyntax list => Built("List", Common(list.Elements)),
+                SomeExpressionSyntax { Value: { } value } => Built("Option", EvidenceType(value)),
+                ConstructExpressionSyntax map when OpenMap(map) =>
+                    Built("Map", Common(map.Assignments.Select(entry => entry.Key)), Common(map.Assignments.Select(entry => entry.Value))),
+                CallExpressionSyntax { Arguments: [var repeated, _] } repeat when ListBuilders.IsRepeat(repeat) =>
+                    Built("List", EvidenceType(repeated)),
+                CallExpressionSyntax { Target: MemberAccessExpressionSyntax { Object: { } receiver } } added when CalledMember(added.Target) is "add" or "set" =>
+                    !OpenBuilder(receiver) ? EvidenceType(receiver)
+                    : added.Arguments is [var key, var entry] ? Built("Map", EvidenceType(key), EvidenceType(entry))
+                    : added.Arguments is [var item] ? Built("List", EvidenceType(item)) : null,
+                CallExpressionSyntax { Target: { } target, Arguments: [LambdaExpressionSyntax { Body: { } mapped }] } when CalledMember(target) == "map" =>
+                    typed is not null && IsBuiltIn(typed, "List") ? Built("List", Common(SyntaxBlockReturn.LambdaResults(mapped))) : null,
+                CallExpressionSyntax { Target: { } target, Arguments: [var seed, LambdaExpressionSyntax] } when CalledMember(target) == "fold" =>
+                    typed is null ? null : EvidenceType(seed),
+                TernaryExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax => Common(ResultFlow.Leaves(node)),
+                _ => null,
+            } ?? typed;
+
+            BoundType? Built(string name, params BoundType?[] arguments) =>
+                arguments.All(argument => argument is not null) ? _analysis.BuiltInType(name, [.. arguments.OfType<BoundType>()], node.Location) : null;
+
+            BoundType? Common(IEnumerable<SyntaxView?> values)
+            {
+                var types = values.Select(value => value is null ? null : EvidenceType(value)).ToList();
+                return types.Count > 0 && types.All(type => type is not null) ? ConversionLattice.CommonType([.. types.OfType<BoundType>()], _analysis) : null;
+            }
+
+            // A parameter that no part gives, such as the other side of an `Either`, keeps what the slot gives it.
+            BoundType? Instance(string module, string declaration, BoundType owner, IReadOnlyList<string> parameters,
+                IReadOnlyList<(BoundType Pattern, SyntaxView Value)> fields)
             {
                 var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
                 foreach (var (pattern, value) in fields)
                     if (EvidenceType(value) is { } own)
                         ModuleAnalysis.BindTypeParameters(pattern, own, module, declaration, bindings);
-                built = parameters.All(parameter => bindings.TryGetValue(parameter, out var types) && types.Count == 1 && !MentionsAParameter(types[0]))
-                    ? _analysis.Relocate(owner with { TypeArguments = [.. parameters.Select(parameter => bindings[parameter][0])] }, node.Location)
+                var given = typed is null ? null : _analysis.ResolveBaseType(typed)?.Base;
+                var arguments = parameters.Select((parameter, i) =>
+                    bindings.TryGetValue(parameter, out var types) && ConversionLattice.CommonType(types, _analysis) is { } common && !MentionsAParameter(common)
+                        ? common
+                        : given?.TypeArguments.Count == parameters.Count ? given.TypeArguments[i] : null).ToList();
+                return arguments.All(argument => argument is not null)
+                    ? _analysis.Relocate(owner with { TypeArguments = [.. arguments.OfType<BoundType>()] }, node.Location)
                     : null;
-            }
-            else
-                built = node switch
-                {
-                    ListExpressionSyntax list when Agreed(list.Elements) is { } element =>
-                        _analysis.BuiltInType("List", [element], node.Location),
-                    SomeExpressionSyntax { Value: { } value } when EvidenceType(value) is { } held =>
-                        _analysis.BuiltInType("Option", [held], node.Location),
-                    ConstructExpressionSyntax map when OpenMap(map)
-                        && Agreed(map.Assignments.Select(entry => entry.Key)) is { } key
-                        && Agreed(map.Assignments.Select(entry => entry.Value)) is { } value =>
-                        _analysis.BuiltInType("Map", [key, value], node.Location),
-                    CallExpressionSyntax { Target: { } target, Arguments: [var seed, LambdaExpressionSyntax] }
-                        when CalledMember(target) == "fold" && _typed.TypeOf(part) is not null => EvidenceType(seed),
-                    _ => null,
-                };
-            return built ?? _typed.TypeOf(part);
-
-            BoundType? Agreed(IEnumerable<SyntaxView?> values)
-            {
-                var types = values.Select(value => value is null ? null : EvidenceType(value)).ToList();
-                return types is [{ } first, ..] && types.All(type => type is not null && ModuleAnalysis.SameType(type, first)) ? first : null;
             }
         }
 
         /// <summary>Whether <paramref name="node"/> is <paramref name="part"/> or one of the parts that give it its type
         /// in <see cref="EvidenceType"/>.</summary>
         private bool BringsEvidence(SyntaxView part, SyntaxView node) =>
-            part.Equals(node) || (GenericParts(Unwrap(part)) is { Parts: var fields } ? fields.Select(field => field.Value)
-                : Unwrap(part) is ConstructExpressionSyntax map && OpenMap(map)
-                    ? map.Assignments.SelectMany(entry => new[] { entry.Key, entry.Value }).OfType<SyntaxView>()
-                : Unwrap(part) is CallExpressionSyntax { Target: { } target, Arguments: [var seed, LambdaExpressionSyntax { Body: { } step }] }
-                    && CalledMember(target) == "fold"
-                    ? [seed, .. SyntaxBlockReturn.LambdaResults(step)]
-                : HeldParts(Unwrap(part))).Any(each => BringsEvidence(each, node));
+            part.Equals(node) || Unwrap(part) is var held
+                && (held.Equals(node) || SlotParts(held).Any(each => BringsEvidence(each, node)));
 
         /// <summary>The generic declaration that <paramref name="node"/> builds without a written instance, and each part
         /// beside the type its declaration gives it.</summary>
@@ -5204,7 +5219,7 @@ internal sealed partial class HirTyping
             CallExpressionSyntax call, SyntaxView callTarget, (string Name, BoundType? Receiver)? intrinsic,
             ImmutableDictionary<string, Symbol> env, BoundType? expected)
         {
-            if (_inherited.Contains(call) && GenericVariant(call) is { } inheritedVariant
+            if (_inherited.Contains(call) && !WritesItsInstance(callTarget) && GenericVariant(call) is { } inheritedVariant
                 && GenericPayloadOf(inheritedVariant) is { } inheritedPayload)
                 for (var i = 0; i < call.Arguments.Count && i < inheritedPayload.Count; i++)
                     if (_analysis.BindType(inheritedPayload[i].Type) is { } declaredPayload && MentionsTypeParameter(declaredPayload))

@@ -60,19 +60,18 @@ public sealed class SiblingAliasEqualityAnalyzer : DiagnosticAnalyzer
             OperationKind.Binary, OperationKind.TupleBinary);
     }
 
-    /// <summary>Tuples compare element by element.</summary>
     private static void Compare(
-        OperationAnalysisContext context, BinaryOperatorKind kind, ITypeSymbol? left, ITypeSymbol? right, INamedTypeSymbol aliasAttribute)
+        OperationAnalysisContext context, BinaryOperatorKind kind, Side left, Side right, INamedTypeSymbol aliasAttribute)
     {
-        if (left is INamedTypeSymbol { IsTupleType: true, TupleElements: var lefts }
-            && right is INamedTypeSymbol { IsTupleType: true, TupleElements: var rights })
+        // Tuples compare element by element.
+        if (Elements(left) is { } lefts && Elements(right) is { } rights)
         {
-            for (var i = 0; i < Math.Min(lefts.Length, rights.Length); i++)
-                Compare(context, kind, lefts[i].Type, rights[i].Type, aliasAttribute);
+            for (var i = 0; i < Math.Min(lefts.Count, rights.Count); i++)
+                Compare(context, kind, lefts[i], rights[i], aliasAttribute);
             return;
         }
-        if (AliasOf(left, aliasAttribute) is not { } leftAlias
-            || AliasOf(right, aliasAttribute) is not { } rightAlias
+        if (AliasOf(left.Type, aliasAttribute) is not { } leftAlias
+            || AliasOf(right.Type, aliasAttribute) is not { } rightAlias
             || Widens(leftAlias, rightAlias, aliasAttribute)
             || Widens(rightAlias, leftAlias, aliasAttribute))
         {
@@ -85,18 +84,36 @@ public sealed class SiblingAliasEqualityAnalyzer : DiagnosticAnalyzer
             leftAlias.Name,
             rightAlias.Name,
             kind is BinaryOperatorKind.Equals ? "==" : "!=",
-            BaseCast(left, leftAlias, aliasAttribute),
-            BaseCast(right, rightAlias, aliasAttribute)));
+            BaseCast(left.Type, leftAlias, aliasAttribute),
+            BaseCast(right.Type, rightAlias, aliasAttribute)));
     }
 
-    /// <summary>The type of the operand before C# converts it. An explicit cast or <c>.Value</c> states the base
-    /// comparison, so it is not looked through.</summary>
-    private static ITypeSymbol? Written(IOperation operand)
+    /// <summary>The elements of a tuple literal, or of the type of another tuple. A literal such as <c>(user, null)</c> has
+    /// no type of its own.</summary>
+    private static IReadOnlyList<Side>? Elements(Side side) =>
+        side.Literal is { } literal ? [.. literal.Elements.Select(Written)]
+        : Unwrapped(side.Type) is INamedTypeSymbol { IsTupleType: true, TupleElements: var elements }
+            ? [.. elements.Select(element => new Side(null, element.Type))]
+            : null;
+
+    /// <summary>The operand before C# converts it. An explicit cast or <c>.Value</c> states the base comparison, so it is
+    /// not looked through.</summary>
+    private static Side Written(IOperation operand)
     {
         while (operand is IConversionOperation { IsImplicit: true } conversion)
             operand = conversion.Operand;
-        return operand is ITupleOperation tuple ? tuple.NaturalType : operand.Type;
+        return new Side(operand as ITupleOperation, operand.Type);
     }
+
+    private readonly struct Side(ITupleOperation? literal, ITypeSymbol? type)
+    {
+        public ITupleOperation? Literal { get; } = literal;
+
+        public ITypeSymbol? Type { get; } = type;
+    }
+
+    private static ITypeSymbol? Unwrapped(ITypeSymbol? type) =>
+        type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable ? nullable.TypeArguments[0] : type;
 
     /// <summary>The type below every alias of <paramref name="alias"/>, nullable where the operand is.</summary>
     private static string BaseCast(ITypeSymbol? operand, INamedTypeSymbol alias, INamedTypeSymbol aliasAttribute)
@@ -112,9 +129,7 @@ public sealed class SiblingAliasEqualityAnalyzer : DiagnosticAnalyzer
 
     private static INamedTypeSymbol? AliasOf(ITypeSymbol? type, INamedTypeSymbol aliasAttribute)
     {
-        if (type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable)
-            type = nullable.TypeArguments[0];
-        if (type is not INamedTypeSymbol { IsValueType: true } named)
+        if (Unwrapped(type) is not INamedTypeSymbol { IsValueType: true } named)
             return null;
         foreach (var attribute in named.GetAttributes())
             if (SymbolEqualityComparer.Default.Equals(attribute.AttributeClass, aliasAttribute))
