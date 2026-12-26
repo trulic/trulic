@@ -70,7 +70,7 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         run: |
           set -euo pipefail
-          dotnet build eng/ci/core.slnf -c Release -p:EnableNETAnalyzers=false -p:ProduceReferenceAssembly=false
+          dotnet build eng/ci/core.slnf -c Release
           dotnet build src/Trulic.Compiler.Tests/Runtime/CollationChild/CollationChild.csproj -c Release \
             -p:BuildProjectReferences=false \
             -p:ProduceReferenceAssembly=false \
@@ -163,41 +163,6 @@ jobs:
             --filter 'FullyQualifiedName~Trulic.Cli.Tests.ProofArtifactCommandTests.ProofCheckResultSchema_MatchesTheCompleteSerializedShape' \
             -- RunConfiguration.TreatNoTestsAsError=true
 
-  analyzers:
-    if: github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
-
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          filter: blob:none
-
-      - name: Select affected checks
-        id: changes
-        working-directory: ${{ github.workspace }}
-        env:
-          CI_LANE: net
-        run: python .github/ci/select-changes.py
-
-      - name: Setup .NET 11
-        if: steps.changes.outputs.run == 'true'
-        uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: '11.0.x'
-
-      - name: Cache Z3 package feed
-        if: steps.changes.outputs.run == 'true'
-        uses: ./.github/actions/cache-z3-feed
-
-      - name: Cache NuGet packages
-        if: steps.changes.outputs.run == 'true'
-        uses: ./.github/actions/cache-nuget
-
-      - name: Build Linux core with .NET analyzers
-        if: steps.changes.outputs.run == 'true'
-        run: dotnet build eng/ci/core.slnf -c Release
-
   unit-tests:
     needs: [build]
     if: needs.build.outputs.run == 'true'
@@ -215,7 +180,9 @@ jobs:
       - uses: ./.github/actions/build-test-suite
         with:
           z3: 'false'
-          projects: ${{ matrix.shard == '2/2' && 'eng/ci/unit-analyzers.slnf' || 'src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj' }}
+          projects: >-
+            src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj
+            ${{ matrix.shard == '2/2' && 'src/Trulic.Analyzers.Tests/Trulic.Analyzers.Tests.csproj' || '' }}
 
       - name: Unit Tests
         run: bash .github/ci/test-suite.sh Trulic.Compiler.Tests --shard ${{ matrix.shard }}
@@ -231,7 +198,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ['1/2', '2/2']
+        shard: ['1/3', '2/3', '3/3']
 
     steps:
       - uses: actions/checkout@v4
@@ -296,7 +263,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ['1/3', '2/3', '3/3']
+        shard: ['1/4', '2/4', '3/4', '4/4']
 
     steps:
       - uses: actions/checkout@v4
@@ -622,7 +589,6 @@ jobs:
     runs-on: ubuntu-latest
     needs:
       - build
-      - analyzers
       - unit-tests
       - e2e-tests
       - lsp-tests
@@ -637,7 +603,6 @@ jobs:
       - name: Every job this one waits on must have succeeded
         if: >-
           needs.build.result != 'success' ||
-          needs.analyzers.result != 'success' ||
           contains(needs.*.result, 'failure') ||
           contains(needs.*.result, 'cancelled') ||
           (needs.build.outputs.run == 'true' && (

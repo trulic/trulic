@@ -12,8 +12,9 @@ SUITES = {
         ("unit-tests (2/2)", "Host Analyzer Tests"),
     ],
     "Trulic.Compiler.Tests.E2E": [
-        ("e2e-tests (1/2)", "E2E Tests"),
-        ("e2e-tests (2/2)", "E2E Tests"),
+        ("e2e-tests (1/3)", "E2E Tests"),
+        ("e2e-tests (2/3)", "E2E Tests"),
+        ("e2e-tests (3/3)", "E2E Tests"),
     ],
     "Trulic.Lsp.Tests": [
         ("lsp-tests (1/2)", "LSP Tests"),
@@ -24,9 +25,10 @@ SUITES = {
         ("cli-tests (2/2)", "CLI Tests"),
     ],
     "Trulic.Verification.Tests": [
-        ("verification-tests (1/3)", "Verification Tests"),
-        ("verification-tests (2/3)", "Verification Tests"),
-        ("verification-tests (3/3)", "Verification Tests"),
+        ("verification-tests (1/4)", "Verification Tests"),
+        ("verification-tests (2/4)", "Verification Tests"),
+        ("verification-tests (3/4)", "Verification Tests"),
+        ("verification-tests (4/4)", "Verification Tests"),
     ],
     "Trulic.Testing.Tests": [
         ("main-gates (1/2)", "Testing framework Tests (dogfood gate)"),
