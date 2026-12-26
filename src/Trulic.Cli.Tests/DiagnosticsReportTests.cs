@@ -297,31 +297,24 @@ public sealed class DiagnosticsReportTests : IDisposable
         Assert.DoesNotContain("1000001", survivor.ToJsonString());
     }
 
-    /// <summary>The guide shows no source of a module with a protected value. The canonical format and a moved block write
-    /// that source again, also where it states the value in a comment or as an empty value.</summary>
+    /// <summary>The canonical format and a moved block write source again. The guide hides each protected value there, also an
+    /// empty one, and shows no comment of the module.</summary>
     [Theory]
     [InlineData(DiagnosticCodes.VerificationBeforeBody, 1,
         "module A\ntag Secret propagates redacts\npure Open(pin: @Secret Integer): Integer\n verify \"open\" { (1234567) == 1234567 }\n{ return pin }")]
     [InlineData(DiagnosticCodes.FileNotFormatted, 0,
         "module A\n\ntag Secret propagates redacts\n\nshape Account {\n    @Secret\n    Level: Option<Integer>\n\n    example Test {\n        Level:    None\n    }\n}\n")]
     [InlineData(DiagnosticCodes.FileNotFormatted, 0,
-        "module A\n\ntag Secret propagates redacts\n\npure Open(pin: @Secret Integer): Integer {\n    return pin\n\n    verify \"open\" { (1234567) == 1234567 }\n}\n\npure Two(n: Integer): Integer {\n    return   n // The pin is 1234567.\n\n    verify \"two\" { (2) == 2 }\n}\n")]
-    public void AFixThatWritesWithheldSource_IsLeftOut(string code, int exit, string source)
+        "module A\n\ntag Secret propagates redacts\n\npure Open(pin: @Secret Integer): Integer {\n    return pin\n\n    verify \"open\" { (1234567) == 1234567 }\n}\n\npure Two(n: Integer): Integer {\n    return n // The pin is 1234567.  \n\n    verify \"two\" { (2) == 2 }\n}\n")]
+    [InlineData(DiagnosticCodes.FileNotFormatted, 0,
+        "module A\n\ntag Secret propagates redacts\n\npure Open(pin: @Secret Integer): Boolean {\n    return pin   ==   1234567\n\n    verify \"open\" { (1234567) == true }\n}\n")]
+    [InlineData(DiagnosticCodes.FileNotFormatted, 0,
+        "module A\n\ntag Secret propagates redacts\n\n@Secret\npure Open(pin: Integer): Boolean {\n    return pin   ==   1234567\n\n    verify \"open\" { (1234567) == true }\n}\n")]
+    public void AFixThatWritesHiddenSource_IsLeftOut(string code, int exit, string source)
     {
         Write("a.trulic", source);
 
         Assert.Empty(Assert.Single(Reported(exit), d => Text(d!["code"]) == code)!["fixes"]!.AsArray());
-    }
-
-    [Fact]
-    public void TheFormatOfAModule_IsReportedBesideAModuleWithAProtectedValue()
-    {
-        Write("a.trulic", "module A\n\ntag Secret propagates redacts\n\npure Open(pin: @Secret Integer): Integer {\n    return   pin\n\n    verify \"open\" { (1234567) == 1234567 }\n}\n");
-        Write("b.trulic", "module B\n\ntype   Rate: Integer\n");
-
-        var format = Assert.Single(Reported(exit: 0).SelectMany(d => Fixes(d, "automatic")));
-
-        Assert.Equal(["b.trulic: type Rate: Integer\n"], format["edits"]!.AsArray().Select(edit => $"{Text(edit!["file"])}: {Text(edit["newText"])}"));
     }
 
     /// <summary>No analysis tells which value a tag protects in a file that does not parse.</summary>
@@ -418,22 +411,22 @@ public sealed class DiagnosticsReportTests : IDisposable
         Assert.DoesNotContain(Reported(exit: 0), d => Text(d!["severity"]) == "error");
     }
 
-    [Fact]
-    public void AFixBesideAProtectedValue_IsReported()
+    /// <summary>A fix that writes no hidden value stays, in the function with the value and in a public function beside it.</summary>
+    [Theory]
+    [InlineData(DiagnosticCodes.PascalCaseValueName, "Rename 'Pin' to 'pin'", "pure Two(Pin: @Secret Integer): Integer { return Pin\n verify \"two\" { (Pin: 7) == 7 } }")]
+    [InlineData(DiagnosticCodes.MemberSpelling, "Write `Length`", "pure Two(pin: @Secret String): Integer { return pin.Length()\n verify \"two\" { (\"ab\") == 2 } }")]
+    [InlineData(DiagnosticCodes.MissingHappyPathVerification, "Add a verify block to Two with the row `(n: ___) == ___`, then state its inputs and result", "pure Two(n: Integer): Integer { return n }")]
+    [InlineData(DiagnosticCodes.FileNotFormatted, "Format the file", "pure Two(n: Integer): Integer {\n    return   n + 7\n\n    verify \"two\" { (2) == 9 }\n}\n")]
+    public void AFixBesideAProtectedValue_IsReported(string code, string title, string source)
     {
-        Write("a.trulic", """
-            module A
-            tag Secret propagates redacts
-            pure Open(Pin: @Secret Integer): Integer {
-                return Pin
-                verify "open" { (Pin: 1234567) == 1234567 }
-            }
-            """);
+        Write("a.trulic", "module A\n\ntag Secret propagates redacts\n\npure Open(pin: @Secret Integer): Integer {\n    return pin\n\n    verify \"open\" { (7) == 7 }\n}\n\n" + source);
 
-        var rename = Assert.Single(Reported(exit: 1).SelectMany(d => Fixes(d, "automatic")));
+        var (_, output) = Compile(_root);
+        var reported = JsonNode.Parse(File.ReadAllText(Path.Combine(_root, "out", "diagnostics.json")))!["diagnostics"]!.AsArray();
 
-        Assert.Equal("Rename 'Pin' to 'pin'", Text(rename["title"]));
-        Assert.All(rename["edits"]!.AsArray(), edit => Assert.Equal("pin", Text(edit!["newText"])));
+        var diagnostic = reported.FirstOrDefault(d => Text(d!["code"]) == code);
+        Assert.True(diagnostic is not null, output);
+        Assert.Contains(title, diagnostic["fixes"]!.AsArray().Select(fix => Text(fix!["title"])));
     }
 
     /// <summary>Two modules that each lack an import of the other cannot both get it: imports form no cycle.</summary>

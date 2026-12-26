@@ -4,6 +4,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Docs;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Verification;
@@ -110,6 +111,8 @@ internal sealed class DiagnosticsReport
         private readonly IReadOnlyList<string> _files;
         private readonly Lazy<FixScope?> _scope;
         private readonly Lazy<DocDiagnosticRedaction> _redaction;
+        private readonly Lazy<DocRedaction> _hides;
+        private readonly Lazy<DocHiddenSource> _hidden;
         private readonly Lazy<HashSet<string>> _withheld;
         private readonly Dictionary<string, bool> _unparsed;
 
@@ -122,7 +125,10 @@ internal sealed class DiagnosticsReport
             _files = [.. run.ModulePaths.Select(ProjectFolders.Canonical)];
             _redaction = new(() => run.Analysis is { } analysis
                 ? DocDiagnosticRedaction.ForBoundModules(analysis.Hir) : new DocDiagnosticRedaction(run.Modules));
-            _withheld = new(() => run.Analysis is { } analysis ? DocListing.Withheld(analysis.Hir, new DocRedaction(analysis.Hir)) : []);
+            var bound = run.Analysis?.Hir ?? [];
+            _hides = new(() => new DocRedaction(bound));
+            _hidden = new(() => new DocHiddenSource(bound));
+            _withheld = new(() => DocListing.Withheld(bound, _hides.Value));
             _scope = new(() => run.Analysis is not { } analysis || sources.Count != run.Modules.Count ? null
                 : new FixScope(
                     [.. sources.Select((source, i) => new FixModule(source, analysis.Hir[i], Reported(run.Modules[i].Name)))], run.Config)
@@ -161,27 +167,33 @@ internal sealed class DiagnosticsReport
                 // A build writes its own files. The files of a referenced project are its own build's.
                 ? [.. DiagnosticFixes.For(scope, module, diagnostic)
                     .Where(fix => fix.Edits.All(edit => !_run.ReferenceModules.Contains(NameOf(edit.Module)))
-                        && !WritesWithheldSource(scope, fix, shown))]
+                        && !WritesHiddenSource(scope, fix, shown))]
                 : [];
 
-        /// <summary>Whether the fix writes source again that no page shows, as the canonical format and a moved block do.
-        /// A value that the analysis found is in the diagnostic, which <see cref="Redaction"/> judges.</summary>
-        private bool WritesWithheldSource(FixScope scope, DiagnosticFix fix, string shown)
+        /// <summary>Whether the fix writes source again that no page shows, as the canonical format and a moved block can: a
+        /// comment of a module whose source a page withholds, or a part of a hidden value or body. A value that the analysis
+        /// found is in the diagnostic, which <see cref="Redaction"/> judges.</summary>
+        private bool WritesHiddenSource(FixScope scope, DiagnosticFix fix, string shown)
         {
-            var replaced = fix.Edits.Where(edit => _withheld.Value.Contains(NameOf(edit.Module)))
-                .Select(edit => scope.Modules[edit.Module].Source.Tree.Text.Substring(edit.Change.Span.Start, edit.Change.Span.Length))
-                .Where(text => !shown.Contains(text, StringComparison.Ordinal))
-                .SelectMany(Words).ToHashSet();
-            return replaced.Count > 0 && fix.Edits.Any(edit => Words(edit.Change.NewText).Any(replaced.Contains));
+            if (fix.Edits.Any(edit => _withheld.Value.Contains(NameOf(edit.Module))
+                    && Lexer.Tokenize(edit.Change.NewText).Trivia.Any(trivia => trivia.Kind is TriviaKind.LineComment or TriviaKind.BlockComment)))
+                return true;
+            var written = fix.Edits.SelectMany(edit => Words(edit.Change.NewText)).Except(Words(shown)).ToHashSet();
+            return fix.Edits.Any(edit =>
+            {
+                var (start, end) = (edit.Change.Span.Start, edit.Change.Span.End);
+                return Hidden(scope.Modules[edit.Module].Hir!).Any(value => value.Span.Start < end && start < value.Span.End)
+                    && Words(scope.Modules[edit.Module].Source.Tree.Text[start..end]).Any(written.Contains);
+            });
         }
 
-        /// <summary>The tokens and the comments of <paramref name="text"/>.</summary>
-        private static IEnumerable<string> Words(string text)
-        {
-            var read = Lexer.Tokenize(text);
-            return read.Tokens.Where(token => token.Kind is not (TokenKind.Newline or TokenKind.Eof)).Select(token => token.Value)
-                .Concat(read.Trivia.Select(comment => comment.Value));
-        }
+        private IEnumerable<SyntaxNode> Hidden(BoundModule module) =>
+            _hidden.Value.Of(module.Syntax).Concat(module.DeclarationsOf<BoundFunctionDecl>()
+                .Where(function => function.Body is not null && _hides.Value.ProtectsBody(module, function))
+                .Select(function => function.Body!.Syntax));
+
+        private static IEnumerable<string> Words(string text) =>
+            Lexer.Tokenize(text).Tokens.Where(token => token.Kind is not (TokenKind.Newline or TokenKind.Eof)).Select(token => token.Value);
 
         private IReadOnlyList<Diagnostic> Reported(string module) =>
             [.. _run.ModuleDiagnostics.Where(m => m.ModuleName == module).Select(m => m.Diagnostic)];
