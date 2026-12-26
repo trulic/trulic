@@ -651,22 +651,27 @@ internal static class SmtWorkerProtocol
         new Dictionary<string, string>(), Array.Empty<SmtModelBinding>(),
         Array.Empty<string>(), Array.Empty<string>());
 
+    private static bool HasRealQuantifier(IEnumerable<Expr> roots) =>
+        DistinctTerms(roots).Any(term =>
+            term is Quantifier quantifier && quantifier.BoundVariableSorts.Any(sort => sort is RealSort));
+
+    /// <summary>Each term under <paramref name="roots"/> once. Terms share their parts, and a walk that enters a shared
+    /// part at each use doubles its work with each level of a <c>match</c> that binds its subject.</summary>
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "These expressions belong to the live request/model context; traversal must not dispose shared roots.")]
-    private static bool HasRealQuantifier(IEnumerable<Expr> roots)
+    private static IEnumerable<Expr> DistinctTerms(IEnumerable<Expr> roots)
     {
+        var seen = new HashSet<uint>();
         var pending = new Stack<Expr>(roots);
-        while (pending.TryPop(out var expression))
+        while (pending.TryPop(out var term))
         {
-            if (expression is Quantifier quantifier)
-            {
-                if (quantifier.BoundVariableSorts.Any(sort => sort is RealSort)) return true;
+            if (!seen.Add(term.Id)) continue;
+            yield return term;
+            if (term is Quantifier quantifier)
                 pending.Push(quantifier.Body);
-            }
-            else if (expression.IsApp)
-                foreach (var argument in expression.Args) pending.Push(argument);
+            else if (term.IsApp)
+                foreach (var argument in term.Args) pending.Push(argument);
         }
-        return false;
     }
 
     [SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
@@ -698,16 +703,12 @@ internal static class SmtWorkerProtocol
     {
         var declarations = new List<FuncDecl>();
         var seen = new HashSet<uint>();
-        var pending = new Stack<Expr>(roots);
-        while (pending.Count > 0)
+        foreach (var term in DistinctTerms(roots))
         {
-            var expression = pending.Pop();
-            var declaration = expression.FuncDecl;
+            var declaration = term.FuncDecl;
             if (declaration.DeclKind == Z3_decl_kind.Z3_OP_UNINTERPRETED
                 && seen.Add(declaration.Id))
                 declarations.Add(declaration);
-            foreach (var argument in expression.Args)
-                pending.Push(argument);
         }
         return declarations;
     }

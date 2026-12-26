@@ -2355,6 +2355,11 @@ internal static class InternalSmtSolver
             private readonly bool[]? _boolModel;
             private readonly BigRational[]? _arithModel;
 
+            // Terms share their parts: a `match` arm that binds its subject uses the subject twice. So each part is
+            // evaluated once, or the work doubles with each level of such a `match`.
+            private readonly Dictionary<uint, bool?> _bools = [];
+            private readonly Dictionary<uint, BigRational?> _ariths = [];
+
             public DirectModelEvaluator(
                 Dictionary<uint, bool>? unitBools,
                 Dictionary<uint, BigRational>? unitArith,
@@ -2392,6 +2397,22 @@ internal static class InternalSmtSolver
             }
 
             public bool? EvalBool(Expr e)
+            {
+                if (e.Args.Length == 0) return ComputeBool(e);
+                if (!_bools.TryGetValue(e.Id, out var value))
+                    _bools[e.Id] = value = ComputeBool(e);
+                return value;
+            }
+
+            public BigRational? EvalArith(Expr e)
+            {
+                if (e.Args.Length == 0) return ComputeArith(e);
+                if (!_ariths.TryGetValue(e.Id, out var value))
+                    _ariths[e.Id] = value = ComputeArith(e);
+                return value;
+            }
+
+            private bool? ComputeBool(Expr e)
             {
                 switch (e.Kind)
                 {
@@ -2499,7 +2520,7 @@ internal static class InternalSmtSolver
                 }
             }
 
-            public BigRational? EvalArith(Expr e)
+            private BigRational? ComputeArith(Expr e)
             {
                 switch (e.Kind)
                 {

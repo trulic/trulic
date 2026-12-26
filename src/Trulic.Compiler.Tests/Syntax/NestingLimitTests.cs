@@ -24,6 +24,8 @@ public sealed class NestingLimitTests
     [InlineData("match")]
     [InlineData("match subject")]
     [InlineData("match subject that binds")]
+    [InlineData("match subject that binds at each level")]
+    [InlineData("match subject of receiver calls")]
     [InlineData("if")]
     [InlineData("else if")]
     [InlineData("conditional")]
@@ -106,6 +108,9 @@ public sealed class NestingLimitTests
             "match subject" => ("", $"return {Times("match ")}a{Times(" { 1 => 1, _ => 0 }")}"),
             "match subject that binds" => ("",
                 $"return {Times("match ")}a {{ 1 => 1, x => x }}{string.Concat(Enumerable.Repeat(" { 1 => 1, _ => 0 }", depth - 1))}"),
+            "match subject that binds at each level" => ("", $"return {Times("match ")}a{Times(" { 1 => 1, x => x }")}"),
+            "match subject of receiver calls" => ("",
+                $"return match xs{Times(".filter(x => x > 0)")}.sum(x => x) {{ 1 => 1, x => x }}"),
             "if" => ("", $"{Times("if (b) { ")}return 1{Times(" }")}\n  return a"),
             "else if" => ("", string.Concat(Enumerable.Range(0, depth).Select(i => $"if (a == {i + 2}) {{ return {i} }} else "))
                 + "{ return a }"),

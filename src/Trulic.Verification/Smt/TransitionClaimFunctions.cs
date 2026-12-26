@@ -561,7 +561,7 @@ internal static class TransitionClaimFunctions
             VariantValue(union, built.Case.Name, unionType, written.Location),
             [.. built.Values],
             symbol,
-            null,
+            false,
             null)
         {
             Synthesized = true,
@@ -772,10 +772,9 @@ internal static class TransitionClaimFunctions
                 {
                     var callee = Rewrite(call.Callee);
                     var args = RewriteList(call.Arguments);
-                    var recv = call.Receiver is null ? null : Rewrite(call.Receiver);
-                    return ReferenceEquals(callee, call.Callee) && args.Equals(call.Arguments) && ReferenceEquals(recv, call.Receiver)
+                    return ReferenceEquals(callee, call.Callee) && args.Equals(call.Arguments)
                         ? call
-                        : call with { Callee = callee, Arguments = args, Receiver = recv };
+                        : call with { Callee = callee, Arguments = args };
                 }
                 case BoundIndex index:
                 {

@@ -28,7 +28,7 @@ public class SmtExprEncoderTests
     private static BoundUnary Un(string op, BoundExpr operand) => new(Synthesis.NoSyntax, null, op, operand) { Synthesized = true, SynthesizedAt = Loc };
     private static BoundMemberAccess Member(BoundExpr obj, string member) => new(Synthesis.NoSyntax, null, obj, member, null) { Synthesized = true, SynthesizedAt = Loc };
     private static BoundPath Path(params string[] parts) => new(Synthesis.NoSyntax, null, [.. parts], null, null) { Synthesized = true, SynthesizedAt = Loc };
-    private static BoundCall Call(BoundExpr callee, params BoundExpr[] args) => new(Synthesis.NoSyntax, null, callee, [.. args], null, null, null) { Synthesized = true, SynthesizedAt = Loc };
+    private static BoundCall Call(BoundExpr callee, params BoundExpr[] args) => new(Synthesis.NoSyntax, null, callee, [.. args], null, false, null) { Synthesized = true, SynthesizedAt = Loc };
     private static BoundConditional If(BoundExpr condition, BoundExpr thenExpr, BoundExpr elseExpr) => new(Synthesis.NoSyntax, null, condition, thenExpr, elseExpr) { Synthesized = true, SynthesizedAt = Loc };
 
     private static Context NewContext() =>

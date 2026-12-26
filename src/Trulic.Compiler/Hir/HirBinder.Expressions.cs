@@ -552,7 +552,7 @@ internal sealed partial class HirBinder
                 ordered[inputs[i].Slot] = BindExpr(call.ArgumentValue(i));
             arguments = [.. ordered];
         }
-        var receiver = receiverType is not null && Unwrap(callee) is BoundMemberAccess member ? member.Object : null;
+        var onReceiver = receiverType is not null && Unwrap(callee) is BoundMemberAccess;
         var target = onCase ?? SymbolOf(call) ?? SymbolFrom(_facts.ReceiverFunctionOf(call)) ?? BoundModule.SymbolOf(Unwrap(callee));
         if (target is BoundVariantSymbol variant && WrittenErrorOwner(variant, call, _analysis) is { } errorOwner)
             target = variant with { Owner = errorOwner };
@@ -562,14 +562,14 @@ internal sealed partial class HirBinder
             && Unwrap(callee) is BoundMemberAccess { Symbol: null } method
             && (type is not null || IntrinsicMemberCalls.IsReserved(method.Member)))
         {
-            receiver = method.Object;
+            onReceiver = true;
             target = new BoundIntrinsicSymbol(method.Member);
             var named = method with { Symbol = target };
             if (!method.Synthesized)
                 _bySyntax[method.Syntax] = named;
             callee = ReferenceEquals(callee, method) ? named : callee;
         }
-        return new BoundCall(call.Node, OwnedType(type, target), callee, arguments, Imported(target), receiver, receiverType) { Inputs = inputs };
+        return new BoundCall(call.Node, OwnedType(type, target), callee, arguments, Imported(target), onReceiver, receiverType) { Inputs = inputs };
     }
 
     /// <summary>The symbol the last part of a dotted receiver call names. A built-in name spelled by the whole path, such

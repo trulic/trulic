@@ -367,7 +367,7 @@ internal static class TransitionOutcomeFunctions
                         { Synthesized = true, SynthesizedAt = Synthetic() }),
                 ],
                 callSymbol,
-                null,
+                false,
                 null)
             { Synthesized = true, SynthesizedAt = Synthetic() };
             body = new BoundConditional(Synthesis.NoSyntax, boolBoundType, call, body, False())

@@ -668,11 +668,10 @@ internal static class CoreMutationPatcher
             case BoundCall call:
             {
                 var callee = RewriteHirExpr(call.Callee, target, replacement, ref matches);
-                var recv = call.Receiver is null ? null : RewriteHirExpr(call.Receiver, target, replacement, ref matches);
                 var args = RewriteHirExprArray(call.Arguments, target, replacement, ref matches);
-                return ReferenceEquals(callee, call.Callee) && ReferenceEquals(recv, call.Receiver) && args.Equals(call.Arguments)
+                return ReferenceEquals(callee, call.Callee) && args.Equals(call.Arguments)
                     ? call
-                    : call with { Callee = callee, Receiver = recv, Arguments = args };
+                    : call with { Callee = callee, Arguments = args };
             }
             case BoundMemberAccess ma:
             {

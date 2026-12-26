@@ -429,7 +429,7 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
             Synthesized = true,
             SynthesizedAt = location,
         };
-        var call = new BoundCall(Synthesis.NoSyntax, enclosing.ReturnType.Type, callee, arguments, calleeSymbol, null, null)
+        var call = new BoundCall(Synthesis.NoSyntax, enclosing.ReturnType.Type, callee, arguments, calleeSymbol, false, null)
         {
             Synthesized = true,
             SynthesizedAt = location,

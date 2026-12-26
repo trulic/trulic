@@ -29,4 +29,6 @@ A new stage or construct must keep its recursive calls small enough for 256 leve
 A debug build reserves stack for every case of a method on each call.
 So a case with many values of its own belongs in its own method, not in the method that calls itself.
 A walk that needs the result of another walk asks for it before it starts, because two walks on one stack need the sum of both.
+A walk enters each part of a level once.
+A second entry, for example into a receiver that the callee already holds, doubles the work with each level. Then 30 levels take minutes, and code that the limit accepts does not build.
 If that stack or the size of a call changes, measure the depth again before you change the limit.

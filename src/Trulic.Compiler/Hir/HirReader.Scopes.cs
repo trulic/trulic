@@ -50,7 +50,8 @@ internal sealed partial class HirReader
                 || (result.Kind == node.Kind
                     && result.Location == node.Location
                     && result.End == node.End)),
-            new ScopeTypes(types, boundTypes));
+            ScopeTypes.Over(types, boundTypes),
+            resultsOnly: true);
     }
 
     private bool TypedLet(LetStatementSyntax let, ModuleAnalysis analysis, out ScopeType? type)
@@ -309,24 +310,36 @@ internal sealed partial class HirReader
     private IReadOnlyList<BoundSite> Collect(
         SyntaxView root, IReadOnlyDictionary<string, string> baseScope, ModuleAnalysis analysis,
         IReadOnlyList<PathGuard> initialGuards, Func<SyntaxView, bool> select, ScopeTypes baseTypes,
-        ISet<string>? binders = null)
+        ISet<string>? binders = null, bool resultsOnly = false)
     {
-        if (binders is null && !ContainsSelectedNode(root, select))
+        if (binders is null && !resultsOnly && !ContainsSelectedNode(root, select))
             return Array.Empty<BoundSite>();
 
         // The typing pass is a deep walk of its own, so it runs before this one and not at the bottom of it.
         if (!TypingOf(analysis)) _ = analysis.Facts;
 
         var sites = new List<BoundSite>();
-        var scope = CopyMap(baseScope);
-        var types = new ScopeTypes(baseTypes);
+        // A walk of results keeps the caller's scope, which a block copies before it adds to it: what the caller has
+        // found in that scope then holds here too.
+        var scope = resultsOnly && baseScope is Dictionary<string, string> own ? own : CopyMap(baseScope);
+        var types = resultsOnly ? baseTypes : new ScopeTypes(baseTypes);
         var lets = new Dictionary<string, SyntaxView>(StringComparer.Ordinal);
         var bindingInitializers = new Dictionary<string, SyntaxView>(StringComparer.Ordinal);
         var inScope = new HashSet<string>(baseScope.Keys, StringComparer.Ordinal);
         // Empty at the root: nothing outside a lambda is a callback parameter.
         var untypedCallbacks = new HashSet<string>(StringComparer.Ordinal);
-        Visit(root, new Standing(scope, types, lets, bindingInitializers, sites,
-            analysis, initialGuards, select, binders, inScope, untypedCallbacks, Unrecorded: false));
+        var found = FoundIn(analysis);
+        found?.Enter();
+        try
+        {
+            Visit(root, new Standing(scope, types, lets, bindingInitializers, sites,
+                analysis, initialGuards, select, binders, inScope, untypedCallbacks, Unrecorded: false)
+            { ResultsOnly = resultsOnly });
+        }
+        finally
+        {
+            found?.Leave();
+        }
         for (var i = 0; i < sites.Count; i++)
             sites[i] = sites[i] with { Root = root };
         return sites;
@@ -419,6 +432,9 @@ internal sealed partial class HirReader
     {
         /// <summary>The copies that the sites of one scope share. A change of the scope clears it.</summary>
         public ScopeSnapshot? Snapshot { get; set; }
+
+        /// <summary>The walk selects only the results of a branch (<see cref="VisitInput"/>).</summary>
+        public bool ResultsOnly { get; init; }
     }
 
     private static void AddSite(SyntaxView node, Standing at)
@@ -442,7 +458,11 @@ internal sealed partial class HirReader
     private void Visit(SyntaxView? node, Standing at)
     {
         if (node is null) return;
-        if (at.Select(node)) AddSite(node, at);
+        if (at.Select(node))
+        {
+            AddSite(node, at);
+            if (at.ResultsOnly) return;
+        }
         switch (node)
         {
             case ParenthesizedExpressionSyntax paren:
@@ -546,9 +566,18 @@ internal sealed partial class HirReader
                 break;
         }
     }
+
+    /// <summary>Visits a part that holds no result of the branch around it, such as a subject or a guard. The type of a
+    /// branch needs a walk of its results, so a walk of the subject too would repeat each level of a <c>match</c> in its
+    /// own subject.</summary>
+    private void VisitInput(SyntaxView? node, Standing at)
+    {
+        if (!at.ResultsOnly) Visit(node, at);
+    }
+
     private void VisitTable(TableExpressionSyntax table, Standing at)
     {
-        foreach (var iv in table.InputVars) Visit(iv, at);
+        foreach (var iv in table.InputVars) VisitInput(iv, at);
         var colVars = new string?[table.InputVars.Count];
         for (var j = 0; j < table.InputVars.Count; j++)
             colVars[j] = PeelValueAccess(table.InputVars[j], at.Scope, at.Analysis) is NameExpressionSyntax { Name: { } cname }
@@ -561,7 +590,7 @@ internal sealed partial class HirReader
                 foreach (var p in row.Patterns)
                     foreach (var bound in ArmBoundNames(p))
                         at.Binders.Add(bound);
-            foreach (var p in row.Patterns) Visit(p, at);
+            foreach (var p in row.Patterns) VisitInput(p, at);
             var rowGuards = new List<PathGuard>(at.Guards.Count + priorRows.Count + row.Patterns.Count);
             rowGuards.AddRange(at.Guards);
             var rowUnrecorded = at.Unrecorded;
@@ -643,7 +672,7 @@ internal sealed partial class HirReader
 
     private void VisitBranches(SyntaxView? condition, SyntaxView? then, SyntaxView? otherwise, Standing at)
     {
-        Visit(condition, at);
+        VisitInput(condition, at);
         Visit(then, Under(condition, negated: false, at));
         Visit(otherwise, Under(condition, negated: true, at));
     }
@@ -677,7 +706,7 @@ internal sealed partial class HirReader
             if (statement is LetStatementSyntax let)
             {
                 if (let.Name is { } name) at.Binders?.Add(name);
-                Visit(let.Value, at);
+                VisitInput(let.Value, at);
                 at = AfterLet(let, at);
             }
             else
@@ -728,7 +757,7 @@ internal sealed partial class HirReader
 
     private void VisitMatch(MatchExpressionSyntax match, Standing at)
     {
-        Visit(match.Subject, at);
+        VisitInput(match.Subject, at);
         var subjectVar = match.Subject is not null && PeelValueAccess(match.Subject, at.Scope, at.Analysis) is NameExpressionSyntax { Name: { } sname }
             ? sname
             : null;
@@ -811,7 +840,7 @@ internal sealed partial class HirReader
                 Unrecorded = armUnrecorded,
                 Snapshot = armSnapshot,
             };
-            Visit(arm.Guard, inArm);
+            VisitInput(arm.Guard, inArm);
             Visit(arm.Body, Under(arm.Guard, negated: false, inArm));
             if (subjectVar is not null && arm.Pattern is not null)
                 prior.Add((arm.Pattern, arm.Guard));
