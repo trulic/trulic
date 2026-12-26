@@ -38,6 +38,9 @@
     <PackageReference Include="PolySharp" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
+    <EmbeddedResource Include="..\..\docs\explanations\*.md" LogicalName="explanations/%(Filename)" />
+  </ItemGroup>
+  <ItemGroup>
     <ProjectReference Include="..\Trulic.Runtime\Trulic.Runtime.csproj" />
   </ItemGroup>
 </Project>

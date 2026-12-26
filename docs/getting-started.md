@@ -266,6 +266,9 @@ trulic compile --update-baseline
 # Apply the automatic fixes and reprint every source in the canonical format
 trulic compile fix
 trulic compile fix --check
+
+# Print what a diagnostic code means, with an example and its corrections
+trulic explain TRULIC3020
 ```
 
 **`compile fix --check` runs no verify row.** It checks the canonical format and the automatic fixes, and fails when either would change a file. A row `trulic compile fix` would add for an untaken outcome is the exception: `trulic compile` reports that outcome as `TRULIC3005` and names the row, so a CI that runs `compile fix --check` and then `compile` runs the rows once.

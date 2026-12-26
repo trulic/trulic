@@ -1,4 +1,5 @@
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using Trulic.Verification;
 using LspDiagnostic = OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic;
 using LspRange = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 using TrulicDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
@@ -28,6 +29,9 @@ public static class DiagnosticsPublisher
                     new Position(line, col + length)),
                 Severity = MapSeverity(d.Severity),
                 Code = d.Code,
+                CodeDescription = DiagnosticExplanations.Codes.Contains(d.Code)
+                    ? new CodeDescription { Href = DiagnosticLinks.For(d.Code) }
+                    : null,
                 Source = "trulic",
                 Message = d.Help is { } help && d.Code is DiagnosticCodes.UnhandledRejection
                     or DiagnosticCodes.MissingRejectionVerification or DiagnosticCodes.IncompleteDecision

@@ -2516,7 +2516,8 @@ The help line gives the remedies in the order the language prefers them: take
 the value as an alias-typed parameter, so the caller lands it; guard the
 landing with the check; handle the rejection with `match Alias(value)`; or
 declare the rejection in the `rejects` clause (not in a lambda). The editor
-shows the remedies on the lines after the message. There is no
+shows the remedies on the lines after the message. `trulic explain
+TRULIC3020` shows an example with its corrections. There is no
 annotation that skips the gate, and the sampler does not answer a landing.
 `TRULIC3020` is an error that `trulic.json` cannot lower. The editor offers
 two quick fixes: one declares the rejection and adds the row from Z3's

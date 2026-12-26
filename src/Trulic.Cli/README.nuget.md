@@ -30,6 +30,9 @@ trulic compile --report proofs=proof-artifacts
 # Apply the automatic fixes and the formatter; --check only reports
 trulic compile fix --check
 
+# Print what a diagnostic code means and how to correct it
+trulic explain TRULIC3020
+
 # Start the language server (used by editor integrations)
 trulic lsp
 ```
