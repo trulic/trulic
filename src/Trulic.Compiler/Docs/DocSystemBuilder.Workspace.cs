@@ -53,7 +53,11 @@ public static partial class DocSystemBuilder
                 revisions.All(r => r!.EvidenceRevision is not null)
                     ? HashStrings(revisions.Select(r => r!.EvidenceRevision!))
                     : null,
-                revisions.Any(r => r!.StaleEvidence));
+                revisions.Any(r => r!.StaleEvidence))
+            {
+                Settings = [.. members.SelectMany(member => (member.Build.System.Revision?.Settings ?? [])
+                    .Select(setting => setting with { Project = member.Project }))],
+            };
 
         return new DocSystem(
             DocSystem.ArtifactVersion,

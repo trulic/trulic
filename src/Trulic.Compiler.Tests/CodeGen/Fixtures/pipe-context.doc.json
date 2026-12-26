@@ -1,5 +1,5 @@
 {
-  "version": "0.73",
+  "version": "0.74",
   "numericModel": "exact-rational-v1",
   "modules": [
     {
@@ -645,6 +645,6 @@
   "revision": {
     "sourceDigest": "2a2f824d51bb8842d6f8a01a6b5d69d840629bf57bcca08abccb8bcd999cff47",
     "logicDigest": "d4ebcf733f6e39bfd4c74f02664eb1862c3af443951c0db48b9759f552a8412e",
-    "toolchain": "1.0.0.0"
+    "toolchain": "development build"
   }
 }

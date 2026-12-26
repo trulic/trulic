@@ -163,6 +163,7 @@ public static partial class DocSystemBuilder
         {
             Because = block.Because,
             NarrowedBy = ClaimDomain.NarrowedBy(scope.Hir, block, target, function),
+            Line = block.Location.Line,
         };
 
     private static ClaimResult ResultOf(ModuleScope scope, string target, string claimKind, SourceLocation location) =>

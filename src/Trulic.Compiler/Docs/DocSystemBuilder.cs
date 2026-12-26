@@ -40,6 +40,9 @@ public sealed record DocRunFacts
 
     /// <summary>The <see cref="DocSystemBuilder.SourceDigest"/> of the inputs to verification.</summary>
     public string? EvidenceRevision { get; init; }
+
+    /// <summary>The <see cref="DocRevision.Toolchain"/> of the build.</summary>
+    public string Toolchain { get; init; } = DocRevision.DevelopmentBuild;
 }
 
 public sealed record DocClaimRun(
@@ -97,7 +100,10 @@ public static partial class DocSystemBuilder
         if (modules is null) throw new ArgumentNullException(nameof(modules));
         var analysed = analysis ?? SemanticAnalyzer.Analyze(modules, config);
         var rawRun = run ?? new DocRunFacts();
-        var revision = ComputeRevision(modules, rawRun.EvidenceRevision, rawRun.HasEvidence);
+        var revision = ComputeRevision(modules, rawRun.EvidenceRevision, rawRun.HasEvidence, rawRun.Toolchain) with
+        {
+            Settings = [.. EffectiveSetting.Of(config ?? TrulicProjectConfig.Empty).Select(setting => new DocSetting(null, setting.Name, setting.Value))],
+        };
         var effectiveRun = revision.StaleEvidence
             ? new DocRunFacts { BuildStatus = rawRun.BuildStatus, EvidenceRevision = rawRun.EvidenceRevision, SourceFiles = rawRun.SourceFiles }
             : rawRun;
@@ -165,14 +171,14 @@ public static partial class DocSystemBuilder
             .OrderBy(m => m.Name, StringComparer.Ordinal)
             .Select(m => $"{m.Name}\n{m.SyntaxTree?.Root.ToFullString().Replace("\r\n", "\n") ?? ""}"));
 
-    internal static DocRevision ComputeRevision(IReadOnlyList<ParsedModule> modules, string? evidenceRevision = null, bool hasEvidence = false)
+    internal static DocRevision ComputeRevision(IReadOnlyList<ParsedModule> modules, string? evidenceRevision = null, bool hasEvidence = false,
+        string toolchain = DocRevision.DevelopmentBuild)
     {
         var sourceDigest = SourceDigest(modules);
         var hashes = LogicHasher.ComputeTargetHashes(modules);
         var logicDigest = HashStrings(hashes
             .OrderBy(kv => kv.Key, StringComparer.Ordinal)
             .Select(kv => $"{kv.Key}={kv.Value:x16}"));
-        var toolchain = typeof(DocSystemBuilder).Assembly.GetName().Version?.ToString() ?? "0.0.0";
         // Row coordinates and expectations can change without a change to the Logic Hash.
         var stale = (hasEvidence || evidenceRevision is not null)
             && !string.Equals(evidenceRevision, sourceDigest, StringComparison.OrdinalIgnoreCase);

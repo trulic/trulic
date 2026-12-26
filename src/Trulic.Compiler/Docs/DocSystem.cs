@@ -25,7 +25,7 @@ public sealed record DocSystem(
     [property: Description("The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier.")]
     IReadOnlyDictionary<string, string> Trackers)
 {
-    public const string ArtifactVersion = "0.73";
+    public const string ArtifactVersion = "0.74";
 
     [DocOptional]
     public DocWorkTotals? Work => DocWorkTotals.Of(Modules.Select(module => module.Work));
@@ -57,14 +57,31 @@ public sealed record DocRevision(
     string SourceDigest,
     [property: Description("SHA-256 hex digest of the combined logic hashes across executable targets in this system.")]
     string LogicDigest,
-    [property: Description("Trulic toolchain version that generated this artifact.")]
+    [property: Description("The Trulic release that generated this artifact, or `development build` for a build between two releases.")]
     string Toolchain,
     [property: DocOptional]
     [property: Description("Revision digest recorded by the verification evidence, when supplied.")]
     string? EvidenceRevision,
     [property: DocOptional]
     [property: Description("True when evidence lacks the matching source digest. The artifact withholds those results.")]
-    bool StaleEvidence);
+    bool StaleEvidence)
+{
+    /// <summary>The <see cref="Toolchain"/> of a build between two releases. Its version would change with each commit, and a
+    /// repository can commit its docs.</summary>
+    public const string DevelopmentBuild = "development build";
+
+    [DocOptional]
+    [Description("The settings of `trulic.json` that differ from their default and can change the library, its evidence or which result stops the build.")]
+    public IReadOnlyList<DocSetting> Settings { get; init; } = [];
+}
+
+public sealed record DocSetting(
+    [property: DocOptional]
+    [property: Description("The folder of the workspace member with the setting. Absent in the docs of one project.")]
+    string? Project,
+    [property: Description("The path of the key in `trulic.json`, such as `verify.failOn`.")]
+    string Name,
+    string Value);
 
 public sealed record DocLifecycle(
     [property: Description("How new values enter the domain: `init-state`, `seed`, `creation-arrows`, `checked`, or `none`.")]
@@ -709,6 +726,10 @@ public sealed record DocForallClaim(
 
     [Description("Calls whose rejection excludes an input from a value assertion. Row numbers start at one.")]
     public IReadOnlyList<ClaimDomainCall> NarrowedBy { get; init; } = [];
+
+    [DocOptional, DocRange(1)]
+    [Description("The source line of the claim, from one.")]
+    public int? Line { get; init; }
 
     /// <summary>The scope as the page writes it, such as <c>forall (n: Integer) where n &gt; 0</c>.</summary>
     [JsonIgnore]

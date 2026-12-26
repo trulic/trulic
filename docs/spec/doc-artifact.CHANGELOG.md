@@ -18,6 +18,12 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.74 — What a build ran with (#1889, #1777)
+
+`revision.toolchain` gives the release of Trulic that built the artifact. A build between two releases gives `development build`. Earlier versions gave the version of an assembly.
+The optional `revision.settings` lists each setting of `trulic.json` that differs from its default and can change the library, its evidence or which result stops the build. Each has a `name` and a `value`. In a workspace, `project` gives the folder of its member.
+A law has the `line` of its claim in the source.
+
 ## 0.73 — Weakest evidence (#2083)
 
 The optional `weakEvidence` lists the rules that the build checked least, weakest first.

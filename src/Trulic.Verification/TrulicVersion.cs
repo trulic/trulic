@@ -12,6 +12,13 @@ public static class TrulicVersion
 {
     public static string Current { get; } = Resolve();
 
+    /// <summary>The release this toolchain is, or null for a build between two releases: MinVer then adds the number of
+    /// commits since the tag to the prerelease, as in <c>0.5.0-alpha.0.12</c>.</summary>
+    public static string? Release { get; } = ReleaseOf(Current);
+
+    internal static string? ReleaseOf(string version) =>
+        version.IndexOf('-') is var dash && dash >= 0 && version.Substring(dash).Split('.').Length > 2 ? null : version;
+
     public static string ProofCacheKey => s_proofCacheKey.Value;
 
     private static readonly Lazy<string> s_proofCacheKey = new(() =>

@@ -44,6 +44,8 @@ internal static class DocsOutput
 {
     internal const string DefaultOutput = "docs/generated";
 
+    internal static string Toolchain => TrulicVersion.Release ?? DocRevision.DevelopmentBuild;
+
     internal const string HtmlFileName = "index.html";
 
     private const string StagingPrefix = ".generated-staging-";
@@ -361,6 +363,7 @@ internal static class DocsOutput
             {
                 SourceFiles = SourceFiles(project, run),
                 EvidenceRevision = verified ? DocSystemBuilder.SourceDigest(run.Modules) : null,
+                Toolchain = Toolchain,
                 Claims = claims,
                 VerificationDefaults = verified ? new Dictionary<string, string>(StringComparer.Ordinal)
                 {

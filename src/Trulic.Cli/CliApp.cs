@@ -84,6 +84,10 @@ public static class CliApp
                 .WithExample("compile", "fix", "--check");
         });
 
+        AddRoot<CompareCommand>("compare")
+            .WithDescription("Report the evidence that a new build lost against an old one, from the docs.json of each")
+            .WithExample("compare", "accepted/docs.json", "docs/generated/docs.json");
+
         AddRoot<ExplainCommand>("explain")
             .WithDescription("Print what a diagnostic code means, with an example that raises it and how to correct it")
             .WithExample("explain", "TRULIC3020");

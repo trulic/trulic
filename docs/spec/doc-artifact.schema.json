@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.73",
+      "const": "0.74",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -1988,6 +1988,11 @@
             "$ref": "#/$defs/claimDomainCall"
           },
           "description": "Calls whose rejection excludes an input from a value assertion. Row numbers start at one."
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "The source line of the claim, from one."
         }
       },
       "allOf": [
@@ -3591,7 +3596,7 @@
         },
         "toolchain": {
           "type": "string",
-          "description": "Trulic toolchain version that generated this artifact."
+          "description": "The Trulic release that generated this artifact, or `development build` for a build between two releases."
         },
         "evidenceRevision": {
           "type": "string",
@@ -3600,6 +3605,13 @@
         "staleEvidence": {
           "type": "boolean",
           "description": "True when evidence lacks the matching source digest. The artifact withholds those results."
+        },
+        "settings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/setting"
+          },
+          "description": "The settings of `trulic.json` that differ from their default and can change the library, its evidence or which result stops the build."
         }
       }
     },
@@ -4206,6 +4218,27 @@
         },
         "unresolved": {
           "type": "boolean"
+        }
+      }
+    },
+    "setting": {
+      "type": "object",
+      "required": [
+        "name",
+        "value"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "project": {
+          "type": "string",
+          "description": "The folder of the workspace member with the setting. Absent in the docs of one project."
+        },
+        "name": {
+          "type": "string",
+          "description": "The path of the key in `trulic.json`, such as `verify.failOn`."
+        },
+        "value": {
+          "type": "string"
         }
       }
     },
