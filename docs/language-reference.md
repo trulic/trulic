@@ -7473,7 +7473,7 @@ Tables support:
 - **Bounded Open Domains**: Numeric/string/date aliases are allowed when predicates define explicit lower/upper bounds for the table domain
 - **Aliases**: User-defined constrained types (e.g., ZipCode, WeightKg, Email)
 - **Wildcards**: `_` matches any value
-- **Comparison Predicates**: `> value`, `>= value`, `< value`, `<= value`, `== value`
+- **Comparison Predicates**: `> value`, `>= value`, `< value`, `<= value`
 - **Literal Matches**: Exact value comparisons
 
 **Inputs.** An input is a name or a field path, such as `order.Zip`. Each input runs once, from left to right, before the first row is tested. Another expression, such as a call or arithmetic, is `TRULIC2226`: name it with a `let` before the `match`, so that the step has a name in the guide and in the evidence. One input is the subject of a plain `match` (§4.7.6), so `match (x)` is a `match` over the parenthesized value `x`, and `match ()` is a parse error. A `match` over several inputs gives a value, so it cannot stand as a statement.
@@ -7679,8 +7679,12 @@ The fold applies at the top of a `match` arm or decision-table cell and in every
 payload or field pattern. Parentheses around the unsigned digits are transparent,
 so `-(1)` is the same literal pattern as `-1`; a second sign, as in `-(-1)`, is
 refused at parse with `TRULIC1001`. A negative number in an expression remains
-unary negation, including `-(-1)`. A comparison-pattern operand is an expression
-operand, so `> -1` remains a parse error and `> (-1)` is its spelling.
+unary negation, including `-(-1)`. After a comparison, `> -1` and `> (-1)` are the same.
+
+The pattern of an arm has no `&&`, `||` or `!`, so `> 5 && < 10 =>` is `TRULIC1001`. Write a
+range as a guard, `_ when n > 5 && n < 10 =>`, and write one arm for each alternative. An arm
+over several inputs has no guard, so name the range before the `match` and match it with `true`.
+A field of an expectation in a `verify` row takes a chain (`Total: > 30.00 && < 100.00`, §6.3.1).
 
 - A **lowercase name** binds. At the top of an arm or a decision-table cell it binds the whole subject and matches every value, so `n => n + 1` is the arm that closes a match; in a payload position, as in `Circle(r)`, `Some(v)` or `Hold { V: v }`, it binds the value there, at any depth. A name that spells a case of its position when case is ignored, `draft =>` over a `Status` that declares `Draft`, is **`TRULIC2190`**, an error at the name: it binds every value, so the arm does not test the case, and when nothing reads the name, no earlier pattern names the case, and the other arms still cover the rest, the editor's quick fix writes the case. The rule reads every position above, over a union, an enum, an error and an `Option`, and at the top of an arm of the handling form also the kinds of the callee's error union (§4.2). A name written after a case (`Draft draft`) binds what the case matched and is not read.
 - A **PascalCase name** is always a case: a variant of the position's union or enum, or a type case (§3.5.3). A case may be followed by a lowercase name that binds the value it matches, and by its payload: `Ready r`, `Card c { Number: n }`. A type case binds a value of its type and destructures through that type's fields, and takes no positional payload (§3.5.3); a case with type arguments is written with them, as `List<Money> xs`.

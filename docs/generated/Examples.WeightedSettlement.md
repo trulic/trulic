@@ -25,7 +25,7 @@ _Project: `examples`_
 - storage boundary · `AllocateStored` · verified
 - money · `Money` · verified
 
-**Evidence in this build** · source `9def99fe9c8a`
+**Evidence in this build** · source `024fd57358db`
 
 - **Build:** passed
 - **Examples:** 26 passed ([Entitlement](Examples.WeightedSettlement.md#/declarations/function/456e7469746c656d656e74) 6, [Allocate](Examples.WeightedSettlement.md#/declarations/function/416c6c6f63617465) 9, [ToStorage](Examples.WeightedSettlement.md#/declarations/function/546f53746f72616765) 1, [AllocateStored](Examples.WeightedSettlement.md#/declarations/function/416c6c6f6361746553746f726564) 3, [Money](Examples.WeightedSettlement.md#/declarations/alias/4d6f6e6579) 7)

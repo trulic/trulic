@@ -37,7 +37,7 @@ _Project: `examples`_
 - retries · `DeletionStatus` · verified
 - lifecycle transitions · `Order` · verified
 
-**Evidence in this build** · source `9def99fe9c8a`
+**Evidence in this build** · source `024fd57358db`
 
 - **Build:** passed
 - **Examples:** 37 passed ([ChannelLabel](Examples.Core.md#/declarations/function/4368616e6e656c4c6162656c) 3, [ApplyDiscount](Examples.Core.md#/declarations/function/4170706c79446973636f756e74) 1, [SplitEvenly](Examples.Core.md#/declarations/function/53706c69744576656e6c79) 2, [CompletionRatio](Examples.Core.md#/declarations/function/436f6d706c6574696f6e526174696f) 2, [PageCount](Examples.Core.md#/declarations/function/50616765436f756e74) 3, [SplitBill](Examples.Core.md#/declarations/function/53706c697442696c6c) 2, [ShippingFee](Examples.Core.md#/declarations/function/5368697070696e67466565) 5, [DeletionStatus](Examples.Core.md#/declarations/union/44656c6574696f6e537461747573) 10, [Order](Examples.Core.md#/declarations/entity/4f72646572) 9)
@@ -50,17 +50,17 @@ _Project: `examples`_
 
 - `Examples.Core.DeletionStatus` at 277:5 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.
 - `Examples.Core.DeletionStatus` at 280:5 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.
-- `Examples.Core.Order` arguments · search unavailable. Reason · unsupported capabilities. Distinct inputs 0 of 17, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 4, seed 42.
+- `Examples.Core.Order` arguments · search unavailable. Reason · unsupported capabilities. Distinct inputs 0 of 16, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 4, seed 42.
 - `Examples.Core.DeletionStatus` arguments · multi-step history · reached the input budget. Reason · depth 4 of 4, 49 steps, 17 rejections, 6 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 49. Evaluator only. Sources Boundary 17. Independent draws 0. Generator 4, seed 42.
 - `Examples.Core.ApplyDiscount` arguments · search unavailable. Reason · no generator for Billable. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 4, seed 42.
-- `Examples.Core.SplitEvenly` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 2, Boundary 8, Draw 10. Independent draws 1. Generator 4, seed 42.
-- `Examples.Core.CompletionRatio` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 2, Boundary 9, Draw 8. Independent draws 1. Generator 4, seed 42.
-- `Examples.Core.PageCount` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 3, Boundary 9, Draw 6. Independent draws 1. Generator 4, seed 42.
-- `Examples.Core.SplitBill` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 2, Boundary 8, Draw 10. Independent draws 1. Generator 4, seed 42.
-- `Examples.Core.ShippingFee` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 5, Boundary 12, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.Core.SplitEvenly` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Boundary 8, Draw 8. Independent draws 1. Generator 4, seed 42.
+- `Examples.Core.CompletionRatio` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Boundary 9, Draw 7. Independent draws 1. Generator 4, seed 42.
+- `Examples.Core.PageCount` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 3, Boundary 9, Draw 5. Independent draws 1. Generator 4, seed 42.
+- `Examples.Core.SplitBill` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Boundary 8, Draw 8. Independent draws 1. Generator 4, seed 42.
+- `Examples.Core.ShippingFee` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 5, Boundary 11, Draw 1. Independent draws 1. Generator 4, seed 42.
 - `Examples.Core.ChannelLabel` arguments · routine check · checked the full admitted domain. Population 3 before admission. Distinct inputs 3 of 3, checked 3, excluded 0, lost 0. Evaluator calls 3. Evaluator only. Sources Example 3, Draw 1. Independent draws 1. Generator 4, seed 42.
 - Exploration · questions 9, failures 0, unresolved 8, of which 2 checked no input.
-- Inputs from the budget 110. Evaluator calls 142, emitted calls 0, reused observations 0.
+- Inputs from the budget 105. Evaluator calls 137, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

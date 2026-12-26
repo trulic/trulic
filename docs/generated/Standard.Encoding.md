@@ -22,7 +22,7 @@ _Implemented by: `Encoding.impl.cs`_
 - UTF-8 encoding · `ToUtf8` · verified
 - decodes valid UTF-8, rejects invalid bytes · `FromUtf8` · verified
 
-**Evidence in this build** · source `9def99fe9c8a`
+**Evidence in this build** · source `024fd57358db`
 
 - **Build:** passed
 - **Examples:** 16 passed ([ToHex](Standard.Encoding.md#/declarations/function/546f486578) 2, [FromHex](Standard.Encoding.md#/declarations/function/46726f6d486578) 2, [ToBase64](Standard.Encoding.md#/declarations/function/546f426173653634) 2, [FromBase64](Standard.Encoding.md#/declarations/function/46726f6d426173653634) 5, [ToUtf8](Standard.Encoding.md#/declarations/function/546f55746638) 3, [FromUtf8](Standard.Encoding.md#/declarations/function/46726f6d55746638) 2)

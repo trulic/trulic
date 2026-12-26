@@ -225,6 +225,7 @@ public sealed partial class Parser
         var left = ParseLogicalAnd(out roundedToken);
         while (TryAdvancePastNewlineTo(TokenKind.OrOr))
         {
+            RefuseLogicalPattern();
             OpenAt(start, ExprOrPattern(SyntaxKind.BinaryExpression));
             Advance();
             SkipNewlines();
@@ -237,8 +238,29 @@ public sealed partial class Parser
         return left;
     }
 
+    private void RefuseLogicalPattern()
+    {
+        // A state or a binding has its own message.
+        if (_armPatternDepth == 0 || _bindingPatternRole is not null)
+            return;
+        throw Error(
+            Kind == TokenKind.Bang ? "a pattern has no `!`" : $"a pattern tests one thing, and `{Current.Value}` joins two",
+            Current,
+            help: (Kind == TokenKind.Bang, Current.Value is "&&" or "and", _inTableRowPattern) switch
+            {
+                (true, _, false) => "write the value that matches, or use a guard: `_ when !done => …`",
+                (true, _, true) => "write the value that matches, or name the test before the `match`: `let open = !done`",
+                (_, true, false) => "test the rest in a guard: `_ when n > 5 && n < 10 => …`",
+                (_, true, true) => "name the test before the `match`, `let within = n > 5 && n < 10`, and match `within` with `true`",
+                (_, _, false) => "write one arm for each pattern, or use a guard: `_ when n < 5 || n > 10 => …`",
+                (_, _, true) => "write one arm for each pattern, or name the test before the `match`: `let outside = n < 5 || n > 10`",
+            });
+    }
+
     private void RefuseAndOrWords()
     {
+        if (Kind == TokenKind.Identifier && Current.Value is "and" or "or")
+            RefuseLogicalPattern();
         if (_armPatternDepth == 0 && Kind == TokenKind.Identifier && Current.Value is "and" or "or"
             && !(TreeDepth == _stepExpressionDepth && IsContextual("and") && Peek(1).Kind == TokenKind.TypeIdentifier && Peek(2).Kind == TokenKind.LParen))
         {
@@ -253,6 +275,7 @@ public sealed partial class Parser
         var left = ParseEquality(out roundedToken);
         while (TryAdvancePastNewlineTo(TokenKind.AndAnd))
         {
+            RefuseLogicalPattern();
             OpenAt(start, ExprOrPattern(SyntaxKind.BinaryExpression));
             Advance();
             SkipNewlines();
@@ -521,6 +544,8 @@ public sealed partial class Parser
     {
         if (Kind is TokenKind.Bang or TokenKind.Minus)
         {
+            if (Kind == TokenKind.Bang)
+                RefuseLogicalPattern();
             using var node = Node(ExprOrPattern(SyntaxKind.UnaryExpression));
             var loc = Loc;
             var op = Advance();
@@ -1001,6 +1026,9 @@ public sealed partial class Parser
         // `Case when <guard> => ...`: `when` starts a match guard unless it is clearly in binder position.
         if (Current.Value == "when" && !IsWhenUsedAsPatternBinder(acceptsPayloadAfterBinder))
             return head;
+        // `Red or Blue`: a pattern after the word makes it an operator, which RefuseAndOrWords reports.
+        if (Current.Value is "and" or "or" && StartsPattern(Peek()))
+            return head;
         if (_verifyBlockDepth > 0 && Current.Value == "it")
             throw ItCannotBeBinderError(Current);
         OpenAt(start, SyntaxKind.BoundCasePattern);
@@ -1024,6 +1052,16 @@ public sealed partial class Parser
             ? ExprInfo.ForBindingState(state)
             : default;
     }
+
+    private static bool StartsPattern(Token token) => token.Kind switch
+    {
+        TokenKind.Identifier => token.Value != "when",
+        TokenKind.TypeIdentifier or TokenKind.Some or TokenKind.None or TokenKind.Underscore or TokenKind.LBracket
+            or TokenKind.StringLiteral or TokenKind.IntegerLiteral or TokenKind.DecimalLiteral or TokenKind.HexLiteral
+            or TokenKind.True or TokenKind.False or TokenKind.Bang or TokenKind.Minus or TokenKind.LessThan or TokenKind.LessEqual
+            or TokenKind.GreaterThan or TokenKind.GreaterEqual => true,
+        _ => false,
+    };
 
     private bool IsWhenUsedAsPatternBinder(bool acceptsPayloadAfterBinder)
     {
@@ -1940,7 +1978,7 @@ public sealed partial class Parser
             {
                 Expect(TokenKind.LParen, "to open the arm's patterns");
                 SkipNewlines();
-                InArmPattern(() => _ = ParseCommaSep(() => _ = ParseExpr(), TokenKind.RParen));
+                InArmPattern(() => _ = ParseCommaSep(() => _ = ParseExpr(), TokenKind.RParen), tableRow: true);
                 SkipNewlines();
                 Expect(TokenKind.RParen, "to close the arm's patterns");
             }

@@ -32,7 +32,9 @@ entity Payment {
   Id: Integer
   OrderId: Integer
   Status: PayState
+  example Waiting { Id: 2, OrderId: 1, Status: PayState.Authorized }
   transitions on Status {
+    init Authorized
     Capture: Authorized => Captured
       emits PaymentEvent.Captured { OrderId: OrderId, PaymentId: Id }
     verify "a capture pays only its order and starts one shipment" {
@@ -55,7 +57,9 @@ entity Payment {
 entity Order {
   Id: Integer
   Status: OrderState
+  example New { Id: 1, Status: OrderState.Draft }
   transitions on Status {
+    init Draft
     PaymentEvent by OrderId {
       Captured: Draft => Paid
         emits OrderEvent.Paid(Id)
@@ -67,7 +71,9 @@ entity Order {
 entity Shipment(OrderId) {
   OrderId: Integer
   Status: ShipState
+  example New { OrderId: 1, Status: ShipState.Pending }
   transitions on Status {
+    init Pending
     OrderEvent by OrderId {
       Paid: init => Pending
       Paid: _ => unchanged
