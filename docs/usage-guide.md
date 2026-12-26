@@ -1242,7 +1242,7 @@ app.MapPost("/orders", (Parsed<OrderForm> form) => Save(form.Value));
 app.MapGet("/orders/{id}", (Parsed<OrderId> id, Parsed<Channel>? channel) => Find(id.Value, channel?.Value));
 ```
 
-A type that one text can hold, such as an ID, comes from the route or the query string by the name of the parameter. Any other type comes from the JSON body, or from the query string and the route for a `GET`, `HEAD`, `DELETE` or `OPTIONS` request. A nullable parameter accepts a request without the value. For a record, that is a request without one of its fields.
+A type that one text can hold, such as an ID, comes from the route or the query string by the name of the parameter. Any other type comes from the JSON body, or from the query string and the route for a `GET`, `HEAD`, `DELETE` or `OPTIONS` request. A nullable parameter accepts a request without the value. For a record, that is a request with none of its fields.
 
 `Parsed<T>` finds its value itself, so it takes no attribute such as `[FromQuery]`. The parameter has the name that the route or the query string uses.
 
