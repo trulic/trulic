@@ -1,0 +1,38 @@
+module Shop.Refunds
+
+type ElapsedDays: Integer
+  check value >= 0 rejects Negative
+
+  verify "nonnegative days" {
+    (-1) rejects Negative
+    (0) == 0
+  }
+
+shape Request {
+  Days: ElapsedDays
+}
+
+error RefundError {
+  WindowExpired
+}
+
+/// A customer gets a refund for 30 days after the purchase.
+pure Refund(request: Request): Boolean
+  rejects RefundError
+{
+  let inWindow = request.Days <= 30
+  return match inWindow {
+    true => true
+    false => reject RefundError.WindowExpired
+  }
+
+  verify "refund window" {
+    (Request { Days: 29 }) == true
+    (Request { Days: 30 }) == true
+    (Request { Days: 31 }) rejects RefundError.WindowExpired
+  }
+
+  verify "an approval is inside the window" forall (request) where request.Days <= 30 {
+    (request) == true
+  }
+}
