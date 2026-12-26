@@ -1,4 +1,6 @@
+using System.Threading;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 
@@ -435,6 +437,34 @@ public static partial class DocSystemBuilder
         return stated is null
             || BoundModule.SymbolOf(HirBinder.Unwrap(stated.Value)) is BoundVariantSymbol variant
             && string.Equals(variant.Name, state, StringComparison.Ordinal);
+    }
+
+    /// <summary>The state that <paramref name="example"/> puts its record in, or null when the build cannot compute it.</summary>
+    private static string? StateOf(ModuleScope scope, BoundRecordDecl owner, BoundExample example, string governed, string initial)
+    {
+        var stated = example.Fields.FirstOrDefault(f => f.Path.Length > 0 && string.Equals(f.Path[0], governed, StringComparison.Ordinal));
+        if (stated is null)
+            return initial;
+        var written = HirBinder.Unwrap(stated.Value);
+        if ((BoundModule.SymbolOf(written) ?? (written as BoundCall)?.Target) is BoundVariantSymbol variant)
+            return variant.Name;
+        try
+        {
+            var module = scope.Context.Evaluator.Program.Modules.First(m => string.Equals(m.Name, scope.Name, StringComparison.Ordinal));
+            var type = example.Type?.Type ?? module.Analysis.BindTypeNamed(owner.Name, owner.Location);
+            var value = type is null ? null : scope.Context.Evaluator.Example(module, type, owner.Name, example.Name, CancellationToken.None);
+            return (value as EvaluatedRecord)?.Field(governed) switch
+            {
+                EvaluatedCase held => held.CaseName,
+                EvaluatedEnum member => member.Member,
+                _ => null,
+            };
+        }
+        catch (Exception)
+        {
+            // A branch, an extern call or a failed check: the page then says nothing about the state.
+            return null;
+        }
     }
 
     private static DocComparison Comparison(string op) => op switch

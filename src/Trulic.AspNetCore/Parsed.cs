@@ -3,6 +3,7 @@ using System.Reflection;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
+using Microsoft.AspNetCore.Http.Json;
 using Microsoft.AspNetCore.Http.Metadata;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
@@ -46,12 +47,12 @@ public sealed class Parsed<T> : IBindableFromHttpContext<Parsed<T>>, IEndpointPa
         if (BoundType.IsText(typeof(T)))
         {
             path = parameter.Name!;
-            raw = RawInput.Value(context.Request.RouteValues.TryGetValue(path, out var routed) && routed is not null
-                ? RequestValues.Text(routed) : context.Request.Query[path]);
+            raw = context.Request.RouteValues.TryGetValue(path, out var routed) && routed is not null
+                ? RawInput.Value(RequestValues.Text(routed)) : RawInput.Named(context.Request.Query, path);
         }
         else if (HasBody(context.Request.Method))
         {
-            var body = await RequestBody.ReadAsync(context, options: null);
+            var body = await RequestBody.ReadAsync(context, context.RequestServices.GetRequiredService<IOptions<JsonOptions>>().Value.SerializerOptions);
             if (body.Status is { } status)
             {
                 request.Refuse(status);
@@ -66,7 +67,7 @@ public sealed class Parsed<T> : IBindableFromHttpContext<Parsed<T>>, IEndpointPa
         }
         else
         {
-            var values = RequestValues.Named(context.Request);
+            var values = RequestValues.Named(context.Request).Where(value => BoundType.Takes(typeof(T), value.Key)).ToList();
             raw = values.Count == 0 ? null : RawInput.From(values);
         }
 
@@ -82,6 +83,8 @@ public sealed class Parsed<T> : IBindableFromHttpContext<Parsed<T>>, IEndpointPa
     {
         if (!BoundType.IsGenerated(typeof(T)))
             throw new InvalidOperationException($"The parameter '{parameter.Name}' holds {typeof(T)}, which Trulic did not generate. Bind it without Parsed<T>.");
+        if (parameter.GetCustomAttributes(inherit: true).FirstOrDefault(attribute => attribute is IFromBodyMetadata) is { } source)
+            throw new InvalidOperationException($"The parameter '{parameter.Name}' has the attribute [{source.GetType().Name.Replace("Attribute", "", StringComparison.Ordinal)}]. Parsed<T> finds its value itself: the body, or the route and the query string. Remove the attribute.");
         RequestProblems.Watch(builder);
         if (BoundType.IsText(typeof(T)) || builder.Metadata.OfType<IHttpMethodMetadata>().FirstOrDefault() is { HttpMethods.Count: > 0 } methods && !methods.HttpMethods.Any(HasBody))
             return;

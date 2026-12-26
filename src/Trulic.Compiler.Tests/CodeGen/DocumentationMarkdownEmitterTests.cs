@@ -545,8 +545,8 @@ public class DocumentationMarkdownEmitterTests
 
     /// <summary>An example states its state, so the page marks one that is not where the state machine starts (#1769).</summary>
     [Theory]
-    [InlineData("init Draft", new[] { "**Example `Fresh`**", "**Example `Live`** _(assumed start)_" })]
-    [InlineData("", new[] { "**Example `Fresh`**", "**Example `Live`**" })]
+    [InlineData("init Draft", new[] { "**Example `Fresh`**", "**Example `Live`** _(assumed start)_", "**Example `First`**", "**Example `Next`** _(assumed start)_", "**Example `Chosen`**" })]
+    [InlineData("", new[] { "**Example `Fresh`**", "**Example `Live`**", "**Example `First`**", "**Example `Next`**", "**Example `Chosen`**" })]
     public void AnExampleOutsideTheInitialState_IsMarkedAsAssumed(string init, string[] headings)
     {
         var md = EmitMarkdown($$"""
@@ -554,7 +554,7 @@ public class DocumentationMarkdownEmitterTests
 
             union Status {
               Draft
-              Active
+              Active(By: String)
             }
 
             shape Doc {
@@ -565,13 +565,36 @@ public class DocumentationMarkdownEmitterTests
               }
 
               example Live {
-                Status: Status.Active
+                Status: Status.Active("today")
+              }
+
+              example First {
+                Status: Start()
+              }
+
+              example Next {
+                Status: After("now")
+              }
+
+              // The build cannot compute this one, so the page makes no claim about it.
+              example Chosen {
+                Status: "a".Length > 0 ? Status.Draft : Status.Active("later")
               }
 
               transitions on Status {
                 {{init}}
-                Activate: Draft => Active
+                Activate(by: String): Draft => Active(by)
               }
+            }
+
+            pure Start(): Status
+            {
+              return Status.Draft
+            }
+
+            pure After(by: String): Status
+            {
+              return Status.Active(by)
             }
 
             shape Plain {
@@ -581,9 +604,25 @@ public class DocumentationMarkdownEmitterTests
                 Id: 1
               }
             }
+
+            tag Secret redacts
+
+            shape Case {
+              @Secret
+              Status: Status
+
+              example Open {
+                Status: Status.Active("now")
+              }
+
+              transitions on Status {
+                init Draft
+                Start(by: String): Draft => Active(by)
+              }
+            }
             """);
 
-        Assert.Equal([.. headings, "**Example `One`**"],
+        Assert.Equal([.. headings, "**Example `One`**", "**Example `Open`**"],
             md.ReplaceLineEndings("\n").Split('\n').Where(line => line.StartsWith("**Example", StringComparison.Ordinal)));
     }
 

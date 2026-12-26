@@ -601,6 +601,7 @@ Trulic.Runtime.Internal.Verification.IVerificationFlowRecorder.RecordFlow(string
 Trulic.Runtime.Internal.TextValues
 Trulic.Runtime.Internal.TextValues.Count.get -> int
 Trulic.Runtime.Internal.TextValues.GetEnumerator() -> System.Collections.Generic.IEnumerator<object?>!
+Trulic.Runtime.Internal.TextValues.IsChecked.get -> bool
 Trulic.Runtime.Internal.TextValues.Text.get -> string?
 Trulic.Runtime.Internal.TextValues.TextValues(System.Collections.Generic.IReadOnlyList<string?>! texts) -> void
 Trulic.Runtime.Internal.TextValues.this[int index].get -> object?

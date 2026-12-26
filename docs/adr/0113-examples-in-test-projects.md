@@ -14,7 +14,7 @@ A test project sets `TrulicExamples="true"` on its reference to the domain libra
 - **The value comes from the evaluator that runs the `verify` rows.** The generated member restores that value with the public `DomainRestorer`, so the referenced DLL checks it again. The generator needs no private constructor and no second way to construct a value.
 - **The members are internal.** A test project cannot pass them on to an application through a reference.
 - **The name says example.** `OrderExamples.Paid` is a value that the author states. It is no evidence that `Pay` can make it. Its comment and the generated docs say so.
-- **An example that fails a check is an error in the test project.** The library's build does not find each one, because it runs no example. A test must not get a value that the rules refuse.
+- **An example that fails a check is an error in the test project.** The library's build judges the examples that hold constants. One that calls a function can fail here first. A test must not get a value that the rules refuse.
 - **An example that the generator cannot compute stays visible.** Its member gives an error with the reason when a test uses it. A missing member would look like a wrong name.
 
 ## Alternatives
@@ -27,5 +27,5 @@ A test could run the transitions to the state that it needs. That is the better 
 ## Limits
 
 The test project reads the `.trulic` files, so it needs a project reference. A package of the library gives no examples.
-The evaluator refuses a branch, a lambda and an `extern` function in an example.
-Reopen this decision if a team with only the package needs the examples, or if the build of the library starts to run them.
+The evaluator refuses a branch, a lambda and an `extern` function in an example. The JSON that restores the value cannot hold `Some(None)`.
+Reopen this decision if a team with only the package needs the examples.

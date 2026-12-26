@@ -200,6 +200,7 @@ public static class TrulicParseSupport
     public static bool TryBool(object? raw, out bool value)
     {
         raw = Unwrap(raw);
+        if (raw is TextValues { IsChecked: true }) { value = true; return true; }
         if (raw is bool b) { value = b; return true; }
         if (raw is string s && bool.TryParse(s, out bool p)) { value = p; return true; }
         value = false;

@@ -52,6 +52,9 @@ public sealed class ShopHost : IAsyncLifetime
         shop.MapPost("/orders/bulk", (Parsed<TrulicList<Line>> lines, HttpResponse response) => Handled(response, lines.Value.Length));
         shop.MapPost("/orders/note", (Parsed<Contact>? contact, HttpResponse response) => Handled(response, contact?.Value.Name ?? "nobody"));
         shop.MapGet("/orders", (Parsed<OrderQuery> query, HttpResponse response) => Handled(response, $"{query.Value.Channel} {query.Value.Page.Value}"));
+        shop.MapGet("/shops/{shop}/orders", (int shop, Parsed<OrderQuery>? query, HttpResponse response) => Handled(response, $"{shop} {query?.Value.Page.Value.ToString() ?? "all"}"));
+        shop.MapGet("/paged", (Parsed<OrderQuery> page, HttpResponse response) => Handled(response, page.Value.Page.Value));
+        shop.MapPost("/folders", (Parsed<Folder> folder, HttpResponse response) => Handled(response, folder.Value.Name));
         shop.MapGet("/orders/{id}", (Parsed<OrderId> id, Parsed<Channel>? channel, HttpResponse response) => Handled(response, $"{id.Value.Value} {channel?.Value.ToString() ?? "any"}"));
         shop.MapGet("/lines", (Parsed<TrulicList<Quantity>> counts, HttpResponse response) => Handled(response, string.Join('+', counts.Value.Select(count => count.Value))));
         shop.MapPost("/form", (IFormCollection form, HttpResponse response) =>
@@ -89,6 +92,25 @@ public sealed class OrdersController : ControllerBase
     [HttpGet("orders")]
     public IActionResult List([FromQuery] OrderQuery query) => Handled($"{query.Channel} {query.Page.Value}");
 
+    [HttpGet("shops/{shop}/orders")]
+    public IActionResult ListOf(int shop, [FromQuery] OrderQuery? query) => Handled($"{shop} {query?.Page.Value.ToString() ?? "all"}");
+
+    [HttpGet("paged")]
+    public IActionResult Paged([FromQuery] OrderQuery page) => Handled(page.Page.Value);
+
+    [HttpPost("folders")]
+    public IActionResult Folders(Folder folder) => Handled(folder.Name);
+
+    [HttpGet("header")]
+    public IActionResult Header([FromHeader(Name = "X-Order")] OrderId id, [FromHeader(Name = "X-Counts")] TrulicList<Quantity> counts) =>
+        Handled($"{id.Value} {string.Join('+', counts.Select(count => count.Value))}");
+
+    [HttpGet("stored")]
+    public IActionResult Stored([ModelBinder(typeof(StoredQuery))] OrderQuery query) => Handled(query.Page.Value);
+
+    [HttpPost("envelope")]
+    public IActionResult Enveloped(Envelope envelope) => Handled(envelope.Contact.Name);
+
     [HttpGet("orders/{id}")]
     public IActionResult Get(OrderId id, Channel? channel) => Handled($"{id.Value} {channel?.ToString() ?? "any"}");
 
@@ -105,6 +127,30 @@ public sealed class OrdersController : ControllerBase
     }
 }
 
+/// <summary>A type of the host that JSON fills. The binder of the adapter does not see the contact.</summary>
+public sealed record Envelope(Contact Contact);
+
+/// <summary>A binder of the host, which reads a saved value.</summary>
+public sealed class StoredQuery : IModelBinder
+{
+    public Task BindModelAsync(ModelBindingContext bindingContext)
+    {
+        bindingContext.Result = ModelBindingResult.Success(OrderQuery.Parse(new Dictionary<string, object?> { ["page"] = 9 }).Value);
+        return Task.CompletedTask;
+    }
+}
+
+/// <summary>A controller that takes an order as a property, as a Razor Page does.</summary>
+[Route("bound")]
+public sealed class BoundController : Controller
+{
+    [BindProperty]
+    public Contact Posted { get; set; } = null!;
+
+    [HttpPost]
+    public IActionResult Post() => Json(ModelState.Where(entry => entry.Value!.Errors.Count != 0).ToDictionary(entry => entry.Key, entry => entry.Value!.Errors.Select(error => error.ErrorMessage)));
+}
+
 /// <summary>A controller for pages, which reads the errors from <see cref="ModelStateDictionary"/> itself.</summary>
 [Route("pages")]
 public sealed class PagesController : Controller
@@ -118,6 +164,12 @@ public sealed class PagesController : Controller
 
     [HttpPost("order")]
     public IActionResult Order(Order order) => State(order);
+
+    [HttpPost("typed/{id?}")]
+    public IActionResult Typed(OrderId id) => State(id.Value);
+
+    [HttpPost("folder")]
+    public IActionResult Folder(Folder folder) => State(folder?.Name);
 
     [HttpPost("editor")]
     public IActionResult Edit([FromForm(Name = "edit")] Editor editor) => State(editor.Contact?.Name);

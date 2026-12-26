@@ -13,14 +13,18 @@ internal sealed class TrulicModelBinderProvider : IModelBinderProvider
     public IModelBinder? GetBinder(ModelBinderProviderContext context)
     {
         var source = context.BindingInfo.BindingSource;
-        if (Bound.Of(context.Metadata.ModelType) is not { } bound || source is not null && (source == BindingSource.Services || source == BindingSource.Special))
+        // Another greedy source, such as [FromServices] or a binder of the host, gives a value of its own.
+        if (Bound.Of(context.Metadata.ModelType) is not { } bound || context.BindingInfo.BinderType is not null
+            || source is { IsGreedy: true } && source != BindingSource.Body && source != BindingSource.Header)
             return null;
-        return (IModelBinder)Activator.CreateInstance(typeof(TrulicModelBinder<>).MakeGenericType(bound.Type), bound.IsInput, source == BindingSource.Body)!;
+        if (source == BindingSource.Header && !BoundType.IsText(bound.Type))
+            throw new InvalidOperationException($"'{context.Metadata.Name}' comes from a header, which holds one text. {bound.Type} has more parts.");
+        return (IModelBinder)Activator.CreateInstance(typeof(TrulicModelBinder<>).MakeGenericType(bound.Type), bound.IsInput, source)!;
     }
 }
 
 /// <summary>Reads the raw value of a parameter or a property, and runs the generated parser.</summary>
-internal sealed class TrulicModelBinder<T>(bool isInput, bool isBody) : IModelBinder
+internal sealed class TrulicModelBinder<T>(bool isInput, BindingSource? source) : IModelBinder
 {
     private static readonly bool IsText = BoundType.IsText(typeof(T));
 
@@ -28,7 +32,7 @@ internal sealed class TrulicModelBinder<T>(bool isInput, bool isBody) : IModelBi
     {
         var prefix = context.ModelName;
         object? raw;
-        if (isBody)
+        if (source == BindingSource.Body)
         {
             if (context.IsTopLevelObject) prefix = context.BinderModelName ?? "";
             var body = await RequestBody.ReadAsync(context.HttpContext, Service<JsonOptions>(context).JsonSerializerOptions);
@@ -44,17 +48,23 @@ internal sealed class TrulicModelBinder<T>(bool isInput, bool isBody) : IModelBi
             }
             raw = body.Raw;
         }
+        else if (source == BindingSource.Header)
+        {
+            prefix = context.FieldName;
+            var headers = context.HttpContext.Request.Headers;
+            raw = RawInput.Value(BoundType.IsList(typeof(T)) ? headers.GetCommaSeparatedValues(prefix) : headers[prefix]);
+        }
         else if (IsText)
         {
             // MVC clears the name of a parameter that the request does not have.
             if (prefix.Length == 0) prefix = context.FieldName;
-            var value = context.ValueProvider.GetValue(prefix);
-            if (value != ValueProviderResult.None) context.ModelState.SetModelValue(prefix, value);
-            raw = RawInput.Value(value.Values);
+            raw = RawInput.Named(Values(context, name => RawInput.IsBelow(name, prefix) || name.Equals(prefix, StringComparison.OrdinalIgnoreCase)), prefix);
         }
         else
         {
-            var values = Values(context, prefix);
+            var values = Below(context, prefix);
+            // MVC takes the name of a parameter as the prefix when the request has that name, also for a field.
+            if (values.Count == 0 && context.IsTopLevelObject && context.BinderModelName is null) values = Below(context, prefix = "");
             raw = values.Count == 0 ? null : RawInput.From(values);
         }
 
@@ -63,7 +73,7 @@ internal sealed class TrulicModelBinder<T>(bool isInput, bool isBody) : IModelBi
             // Without a value here, MVC keeps the default of the parameter.
             return;
         }
-        if (IsText && !isBody) raw ??= BoundType.Missing(typeof(T));
+        if (IsText && source != BindingSource.Body) raw ??= BoundType.Missing(typeof(T));
         if (isInput)
         {
             var input = Input.From<T>(raw);
@@ -76,8 +86,17 @@ internal sealed class TrulicModelBinder<T>(bool isInput, bool isBody) : IModelBi
         else Fail(context, result.Errors, prefix);
     }
 
-    /// <summary>The texts below <paramref name="prefix"/> that the binding source of the parameter lets through.</summary>
-    private static List<KeyValuePair<string, StringValues>> Values(ModelBindingContext context, string prefix)
+    /// <summary>The texts of the fields below <paramref name="prefix"/>, by the rest of their names.</summary>
+    private static List<KeyValuePair<string, StringValues>> Below(ModelBindingContext context, string prefix)
+    {
+        return [.. Values(context, name => (prefix.Length == 0 || RawInput.IsBelow(name, prefix)) && BoundType.Takes(typeof(T), Rest(name)))
+            .Select(value => KeyValuePair.Create(Rest(value.Key), value.Value))];
+
+        string Rest(string name) => prefix.Length == 0 ? name : name[(prefix.Length + (name[prefix.Length] == '.' ? 1 : 0))..];
+    }
+
+    /// <summary>The texts that the binding source of the parameter lets through.</summary>
+    private static List<KeyValuePair<string, StringValues>> Values(ModelBindingContext context, Func<string, bool> takes)
     {
         var request = context.HttpContext.Request;
         IEnumerable<string> names = request.Query.Keys.Concat(context.ActionContext.RouteData.Values.Keys);
@@ -85,15 +104,13 @@ internal sealed class TrulicModelBinder<T>(bool isInput, bool isBody) : IModelBi
         var found = new List<KeyValuePair<string, StringValues>>();
         foreach (var name in names.Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            if (!IsBelow(name, prefix) || context.ValueProvider.GetValue(name) is var value && value == ValueProviderResult.None) continue;
-            context.ModelState.SetModelValue(name, value);
-            found.Add(new(prefix.Length == 0 ? name : name[prefix.Length] == '.' ? name[(prefix.Length + 1)..] : name[prefix.Length..], value.Values));
+            if (!takes(name) || context.ValueProvider.GetValue(name) is var value && value == ValueProviderResult.None) continue;
+            // MVC refuses a request with a value that nothing checks, and an empty text is no value.
+            if (RawInput.Value(value.Values) is not null) context.ModelState.TryAccept(name, state => state.SetModelValue(name, value));
+            found.Add(new(name, value.Values));
         }
         return found;
     }
-
-    private static bool IsBelow(string name, string prefix) => prefix.Length == 0
-        || name.Length > prefix.Length && name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && name[prefix.Length] is '.' or '[';
 
     private static void Fail(ModelBindingContext context, IReadOnlyList<ParseError> errors, string prefix)
     {

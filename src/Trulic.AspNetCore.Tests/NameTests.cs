@@ -18,7 +18,8 @@ public sealed class NameTests
     [InlineData("a[0].b=1&a[1].b=&a[2].b=3", """{"a":[{"b":["1"]},null,{"b":["3"]}]}""")]
     [InlineData("a[1]=1&a[2]=2", """{"a":{"1":["1"],"2":["2"]}}""")]
     [InlineData("""a["x.y"]=1&a["q\"]"]=2&a[z]=3""", """{"a":{"x.y":["1"],"q\u0022]":["2"],"z":["3"]}}""")]
-    [InlineData("a=1&a.b=2", """{"a":["1"]}""")]
+    [InlineData("a=1&A=2", """{"a":["1","2"]}""")]
+    [InlineData("a=&a.b=2", """{"a":{"b":["2"]}}""")]
     [InlineData("[0].a=1", """[{"a":["1"]}]""")]
     [InlineData("s.$type=Paid&s.reference=p", """{"s":{"$type":"Paid","reference":["p"]}}""")]
     // A name in another form is one name.

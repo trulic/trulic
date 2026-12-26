@@ -1242,7 +1242,9 @@ app.MapPost("/orders", (Parsed<OrderForm> form) => Save(form.Value));
 app.MapGet("/orders/{id}", (Parsed<OrderId> id, Parsed<Channel>? channel) => Find(id.Value, channel?.Value));
 ```
 
-A type that one text can hold, such as an ID, comes from the route or the query string by the name of the parameter. Any other type comes from the JSON body, or from the query string and the route for a `GET`, `HEAD`, `DELETE` or `OPTIONS` request. A nullable parameter accepts a request without the value.
+A type that one text can hold, such as an ID, comes from the route or the query string by the name of the parameter. Any other type comes from the JSON body, or from the query string and the route for a `GET`, `HEAD`, `DELETE` or `OPTIONS` request. A nullable parameter accepts a request without the value. For a record, that is a request without one of its fields.
+
+`Parsed<T>` finds its value itself, so it takes no attribute such as `[FromQuery]`. The parameter has the name that the route or the query string uses.
 
 **MVC and Razor Pages.** Add the binding once, and take the generated type itself:
 
@@ -1253,7 +1255,7 @@ builder.Services.AddControllers().AddTrulic();
 public IActionResult Create(OrderForm form) => Save(form);
 ```
 
-The errors go to `ModelState`. With `[ApiController]`, a request with an error gets its response before the action runs.
+The errors go to `ModelState`. With `[ApiController]`, a request with an error gets its response before the action runs. The attributes of MVC, such as `[FromQuery(Name = "from")]`, work as for each other type.
 
 **The response.** Both give the status 400 with every error of the request, in the format of `ValidationProblemDetails`:
 
@@ -1261,15 +1263,26 @@ The errors go to `ModelState`. With `[ApiController]`, a request with an error g
 { "status": 400, "errors": { "email": ["InvalidEmail"], "items[0].quantity": ["InvalidQuantity"] } }
 ```
 
-The text of an error is its code, because a message can change between versions. One option gives the messages to all endpoints:
+The text of an error is its code, because a message can change between versions. One option gives the messages to each `Parsed<T>` and to each action:
 
 ```csharp
 builder.Services.Configure<TrulicOptions>(options => options.ErrorText = error => error.Message ?? error.Code);
 ```
 
+A handler that calls a parser itself gives the same function to `ToValidationProblem` or `ModelState.Merge`, which do not read the option.
+
 A request can only create. An order that states `Paid` gets `InvalidInitialState`, even if a repository can restore the same data (§15.4).
 
-**Forms.** Each field name is a path, such as `items[0].quantity`, and an empty text is no value. An MVC action can take an `Input<OrderForm>` to accept a form with missing fields. With `[ApiController]`, an error in a supplied field still gives the status 400. A Minimal API reads the form itself:
+**Forms.** Each field name is a path, such as `items[0].quantity`, and an empty text is no value. The names of a form and a query string ignore the case of the letters. The names of a JSON body do not.
+
+An MVC action can take an `Input<OrderForm>` to accept a form with missing fields. With `[ApiController]`, state the source, because an action takes a type from the body by default. An error in a supplied field still gives the status 400:
+
+```csharp
+[HttpPost("orders/draft")]
+public IActionResult Draft([FromForm] Input<OrderForm> form) => Save(form);
+```
+
+A Minimal API reads the form itself:
 
 ```csharp
 app.MapPost("/orders/draft", (IFormCollection form) =>
@@ -1281,11 +1294,12 @@ app.MapPost("/orders/draft", (IFormCollection form) =>
 
 A page that calls a parser itself adds the errors with `ModelState.Merge(result.Errors, prefix: "order")`.
 
-Three limits:
+Four limits:
 
 - A form cannot say that a list inside a record is empty. An absent list gives `MissingRequired`.
-- The OpenAPI document of ASP.NET Core does not list a `Parsed<T>` from the route or the query string of a Minimal API. It lists the body and the status 400.
-- An endpoint reads its body for one `Parsed<T>`. Make one shape for the whole body.
+- The body needs one generated type. A C# record that holds one is read by the JSON converter, which stops at the first error. Make a shape for the whole body.
+- The OpenAPI document of ASP.NET Core does not show the fields of a generated type. For a Minimal API it lists the status 400, but no `Parsed<T>` from the route or the query string. For an action, add `[ProducesResponseType<ValidationProblemDetails>(400)]`.
+- [`openapi.json`](#describe-the-errors-in-openapi) describes the errors of one type. The error of a value from the route or the query string has the name of its parameter.
 
 **Another framework.** `Trulic.Runtime` refers to no web framework. `ParseResult.ToErrorMap()` groups the errors by path for any response. The text is the message, or the code when there is no message. `ToErrorMap(error => error.Code)` always gives the code.
 
@@ -1472,7 +1486,7 @@ public void APaidOrderShips()
 - **An example passes each check of its record.** An example that fails a check is the error `TRULIC2173` in the test project.
 - **Only a test project gets them.** The build of another project stops at the attribute, because an application could then start with an order that nobody paid. The domain library and its package do not change.
 - **The test project needs the `.trulic` files.** Use a `<ProjectReference>`. A package of the domain library has no examples.
-- **An example computes without a branch.** It can call a function that has none. For an example with `match`, `? :`, a lambda or an `extern` function, the member gives an error with the reason when a test uses it.
+- **An example computes without a branch.** It can call a function that has none. For an example with `match`, `? :`, a lambda or an `extern` function, the member gives an error with the reason when a test uses it. The same holds for `Some(None)`, which JSON cannot tell from `None`.
 
 [ADR-0113](adr/0113-examples-in-test-projects.md) gives the reasons.
 

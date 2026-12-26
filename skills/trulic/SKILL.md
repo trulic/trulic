@@ -214,7 +214,9 @@ The host keeps these jobs:
 
 - **Parse input at the boundary.** `T.Parse(raw)` returns every error with its
   path and code. `Money.Create(amount)` returns the rejection as a value. The
-  cast `(Money)amount` from the base type throws on an invalid value.
+  cast `(Money)amount` from the base type throws on an invalid value. In
+  ASP.NET Core, add the package `Trulic.AspNetCore`: an endpoint takes
+  `Parsed<Money>`, and MVC takes `Money` after `AddControllers().AddTrulic()`.
 - **Supply each capability.** Pass one `DateTimeOffset` from one clock for
   `Moment`.
 - **Map each rejection.** The rejection is data: choose the response, the retry
@@ -223,7 +225,8 @@ The host keeps these jobs:
   the rule as inputs. I/O, persistence and orchestration stay in the host.
 - **Gate CI on `dotnet trulic compile`.** Keep each domain claim as a `verify`
   row, where mutation analysis can read it, and keep host tests for the
-  adapters.
+  adapters. A test project with `TrulicExamples="true"` on its reference to the
+  domain library gets each `example` as a value, such as `OrderExamples.Paid`.
 
 ## Further reading
 

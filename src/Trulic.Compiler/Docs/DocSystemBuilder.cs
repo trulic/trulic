@@ -1,6 +1,7 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Config;
+using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
 using Trulic.Compiler.Hir;
@@ -259,6 +260,11 @@ public static partial class DocSystemBuilder
         /// <summary>The typed IR of each module of the build, in its order, which every page, trust entry and
         /// relationship of the build reads.</summary>
         public IReadOnlyList<BoundModule> Hir { get; }
+
+        /// <summary>Computes an example whose text does not show its state.</summary>
+        public CoreEvaluator Evaluator => _evaluator ??= CoreEvaluator.Build(Hir, config: Config);
+
+        private CoreEvaluator? _evaluator;
 
         public IReadOnlyDictionary<string, int> Complexities { get; }
         public HashSet<string> Withheld { get; }
@@ -883,7 +889,9 @@ public static partial class DocSystemBuilder
         return new DocExample(example.Name, example.Type?.Spelling, Docs(example.Doc), assignments)
         {
             StartKind = owner.Transitions is { InitState: { } initial, TargetField: { } governed }
-                ? InState(example.Fields, governed, initial) ? "initial" : "assumed"
+                && !assignments.Any(assignment => assignment.Path == governed && assignment.Value is DocValue.Redacted)
+                && StateOf(scope, owner, example, governed, initial) is { } state
+                ? state == initial ? "initial" : "assumed"
                 : null,
         };
     }

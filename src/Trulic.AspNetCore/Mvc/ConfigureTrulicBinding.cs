@@ -2,8 +2,10 @@ using System.Reflection;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ApiExplorer;
 using Microsoft.AspNetCore.Mvc.ApplicationModels;
+using Microsoft.AspNetCore.Mvc.Infrastructure;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.AspNetCore.Mvc.ModelBinding.Metadata;
+using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.Extensions.Options;
 using Trulic.Runtime;
 
@@ -32,7 +34,7 @@ internal readonly record struct Bound(Type Type, bool IsInput)
     }
 }
 
-/// <summary>The parser checks the whole value, so MVC does not walk through it and requires nothing itself.</summary>
+/// <summary>The parser checks the whole value, so MVC does not walk through it. It also reports a missing parameter.</summary>
 internal sealed class CheckedType : IValidationMetadataProvider, IDisplayMetadataProvider
 {
     /// <summary>The key of <see cref="ModelMetadata.AdditionalValues"/> for a place that takes no value.</summary>
@@ -41,10 +43,19 @@ internal sealed class CheckedType : IValidationMetadataProvider, IDisplayMetadat
     public void CreateValidationMetadata(ValidationMetadataProviderContext context)
     {
         if (Bound.Of(context.Key.ModelType) is null) return;
-        context.ValidationMetadata.IsRequired = false;
         context.ValidationMetadata.ValidateChildren = false;
+        if (IsPartOfHostType(context.Key)) return;
+        context.ValidationMetadata.IsRequired = false;
         context.ValidationMetadata.ValidatorMetadata.Clear();
     }
+
+    /// <summary>JSON can fill a type of the host without the binder, so MVC still requires each part of that type.</summary>
+    private static bool IsPartOfHostType(ModelMetadataIdentity place) => place switch
+    {
+        { ParameterInfo.Member: ConstructorInfo } => true,
+        { MetadataKind: ModelMetadataKind.Property } => !typeof(ControllerBase).IsAssignableFrom(place.ContainerType) && !typeof(PageModel).IsAssignableFrom(place.ContainerType),
+        _ => false,
+    };
 
     public void CreateDisplayMetadata(DisplayMetadataProviderContext context)
     {
@@ -64,12 +75,12 @@ internal sealed class CheckedType : IValidationMetadataProvider, IDisplayMetadat
 /// the route or the query string, as for a built-in type.</summary>
 internal sealed class TextParameterSource : IApplicationModelProvider
 {
-    // `[ApiController]` applies its rules at -990.
-    public int Order => -995;
+    // `[ApiController]` applies its rules at -900.
+    public int Order => -950;
 
     public void OnProvidersExecuting(ApplicationModelProviderContext context)
     {
-        foreach (var action in context.Result.Controllers.SelectMany(controller => controller.Actions))
+        foreach (var action in context.Result.Controllers.Where(IsApi).SelectMany(controller => controller.Actions))
             foreach (var parameter in action.Parameters)
                 if (parameter.BindingInfo?.BindingSource is null && Bound.Of(parameter.ParameterType) is { } bound && BoundType.IsText(bound.Type))
                     (parameter.BindingInfo ??= new BindingInfo()).BindingSource =
@@ -79,6 +90,9 @@ internal sealed class TextParameterSource : IApplicationModelProvider
     public void OnProvidersExecuted(ApplicationModelProviderContext context)
     {
     }
+
+    private static bool IsApi(ControllerModel controller) =>
+        controller.Attributes.Concat(controller.ControllerType.Assembly.GetCustomAttributes()).Any(attribute => attribute is IApiBehaviorMetadata);
 
     private static bool IsInRoute(ActionModel action, string name) =>
         action.Selectors.Concat(action.Controller.Selectors).Select(selector => selector.AttributeRouteModel?.Template).OfType<string>()

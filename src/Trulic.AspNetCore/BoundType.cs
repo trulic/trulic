@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Reflection;
 using Trulic.Runtime;
 using Trulic.Runtime.Internal;
@@ -30,11 +31,26 @@ internal static class BoundType
             || type == typeof(DateTime) || type == typeof(DateOnly) || type == typeof(TimeOnly) || type == typeof(TimeSpan);
     }
 
+    /// <summary>Whether <paramref name="name"/> starts at a field of the type. A list or a map takes each name.</summary>
+    internal static bool Takes(Type type, string name) =>
+        Fields.GetOrAdd(type, FieldsOf) is not { } fields || fields.Contains(RawInput.Parts(name)[0]);
+
+    private static readonly ConcurrentDictionary<Type, HashSet<string>?> Fields = new();
+
+    private static HashSet<string>? FieldsOf(Type type)
+    {
+        if (type.IsGenericType && IsBuiltIn(type)) return null;
+        if (Attribute.IsDefined(type, typeof(TrulicAliasDefaultAttribute), inherit: false)) return FieldsOf(type.GetProperty("Value")!.PropertyType);
+        // A union keeps the type of each case in the nested type `Variants`.
+        return new(type.GetNestedTypes().SelectMany(nested => nested.GetNestedTypes()).Append(type)
+            .SelectMany(part => part.GetProperties(BindingFlags.Public | BindingFlags.Instance)).Select(property => property.Name).Append("$type"), StringComparer.OrdinalIgnoreCase);
+    }
+
     /// <summary>The raw value of a name that the request does not have. A query string has no other way to state an empty
     /// list.</summary>
     internal static object? Missing(Type type) => IsList(type) ? new TextValues([]) : null;
 
-    private static bool IsList(Type type) => type.IsGenericType
+    internal static bool IsList(Type type) => type.IsGenericType
         ? type.GetGenericTypeDefinition() == typeof(TrulicList<>)
         : Attribute.IsDefined(type, typeof(TrulicAliasDefaultAttribute), inherit: false) && type.GetProperty("Value") is { } value && IsList(value.PropertyType);
 

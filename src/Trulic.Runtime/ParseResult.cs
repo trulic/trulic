@@ -58,9 +58,8 @@ public readonly struct ParseResult<T> : IEquatable<ParseResult<T>>, IFormattable
     /// deterministic. <paramref name="select"/> defaults to
     /// <c>Message ?? Code</c>.
     /// <para>
-    /// This is a pure view of the contract: the runtime stays framework-
-    /// agnostic, and a host adapts the map to its framework in one line (e.g.
-    /// <c>TypedResults.ValidationProblem(result.ToErrorMap().ToDictionary(e =&gt; e.Key, e =&gt; e.Value.ToArray()))</c>).
+    /// The runtime refers to no web framework. The package <c>Trulic.AspNetCore</c> writes this map as a validation
+    /// problem of ASP.NET Core, with the code of each error.
     /// </para>
     /// </summary>
     public IReadOnlyDictionary<string, IReadOnlyList<string>> ToErrorMap(Func<ParseError, string>? select = null)

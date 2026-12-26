@@ -26,6 +26,14 @@ internal static class RawInput
         return root.Read("") as IReadOnlyDictionary<string, object?> ?? ImmutableDictionary<string, object?>.Empty;
     }
 
+    /// <summary>The value of <paramref name="name"/> with the names below it, such as <c>tags</c> and <c>tags[0]</c>.</summary>
+    internal static object? Named(IEnumerable<KeyValuePair<string, StringValues>> values, string name) =>
+        From(values.Where(value => IsBelow(value.Key, name) || value.Key.Equals(name, StringComparison.OrdinalIgnoreCase))
+            .Select(value => KeyValuePair.Create("value" + value.Key[name.Length..], value.Value))).GetValueOrDefault("value");
+
+    internal static bool IsBelow(string name, string parent) =>
+        name.Length > parent.Length && name.StartsWith(parent, StringComparison.OrdinalIgnoreCase) && name[parent.Length] is '.' or '[';
+
     /// <summary>The value of one name. An empty text is no value, as MVC reads it.</summary>
     internal static object? Value(StringValues texts) =>
         texts.All(string.IsNullOrEmpty) ? null : new TextValues([.. texts.Select(text => string.IsNullOrEmpty(text) ? null : text)]);
@@ -86,43 +94,39 @@ internal static class RawInput
 
         public Node Child(string part)
         {
-            _children ??= new(StringComparer.Ordinal);
+            _children ??= new(StringComparer.OrdinalIgnoreCase);
             if (!_children.TryGetValue(part, out var child))
                 _children[part] = child = new Node();
             return child;
         }
 
-        private Dictionary<string, object?> Fields()
-        {
-            var fields = new Dictionary<string, object?>(StringComparer.Ordinal);
-            foreach (var (part, child) in _children ?? [])
-                if (child.Read(part) is { } value)
-                    fields[part] = value;
-            return fields;
-        }
-
         public object? Read(string part)
         {
+            var parts = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (name, child) in _children ?? [])
+                parts[name] = child.Read(name);
+            var fields = parts.Where(each => each.Value is not null).ToDictionary(StringComparer.OrdinalIgnoreCase);
             if (Value(Texts) is { } value)
-                // A generated union parser reads the name of its case as plain text.
-                return part == "$type" ? TrulicParseSupport.Unwrap(value) : value;
-            if (_children is null) return null;
-            var fields = Fields();
-            return fields.Count == 0 ? null : Items(_children) is { } items ? new Indexed(items, fields) : fields;
+                return fields.Count != 0 ? new TextAndParts()
+                    // A generated union parser reads the name of its case as plain text.
+                    : part == "$type" ? TrulicParseSupport.Unwrap(value) : value;
+            return fields.Count == 0 ? null : Items(parts) is { } items ? new Indexed(items, fields) : fields;
         }
 
         /// <summary>The elements when the names are the numbers from 0. An empty element between others stays empty.</summary>
-        private static object?[]? Items(Dictionary<string, Node> children)
+        private static object?[]? Items(Dictionary<string, object?> parts)
         {
-            var items = new object?[children.Count];
+            var items = new object?[parts.Count];
             for (var i = 0; i < items.Length; i++)
-            {
-                var part = i.ToString(CultureInfo.InvariantCulture);
-                if (!children.TryGetValue(part, out var child)) return null;
-                items[i] = child.Read(part);
-            }
+                if (!parts.TryGetValue(i.ToString(CultureInfo.InvariantCulture), out items[i])) return null;
             return items;
         }
+    }
+
+    /// <summary>A name with a text and with parts, such as <c>tags=a&amp;tags[0]=b</c>. No parser takes it.</summary>
+    private sealed class TextAndParts
+    {
+        public override string ToString() => "a text and parts";
     }
 
     /// <summary>The numbers from 0 can be the places of a list or the keys of a map. The parser knows which.</summary>

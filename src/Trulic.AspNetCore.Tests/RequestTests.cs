@@ -26,6 +26,10 @@ public sealed class RequestTests(ShopHost shop) : IClassFixture<ShopHost>
         { "POST", "/orders", Json, "7", """400 {"":["InvalidFormat"]}""" },
         { "POST", "/orders", Json, """{"id":1,"channel":"\ud800","lines":[{"\ud800":"A","count":2}],"tags":["\ud800"],"gift":"\ud800","status":{"$type":"\ud800"}}""", """400 {"channel":["InvalidFormat"],"gift":["InvalidFormat"],"lines[0]":["InvalidFormat"],"status":["UnknownUnionTag"],"tags[0]":["InvalidFormat"]}""" },
         { "POST", "/orders", "text/plain", Draft, "415" },
+        { "POST", "/orders", "application/json; charset=not-a-charset", Draft, "415" },
+        { "POST", "/orders", "application/json; charset=\"UTF-8\"", Draft, $"200 [{Draft}]" },
+        // The test sends UTF-8.
+        { "POST", "/orders", "application/json; charset=utf-16", Draft, """400 {"":["InvalidFormat"]}""" },
         { "POST", "/orders", Json, new string(' ', 5000) + Draft, "413" },
         { "PUT", "/orders/7", Json, Draft, "200 [\"7 1\"]" },
         { "PUT", "/orders/x", Json, """{"id":0}""", """400 {"channel":["MissingRequired"],"gift":["MissingRequired"],"id":["InvalidFormat","InvalidOrderId"],"lines":["MissingRequired"],"tags":["MissingRequired"]}""" },
@@ -35,17 +39,31 @@ public sealed class RequestTests(ShopHost shop) : IClassFixture<ShopHost>
         { "POST", "/orders/note", Json, """{"name":"Ada","phones":{"home":1}}""", "200 [\"Ada\"]" },
         { "GET", "/orders?channel=Phone&page=2", null, null, "200 [\"Some(Phone) 2\"]" },
         { "GET", "/orders?page=2", null, null, "200 [\"None 2\"]" },
+        // A name in a query string or a form ignores case, as for the other types of ASP.NET Core.
+        { "GET", "/orders?Page=2&CHANNEL=Phone", null, null, "200 [\"Some(Phone) 2\"]" },
+        // A parameter can have the name of a field.
+        { "GET", "/paged?page=2", null, null, "200 [2]" },
+        // A request without a field of the filter has no filter. The shop and an unknown name are no fields.
+        { "GET", "/shops/7/orders", null, null, "200 [\"7 all\"]" },
+        { "GET", "/shops/7/orders?utm=1", null, null, "200 [\"7 all\"]" },
+        { "GET", "/shops/7/orders?Page=2", null, null, "200 [\"7 2\"]" },
+        { "GET", "/shops/7/orders?channel=Web", null, null, """400 {"page":["MissingRequired"]}""" },
         { "GET", "/orders?channel=Fax", null, null, """400 {"channel":["UnknownEnumValue"],"page":["MissingRequired"]}""" },
         { "GET", "/orders/7", null, null, "200 [\"7 any\"]" },
         { "GET", "/orders/7?channel=Web", null, null, "200 [\"7 Web\"]" },
+        { "GET", "/orders/7?channel=", null, null, "200 [\"7 any\"]" },
         { "GET", "/orders/0?channel=Fax", null, null, """400 {"channel":["UnknownEnumValue"],"id":["InvalidOrderId"]}""" },
         { "GET", "/lines?counts=1&counts=2", null, null, "200 [\"1+2\"]" },
         { "GET", "/lines?counts=1", null, null, "200 [\"1\"]" },
         { "GET", "/lines?counts=1&counts=&counts=x", null, null, """400 {"counts[1]":["MissingRequired"],"counts[2]":["InvalidFormat"]}""" },
+        { "GET", "/lines?counts[0]=1&counts[1]=2", null, null, "200 [\"1+2\"]" },
+        { "GET", "/lines?counts[0]=0", null, null, """400 {"counts[0]":["InvalidQuantity"]}""" },
+        { "GET", "/lines?counts=1&counts[0]=2", null, null, """400 {"counts":["InvalidFormat"]}""" },
         { "GET", "/lines", null, null, "200 [\"\"]" },
         // A form shows the errors of the fields that it has. The missing ones are not errors yet.
         { "POST", "/form", Form, "id=1&lines[0].sku=A&lines[0].count=0&tags=", """400 {"lines[0].count":["InvalidQuantity"]}""" },
         { "POST", "/form", Form, "id=1&tags=new", "200 [\"draft\"]" },
+        { "POST", "/form", Form, "gift=true&gift=false&lines[0].sku=true&lines[0].sku=false", """400 {"lines[0].sku":["InvalidFormat"]}""" },
         {
             "POST", "/form", Form, "id=1&channel=Web&lines[0].sku=A&lines[0].count=2&tags=new&contact.name=Ada&contact.phones[home]=1&gift=true&gift=false&status.$type=Draft",
             "200 [" + Draft.Replace("\"contact\":null", "\"contact\":" + """{"name":"Ada","phones":{"home":1}}""").Replace("false", "true") + "]"
@@ -67,16 +85,75 @@ public sealed class RequestTests(ShopHost shop) : IClassFixture<ShopHost>
     public async Task ATypeWithAsParameters_HoldsParsedValues(string path, string expected) =>
         Assert.Equal(expected, await AnswerAsync("GET", "/minimal" + path));
 
+    /// <summary>MVC keeps 200 errors by default. A request can have more.</summary>
+    [Fact]
+    public async Task EachError_IsInTheAnswer()
+    {
+        var errors = Enumerable.Range(0, 101).SelectMany(at => new[] { $"[{at}].count", $"[{at}].sku" }).Order(StringComparer.Ordinal).Select(path => $"\"{path}\":[\"MissingRequired\"]");
+        await ARequest_HasOneAnswer("POST", "/orders/bulk", Json, $"[{string.Join(',', Enumerable.Repeat("{}", 101))}]", $"400 {{{string.Join(',', errors)}}}");
+    }
+
+    /// <summary>MVC refuses a name with more than 32 parts, and a JSON body with more than 32 levels.</summary>
+    [Theory]
+    [InlineData(20)]
+    [InlineData(31)]
+    [InlineData(32)]
+    [InlineData(33)]
+    [InlineData(60)]
+    [InlineData(80)]
+    public async Task ADeepRequest_IsAnErrorOfTheClient(int depth)
+    {
+        var json = "{\"folders\":7}";
+        for (var at = 1; at < depth; at++) json = "{\"name\":\"a\",\"folders\":[" + json + "]}";
+        foreach (var host in new[] { "/minimal", "/mvc" })
+            Assert.StartsWith("400 ", await AnswerAsync("POST", host + "/folders", Json, json));
+
+        var form = string.Concat(Enumerable.Repeat("folders[0].", depth)) + "name=a";
+        using var response = await shop.Client.PostAsync("/pages/folder", new StringContent(form, Encoding.UTF8, Form));
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.False((bool)JsonNode.Parse(await response.Content.ReadAsStringAsync())!["isValid"]!);
+    }
+
+    [Fact]
+    public async Task AHeader_IsReadFromTheHeader()
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/mvc/header?X-Order=8&X-Counts=9") { Headers = { { "X-Order", "7" }, { "X-Counts", "1, 2" } } };
+        using var response = await shop.Client.SendAsync(request);
+        Assert.Equal("[\"7 1+2\"]", await response.Content.ReadAsStringAsync());
+        Assert.Equal("""400 {"X-Order":["MissingRequired"]}""", await AnswerAsync("GET", "/mvc/header?X-Order=8"));
+    }
+
+    [Fact]
+    public async Task ABinderOfTheHost_ReadsItsOwnValue() =>
+        Assert.Equal("200 [9]", await AnswerAsync("GET", "/mvc/stored?page=2"));
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"contact":null}""")]
+    public async Task ATypeOfTheHost_StillNeedsItsParts(string body) =>
+        Assert.Equal("""400 {"Contact":["The Contact field is required."]}""", await AnswerAsync("POST", "/mvc/envelope", Json, body));
+
+    [Theory]
+    [InlineData("phones[home]=0", """{"name":["MissingRequired"],"phones[\u0022home\u0022]":["InvalidQuantity"]}""")]
+    [InlineData("name=Ada&phones[home]=1", "{}")]
+    public async Task ABoundProperty_HasTheErrorsOfTheParser(string form, string expected)
+    {
+        using var response = await shop.Client.PostAsync("/bound", new StringContent(form, Encoding.UTF8, Form));
+        Assert.Equal(expected, await response.Content.ReadAsStringAsync());
+    }
+
     /// <summary>A page shows the errors beside the fields, and keeps what the user wrote.</summary>
     [Theory]
     [InlineData("/pages/order", "order.id=0&order.lines[0].count=x&order.tags=a&order.tags=b",
         """{"model":null,"errors":{"order.id":["InvalidOrderId"],"order.gift":["MissingRequired"],"order.channel":["MissingRequired"],"order.lines[0].sku":["MissingRequired"],"order.lines[0].count":["InvalidFormat"]},"attempted":{"order.id":"0","order.lines[0].count":"x","order.tags":"a,b"},"isValid":false}""")]
     [InlineData("/pages/order", "id=0&lines[0].count=x",
-        """{"model":null,"errors":{"id":["InvalidOrderId"],"gift":["MissingRequired"],"tags":["MissingRequired"],"channel":["MissingRequired"],"lines[0].sku":["MissingRequired"],"lines[0].count":["InvalidFormat"]},"attempted":{"action":"Order","controller":"Pages","id":"0","lines[0].count":"x"},"isValid":false}""")]
+        """{"model":null,"errors":{"id":["InvalidOrderId"],"gift":["MissingRequired"],"tags":["MissingRequired"],"channel":["MissingRequired"],"lines[0].sku":["MissingRequired"],"lines[0].count":["InvalidFormat"]},"attempted":{"id":"0","lines[0].count":"x"},"isValid":false}""")]
+    [InlineData("/pages/typed", "id=7", """{"model":7,"errors":{},"attempted":{"id":"7"},"isValid":true}""")]
+    [InlineData("/pages/typed/7", "", """{"model":7,"errors":{},"attempted":{"id":"7"},"isValid":true}""")]
     [InlineData("/pages/editor", "edit.id=7&edit.contact.name=Ada&edit.contact.phones[home]=0",
-        """{"model":null,"errors":{"edit.Contact.phones[\u0022home\u0022]":["InvalidQuantity"]},"attempted":{"edit.contact.name":"Ada","edit.contact.phones[home]":"0","edit.Id":"7"},"isValid":false}""")]
+        """{"model":null,"errors":{"edit.Contact.phones[\u0022home\u0022]":["InvalidQuantity"]},"attempted":{"edit.contact.name":"Ada","edit.contact.phones[home]":"0","edit.id":"7"},"isValid":false}""")]
     [InlineData("/pages/editor", "edit.id=7",
-        """{"model":null,"errors":{},"attempted":{"edit.Id":"7"},"isValid":true}""")]
+        """{"model":null,"errors":{},"attempted":{"edit.id":"7"},"isValid":true}""")]
     [InlineData("/pages/editor", "edit.contact.name=Ada&edit.contact.phones[home]=1",
         """{"model":"Ada","errors":{"edit.Id":["MissingRequired"]},"attempted":{"edit.contact.name":"Ada","edit.contact.phones[home]":"1"},"isValid":false}""")]
     [InlineData("/pages/merge", "phones[home]=0",
@@ -90,7 +167,11 @@ public sealed class RequestTests(ShopHost shop) : IClassFixture<ShopHost>
     private async Task<string> AnswerAsync(string method, string url, string? type = null, string? body = null)
     {
         using var request = new HttpRequestMessage(new HttpMethod(method), url);
-        if (body is not null) request.Content = new StringContent(body, Encoding.UTF8, type!);
+        if (body is not null)
+        {
+            request.Content = new ByteArrayContent(Encoding.UTF8.GetBytes(body));
+            request.Content.Headers.TryAddWithoutValidation("Content-Type", type);
+        }
         using var response = await shop.Client.SendAsync(request);
         var text = await response.Content.ReadAsStringAsync();
         Assert.Equal(response.StatusCode == HttpStatusCode.OK, response.Headers.Contains("X-Handled"));

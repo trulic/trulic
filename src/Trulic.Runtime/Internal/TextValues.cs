@@ -11,12 +11,11 @@ namespace Trulic.Runtime.Internal;
 [EditorBrowsable(EditorBrowsableState.Never)]
 public sealed class TextValues(IReadOnlyList<string?> texts) : IReadOnlyList<object?>
 {
-    /// <summary>
-    /// The one text of a scalar, or null for more than one. A Razor check box posts <c>true</c> before its hidden
-    /// <c>false</c>, so that pair is <c>true</c>.
-    /// </summary>
-    public string? Text =>
-        texts.Count == 1 || texts is [("true" or "True"), ("false" or "False")] ? texts[0] : null;
+    /// <summary>The one text of a scalar, or null for more than one.</summary>
+    public string? Text => texts.Count == 1 ? texts[0] : null;
+
+    /// <summary>Whether a Razor check box gave the texts: <c>true</c> before its hidden <c>false</c>.</summary>
+    public bool IsChecked => texts is [("true" or "True"), ("false" or "False")];
 
     public int Count => texts.Count;
 

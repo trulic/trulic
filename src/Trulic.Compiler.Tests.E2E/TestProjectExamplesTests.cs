@@ -211,7 +211,7 @@ public sealed class TestProjectExamplesTests
         var tests = ExamplesOf(shop);
 
         Assert.Equal(
-            ["Error TRULIC2173 Boxes.trulic(30): The example Box.Negative holds a value that fails a check: Value '-3' is not a valid Size."],
+            ["Error TRULIC2173 Boxes.trulic(30): The example Box.Negative holds no valid Size: it fails `value > 0` (Size.TooSmall)."],
             tests.Diagnostics);
         const string Remarks = "    /// <remarks>The example states this value. It is not evidence that a transition reaches the value.</remarks>\n";
         Assert.Equal(
@@ -229,7 +229,7 @@ public sealed class TestProjectExamplesTests
                 /// </summary>
             REMARKS    public static global::Shop.Boxes.Box<string> One => global::Trulic.Generated.TrulicExamples.Restore<global::Shop.Boxes.Box<string>>("Box.One", "{\"Item\":\"a\\\"b\",\"Size\":1}");
 
-            REMARKS    [global::System.Obsolete("The example Box.Negative holds a value that fails a check: Value '-3' is not a valid Size.", error: true)]
+            REMARKS    [global::System.Obsolete("The example Box.Negative holds no valid Size: it fails `value > 0` (Size.TooSmall).", error: true)]
                 public static global::Shop.Boxes.Box<long> Negative => throw new global::System.NotSupportedException();
 
             REMARKS    [global::System.Obsolete("The build cannot compute the example Box.Chosen. Write its values without a branch, a lambda or an extern call, or build the value in the test. Reason: the example Shop.Boxes.Box.Chosen needs a function's context when it is first read at line 20, column 1.", error: true)]
@@ -239,6 +239,124 @@ public sealed class TestProjectExamplesTests
             """.Replace("\r\n", "\n", StringComparison.Ordinal).Replace("REMARKS", Remarks, StringComparison.Ordinal),
             Assert.Single(tests.Sources, source => source.Hint == "Shop.Boxes.Examples.g.cs").Text);
         Assert.Equal("a\"b 1", Run(tests, "var box = Shop.Boxes.BoxExamples.One; return box.Item + \" \" + box.Size;", library));
+    }
+
+    /// <summary>A build log is no place for a protected value.</summary>
+    [Fact]
+    public void AFailedExample_NamesTheCheckWithoutTheValue()
+    {
+        var tests = ExamplesOf(new Project("Shop", "{}", ("Accounts.trulic", """
+            module Shop.Accounts
+
+            tag Secret redacts
+
+            type Password: String
+              check value.Length > 20 rejects TooShort
+
+              verify "long" {
+                ("123456789012345678901") == "123456789012345678901"
+                ("12345678901234567890") rejects TooShort
+              }
+
+            private pure Text(): String
+            {
+              return "private42"
+
+              verify "text" {
+                () == "private42"
+              }
+            }
+
+            shape Signup {
+              @Secret
+              Code: Password
+              Age: Integer
+
+              check Age > 17 rejects TooYoung
+
+              example Weak {
+                Code: Password(Text())
+                Age: 20
+              }
+
+              example Young {
+                Code: Password("123456789012345678901")
+                Age: Text().Length
+              }
+            }
+            """)));
+
+        Assert.Equal(
+            [
+                "Error TRULIC2173 Accounts.trulic(29): The example Signup.Weak holds no valid Password: it fails `value.Length > 20` (Password.TooShort).",
+                "Error TRULIC2173 Accounts.trulic(34): The example Signup.Young holds no valid Signup: it fails `Age > 17` (Signup.TooYoung).",
+            ],
+            tests.Diagnostics);
+        Assert.DoesNotContain("private42", string.Concat(tests.Sources.Select(source => source.Text)));
+    }
+
+    /// <summary>JSON has one null for two levels of an option.</summary>
+    [Fact]
+    public void AnExampleThatJsonCannotState_IsAMemberThatNoTestCanUse()
+    {
+        var shop = new Project("Shop", "{}", ("Notes.trulic", """
+            module Shop.Notes
+
+            shape Note {
+              Text: Option<Option<String>>
+
+              example Full {
+                Text: Some(Some("a"))
+              }
+
+              example Empty {
+                Text: None
+              }
+
+              example Cleared {
+                Text: Some(None)
+              }
+            }
+            """));
+        var tests = ExamplesOf(shop);
+
+        Assert.Empty(tests.Diagnostics);
+        Assert.Contains("Reason: it holds `Some(None)`, which JSON writes as `None`.\", error: true)]\n    public static global::Shop.Notes.Note Cleared", tests.Sources.Single(source => source.Hint == "Shop.Notes.Examples.g.cs").Text);
+        Assert.Equal("Some(Some(\"a\")) None", Run(tests, "return Shop.Notes.NoteExamples.Full.Text + \" \" + Shop.Notes.NoteExamples.Empty.Text;", Build(shop)));
+    }
+
+    [Fact]
+    public void AnExampleOrATypeWithTheNameOfTheClass_KeepsItsName()
+    {
+        var shop = new Project("Shop", "{}", ("Carts.trulic", """
+            module Shop.Carts
+
+            shape Cart {
+              Size: Integer
+
+              example CartExamples {
+                Size: 1
+              }
+            }
+
+            shape Box {
+              Size: Integer
+
+              example One {
+                Size: 2
+              }
+            }
+
+            shape BoxExamples {
+              Size: Integer
+
+              example One {
+                Size: 3
+              }
+            }
+            """));
+
+        Assert.Equal("1 2 3", Run(ExamplesOf(shop), "return $\"{Shop.Carts.CartExamples.CartExamples_.Size} {Shop.Carts.BoxExamples_.One.Size} {Shop.Carts.BoxExamplesExamples.One.Size}\";", Build(shop)));
     }
 
     [Fact]

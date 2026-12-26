@@ -1,6 +1,8 @@
+using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
+using Microsoft.Net.Http.Headers;
 
 namespace Trulic.AspNetCore;
 
@@ -10,16 +12,17 @@ namespace Trulic.AspNetCore;
 /// <param name="IsMalformed">Whether the body is no JSON.</param>
 internal readonly record struct RequestBody(object? Raw, int? Status = null, bool IsMalformed = false)
 {
-    internal static async ValueTask<RequestBody> ReadAsync(HttpContext context, JsonSerializerOptions? options)
+    internal static async ValueTask<RequestBody> ReadAsync(HttpContext context, JsonSerializerOptions options)
     {
         var request = context.Request;
         if (request.ContentLength == 0 || context.Features.Get<IHttpRequestBodyDetectionFeature>() is { CanHaveBody: false })
             return default;
-        if (!request.HasJsonContentType())
+        if (!request.HasJsonContentType() || Encoded(request) is not { } encoding)
             return new(null, StatusCodes.Status415UnsupportedMediaType);
         try
         {
-            return new(await request.ReadFromJsonAsync<JsonElement>(options, context.RequestAborted));
+            var body = encoding == Encoding.UTF8 ? request.Body : Encoding.CreateTranscodingStream(request.Body, encoding, Encoding.UTF8, leaveOpen: true);
+            return new(await JsonSerializer.DeserializeAsync<JsonElement>(body, options, context.RequestAborted));
         }
         catch (BadHttpRequestException refused)
         {
@@ -28,6 +31,23 @@ internal readonly record struct RequestBody(object? Raw, int? Status = null, boo
         catch (JsonException)
         {
             return new(null, IsMalformed: true);
+        }
+    }
+
+    /// <summary>The encoding of the body, or null for one that .NET does not know. <c>ReadFromJsonAsync</c> throws an
+    /// exception for that one.</summary>
+    private static Encoding? Encoded(HttpRequest request)
+    {
+        if (!MediaTypeHeaderValue.TryParse(request.ContentType, out var type) || !type.Charset.HasValue) return Encoding.UTF8;
+        var name = HeaderUtilities.RemoveQuotes(type.Charset);
+        if (name.Equals("utf-8", StringComparison.OrdinalIgnoreCase)) return Encoding.UTF8;
+        try
+        {
+            return Encoding.GetEncoding(name.ToString());
+        }
+        catch (Exception unknown) when (unknown is ArgumentException or NotSupportedException)
+        {
+            return null;
         }
     }
 }

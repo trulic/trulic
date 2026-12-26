@@ -67,6 +67,12 @@ entity Order {
   }
 }
 
+/// A part of the catalog. It can hold parts of its own.
+shape Folder {
+  Name: String
+  Folders: List<Folder>
+}
+
 /// A filter for the list of orders.
 shape OrderQuery {
   Channel: Option<Channel>

@@ -94,8 +94,13 @@ public sealed class HostTests(ShopHost shop) : IClassFixture<ShopHost>
     {
         { (Parsed<Order> order, Parsed<Contact> contact) => "", "The endpoint 'HTTP: POST /refused' reads its body for the parameter 'contact' and for another one. Use one type for the whole body." },
         { ([FromBody] JsonElement other, Parsed<Contact> contact) => "", "The endpoint 'HTTP: POST /refused' reads its body for the parameter 'contact' and for another one. Use one type for the whole body." },
+        { ([FromBody] Parsed<Contact> contact) => "", BoundByAttribute("contact") },
+        { ([FromBody] Parsed<Channel> channel) => "", BoundByAttribute("channel") },
         { (Parsed<string> name) => "", "The parameter 'name' holds System.String, which Trulic did not generate. Bind it without Parsed<T>." },
     };
+
+    private static string BoundByAttribute(string name) =>
+        $"The parameter '{name}' has the attribute [FromBody]. Parsed<T> finds its value itself: the body, or the route and the query string. Remove the attribute.";
 
     [Theory]
     [MemberData(nameof(Refused))]

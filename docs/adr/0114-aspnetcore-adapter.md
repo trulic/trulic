@@ -15,6 +15,7 @@ A host had to read the raw body, call the generated parser and write the respons
 - **A request can only create.** The package has no option that restores a value. A saved state in a request would skip the transitions, and [restoration](../usage-guide.md#restoring-persisted-values-with-domainrestorer) belongs to the code that reads the store.
 - **Codes by default.** The code is the contract that [`openapi.json`](0110-parse-errors-in-openapi.md) describes. A message can change, and can hold text of the rules that a client must not see. One option selects the messages.
 - **One set of names.** A form, a query string and an error use the same path, such as `items[0].quantity`. A page can then put an error beside its field.
+- **The names of a form and a query string ignore case, as ASP.NET Core does.** The names of a JSON body do not, because the generated parser reads them.
 - **The runtime finds the parser.** It already does so for `Input<T>`. A new interface on the generated types would need a second target framework for the runtime.
 
 ## Alternatives
@@ -25,6 +26,7 @@ A source generator for endpoints would write what one generic type does.
 
 ## Limits
 
-ASP.NET Core does not list a `Parsed<T>` from the route or the query string of a Minimal API in its OpenAPI document, because it does not know where the parameter comes from.
+The OpenAPI document of ASP.NET Core does not show the fields of a generated type, which has a JSON converter of its own. It does not list a `Parsed<T>` from the route or the query string, because it does not know where the parameter comes from.
+A `Parsed<T>` takes no binding attribute, so its name in the request is the name of the parameter.
 An endpoint reads its body once, for one parameter.
 Reopen this decision if ASP.NET Core can bind a type that it does not own in a Minimal API. The wrapper is then not necessary.

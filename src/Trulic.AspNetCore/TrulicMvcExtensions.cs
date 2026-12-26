@@ -37,10 +37,29 @@ public static class TrulicMvcExtensions
         ArgumentNullException.ThrowIfNull(modelState);
         ArgumentNullException.ThrowIfNull(errors);
         ArgumentNullException.ThrowIfNull(prefix);
+        // The model state drops an error beyond its limit, which counts the errors that MVC finds itself.
+        modelState.MaxAllowedErrors = (int)Math.Min(int.MaxValue, (long)modelState.MaxAllowedErrors + errors.Count);
         foreach (var error in errors)
         {
             var name = prefix.Length == 0 ? error.Path : error.Path.Length == 0 ? prefix : error.Path[0] == '[' ? prefix + error.Path : $"{prefix}.{error.Path}";
-            modelState.AddModelError(name, errorText?.Invoke(new ParseError(name, error.Code, error.Message, error.Meta)) ?? error.Code);
+            var text = errorText?.Invoke(new ParseError(name, error.Code, error.Message, error.Meta)) ?? error.Code;
+            while (!modelState.TryAccept(name, state => state.AddModelError(name, text)))
+                name = name[..name.LastIndexOfAny(['.', '['])];
+        }
+    }
+
+    /// <summary>Whether the model state can hold <paramref name="name"/>. It throws an exception for a name with more parts
+    /// than <c>MvcOptions.MaxModelBindingRecursionDepth</c>.</summary>
+    internal static bool TryAccept(this ModelStateDictionary modelState, string name, Action<ModelStateDictionary> change)
+    {
+        try
+        {
+            change(modelState);
+            return true;
+        }
+        catch (InvalidOperationException) when (name.AsSpan().ContainsAny('.', '['))
+        {
+            return false;
         }
     }
 }
