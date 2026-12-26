@@ -30,10 +30,13 @@ internal sealed class ParseErrorSurface
     private readonly Dictionary<BoundModule, CoreModule> _core = [];
     private readonly Dictionary<(string Type, Source Source), (ImmutableArray<Error> Errors, ImmutableArray<Call> Calls)> _own = [];
     private readonly Dictionary<(string Type, Source Source), Reach> _reach = [];
+    private readonly Dictionary<BoundModule, HashSet<string>> _redactingTags = [];
+    private readonly IReadOnlyList<BoundModule> _modules;
     private readonly TrulicProjectConfig _config;
 
     public ParseErrorSurface(IReadOnlyList<BoundModule> modules, TrulicProjectConfig config)
     {
+        _modules = modules;
         _config = config;
         foreach (var module in modules)
             foreach (var declaration in module.Declarations)
@@ -193,7 +196,7 @@ internal sealed class ParseErrorSurface
 
         public IEnumerable<Error> Declared(Read type, ImmutableArray<Step> path, Source source)
         {
-            var instance = Key(type);
+            var instance = surface.Key(type);
             if (calls is null)
             {
                 // A type that leads back to one the walk is in would repeat its paths without end.
@@ -209,7 +212,7 @@ internal sealed class ParseErrorSurface
                 .GroupBy(each => each.Name, StringComparer.Ordinal).ToDictionary(each => each.Key, each => each.First().Argument, StringComparer.Ordinal));
             Read? At(BoundTypeRef written) => written.Type is { } bound ? new(bound, reader) : null;
             Step Wire(string field) => new Step.Field(surface._config.BoundaryFor(module.Name).WireName(field));
-            bool IsProtected(BoundField field) => field.Tags.Any(tag => module.Analysis.RedactingTags.Contains(tag.Name));
+            bool IsProtected(BoundField field) => field.Tags.Any(tag => surface.RedactingTags(module).Contains(tag.Name));
             IEnumerable<Error> Fields(IEnumerable<BoundField> fields, ImmutableArray<Step> at) =>
                 fields.SelectMany(field => Slot(At(field.Type), at.Add(Wire(field.Name)), IsProtected(field)));
 
@@ -240,14 +243,16 @@ internal sealed class ParseErrorSurface
                 if (union.Transitions is { InitState: null }) return [new(path, "CreationNotAllowed")];
                 // Creation reads the payload of the initial state alone.
                 var start = union.Transitions?.InitState;
+                bool IsRead(string name) => start is null || name == start;
                 var typed = union.TypeCases.Length > 0;
                 var payload = path.Add(new Step.Field("value"));
-                var cases = union.TypeCases.Select(each => (Name: each.CaseName, Errors: Slot(At(each), payload, redact: false)))
-                    .Concat(union.Variants.Select(variant => (variant.Name, Errors: variant.Fields.IsEmpty ? []
-                        : typed ? Fields(variant.Fields, payload).Prepend(new(payload, InvalidFormat))
-                        : Fields(variant.Fields, path.Add(new Step.Field(variant.Name)))))).ToList();
-                return cases.Where(each => start is null || each.Name == start).SelectMany(each => each.Errors)
-                    .Concat(start is not null && cases.Any(each => each.Name != start) ? [new(path, "InvalidInitialState")] : [])
+                var types = union.TypeCases.Where(each => IsRead(each.CaseName)).SelectMany(each => Slot(At(each), payload, redact: false));
+                var variants = union.Variants.Where(each => IsRead(each.Name)).SelectMany(variant => variant.Fields.IsEmpty ? []
+                    : typed ? Fields(variant.Fields, payload).Prepend(new(payload, InvalidFormat))
+                    : Fields(variant.Fields, path.Add(new Step.Field(variant.Name))));
+                return types.Concat(variants)
+                    .Concat(union.TypeCases.Select(each => each.CaseName).Concat(union.Variants.Select(each => each.Name)).All(IsRead)
+                        ? [] : [new(path, "InvalidInitialState")])
                     .Prepend(new(path, "UnknownUnionTag")).Prepend(new(path, InvalidFormat));
             }
         }
@@ -258,12 +263,32 @@ internal sealed class ParseErrorSurface
         type.Type.Identity is BoundTypeIdentity.TypeParameter parameter && type.In.Arguments.TryGetValue(parameter.Name, out var argument)
             ? argument : type;
 
-    /// <summary>The identity of the type with each type parameter replaced.</summary>
-    private static string Key(Read type) => ConversionLattice.Key(Closed(type));
+    /// <summary>The identity of the parser of the type: its declaration and each type argument, with the project that the
+    /// argument comes from. Whether a call is foreign depends on that project.</summary>
+    private string Key(Read written)
+    {
+        var read = Argument(written);
+        var name = read.Type.Identity switch
+        {
+            BoundTypeIdentity.Declared declared => $"{declared.ModuleName}::{declared.Name}",
+            BoundTypeIdentity.BuiltIn builtIn => builtIn.Name,
+            _ => ConversionLattice.Key(read.Type),
+        };
+        return read.Type.TypeArguments.Count == 0 ? name
+            : $"{name}<{string.Join(", ", read.Type.TypeArguments.Select(argument => Origin(new(argument, read.In))))}>";
 
-    private static BoundType Closed(Read type) => type.In.Arguments.Count == 0 ? type.Type
-        : type.In.Module.Analysis.SubstituteTypeParameters(type.Type, type.In.Module.Name, type.In.Declaration,
-            type.In.Arguments.ToDictionary(argument => argument.Key, argument => Closed(argument.Value), StringComparer.Ordinal));
+        string Origin(Read argument) => $"{ProjectOf(Argument(argument).In.Module)}|{Key(argument)}";
+    }
+
+    /// <summary>The tags that redact where the project of <paramref name="module"/> emits its parsers
+    /// (<see cref="CodeGen.CSharpEmitter.CollectRedactingTags"/>).</summary>
+    private HashSet<string> RedactingTags(BoundModule module)
+    {
+        if (!_redactingTags.TryGetValue(module, out var tags))
+            _redactingTags[module] = tags = CodeGen.CSharpEmitter.CollectRedactingTags(
+                [.. _modules.Where(other => _config.Reads(module.Name, other.Name)).Select(other => other.Syntax)]);
+        return tags;
+    }
 
     private bool IsOptionAlias(BoundType type) =>
         Find(type) is { Declaration: BoundTypeAliasDecl { Base.Type: { } written } }

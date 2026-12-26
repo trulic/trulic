@@ -23,7 +23,7 @@ public sealed class OpenApiParseErrorE2ETests
     private static readonly string[] Values =
     [
         "null", "true", "\"x\"", "\"\"", "\"a@b\"", "-1", "0", "1", "100", "1.5", "[]", "[null]", "{}", "\"2026-01-01T00:00:00\"",
-        """{ "$type": "Closed" }""", """{ "$type": "TooHigh" }""", """{ "case": "Cash" }""", """{ "case": "Cash", "value": 5 }""",
+        """{ "$type": "Closed" }""", """{ "$type": "TooHigh" }""", """{ "case": "Order" }""", """{ "case": "Cash" }""", """{ "case": "Cash", "value": 5 }""",
     ];
 
     private static readonly string[] Keys = ["null", "x", "", "0", "-1", "a\"b\\c", "{}", """{"Sku":1,"Count":0}""", """{"Sku":"s"}""", """{"Count":"x"}"""];
@@ -194,6 +194,19 @@ public sealed class OpenApiParseErrorE2ETests
             """, "Status", "pascal",
             ["""{ "$type": "Open" }"""]
         },
+        {
+            """
+            union Stage(Order) {
+              Live
+
+              transitions {
+                init Live
+              }
+            }
+            shape Order { Item: Stage, Time: Option<Instant> }
+            """, "Order", "pascal",
+            ["""{ "Item": { "case": "Live" }, "Time": "2026-01-01T00:00:00Z" }"""]
+        },
     };
 
     [Theory]
@@ -201,43 +214,75 @@ public sealed class OpenApiParseErrorE2ETests
     public void TheSchema_HasExactlyTheErrorsThatTheParserReturns(string declarations, string type, string casing, string[] inputs) =>
         Compare(library: null, declarations, type, casing, inputs);
 
-    /// <summary>The parser of a referenced project starts its paths at its own root, so a tag there cannot cut the map key of
-    /// the project that calls it. A tag of the calling project still can.</summary>
-    [Fact]
-    public void TheSchema_KeepsTheKeyAboveAParserOfAReferencedProject() =>
-        Compare(
-            """
-            module Lib
+    /// <summary>A referenced project has its own compiled parsers. Each starts its paths at its own root, where a tag cannot
+    /// cut the map key of the project that calls it, and reads the tags that its own project sees.</summary>
+    [Theory]
+    [InlineData("Box, Entry, Node, Secret",
+        """
+        module Lib
 
-            tag Secret propagates redacts
+        tag Secret propagates redacts
 
-            type Stamp: Instant
+        type Stamp: Instant
 
-            shape Entry { @Secret Time: Stamp, Times: Map<String, Stamp> }
+        shape Entry { @Secret Time: Stamp, Times: Map<String, Stamp> }
 
-            shape Box<T> { @Secret Item: T }
+        shape Box<T> { @Secret Item: T }
 
-            shape Node { @Secret Time: Stamp, Next: Option<Node> }
-            """,
-            """
-            shape Mail { @Secret To: Email }
-            shape Order {
-              Stock: Map<String, Entry>
-              Boxed: Map<String, Box<Mail>>
-              Nodes: Map<String, Node>
-              @Secret Held: Map<String, Entry>
-              @Secret Entry: Entry
-            }
-            """, "Order", "pascal",
-            ["""{ "Stock": { "k": { "Time": "2026-01-01T00:00:00Z", "Times": { "t": "2026-01-01T00:00:00Z" } } }, "Boxed": { "k": { "Item": { "To": "a@b" } } }, "Nodes": { "k": { "Time": "2026-01-01T00:00:00Z", "Next": { "Time": "2026-01-01T00:00:00Z", "Next": null } } }, "Held": { "k": { "Time": "2026-01-01T00:00:00Z", "Times": { "t": "2026-01-01T00:00:00Z" } } }, "Entry": { "Time": "2026-01-01T00:00:00Z", "Times": { "t": "2026-01-01T00:00:00Z" } } }"""]);
+        shape Node { @Secret Time: Stamp, Next: Option<Node> }
+        """,
+        """
+        shape Mail { @Secret To: Email }
+        shape Order {
+          Stock: Map<String, Entry>
+          Boxed: Map<String, Box<Mail>>
+          Nodes: Map<String, Node>
+          @Secret Held: Map<String, Entry>
+          @Secret Entry: Entry
+        }
+        """,
+        """{ "Stock": { "k": { "Time": "2026-01-01T00:00:00Z", "Times": { "t": "2026-01-01T00:00:00Z" } } }, "Boxed": { "k": { "Item": { "To": "a@b" } } }, "Nodes": { "k": { "Time": "2026-01-01T00:00:00Z", "Next": { "Time": "2026-01-01T00:00:00Z", "Next": null } } }, "Held": { "k": { "Time": "2026-01-01T00:00:00Z", "Times": { "t": "2026-01-01T00:00:00Z" } } }, "Entry": { "Time": "2026-01-01T00:00:00Z", "Times": { "t": "2026-01-01T00:00:00Z" } } }""")]
+    [InlineData("Entry",
+        """
+        module Lib
 
-    private static void Compare(string? library, string declarations, string type, string casing, string[] inputs)
+        tag Internal
+
+        shape Entry { @Internal Values: Map<String, Instant> }
+        """,
+        """
+        tag Internal propagates redacts
+
+        shape Order { Item: Entry, @Internal Own: Map<String, Instant> }
+        """,
+        """{ "Item": { "Values": { "k": "2026-01-01T00:00:00Z" } }, "Own": { "k": "2026-01-01T00:00:00Z" } }""")]
+    [InlineData("Data, Entry, Node",
+        """
+        module Lib
+
+        tag Secret propagates redacts
+
+        type Stamp: Instant
+
+        shape Data { @Secret Time: Stamp }
+
+        shape Node<T> { Item: Option<T>, Kids: Option<Map<String, Node<T>>> }
+
+        shape Entry { Tree: Node<Data> }
+        """,
+        "shape Order { Local: Entry, Tree: Node<Data> }",
+        """{ "Local": { "Tree": { "Item": { "Time": "2026-01-01T00:00:00Z" }, "Kids": { "k": { "Item": { "Time": "2026-01-01T00:00:00Z" }, "Kids": {} } } } }, "Tree": { "Item": { "Time": "2026-01-01T00:00:00Z" }, "Kids": { "k": { "Item": { "Time": "2026-01-01T00:00:00Z" }, "Kids": {} } } } }""")]
+    public void TheSchema_FollowsTheParsersOfAReferencedProject(string imports, string library, string declarations, string input) =>
+        Compare(library, declarations, "Order", "pascal", [input], imports);
+
+    private static void Compare(string? library, string declarations, string type, string casing, string[] inputs, string imports = "")
     {
         var (config, problems) = TrulicProjectConfigLoader.Parse(
             $$"""{ "boundary": { "casing": "{{casing}}" }, "docs": { "formats": ["markdown", "openapi"] } }""", "trulic.json");
         Assert.Empty(problems);
         var shop = library is null ? Common + declarations
-            : Common.Replace("module Shop\n", "module Shop\n\nimport Lib { Box, Entry, Node, Secret }\n").Replace("tag Secret propagates redacts\n\n", "") + declarations;
+            : Common.Replace("module Shop\n", $"module Shop\n\nimport Lib {{ {imports} }}\n")
+                .Replace("tag Secret propagates redacts\n\n", library.Contains("tag Secret") ? "" : "tag Secret propagates redacts\n\n") + declarations;
         ParsedModule[] modules = library is null ? [TrulicParser.Parse(shop)] : [TrulicParser.Parse(library), TrulicParser.Parse(shop)];
         string[] paths = [.. modules.Select(module => module.Name + "/" + module.Name + ".trulic")];
         if (library is not null)

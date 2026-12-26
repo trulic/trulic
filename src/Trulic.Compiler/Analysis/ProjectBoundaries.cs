@@ -69,7 +69,9 @@ public sealed class ProjectBoundaries
         // The build and editor serialize these maps for replay and can load the same files in different orders.
         var prefixes = new SortedDictionary<string, string?>(StringComparer.Ordinal);
         var boundaries = new SortedDictionary<string, BoundaryConfig>(StringComparer.Ordinal);
-        var projects = new Dictionary<string, string>(StringComparer.Ordinal);
+        var projects = new Dictionary<string, ReferenceProject>(StringComparer.Ordinal);
+        var references = Projects.ToDictionary(project => project,
+            project => new Lazy<ReferenceProject>(() => new(project.Directory, [.. SeenFrom(project).Projects.Select(read => read.Directory)])));
         for (var i = 0; i < moduleNames.Count && paths is not null && i < paths.Count; i++)
         {
             if (ProjectOf(paths[i]) is not { } project)
@@ -80,7 +82,7 @@ public sealed class ProjectBoundaries
             {
                 prefixes[moduleNames[i]] = project.Config.NamespacePrefix;
                 boundaries[moduleNames[i]] = project.Config.Boundary;
-                projects[moduleNames[i]] = project.Directory;
+                projects[moduleNames[i]] = references[project].Value;
             }
         }
         foreach (var name in own)
