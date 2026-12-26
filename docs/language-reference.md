@@ -945,7 +945,7 @@ non-generic companion class, apart from its fields, so there a field may take
 one of these names.
 
 An example is a named fixture owned by its record for verification, the editor,
-and living documentation. Production functions, transitions, and record checks
+living documentation, and [C# test projects](usage-guide.md#157-use-examples-in-c-tests). Production functions, transitions, and record checks
 cannot reference an example (`TRULIC2199`), and emitted production assemblies
 omit example values and accessors in both Debug and Release builds (#1762).
 An example may read other examples, but not itself. Each example of a cycle
@@ -11008,7 +11008,7 @@ For a complete example, see `examples/EventsAndProjections.trulic`.
 
 ## 8. Attached Examples
 
-To provide canonical test data without polluting the global namespace, Trulic introduces **Attached Examples**. Examples are defined _inside_ the shape or type definition using the `example` keyword and support **optional descriptions**.
+To provide canonical test data without polluting the global namespace, Trulic introduces **Attached Examples**. Examples are defined _inside_ the shape or type definition using the `example` keyword. A `///` comment describes one.
 
 ```trulic ignore
 shape Order {
@@ -11022,7 +11022,8 @@ shape Order {
     Status: OrderStatus.Draft
   }
 
-  example Premium("High-value order") {
+  /// High-value order
+  example Premium {
     Id: "22222222-2222-2222-2222-222222222222"
     Email: "vip@example.com"
     Status: OrderStatus.Confirmed("2024-01-01T12:00:00Z")

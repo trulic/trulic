@@ -362,6 +362,7 @@ The shell feeds validated data into the core and reacts to the explicit domain o
 - `examples/EventsAndProjections.trulic`: write-side event emission and read models
 - `examples/Governance.trulic`: typed tags, governance metadata, and sanitization boundaries
 - `examples/AdvancedPatterns.trulic`: contextual capabilities, generic envelopes, and bytes usage
+- [`samples/message-consumer`](samples/message-consumer/README.md): a C# worker that reads new and saved orders from two queues
 
 ## Branding
 

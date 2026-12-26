@@ -108,6 +108,8 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0074. Check that a .NET caller supplied a value](0074-dotnet-caller-contract.md)
 - [0109. Require a cast where C# puts a base value into an alias](0109-an-alias-is-entered-by-a-cast-in-csharp.md)
 - [0110. Describe the errors of a parser in an OpenAPI file of its own](0110-parse-errors-in-openapi.md)
+- [0113. Generate the examples of a domain library into its test projects](0113-examples-in-test-projects.md)
+- [0114. Bind ASP.NET Core requests in a package of its own](0114-aspnetcore-adapter.md)
 
 ## Compiler and verification runtime
 

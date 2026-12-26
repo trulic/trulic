@@ -1,15 +1,22 @@
 #!/usr/bin/env bash
-# Runs each sample against Trulic packages built from this checkout. Pass --no-build to pack the last build.
+# Runs each sample against Trulic packages built from this checkout.
+# With a folder of packages as argument, it uses those and the last Release build of the CLI.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-for project in Trulic.Runtime Trulic.SourceGenerator; do
-  dotnet pack "$root/src/$project/$project.csproj" -c Release -o "$work/feed" "$@"
-done
-package=$(basename "$work"/feed/Trulic.Runtime.*.nupkg .nupkg)
+if [[ $# -gt 0 ]]; then
+  feed=$(cd "$1" && pwd -P)
+else
+  feed="$work/feed"
+  dotnet build "$root/src/Trulic.Cli/Trulic.Cli.csproj" -c Release
+  for project in Trulic.Runtime Trulic.SourceGenerator; do
+    dotnet pack "$root/src/$project/$project.csproj" -c Release -o "$feed"
+  done
+fi
+package=$(basename "$feed"/Trulic.Runtime.*.nupkg .nupkg)
 export TrulicVersion=${package#Trulic.Runtime.}
 
 # Two builds of one commit have the same version, so the shared package folder can hold an older one.
@@ -19,7 +26,7 @@ cat > "$RestoreConfigFile" <<CONFIG
 <configuration>
   <packageSources>
     <clear />
-    <add key="checkout" value="$work/feed" />
+    <add key="checkout" value="$feed" />
     <add key="nuget.org" value="https://api.nuget.org/v3/index.json" />
   </packageSources>
   <packageSourceMapping>
@@ -30,7 +37,7 @@ cat > "$RestoreConfigFile" <<CONFIG
 CONFIG
 
 for domain in "$root"/samples/*/*/trulic.json; do
-  (cd "$(dirname "$domain")" && dotnet run --project "$root/src/Trulic.Cli" -c Release "$@" -- compile)
+  (cd "$(dirname "$domain")" && dotnet "$root/src/Trulic.Cli/bin/Release/net11.0/trulic.dll" compile)
 done
 for tests in "$root"/samples/*/*.Tests/; do
   dotnet test "$tests" -c Release

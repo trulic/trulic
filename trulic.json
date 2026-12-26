@@ -24,8 +24,8 @@
   },
   "exclude": [
     "eng/**",
-    "samples/bad/**",
-    "samples/refactors/**",
+    "samples/**",
+    "src/Trulic.AspNetCore.Tests/**",
     "src/Trulic.Compiler.Tests/**",
     "src/Trulic.Testing.Tests/**"
   ]
