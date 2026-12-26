@@ -16,7 +16,7 @@ _Project: `examples`_
 - Name redaction returns a placeholder · `RedactName` · verified
 - Sanitize profile · `SanitizeForPublic` · verified
 
-**Evidence in this build** · source `9def99fe9c8a`
+**Evidence in this build** · source `024fd57358db`
 
 - **Build:** passed
 - **Examples:** 4 passed ([ExtractEmailDomain](Examples.Governance.md#/declarations/function/45787472616374456d61696c446f6d61696e) 1, [RedactEmail](Examples.Governance.md#/declarations/function/526564616374456d61696c) 1, [RedactName](Examples.Governance.md#/declarations/function/5265646163744e616d65) 1, [SanitizeForPublic](Examples.Governance.md#/declarations/function/53616e6974697a65466f725075626c6963) 1)
@@ -27,12 +27,12 @@ _Project: `examples`_
 
 ## Verification work
 
-- `Examples.Governance.ExtractEmailDomain` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Boundary 10, Draw 12. Independent draws 1. Generator 4, seed 42.
-- `Examples.Governance.RedactEmail` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Trace 1, Boundary 10, Draw 11. Independent draws 1. Generator 4, seed 42.
-- `Examples.Governance.RedactName` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Trace 1, Boundary 3, Draw 17. Independent draws 1. Generator 4, seed 42.
-- `Examples.Governance.SanitizeForPublic` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Boundary 17, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.Governance.ExtractEmailDomain` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Boundary 10, Draw 11. Independent draws 1. Generator 4, seed 42.
+- `Examples.Governance.RedactEmail` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Trace 1, Boundary 10, Draw 10. Independent draws 1. Generator 4, seed 42.
+- `Examples.Governance.RedactName` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Trace 1, Boundary 3, Draw 16. Independent draws 1. Generator 4, seed 42.
+- `Examples.Governance.SanitizeForPublic` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Boundary 16, Draw 1. Independent draws 1. Generator 4, seed 42.
 - Exploration · questions 4, failures 0, unresolved 4.
-- Inputs from the budget 72. Evaluator calls 72, emitted calls 0, reused observations 0.
+- Inputs from the budget 68. Evaluator calls 68, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

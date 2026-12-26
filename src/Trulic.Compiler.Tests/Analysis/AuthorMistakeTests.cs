@@ -44,6 +44,9 @@ public sealed class AuthorMistakeTests
     private static string Matches(string type, string pattern) =>
         $"pure F(x: {type}): Integer {{\n  return match x {{\n    {pattern} => 1\n    _ => 2\n  }}\n}}";
 
+    private static string MatchesBoth(string number, string flag) =>
+        $"pure F(x: Integer, y: Boolean): Integer {{\n  return match (x, y) {{\n    ({number}, {flag}) => 1\n    (_, _) => 2\n  }}\n}}";
+
     private static string Row(string expected) =>
         $"pure F(n: Integer): Box {{\n  return Stored(n)\n\n  verify \"row\" {{ (1) is {{ {expected} }} }}\n}}";
 
@@ -159,6 +162,19 @@ public sealed class AuthorMistakeTests
         { "pure F(n: Integer): Integer rejects Problem.Short {\n  reject Problem.Short(x => x)\n}", DiagnosticCodes.IntrinsicCallTypeMismatch, "`Problem.Short` takes a value here" },
 
         // Patterns.
+        { Matches("Integer", "> 5 && < 10"), DiagnosticCodes.UnexpectedToken, "test the rest in a guard: `_ when n > 5 && n < 10 => …`" },
+        { Matches("Integer", "> 5 and < 10"), DiagnosticCodes.UnexpectedToken, "test the rest in a guard" },
+        { Matches("Integer", "< 5 || > 10"), DiagnosticCodes.UnexpectedToken, "write one arm for each pattern" },
+        { Matches("Integer", "1 or 2"), DiagnosticCodes.UnexpectedToken, "write one arm for each pattern" },
+        { Matches("Option<Integer>", "Some(> 5 && < 10)"), DiagnosticCodes.UnexpectedToken, "test the rest in a guard" },
+        { Matches("Item", "Item { Count: > 5 && < 10 }"), DiagnosticCodes.UnexpectedToken, "test the rest in a guard" },
+        { Matches("Boolean", "!true"), DiagnosticCodes.UnexpectedToken, "write the value that matches" },
+        { Matches("Option<Boolean>", "Some(true) or None"), DiagnosticCodes.UnexpectedToken, "write one arm for each pattern, or use a guard" },
+        { Matches("Status", "Open or Shut"), DiagnosticCodes.UnexpectedToken, "write one arm for each pattern, or use a guard" },
+        { Matches("Status", "Open and Shut"), DiagnosticCodes.UnexpectedToken, "test the rest in a guard" },
+        { MatchesBoth("> 5 && < 10", "true"), DiagnosticCodes.UnexpectedToken, "name the test before the `match`, `let within = n > 5 && n < 10`" },
+        { MatchesBoth("< 5 || > 10", "true"), DiagnosticCodes.UnexpectedToken, "or name the test before the `match`: `let outside" },
+        { MatchesBoth("1", "!true"), DiagnosticCodes.UnexpectedToken, "or name the test before the `match`: `let open" },
         { "pure F(v: Status): Integer {\n  return match v { (1 + 1) => 1\n _ => 2 }\n}", DiagnosticCodes.LiteralPatternTypeMismatch, "the pattern `1 + 1` is `Integer`" },
         { "pure F(v: Integer): Integer {\n  return match v { (0 - 1).Size => 1\n _ => 2 }\n}", DiagnosticCodes.PatternOperandNotConstant, "`(0 - 1).Size`" },
         { "pure F(s: Status): Integer {\n  return match s { None => 1\n _ => 2 }\n}", DiagnosticCodes.UnknownVariantPattern, "name a variant of 'Status'" },

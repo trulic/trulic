@@ -13,7 +13,7 @@ _Project: `examples`_
 
 - a capture pays only its order and starts one shipment · `Payment` · verified
 
-**Evidence in this build** · source `9def99fe9c8a`
+**Evidence in this build** · source `024fd57358db`
 
 - **Build:** passed
 - **Examples:** 1 passed ([Payment](Commerce.Fulfilment.md#/declarations/entity/5061796d656e74) 1)
@@ -24,11 +24,11 @@ _Project: `examples`_
 
 ## Verification work
 
-- `Commerce.Fulfilment.Payment` arguments · search unavailable. Reason · no initial entry. Distinct inputs 0 of 16, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 4, seed 42.
-- `Commerce.Fulfilment.Order` arguments · search unavailable. Reason · no initial entry. Distinct inputs 0 of 16, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 4, seed 42.
-- `Commerce.Fulfilment.Shipment` arguments · search unavailable. Reason · no initial entry. Distinct inputs 0 of 17, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 4, seed 42.
-- Exploration · questions 3, failures 0, unresolved 3, of which 3 checked no input.
-- Inputs from the budget 0. Evaluator calls 0, emitted calls 0, reused observations 0.
+- `Commerce.Fulfilment.Payment` arguments · multi-step history · incomplete search. Reason · depth 4 of 4, 10 steps, 6 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 4 of 16, checked 4, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Boundary 4. Independent draws 0. Generator 4, seed 42.
+- `Commerce.Fulfilment.Order` arguments · multi-step history · reached the input budget. Reason · depth 4 of 4, 43 steps, 0 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 43. Evaluator only. Sources Boundary 16. Independent draws 0. Generator 4, seed 42.
+- `Commerce.Fulfilment.Shipment` arguments · multi-step history · incomplete search. Reason · depth 4 of 4, 43 steps, 0 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked, unsupported: facts for absent recipients. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 43. Evaluator only. Sources Boundary 16. Independent draws 0. Generator 4, seed 42.
+- Exploration · questions 3, failures 0, unresolved 3.
+- Inputs from the budget 36. Evaluator calls 96, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
@@ -90,15 +90,24 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 | `OrderId` | `Integer` |
 | `Status` | [PayState](Commerce.Fulfilment.md#/declarations/union/5061795374617465) |
 
+**Example `Waiting`**
+
+```trulic
+Id: 2
+OrderId: 1
+Status: PayState.Authorized
+```
+
 **Creation and restoration:**
 
-- **Creation mode:** `none`
-- **Create:** No public creation (`init` is absent; direct `Parse` / JSON creation returns `CreationNotAllowed`)
+- **Creation mode:** `init-state` (`init Authorized`)
+- **Create:** `Payment.Create(...)` (supplies `Status = Authorized`)
+- **Create:** `Payment.Parse(...)`, `Input<Payment>`, and ordinary JSON accept omitted or explicit `Status: Authorized` and reject other states or `null`
 - **Restore:** `DomainRestorer.Restore<Payment>(...)` and `JsonSerializer` with `restorer.CreateJsonOptions()`
 - **Restore:** Requires a complete saved state; accepts any declared state passing current value checks (including unreachable states and types without `init`)
 - **Host choice:** Host chooses creation (`Parse`, `Input<T>`, ordinary `JsonSerializer`) for new external input, or explicit persistence restoration (`DomainRestorer.Restore<T>` / `restorer.CreateJsonOptions()`) for saved state.
-- **Reachable from creation:** _none_
-- **Restorable only (not reachable from creation):** `Authorized`, `Captured`
+- **Reachable from creation:** `Authorized`, `Captured`
+- **Restorable only (not reachable from creation):** _none_
 
 **Action field effects:**
 
@@ -123,15 +132,19 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 flowchart LR
     Authorized
     Captured
+    __start((" "))
+    __start --> Authorized
     Authorized -->|"Capture, emits PaymentEvent.Captured"| Captured
 ```
+
+**Starts as:** `Authorized`
 
 **Final states:** `Captured`
 
 **Verified transitions:**
 
 - **a capture pays only its order and starts one shipment** _[verified]_ — listed examples checked
-  - <a id="/entities/Payment/verify/1/row/1"></a>`Capture(Payment { Id: 2, OrderId: 1, Status: PayState.Authorized })` is { Status: PayState.Captured } emits [PaymentEvent.Captured { OrderId: 1, PaymentId: 2 }] — inferred: `Capture(Payment { Id: 2, OrderId: 1, Status: PayState.Authorized }): Payment` _(assumed start)_ _[verified]_ — returned a value
+  - <a id="/entities/Payment/verify/1/row/1"></a>`Capture(Payment { Id: 2, OrderId: 1, Status: PayState.Authorized })` is { Status: PayState.Captured } emits [PaymentEvent.Captured { OrderId: 1, PaymentId: 2 }] — inferred: `Capture(Payment { Id: 2, OrderId: 1, Status: PayState.Authorized }): Payment` _(starts in `init`)_ _[verified]_ — returned a value
     - checks `result.Status`, `events` (count, order and cases), `events[0].OrderId`, `events[0].PaymentId`
 
 **Evidence:**
@@ -155,15 +168,23 @@ flowchart LR
 | `Id` | `Integer` |
 | `Status` | [OrderState](Commerce.Fulfilment.md#/declarations/union/4f726465725374617465) |
 
+**Example `New`**
+
+```trulic
+Id: 1
+Status: OrderState.Draft
+```
+
 **Creation and restoration:**
 
-- **Creation mode:** `none`
-- **Create:** No public creation (`init` is absent; direct `Parse` / JSON creation returns `CreationNotAllowed`)
+- **Creation mode:** `init-state` (`init Draft`)
+- **Create:** `Order.Create(...)` (supplies `Status = Draft`)
+- **Create:** `Order.Parse(...)`, `Input<Order>`, and ordinary JSON accept omitted or explicit `Status: Draft` and reject other states or `null`
 - **Restore:** `DomainRestorer.Restore<Order>(...)` and `JsonSerializer` with `restorer.CreateJsonOptions()`
 - **Restore:** Requires a complete saved state; accepts any declared state passing current value checks (including unreachable states and types without `init`)
 - **Host choice:** Host chooses creation (`Parse`, `Input<T>`, ordinary `JsonSerializer`) for new external input, or explicit persistence restoration (`DomainRestorer.Restore<T>` / `restorer.CreateJsonOptions()`) for saved state.
-- **Reachable from creation:** _none_
-- **Restorable only (not reachable from creation):** `Draft`, `Paid`
+- **Reachable from creation:** `Draft`, `Paid`
+- **Restorable only (not reachable from creation):** _none_
 
 **Action field effects:**
 
@@ -185,8 +206,12 @@ flowchart LR
 flowchart LR
     Draft
     Paid
+    __start((" "))
+    __start --> Draft
     Draft -->|"Captured"| Paid
 ```
+
+**Starts as:** `Draft`
 
 **Final states:** `Paid`
 
@@ -212,10 +237,18 @@ flowchart LR
 | `OrderId` | `Integer` |
 | `Status` | [ShipState](Commerce.Fulfilment.md#/declarations/union/536869705374617465) |
 
+**Example `New`**
+
+```trulic
+OrderId: 1
+Status: ShipState.Pending
+```
+
 **Creation and restoration:**
 
-- **Creation mode:** `none`
-- **Create:** No public creation (`init` is absent; direct `Parse` / JSON creation returns `CreationNotAllowed`)
+- **Creation mode:** `init-state` (`init Pending`)
+- **Create:** `Shipment.Create(...)` (supplies `Status = Pending`)
+- **Create:** `Shipment.Parse(...)`, `Input<Shipment>`, and ordinary JSON accept omitted or explicit `Status: Pending` and reject other states or `null`
 - **Restore:** `DomainRestorer.Restore<Shipment>(...)` and `JsonSerializer` with `restorer.CreateJsonOptions()`
 - **Restore:** Requires a complete saved state; accepts any declared state passing current value checks (including unreachable states and types without `init`)
 - **Host choice:** Host chooses creation (`Parse`, `Input<T>`, ordinary `JsonSerializer`) for new external input, or explicit persistence restoration (`DomainRestorer.Restore<T>` / `restorer.CreateJsonOptions()`) for saved state.
@@ -246,6 +279,7 @@ flowchart LR
 flowchart LR
     Pending
     __start((" "))
+    __start --> Pending
     __start -->|"Paid"| Pending
 ```
 

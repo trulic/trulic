@@ -35,7 +35,7 @@ _Project: `examples`_
 - a cut past the end keeps everything · `TopMedia` · verified
 - a cut at zero keeps nothing · `TopMedia` · verified
 
-**Evidence in this build** · source `9def99fe9c8a`
+**Evidence in this build** · source `024fd57358db`
 
 - **Build:** passed
 - **Examples:** 14 passed ([Row](Examples.GroupAndRank.md#/declarations/function/526f77) 1, [GroupingKey](Examples.GroupAndRank.md#/declarations/function/47726f7570696e674b6579) 2, [Counts](Examples.GroupAndRank.md#/declarations/function/436f756e7473) 3, [TotalFor](Examples.GroupAndRank.md#/declarations/function/546f74616c466f72) 2, [Accumulate](Examples.GroupAndRank.md#/declarations/function/416363756d756c617465) 1, [Totals](Examples.GroupAndRank.md#/declarations/function/546f74616c73) 2, [TopMedia](Examples.GroupAndRank.md#/declarations/function/546f704d65646961) 3)
@@ -46,15 +46,15 @@ _Project: `examples`_
 
 ## Verification work
 
-- `Examples.GroupAndRank.Row` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 1, Boundary 8, Draw 9. Independent draws 1. Generator 4, seed 42.
-- `Examples.GroupAndRank.GroupingKey` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 2, Trace 1, Boundary 14, Draw 2. Independent draws 1. Generator 4, seed 42.
-- `Examples.GroupAndRank.Counts` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 3, Trace 1, Boundary 13, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Examples.GroupAndRank.TotalFor` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 2, Trace 1, Boundary 14, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Examples.GroupAndRank.Accumulate` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 1, Trace 1, Boundary 15, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Examples.GroupAndRank.Totals` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 2, Trace 1, Boundary 14, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Examples.GroupAndRank.TopMedia` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 3, Boundary 14, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.GroupAndRank.Row` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 1, Boundary 8, Draw 8. Independent draws 1. Generator 4, seed 42.
+- `Examples.GroupAndRank.GroupingKey` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Trace 1, Boundary 13, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.GroupAndRank.Counts` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 3, Trace 1, Boundary 12, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.GroupAndRank.TotalFor` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Trace 1, Boundary 13, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.GroupAndRank.Accumulate` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 1, Trace 1, Boundary 14, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.GroupAndRank.Totals` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Trace 1, Boundary 13, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.GroupAndRank.TopMedia` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 3, Boundary 13, Draw 1. Independent draws 1. Generator 4, seed 42.
 - Exploration · questions 7, failures 0, unresolved 7.
-- Inputs from the budget 126. Evaluator calls 126, emitted calls 0, reused observations 0.
+- Inputs from the budget 119. Evaluator calls 119, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

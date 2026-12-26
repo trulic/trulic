@@ -3,8 +3,8 @@
   "Catalog": 13,
   "Declarations": {
     "Commerce.Fulfilment.Order": {
-      "Logic": "2ecb5b2c8aa61fca",
-      "Rows": "0000000000000000",
+      "Logic": "c0df39a61e965562",
+      "Rows": "8e489c7e1dae91a1",
       "Verdicts": {
         "Variants": 3,
         "ByRow": 3,
@@ -83,7 +83,7 @@
     },
     "Commerce.Fulfilment.OrderEvent": {
       "Logic": "5ee6d7f531fe4a9e",
-      "Rows": "0000000000000000",
+      "Rows": "e43b35cd235462be",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -100,7 +100,7 @@
     },
     "Commerce.Fulfilment.OrderState": {
       "Logic": "1724417dbb098732",
-      "Rows": "0000000000000000",
+      "Rows": "22dc6e4cabb28bba",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -117,7 +117,7 @@
     },
     "Commerce.Fulfilment.PayState": {
       "Logic": "0fcdda3c66d24658",
-      "Rows": "9491155ca5fa1a20",
+      "Rows": "3a93136cdd125077",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -133,8 +133,8 @@
       "Variants": []
     },
     "Commerce.Fulfilment.Payment": {
-      "Logic": "a40ecfbca8f80ff9",
-      "Rows": "89107b77adf206cc",
+      "Logic": "32a81518c7264d39",
+      "Rows": "8932dd32d0348741",
       "Verdicts": {
         "Variants": 2,
         "ByRow": 1,
@@ -192,7 +192,7 @@
     },
     "Commerce.Fulfilment.PaymentEvent": {
       "Logic": "dd9af5c5a319ee80",
-      "Rows": "9491155ca5fa1a20",
+      "Rows": "246bf529e308e4dc",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -209,7 +209,7 @@
     },
     "Commerce.Fulfilment.ShipState": {
       "Logic": "f30638d62557161f",
-      "Rows": "0000000000000000",
+      "Rows": "8bba2784bbe183a4",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -225,8 +225,8 @@
       "Variants": []
     },
     "Commerce.Fulfilment.Shipment": {
-      "Logic": "ceee146182e5a417",
-      "Rows": "0000000000000000",
+      "Logic": "04275232d93b70f7",
+      "Rows": "fa3d940e526e7617",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,

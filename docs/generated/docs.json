@@ -22464,7 +22464,7 @@
       {
         "id": {
           "owner": "Commerce.Fulfilment.Payment.Capture",
-          "line": 36,
+          "line": 38,
           "column": 14,
           "kind": "Arrow",
           "ordinal": 0
@@ -22483,7 +22483,7 @@
       {
         "id": {
           "owner": "Commerce.Fulfilment.Order.handles:PaymentEvent",
-          "line": 60,
+          "line": 64,
           "column": 17,
           "kind": "Arrow",
           "ordinal": 0
@@ -22502,7 +22502,7 @@
       {
         "id": {
           "owner": "Commerce.Fulfilment.Order.handles:PaymentEvent",
-          "line": 62,
+          "line": 66,
           "column": 17,
           "kind": "Arrow",
           "ordinal": 0
@@ -22515,7 +22515,7 @@
       {
         "id": {
           "owner": "Commerce.Fulfilment.Shipment.handles:OrderEvent",
-          "line": 72,
+          "line": 78,
           "column": 13,
           "kind": "Arrow",
           "ordinal": 0
@@ -22534,7 +22534,7 @@
       {
         "id": {
           "owner": "Commerce.Fulfilment.Shipment.handles:OrderEvent",
-          "line": 73,
+          "line": 79,
           "column": 13,
           "kind": "Arrow",
           "ordinal": 0
@@ -22547,7 +22547,7 @@
       {
         "id": {
           "owner": "Commerce.Fulfilment.Shipment.handles:OrderEvent",
-          "line": 74,
+          "line": 80,
           "column": 18,
           "kind": "Arrow",
           "ordinal": 0
@@ -22560,7 +22560,7 @@
       {
         "id": {
           "owner": "Commerce.Fulfilment.Shipment.handles:OrderEvent",
-          "line": 75,
+          "line": 81,
           "column": 18,
           "kind": "Arrow",
           "ordinal": 0
@@ -348678,15 +348678,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -348695,7 +348695,7 @@
             "sources": {
               "Example": 1,
               "Boundary": 15,
-              "Draw": 2
+              "Draw": 1
             },
             "generator": 4,
             "seed": 42,
@@ -348711,15 +348711,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -348728,7 +348728,7 @@
             "sources": {
               "Example": 1,
               "Boundary": 16,
-              "Draw": 6
+              "Draw": 5
             },
             "generator": 4,
             "seed": 42,
@@ -348754,8 +348754,8 @@
           "failures": 0,
           "unresolved": 4,
           "unchecked": 0,
-          "spent": 72,
-          "evaluations": 72,
+          "spent": 70,
+          "evaluations": 70,
           "emitted": 0,
           "reused": 0,
           "agreements": 0,
@@ -351212,15 +351212,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -351229,7 +351229,7 @@
             "sources": {
               "Example": 2,
               "Boundary": 4,
-              "Draw": 16
+              "Draw": 15
             },
             "generator": 4,
             "seed": 42,
@@ -351245,15 +351245,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -351262,7 +351262,7 @@
             "sources": {
               "Example": 1,
               "Boundary": 2,
-              "Draw": 17
+              "Draw": 16
             },
             "generator": 4,
             "seed": 42,
@@ -351278,15 +351278,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -351295,7 +351295,7 @@
             "sources": {
               "Example": 2,
               "Boundary": 7,
-              "Draw": 17
+              "Draw": 16
             },
             "generator": 4,
             "seed": 42,
@@ -351311,15 +351311,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -351328,7 +351328,7 @@
             "sources": {
               "Example": 1,
               "Boundary": 7,
-              "Draw": 17
+              "Draw": 16
             },
             "generator": 4,
             "seed": 42,
@@ -351344,15 +351344,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -351360,7 +351360,7 @@
             "disagreements": 0,
             "sources": {
               "Example": 1,
-              "Boundary": 16,
+              "Boundary": 15,
               "Draw": 1
             },
             "generator": 4,
@@ -351377,15 +351377,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -351394,7 +351394,7 @@
             "sources": {
               "Example": 2,
               "Boundary": 11,
-              "Draw": 6
+              "Draw": 5
             },
             "generator": 4,
             "seed": 42,
@@ -351420,8 +351420,8 @@
           "failures": 0,
           "unresolved": 6,
           "unchecked": 0,
-          "spent": 108,
-          "evaluations": 108,
+          "spent": 102,
+          "evaluations": 102,
           "emitted": 0,
           "reused": 0,
           "agreements": 0,
@@ -352115,15 +352115,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -352131,7 +352131,7 @@
             "disagreements": 0,
             "sources": {
               "Boundary": 7,
-              "Draw": 18
+              "Draw": 16
             },
             "generator": 4,
             "seed": 42,
@@ -352157,8 +352157,8 @@
           "failures": 0,
           "unresolved": 1,
           "unchecked": 0,
-          "spent": 18,
-          "evaluations": 18,
+          "spent": 17,
+          "evaluations": 17,
           "emitted": 0,
           "reused": 0,
           "agreements": 0,
@@ -362038,7 +362038,7 @@
             "focus": "History",
             "stop": "Unavailable",
             "reason": "unsupported capabilities",
-            "budget": 17,
+            "budget": 16,
             "spent": 0,
             "independent": 0,
             "inputs": 0,
@@ -362162,15 +362162,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -362179,7 +362179,7 @@
             "sources": {
               "Example": 2,
               "Boundary": 8,
-              "Draw": 10
+              "Draw": 8
             },
             "generator": 4,
             "seed": 42,
@@ -362195,15 +362195,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -362212,7 +362212,7 @@
             "sources": {
               "Example": 2,
               "Boundary": 9,
-              "Draw": 8
+              "Draw": 7
             },
             "generator": 4,
             "seed": 42,
@@ -362228,15 +362228,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -362245,7 +362245,7 @@
             "sources": {
               "Example": 3,
               "Boundary": 9,
-              "Draw": 6
+              "Draw": 5
             },
             "generator": 4,
             "seed": 42,
@@ -362261,15 +362261,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -362278,7 +362278,7 @@
             "sources": {
               "Example": 2,
               "Boundary": 8,
-              "Draw": 10
+              "Draw": 8
             },
             "generator": 4,
             "seed": 42,
@@ -362294,15 +362294,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -362310,7 +362310,7 @@
             "disagreements": 0,
             "sources": {
               "Example": 5,
-              "Boundary": 12,
+              "Boundary": 11,
               "Draw": 1
             },
             "generator": 4,
@@ -362337,8 +362337,8 @@
           "failures": 0,
           "unresolved": 8,
           "unchecked": 2,
-          "spent": 110,
-          "evaluations": 142,
+          "spent": 105,
+          "evaluations": 137,
           "emitted": 0,
           "reused": 0,
           "agreements": 0,
@@ -367384,15 +367384,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -367400,7 +367400,7 @@
             "disagreements": 0,
             "sources": {
               "Boundary": 9,
-              "Draw": 9
+              "Draw": 8
             },
             "generator": 4,
             "seed": 42,
@@ -367416,15 +367416,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -367432,7 +367432,7 @@
             "disagreements": 0,
             "sources": {
               "Example": 5,
-              "Boundary": 12,
+              "Boundary": 11,
               "Draw": 1
             },
             "generator": 4,
@@ -367449,15 +367449,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -367465,7 +367465,7 @@
             "disagreements": 0,
             "sources": {
               "Example": 3,
-              "Boundary": 14,
+              "Boundary": 13,
               "Draw": 1
             },
             "generator": 4,
@@ -367482,15 +367482,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -367498,7 +367498,7 @@
             "disagreements": 0,
             "sources": {
               "Example": 1,
-              "Boundary": 16,
+              "Boundary": 15,
               "Draw": 1
             },
             "generator": 4,
@@ -367515,15 +367515,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -367531,7 +367531,7 @@
             "disagreements": 0,
             "sources": {
               "Example": 9,
-              "Boundary": 10,
+              "Boundary": 9,
               "Draw": 1
             },
             "generator": 4,
@@ -367548,15 +367548,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -367564,7 +367564,7 @@
             "disagreements": 0,
             "sources": {
               "Example": 4,
-              "Boundary": 13,
+              "Boundary": 12,
               "Draw": 1
             },
             "generator": 4,
@@ -367581,15 +367581,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -367597,7 +367597,7 @@
             "disagreements": 0,
             "sources": {
               "Example": 2,
-              "Boundary": 15,
+              "Boundary": 14,
               "Draw": 1
             },
             "generator": 4,
@@ -367624,8 +367624,8 @@
           "failures": 0,
           "unresolved": 7,
           "unchecked": 0,
-          "spent": 126,
-          "evaluations": 126,
+          "spent": 119,
+          "evaluations": 119,
           "emitted": 0,
           "reused": 0,
           "agreements": 0,
@@ -371064,15 +371064,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -371080,7 +371080,7 @@
             "disagreements": 0,
             "sources": {
               "Example": 1,
-              "Boundary": 16,
+              "Boundary": 15,
               "Draw": 1
             },
             "generator": 4,
@@ -371137,8 +371137,8 @@
           "failures": 0,
           "unresolved": 4,
           "unchecked": 1,
-          "spent": 52,
-          "evaluations": 112,
+          "spent": 51,
+          "evaluations": 111,
           "emitted": 0,
           "reused": 0,
           "agreements": 0,
@@ -371570,7 +371570,7 @@
           {
             "id": {
               "owner": "Commerce.Fulfilment.Payment.Capture",
-              "line": 36,
+              "line": 38,
               "column": 14,
               "kind": "Arrow",
               "ordinal": 0
@@ -371589,7 +371589,7 @@
           {
             "id": {
               "owner": "Commerce.Fulfilment.Order.handles:PaymentEvent",
-              "line": 60,
+              "line": 64,
               "column": 17,
               "kind": "Arrow",
               "ordinal": 0
@@ -371608,7 +371608,7 @@
           {
             "id": {
               "owner": "Commerce.Fulfilment.Order.handles:PaymentEvent",
-              "line": 62,
+              "line": 66,
               "column": 17,
               "kind": "Arrow",
               "ordinal": 0
@@ -371621,7 +371621,7 @@
           {
             "id": {
               "owner": "Commerce.Fulfilment.Shipment.handles:OrderEvent",
-              "line": 72,
+              "line": 78,
               "column": 13,
               "kind": "Arrow",
               "ordinal": 0
@@ -371640,7 +371640,7 @@
           {
             "id": {
               "owner": "Commerce.Fulfilment.Shipment.handles:OrderEvent",
-              "line": 73,
+              "line": 79,
               "column": 13,
               "kind": "Arrow",
               "ordinal": 0
@@ -371653,7 +371653,7 @@
           {
             "id": {
               "owner": "Commerce.Fulfilment.Shipment.handles:OrderEvent",
-              "line": 74,
+              "line": 80,
               "column": 18,
               "kind": "Arrow",
               "ordinal": 0
@@ -371666,7 +371666,7 @@
           {
             "id": {
               "owner": "Commerce.Fulfilment.Shipment.handles:OrderEvent",
-              "line": 75,
+              "line": 81,
               "column": 18,
               "kind": "Arrow",
               "ordinal": 0
@@ -371842,7 +371842,7 @@
               {
                 "id": {
                   "owner": "Commerce.Fulfilment.Payment.Capture",
-                  "line": 36,
+                  "line": 38,
                   "column": 14,
                   "kind": "Arrow",
                   "ordinal": 0
@@ -371925,7 +371925,7 @@
               {
                 "id": {
                   "owner": "Commerce.Fulfilment.Order.handles:PaymentEvent",
-                  "line": 60,
+                  "line": 64,
                   "column": 17,
                   "kind": "Arrow",
                   "ordinal": 0
@@ -371944,7 +371944,7 @@
               {
                 "id": {
                   "owner": "Commerce.Fulfilment.Order.handles:PaymentEvent",
-                  "line": 62,
+                  "line": 66,
                   "column": 17,
                   "kind": "Arrow",
                   "ordinal": 0
@@ -372049,7 +372049,7 @@
               {
                 "id": {
                   "owner": "Commerce.Fulfilment.Shipment.handles:OrderEvent",
-                  "line": 72,
+                  "line": 78,
                   "column": 13,
                   "kind": "Arrow",
                   "ordinal": 0
@@ -372068,7 +372068,7 @@
               {
                 "id": {
                   "owner": "Commerce.Fulfilment.Shipment.handles:OrderEvent",
-                  "line": 73,
+                  "line": 79,
                   "column": 13,
                   "kind": "Arrow",
                   "ordinal": 0
@@ -372081,7 +372081,7 @@
               {
                 "id": {
                   "owner": "Commerce.Fulfilment.Shipment.handles:OrderEvent",
-                  "line": 74,
+                  "line": 80,
                   "column": 18,
                   "kind": "Arrow",
                   "ordinal": 0
@@ -372094,7 +372094,7 @@
               {
                 "id": {
                   "owner": "Commerce.Fulfilment.Shipment.handles:OrderEvent",
-                  "line": 75,
+                  "line": 81,
                   "column": 18,
                   "kind": "Arrow",
                   "ordinal": 0
@@ -372282,8 +372282,41 @@
               "type": "PayState"
             }
           ],
-          "examples": [],
+          "examples": [
+            {
+              "name": "Waiting",
+              "assignments": [
+                {
+                  "path": "Id",
+                  "value": {
+                    "kind": "shown",
+                    "text": "2",
+                    "type": "Integer"
+                  }
+                },
+                {
+                  "path": "OrderId",
+                  "value": {
+                    "kind": "shown",
+                    "text": "1",
+                    "type": "Integer"
+                  }
+                },
+                {
+                  "path": "Status",
+                  "value": {
+                    "kind": "shown",
+                    "text": "PayState.Authorized",
+                    "type": "PayState"
+                  }
+                }
+              ]
+            }
+          ],
           "transitionGraph": {
+            "startStates": [
+              "Authorized"
+            ],
             "finalStates": [
               "Captured"
             ],
@@ -372347,21 +372380,21 @@
                     "taken": [
                       {
                         "owner": "Commerce.Fulfilment.Order.handles:PaymentEvent",
-                        "line": 60,
+                        "line": 64,
                         "column": 17,
                         "kind": "Arrow",
                         "ordinal": 0
                       },
                       {
                         "owner": "Commerce.Fulfilment.Payment.Capture",
-                        "line": 36,
+                        "line": 38,
                         "column": 14,
                         "kind": "Arrow",
                         "ordinal": 0
                       },
                       {
                         "owner": "Commerce.Fulfilment.Shipment.handles:OrderEvent",
-                        "line": 72,
+                        "line": 78,
                         "column": 13,
                         "kind": "Arrow",
                         "ordinal": 0
@@ -372394,14 +372427,14 @@
                       ],
                       "trace": "Commerce.Fulfilment.PaymentEvent.Captured → Commerce.Fulfilment.Order(1)\nCommerce.Fulfilment.OrderEvent.Paid → Commerce.Fulfilment.Shipment(1)"
                     },
-                    "startKind": "assumed",
+                    "startKind": "initial",
                     "example": {
                       "reference": {
                         "target": "Commerce.Fulfilment.Payment",
                         "entry": "Payment_a_capture_pays_only_its_order_and_starts_one_shipment",
                         "kind": "row"
                       },
-                      "line": 39,
+                      "line": 41,
                       "column": 7,
                       "result": {
                         "kind": "verified"
@@ -372434,6 +372467,7 @@
               "Authorized",
               "Captured"
             ],
+            "initState": "Authorized",
             "stateCommands": [
               {
                 "name": "Capture",
@@ -372483,16 +372517,18 @@
             ]
           },
           "lifecycle": {
-            "creationMode": "none",
+            "creationMode": "init-state",
+            "initState": "Authorized",
             "creationInputs": [
-              "No public creation (`init` is absent; direct `Parse` / JSON creation returns `CreationNotAllowed`)"
+              "`Payment.Create(...)` (supplies `Status = Authorized`)",
+              "`Payment.Parse(...)`, `Input<Payment>`, and ordinary JSON accept omitted or explicit `Status: Authorized` and reject other states or `null`"
             ],
             "restorationInputs": [
               "`DomainRestorer.Restore<Payment>(...)` and `JsonSerializer` with `restorer.CreateJsonOptions()`",
               "Requires a complete saved state; accepts any declared state passing current value checks (including unreachable states and types without `init`)"
             ],
             "hostChoicePoint": "Host chooses creation (`Parse`, `Input<T>`, ordinary `JsonSerializer`) for new external input, or explicit persistence restoration (`DomainRestorer.Restore<T>` / `restorer.CreateJsonOptions()`) for saved state.",
-            "restorableOnlyStates": [
+            "reachableStates": [
               "Authorized",
               "Captured"
             ],
@@ -372536,8 +372572,33 @@
               "type": "OrderState"
             }
           ],
-          "examples": [],
+          "examples": [
+            {
+              "name": "New",
+              "assignments": [
+                {
+                  "path": "Id",
+                  "value": {
+                    "kind": "shown",
+                    "text": "1",
+                    "type": "Integer"
+                  }
+                },
+                {
+                  "path": "Status",
+                  "value": {
+                    "kind": "shown",
+                    "text": "OrderState.Draft",
+                    "type": "OrderState"
+                  }
+                }
+              ]
+            }
+          ],
           "transitionGraph": {
+            "startStates": [
+              "Draft"
+            ],
             "finalStates": [
               "Paid"
             ],
@@ -372598,19 +372659,22 @@
             "states": [
               "Draft",
               "Paid"
-            ]
+            ],
+            "initState": "Draft"
           },
           "lifecycle": {
-            "creationMode": "none",
+            "creationMode": "init-state",
+            "initState": "Draft",
             "creationInputs": [
-              "No public creation (`init` is absent; direct `Parse` / JSON creation returns `CreationNotAllowed`)"
+              "`Order.Create(...)` (supplies `Status = Draft`)",
+              "`Order.Parse(...)`, `Input<Order>`, and ordinary JSON accept omitted or explicit `Status: Draft` and reject other states or `null`"
             ],
             "restorationInputs": [
               "`DomainRestorer.Restore<Order>(...)` and `JsonSerializer` with `restorer.CreateJsonOptions()`",
               "Requires a complete saved state; accepts any declared state passing current value checks (including unreachable states and types without `init`)"
             ],
             "hostChoicePoint": "Host chooses creation (`Parse`, `Input<T>`, ordinary `JsonSerializer`) for new external input, or explicit persistence restoration (`DomainRestorer.Restore<T>` / `restorer.CreateJsonOptions()`) for saved state.",
-            "restorableOnlyStates": [
+            "reachableStates": [
               "Draft",
               "Paid"
             ],
@@ -372665,7 +372729,29 @@
               "type": "ShipState"
             }
           ],
-          "examples": [],
+          "examples": [
+            {
+              "name": "New",
+              "assignments": [
+                {
+                  "path": "OrderId",
+                  "value": {
+                    "kind": "shown",
+                    "text": "1",
+                    "type": "Integer"
+                  }
+                },
+                {
+                  "path": "Status",
+                  "value": {
+                    "kind": "shown",
+                    "text": "ShipState.Pending",
+                    "type": "ShipState"
+                  }
+                }
+              ]
+            }
+          ],
           "transitionGraph": {
             "startStates": [
               "Pending"
@@ -372751,12 +372837,15 @@
             "never": [],
             "states": [
               "Pending"
-            ]
+            ],
+            "initState": "Pending"
           },
           "lifecycle": {
-            "creationMode": "none",
+            "creationMode": "init-state",
+            "initState": "Pending",
             "creationInputs": [
-              "No public creation (`init` is absent; direct `Parse` / JSON creation returns `CreationNotAllowed`)"
+              "`Shipment.Create(...)` (supplies `Status = Pending`)",
+              "`Shipment.Parse(...)`, `Input<Shipment>`, and ordinary JSON accept omitted or explicit `Status: Pending` and reject other states or `null`"
             ],
             "restorationInputs": [
               "`DomainRestorer.Restore<Shipment>(...)` and `JsonSerializer` with `restorer.CreateJsonOptions()`",
@@ -372867,28 +372956,30 @@
         "searches": [
           {
             "target": "Commerce.Fulfilment.Payment",
-            "line": 35,
+            "line": 36,
             "column": 3,
             "proofControl": false,
             "engines": "evaluator",
             "focus": "History",
-            "stop": "Unavailable",
-            "reason": "no initial entry",
+            "stop": "Incomplete",
+            "reason": "depth 4 of 4, 10 steps, 6 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked",
             "budget": 16,
-            "spent": 0,
+            "spent": 4,
             "independent": 0,
-            "inputs": 0,
-            "checked": 0,
+            "inputs": 4,
+            "checked": 4,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 0,
+            "evaluations": 10,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
             "sharedDefects": 0,
             "disagreements": 0,
-            "sources": {},
+            "sources": {
+              "Boundary": 4
+            },
             "generator": 4,
             "seed": 42,
             "withheld": false,
@@ -372897,28 +372988,30 @@
           },
           {
             "target": "Commerce.Fulfilment.Order",
-            "line": 58,
+            "line": 61,
             "column": 3,
             "proofControl": false,
             "engines": "evaluator",
             "focus": "History",
-            "stop": "Unavailable",
-            "reason": "no initial entry",
+            "stop": "Budget",
+            "reason": "depth 4 of 4, 43 steps, 0 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked",
             "budget": 16,
-            "spent": 0,
+            "spent": 16,
             "independent": 0,
-            "inputs": 0,
-            "checked": 0,
+            "inputs": 16,
+            "checked": 16,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 0,
+            "evaluations": 43,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
             "sharedDefects": 0,
             "disagreements": 0,
-            "sources": {},
+            "sources": {
+              "Boundary": 16
+            },
             "generator": 4,
             "seed": 42,
             "withheld": false,
@@ -372927,28 +373020,30 @@
           },
           {
             "target": "Commerce.Fulfilment.Shipment",
-            "line": 70,
+            "line": 75,
             "column": 3,
             "proofControl": false,
             "engines": "evaluator",
             "focus": "History",
-            "stop": "Unavailable",
-            "reason": "no initial entry",
-            "budget": 17,
-            "spent": 0,
+            "stop": "Incomplete",
+            "reason": "depth 4 of 4, 43 steps, 0 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked, unsupported: facts for absent recipients",
+            "budget": 16,
+            "spent": 16,
             "independent": 0,
-            "inputs": 0,
-            "checked": 0,
+            "inputs": 16,
+            "checked": 16,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 0,
+            "evaluations": 43,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
             "sharedDefects": 0,
             "disagreements": 0,
-            "sources": {},
+            "sources": {
+              "Boundary": 16
+            },
             "generator": 4,
             "seed": 42,
             "withheld": false,
@@ -372972,9 +373067,9 @@
           "hiddenSearches": 0,
           "failures": 0,
           "unresolved": 3,
-          "unchecked": 3,
-          "spent": 0,
-          "evaluations": 0,
+          "unchecked": 0,
+          "spent": 36,
+          "evaluations": 96,
           "emitted": 0,
           "reused": 0,
           "agreements": 0,
@@ -374879,15 +374974,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -374895,7 +374990,7 @@
             "disagreements": 0,
             "sources": {
               "Example": 5,
-              "Boundary": 13,
+              "Boundary": 12,
               "Draw": 1
             },
             "generator": 4,
@@ -374912,15 +375007,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -374928,7 +375023,7 @@
             "disagreements": 0,
             "sources": {
               "Example": 4,
-              "Boundary": 14,
+              "Boundary": 13,
               "Draw": 1
             },
             "generator": 4,
@@ -374955,8 +375050,8 @@
           "failures": 0,
           "unresolved": 2,
           "unchecked": 0,
-          "spent": 36,
-          "evaluations": 36,
+          "spent": 34,
+          "evaluations": 34,
           "emitted": 0,
           "reused": 0,
           "agreements": 0,
@@ -375871,15 +375966,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -375887,7 +375982,7 @@
             "disagreements": 0,
             "sources": {
               "Boundary": 10,
-              "Draw": 12
+              "Draw": 11
             },
             "generator": 4,
             "seed": 42,
@@ -375903,15 +375998,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -375920,7 +376015,7 @@
             "sources": {
               "Trace": 1,
               "Boundary": 10,
-              "Draw": 11
+              "Draw": 10
             },
             "generator": 4,
             "seed": 42,
@@ -375936,15 +376031,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -375953,7 +376048,7 @@
             "sources": {
               "Trace": 1,
               "Boundary": 3,
-              "Draw": 17
+              "Draw": 16
             },
             "generator": 4,
             "seed": 42,
@@ -375969,22 +376064,22 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
             "sharedDefects": 0,
             "disagreements": 0,
             "sources": {
-              "Boundary": 17,
+              "Boundary": 16,
               "Draw": 1
             },
             "generator": 4,
@@ -376011,8 +376106,8 @@
           "failures": 0,
           "unresolved": 4,
           "unchecked": 0,
-          "spent": 72,
-          "evaluations": 72,
+          "spent": 68,
+          "evaluations": 68,
           "emitted": 0,
           "reused": 0,
           "agreements": 0,
@@ -378535,15 +378630,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -378552,7 +378647,7 @@
             "sources": {
               "Example": 1,
               "Boundary": 8,
-              "Draw": 9
+              "Draw": 8
             },
             "generator": 4,
             "seed": 42,
@@ -378568,15 +378663,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -378585,8 +378680,8 @@
             "sources": {
               "Example": 2,
               "Trace": 1,
-              "Boundary": 14,
-              "Draw": 2
+              "Boundary": 13,
+              "Draw": 1
             },
             "generator": 4,
             "seed": 42,
@@ -378602,15 +378697,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -378619,7 +378714,7 @@
             "sources": {
               "Example": 3,
               "Trace": 1,
-              "Boundary": 13,
+              "Boundary": 12,
               "Draw": 1
             },
             "generator": 4,
@@ -378636,15 +378731,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -378653,7 +378748,7 @@
             "sources": {
               "Example": 2,
               "Trace": 1,
-              "Boundary": 14,
+              "Boundary": 13,
               "Draw": 1
             },
             "generator": 4,
@@ -378670,15 +378765,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -378687,7 +378782,7 @@
             "sources": {
               "Example": 1,
               "Trace": 1,
-              "Boundary": 15,
+              "Boundary": 14,
               "Draw": 1
             },
             "generator": 4,
@@ -378704,15 +378799,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -378721,7 +378816,7 @@
             "sources": {
               "Example": 2,
               "Trace": 1,
-              "Boundary": 14,
+              "Boundary": 13,
               "Draw": 1
             },
             "generator": 4,
@@ -378738,15 +378833,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 18,
-            "spent": 18,
+            "budget": 17,
+            "spent": 17,
             "independent": 1,
-            "inputs": 18,
-            "checked": 18,
+            "inputs": 17,
+            "checked": 17,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 18,
+            "evaluations": 17,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -378754,7 +378849,7 @@
             "disagreements": 0,
             "sources": {
               "Example": 3,
-              "Boundary": 14,
+              "Boundary": 13,
               "Draw": 1
             },
             "generator": 4,
@@ -378781,8 +378876,8 @@
           "failures": 0,
           "unresolved": 7,
           "unchecked": 0,
-          "spent": 126,
-          "evaluations": 126,
+          "spent": 119,
+          "evaluations": 119,
           "emitted": 0,
           "reused": 0,
           "agreements": 0,
@@ -383858,23 +383953,23 @@
             "engines": "evaluator",
             "focus": "History",
             "stop": "Budget",
-            "reason": "depth 3 of 4, 33 steps, 13 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked",
-            "budget": 17,
-            "spent": 17,
+            "reason": "depth 3 of 4, 30 steps, 12 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked",
+            "budget": 16,
+            "spent": 16,
             "independent": 0,
-            "inputs": 17,
-            "checked": 17,
+            "inputs": 16,
+            "checked": 16,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 33,
+            "evaluations": 30,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
             "sharedDefects": 0,
             "disagreements": 0,
             "sources": {
-              "Boundary": 17
+              "Boundary": 16
             },
             "generator": 4,
             "seed": 42,
@@ -384000,8 +384095,8 @@
           "failures": 0,
           "unresolved": 3,
           "unchecked": 0,
-          "spent": 75,
-          "evaluations": 113,
+          "spent": 74,
+          "evaluations": 110,
           "emitted": 0,
           "reused": 0,
           "agreements": 0,
@@ -402866,9 +402961,9 @@
     "hiddenSearches": 0,
     "failures": 0,
     "unresolved": 142,
-    "unchecked": 6,
+    "unchecked": 3,
     "spent": 7000,
-    "evaluations": 7273,
+    "evaluations": 7331,
     "emitted": 0,
     "reused": 0,
     "agreements": 0,
@@ -402878,27 +402973,6 @@
   },
   "weakEvidence": {
     "rules": [
-      {
-        "module": "Commerce.Fulfilment",
-        "rule": "Commerce.Fulfilment.Order",
-        "cause": "notChecked",
-        "detail": "The search checked no input: no initial entry",
-        "nextStep": "Declare `init`, and give a shape or an entity an `example` in that state"
-      },
-      {
-        "module": "Commerce.Fulfilment",
-        "rule": "Commerce.Fulfilment.Payment",
-        "cause": "notChecked",
-        "detail": "The search checked no input: no initial entry",
-        "nextStep": "Declare `init`, and give a shape or an entity an `example` in that state"
-      },
-      {
-        "module": "Commerce.Fulfilment",
-        "rule": "Commerce.Fulfilment.Shipment",
-        "cause": "notChecked",
-        "detail": "The search checked no input: no initial entry",
-        "nextStep": "Declare `init`, and give a shape or an entity an `example` in that state"
-      },
       {
         "module": "Examples.Core",
         "rule": "Examples.Core.ApplyDiscount",
@@ -402919,6 +402993,20 @@
         "cause": "notChecked",
         "detail": "The search checked no input: the rule emits events",
         "nextStep": "Move the calculation to a rule that emits no events, or add rows"
+      },
+      {
+        "module": "Commerce.Fulfilment",
+        "rule": "Commerce.Fulfilment.Order",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 16 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Commerce.Orders",
+        "rule": "Commerce.Orders.Order",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 16 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
       },
       {
         "module": "Trulic.Compiler.Analysis.AliasHelpPolicy",
@@ -403306,8 +403394,148 @@
         "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
       },
       {
-        "module": "Commerce.Orders",
-        "rule": "Commerce.Orders.Order",
+        "module": "Examples.AdvancedPatterns",
+        "rule": "Examples.AdvancedPatterns.CreateAuditStamp",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.AdvancedPatterns",
+        "rule": "Examples.AdvancedPatterns.FirstPage",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.CodedDispatch",
+        "rule": "Examples.CodedDispatch.AllTags",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.CodedDispatch",
+        "rule": "Examples.CodedDispatch.CountryField",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.CodedDispatch",
+        "rule": "Examples.CodedDispatch.FinalTag",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.CodedDispatch",
+        "rule": "Examples.CodedDispatch.IsInternalSwedish",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.CodedDispatch",
+        "rule": "Examples.CodedDispatch.UniqueTags",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.CodedDispatch",
+        "rule": "Examples.CodedDispatch.WithoutDestination",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.Collation",
+        "rule": "Examples.Collation.SortNames",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.Core",
+        "rule": "Examples.Core.CompletionRatio",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.Core",
+        "rule": "Examples.Core.PageCount",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.Core",
+        "rule": "Examples.Core.ShippingFee",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.Core",
+        "rule": "Examples.Core.SplitBill",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.Core",
+        "rule": "Examples.Core.SplitEvenly",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.CourierDispatch",
+        "rule": "Examples.CourierDispatch.ByDistance",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.CourierDispatch",
+        "rule": "Examples.CourierDispatch.CourierAt",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.CourierDispatch",
+        "rule": "Examples.CourierDispatch.FirstInQueue",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.CourierDispatch",
+        "rule": "Examples.CourierDispatch.MostlyFree",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.CourierDispatch",
+        "rule": "Examples.CourierDispatch.Nearest",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.CourierDispatch",
+        "rule": "Examples.CourierDispatch.RoomLeftKg",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.CourierDispatch",
+        "rule": "Examples.CourierDispatch.Staffed",
         "cause": "unfinished",
         "detail": "No proof. The search checked 17 inputs",
         "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
@@ -403321,7 +403549,105 @@
       },
       {
         "module": "Examples.EventsAndProjections",
+        "rule": "Examples.EventsAndProjections.DiscountedTotal",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.EventsAndProjections",
         "rule": "Examples.EventsAndProjections.PaymentLedger",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.FunctionImports",
+        "rule": "Examples.FunctionImports.BoundedValue",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.FunctionImports",
+        "rule": "Examples.FunctionImports.BoundedValueQualified",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.Governance",
+        "rule": "Examples.Governance.ExtractEmailDomain",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.Governance",
+        "rule": "Examples.Governance.RedactEmail",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.Governance",
+        "rule": "Examples.Governance.RedactName",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.Governance",
+        "rule": "Examples.Governance.SanitizeForPublic",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.GroupAndRank",
+        "rule": "Examples.GroupAndRank.Accumulate",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.GroupAndRank",
+        "rule": "Examples.GroupAndRank.Counts",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.GroupAndRank",
+        "rule": "Examples.GroupAndRank.GroupingKey",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.GroupAndRank",
+        "rule": "Examples.GroupAndRank.Row",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.GroupAndRank",
+        "rule": "Examples.GroupAndRank.TopMedia",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.GroupAndRank",
+        "rule": "Examples.GroupAndRank.TotalFor",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 17 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Examples.GroupAndRank",
+        "rule": "Examples.GroupAndRank.Totals",
         "cause": "unfinished",
         "detail": "No proof. The search checked 17 inputs",
         "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
@@ -403370,252 +403696,7 @@
       },
       {
         "module": "Examples.AdvancedPatterns",
-        "rule": "Examples.AdvancedPatterns.CreateAuditStamp",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.AdvancedPatterns",
         "rule": "Examples.AdvancedPatterns.DiscountTier",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.AdvancedPatterns",
-        "rule": "Examples.AdvancedPatterns.FirstPage",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.CodedDispatch",
-        "rule": "Examples.CodedDispatch.AllTags",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.CodedDispatch",
-        "rule": "Examples.CodedDispatch.CountryField",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.CodedDispatch",
-        "rule": "Examples.CodedDispatch.FinalTag",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.CodedDispatch",
-        "rule": "Examples.CodedDispatch.IsInternalSwedish",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.CodedDispatch",
-        "rule": "Examples.CodedDispatch.UniqueTags",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.CodedDispatch",
-        "rule": "Examples.CodedDispatch.WithoutDestination",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.Collation",
-        "rule": "Examples.Collation.SortNames",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.Core",
-        "rule": "Examples.Core.CompletionRatio",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.Core",
-        "rule": "Examples.Core.PageCount",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.Core",
-        "rule": "Examples.Core.ShippingFee",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.Core",
-        "rule": "Examples.Core.SplitBill",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.Core",
-        "rule": "Examples.Core.SplitEvenly",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.CourierDispatch",
-        "rule": "Examples.CourierDispatch.ByDistance",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.CourierDispatch",
-        "rule": "Examples.CourierDispatch.CourierAt",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.CourierDispatch",
-        "rule": "Examples.CourierDispatch.FirstInQueue",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.CourierDispatch",
-        "rule": "Examples.CourierDispatch.MostlyFree",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.CourierDispatch",
-        "rule": "Examples.CourierDispatch.Nearest",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.CourierDispatch",
-        "rule": "Examples.CourierDispatch.RoomLeftKg",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.CourierDispatch",
-        "rule": "Examples.CourierDispatch.Staffed",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.EventsAndProjections",
-        "rule": "Examples.EventsAndProjections.DiscountedTotal",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.FunctionImports",
-        "rule": "Examples.FunctionImports.BoundedValue",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.FunctionImports",
-        "rule": "Examples.FunctionImports.BoundedValueQualified",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.Governance",
-        "rule": "Examples.Governance.ExtractEmailDomain",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.Governance",
-        "rule": "Examples.Governance.RedactEmail",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.Governance",
-        "rule": "Examples.Governance.RedactName",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.Governance",
-        "rule": "Examples.Governance.SanitizeForPublic",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.GroupAndRank",
-        "rule": "Examples.GroupAndRank.Accumulate",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.GroupAndRank",
-        "rule": "Examples.GroupAndRank.Counts",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.GroupAndRank",
-        "rule": "Examples.GroupAndRank.GroupingKey",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.GroupAndRank",
-        "rule": "Examples.GroupAndRank.Row",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.GroupAndRank",
-        "rule": "Examples.GroupAndRank.TopMedia",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.GroupAndRank",
-        "rule": "Examples.GroupAndRank.TotalFor",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 18 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Examples.GroupAndRank",
-        "rule": "Examples.GroupAndRank.Totals",
         "cause": "unfinished",
         "detail": "No proof. The search checked 18 inputs",
         "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
@@ -403986,9 +404067,9 @@
     "outcome": "passed"
   },
   "revision": {
-    "sourceDigest": "9def99fe9c8a8e8472daf73acf8c130950951507dde6951eed781435e476d25f",
-    "logicDigest": "c2adbace77ba19f87a9891d203af55919a470ced9bd8988cd01375becdb65ffb",
+    "sourceDigest": "024fd57358db37fb7da5b3c855425aec454e015fef7c0dbb29f3615c45a44001",
+    "logicDigest": "ec6712c40bd70287b9d80716fc642858d71286c4770f184bbceaefa4a50d77af",
     "toolchain": "1.0.0.0",
-    "evidenceRevision": "9def99fe9c8a8e8472daf73acf8c130950951507dde6951eed781435e476d25f"
+    "evidenceRevision": "024fd57358db37fb7da5b3c855425aec454e015fef7c0dbb29f3615c45a44001"
   }
 }

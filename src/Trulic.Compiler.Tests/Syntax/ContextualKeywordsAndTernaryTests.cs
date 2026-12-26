@@ -646,6 +646,23 @@ public sealed class ContextualKeywordsAndTernaryTests
               }
             }
 
+            pure BindersNamedAndOr(c: Choice): Integer
+            {
+              return match c {
+                Choice.Ready or => 1
+                Choice.Card and { Amount: n } when n > 2 => n
+                Choice.Card or when c == Choice.Card(2) => 0
+                _ => 5
+              }
+
+              verify "binds the case as and, or" {
+                (Choice.Ready) == 1
+                (Choice.Card(3)) == 3
+                (Choice.Card(2)) == 0
+                (Choice.Card(1)) == 5
+              }
+            }
+
             shape Box {
               A: Integer
             }

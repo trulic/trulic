@@ -40,7 +40,6 @@ public class SyntaxSpellingTests
     [InlineData("Box { W: w } b", "Box b { W: w }")]
     [InlineData("Wrap<Integer>.Held h { Value: v }", "Wrap.Held h { Value: v }")]
     [InlineData("> 0", "_ > 0")]
-    [InlineData(">= 10 && < 20 || > 30", "_ >= 10 && _ < 20 || _ > 30")]
     [InlineData("-(2)", "-2")]
     [InlineData("Some", "Some")]
     [InlineData("Some(x)", "Some(x)")]

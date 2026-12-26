@@ -49,6 +49,9 @@ public sealed partial class Parser
 
     private int _armPatternDepth;
 
+    // An arm over several inputs has no guard.
+    private bool _inTableRowPattern;
+
     private bool _canFollowWithMatchGuard;
 
     private NewlineMode _newlineMode = NewlineMode.Separator;
@@ -726,8 +729,10 @@ public sealed partial class Parser
         }
     }
 
-    private void InArmPattern(Action production)
+    private void InArmPattern(Action production, bool tableRow = false)
     {
+        var outer = _inTableRowPattern;
+        _inTableRowPattern = tableRow;
         _armPatternDepth++;
         try
         {
@@ -736,6 +741,7 @@ public sealed partial class Parser
         finally
         {
             _armPatternDepth--;
+            _inTableRowPattern = outer;
         }
     }
 
