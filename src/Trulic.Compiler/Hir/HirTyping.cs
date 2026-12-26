@@ -2613,16 +2613,22 @@ internal sealed partial class HirTyping
             _holeNodes.Contains(node.Node) || SyntaxWalk.Children(node).Any(HoleBeneath);
 
         private bool CausedBeneath(SyntaxView node) =>
-            _mergeRefusals.Contains(node) ? SlotParts(Unwrap(node)).Any(ReportedBeneath)
+            _mergeRefusals.Contains(node) ? SlotParts(Unwrap(node)).Any(ReportedInASlotPart)
             : SyntaxWalk.Children(node).Any(_mapJoins.Contains(node) || _ownJoinRefusals.Contains(node) ? JoinCauseBeneath : HoleBeneath);
 
         /// <summary>The parts whose merge is refused for a sibling alias. The refusal withdraws the refusals of the slots
         /// beneath it, so a hole there that reports nothing does not explain it.</summary>
         private readonly HashSet<SyntaxView> _mergeRefusals = [];
 
-        private bool ReportedBeneath(SyntaxView node) =>
-            _holes.Exists(hole => hole.Node.Equals(node) && hole.Message is not null) && !CausedBeneath(node)
-            || SyntaxWalk.Children(node).Any(ReportedBeneath);
+        private bool ReportedBeneath(SyntaxView node) => Reports(node) || SyntaxWalk.Children(node).Any(ReportedBeneath);
+
+        /// <summary><see cref="ReportedBeneath"/> without the fields whose type the declaration fixes: they give a merge no type.</summary>
+        private bool ReportedInASlotPart(SyntaxView node) =>
+            Reports(node) || (SlotParts(Unwrap(node)).ToList() is { Count: > 0 } parts
+                ? parts.Any(ReportedInASlotPart) : SyntaxWalk.Children(node).Any(ReportedBeneath));
+
+        private bool Reports(SyntaxView node) =>
+            _holes.Exists(hole => hole.Node.Equals(node) && hole.Message is not null) && !CausedBeneath(node);
 
         private readonly HashSet<SyntaxView> _letValues = [];
 
@@ -4933,8 +4939,8 @@ internal sealed partial class HirTyping
                         if (OwnEvidence(value) is { } own)
                             ModuleAnalysis.BindTypeParameters(pattern, own, module, declaration, bindings);
                     return Built(owner, [.. parameters.Select(parameter => bindings.TryGetValue(parameter, out var types)
-                        && Joined(types, fields.Where(field => field.Pattern.Identity is BoundTypeIdentity.TypeParameter own && own.Name == parameter)
-                            .Select(field => field.Value)) is { } joined && !MentionsAParameter(joined) ? joined : null)]);
+                        && Joined(types, fields.Where(field => Mentions(field.Pattern, parameter)).Select(field => field.Value)) is { } joined
+                        && !MentionsAParameter(joined) ? joined : null)]);
                 case ListExpressionSyntax list:
                     return BuiltIn("List", Common(list.Elements));
                 case SomeExpressionSyntax { Value: { } value }:
@@ -4960,11 +4966,19 @@ internal sealed partial class HirTyping
                 var given = types.OfType<BoundType>().ToList();
                 var joined = given.Count == 0 ? null
                     : given.Skip(1).Aggregate((BoundType?)given[0], (wider, type) => wider is null ? null : WidestOf(wider, type));
-                // A literal takes the alias beside it, but no alias of Integer holds a fraction.
-                return joined is not null && _analysis.ResolveBaseType(joined)?.Base is { } whole && IsBuiltIn(whole, "Integer")
-                    && values.FirstOrDefault(value => NumericLiteralKind(value) is LiteralKind.Decimal) is { } fraction
-                        ? _typed.TypeOf(fraction) : joined;
+                // A literal takes the alias beside it, but no alias of Integer holds a fraction: the slot types both.
+                return joined is not null && HoldsAnInteger(joined) && values.Any(HoldsAFraction) ? null : joined;
             }
+
+            bool HoldsAnInteger(BoundType type) => _analysis.ResolveBaseType(type)?.Base is { } whole
+                && (IsBuiltIn(whole, "Integer") || whole.TypeArguments.Any(HoldsAnInteger));
+
+            bool HoldsAFraction(SyntaxView value) =>
+                NumericLiteralKind(value) is LiteralKind.Decimal || SlotParts(Unwrap(value)).Any(HoldsAFraction);
+
+            static bool Mentions(BoundType pattern, string parameter) =>
+                pattern.Identity is BoundTypeIdentity.TypeParameter own && own.Name == parameter
+                || pattern.TypeArguments.Any(argument => Mentions(argument, parameter));
 
             BoundType? BuiltIn(string name, params BoundType?[] arguments) =>
                 arguments.OfType<BoundType>().FirstOrDefault() is { } any

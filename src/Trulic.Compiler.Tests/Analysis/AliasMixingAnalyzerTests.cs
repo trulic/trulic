@@ -1018,6 +1018,8 @@ public class AliasMixingAnalyzerTests
     [InlineData("pure F(c: Boolean, us: List<UserId>, os: List<OrderId>): List<Integer> { let r = c ? us.fold([], (a, u) => a.add(u)) : os; return r }")]
     [InlineData("pure F(c: Boolean, u: UserId, o: OrderId): Pair<Rational> { let r = c ? Pair { A: u, B: 1.5 } : Pair { A: o, B: 1.5 }; return r }")]
     [InlineData("pure F(c: Boolean, u: UserId, o: OrderId): Box<Rational> { let r = c ? Box { V: c ? u : -1.5 } : Box { V: o }; return r }")]
+    [InlineData("shape Rest<T> { A: T, B: List<T> }\npure F(c: Boolean, u: UserId, o: OrderId): Rest<Rational> { let r = c ? Rest { A: u, B: [1.5] } : Rest { A: o, B: [1.5] }; return r }")]
+    [InlineData("pure F(c: Boolean, u: UserId, o: OrderId): Pair<List<Rational>> { let r = c ? Pair { A: [u], B: [1.5] } : Pair { A: [o], B: [1.5] }; return r }")]
     [InlineData("type Created: Instant\ntype Updated: Instant\npure F(c: Boolean, a: Created, b: Updated, d: Duration): Instant { let r = c ? a.add(d) : b; return r }")]
     [InlineData("pure F(c: Boolean, n: Integer, u: UserId, o: OrderId): Pair<Integer> { let r = c ? Pair { A: u, B: n } : Pair { A: o, B: n }; return r }")]
     [InlineData("pure F(c: Boolean, u: UserId, a: AdminId): Pair<Held<Integer>> { let r = c ? Pair { A: Held.Nothing, B: Held.One(u) } : Pair { A: Held.Nothing, B: Held.One(a) }; return r }")]
@@ -1052,6 +1054,7 @@ public class AliasMixingAnalyzerTests
     [InlineData("pure F(u: Fixed<UserId>, o: Fixed<OrderId>): Boolean { return u == o }", DiagnosticCodes.DistinctAliasMixing)]
     [InlineData("pure F(u: UserId, o: OrderId, ns: List<Integer>): Either<Integer, String> { let r = ns.fold(Either.Left(u), (a, x) => Either.Left(o)); return r }", DiagnosticCodes.DistinctAliasMixing)]
     [InlineData("pure F(c: Boolean, u: UserId, o: OrderId): Pair<Integer> { let r = c ? Pair { A: u, B: 1 } : Pair { A: o, B: 1 }; return r }", DiagnosticCodes.DistinctAliasMixing)]
+    [InlineData("shape Line<O, A> { Owner: O, Amount: A }\npure F(c: Boolean, u: UserId, o: OrderId): Line<Integer, Decimal> { let r = c ? Line { Owner: u, Amount: 1.5 } : Line { Owner: o, Amount: 1.5 }; return r }", DiagnosticCodes.DistinctAliasMixing)]
     [InlineData("pure F(c: Boolean, u: UserId, a: AdminId, o: OrderId): Pair<Integer> { let r = c ? Pair { A: u, B: a } : Pair { A: o, B: o }; return r }", DiagnosticCodes.DistinctAliasMixing)]
     [InlineData("pure F(u: UserId, o: OrderId): List<Pair<Held<Integer>>> { let r = [Pair { A: Held.Nothing, B: Held.One(u) }, Pair { A: Held.Nothing, B: Held.One(o) }]; let s = r; return s }", DiagnosticCodes.DistinctAliasMixing)]
     [InlineData("pure F(c: Boolean, u: UserId, o: OrderId): List<Held<Integer>> { let r = c ? [Held.Nothing, Held.One(u)] : [Held.Nothing, Held.One(o)]; return r }", DiagnosticCodes.DistinctAliasMixing)]
@@ -1079,11 +1082,19 @@ public class AliasMixingAnalyzerTests
     /// <summary>The refusal of a merge replaces the refusals of the parts that make it, not one at a field with a type of
     /// its own, in either part.</summary>
     [Theory]
-    [InlineData("u", "o")]
-    [InlineData("o", "u")]
-    public void ASiblingAtAFixedFieldOfAMerge_KeepsItsReport(string first, string second) =>
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void ASiblingAtAFixedFieldOfAMerge_KeepsItsReport(bool inTheFirst, bool inAList)
+    {
+        string Part(string value, bool fault) => $"Fixed {{ V: {value}, Owner: {(fault ? "u" : "o")} }}";
+        var (first, second, type) = (Part("u", inTheFirst), Part("o", !inTheFirst), "Fixed<Integer>");
+        if (inAList) (first, second, type) = ($"[{first}]", $"[{second}]", $"List<{type}>");
+
         Assert.Equal([DiagnosticCodes.DistinctAliasMixing, DiagnosticCodes.DeclaredTypeMismatch], GenericErrors(
-            $"pure F(c: Boolean, u: UserId, o: OrderId): Fixed<Integer> {{ let r = c ? Fixed {{ V: u, Owner: {first} }} : Fixed {{ V: o, Owner: {second} }}; return r }}").Order());
+            $"pure F(c: Boolean, u: UserId, o: OrderId): {type} {{ let r = c ? {first} : {second}; return r }}").Order());
+    }
 
     /// <summary>Unwrapping the two operands leaves siblings where the aliases hold a list or a generic of siblings, so
     /// the help names the elements too.</summary>

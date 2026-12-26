@@ -89,6 +89,7 @@ public sealed class SiblingAliasEqualityAnalyzerTests
     [InlineData("((user, 1), 2) == (orderLine, 2)")]
     [InlineData("(user, order) == (order, order)")]
     [InlineData("(user, other, 1) == (order, order, 1)")]
+    [InlineData("(user, order) == (order, user)")]
     public void ATupleThatHoldsTwoDifferentAliasesAtOnePosition_IsAnError(string comparison)
     {
         foreach (var referenced in new[] { false, true })

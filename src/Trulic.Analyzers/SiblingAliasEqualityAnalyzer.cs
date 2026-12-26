@@ -75,7 +75,7 @@ public sealed class SiblingAliasEqualityAnalyzer : DiagnosticAnalyzer
             || AliasOf(right.Type, aliasAttribute) is not { } rightAlias
             || Widens(leftAlias, rightAlias, aliasAttribute)
             || Widens(rightAlias, leftAlias, aliasAttribute)
-            || !reported.Add($"{leftAlias.ToDisplayString()} {rightAlias.ToDisplayString()}"))
+            || !reported.Add(string.Join(" ", new[] { leftAlias.ToDisplayString(), rightAlias.ToDisplayString() }.OrderBy(name => name, StringComparer.Ordinal))))
         {
             return;
         }
