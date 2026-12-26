@@ -130,6 +130,17 @@ internal sealed class ScopeTypes
                     Bound[pair.Key] = pair.Value;
     }
 
+    private ScopeTypes(Dictionary<string, WrittenType> written, Dictionary<string, BoundType> bound) =>
+        (Written, Bound) = (written, bound);
+
+    /// <summary>The types of a scope that the walk does not add to: the caller's own maps where a name is in one of them
+    /// at most, and copies otherwise.</summary>
+    public static ScopeTypes Over(IReadOnlyDictionary<string, WrittenType> written, IReadOnlyDictionary<string, BoundType>? bound) =>
+        written is Dictionary<string, WrittenType> own && bound is Dictionary<string, BoundType> others
+        && !own.Keys.Any(others.ContainsKey)
+            ? new ScopeTypes(own, others)
+            : new ScopeTypes(written, bound);
+
     public Dictionary<string, WrittenType> Written { get; }
 
     public Dictionary<string, BoundType> Bound { get; }

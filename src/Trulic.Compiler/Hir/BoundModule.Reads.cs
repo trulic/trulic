@@ -185,7 +185,7 @@ internal sealed partial class BoundModule
                     : new BoundVariantReference(pattern.Syntax, pattern.Type, variant.Variant, variant.Symbol)),
             [.. variant.Payload.Select(ValueOf)],
             variant.Symbol,
-            null,
+            false,
             null),
         BoundVariantPattern variant => variant.WrittenPath is { Count: > 1 } parts
             ? new BoundPath(pattern.Syntax, pattern.Type, [.. parts], null, variant.Symbol)

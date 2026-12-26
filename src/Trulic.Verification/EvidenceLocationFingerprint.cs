@@ -41,22 +41,12 @@ internal static class EvidenceLocationFingerprint
 
     private static void Collect(BoundNode root, SortedSet<(int Line, int Column, int EndLine, int EndColumn)> spans)
     {
-        var pending = new Stack<BoundNode>();
-        var scratch = new List<BoundNode>(8);
-        pending.Push(root);
-        while (pending.Count > 0)
+        foreach (var node in HirWalk.DescendantsAndSelf(root))
         {
-            var node = pending.Pop();
             if (!node.Synthesized && node is not (BoundConversion or BoundLanding or BoundPresentRead))
                 Add(node.Location, node.End, spans);
             if (node is BoundTransitions transitions)
                 Add(transitions.InitSite, null, spans);
-            scratch.Clear();
-            HirWalk.AppendChildren(node, scratch);
-            if (node is BoundCall { Receiver: { } receiver })
-                scratch.Add(receiver);
-            for (var i = scratch.Count - 1; i >= 0; i--)
-                pending.Push(scratch[i]);
         }
     }
 

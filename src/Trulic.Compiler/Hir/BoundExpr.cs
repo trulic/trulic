@@ -114,14 +114,15 @@ internal sealed record BoundUnary(SyntaxNode Syntax, BoundType? Type, string Ope
 internal readonly record struct CallInput(int Slot, string? Label, SourceLocation Location);
 
 /// <summary>A call. For a receiver call (<c>x.F(y)</c> calling <c>F(x, y)</c>), <see cref="Receiver"/> is <c>x</c>,
-/// <see cref="ReceiverType"/> its type, and <see cref="Arguments"/> holds only the written arguments.</summary>
+/// <see cref="ReceiverType"/> its type, and <see cref="Arguments"/> holds only the written arguments. The receiver is a
+/// part of <see cref="Callee"/>, so a walk that visits both visits each link of a chain of calls twice.</summary>
 internal sealed record BoundCall(
     SyntaxNode Syntax,
     BoundType? Type,
     BoundExpr Callee,
     ImmutableArray<BoundExpr> Arguments,
     BoundSymbol? Target,
-    BoundExpr? Receiver,
+    bool IsReceiverCall,
     BoundType? ReceiverType) : BoundExpr(Syntax, Type)
 {
     /// <summary>Arguments are in parameter order. For labelled calls this maps each written input to its parameter.</summary>
@@ -133,7 +134,8 @@ internal sealed record BoundCall(
         [.. Inputs.Select(input => input.Label is null ? Arguments[input.Slot] :
             new BoundFieldInit(Synthesis.NoSyntax, null, [input.Label], null, Arguments[input.Slot]) { Synthesized = true })];
 
-    public bool IsReceiverCall => Receiver is not null;
+    public BoundExpr? Receiver =>
+        IsReceiverCall && HirBinder.Unwrap(Callee) is BoundMemberAccess member ? member.Object : null;
 
     public ImmutableArray<BoundExpr> AllArguments => Receiver is null ? Arguments : Arguments.Insert(0, Receiver);
 

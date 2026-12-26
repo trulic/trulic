@@ -678,7 +678,7 @@ internal static class OptionPresence
         new(node.Node, null, LiftPart(left, node), @operator ?? "", LiftPart(right, node));
 
     private static BoundCall LiftCall(CallExpressionSyntax call) =>
-        new(call.Node, null, LiftPart(call.Target, call), LiftAll(call.Arguments), null, null, null);
+        new(call.Node, null, LiftPart(call.Target, call), LiftAll(call.Arguments), null, false, null);
 
     private static BoundConditional LiftConditional(TernaryExpressionSyntax conditional) =>
         new(conditional.Node, null, LiftPart(conditional.Condition, conditional),

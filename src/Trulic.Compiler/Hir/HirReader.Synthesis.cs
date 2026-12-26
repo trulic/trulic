@@ -141,13 +141,28 @@ internal sealed partial class HirReader
             return null;
         // The typing pass takes `self.Field` as written, and records no type for it; a reader after it reads the
         // field by its name.
-        if (!TypingOf(analysis) && SelfFieldPath(unwrapped, scope) is { } selfField)
-            return ReadSelfField(selfField, unwrapped, scope, types, boundTypes, analysis, binders);
-        if (TypingOf(analysis))
-            return Synthesize(unwrapped, scope, types, boundTypes, analysis, binders);
-        var typed = analysis.Facts;
-        if (typed.TryGetType(unwrapped, out var type)) return type;
-        return Synthesize(unwrapped, scope, types, boundTypes, analysis, binders, typed.TypeOf);
+        Func<SyntaxView, BoundType?>? recorded = null;
+        if (!TypingOf(analysis))
+        {
+            if (SelfFieldPath(unwrapped, scope) is { } selfField)
+                return ReadSelfField(selfField, unwrapped, scope, types, boundTypes, analysis, binders);
+            if (analysis.Facts.TryGetType(unwrapped, out var known)) return known;
+            recorded = analysis.Facts.TypeOf;
+        }
+        if (FoundSoFar(unwrapped, analysis) is not { } found)
+            return Synthesize(unwrapped, scope, types, boundTypes, analysis, binders, recorded);
+        var place = new Place(unwrapped.Node, analysis, scope, types, boundTypes, binders);
+        if (found.Types.TryGetValue(place, out var type))
+            return type;
+        found.Enter();
+        try
+        {
+            return found.Types[place] = Synthesize(unwrapped, scope, types, boundTypes, analysis, binders, recorded);
+        }
+        finally
+        {
+            found.Leave();
+        }
     }
 
     // A case with much of its own has its own method, to keep the stack of each level small (ADR-0104).
@@ -1606,9 +1621,27 @@ internal sealed partial class HirReader
     private string? DeclaredName(
         SyntaxView node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
-        if (UnwrapParens(node) is not { } current)
+        if (UnwrapParens(node) is not { } unwrapped)
             return null;
-        node = current;
+        if (FoundSoFar(unwrapped, analysis) is not { } found)
+            return DeclaredNameAnew(unwrapped, scope, analysis);
+        var place = new Place(unwrapped.Node, analysis, scope, null, null, null);
+        if (found.Names.TryGetValue(place, out var name))
+            return name;
+        found.Enter();
+        try
+        {
+            return found.Names[place] = DeclaredNameAnew(unwrapped, scope, analysis);
+        }
+        finally
+        {
+            found.Leave();
+        }
+    }
+
+    private string? DeclaredNameAnew(
+        SyntaxView node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+    {
         if (!TypingOf(analysis) && SelfFieldPath(node, scope) is { } selfField)
             return DeclaredSelfField(selfField, scope, analysis);
         switch (node)

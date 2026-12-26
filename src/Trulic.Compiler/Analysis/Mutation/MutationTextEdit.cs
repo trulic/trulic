@@ -408,7 +408,7 @@ internal static class StructuralHir
                 return new BoundCall(
                     syntax, null,
                     call.Target is null ? MissingExpr(call.Location) : Expression(call.Target),
-                    [.. call.Arguments.Select(Expression)], null, null, null);
+                    [.. call.Arguments.Select(Expression)], null, false, null);
             case IndexExpressionSyntax index:
                 return new BoundIndex(
                     syntax, null,
