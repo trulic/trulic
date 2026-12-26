@@ -23,7 +23,7 @@ public static partial class DocumentationMarkdownEmitter
                 .ThenBy(t => t.Module.Name, StringComparer.Ordinal)
                 .Select(t => new[]
                 {
-                    t.Links is null ? InlineCode(t.Name) : DeclarationLink(t.Module, t.Links.Target),
+                    t.Links is null ? InlineCode(t.Name) : TargetLink(t.Links.Target),
                     t.Kind,
                     ModuleLink(t.Module.Name),
                     string.IsNullOrWhiteSpace(t.Docs) ? "_No description_" : EscapePipe(FlattenWhitespace(FirstParagraph(t.Docs!))),

@@ -1226,7 +1226,7 @@ The response lists each path that an error of `OrderForm` can have, beside the c
 ```
 
 - It describes the codes, so return `ToErrorMap(e => e.Code)`. A message can change between versions.
-- A path through a list or a map is a pattern, such as `^Lines\[[0-9]+\]\.Count$`. A type that holds itself has one pattern for every path below it.
+- A path through a list or a map is a pattern, such as `^Lines\[[0-9]+\]\.Count$`. A type that leads back to itself has one pattern for every path below that place.
 - A generic type has no response of its own. Its errors are part of each type that uses it.
 - A failed build writes no `openapi.json`, because it can lack a module.
 

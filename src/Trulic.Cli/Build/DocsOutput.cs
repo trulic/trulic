@@ -356,7 +356,7 @@ internal static class DocsOutput
         var build = DocSystemBuilder.Build(
             run.Modules,
             run.Analysis ?? throw new InvalidOperationException("a build that renders docs has an analysis"),
-            config with { ReferenceBoundaries = run.Config?.ReferenceBoundaries },
+            config with { ReferenceBoundaries = run.Config?.ReferenceBoundaries, ReferenceProjects = run.Config?.ReferenceProjects },
             new DocRunFacts
             {
                 SourceFiles = SourceFiles(project, run),
@@ -481,15 +481,15 @@ internal static class DocsOutput
                 if (markdown)
                 {
                     if (glossary is not null)
-                        WriteArtifact("GLOSSARY.md", glossary);
+                        WriteArtifact(DocumentationMarkdownEmitter.ViewFile(docs, DocumentationMarkdownEmitter.Glossary), glossary);
                     if (requirements is not null)
-                        WriteArtifact("REQUIREMENTS.md", requirements);
+                        WriteArtifact(DocumentationMarkdownEmitter.ViewFile(docs, DocumentationMarkdownEmitter.Requirements), requirements);
                     if (events is not null)
                         WriteArtifact("EVENT-FLOW.md", events);
                     if (flows is not null)
-                        WriteArtifact("FLOWS.md", flows);
+                        WriteArtifact(DocumentationMarkdownEmitter.ViewFile(docs, DocumentationMarkdownEmitter.Flows), flows);
                     if (governance is not null)
-                        WriteArtifact("GOVERNANCE.md", governance);
+                        WriteArtifact(DocumentationMarkdownEmitter.ViewFile(docs, DocumentationMarkdownEmitter.Governance), governance);
                     WriteArtifact("README.md", Unmarked(index));
                 }
 

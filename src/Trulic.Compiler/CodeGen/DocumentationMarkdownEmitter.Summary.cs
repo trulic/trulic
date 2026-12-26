@@ -192,9 +192,10 @@ public static partial class DocumentationMarkdownEmitter
     }
 
     private static string DeclarationLink(DocModule module, DocDeclarationTarget target) =>
-        module.DeclarationLinks.Any(links => links.Target == target)
-            ? $"[{EscapeInline(target.Name)}]({target.Module}.md#{target.Anchor})"
-            : InlineCode(target.Name);
+        module.DeclarationLinks.Any(links => links.Target == target) ? TargetLink(target) : InlineCode(target.Name);
+
+    private static string TargetLink(DocDeclarationTarget target) =>
+        $"[{EscapeInline(target.Name)}]({target.Module}.md#{target.Anchor})";
 
     private static string Outcomes(Page page, DocModule module)
     {

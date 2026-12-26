@@ -234,16 +234,36 @@ public sealed class DocsOpenApiTests : IDisposable
     {
         Write("trulic.json", """{ "projects": ["Lib", "App"], "docs": { "formats": ["markdown", "openapi"] } }""");
         Write("Lib/trulic.json", """{ "boundary": { "casing": "camel" } }""");
-        Write("Lib/lib.trulic", "module Lib\n\nshape Money {\n  Amount: Decimal\n}\n");
+        Write("Lib/lib.trulic", "module Lib\n\ntag Secret propagates redacts\n\ntype Card: String\n\nshape Money {\n  Amount: Decimal\n  @Secret\n  Paid: Card\n}\n");
         Write("App/trulic.json", """{ "references": ["../Lib"] }""");
-        Write("App/app.trulic", "module App\n\nimport Lib { Money }\n\nshape Order {\n  Total: Money\n}\n");
+        Write("App/app.trulic", "module App\n\nimport Lib { Money }\n\nshape Order {\n  Total: Money\n  Parts: Map<String, Money>\n}\n");
 
         Compile(exit: 0);
 
         var schemas = JsonNode.Parse(File.ReadAllText(Generated))!["components"]!["schemas"]!;
         string[] Paths(string type) => [.. schemas[type]!["properties"]!["errors"]!["properties"]!.AsObject().Select(entry => entry.Key)];
-        Assert.Equal(["App.Order.Errors", "Lib.Money.Errors", "ProblemDetails"], schemas.AsObject().Select(entry => entry.Key).Order(StringComparer.Ordinal));
-        Assert.Equal(["", "amount"], Paths("Lib.Money.Errors"));
-        Assert.Equal(["", "Total", "Total.amount"], Paths("App.Order.Errors"));
+        Assert.Equal(["App.Order.Errors", "Lib.Card.Errors", "Lib.Money.Errors", "ProblemDetails"], schemas.AsObject().Select(entry => entry.Key).Order(StringComparer.Ordinal));
+        Assert.Equal(["", "amount", "paid"], Paths("Lib.Money.Errors"));
+        Assert.Equal(["", "Parts", "Total", "Total.amount", "Total.paid"], Paths("App.Order.Errors"));
+        // The parser of Lib hides a map key of its own, and knows nothing of the key in App.
+        const string part = """^Parts\["(?:[^"\\]|\\["\\])*"\]""";
+        Assert.Equal([$"{part}$ InvalidFormat, MissingRequired", $"{part}\\.amount$ InvalidFormat, MissingRequired", $"{part}\\.paid$ InvalidFormat, MissingRequired"],
+            schemas["App.Order.Errors"]!["properties"]!["errors"]!["patternProperties"]!.AsObject()
+                .Select(entry => entry.Key + " " + string.Join(", ", entry.Value!["items"]!["enum"]!.AsArray())));
+    }
+
+    /// <summary>The number of ways through types that hold each other grows with their factorial.</summary>
+    [Fact]
+    public void TypesThatHoldEachOther_HaveOnePatternForEachField()
+    {
+        Write("trulic.json", """{ "docs": { "formats": ["markdown", "openapi"] } }""");
+        Write("a.trulic", "module A\n\nshape One {\n  A: Option<Two>\n  B: Option<Three>\n}\n\nshape Two {\n  C: Option<One>\n  D: Option<Three>\n}\n\n"
+            + "shape Three {\n  E: Option<One>\n  F: Option<Two>\n}\n");
+
+        Compile(exit: 0);
+
+        var errors = JsonNode.Parse(File.ReadAllText(Generated))!["components"]!["schemas"]!["A.One.Errors"]!["properties"]!["errors"]!;
+        Assert.Equal([""], errors["properties"]!.AsObject().Select(entry => entry.Key));
+        Assert.Equal(["""^A(?:[.\[][\s\S]*)?$""", """^B(?:[.\[][\s\S]*)?$"""], errors["patternProperties"]!.AsObject().Select(entry => entry.Key));
     }
 }

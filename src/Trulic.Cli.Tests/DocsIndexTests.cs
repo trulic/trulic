@@ -300,6 +300,27 @@ public sealed class DocsIndexTests : IDisposable
             File.ReadAllLines(Path.Combine(output, "Links.Use.md")).Single(line => line.StartsWith("**Imports:**", StringComparison.Ordinal)));
     }
 
+    /// <summary>A file system that ignores case has one file for <c>Glossary.md</c> and <c>GLOSSARY.md</c>.</summary>
+    [Theory]
+    [InlineData("GLOSSARY")]
+    [InlineData("Glossary")]
+    public void AModuleNamedAsTheGlossary_KeepsItsPage(string name)
+    {
+        var (input, output) = WorkspaceWith("""{ "docs": { "formats": ["markdown", "html"] } }""",
+            $"module {name}\nshape Thing {{ V: Integer\nexample One {{ V: 1 }} }}");
+
+        Assert.Equal(0, Build(input));
+
+        Assert.Equal(["GLOSSARY-VIEW.md", $"{name}.md", "README.md", "index.html"],
+            Directory.GetFiles(output).Select(p => Path.GetFileName(p)!).Order(StringComparer.Ordinal));
+        Assert.StartsWith($"# Module: {name}\n", File.ReadAllText(Path.Combine(output, $"{name}.md")), StringComparison.Ordinal);
+        Assert.Contains($"[Thing]({name}.md#", File.ReadAllText(Path.Combine(output, "GLOSSARY-VIEW.md")), StringComparison.Ordinal);
+        Assert.Contains("- [Glossary](GLOSSARY-VIEW.md)\n", File.ReadAllText(Path.Combine(output, "README.md")), StringComparison.Ordinal);
+        var html = File.ReadAllText(Path.Combine(output, "index.html"));
+        Assert.Contains($"<a href=\"#m-{name}/declarations/shape/", html, StringComparison.Ordinal);
+        Assert.Contains("<a href=\"#glossary\">", html, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AmbiguousTypes_RefreshFailedDocs_RenderValidModules_AndMarkInvalidUnavailable()
     {

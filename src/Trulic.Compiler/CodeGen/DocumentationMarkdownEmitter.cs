@@ -201,17 +201,27 @@ public static partial class DocumentationMarkdownEmitter
         if (hasGlossary || hasRequirements || hasGovernance || docs.Events.Count > 0)
         {
             sb.Append("\n## Derived views\n\n");
-            if (hasGlossary) sb.Append("- [Glossary](GLOSSARY.md)\n");
-            if (hasRequirements) sb.Append("- [Requirements Coverage](REQUIREMENTS.md)\n");
+            if (hasGlossary) sb.Append($"- [Glossary]({ViewFile(docs, Glossary)})\n");
+            if (hasRequirements) sb.Append($"- [Requirements Coverage]({ViewFile(docs, Requirements)})\n");
             if (docs.Events.Count > 0) sb.Append("- [Event flow](EVENT-FLOW.md)\n");
-            if (HasFlows(docs)) sb.Append("- [Flows](FLOWS.md)\n");
-            if (hasGovernance) sb.Append("- [Tag Governance](GOVERNANCE.md)\n");
+            if (HasFlows(docs)) sb.Append($"- [Flows]({ViewFile(docs, Flows)})\n");
+            if (hasGovernance) sb.Append($"- [Tag Governance]({ViewFile(docs, Governance)})\n");
         }
 
         if (docs.Evidence is { } evidence)
             sb.Append("\n## System evidence\n\n**Evidence:** ").Append(evidence.Summary).Append('\n');
 
         return sb.ToString();
+    }
+
+    public const string Glossary = "GLOSSARY", Requirements = "REQUIREMENTS", Flows = "FLOWS", Governance = "GOVERNANCE";
+
+    /// <summary>The file of a derived view. A module of that name keeps the name, also where the file system ignores case,
+    /// and no module name holds a hyphen.</summary>
+    public static string ViewFile(DocSystem docs, string view)
+    {
+        if (docs is null) throw new ArgumentNullException(nameof(docs));
+        return (docs.Modules.Any(module => string.Equals(module.Name, view, StringComparison.OrdinalIgnoreCase)) ? view + "-VIEW" : view) + ".md";
     }
 
     private static void WriteBuildFailureBanner(StringBuilder sb, DocBuildStatus failed)
@@ -646,11 +656,14 @@ public static partial class DocumentationMarkdownEmitter
         }
 
         public string References(IEnumerable<string> ids) => string.Join(", ", ids.Select(Reference));
+        private ILookup<(string Kind, string Name), DocDeclarationLinks> Declarations { get; } =
+            module.DeclarationLinks.ToLookup(links => (links.Target.Kind, links.Target.Name));
+
         private DocDeclarationLinks? Current { get; set; }
 
         public void Declaration(string kind, string name)
         {
-            Current = module.DeclarationLinks.SingleOrDefault(d => d.Target.Kind == kind && d.Target.Name == name);
+            Current = Declarations[(kind, name)].SingleOrDefault();
             if (Current is { } links)
                 Builder.Append(Reader?.Anchor(links.Target.Anchor) ?? $"<a id=\"{links.Target.Anchor}\"></a>").Append("\n\n");
         }

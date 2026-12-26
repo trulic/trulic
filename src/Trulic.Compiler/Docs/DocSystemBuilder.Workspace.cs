@@ -24,13 +24,14 @@ public static partial class DocSystemBuilder
             foreach (var module in member.Build.System.Modules)
             {
                 var others = inbound[module.Name].ToList();
+                var incoming = others.SelectMany(other => other.DeclarationLinks).ToLookup(links => links.Target);
                 modules.Add(module with
                 {
                     Project = member.Project,
                     UsedBy = Sorted(module.UsedBy.Concat(others.SelectMany(other => other.UsedBy))),
                     DeclarationLinks = [.. module.DeclarationLinks.Select(links =>
                     {
-                        var more = others.SelectMany(other => other.DeclarationLinks).Where(l => l.Target == links.Target).ToList();
+                        var more = incoming[links.Target].ToList();
                         return more.Count == 0 ? links : links with
                         {
                             UsedBy = Sorted(links.UsedBy.Concat(more.SelectMany(l => l.UsedBy))),

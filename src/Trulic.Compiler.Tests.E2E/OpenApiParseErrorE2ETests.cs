@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Runtime.Loader;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
@@ -25,7 +26,7 @@ public sealed class OpenApiParseErrorE2ETests
         """{ "$type": "Closed" }""", """{ "$type": "TooHigh" }""", """{ "case": "Cash" }""", """{ "case": "Cash", "value": 5 }""",
     ];
 
-    private static readonly string[] Keys = ["x", "", "0", "-1", "a\"b\\c", "{}", """{"Sku":1,"Count":0}""", """{"Sku":"s"}""", """{"Count":"x"}"""];
+    private static readonly string[] Keys = ["null", "x", "", "0", "-1", "a\"b\\c", "{}", """{"Sku":1,"Count":0}""", """{"Sku":"s"}""", """{"Count":"x"}"""];
 
     private const string Common = """
         module Shop
@@ -82,9 +83,27 @@ public sealed class OpenApiParseErrorE2ETests
               Owners: Map<OrderId, Email>
               Rates: Map<String, Map<String, Integer>>
               Stock: Map<Line, OrderId>
+              Named: Map<Item, Option<Integer>>
             }
+            type Item: Line
             """, "Order", "pascal",
-            ["""{ "Lines": [{ "Sku": "s", "Count": 1 }], "Notes": [["a@b"]], "Prices": { "p": 1.5 }, "Owners": { "1": "a@b" }, "Rates": { "e": { "r": 1 } }, "Stock": { "{\"Sku\":\"s\",\"Count\":1}": 1 } }"""]
+            ["""{ "Lines": [{ "Sku": "s", "Count": 1 }], "Notes": [["a@b"]], "Prices": { "p": 1.5 }, "Owners": { "1": "a@b" }, "Rates": { "e": { "r": 1 } }, "Stock": { "{\"Sku\":\"s\",\"Count\":1}": 1 }, "Named": { "{\"Sku\":\"s\",\"Count\":1}": 1 } }"""]
+        },
+        {
+            """
+            shape Box<T> { @Secret Item: T, Open: T }
+            shape Order { Stock: Map<String, Box<Instant>>, Held: Map<String, Box<Line>> }
+            """, "Order", "pascal",
+            ["""{ "Stock": { "k": { "Item": "2026-01-01T00:00:00Z", "Open": "2026-01-01T00:00:00Z" } }, "Held": { "k": { "Item": { "Sku": "s", "Count": 1 }, "Open": { "Sku": "s", "Count": 1 } } } }"""]
+        },
+        {
+            """
+            type Label: String
+              check value.Length > 0 rejects EmptyLabel
+            shape Node { @Secret Name: Label, Created: Instant, Next: Option<Node> }
+            shape Order { Stock: Map<String, Node> }
+            """, "Order", "pascal",
+            ["""{ "Stock": { "k": { "Name": "n", "Created": "2026-01-01T00:00:00Z", "Next": { "Name": "n", "Created": "2026-01-01T00:00:00Z", "Next": null } } } }"""]
         },
         {
             """
@@ -179,12 +198,51 @@ public sealed class OpenApiParseErrorE2ETests
 
     [Theory]
     [MemberData(nameof(Types))]
-    public void TheSchema_HasExactlyTheErrorsThatTheParserReturns(string declarations, string type, string casing, string[] inputs)
+    public void TheSchema_HasExactlyTheErrorsThatTheParserReturns(string declarations, string type, string casing, string[] inputs) =>
+        Compare(library: null, declarations, type, casing, inputs);
+
+    /// <summary>The parser of a referenced project starts its paths at its own root, so a tag there cannot cut the map key of
+    /// the project that calls it. A tag of the calling project still can.</summary>
+    [Fact]
+    public void TheSchema_KeepsTheKeyAboveAParserOfAReferencedProject() =>
+        Compare(
+            """
+            module Lib
+
+            tag Secret propagates redacts
+
+            type Stamp: Instant
+
+            shape Entry { @Secret Time: Stamp, Times: Map<String, Stamp> }
+
+            shape Box<T> { @Secret Item: T }
+
+            shape Node { @Secret Time: Stamp, Next: Option<Node> }
+            """,
+            """
+            shape Mail { @Secret To: Email }
+            shape Order {
+              Stock: Map<String, Entry>
+              Boxed: Map<String, Box<Mail>>
+              Nodes: Map<String, Node>
+              @Secret Held: Map<String, Entry>
+              @Secret Entry: Entry
+            }
+            """, "Order", "pascal",
+            ["""{ "Stock": { "k": { "Time": "2026-01-01T00:00:00Z", "Times": { "t": "2026-01-01T00:00:00Z" } } }, "Boxed": { "k": { "Item": { "To": "a@b" } } }, "Nodes": { "k": { "Time": "2026-01-01T00:00:00Z", "Next": { "Time": "2026-01-01T00:00:00Z", "Next": null } } }, "Held": { "k": { "Time": "2026-01-01T00:00:00Z", "Times": { "t": "2026-01-01T00:00:00Z" } } }, "Entry": { "Time": "2026-01-01T00:00:00Z", "Times": { "t": "2026-01-01T00:00:00Z" } } }"""]);
+
+    private static void Compare(string? library, string declarations, string type, string casing, string[] inputs)
     {
         var (config, problems) = TrulicProjectConfigLoader.Parse(
             $$"""{ "boundary": { "casing": "{{casing}}" }, "docs": { "formats": ["markdown", "openapi"] } }""", "trulic.json");
         Assert.Empty(problems);
-        var modules = new[] { TrulicParser.Parse(Common + declarations) };
+        var shop = library is null ? Common + declarations
+            : Common.Replace("module Shop\n", "module Shop\n\nimport Lib { Box, Entry, Node, Secret }\n").Replace("tag Secret propagates redacts\n\n", "") + declarations;
+        ParsedModule[] modules = library is null ? [TrulicParser.Parse(shop)] : [TrulicParser.Parse(library), TrulicParser.Parse(shop)];
+        string[] paths = [.. modules.Select(module => module.Name + "/" + module.Name + ".trulic")];
+        if (library is not null)
+            config = new ProjectBoundaries([new("Shop", config!, [paths[1]], ["Lib"]), new("Lib", TrulicProjectConfig.Empty, [paths[0]], [])])
+                .WithReferencePrefixes(config, modules, paths);
         var analysis = SemanticAnalyzer.Analyze(modules, config);
         Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
         var schema = ErrorsOf(JsonNode.Parse(DocumentationOpenApiEmitter.Emit(DocSystemBuilder.Build(analysis.Modules, analysis, config: config).System))!, "Shop." + type);
@@ -272,15 +330,11 @@ public sealed class OpenApiParseErrorE2ETests
 
     private static Func<string, IReadOnlyDictionary<string, IReadOnlyList<string>>> Parser(AnalysisResult analysis, TrulicProjectConfig config, string type)
     {
-        var emitted = CodeGenPipeline.EmitProject(analysis.Modules, [.. analysis.Modules.Select(m => m.Name + ".trulic")], config).ToList();
-        var compilation = CSharpCompilation.Create(
-            "OpenApiParseError_" + Guid.NewGuid().ToString("N"),
-            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
-            RoslynReferences.Shared,
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
-        using var image = new MemoryStream();
-        RoslynCompilationAssert.EmitOrFail(compilation, image, emitted, "The generated parsers did not compile");
-        var assembly = Assembly.Load(image.ToArray());
+        var context = new AssemblyLoadContext(name: null);
+        MetadataReference? reference = null;
+        if (analysis.Modules is [var library, _])
+            (_, reference) = Load(context, [library], TrulicProjectConfig.Empty, "Lib", null);
+        var (assembly, _) = Load(context, analysis.Modules, config, "Shop", reference);
         var parse = (assembly.GetType(type + "Boundary") ?? assembly.GetType(type))!.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static, [typeof(object)])!;
         Func<ParseError, string> code = error => error.Code;
         return input =>
@@ -288,5 +342,21 @@ public sealed class OpenApiParseErrorE2ETests
             var result = parse.Invoke(null, [JsonSerializer.Deserialize<JsonElement>(input)])!;
             return (IReadOnlyDictionary<string, IReadOnlyList<string>>)result.GetType().GetMethod("ToErrorMap")!.Invoke(result, [code])!;
         };
+    }
+
+    private static (Assembly, MetadataReference) Load(
+        AssemblyLoadContext context, IReadOnlyList<ParsedModule> modules, TrulicProjectConfig config, string module, MetadataReference? reference)
+    {
+        var emitted = CodeGenPipeline.EmitProject(modules, [.. modules.Select(m => m.Name + ".trulic")], config,
+            EmitMode.Production, new HashSet<string>(StringComparer.Ordinal) { module }).ToList();
+        var compilation = CSharpCompilation.Create(
+            "OpenApiParseError_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            reference is null ? RoslynReferences.Shared : [.. RoslynReferences.Shared, reference],
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        using var image = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, image, emitted, "The generated parsers did not compile");
+        image.Position = 0;
+        return (context.LoadFromStream(image), MetadataReference.CreateFromImage(image.ToArray()));
     }
 }

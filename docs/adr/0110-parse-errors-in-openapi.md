@@ -12,8 +12,8 @@ The documentation format `"openapi"` writes `openapi.json`: one response for eac
 
 - **Only components.** Trulic does not know a route or a status code. The document of the API refers to the response of the type that the endpoint reads.
 - **Codes, not messages.** The code is the contract. A message is English text that can change.
-- **Closed.** The schema refuses a path or a code that the parser cannot give, and it lists only errors that the parser has a branch for. A client that covers the list misses none. A type that holds itself is less exact: one pattern covers every path below it, with each code of the type.
-- **No protected value.** A path below a protected map ends at the map, as it does in the runtime.
+- **Closed.** The schema refuses a path or a code that the parser cannot give, and it lists only errors that the parser has a branch for. A client that covers the list misses none. Types that hold each other are less exact: one pattern covers every path below the place where the type leads back, with each code found there. Their paths have no end, and a list to a fixed depth grows with the factorial of the number of types.
+- **No protected value.** A path below a protected map ends at the map, as it does in the runtime. The parser of a referenced project knows only its own part of a path, so its tags leave the keys above it.
 - **Nothing from a failed build.** The build can lack a module, and an OpenAPI document has no place that says so.
 
 ## Alternatives
