@@ -55,25 +55,27 @@ public sealed class SiblingAliasEqualityAnalyzer : DiagnosticAnalyzer
                     _ => default,
                 };
                 if (kind is BinaryOperatorKind.Equals or BinaryOperatorKind.NotEquals)
-                    Compare(operationContext, kind, Written(left), Written(right), aliasAttribute);
+                    Compare(operationContext, kind, Written(left), Written(right), aliasAttribute, new(StringComparer.Ordinal));
             },
             OperationKind.Binary, OperationKind.TupleBinary);
     }
 
     private static void Compare(
-        OperationAnalysisContext context, BinaryOperatorKind kind, Side left, Side right, INamedTypeSymbol aliasAttribute)
+        OperationAnalysisContext context, BinaryOperatorKind kind, Side left, Side right, INamedTypeSymbol aliasAttribute,
+        HashSet<string> reported)
     {
         // Tuples compare element by element.
         if (Elements(left) is { } lefts && Elements(right) is { } rights)
         {
             for (var i = 0; i < Math.Min(lefts.Count, rights.Count); i++)
-                Compare(context, kind, lefts[i], rights[i], aliasAttribute);
+                Compare(context, kind, lefts[i], rights[i], aliasAttribute, reported);
             return;
         }
         if (AliasOf(left.Type, aliasAttribute) is not { } leftAlias
             || AliasOf(right.Type, aliasAttribute) is not { } rightAlias
             || Widens(leftAlias, rightAlias, aliasAttribute)
-            || Widens(rightAlias, leftAlias, aliasAttribute))
+            || Widens(rightAlias, leftAlias, aliasAttribute)
+            || !reported.Add($"{leftAlias.ToDisplayString()} {rightAlias.ToDisplayString()}"))
         {
             return;
         }

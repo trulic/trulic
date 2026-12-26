@@ -2211,9 +2211,6 @@ internal sealed partial class HirTyping
         }
         private readonly Dictionary<LambdaExpressionSyntax, BoundType> _lambdaResults = new();
 
-        /// <summary>The seed that the first parameter of each fold step starts from.</summary>
-        private readonly Dictionary<LambdaExpressionSyntax, SyntaxView> _foldSeeds = new();
-
         /// <summary>Why each lambda is refused as a whole: its operation passes another number of values, or it is an
         /// argument that no operation calls. Each is its own cause, whatever its body holds.</summary>
         private readonly Dictionary<LambdaExpressionSyntax, string> _refusedCallbacks = new();
@@ -2616,8 +2613,8 @@ internal sealed partial class HirTyping
             _holeNodes.Contains(node.Node) || SyntaxWalk.Children(node).Any(HoleBeneath);
 
         private bool CausedBeneath(SyntaxView node) =>
-            SyntaxWalk.Children(node).Any(_mergeRefusals.Contains(node) ? ReportedBeneath
-                : _mapJoins.Contains(node) || _ownJoinRefusals.Contains(node) ? JoinCauseBeneath : HoleBeneath);
+            _mergeRefusals.Contains(node) ? SlotParts(Unwrap(node)).Any(ReportedBeneath)
+            : SyntaxWalk.Children(node).Any(_mapJoins.Contains(node) || _ownJoinRefusals.Contains(node) ? JoinCauseBeneath : HoleBeneath);
 
         /// <summary>The parts whose merge is refused for a sibling alias. The refusal withdraws the refusals of the slots
         /// beneath it, so a hole there that reports nothing does not explain it.</summary>
@@ -4915,14 +4912,13 @@ internal sealed partial class HirTyping
             typer._unpinnedTypes.TryGetValue(part, out var type) ? type : null;
 
         /// <summary>The type <paramref name="part"/> brings to a merge. A slot that is not a target, such as a later read
-        /// of the <c>let</c> or the seed of a fold, types each of the <see cref="SlotParts"/> at itself, so a value that is
-        /// built there brings the type its own parts give it (#1493).</summary>
+        /// of the <c>let</c>, types a value that is built in place at itself, so that value brings the type its own parts
+        /// give it (#1493). A value that a callback or a builder computes takes the slot, in a list and in a generic.</summary>
         private BoundType? EvidenceType(SyntaxView part) => OwnEvidence(part) ?? _typed.TypeOf(part);
 
         /// <summary><see cref="EvidenceType"/> without the type of the slot: null for a part that takes any type its slot
-        /// gives, such as a literal, an empty list or a generic case without a payload. In a fold step a <c>let</c> brings
-        /// what its value brings, because the slot of the fold does not reach it.</summary>
-        private BoundType? OwnEvidence(SyntaxView part, bool inStep = false)
+        /// gives, such as a literal, an empty list or a generic case without a payload.</summary>
+        private BoundType? OwnEvidence(SyntaxView part)
         {
             var node = Unwrap(part);
             var typed = _typed.TypeOf(part);
@@ -4934,54 +4930,41 @@ internal sealed partial class HirTyping
                 case var _ when GenericParts(node) is (var module, var declaration, var owner, var parameters, var fields):
                     var bindings = new Dictionary<string, List<BoundType>>(StringComparer.Ordinal);
                     foreach (var (pattern, value) in fields)
-                        if (OwnEvidence(value, inStep) is { } own)
+                        if (OwnEvidence(value) is { } own)
                             ModuleAnalysis.BindTypeParameters(pattern, own, module, declaration, bindings);
                     return Built(owner, [.. parameters.Select(parameter => bindings.TryGetValue(parameter, out var types)
-                        && Joined(types) is { } joined && !MentionsAParameter(joined) ? joined : null)]);
+                        && Joined(types, fields.Where(field => field.Pattern.Identity is BoundTypeIdentity.TypeParameter own && own.Name == parameter)
+                            .Select(field => field.Value)) is { } joined && !MentionsAParameter(joined) ? joined : null)]);
                 case ListExpressionSyntax list:
-                    return ListOf(Common(list.Elements));
+                    return BuiltIn("List", Common(list.Elements));
                 case SomeExpressionSyntax { Value: { } value }:
-                    return BuiltIn("Option", OwnEvidence(value, inStep));
+                    return BuiltIn("Option", OwnEvidence(value));
                 case ConstructExpressionSyntax map when OpenMap(map):
                     return BuiltIn("Map", Common(map.Assignments.Select(entry => entry.Key)), Common(map.Assignments.Select(entry => entry.Value)));
                 case CallExpressionSyntax { Arguments: [var repeated, _] } repeat when ListBuilders.IsRepeat(repeat):
-                    return ListOf(OwnEvidence(repeated, inStep));
-                case CallExpressionSyntax { Target: MemberAccessExpressionSyntax { Object: { } receiver } } added when CalledMember(added.Target) is "add" or "set":
-                    var grown = OpenBuilder(receiver) ? null : OwnEvidence(receiver, inStep);
-                    // Only an accumulator widens to the items that a step adds; another receiver gives each item its type.
-                    return grown is not null && !GrowsAnAccumulator(receiver) ? grown : Joined([grown, added.Arguments switch
-                    {
-                        [var key, var entry] => BuiltIn("Map", OwnEvidence(key, inStep), OwnEvidence(entry, inStep)),
-                        [var item] => ListOf(OwnEvidence(item, inStep)),
-                        _ => null,
-                    }]);
-                case CallExpressionSyntax { Target: { } target, Arguments: [LambdaExpressionSyntax { Body: { } mapped }] }
-                    when CalledMember(target) == "map" && typed is not null && IsBuiltIn(typed, "List"):
-                    return ListOf(Common(SyntaxBlockReturn.LambdaResults(mapped)));
-                case CallExpressionSyntax { Target: { } target, Arguments: [var seed, LambdaExpressionSyntax { Body: { } step }] }
-                    when CalledMember(target) == "fold":
-                    var started = OwnEvidence(seed, inStep);
-                    return started is { TypeArguments.Count: 0 } ? typed
-                        : Joined([started, .. SyntaxBlockReturn.LambdaResults(step).Select(result => OwnEvidence(result, inStep: true))]);
-                case NameExpressionSyntax when AccumulatorSeed(node) is { } start:
-                    return OwnEvidence(start, inStep);
-                case NameExpressionSyntax when inStep && _typed.SymbolOf(node) is Symbol.Let { Statement: { TypeAnnotation: null, Value: { } bound } }:
-                    return OwnEvidence(bound, inStep);
+                    return BuiltIn("List", OwnEvidence(repeated));
                 case TernaryExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax:
                     return Common(ResultFlow.Leaves(node));
                 default:
                     return typed;
             }
 
-            BoundType? Common(IEnumerable<SyntaxView?> values) => Joined(values.Select(value => value is null ? null : OwnEvidence(value, inStep)));
-
-            BoundType? Joined(IEnumerable<BoundType?> types)
+            BoundType? Common(IEnumerable<SyntaxView?> values)
             {
-                var given = types.OfType<BoundType>().ToList();
-                return given.Count == 0 ? null : given.Skip(1).Aggregate((BoundType?)given[0], (joined, type) => joined is null ? null : WidestOf(joined, type));
+                var given = values.OfType<SyntaxView>().ToList();
+                return Joined(given.Select(OwnEvidence), given);
             }
 
-            BoundType? ListOf(BoundType? element) => BuiltIn("List", element);
+            BoundType? Joined(IEnumerable<BoundType?> types, IEnumerable<SyntaxView> values)
+            {
+                var given = types.OfType<BoundType>().ToList();
+                var joined = given.Count == 0 ? null
+                    : given.Skip(1).Aggregate((BoundType?)given[0], (wider, type) => wider is null ? null : WidestOf(wider, type));
+                // A literal takes the alias beside it, but no alias of Integer holds a fraction.
+                return joined is not null && _analysis.ResolveBaseType(joined)?.Base is { } whole && IsBuiltIn(whole, "Integer")
+                    && values.FirstOrDefault(value => NumericLiteralKind(value) is LiteralKind.Decimal) is { } fraction
+                        ? _typed.TypeOf(fraction) : joined;
+            }
 
             BoundType? BuiltIn(string name, params BoundType?[] arguments) =>
                 arguments.OfType<BoundType>().FirstOrDefault() is { } any
@@ -4999,16 +4982,6 @@ internal sealed partial class HirTyping
             }
         }
 
-        private SyntaxView? AccumulatorSeed(SyntaxView node) =>
-            _typed.SymbolOf(node) is Symbol.LambdaParam { Index: 0, Lambda: var step } && _foldSeeds.TryGetValue(step, out var seed) ? seed : null;
-
-        private bool GrowsAnAccumulator(SyntaxView receiver) => Unwrap(receiver) switch
-        {
-            CallExpressionSyntax { Target: MemberAccessExpressionSyntax { Object: { } inner } } call when CalledMember(call.Target) is "add" or "set" => GrowsAnAccumulator(inner),
-            NameExpressionSyntax name => AccumulatorSeed(name) is not null,
-            _ => false,
-        };
-
         /// <summary>The type that holds a value of each type, whatever slot it lands in: an alias widens to the one it is
         /// declared from, or to the base that both share. Null when no type holds both.</summary>
         private BoundType? WidestOf(BoundType left, BoundType right)
@@ -5022,8 +4995,8 @@ internal sealed partial class HirTyping
             return arguments.Count == leftBase.TypeArguments.Count ? leftBase with { TypeArguments = [.. arguments] } : null;
         }
 
-        /// <summary>Whether <paramref name="node"/> is <paramref name="part"/> or one of the parts that give it its type
-        /// in <see cref="OwnEvidence"/>.</summary>
+        /// <summary>Whether <paramref name="node"/> is <paramref name="part"/> or one of the <see cref="SlotParts"/> that give
+        /// it its type.</summary>
         private bool BringsEvidence(SyntaxView part, SyntaxView node) =>
             part.Equals(node) || Unwrap(part) is var held
                 && (held.Equals(node) || SlotParts(held).Any(each => BringsEvidence(each, node)));
@@ -5082,7 +5055,10 @@ internal sealed partial class HirTyping
                 ConstructExpressionSyntax map when OpenMap(map) =>
                     [map.Assignments.Select(entry => entry.Key).OfType<SyntaxView>(), map.Assignments.Select(entry => entry.Value).OfType<SyntaxView>()],
                 CallExpressionSyntax { Target: { } foldTarget, Arguments: [var seed, LambdaExpressionSyntax { Parameters.Count: 2, Body: { } stepBody }] }
-                    when CalledMember(foldTarget) == "fold" => [[seed, .. SyntaxBlockReturn.LambdaResults(stepBody)]],
+                    when CalledMember(foldTarget) == "fold" =>
+                        // A step result at the slot of the seed, such as the accumulator, brings nothing of its own.
+                        [[seed, .. SyntaxBlockReturn.LambdaResults(stepBody).OfType<SyntaxView>().SelectMany(ResultFlow.Leaves)
+                            .Where(result => _typed.TypeOf(seed) is not { } slot || EvidenceType(result) is not { } own || !ModuleAnalysis.SameType(own, slot))]],
                 _ => [],
             };
             var refused = false;
@@ -5350,7 +5326,6 @@ internal sealed partial class HirTyping
                 _followers.Add(seeded.Node);
             if (i == seedIndex + 1 && seedIndex >= 0 && call.Arguments[i] is LambdaExpressionSyntax { Parameters.Count: 2 } step)
             {
-                _foldSeeds[step] = call.Arguments[seedIndex];
                 if (FoldAccumulator(call, call.Arguments[seedIndex], expected, intrinsic?.Receiver) is { } accumulator)
                 {
                     _lambdaHints[(step, 0)] = accumulator;
@@ -5589,13 +5564,16 @@ internal sealed partial class HirTyping
             {
                 if (equality && other is not null && !HoleShaped(operand)) Inherit(operand);
                 Value(operand, env, other);
-                if (!equality || other is null || EvidenceType(operand) is not { } own
+                if (!equality || other is null || EvidenceType(Started(operand)) is not { } own
                     || ConversionLattice.AllSiblings(own, other, _analysis) is not { Count: > 0 } pairs)
                     return;
                 foreach (var pair in pairs)
                     WithdrawSlotRefusalsWithin([operand], pair);
                 _typed.RecordType(operand, own);
             }
+            // Without a target, a fold has the type of its seed.
+            static SyntaxView Started(SyntaxView operand) => Unwrap(operand) is CallExpressionSyntax
+                { Target: { } target, Arguments: [var seed, LambdaExpressionSyntax] } && CalledMember(target) == "fold" ? Started(seed) : operand;
             if (comparison && SubjectPathOf(leftNode, env) is { } path
                 && string.Equals(path, SubjectPathOf(rightNode, env), StringComparison.Ordinal))
                 Hole(binary,
