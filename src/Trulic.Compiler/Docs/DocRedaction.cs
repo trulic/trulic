@@ -441,11 +441,6 @@ internal sealed class DocRedaction
         Protects(declaration) || HiddenValues(module, declaration) is not null
         || !Results.IsEmpty && Decides(module, declaration);
 
-    /// <summary>Whether a page can hide a step of the body of <paramref name="function"/>: the body can state the
-    /// protected value that it reads, or it is protected itself.</summary>
-    public bool ProtectsBody(BoundModule module, BoundFunctionDecl function) =>
-        Implementations.Contains(module.Name + "." + function.Name) || ProtectsEvidence(module, function);
-
     private readonly Dictionary<SyntaxNode, bool> _protectedInputs = new(RejectionSites.ReferenceComparer<SyntaxNode>.Instance);
 
     // A generated input can reveal a threshold from a callee or a type check, even for an unused comparison.

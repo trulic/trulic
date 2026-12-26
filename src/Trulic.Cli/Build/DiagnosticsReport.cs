@@ -111,8 +111,8 @@ internal sealed class DiagnosticsReport
         private readonly IReadOnlyList<string> _files;
         private readonly Lazy<FixScope?> _scope;
         private readonly Lazy<DocDiagnosticRedaction> _redaction;
-        private readonly Lazy<DocRedaction> _hides;
         private readonly Lazy<DocHiddenSource> _hidden;
+        private readonly Lazy<Func<BoundModule, BoundFunctionDecl, bool>> _hidesBody;
         private readonly Lazy<HashSet<string>> _withheld;
         private readonly Dictionary<string, bool> _unparsed;
 
@@ -126,9 +126,9 @@ internal sealed class DiagnosticsReport
             _redaction = new(() => run.Analysis is { } analysis
                 ? DocDiagnosticRedaction.ForBoundModules(analysis.Hir) : new DocDiagnosticRedaction(run.Modules));
             var bound = run.Analysis?.Hir ?? [];
-            _hides = new(() => new DocRedaction(bound));
             _hidden = new(() => new DocHiddenSource(bound));
-            _withheld = new(() => DocListing.Withheld(bound, _hides.Value));
+            _hidesBody = new(() => DocSystemBuilder.HidesBody(bound, run.Config));
+            _withheld = new(() => DocListing.Withheld(bound, new DocRedaction(bound)));
             _scope = new(() => run.Analysis is not { } analysis || sources.Count != run.Modules.Count ? null
                 : new FixScope(
                     [.. sources.Select((source, i) => new FixModule(source, analysis.Hir[i], Reported(run.Modules[i].Name)))], run.Config)
@@ -171,7 +171,7 @@ internal sealed class DiagnosticsReport
                 : [];
 
         /// <summary>Whether the fix writes source again that no page shows, as the canonical format and a moved block can: a
-        /// comment of a module whose source a page withholds, or a part of a hidden value or body. A value that the analysis
+        /// comment of a module whose source a page withholds, or a part of a hidden value or of a body that a page does not show. A value that the analysis
         /// found is in the diagnostic, which <see cref="Redaction"/> judges.</summary>
         private bool WritesHiddenSource(FixScope scope, DiagnosticFix fix, string shown)
         {
@@ -189,8 +189,8 @@ internal sealed class DiagnosticsReport
 
         private IEnumerable<SyntaxNode> Hidden(BoundModule module) =>
             _hidden.Value.Of(module.Syntax).Concat(module.DeclarationsOf<BoundFunctionDecl>()
-                .Where(function => function.Body is not null && _hides.Value.ProtectsBody(module, function))
-                .Select(function => function.Body!.Syntax));
+                .Where(function => function.Body is not null && _hidesBody.Value(module, function))
+                .SelectMany(function => HirWalk.Children(function.Body!)).Select(statement => statement.Syntax));
 
         private static IEnumerable<string> Words(string text) =>
             Lexer.Tokenize(text).Tokens.Where(token => token.Kind is not (TokenKind.Newline or TokenKind.Eof)).Select(token => token.Value);

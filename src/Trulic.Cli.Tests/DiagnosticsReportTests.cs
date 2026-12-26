@@ -310,6 +310,10 @@ public sealed class DiagnosticsReportTests : IDisposable
         "module A\n\ntag Secret propagates redacts\n\npure Open(pin: @Secret Integer): Boolean {\n    return pin   ==   1234567\n\n    verify \"open\" { (1234567) == true }\n}\n")]
     [InlineData(DiagnosticCodes.FileNotFormatted, 0,
         "module A\n\ntag Secret propagates redacts\n\n@Secret\npure Open(pin: Integer): Boolean {\n    return pin   ==   1234567\n\n    verify \"open\" { (1234567) == true }\n}\n")]
+    [InlineData(DiagnosticCodes.FileNotFormatted, 0,
+        "module A\n\ntag Secret propagates redacts\n\n@Secret\nconst Key: Integer = 789123\n\npure Price(n: Integer): Integer {\n    let _fee =   Key + 567811\n    return n\n\n    verify \"prices\" { (1) == 1 }\n}\n")]
+    [InlineData(DiagnosticCodes.FileNotFormatted, 0,
+        "module A\n\ntag Secret propagates redacts\n\n@Secret\nconst Key: Integer = 789123\n\npure Price(n: Integer): Integer {\n    match n {\n        1 => {\n            let fee =   567811\n            return fee + n\n        }\n        _ => return 0\n    }\n\n    verify \"prices\" {\n        (1) == 567812\n        (0) == 0\n    }\n}\n")]
     public void AFixThatWritesHiddenSource_IsLeftOut(string code, int exit, string source)
     {
         Write("a.trulic", source);
@@ -417,6 +421,7 @@ public sealed class DiagnosticsReportTests : IDisposable
     [InlineData(DiagnosticCodes.MemberSpelling, "Write `Length`", "pure Two(pin: @Secret String): Integer { return pin.Length()\n verify \"two\" { (\"ab\") == 2 } }")]
     [InlineData(DiagnosticCodes.MissingHappyPathVerification, "Add a verify block to Two with the row `(n: ___) == ___`, then state its inputs and result", "pure Two(n: Integer): Integer { return n }")]
     [InlineData(DiagnosticCodes.FileNotFormatted, "Format the file", "pure Two(n: Integer): Integer {\n    return   n + 7\n\n    verify \"two\" { (2) == 9 }\n}\n")]
+    [InlineData(DiagnosticCodes.FileNotFormatted, "Format the file", "pure Two(_pin: @Secret Integer): Integer {\n    return   831125\n\n    verify \"two\" { (2) == 831125 }\n}\n")]
     public void AFixBesideAProtectedValue_IsReported(string code, string title, string source)
     {
         Write("a.trulic", "module A\n\ntag Secret propagates redacts\n\npure Open(pin: @Secret Integer): Integer {\n    return pin\n\n    verify \"open\" { (7) == 7 }\n}\n\n" + source);
