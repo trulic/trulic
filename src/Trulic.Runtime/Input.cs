@@ -461,6 +461,8 @@ public static class Input
     public static object? ReadKey(string key, Func<string, object?> decode) =>
         _current is { } reads ? reads.ReadKey(key, decode) : decode(key);
 
+    private static Input<T> CreateBuiltIn<T>(object? raw) => Create(raw, ElementParser<T>());
+
     private static Func<object?, object> BuildFactory(Type type)
     {
         var target = type.IsEnum
@@ -480,6 +482,13 @@ public static class Input
             if (method is null)
                 throw new NotSupportedException($"Type '{type.FullName}' does not expose a ParseInput(object?) boundary entry.");
             return (Func<object?, object>)Delegate.CreateDelegate(typeof(Func<object?, object>), method);
+        }
+
+        // A built-in collection has no entry of its own.
+        if (type.Assembly == typeof(Input).Assembly)
+        {
+            var create = typeof(Input).GetMethod(nameof(CreateBuiltIn), BindingFlags.NonPublic | BindingFlags.Static)!.MakeGenericMethod(type);
+            return (Func<object?, object>)Delegate.CreateDelegate(typeof(Func<object?, object>), create);
         }
 
         var typeArgs = type.GetGenericArguments();

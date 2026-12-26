@@ -49,6 +49,20 @@ public sealed class RequestTests(ShopHost shop) : IClassFixture<ShopHost>
         { "GET", "/shops/7/orders?Page=2", null, null, "200 [\"7 2\"]" },
         { "GET", "/shops/7/orders?channel=Web", null, null, """400 {"page":["MissingRequired"]}""" },
         { "GET", "/orders?channel=Fax", null, null, """400 {"channel":["UnknownEnumValue"],"page":["MissingRequired"]}""" },
+        // The name of the parameter can stand before the names of the fields.
+        { "GET", "/shops/7/orders?query.page=2", null, null, "200 [\"7 2\"]" },
+        { "GET", "/shops/7/orders?QUERY.PAGE=0", null, null, """400 {"query.page":["InvalidQuantity"]}""" },
+        // Only a union has a case to name.
+        { "GET", "/shops/7/orders?$type=Draft", null, null, "200 [\"7 all\"]" },
+        { "GET", "/filter?utm=1", null, null, "200 [\"all\"]" },
+        { "GET", "/filter?page=2", null, null, "200 [2]" },
+        { "GET", "/filter?channel=Web", null, null, """400 {"page":["MissingRequired"]}""" },
+        { "GET", "/batch?utm=1", null, null, "200 [\"none\"]" },
+        { "GET", "/batch?[0].sku=A&[0].count=1", null, null, "200 [\"1\"]" },
+        { "GET", "/batch?lines[0].sku=A&lines[0].count=0", null, null, """400 {"lines[0].count":["InvalidQuantity"]}""" },
+        { "GET", "/status?$type=Draft", null, null, "200 [\"Draft { }\"]" },
+        { "GET", "/status?status.$Type=Draft", null, null, "200 [\"Draft { }\"]" },
+        { "GET", "/status?$type=Paid", null, null, """400 {"Paid.reference":["MissingRequired"]}""" },
         { "GET", "/orders/7", null, null, "200 [\"7 any\"]" },
         { "GET", "/orders/7?channel=Web", null, null, "200 [\"7 Web\"]" },
         { "GET", "/orders/7?channel=", null, null, "200 [\"7 any\"]" },
@@ -64,6 +78,11 @@ public sealed class RequestTests(ShopHost shop) : IClassFixture<ShopHost>
         { "POST", "/form", Form, "id=1&lines[0].sku=A&lines[0].count=0&tags=", """400 {"lines[0].count":["InvalidQuantity"]}""" },
         { "POST", "/form", Form, "id=1&tags=new", "200 [\"draft\"]" },
         { "POST", "/form", Form, "gift=true&gift=false&lines[0].sku=true&lines[0].sku=false", """400 {"lines[0].sku":["InvalidFormat"]}""" },
+        // An error has the name that the type gives the field.
+        { "POST", "/form", Form, "ID=0&LINES[0].COUNT=0&Status.$TYPE=Draft", """400 {"id":["InvalidOrderId"],"lines[0].count":["InvalidQuantity"]}""" },
+        { "POST", "/form/lines", Form, "[0].count=0", """400 {"[0].count":["InvalidQuantity"]}""" },
+        { "POST", "/form/lines", Form, "[0].count=3", "200 [\"draft\"]" },
+        { "POST", "/form/lines", Form, "[0].count=3&[0].sku=A", "200 [1]" },
         {
             "POST", "/form", Form, "id=1&channel=Web&lines[0].sku=A&lines[0].count=2&tags=new&contact.name=Ada&contact.phones[home]=1&gift=true&gift=false&status.$type=Draft",
             "200 [" + Draft.Replace("\"contact\":null", "\"contact\":" + """{"name":"Ada","phones":{"home":1}}""").Replace("false", "true") + "]"
@@ -122,6 +141,14 @@ public sealed class RequestTests(ShopHost shop) : IClassFixture<ShopHost>
         Assert.Equal("[\"7 1+2\"]", await response.Content.ReadAsStringAsync());
         Assert.Equal("""400 {"X-Order":["MissingRequired"]}""", await AnswerAsync("GET", "/mvc/header?X-Order=8"));
     }
+
+    [Theory]
+    [InlineData("?channel=Web", "200 [\"Web\"]")]
+    [InlineData("", """400 {"channel":["The channel field is required."]}""")]
+    [InlineData("?channel=Phone", """400 {"channel":["The channel field does not equal any of the values specified in AllowedValuesAttribute."]}""")]
+    [InlineData("?channel=Fax", """400 {"channel":["UnknownEnumValue"]}""")]
+    public async Task AValidationAttribute_OfTheHost_StillApplies(string query, string expected) =>
+        Assert.Equal(expected, await AnswerAsync("GET", "/mvc/limited" + query));
 
     [Fact]
     public async Task ABinderOfTheHost_ReadsItsOwnValue() =>

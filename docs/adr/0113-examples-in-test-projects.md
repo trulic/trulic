@@ -15,7 +15,7 @@ A test project sets `TrulicExamples="true"` on its reference to the domain libra
 - **The members are internal.** A test project cannot pass them on to an application through a reference.
 - **The name says example.** `OrderExamples.Paid` is a value that the author states. It is no evidence that `Pay` can make it. Its comment and the generated docs say so.
 - **An example that fails a check is an error in the test project.** The library's build judges the examples that hold constants. One that calls a function can fail here first. A test must not get a value that the rules refuse.
-- **An example that the generator cannot compute stays visible.** Its member gives an error with the reason when a test uses it. A missing member would look like a wrong name.
+- **An example that the generator cannot give stays visible.** The generator cannot compute some values, and the test project cannot name a private type. The member of such an example gives an error with the reason when a test uses it. A missing member would look like a wrong name.
 
 ## Alternatives
 

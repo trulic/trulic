@@ -13,6 +13,13 @@ internal static class RawInput
     /// <summary>The depth of JSON that <c>System.Text.Json</c> accepts.</summary>
     private const int MaxDepth = 64;
 
+    /// <summary>The name that states the case of a union.</summary>
+    internal const string CaseName = "$type";
+
+    /// <summary>The raw value of <paramref name="texts"/> below <paramref name="parent"/>, or null without a text.</summary>
+    internal static object? Below(string parent, IReadOnlyCollection<KeyValuePair<string, StringValues>> texts) =>
+        texts.Count == 0 ? null : From(texts.Select(text => KeyValuePair.Create(Below(text.Key, parent), text.Value)));
+
     internal static IReadOnlyDictionary<string, object?> From(IEnumerable<KeyValuePair<string, StringValues>> values)
     {
         var root = new Node();
@@ -33,6 +40,10 @@ internal static class RawInput
 
     internal static bool IsBelow(string name, string parent) =>
         name.Length > parent.Length && name.StartsWith(parent, StringComparison.OrdinalIgnoreCase) && name[parent.Length] is '.' or '[';
+
+    /// <summary>The rest of a name below <paramref name="parent"/>, such as <c>count</c> for <c>line.count</c>.</summary>
+    internal static string Below(string name, string parent) =>
+        parent.Length == 0 ? name : name[(parent.Length + (name[parent.Length] == '.' ? 1 : 0))..];
 
     /// <summary>The value of one name. An empty text is no value, as MVC reads it.</summary>
     internal static object? Value(StringValues texts) =>
@@ -109,7 +120,7 @@ internal static class RawInput
             if (Value(Texts) is { } value)
                 return fields.Count != 0 ? new TextAndParts()
                     // A generated union parser reads the name of its case as plain text.
-                    : part == "$type" ? TrulicParseSupport.Unwrap(value) : value;
+                    : part.Equals(CaseName, StringComparison.OrdinalIgnoreCase) ? TrulicParseSupport.Unwrap(value) : value;
             return fields.Count == 0 ? null : Items(parts) is { } items ? new Indexed(items, fields) : fields;
         }
 

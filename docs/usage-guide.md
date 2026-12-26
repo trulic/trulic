@@ -1244,6 +1244,8 @@ app.MapGet("/orders/{id}", (Parsed<OrderId> id, Parsed<Channel>? channel) => Fin
 
 A type that one text can hold, such as an ID, comes from the route or the query string by the name of the parameter. Any other type comes from the JSON body, or from the query string and the route for a `GET`, `HEAD`, `DELETE` or `OPTIONS` request. A nullable parameter accepts a request without the value. For a record, that is a request with none of its fields.
 
+In a query string, the name of the parameter can stand before the name of a field. For a parameter `query`, both `page=2` and `query.page=2` give the field `page`. A request uses one form for all fields of the parameter.
+
 `Parsed<T>` finds its value itself, so it takes no attribute such as `[FromQuery]`. The parameter has the name that the route or the query string uses.
 
 **MVC and Razor Pages.** Add the binding once, and take the generated type itself:
@@ -1255,7 +1257,7 @@ builder.Services.AddControllers().AddTrulic();
 public IActionResult Create(OrderForm form) => Save(form);
 ```
 
-The errors go to `ModelState`. With `[ApiController]`, a request with an error gets its response before the action runs. The attributes of MVC, such as `[FromQuery(Name = "from")]`, work as for each other type.
+The errors go to `ModelState`. With `[ApiController]`, a request with an error gets its response before the action runs. The attributes of MVC, such as `[FromQuery(Name = "from")]` and `[Required]`, work as for each other type.
 
 **The response.** Both give the status 400 with every error of the request, in the format of `ValidationProblemDetails`:
 
@@ -1486,7 +1488,7 @@ public void APaidOrderShips()
 - **An example passes each check of its record.** An example that fails a check is the error `TRULIC2173` in the test project.
 - **Only a test project gets them.** The build of another project stops at the attribute, because an application could then start with an order that nobody paid. The domain library and its package do not change.
 - **The test project needs the `.trulic` files.** Use a `<ProjectReference>`. A package of the domain library has no examples.
-- **An example computes without a branch.** It can call a function that has none. For an example with `match`, `? :`, a lambda or an `extern` function, the member gives an error with the reason when a test uses it. The same holds for `Some(None)`, which JSON cannot tell from `None`.
+- **An example computes without a branch.** It can call a function that has none. For an example with `match`, `? :`, a lambda or an `extern` function, the member gives an error with the reason when a test uses it. The same holds for `Some(None)`, which JSON cannot tell from `None`, and for a generic record that holds a private type.
 
 [ADR-0113](adr/0113-examples-in-test-projects.md) gives the reasons.
 

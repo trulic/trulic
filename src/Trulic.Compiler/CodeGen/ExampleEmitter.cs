@@ -23,6 +23,9 @@ internal static class ExampleEmitter
     private const string HelperNamespace = "Trulic.Generated";
     private const string HelperClass = "TrulicExamples";
 
+    // The writer refuses a deeper value, and the reader of `System.Text.Json` stops at 64 by default.
+    private const int MaxDepth = 1000;
+
     internal const string HelperHint = "__" + HelperClass + ".g.cs";
 
     /// <summary>The generated files, and one error for each example whose value fails a check.</summary>
@@ -89,13 +92,14 @@ internal static class ExampleEmitter
     {
         var named = $"{owner.Name}.{example.Name}";
         var type = (example.Type?.Type ?? module.Analysis.BindTypeNamed(owner.Name, owner.Location))!;
-        var value = $"throw new {EmittedFrameworkTypeNames.NotSupportedException}()";
+        var rendered = registry.Render(type);
+        var value = "";
         Diagnostic? failure = null;
         string? refused = null;
         try
         {
             var json = Json(evaluator.Example(module, type, owner.Name, example.Name, cancellationToken), registry);
-            value = $"global::{HelperNamespace}.{HelperClass}.Restore<{registry.Render(type)}>({Quote(named)}, {Quote(json)})";
+            value = $"global::{HelperNamespace}.{HelperClass}.Restore<{rendered}>({Quote(named)}, {Quote(json)})";
         }
         catch (Exception exception) when (failed.Of(exception) is { } check)
         {
@@ -113,14 +117,38 @@ internal static class ExampleEmitter
                 + $"extern call, or build the value in the test. Reason: {(exception is CoreEvaluationRefusal refusal ? refusal.Reason : exception.GetType().Name)}.";
         }
 
+        if (HiddenIn(type, module.Analysis) is { } hidden)
+        {
+            rendered = "object";
+            refused ??= $"The example {named} holds a value of {hidden}, which is not public. Build the value in the test, or make the type public.";
+        }
+
         var member = new StringBuilder();
         if (example.Doc is not null)
             member.Append(CommonEmitter.EmitDocText(example.Doc, "    ").Replace("\r\n", "\n"));
         member.Append("    /// <remarks>The example states this value. It is not evidence that a transition reaches the value.</remarks>\n");
         if (refused is not null)
+        {
             member.Append($"    [global::System.Obsolete({Quote(refused)}, error: true)]\n");
-        member.Append($"    public static {registry.Render(type)} {CSharpSpelling.EscapeCSharpIdentifier(name)} => {value};\n");
+            value = $"throw new {EmittedFrameworkTypeNames.NotSupportedException}()";
+        }
+        member.Append($"    public static {rendered} {CSharpSpelling.EscapeCSharpIdentifier(name)} => {value};\n");
         return (member.ToString(), failure);
+    }
+
+    /// <summary>The first type in <paramref name="type"/> whose C# is not public. The arguments of a public generic
+    /// record can name one.</summary>
+    private static string? HiddenIn(BoundType type, ModuleAnalysis analysis)
+    {
+        var (declaring, name) = type.Identity switch
+        {
+            BoundTypeIdentity.Declared declared => (declared.ModuleName, declared.Name),
+            BoundTypeIdentity.Case held => (held.ModuleName, held.UnionName),
+            _ => ("", ""),
+        };
+        return analysis.ModuleNamed(declaring) is { } home && !VisibilityAnalyzer.Exports(home, name)
+            ? name
+            : type.TypeArguments.Select(argument => HiddenIn(argument, analysis)).FirstOrDefault(found => found is not null);
     }
 
     /// <summary>The check behind the exception that a run throws.</summary>
@@ -153,7 +181,7 @@ internal static class ExampleEmitter
         {
             internal static T Restore<T>(string example, string json)
             {
-                using var document = global::System.Text.Json.JsonDocument.Parse(json);
+                using var document = global::System.Text.Json.JsonDocument.Parse(json, new() { MaxDepth = {{MaxDepth}} });
                 var restored = new global::Trulic.Runtime.DomainRestorer().Restore<T>(document.RootElement.Clone());
                 return restored.IsSuccess
                     ? restored.Value
@@ -170,7 +198,7 @@ internal static class ExampleEmitter
     private static string Json(object? value, ParserEmitter.Registry registry)
     {
         using var buffer = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping }))
+        using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, MaxDepth = MaxDepth }))
             Write(writer, value, registry);
         return Encoding.UTF8.GetString(buffer.ToArray());
     }

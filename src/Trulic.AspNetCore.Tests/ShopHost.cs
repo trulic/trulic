@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
@@ -56,11 +57,19 @@ public sealed class ShopHost : IAsyncLifetime
         shop.MapGet("/paged", (Parsed<OrderQuery> page, HttpResponse response) => Handled(response, page.Value.Page.Value));
         shop.MapPost("/folders", (Parsed<Folder> folder, HttpResponse response) => Handled(response, folder.Value.Name));
         shop.MapGet("/orders/{id}", (Parsed<OrderId> id, Parsed<Channel>? channel, HttpResponse response) => Handled(response, $"{id.Value.Value} {channel?.Value.ToString() ?? "any"}"));
+        shop.MapGet("/status", (Parsed<Status> status, HttpResponse response) => Handled(response, $"{status.Value}"));
+        shop.MapGet("/filter", (Parsed<Option<OrderQuery>> query, HttpResponse response) => Handled(response, query.Value.IsSome ? query.Value.Value.Page.Value : "all"));
+        shop.MapGet("/batch", (Parsed<TrulicList<Line>>? lines, HttpResponse response) => Handled(response, lines?.Value.Length.ToString() ?? "none"));
         shop.MapGet("/lines", (Parsed<TrulicList<Quantity>> counts, HttpResponse response) => Handled(response, string.Join('+', counts.Value.Select(count => count.Value))));
         shop.MapPost("/form", (IFormCollection form, HttpResponse response) =>
         {
             var input = Input.From<Order>(form.ToRawInput());
             return input.IsValid ? Handled(response, input.Parse() is { IsSuccess: true } order ? order.Value : "draft") : input.Errors.ToValidationProblem();
+        }).DisableAntiforgery();
+        shop.MapPost("/form/lines", (IFormCollection form, HttpResponse response) =>
+        {
+            var input = Input.From<TrulicList<Line>>(form.ToRawInput());
+            return input.IsValid ? Handled(response, input.Parse() is { IsSuccess: true } lines ? lines.Value.Length : "draft") : input.Errors.ToValidationProblem();
         }).DisableAntiforgery();
         shop.MapGet("/channels/{channel}", ([AsParameters] ChannelPage page, HttpResponse response) => Handled(response, $"{page.Channel.Value} {page.Page?.Value.Value ?? 1}"));
     }
@@ -114,11 +123,26 @@ public sealed class OrdersController : ControllerBase
     [HttpGet("orders/{id}")]
     public IActionResult Get(OrderId id, Channel? channel) => Handled($"{id.Value} {channel?.ToString() ?? "any"}");
 
+    [HttpGet("status")]
+    public IActionResult State([FromQuery] Status status) => Handled($"{status}");
+
+    [HttpGet("filter")]
+    public IActionResult Filter([FromQuery] Option<OrderQuery> query) => Handled(query.IsSome ? query.Value.Page.Value : "all");
+
+    [HttpGet("batch")]
+    public IActionResult Batch([FromQuery] TrulicList<Line>? lines) => Handled(lines?.Length.ToString() ?? "none");
+
+    [HttpGet("limited")]
+    public IActionResult Limited([Required, AllowedValues(Channel.Web, null), FromQuery] Channel? channel) => Handled($"{channel}");
+
     [HttpGet("lines")]
     public IActionResult Counts(TrulicList<Quantity> counts) => Handled(string.Join('+', counts.Select(count => count.Value)));
 
     [HttpPost("form")]
     public IActionResult Form([FromForm] Input<Order> order) => Handled(order.Parse() is { IsSuccess: true } parsed ? parsed.Value : "draft");
+
+    [HttpPost("form/lines")]
+    public IActionResult Drafts([FromForm] Input<TrulicList<Line>> lines) => Handled(lines.Parse() is { IsSuccess: true } parsed ? parsed.Value.Length : "draft");
 
     private OkObjectResult Handled(object value)
     {

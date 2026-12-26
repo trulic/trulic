@@ -325,6 +325,67 @@ public sealed class TestProjectExamplesTests
         Assert.Equal("Some(Some(\"a\")) None", Run(tests, "return Shop.Notes.NoteExamples.Full.Text + \" \" + Shop.Notes.NoteExamples.Empty.Text;", Build(shop)));
     }
 
+    /// <summary>The C# of a private type is not public, so a member in the test project cannot have that type.</summary>
+    [Fact]
+    public void AnExampleOfAPrivateType_IsAMemberThatNoTestCanUse()
+    {
+        var shop = new Project("Shop", "{}", ("Boxes.trulic", """
+            module Shop.Boxes
+
+            private shape Secret {
+              Id: Integer
+            }
+
+            shape Box<T> {
+              Items: List<T>
+
+              example Hidden: Box<Option<Secret>> {
+                Items: [Some(Secret { Id: 1 })]
+              }
+
+              example Shown: Box<Integer> {
+                Items: [1, 2]
+              }
+            }
+            """));
+        var tests = ExamplesOf(shop);
+
+        Assert.Empty(tests.Diagnostics);
+        Assert.Contains(
+            """
+                [global::System.Obsolete("The example Box.Hidden holds a value of Secret, which is not public. Build the value in the test, or make the type public.", error: true)]
+                public static object Hidden => throw new global::System.NotSupportedException();
+            """.Replace("\r\n", "\n", StringComparison.Ordinal), tests.Sources.Single(source => source.Hint == "Shop.Boxes.Examples.g.cs").Text);
+        Assert.Equal("2", Run(tests, "return Shop.Boxes.BoxExamples.Shown.Items.Length.ToString();", Build(shop)));
+    }
+
+    /// <summary>The reader takes each depth that the writer gives.</summary>
+    [Fact]
+    public void ADeepExample_IsRestored()
+    {
+        const int Depth = 60;
+        var examples = Enumerable.Range(0, Depth + 1).Select(at => $$"""
+
+              example Depth{{at}} {
+                Nested: [{{(at == 0 ? "" : $"Box.Depth{at - 1}")}}]
+              }
+            """);
+        var shop = new Project("Shop", "{}", ("Boxes.trulic", $$"""
+            module Shop.Boxes
+
+            shape Box {
+              Nested: List<Box>
+            {{string.Concat(examples)}}
+            }
+            """));
+
+        Assert.Equal($"{Depth}", Run(ExamplesOf(shop), """
+            var depth = 0;
+            for (var box = Shop.Boxes.BoxExamples.Depth60; box.Nested.Length > 0; box = box.Nested[0]) depth++;
+            return depth.ToString();
+            """, Build(shop)));
+    }
+
     [Fact]
     public void AnExampleOrATypeWithTheNameOfTheClass_KeepsItsName()
     {

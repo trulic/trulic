@@ -67,8 +67,8 @@ public sealed class Parsed<T> : IBindableFromHttpContext<Parsed<T>>, IEndpointPa
         }
         else
         {
-            var values = RequestValues.Named(context.Request).Where(value => BoundType.Takes(typeof(T), value.Key)).ToList();
-            raw = values.Count == 0 ? null : RawInput.From(values);
+            (path, var texts) = BoundType.TextsOf(typeof(T), parameter.Name!, canOmitName: true, RequestValues.Named(context.Request));
+            raw = RawInput.Below(path, texts);
         }
 
         if (raw is null && IsOptional(parameter)) return null;

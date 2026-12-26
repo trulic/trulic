@@ -32,6 +32,7 @@ internal sealed class TrulicModelBinder<T>(bool isInput, BindingSource? source) 
     {
         var prefix = context.ModelName;
         object? raw;
+        List<KeyValuePair<string, StringValues>> texts = [];
         if (source == BindingSource.Body)
         {
             if (context.IsTopLevelObject) prefix = context.BinderModelName ?? "";
@@ -58,14 +59,14 @@ internal sealed class TrulicModelBinder<T>(bool isInput, BindingSource? source) 
         {
             // MVC clears the name of a parameter that the request does not have.
             if (prefix.Length == 0) prefix = context.FieldName;
-            raw = RawInput.Named(Values(context, name => RawInput.IsBelow(name, prefix) || name.Equals(prefix, StringComparison.OrdinalIgnoreCase)), prefix);
+            texts = Texts(context).FindAll(text => RawInput.IsBelow(text.Key, prefix) || text.Key.Equals(prefix, StringComparison.OrdinalIgnoreCase));
+            raw = RawInput.Named(texts, prefix);
         }
         else
         {
-            var values = Below(context, prefix);
             // MVC takes the name of a parameter as the prefix when the request has that name, also for a field.
-            if (values.Count == 0 && context.IsTopLevelObject && context.BinderModelName is null) values = Below(context, prefix = "");
-            raw = values.Count == 0 ? null : RawInput.From(values);
+            (prefix, texts) = BoundType.TextsOf(typeof(T), prefix, context is { IsTopLevelObject: true, BinderModelName: null }, Texts(context));
+            raw = RawInput.Below(prefix, texts);
         }
 
         if (raw is null && context.ModelMetadata.AdditionalValues.ContainsKey(CheckedType.IsOptional))
@@ -79,37 +80,40 @@ internal sealed class TrulicModelBinder<T>(bool isInput, BindingSource? source) 
             var input = Input.From<T>(raw);
             context.ModelState.Merge(input.Errors, prefix, ErrorText(context));
             context.Result = ModelBindingResult.Success(input);
-            return;
         }
-        var result = Input.ElementParser<T>()(raw, "", false);
-        if (result.IsSuccess) context.Result = ModelBindingResult.Success(result.Value);
-        else Fail(context, result.Errors, prefix);
-    }
-
-    /// <summary>The texts of the fields below <paramref name="prefix"/>, by the rest of their names.</summary>
-    private static List<KeyValuePair<string, StringValues>> Below(ModelBindingContext context, string prefix)
-    {
-        return [.. Values(context, name => (prefix.Length == 0 || RawInput.IsBelow(name, prefix)) && BoundType.Takes(typeof(T), Rest(name)))
-            .Select(value => KeyValuePair.Create(Rest(value.Key), value.Value))];
-
-        string Rest(string name) => prefix.Length == 0 ? name : name[(prefix.Length + (name[prefix.Length] == '.' ? 1 : 0))..];
+        else
+        {
+            var result = Input.ElementParser<T>()(raw, "", false);
+            if (result.IsSuccess) context.Result = ModelBindingResult.Success(result.Value);
+            else Fail(context, result.Errors, prefix);
+        }
+        // The model state keeps the first form of a name. The parser gives an error the name that the type has.
+        foreach (var (name, _) in texts) Keep(context, name);
     }
 
     /// <summary>The texts that the binding source of the parameter lets through.</summary>
-    private static List<KeyValuePair<string, StringValues>> Values(ModelBindingContext context, Func<string, bool> takes)
+    private static List<KeyValuePair<string, StringValues>> Texts(ModelBindingContext context)
     {
         var request = context.HttpContext.Request;
         IEnumerable<string> names = request.Query.Keys.Concat(context.ActionContext.RouteData.Values.Keys);
         if (request.HasFormContentType) names = names.Concat(request.Form.Keys);
-        var found = new List<KeyValuePair<string, StringValues>>();
-        foreach (var name in names.Distinct(StringComparer.OrdinalIgnoreCase))
+        return [.. from name in names.Distinct(StringComparer.OrdinalIgnoreCase)
+                   let value = context.ValueProvider.GetValue(name)
+                   where value != ValueProviderResult.None
+                   select KeyValuePair.Create(name, value.Values)];
+    }
+
+    /// <summary>Keeps what the user wrote, for a page that shows the form again. An empty text is no value.</summary>
+    private static void Keep(ModelBindingContext context, string name)
+    {
+        var value = context.ValueProvider.GetValue(name);
+        if (RawInput.Value(value.Values) is null) return;
+        context.ModelState.TryAccept(name, state =>
         {
-            if (!takes(name) || context.ValueProvider.GetValue(name) is var value && value == ValueProviderResult.None) continue;
-            // MVC refuses a request with a value that nothing checks, and an empty text is no value.
-            if (RawInput.Value(value.Values) is not null) context.ModelState.TryAccept(name, state => state.SetModelValue(name, value));
-            found.Add(new(name, value.Values));
-        }
-        return found;
+            state.SetModelValue(name, value);
+            // MVC refuses a request with a value that nothing checks.
+            if (state.GetValidationState(name) == ModelValidationState.Unvalidated) state.MarkFieldValid(name);
+        });
     }
 
     private static void Fail(ModelBindingContext context, IReadOnlyList<ParseError> errors, string prefix)
