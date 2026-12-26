@@ -4938,29 +4938,32 @@ internal sealed partial class HirTyping
                     foreach (var (pattern, value) in fields)
                         if (OwnEvidence(value) is { } own)
                             ModuleAnalysis.BindTypeParameters(pattern, own, module, declaration, bindings);
-                    return Built(owner, [.. parameters.Select(parameter => bindings.TryGetValue(parameter, out var types)
+                    return Built(owner, [.. parameters.Select((parameter, i) => bindings.TryGetValue(parameter, out var types)
                         && Joined(types) is { } joined && !MentionsAParameter(joined)
-                        && !fields.Any(field => Mentions(field.Pattern, parameter) && PutsAFractionAtAnInteger(field.Value,
+                        ? WithFractions(joined, Argument(typed, i), fields.SelectMany(field => Below(field.Pattern, [parameter], FractionsAtAnInteger(field.Value,
                             _analysis.SubstituteTypeParameters(field.Pattern, module, declaration, new Dictionary<string, BoundType> { [parameter] = joined })))
-                        ? joined : null)]);
+                            .Select(place => place.RemoveAt(0))))
+                        : null)]);
                 case ListExpressionSyntax list:
-                    return BuiltIn("List", Common(list.Elements));
+                    return BuiltIn("List", Common(list.Elements, Argument(typed, 0)));
                 case SomeExpressionSyntax { Value: { } value }:
                     return BuiltIn("Option", OwnEvidence(value));
                 case ConstructExpressionSyntax map when OpenMap(map):
-                    return BuiltIn("Map", Common(map.Assignments.Select(entry => entry.Key)), Common(map.Assignments.Select(entry => entry.Value)));
+                    return BuiltIn("Map", Common(map.Assignments.Select(entry => entry.Key), Argument(typed, 0)),
+                        Common(map.Assignments.Select(entry => entry.Value), Argument(typed, 1)));
                 case CallExpressionSyntax { Arguments: [var repeated, _] } repeat when ListBuilders.IsRepeat(repeat):
                     return BuiltIn("List", OwnEvidence(repeated));
                 case TernaryExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax:
-                    return Common(ResultFlow.Leaves(node));
+                    return Common(ResultFlow.Leaves(node), typed);
                 default:
                     return typed;
             }
 
-            BoundType? Common(IEnumerable<SyntaxView?> values)
+            BoundType? Common(IEnumerable<SyntaxView?> values, BoundType? slot)
             {
                 var given = values.OfType<SyntaxView>().ToList();
-                return Joined(given.Select(OwnEvidence)) is { } joined && !given.Any(value => PutsAFractionAtAnInteger(value, joined)) ? joined : null;
+                return Joined(given.Select(OwnEvidence)) is { } joined
+                    ? WithFractions(joined, slot, given.SelectMany(value => FractionsAtAnInteger(value, joined))) : null;
             }
 
             BoundType? Joined(IEnumerable<BoundType?> types)
@@ -4970,32 +4973,54 @@ internal sealed partial class HirTyping
                     : given.Skip(1).Aggregate((BoundType?)given[0], (wider, type) => wider is null ? null : WidestOf(wider, type));
             }
 
-            // A literal takes the alias beside it, but no alias of Integer holds a fraction: the slot types that place.
-            bool PutsAFractionAtAnInteger(SyntaxView? value, BoundType? type)
+            BoundType? Argument(BoundType? type, int index) =>
+                type is null ? null : _analysis.ResolveBaseType(type)?.Base.TypeArguments.ElementAtOrDefault(index);
+
+            // A literal takes the alias beside it, but no alias of Integer holds a fraction. The slot types each such place,
+            // a path of type arguments, and the rest of the type stays evidence.
+            BoundType? WithFractions(BoundType joined, BoundType? slot, IEnumerable<ImmutableArray<int>> places) =>
+                places.Aggregate((BoundType?)joined, (type, place) => type is null ? null : AtPlace(type, slot, place));
+
+            BoundType? AtPlace(BoundType type, BoundType? slot, ImmutableArray<int> place) =>
+                place.IsEmpty || type.TypeArguments.Count == 0 ? slot
+                    : AtPlace(type.TypeArguments[place[0]], Argument(slot, place[0]), place.RemoveAt(0)) is { } argument
+                        ? type with { TypeArguments = [.. type.TypeArguments.Select((own, i) => i == place[0] ? argument : own)] } : null;
+
+            IEnumerable<ImmutableArray<int>> FractionsAtAnInteger(SyntaxView? value, BoundType? type)
             {
-                if (value is null || type is null || _analysis.ResolveBaseType(type)?.Base is not { } whole) return false;
-                if (NumericLiteralKind(value) is LiteralKind.Decimal) return IsBuiltIn(whole, "Integer");
+                if (value is null || type is null || _analysis.ResolveBaseType(type)?.Base is not { } whole) return [];
+                if (NumericLiteralKind(value) is LiteralKind.Decimal) return IsBuiltIn(whole, "Integer") ? [[]] : [];
                 var built = Unwrap(value);
                 if (GenericParts(built) is (var module, var declaration, _, var parameters, var parts))
-                    return parts.Any(part => PutsAFractionAtAnInteger(part.Value, _analysis.SubstituteTypeParameters(
-                        part.Pattern, module, declaration, ModuleAnalysis.TypeSubstitutions(parameters, whole))));
-                var (first, second) = (whole.TypeArguments.ElementAtOrDefault(0), whole.TypeArguments.ElementAtOrDefault(1));
+                    return parts.SelectMany(part => Below(part.Pattern, parameters, FractionsAtAnInteger(part.Value, _analysis.SubstituteTypeParameters(
+                        part.Pattern, module, declaration, ModuleAnalysis.TypeSubstitutions(parameters, whole)))));
+                IEnumerable<ImmutableArray<int>> In(int argument, IEnumerable<SyntaxView?> values) =>
+                    values.SelectMany(each => FractionsAtAnInteger(each, whole.TypeArguments.ElementAtOrDefault(argument))).Select(place => place.Insert(0, argument));
                 return built switch
                 {
-                    ListExpressionSyntax list => list.Elements.Any(element => PutsAFractionAtAnInteger(element, first)),
-                    SomeExpressionSyntax some => PutsAFractionAtAnInteger(some.Value, first),
-                    ConstructExpressionSyntax map when OpenMap(map) => map.Assignments.Any(entry =>
-                        PutsAFractionAtAnInteger(entry.Key, first) || PutsAFractionAtAnInteger(entry.Value, second)),
-                    CallExpressionSyntax { Arguments: [var repeated, _] } repeat when ListBuilders.IsRepeat(repeat) => PutsAFractionAtAnInteger(repeated, first),
+                    ListExpressionSyntax list => In(0, list.Elements),
+                    SomeExpressionSyntax some => In(0, [some.Value]),
+                    ConstructExpressionSyntax map when OpenMap(map) =>
+                        In(0, map.Assignments.Select(entry => entry.Key)).Concat(In(1, map.Assignments.Select(entry => entry.Value))),
+                    CallExpressionSyntax { Arguments: [var repeated, _] } repeat when ListBuilders.IsRepeat(repeat) => In(0, [repeated]),
                     TernaryExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax =>
-                        ResultFlow.Leaves(built).Any(leaf => PutsAFractionAtAnInteger(leaf, type)),
-                    _ => false,
+                        ResultFlow.Leaves(built).SelectMany(leaf => FractionsAtAnInteger(leaf, type)),
+                    _ => [],
                 };
             }
 
-            static bool Mentions(BoundType pattern, string parameter) =>
-                pattern.Identity is BoundTypeIdentity.TypeParameter own && own.Name == parameter
-                || pattern.TypeArguments.Any(argument => Mentions(argument, parameter));
+            // The places of a part's type that lie in a type parameter: its index, then the path in its argument.
+            static IEnumerable<ImmutableArray<int>> Below(BoundType pattern, IReadOnlyList<string> parameters, IEnumerable<ImmutableArray<int>> places)
+            {
+                foreach (var place in places)
+                {
+                    var (at, rest) = (pattern, place);
+                    while (at.Identity is not BoundTypeIdentity.TypeParameter && !rest.IsEmpty && rest[0] < at.TypeArguments.Count)
+                        (at, rest) = (at.TypeArguments[rest[0]], rest.RemoveAt(0));
+                    if (at.Identity is BoundTypeIdentity.TypeParameter own && parameters.ToList().IndexOf(own.Name) is >= 0 and var index)
+                        yield return rest.Insert(0, index);
+                }
+            }
 
             BoundType? BuiltIn(string name, params BoundType?[] arguments) =>
                 arguments.OfType<BoundType>().FirstOrDefault() is { } any
