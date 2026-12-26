@@ -4763,7 +4763,7 @@ internal sealed partial class HirTyping
             }
             var refused = false;
             foreach (var (pattern, value, _) in fields)
-                if (_typed.TypeOf(value) is { } actual && !BindEvidence(pattern, actual, module, declaration, bindings, value))
+                if (EvidenceType(value) is { } actual && !BindEvidence(pattern, actual, module, declaration, bindings, value))
                     refused = true;
             bool Agrees(BoundType pattern) => pattern.Identity is BoundTypeIdentity.TypeParameter parameter
                 ? !bindings.TryGetValue(parameter.Name, out var evidence) || ConversionLattice.SiblingsAmong(evidence, _analysis) is null
@@ -4882,6 +4882,11 @@ internal sealed partial class HirTyping
         private BoundType? OwnType(SyntaxView part) =>
             typer._unpinnedTypes.TryGetValue(part, out var type) ? type : null;
 
+        /// <summary>The type <paramref name="part"/> brings to a merge. A later read of the <c>let</c> rebuilds a
+        /// construction at its slot, so the part keeps the type it had before that read (#1493).</summary>
+        private BoundType? EvidenceType(SyntaxView part) =>
+            _pinnedValues > 0 && OwnType(part) is { } own && !MentionsAParameter(own) ? own : _typed.TypeOf(part);
+
         public void KeepUnpinnedTypes()
         {
             if (typer._contextFreeMerges.Count == 0) return;
@@ -4919,7 +4924,7 @@ internal sealed partial class HirTyping
             foreach (var group in groups)
             {
                 var results = group.SelectMany(ResultFlow.Leaves)
-                    .Select(result => (Leaf: result, Type: _typed.TypeOf(result)))
+                    .Select(result => (Leaf: result, Type: EvidenceType(result)))
                     .Where(result => result.Type is not null).Select(result => (result.Leaf, result.Type!)).ToList();
                 if (SiblingJoin(results, _analysis) is not { } refusal)
                     continue;

@@ -2776,12 +2776,12 @@ runs the target alias's checks. Two sibling aliases cannot land at each other,
 including inside List, Option, Map keys and values, either Result arm, and
 nested containers. This applies to concrete expected values, fields, case
 payloads, alias constructors, call arguments, row inputs, `rejects`/`emits`
-payloads and function bodies. The sibling rule looks through these built-in
-containers only: for siblings, a user-declared generic such as `Box<T>` is
-judged by its own construction evidence, not structurally, so `Box<UserId>`
-beside `Box<OrderId>` keeps the ordinary rules for a generic instance (#1493).
-A stored instance of a user-declared generic lands at another instance of its
-declaration by the rule for type arguments (§3.9).
+payloads and function bodies. The rule reads the type arguments of a
+user-declared generic as it reads a list's element type: `Box<UserId>` beside
+`Box<OrderId>` is a sibling pair, at any depth and at `==` too. A field with a
+fixed type takes no part. Apart from siblings, a stored instance of a
+user-declared generic lands at another instance of its declaration by the rule
+for type arguments (§3.9).
 
 Sibling aliases reach the same fully bound base type, and neither occurs on
 the other's alias chain. Aliases over different bases keep the ordinary

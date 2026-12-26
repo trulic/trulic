@@ -939,4 +939,78 @@ public class AliasMixingAnalyzerTests
 
         Assert.Empty(diags);
     }
+
+    // --- Siblings inside a user-declared generic (#1493) ----------------------
+
+    private const string Generics = """
+        module Test.Generic
+
+        type UserId: Integer
+        type OrderId: Integer
+        type AdminId: UserId
+        shape Box<T> { V: T }
+        shape Pair<T> { A: T, B: T }
+        shape Fixed<T> { V: T, Owner: OrderId }
+        union Held<T> { One(Item: T), Nothing }
+
+        """;
+
+    private static string[] GenericErrors(string function) =>
+        [.. SemanticAnalyzer.Analyze([TrulicParser.Parse(Generics + function)]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification)
+            .Select(d => d.Code)];
+
+    public static TheoryData<string, string, bool> SiblingMerges()
+    {
+        var data = new TheoryData<string, string, bool>();
+        foreach (var carrier in new[] { "[#]|List<#>", "Some(#)|Option<#>", "Box { V: # }|Box<#>", "Held.One(#)|Held<#>", "Box { V: [#] }|Box<List<#>>" })
+        foreach (var merge in new[]
+                 {
+                     "c ? {0} : {1}|#", "[{0}, {1}]|List<#>", "match n { 1 => {0}, _ => {1} }|#",
+                     "Map {{ \"a\": {0}, \"b\": {1} }}|Map<String, #>", "Pair {{ A: {0}, B: {1} }}|Pair<#>",
+                 })
+        foreach (var read in new[] { false, true })
+            data.Add(carrier, merge, read);
+        return data;
+    }
+
+    /// <summary>Two values that hold sibling aliases have no common type, whatever holds the aliases, and a later
+    /// read at the base type gives them none.</summary>
+    [Theory]
+    [MemberData(nameof(SiblingMerges))]
+    public void SiblingsInAMerge_AreRefused_ForEachCarrierReadOrUnread(string carrier, string merge, bool read)
+    {
+        var (value, type) = (carrier.Split('|')[0], carrier.Split('|')[1]);
+        var (merged, result) = (merge.Split('|')[0], merge.Split('|')[1]);
+        var initializer = merged.Replace("{0}", value.Replace("#", "u")).Replace("{1}", value.Replace("#", "o"))
+            .Replace("{{", "{").Replace("}}", "}");
+
+        Assert.Equal([DiagnosticCodes.DistinctAliasMixing], GenericErrors($$"""
+            pure F(c: Boolean, n: Integer, u: UserId, o: OrderId): {{(read ? result.Replace("#", type.Replace("#", "Integer")) : "Integer")}} {
+              let r = {{initializer}}
+              return {{(read ? "r" : "1")}}
+            }
+            """));
+    }
+
+    /// <summary>A written target takes each part on its own, and siblings in separate or fixed fields do not meet.</summary>
+    [Theory]
+    [InlineData("pure F(c: Boolean, u: UserId, o: OrderId): Box<Integer> { return c ? Box { V: u } : Box { V: o } }")]
+    [InlineData("pure F(u: Box<UserId>, o: Box<OrderId>): List<Box<Integer>> { return [u, o] }")]
+    [InlineData("pure F(u: UserId, o: OrderId): List<Pair<Box<Integer>>> { let r: List<Pair<Box<Integer>>> = [].add(Pair { A: Box { V: u }, B: Box { V: o } }); return r }")]
+    [InlineData("pure F(u: UserId, o: OrderId): Fixed<UserId> { return Fixed { V: u, Owner: o } }")]
+    [InlineData("pure F(a: Box<AdminId>): Box<UserId> { return a }")]
+    [InlineData("pure F(u: Box<UserId>, n: UserId): Boolean { return u == Box { V: n } }")]
+    [InlineData("pure F(c: Boolean, u: Box<UserId>, a: Box<AdminId>): Box<UserId> { return c ? u : a }")]
+    public void GenericsWithoutSiblingsAtOneType_AreAccepted(string function) => Assert.Empty(GenericErrors(function));
+
+    [Theory]
+    [InlineData("pure F(o: Box<OrderId>): Box<UserId> { return o }", DiagnosticCodes.DeclaredTypeMismatch)]
+    [InlineData("pure G(u: Box<UserId>): Integer { return 1 }\npure F(o: Box<OrderId>): Integer { return G(o) }", DiagnosticCodes.DistinctAliasMixing)]
+    [InlineData("pure F(u: Box<UserId>, o: Box<OrderId>): Boolean { return u == o }", DiagnosticCodes.DistinctAliasMixing)]
+    [InlineData("pure F(u: Box<UserId>, o: OrderId): Boolean { return u != Box { V: o } }", DiagnosticCodes.DistinctAliasMixing)]
+    [InlineData("pure F(u: List<Held<UserId>>, o: List<Held<OrderId>>): Boolean { return u == o }", DiagnosticCodes.DistinctAliasMixing)]
+    [InlineData("pure F(u: Fixed<UserId>, o: Fixed<OrderId>): Boolean { return u == o }", DiagnosticCodes.DistinctAliasMixing)]
+    public void AGenericOfASibling_IsRefusedAtASlotAndAnEquality(string function, string code) =>
+        Assert.Equal([code], GenericErrors(function));
 }

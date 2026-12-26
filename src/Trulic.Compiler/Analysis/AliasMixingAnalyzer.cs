@@ -186,12 +186,18 @@ public static class AliasMixingAnalyzer
 
         var leftSide = Side.Of(leftUnwrapped, hir, landing);
         var rightSide = Side.Of(rightUnwrapped, hir, landing);
-        if (leftSide?.Head is null || rightSide?.Head is null) return;
-        var walk = new Walk(op, location, hir, diagnostics, landing);
-        if (leftForm != rightForm)
-            walk.Convert(leftForm ? leftSide : rightSide, leftForm ? rightSide : leftSide, convertedIsLeft: leftForm);
-        else
-            walk.Compare(leftSide, rightSide, root: true);
+        if (leftSide?.Head is not null && rightSide?.Head is not null)
+        {
+            var walk = new Walk(op, location, hir, diagnostics, landing);
+            if (leftForm != rightForm
+                    ? walk.Convert(leftForm ? leftSide : rightSide, leftForm ? rightSide : leftSide, convertedIsLeft: leftForm)
+                    : walk.Compare(leftSide, rightSide, root: true))
+                return;
+        }
+
+        // The walk reads built-in containers only; siblings can also meet inside a user-declared generic.
+        if (OperandType(leftUnwrapped, hir) is { } leftWhole && OperandType(rightUnwrapped, hir) is { } rightWhole)
+            CheckBoundSiblingComparison(op, location, leftWhole, rightWhole, analysis, diagnostics);
     }
 
     private sealed class Walk(string op, SourceLocation location, BoundModule hir, List<Diagnostic> diagnostics, bool landing)

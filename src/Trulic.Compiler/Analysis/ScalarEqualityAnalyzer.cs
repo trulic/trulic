@@ -615,6 +615,9 @@ public static class ScalarEqualityAnalyzer
             }
             return;
         }
+        // AliasMixingAnalyzer owns the refusal of sibling aliases.
+        if (mismatch.Kind == ConversionLattice.Misfit.SiblingAliases)
+            return;
         var (code, remedy) = mismatch.Kind == ConversionLattice.Misfit.TypeArguments
             ? (DiagnosticCodes.GenericTypeArgumentMismatch, "Compare two values of one instantiation.")
             : (DiagnosticCodes.DeclaredTypeMismatch, "Compare two values of one type.");
