@@ -77,12 +77,12 @@ public sealed class HostTests(ShopHost shop) : IClassFixture<ShopHost>
             .Select(item => $"{item.HttpMethod} {item.RelativePath}: {string.Join(", ", item.ParameterDescriptions.Select(p => $"{p.Name} {p.Source.Id} {p.Type.Name}"))}").Order(StringComparer.Ordinal);
         Assert.Equal(
             [
-                "GET mvc/orders/{id}: id Path OrderId, channel Query Channel",
+                "GET mvc/orders/{id}: channel Query Channel, id Path OrderId",
                 "GET mvc/orders: query Query OrderQuery",
                 "POST mvc/orders/bulk: lines Body TrulicList`1",
                 "POST mvc/orders/note: contact Body Contact",
                 "POST mvc/orders: order Body Order",
-                "PUT mvc/orders/{id}: id Path OrderId, order Body Order",
+                "PUT mvc/orders/{id}: order Body Order, id Path OrderId",
             ], actions);
 
         static string Describe(RouteEndpoint endpoint) => $"{endpoint.Metadata.GetMetadata<IHttpMethodMetadata>()!.HttpMethods[0]} {endpoint.RoutePattern.RawText}: "
