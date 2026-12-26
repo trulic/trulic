@@ -214,9 +214,29 @@ public sealed class DeclarationCodeTests
                 (4711) == 6
               }
             }
+
+            pure Rank(n: Integer): Integer {
+              return n > Pin ? 2 : 1
+
+              verify "ranks" {
+                (Pin) == 1
+                (Pin + 1) == 2
+              }
+            }
+
+            // A protected value decides the results, and the code names no such value.
+            pure Fee(n: Integer): Integer {
+              return Rank(n) == 2 ? 30 : 10
+
+              verify "fees" {
+                (0) == 10
+                (10000) == 30
+              }
+            }
             """;
-        Assert.Equal(["Keys.Pin", "Keys.Score"], Code(Keys).Where(each => each.Value.Digest is null).Select(each => each.Key));
+        Assert.Equal(["Keys.Pin", "Keys.Rank", "Keys.Score"], Code(Keys).Where(each => each.Value.Digest is null).Select(each => each.Key));
         Assert.Empty(Changed([Keys], ("9137", "9138"), ("4711", "4710"), ("4712", "4711")));
+        Assert.Equal(["Keys.Fee"], Changed([Keys], ("? 30 : 10", "? 40 : 10"), ("== 30", "== 40")));
         Assert.Equal(["Keys.Limit"], Changed([Keys], ("= 5", "= 6"), ("== 7", "== 8"), ("== 6", "== 7")));
         Assert.Equal(["Probe.Keys.Limit", "Probe.Keys.Score"], Code(Keys)["Keys.Rating"].Uses);
     }

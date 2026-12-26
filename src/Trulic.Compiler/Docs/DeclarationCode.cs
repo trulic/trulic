@@ -49,7 +49,7 @@ internal sealed class DeclarationCode
             case BoundFunctionDecl function:
                 Entry("function", [function.Syntax], [.. function.Checks, .. Present(function.Body)],
                     [.. function.Parameters.Select(parameter => parameter.Type), function.ReturnType, .. function.Rejects],
-                    redaction.Implementations.Contains(name) || redaction.ProtectsEvidence(module, function));
+                    redaction.Implementations.Contains(name) || redaction.Protects(function) || redaction.HiddenValues(module, function) is not null);
                 return;
             case BoundConstDecl constant:
                 Entry("const", [constant.Syntax], [constant.Value], [constant.Type], redaction.HidesDefinition(module, constant));

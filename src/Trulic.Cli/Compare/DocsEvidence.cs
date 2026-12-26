@@ -78,6 +78,8 @@ internal sealed partial class DocsEvidence
         public string FullName => $"{Module}.{Name}";
         /// <summary>The rule without positions, documentation and evidence.</summary>
         public string Rule { get; set; } = "";
+        /// <summary>The parts of a <c>transitions</c> block beside its transitions.</summary>
+        public string Block { get; set; } = "";
         /// <summary>What the file shows of the fields, the cases and the checks.</summary>
         public string Shown { get; set; } = "";
         /// <summary>Whether the rule itself has a <c>reject</c>.</summary>
@@ -86,6 +88,8 @@ internal sealed partial class DocsEvidence
         public bool IsHidden { get; set; }
         /// <summary>Whether a call can reject instead of return.</summary>
         public bool Rejects { get; set; }
+        /// <summary>The names in the <c>rejects</c> clause of a function.</summary>
+        public HashSet<string> Rejections { get; } = new(StringComparer.Ordinal);
         public List<(string Name, string Type)> Parameters { get; } = [];
         public List<Claim> Claims { get; } = [];
         public List<string> Checks { get; } = [];
@@ -136,6 +140,8 @@ internal sealed partial class DocsEvidence
     {
         "visibility", "tags", "examples", "transitionGraph", "transitionCoverage", "lifecycle", "verifications", "stringForm", "generated",
     };
+
+    private static readonly string[] BlockParts = ["init", "initState", "handles", "capabilities", "decorates"];
 
     /// <summary>The parts that hold source.</summary>
     private static readonly HashSet<string> Sources = new(StringComparer.Ordinal) { "text", "when", "condition", "expression", "pattern", "rejects" };
@@ -256,7 +262,8 @@ internal sealed partial class DocsEvidence
                 var owner = Add(name, function, "function");
                 owner.Rule = Canonical(Get(function, "rule"));
                 owner.HasReject = Texts(Get(function, "rule")).Any(text => Words().Matches(text).Any(word => word.Value == "reject"));
-                owner.Rejects = Text(function, "rejects") is not null;
+                owner.Rejections.UnionWith(Words().Matches(Text(function, "rejects") ?? "").Select(word => word.Value));
+                owner.Rejects = owner.Rejections.Count != 0;
                 owner.IsHidden = Get(function, "rule") is null && Get(function, "protected") is null && Text(function, "kind") != "extern";
                 owner.Parameters.AddRange(Items(function, "params").Select(p => (Text(p, "name")!, Text(p, "type")!)));
                 Checks(owner, function);
@@ -289,6 +296,7 @@ internal sealed partial class DocsEvidence
                     if (Get(type, "transitionGraph") is not { ValueKind: JsonValueKind.Object } graph) continue;
                     owner.Rule = string.Concat(graph.EnumerateObject().Where(part => part.Name is not ("verifications" or "forallClaims" or "never" or "rationale"))
                         .OrderBy(part => part.Name, StringComparer.Ordinal).Select(part => part.Name + Canonical(part.Value)));
+                    owner.Block = string.Concat(BlockParts.Select(part => part + Canonical(Get(graph, part))));
                     foreach (var arrows in Items(graph, "transitions").Concat(Items(graph, "commands")).GroupBy(arrow => Text(arrow, "name")!.Split('(', '@')[0], StringComparer.Ordinal))
                     {
                         var transition = new Owner(name, $"{owner.Name}.{arrows.Key}", "transition", owner.Place)

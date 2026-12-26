@@ -324,6 +324,184 @@ public sealed partial class CompareCommandTests
 
         """;
 
+    private const string HiddenRule = """
+        module Test.Fees
+
+        tag Secret redacts
+
+        @Secret
+        const Pin: Integer = 9000
+
+        pure Rate(n: Integer): Integer {
+          return n > Pin ? 2 : (n > 20 ? 1 : 0)
+
+          verify "rate" {
+            (20) == 0
+            (21) == 1
+            (0) == 0
+            (9) == 0
+            (10) == 0
+            (Pin) == 1
+            (Pin + 1) == 2
+          }
+        }
+
+        pure Fee(n: Integer): Integer {
+          return n > 20 ? 12 : 5
+
+          verify "fee" {
+            (20) == 5
+            (21) == 12
+          }
+
+          verify "low" forall (n) where Rate(n) == 0 {
+            (n) == 5
+          }
+        }
+
+        """;
+
+    private const string Cards = """
+        module Test.Cards
+
+        tag Secret redacts
+
+        shape Card {
+          @Secret
+          Code: Integer
+          Total: Integer
+
+          example Mine {
+            Code: 77
+            Total: 100
+          }
+        }
+
+        pure Fee(card: Card): Integer {
+          return card.Total > 50 ? 12 : 5
+
+          verify "fee" {
+            (Card.Mine) == 12
+            (Card.Mine with { Total: 50 }) == 5
+            (Card.Mine with { Total: 51 }) == 12
+          }
+        }
+
+        """;
+
+    private const string ByInteger = """
+        module Test.Fees
+
+        type Weight: Integer
+          check value <= 1000 rejects TooMuch
+
+          verify "a weight" {
+            (1000) == 1000
+            (1001) rejects Weight.TooMuch
+          }
+
+        pure Fee(kg: Weight): Integer {
+          return kg > 20 ? 12 : 5
+
+          verify "fee" {
+            (20) == 5
+            (21) == 12
+          }
+
+          verify "price" forall (n: Integer) {
+            (n) >= 5
+          }
+        }
+
+        """;
+
+    private const string ByRecord = """
+        module Test.Fees
+
+        type Weight: Integer
+          check value <= 1000 rejects TooMuch
+
+          verify "a weight" {
+            (1000) == 1000
+            (1001) rejects Weight.TooMuch
+          }
+
+        shape Parcel {
+          Weight: Weight
+        }
+
+        pure Fee(parcel: Parcel): Integer {
+          return parcel.Weight > 20 ? 12 : 5
+
+          verify "fee" {
+            (Parcel { Weight: 20 }) == 5
+            (Parcel { Weight: 21 }) == 12
+          }
+
+          verify "price" forall (n: Integer) {
+            (Parcel { Weight: n }) >= 5
+          }
+        }
+
+        """;
+
+    private const string ByCast = """
+        module Test.Fees
+
+        type Weight: Integer
+          check value <= 1000 rejects TooMuch
+
+          verify "a weight" {
+            (1000) == 1000
+            (1001) rejects Weight.TooMuch
+          }
+
+        pure Fee(kg: Integer): Integer rejects Weight.TooMuch {
+          return Weight(kg) > 20 ? 12 : 5
+
+          verify "fee" {
+            (20) == 5
+            (21) == 12
+            (30000) rejects TooMuch
+          }
+
+          verify "price" forall (kg) {
+            (kg) >= 5
+          }
+        }
+
+        """;
+
+    private const string Shadow = """
+        module Test.A
+
+        const Limit: Integer = 20
+
+        module Test.B
+
+        const Other: Integer = 1
+
+        module Test.Fees
+
+        import Test.A as R
+
+        const Limit: Integer = 5
+
+        pure Fee(kg: Integer): Integer {
+          return kg > 20 ? 12 : 5
+
+          verify "fee" {
+            (20) == 5
+            (21) == 12
+          }
+
+          verify "light" forall (kg) where kg <= R.Limit && kg >= Limit {
+            (kg) == 5
+          }
+        }
+
+        """;
+
     private const string Machine = """
         module Test.Orders
 
@@ -627,6 +805,82 @@ public sealed partial class CompareCommandTests
         { "a protected value", Secrets, Edited(Secrets, ("9000", "9001")), 0, """
             Note: The files hide protected values, so a change to one of them does not show here. Declarations with such values: Test.Fees.Low, Test.Fees.Pin, Test.Fees.Score.
             0 lost, 0 changed, 0 unmatched. 6 claims kept their evidence, and 0 are new.
+            """ },
+        { "a rule that reads a protected value, with another text", HiddenRule, Edited(HiddenRule, ("(n > 20 ? 1 : 0)", "(n > 20 || n < 10 ? 1 : 0)"), ("(0) == 0\n    (9) == 0", "(0) == 1\n    (9) == 1")), 1, """
+            Changed behavior (2)
+              Test.Fees.Rate "rate": (0) == 0
+                Now: == 1
+                The rule of Rate changed too.
+              Test.Fees.Rate "rate": (9) == 0
+                Now: == 1
+                The rule of Rate changed too.
+            Unmatched claims (1)
+              Test.Fees.Fee "low" forall (n: Integer) where Rate(n) == 0: (n) == 5
+                The law is proven in both builds.
+                The condition depends on Test.Fees.Rate, which changed.
+            Rules that changed: Test.Fees.Rate
+            Note: The files hide protected values, so a change to one of them does not show here. Declarations with such values: Test.Fees.Pin, Test.Fees.Rate.
+            0 lost, 2 changed, 1 unmatched. 7 claims kept their evidence, and 0 are new.
+            """ },
+        { "a rule beside a protected value, and its new result", HiddenRule, Edited(HiddenRule, ("n > 20 ? 12 : 5", "n > 20 ? 14 : 5"), ("(21) == 12", "(21) == 14")), 0, """
+            Changed behavior (1)
+              Test.Fees.Fee "fee": (21) == 12
+                Now: == 14
+                The rule of Fee changed too.
+            Rules that changed: Test.Fees.Fee
+            Note: The files hide protected values, so a change to one of them does not show here. Declarations with such values: Test.Fees.Pin, Test.Fees.Rate.
+            0 lost, 1 changed, 0 unmatched. 9 claims kept their evidence, and 0 are new.
+            """ },
+        { "a named example beside its protected field", Cards, Edited(Cards, ("Total: 100", "Total: 5000")), 1, """
+            Unmatched claims (3)
+              Test.Cards.Fee "fee": (Card.Mine) == 12
+                The example is verified in both builds.
+                The input depends on Test.Cards.Card.Mine, which changed.
+              Test.Cards.Fee "fee": (Card.Mine with { Total: 50 }) == 5
+                The example is verified in both builds.
+                The input depends on Test.Cards.Card.Mine, which changed.
+              Test.Cards.Fee "fee": (Card.Mine with { Total: 51 }) == 12
+                The example is verified in both builds.
+                The input depends on Test.Cards.Card.Mine, which changed.
+            Values that changed: Test.Cards.Card.Mine
+            Note: The files hide protected values, so a change to one of them does not show here. Declarations with such values: Test.Cards.Card.Mine.
+            0 lost, 0 changed, 3 unmatched. 0 claims kept their evidence, and 0 are new.
+            """ },
+        { "an alias that takes a binding of its base type", ByInteger, Edited(ByInteger, ("  check value <= 1000 rejects TooMuch\n", "  check value <= 1000 rejects TooMuch\n  check value >= 0 rejects TooLittle\n"), ("    (1000) == 1000\n", "    (1000) == 1000\n    (0) == 0\n    (-1) rejects Weight.TooLittle\n")), 1, """
+            Lost evidence (1)
+              Test.Fees.Weight accepts fewer values
+                New check: value >= 0
+                These laws are about the remaining values only: Test.Fees.Fee "price".
+            1 lost, 0 changed, 0 unmatched. 4 claims kept their evidence, and 2 are new.
+            """ },
+        { "an alias in a record that takes a binding", ByRecord, Edited(ByRecord, ("  check value <= 1000 rejects TooMuch\n", "  check value <= 1000 rejects TooMuch\n  check value >= 0 rejects TooLittle\n"), ("    (1000) == 1000\n", "    (1000) == 1000\n    (0) == 0\n    (-1) rejects Weight.TooLittle\n")), 1, """
+            Lost evidence (1)
+              Test.Fees.Weight accepts fewer values
+                New check: value >= 0
+                These laws are about the remaining values only: Test.Fees.Fee "price".
+            1 lost, 0 changed, 0 unmatched. 4 claims kept their evidence, and 2 are new.
+            """ },
+        { "an alias that the rule converts to", ByCast, Edited(ByCast, ("value <= 1000", "value <= 30"), ("(1000) == 1000\n    (1001)", "(30) == 30\n    (31)")), 1, """
+            Unmatched claims (2)
+              Test.Fees.Weight
+                2 examples of the old build are not in the new one:
+                  "a weight": 1000 == 1000   (verified)
+                  "a weight": 1001 rejects Weight.TooMuch   (verified)
+                The new build has 2 other examples:
+                  "a weight": 30 == 30   (verified)
+                  "a weight": 31 rejects Weight.TooMuch   (verified)
+              Test.Fees.Weight accepts other values
+                New check: value <= 30
+                Gone: check value <= 1000
+                These laws are about the values of the new build: Test.Fees.Fee "price".
+            0 lost, 0 changed, 2 unmatched. 3 claims kept their evidence, and 2 are new.
+            """ },
+        { "a name that moves to a constant beside it", Shadow, Edited(Shadow, ("import Test.A as R\n\nconst Limit: Integer = 5\n", "import Test.A as R\nimport Test.A\n"), ("const Other: Integer = 1\n", "const Other: Integer = 1\n\nconst Limit: Integer = 5\n")), 1, """
+            Unmatched claims (1)
+              Test.Fees.Fee "light" forall (kg: Integer) where kg <= R.Limit && kg >= Limit: (kg) == 5
+                The law is proven in both builds.
+                The condition used Test.Fees.Limit before, and uses Test.A.Limit now.
+            0 lost, 0 changed, 1 unmatched. 2 claims kept their evidence, and 0 are new.
             """ },
         { "a label and a tag", Machine, Edited(Machine, ("check IsSoon(age)", "check \"in-time\" IsSoon(age)"), ("  Total: Integer", "  @Slow\n  Total: Integer")), 0, """
             0 lost, 0 changed, 0 unmatched. 8 claims kept their evidence, and 0 are new.
