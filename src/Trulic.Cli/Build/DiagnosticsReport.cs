@@ -111,8 +111,6 @@ internal sealed class DiagnosticsReport
         private readonly IReadOnlyList<string> _files;
         private readonly Lazy<FixScope?> _scope;
         private readonly Lazy<DocDiagnosticRedaction> _redaction;
-        private readonly Lazy<DocHiddenSource> _hidden;
-        private readonly Lazy<Func<BoundModule, BoundFunctionDecl, bool>> _hidesBody;
         private readonly Lazy<HashSet<string>> _withheld;
         private readonly Dictionary<string, bool> _unparsed;
 
@@ -126,8 +124,6 @@ internal sealed class DiagnosticsReport
             _redaction = new(() => run.Analysis is { } analysis
                 ? DocDiagnosticRedaction.ForBoundModules(analysis.Hir) : new DocDiagnosticRedaction(run.Modules));
             var bound = run.Analysis?.Hir ?? [];
-            _hidden = new(() => new DocHiddenSource(bound));
-            _hidesBody = new(() => DocSystemBuilder.HidesBody(bound, run.Config));
             _withheld = new(() => DocListing.Withheld(bound, new DocRedaction(bound)));
             _scope = new(() => run.Analysis is not { } analysis || sources.Count != run.Modules.Count ? null
                 : new FixScope(
@@ -167,30 +163,22 @@ internal sealed class DiagnosticsReport
                 // A build writes its own files. The files of a referenced project are its own build's.
                 ? [.. DiagnosticFixes.For(scope, module, diagnostic)
                     .Where(fix => fix.Edits.All(edit => !_run.ReferenceModules.Contains(NameOf(edit.Module)))
-                        && !WritesHiddenSource(scope, fix, shown))]
+                        && !WritesWithheldSource(scope, fix, shown))]
                 : [];
 
-        /// <summary>Whether the fix writes source again that no page shows, as the canonical format and a moved block can: a
-        /// comment of a module whose source a page withholds, or a part of a hidden value or of a body that a page does not show. A value that the analysis
-        /// found is in the diagnostic, which <see cref="Redaction"/> judges.</summary>
-        private bool WritesHiddenSource(FixScope scope, DiagnosticFix fix, string shown)
+        /// <summary>Whether the fix writes source of a module again whose source a page withholds (<see cref="DocListing"/>), as
+        /// the canonical format and a moved block can: a comment, or a word that it replaces and that the diagnostic does not
+        /// show. A value that the analysis found is in the diagnostic, which <see cref="Redaction"/> judges.</summary>
+        private bool WritesWithheldSource(FixScope scope, DiagnosticFix fix, string shown)
         {
-            if (fix.Edits.Any(edit => _withheld.Value.Contains(NameOf(edit.Module))
-                    && Lexer.Tokenize(edit.Change.NewText).Trivia.Any(trivia => trivia.Kind is TriviaKind.LineComment or TriviaKind.BlockComment)))
+            var withheld = fix.Edits.Where(edit => _withheld.Value.Contains(NameOf(edit.Module))).ToList();
+            if (withheld.Any(edit => Lexer.Tokenize(edit.Change.NewText).Trivia.Any(trivia =>
+                trivia.Kind is TriviaKind.LineComment or TriviaKind.BlockComment)))
                 return true;
             var written = fix.Edits.SelectMany(edit => Words(edit.Change.NewText)).Except(Words(shown)).ToHashSet();
-            return fix.Edits.Any(edit =>
-            {
-                var (start, end) = (edit.Change.Span.Start, edit.Change.Span.End);
-                return Hidden(scope.Modules[edit.Module].Hir!).Any(value => value.Span.Start < end && start < value.Span.End)
-                    && Words(scope.Modules[edit.Module].Source.Tree.Text[start..end]).Any(written.Contains);
-            });
+            return withheld.Any(edit =>
+                Words(scope.Modules[edit.Module].Source.Tree.Text[edit.Change.Span.Start..edit.Change.Span.End]).Any(written.Contains));
         }
-
-        private IEnumerable<SyntaxNode> Hidden(BoundModule module) =>
-            _hidden.Value.Of(module.Syntax).Concat(module.DeclarationsOf<BoundFunctionDecl>()
-                .Where(function => function.Body is not null && _hidesBody.Value(module, function))
-                .SelectMany(function => HirWalk.Children(function.Body!)).Select(statement => statement.Syntax));
 
         private static IEnumerable<string> Words(string text) =>
             Lexer.Tokenize(text).Tokens.Where(token => token.Kind is not (TokenKind.Newline or TokenKind.Eof)).Select(token => token.Value);

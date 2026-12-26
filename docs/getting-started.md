@@ -349,7 +349,7 @@ Invalid command lines write no reports.
 }
 ```
 
-The report hides each value that the generated documentation [hides](language-reference.md#redaction). It leaves out a fix that writes such a value, the body that reads it, or a comment of its module again. The canonical format of a verify row can do that. `trulic compile fix` still makes that fix.
+The report hides each value that the generated documentation [hides](language-reference.md#redaction). If a module or its imports use a redacting tag, the report leaves out a fix that writes source of the module again, such as `Format the file`. `trulic compile fix` still makes that fix.
 
 Lines and columns start at 1, a column counts UTF-16 code units, and the end of an edit is not part of it. Apply one fix, then build again: two fixes can change the same text.
 A failed claim or extra input is not a diagnostic. Read it in the JUnit or TRX report. The [schema](spec/diagnostics-report.schema.json) defines every field, and its [changelog](spec/diagnostics-report.CHANGELOG.md) names each change.

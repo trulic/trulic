@@ -63,7 +63,7 @@
         },
         "fixes": {
           "type": "array",
-          "description": "The quick fixes that an editor offers for the diagnostic, without a fix that writes source again that the generated documentation hides: a protected value, the body that reads it, or a comment of its module.",
+          "description": "The quick fixes that an editor offers for the diagnostic, without a fix that writes source again of a module that uses a redacting tag, itself or through its imports.",
           "items": { "$ref": "#/$defs/fix" }
         }
       }

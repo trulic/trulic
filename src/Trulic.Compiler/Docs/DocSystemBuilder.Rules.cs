@@ -1,5 +1,4 @@
 using Trulic.Compiler.Analysis;
-using Trulic.Compiler.Config;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.Syntax;
@@ -9,32 +8,6 @@ namespace Trulic.Compiler.Docs;
 
 public static partial class DocSystemBuilder
 {
-    /// <summary>Tells for a function of <paramref name="modules"/> whether its page hides a part of its body: the rule has a
-    /// redacted value, or the page withholds the source and has no rule for the body.</summary>
-    internal static Func<BoundModule, BoundFunctionDecl, bool> HidesBody(IReadOnlyList<BoundModule> modules, TrulicProjectConfig? config)
-    {
-        var context = new Context([.. modules.Select(module => module.Syntax)], DocInferredTypes.None, new Dictionary<string, int>(),
-            modules, config ?? TrulicProjectConfig.Empty, new DocRunFacts());
-        return (module, function) =>
-        {
-            var scope = new ModuleScope(context, module);
-            var target = scope.TargetOf(function.Name);
-            return context.Withheld.Contains(module.Name) && (context.Redaction.Implementations.Contains(target)
-                || Rule(scope, function, target) is not { } rule || Values(rule).Any(value => value is not DocValue.Shown { Text: var text }
-                    || text.Contains(DocRedaction.Placeholder)));
-        };
-
-        static IEnumerable<DocValue> Values(DocRule rule) => rule.Steps.Select(step => step.Value).Concat(rule switch
-        {
-            DocRule.Formula formula => [formula.Text],
-            DocRule.Conditional conditional => [conditional.Condition, conditional.Then, conditional.Else],
-            DocRule.Table table => table.Columns.Concat(table.Rows.SelectMany(row => row.Cells.Append(row.Result))),
-            DocRule.Cases cases => cases.Arms.SelectMany(arm => new[] { arm.Pattern, arm.Guard, arm.Result }).OfType<DocValue>().Prepend(cases.Subject),
-            DocRule.Source source => [source.Body],
-            _ => throw new ArgumentOutOfRangeException(nameof(rule), rule.GetType().Name, "not a rule kind"),
-        });
-    }
-
     private static DocRule? Rule(ModuleScope scope, BoundFunctionDecl function, string target)
     {
         if (function.Body is not { } body)
