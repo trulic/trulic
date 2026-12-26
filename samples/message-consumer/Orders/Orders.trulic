@@ -1,0 +1,86 @@
+module Shop.Orders
+
+/// Personal data. Error messages and generated docs do not show it.
+tag PII redacts
+
+type OrderId: Integer
+    check value > 0 rejects InvalidOrderId
+
+    verify "positive" {
+        (1) == 1
+        (0) rejects InvalidOrderId
+    }
+
+type Email: String
+    check value.Length > 5 rejects InvalidEmail
+
+    verify "shortest address" {
+        ("a@b.se") == "a@b.se"
+        ("a@b.s") rejects InvalidEmail
+    }
+
+shape Customer {
+    @PII
+    Email: Email
+}
+
+union Status {
+    Draft
+    Paid(Reference: String)
+    Shipped(Reference: String, Parcel: String)
+}
+
+entity Order {
+    Id: OrderId
+    Customer: Customer
+    Status: Status
+
+    transitions on Status {
+        init Draft
+
+        Pay(reference: String): Draft => Paid(reference)
+        Ship(parcel: String): Paid(reference) => Shipped { Reference: reference, Parcel: parcel }
+
+        verify "a paid order ships once" {
+            Pay(Order.New, "p-1") is { Status: Status.Paid("p-1") }
+            then Ship("box-9") is { Status: Status.Shipped { Reference: "p-1", Parcel: "box-9" } }
+            then Ship("box-9") rejects NotAllowed
+        }
+    }
+
+    example New {
+        Id: 7
+        Customer: Customer { Email: "a@example.com" }
+        Status: Status.Draft
+    }
+
+    /// Paid by the bank.
+    example Paid {
+        Id: 7
+        Customer: Customer { Email: "a@example.com" }
+        Status: Status.Paid("p-1")
+    }
+}
+
+enum WarehouseJob {
+    ReserveStock
+    PackOrder
+    CloseOrder
+}
+
+/// What the warehouse does when it saves an order.
+pure JobFor(order: Order): WarehouseJob {
+    return match order.Status {
+        Draft => WarehouseJob.ReserveStock
+        Paid(_) => WarehouseJob.PackOrder
+        Shipped { Reference: _, Parcel: _ } => WarehouseJob.CloseOrder
+    }
+
+    verify "one job for each state" {
+        (Order.New) == WarehouseJob.ReserveStock
+        (Order.Paid) == WarehouseJob.PackOrder
+        (Order.Paid with {
+            Status: Status.Shipped { Reference: "p-1", Parcel: "box-9" }
+        }) == WarehouseJob.CloseOrder
+    }
+}

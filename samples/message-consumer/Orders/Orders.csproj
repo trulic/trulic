@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <PackageReference Include="Trulic.SourceGenerator" PrivateAssets="all" />
+    <PackageReference Include="Trulic.Runtime" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,14 @@
+<Project>
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
+    <!-- samples/test.sh sets the version of the packages that it builds from this checkout. -->
+    <TrulicVersion Condition="'$(TrulicVersion)' == ''">0.5.0</TrulicVersion>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageVersion Include="Trulic.Runtime" Version="$(TrulicVersion)" />
+    <PackageVersion Include="Trulic.SourceGenerator" Version="$(TrulicVersion)" />
+    <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
+    <PackageVersion Include="xunit" Version="2.9.3" />
+    <PackageVersion Include="xunit.runner.visualstudio" Version="2.8.2" />
+  </ItemGroup>
+</Project>
