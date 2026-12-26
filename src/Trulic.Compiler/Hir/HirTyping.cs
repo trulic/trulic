@@ -4939,8 +4939,10 @@ internal sealed partial class HirTyping
                         if (OwnEvidence(value) is { } own)
                             ModuleAnalysis.BindTypeParameters(pattern, own, module, declaration, bindings);
                     return Built(owner, [.. parameters.Select(parameter => bindings.TryGetValue(parameter, out var types)
-                        && Joined(types, fields.Where(field => Mentions(field.Pattern, parameter)).Select(field => field.Value)) is { } joined
-                        && !MentionsAParameter(joined) ? joined : null)]);
+                        && Joined(types) is { } joined && !MentionsAParameter(joined)
+                        && !fields.Any(field => Mentions(field.Pattern, parameter) && PutsAFractionAtAnInteger(field.Value,
+                            _analysis.SubstituteTypeParameters(field.Pattern, module, declaration, new Dictionary<string, BoundType> { [parameter] = joined })))
+                        ? joined : null)]);
                 case ListExpressionSyntax list:
                     return BuiltIn("List", Common(list.Elements));
                 case SomeExpressionSyntax { Value: { } value }:
@@ -4958,23 +4960,38 @@ internal sealed partial class HirTyping
             BoundType? Common(IEnumerable<SyntaxView?> values)
             {
                 var given = values.OfType<SyntaxView>().ToList();
-                return Joined(given.Select(OwnEvidence), given);
+                return Joined(given.Select(OwnEvidence)) is { } joined && !given.Any(value => PutsAFractionAtAnInteger(value, joined)) ? joined : null;
             }
 
-            BoundType? Joined(IEnumerable<BoundType?> types, IEnumerable<SyntaxView> values)
+            BoundType? Joined(IEnumerable<BoundType?> types)
             {
                 var given = types.OfType<BoundType>().ToList();
-                var joined = given.Count == 0 ? null
+                return given.Count == 0 ? null
                     : given.Skip(1).Aggregate((BoundType?)given[0], (wider, type) => wider is null ? null : WidestOf(wider, type));
-                // A literal takes the alias beside it, but no alias of Integer holds a fraction: the slot types both.
-                return joined is not null && HoldsAnInteger(joined) && values.Any(HoldsAFraction) ? null : joined;
             }
 
-            bool HoldsAnInteger(BoundType type) => _analysis.ResolveBaseType(type)?.Base is { } whole
-                && (IsBuiltIn(whole, "Integer") || whole.TypeArguments.Any(HoldsAnInteger));
-
-            bool HoldsAFraction(SyntaxView value) =>
-                NumericLiteralKind(value) is LiteralKind.Decimal || SlotParts(Unwrap(value)).Any(HoldsAFraction);
+            // A literal takes the alias beside it, but no alias of Integer holds a fraction: the slot types that place.
+            bool PutsAFractionAtAnInteger(SyntaxView? value, BoundType? type)
+            {
+                if (value is null || type is null || _analysis.ResolveBaseType(type)?.Base is not { } whole) return false;
+                if (NumericLiteralKind(value) is LiteralKind.Decimal) return IsBuiltIn(whole, "Integer");
+                var built = Unwrap(value);
+                if (GenericParts(built) is (var module, var declaration, _, var parameters, var parts))
+                    return parts.Any(part => PutsAFractionAtAnInteger(part.Value, _analysis.SubstituteTypeParameters(
+                        part.Pattern, module, declaration, ModuleAnalysis.TypeSubstitutions(parameters, whole))));
+                var (first, second) = (whole.TypeArguments.ElementAtOrDefault(0), whole.TypeArguments.ElementAtOrDefault(1));
+                return built switch
+                {
+                    ListExpressionSyntax list => list.Elements.Any(element => PutsAFractionAtAnInteger(element, first)),
+                    SomeExpressionSyntax some => PutsAFractionAtAnInteger(some.Value, first),
+                    ConstructExpressionSyntax map when OpenMap(map) => map.Assignments.Any(entry =>
+                        PutsAFractionAtAnInteger(entry.Key, first) || PutsAFractionAtAnInteger(entry.Value, second)),
+                    CallExpressionSyntax { Arguments: [var repeated, _] } repeat when ListBuilders.IsRepeat(repeat) => PutsAFractionAtAnInteger(repeated, first),
+                    TernaryExpressionSyntax or MatchExpressionSyntax or TableExpressionSyntax =>
+                        ResultFlow.Leaves(built).Any(leaf => PutsAFractionAtAnInteger(leaf, type)),
+                    _ => false,
+                };
+            }
 
             static bool Mentions(BoundType pattern, string parameter) =>
                 pattern.Identity is BoundTypeIdentity.TypeParameter own && own.Name == parameter
