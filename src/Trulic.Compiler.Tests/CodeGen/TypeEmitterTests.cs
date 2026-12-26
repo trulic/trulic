@@ -100,7 +100,7 @@ public class TypeEmitterTests
     }
 
     [Fact]
-    public void Alias_GeneratesImplicitConversion()
+    public void Alias_ConvertsImplicitlyToItsBaseType()
     {
         var code = EmitType("""
             module Test.T
@@ -123,51 +123,19 @@ public class TypeEmitterTests
 
         var code = TypeEmitter.Emit(outer, parserRegistry: null, docCrefs: null, chainConversionTypes: ["decimal"], rejectionIdentity: null, boxValue: false, session);
 
-        Assert.Contains("public static implicit operator Outer(decimal value) => (Outer)(Mid)value;", code);
+        Assert.Contains("public static explicit operator Outer(decimal value) => (Outer)(Mid)value;", code);
         Assert.Contains("public static implicit operator decimal(Outer self) => (decimal)self.Value;", code);
     }
 
-    [Fact]
-    public void Alias_GeneratesImplicitConversionFromBaseType()
+    [Theory]
+    [InlineData("type Money: Decimal", "Create")]
+    [InlineData("type Money: Decimal\n  check value >= 0.0 rejects InvalidMoney(\"negative\")", "Checked")]
+    public void Alias_ConvertsFromItsBaseType_OnlyThroughACheckedCast(string declaration, string factory)
     {
-        // The conversion from the base type lets a base-typed literal or
-        // expression flow into an alias-typed position without an explicit
-        // wrap (e.g. `Money total = 10.00m;`, `Money + Money`).
-        var code = EmitType("""
-            module Test.T
-            type Money: Decimal
-            """);
+        var code = EmitType("module Test.T\n" + declaration);
 
-        Assert.Contains("public static implicit operator Money(decimal value)", code);
-    }
-
-    [Fact]
-    public void CheckedAlias_ImplicitConversionFromBaseType_Validates(){
-        // #371: a constrained alias must not be constructible through the
-        // implicit conversion without running its checks — otherwise host code
-        // (or a re-wrapped arithmetic result) can materialise an invalid value.
-        var code = EmitType("""
-            module Test.T
-            type Money: Decimal
-              check value >= 0.0 rejects InvalidMoney("negative")
-            """);
-
-        // The from-base conversion reaches the throwing first-failure path;
-        // Create returns the rejection as a value instead (#751).
-        Assert.DoesNotContain("implicit operator Money(decimal value) => new Money(value);", code);
-        Assert.Contains("public static implicit operator Money(decimal value) => Checked(value);", code);
-    }
-
-    [Fact]
-    public void UncheckedAlias_ImplicitConversion_RoutesThroughCreate()
-    {
-        // One construction path keeps checked and unchecked aliases aligned.
-        var code = EmitType("""
-            module Test.T
-            type Money: Decimal
-            """);
-
-        Assert.Contains("implicit operator Money(decimal value) => Create(value);", code);
+        Assert.Contains($"public static explicit operator Money(decimal value) => {factory}(value);", code);
+        Assert.DoesNotContain("implicit operator Money(", code);
     }
 
     [Fact]

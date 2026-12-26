@@ -43,7 +43,7 @@ public readonly record struct Mid : global::System.IComparable<Mid>, global::Tru
     }
 
     public static implicit operator Status(Mid self) => self.Value;
-    public static implicit operator Mid(Status value) => Create(value);
+    public static explicit operator Mid(Status value) => Create(value);
 
     public bool Equals(Mid other) => global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<Status>(this.Value, other.Value);
 
@@ -129,8 +129,8 @@ public readonly record struct Public : global::System.IComparable<Public>, globa
     }
 
     public static implicit operator Mid(Public self) => self.Value;
-    public static implicit operator Public(Mid value) => Create(value);
-    public static implicit operator Public(Status value) => (Public)(Mid)value;
+    public static explicit operator Public(Mid value) => Create(value);
+    public static explicit operator Public(Status value) => (Public)(Mid)value;
     public static implicit operator Status(Public self) => (Status)self.Value;
 
     public bool Equals(Public other) => global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<Mid>(this.Value, other.Value);

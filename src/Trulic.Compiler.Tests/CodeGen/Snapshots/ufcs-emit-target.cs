@@ -100,7 +100,7 @@ public readonly record struct PositivePoint : global::System.IComparable<Positiv
             "MissingRequired", null, "value", "Null value is not a valid PositivePoint", rejection: null);
 
     public static implicit operator Point(PositivePoint self) => self.Value;
-    public static implicit operator PositivePoint(Point value) => Checked(value);
+    public static explicit operator PositivePoint(Point value) => Checked(value);
 
     public bool Equals(PositivePoint other) => global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<Point>(this.Value, other.Value);
 

@@ -125,7 +125,7 @@ public readonly record struct Accepted : global::System.IComparable<Accepted>, g
             "MissingRequired", null, "value", "Null value is not a valid Accepted", rejection: null);
 
     public static implicit operator Grade(Accepted self) => self.Value;
-    public static implicit operator Accepted(Grade value) => Checked(value);
+    public static explicit operator Accepted(Grade value) => Checked(value);
 
     public bool Equals(Accepted other) => global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<Grade>(this.Value, other.Value);
 

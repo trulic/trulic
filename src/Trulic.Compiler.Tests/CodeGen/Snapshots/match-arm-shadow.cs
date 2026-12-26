@@ -118,7 +118,7 @@ public readonly record struct Rating : global::System.IComparable<Rating>, globa
             "MissingRequired", null, "value", "Null value is not a valid Rating", rejection: null);
 
     public static implicit operator Shape(Rating self) => self.Value;
-    public static implicit operator Rating(Shape value) => Checked(value);
+    public static explicit operator Rating(Shape value) => Checked(value);
 
     public bool Equals(Rating other) => global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<Shape>(this.Value, other.Value);
 

@@ -495,6 +495,130 @@ public sealed class LandingConversionE2ETests
               verify "row" { ([]) == Pile([]) }
             }
             """, ["row"]),
+        // #1559: a base value enters an alias only through a conversion the emitter writes.
+        ["fold-seed-of-an-alias-at-return"] = ("""
+            module Landing
+            type Total: Integer
+              check value > 0 rejects NotPositive("positive")
+            pure Last(xs: List<Integer>, seed: Integer): Total
+            {
+              let start: Total = seed
+              return xs.fold(start, (acc, x) => x)
+
+              verify "step" { ([2, 3], 1) == 3 }
+              verify "seed" { ([], 1) == 1 }
+            }
+            """, ["step", "seed"]),
+        // The seed's own values already have the alias of the accumulator, whatever holds or chooses them.
+        ["fold-seed-built-from-an-alias"] = ("""
+            module Landing
+            type Total: Integer
+              check value > 0 rejects NotPositive("positive")
+            type Ids: List<Total>
+            pure InSome(xs: List<Integer>, a: Total): Option<Total>
+            {
+              return xs.fold(Some(a), (acc, x) => x > 5 ? Some(Total(9)) : acc)
+
+              verify "some" { ([2], 1) == Some(1) }
+              verify "stepped" { ([6], 1) == Some(9) }
+            }
+            pure Chosen(xs: List<Integer>, c: Boolean, a: Total, b: Total): Total
+            {
+              return xs.fold(c ? a : b, (acc, x) => acc)
+
+              verify "first" { ([2], true, 1, 4) == 1 }
+              verify "second" { ([2], false, 1, 4) == 4 }
+            }
+            pure Matched(xs: List<Integer>, known: Option<Total>): Total
+            {
+              return xs.fold(match known { Some(k) => k, None => Total(7) }, (acc, x) => acc)
+
+              verify "known" { ([2], Some(3)) == 3 }
+              verify "unknown" { ([2], None) == 7 }
+            }
+            pure Annotated(xs: List<Integer>, a: Total): Integer
+            {
+              let held: Option<Total> = xs.fold(Some(a), (acc, x) => acc)
+              return match held { Some(t) => t, None => 0 }
+
+              verify "annotated" { ([2], 5) == 5 }
+            }
+            pure Nested(xs: List<Integer>, c: Boolean, a: Total): Option<List<Total>>
+            {
+              return xs.fold(Some(c ? [a] : [a, a]), (acc, x) => acc)
+
+              verify "one" { ([2], true, 1) == Some([1]) }
+              verify "two" { ([2], false, 1) == Some([1, 1]) }
+            }
+            pure Widened(xs: List<Integer>, c: Boolean, a: Total, b: Total): Decimal
+            {
+              return xs.fold(c ? a : b, (acc, x) => acc)
+
+              verify "wide" { ([2], true, 1, 4) == 1.0 }
+            }
+            """, ["some", "stepped", "first", "second", "known", "unknown", "annotated", "one", "two", "wide"]),
+        ["type-case-of-an-alias"] = ("""
+            module Landing
+            shape Pair<T> { V: T }
+            type Text: Pair<String>
+            type Count: Integer
+            union Held(Text, Count)
+            pure Size(h: Held): Integer
+            {
+              return match h {
+                Text { V: v } => v.Length
+                Count c => c
+              }
+
+              verify "shape" { (Pair { V: "hi" }) == 2 }
+              verify "number" { (5) == 5 }
+            }
+            """, ["shape", "number"]),
+        // Operations that build the list at the slot's own element type, so no element converts.
+        ["built-list-at-an-alias"] = ("""
+            module Landing
+            type Line: List<Decimal>
+            type Sub: Line
+            pure Built(n: Integer): Sub
+            {
+              return n > 1 ? [n].add(n) : List.Repeat(n, 2)
+
+              verify "added" { (2) == Sub(Line([2.0, 2.0])) }
+              verify "repeated" { (1) == Sub(Line([1.0, 1.0])) }
+            }
+            pure Mapped(xs: List<Integer>): Line
+            {
+              return xs.map(x => x)
+
+              verify "mapped" { ([3]) == Line([3.0]) }
+            }
+            """, ["added", "repeated", "mapped"]),
+        ["built-list-at-an-alias-of-checked-elements"] = ("""
+            module Landing
+            type Count: Integer
+              check value > 0 rejects NotPositive("positive")
+            type Counts: List<Count>
+            pure Repeated(n: Integer): Counts
+              rejects Count.NotPositive
+            {
+              return List.Repeat(n, 2)
+
+              verify "held" { (1) == Counts([1, 1]) }
+              verify "element" { (0) rejects Count.NotPositive }
+            }
+            """, ["held", "element"]),
+        ["bytes-literal-at-an-alias"] = ("""
+            module Landing
+            type Tag: Bytes
+              check value.Length < 3 rejects TooLong("too long")
+            type Sub: Tag
+            pure Make(): Sub
+            {
+              return [0x01, 0x02]
+
+              verify "bytes" { () == [0x01, 0x02] }
+            }
+            """, ["bytes"]),
     };
 
     public static TheoryData<string> Forms() => [.. Modules.Keys];
@@ -674,20 +798,14 @@ public sealed class LandingConversionE2ETests
         Assert.All(rows, row => Assert.EndsWith(": Pass", row, StringComparison.Ordinal));
     }
 
-    /// <summary>
-    /// A whole-number literal at a union with type cases names its case with
-    /// a cast only where another case takes the literal too, so the host
-    /// overload would be ambiguous (#1479); a union whose one number case
-    /// alone takes it emits the literal as it did. Two number cases at the
-    /// host's own types (`long` and `decimal`, or `long` and `Rational`)
-    /// resolve the bare literal to `long` already, so they take no cast.
-    /// </summary>
+    /// <summary>A whole-number literal at a union with an <c>Integer</c> case takes that case beside another case it could
+    /// enter (#1479). A base value enters an alias only by a cast, so the host overload is never ambiguous.</summary>
     [Theory]
-    [InlineData("String, Integer", "new global::U.Choice(2)", "(long)(2)")]
-    [InlineData("UserId, Integer", "new global::U.Choice((long)(2))", "Choice(2)")]
-    [InlineData("Integer, Decimal", "new global::U.Choice(2)", "(long)(2)")]
-    [InlineData("Integer, Rational", "new global::U.Choice(2)", "(long)(2)")]
-    public void ALiteralAtAUnion_IsCastOnlyWhereTwoCasesTakeIt(string cases, string emitted, string absent)
+    [InlineData("String, Integer")]
+    [InlineData("UserId, Integer")]
+    [InlineData("Integer, Decimal")]
+    [InlineData("Integer, Rational")]
+    public void ALiteralAtAUnion_TakesItsIntegerCaseWithoutACast(string cases)
     {
         var module = TrulicParser.Parse($$"""
             module U
@@ -700,8 +818,8 @@ public sealed class LandingConversionE2ETests
             && d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.MissingHappyPathVerification);
         var functions = Assert.Single(
             CodeGenPipeline.EmitProject([module], ["U.trulic"], config: null), e => e.HintName == "UFunctions.g.cs");
-        Assert.Contains(emitted, functions.SourceText);
-        Assert.DoesNotContain(absent, functions.SourceText);
+        Assert.Contains("new global::U.Choice(2)", functions.SourceText);
+        Assert.DoesNotContain("(long)(2)", functions.SourceText);
     }
 
     /// <summary>

@@ -119,7 +119,7 @@ public sealed class AliasDefaultAnalyzerTests
                     var e = default(PlainInt);
                     var f = Positive.Create(1);
                     var g = new Positive(1);
-                    Positive h = 1;
+                    var h = (Positive)1;
                     var i = new Positive() { Value = 1 };
                     Positive? j = default;
                     var k = default(int);

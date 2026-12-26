@@ -1196,13 +1196,10 @@ public class EmittedCodeExecutionTests
     }
 
     [Fact]
-    public void ConstrainedAlias_ImplicitConversion_RejectsInvalidValue()
+    public void ConstrainedAlias_CastFromItsBase_RejectsInvalidValue()
     {
-        // #371: "valid by construction" must hold at every public path. The
-        // implicit `decimal -> Money` conversion is the back door host code
-        // (and re-wrapped arithmetic) takes; it must run Money's check and
-        // throw on a value the invariant forbids, not silently materialise an
-        // invalid Money.
+        // #371: "valid by construction" must hold at every public path, and the
+        // `(Money)value` cast is one.
         var assembly = LoadAssembly("""
             module Test.Alias
 
@@ -1213,10 +1210,9 @@ public class EmittedCodeExecutionTests
         var moneyType = assembly.GetType("Test.Alias.Money");
         Assert.NotNull(moneyType);
 
-        // The base -> alias implicit conversion: op_Implicit(decimal) -> Money.
         var fromDecimal = moneyType!
             .GetMethods(BindingFlags.Public | BindingFlags.Static)
-            .Single(m => m.Name == "op_Implicit"
+            .Single(m => m.Name == "op_Explicit"
                 && m.ReturnType == moneyType
                 && m.GetParameters() is [{ ParameterType: var p }] && p == typeof(decimal));
 
@@ -1224,8 +1220,6 @@ public class EmittedCodeExecutionTests
         var ok = fromDecimal.Invoke(null, new object[] { 100m });
         Assert.NotNull(ok);
 
-        // An invariant-violating value cannot be obtained through the implicit
-        // path — it throws rather than constructing an invalid Money.
         var ex = Assert.Throws<TargetInvocationException>(
             () => fromDecimal.Invoke(null, new object[] { -100m }));
         Assert.IsType<AliasValidationException>(ex.InnerException);
@@ -1490,7 +1484,7 @@ public class EmittedCodeExecutionTests
         Assert.NotNull(quantityType);
         var fromLong = quantityType!
             .GetMethods(BindingFlags.Public | BindingFlags.Static)
-            .Single(m => m.Name == "op_Implicit"
+            .Single(m => m.Name == "op_Explicit"
                 && m.ReturnType == quantityType
                 && m.GetParameters() is [{ ParameterType: var p }] && p == typeof(long));
         var five = fromLong.Invoke(null, new object[] { 5L });
@@ -1931,7 +1925,7 @@ public class EmittedCodeExecutionTests
         // host refused `Count` beside `long` (CS0172).
         var countType = asm.GetType("Test.Round749.Count")!;
         var count = countType.GetMethods(BindingFlags.Public | BindingFlags.Static)
-            .Single(m => m.Name == "op_Implicit" && m.ReturnType == countType)
+            .Single(m => m.Name == "op_Explicit" && m.ReturnType == countType)
             .Invoke(null, [5L])!;
         Assert.Equal(Rational.ParseExact("5"), (Rational)Call("AliasBranch", count, 2.5m, true));
         Assert.Equal(Rational.ParseExact("3"), (Rational)Call("AliasBranch", count, 2.5m, false));
