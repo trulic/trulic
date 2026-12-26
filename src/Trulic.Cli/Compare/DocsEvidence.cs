@@ -27,6 +27,14 @@ internal sealed partial class DocsEvidence
         public IReadOnlyList<string> Conditions { get; init; } = [];
         /// <summary>The calls that must return for the law to apply. Null when the file does not say.</summary>
         public IReadOnlyList<string>? NarrowedBy { get; init; }
+        /// <summary>The source of the inputs, and of what the claim says about them.</summary>
+        public IReadOnlyList<string> InputTexts { get; init; } = [];
+        public IReadOnlyList<string> ExpectedTexts { get; init; } = [];
+        /// <summary>The parts of the result that the claim fixes: <see cref="WholeResult"/>, or each field that it names. A
+        /// bound such as <c>&lt; 5</c> fixes none.</summary>
+        public IReadOnlyList<string> Fixes { get; init; } = [];
+        /// <summary>Whether the claim is about the result for stated inputs. A law can also be one condition.</summary>
+        public bool HasSubject { get; init; }
         public string? Where { get; init; }
         public string? Assumptions { get; init; }
 
@@ -68,7 +76,16 @@ internal sealed partial class DocsEvidence
         public string FullName => $"{Module}.{Name}";
         /// <summary>The rule without positions, documentation and evidence.</summary>
         public string Rule { get; set; } = "";
+        /// <summary>The source of the rule, as far as the file has it.</summary>
+        public List<string> Texts { get; } = [];
+        /// <summary>The digest of the code and of all that it uses, or null when the file does not state it.</summary>
+        public string? Digest { get; set; }
+        /// <summary>Whether the file leaves the rule out.</summary>
+        public bool IsHidden { get; set; }
+        /// <summary>Whether a call can reject instead of return.</summary>
+        public bool Rejects { get; set; }
         public List<(string Name, string Type)> Parameters { get; } = [];
+        public string? Returns { get; set; }
         public List<Claim> Claims { get; } = [];
         public List<string> Checks { get; } = [];
         /// <summary>The type below an alias.</summary>
@@ -86,18 +103,27 @@ internal sealed partial class DocsEvidence
     internal sealed record Measured(string Target, Owner? Owner, IReadOnlyList<Outcome> Outcomes, IReadOnlyDictionary<string, Variant>? Variants);
 
     internal const string RedactedValue = "kind:\"redacted\"";
+    internal const string WholeResult = "result";
 
-    /// <summary>The first format that states the settings and the release. An earlier one gives 1.0.0.0 for each release.</summary>
+    /// <summary>The first format that states the settings, the release and the digest of each declaration. An earlier one
+    /// gives 1.0.0.0 for each release.</summary>
     private static readonly Version StatesBuild = new(0, 74);
 
     private static readonly HashSet<string> Unstated = new(StringComparer.Ordinal)
     {
         "type", "inferred", "inputTypes", "taken", "checks", "example", "firstRow", "verificationDefault", "docs", "because", "reason",
-        "line", "column", "row", "anchor", "fulfills", "references", "outcome", "thenOutcome", "elseOutcome", "test",
+        "line", "column", "row", "anchor", "fulfills", "references", "outcome", "thenOutcome", "elseOutcome", "test", "transitionBecause",
     };
+
+    /// <summary>The parts that hold source.</summary>
+    private static readonly HashSet<string> Sources = new(StringComparer.Ordinal) { "text", "when", "condition", "expression", "pattern", "rejects" };
 
     public required string File { get; init; }
     public required string Source { get; init; }
+    /// <summary>The digests of the C# files behind <c>impl</c> clauses.</summary>
+    public required string Implementations { get; init; }
+    /// <summary>Whether the format states digests. A declaration without one then holds a protected value.</summary>
+    public required bool StatesDigests { get; init; }
     /// <summary>The release that wrote the file, or null when the file does not state it.</summary>
     public required string? Toolchain { get; init; }
     public required string NumericModel { get; init; }
@@ -131,26 +157,56 @@ internal sealed partial class DocsEvidence
             return new Reader(file, document.RootElement).Read();
     }
 
-    /// <summary>The declarations that a text of <paramref name="module"/> names, and each declaration that those name.</summary>
-    public IReadOnlyCollection<Owner> Reach(IEnumerable<string> texts, string module)
+    /// <summary>The declarations that the texts of <paramref name="module"/> name, and each declaration that those use.</summary>
+    /// <param name="valuesOnly">Whether to follow only what decides the value of an expression: the checks of its type do not.</param>
+    public IReadOnlyCollection<Owner> Reach(IEnumerable<string> texts, string module, Owner? except = null, bool valuesOnly = false)
     {
         var reached = new HashSet<Owner>();
         var open = new Stack<Owner>(texts.SelectMany(text => Named(text, module)));
         while (open.TryPop(out var owner))
-            if (reached.Add(owner))
-                foreach (var next in owner.Reads.SelectMany(name => _named[name[(name.LastIndexOf('.') + 1)..]].Where(each => each.FullName == name))
-                    .Concat(new[] { owner.BaseType ?? "", owner.Kind == "const" ? owner.Rule : "" }.Concat(owner.Checks).Concat(owner.Members.Values)
-                        .SelectMany(text => Named(text, owner.Module))))
+            if (owner != except && (!valuesOnly || IsValue(owner)) && reached.Add(owner))
+                foreach (var next in UsedBy(owner))
                     open.Push(next);
         return reached;
     }
 
-    private IEnumerable<Owner> Named(string text, string module) =>
-        Words().Matches(text).Where(word => word.Value[0] != '"').Select(word => word.Value).Distinct(StringComparer.Ordinal).SelectMany(word =>
+    /// <summary>Everything that the rule, the checks and the fields of a declaration use.</summary>
+    /// <param name="signature">Whether to include the types of the parameters and of the result.</param>
+    public IReadOnlyCollection<Owner> Reach(Owner owner, bool signature)
+    {
+        var reached = new HashSet<Owner>();
+        var open = new Stack<Owner>([owner]);
+        while (open.TryPop(out var each))
+            foreach (var next in signature ? UsedBy(each).Concat(each.Parameters.Select(parameter => parameter.Type).Append(each.Returns ?? "").SelectMany(type => Named(type, each.Module))) : UsedBy(each))
+                if (next != owner && reached.Add(next))
+                    open.Push(next);
+        return reached;
+    }
+
+    private static bool IsValue(Owner owner) => owner.Kind is "function" or "const" or "example" or "transition";
+
+    private IEnumerable<Owner> UsedBy(Owner owner) => owner.Reads.SelectMany(name => _named[name[(name.LastIndexOf('.') + 1)..]].Where(each => each.FullName == name))
+        .Concat(owner.Texts.Append(owner.BaseType ?? "").Concat(owner.Checks).Concat(owner.Members.Values).SelectMany(text => Named(text, owner.Module)));
+
+    private IEnumerable<Owner> Named(string text, string module) => Names(text).Distinct(StringComparer.Ordinal).SelectMany(name =>
+    {
+        var visible = _named[name].Where(owner => owner.Module == module).ToList();
+        return visible.Count != 0 ? visible : _named[name].Where(owner => _imports.TryGetValue(module, out var imports) && imports.Contains(owner.Module));
+    });
+
+    /// <summary>The names in a text. A named example such as <c>Order.Draft</c> is one name, beside the two in it.</summary>
+    internal static IEnumerable<string> Names(string text)
+    {
+        Match? last = null;
+        foreach (Match word in Words().Matches(text))
         {
-            var visible = _named[word].Where(owner => owner.Module == module).ToList();
-            return visible.Count != 0 ? visible : _named[word].Where(owner => _imports.TryGetValue(module, out var imports) && imports.Contains(owner.Module));
-        });
+            if (word.Value[0] == '"') continue;
+            yield return word.Value;
+            if (last is not null && last.Index + last.Length + 1 == word.Index && text[word.Index - 1] == '.')
+                yield return $"{last.Value}.{word.Value}";
+            last = word;
+        }
+    }
 
     /// <summary>The text with other names for the values that it reads.</summary>
     internal static string Rename(string text, IReadOnlyDictionary<string, string> names) =>
@@ -168,7 +224,7 @@ internal sealed partial class DocsEvidence
     {
         private readonly List<Owner> _owners = [];
         private readonly Dictionary<string, HashSet<string>> _imports = new(StringComparer.Ordinal);
-        private readonly Dictionary<(string Module, string Kind, string Name), (string Anchor, List<string> Reads)> _links = [];
+        private readonly Dictionary<(string Module, string Kind, string Name), (string Anchor, string? Digest, List<string> Reads)> _links = [];
         private string? _sourceFile;
 
         public DocsEvidence Read()
@@ -182,10 +238,10 @@ internal sealed partial class DocsEvidence
                 throw new UnusableDocsException("The build that wrote the file failed" + string.Concat(Items(build, "reasons").Select((reason, i) => $"{(i == 0 ? ": " : "; ")}{reason.GetString()}")) + ".");
             if (Get(root, "revision") is not { } revision || Text(revision, "sourceDigest") is not { } source)
                 throw new UnusableDocsException("The file does not name its source revision.");
-            if (Is(revision, "staleEvidence"))
-                throw new UnusableDocsException("The evidence in the file belongs to another source revision.");
-            if (Text(revision, "evidenceRevision") is null)
+            if (Text(revision, "evidenceRevision") is not { } verified)
                 throw new UnusableDocsException("The file has no evidence, because the build that wrote it ran no claims.");
+            if (verified != source || Is(revision, "staleEvidence"))
+                throw new UnusableDocsException("The evidence in the file belongs to another source revision.");
 
             foreach (var module in modules.EnumerateArray())
                 Module(module);
@@ -194,6 +250,8 @@ internal sealed partial class DocsEvidence
             {
                 File = file,
                 Source = source,
+                Implementations = string.Join(",", new[] { revision }.Concat(Items(revision, "projects")).Select(project => $"{Text(project, "project")}={Text(project, "implDigest")}")),
+                StatesDigests = version >= StatesBuild,
                 Toolchain = version < StatesBuild ? null : Text(revision, "toolchain"),
                 NumericModel = Text(root, "numericModel") ?? "unknown",
                 Settings = version < StatesBuild ? null : Items(revision, "settings").ToDictionary(
@@ -213,16 +271,24 @@ internal sealed partial class DocsEvidence
             _imports[name] = [.. Items(module, "imports").Select(import => Text(import, "module")!)];
             foreach (var links in Items(module, "declarationLinks"))
                 if (Get(links, "target") is { } target)
-                    _links[(name, Text(target, "kind") ?? "", Text(target, "name") ?? "")] = (Text(target, "anchor") ?? "",
+                    _links[(name, Text(target, "kind") ?? "", Text(target, "name") ?? "")] = (Text(target, "anchor") ?? "", Text(links, "codeDigest"),
                         [.. Items(links, "calls").Concat(Items(links, "reads")).Select(read => $"{Text(read, "module")}.{Text(read, "name")}")]);
 
             var trust = Items(module, "trust").ToList();
             foreach (var constant in Items(module, "constants"))
-                Add(name, constant, "const").Rule = Shown(Get(constant, "value") ?? Get(constant, "definition")!.Value);
+            {
+                var owner = Add(name, constant, "const");
+                owner.Rule = Canonical(Get(constant, "value") ?? Get(constant, "definition"));
+                owner.Texts.AddRange(Texts(Get(constant, "definition")));
+            }
             foreach (var function in Items(module, "functions"))
             {
                 var owner = Add(name, function, "function");
                 owner.Rule = Canonical(Get(function, "rule"));
+                owner.Texts.AddRange(Texts(Get(function, "rule")));
+                owner.Rejects = Text(function, "rejects") is not null;
+                owner.Returns = Text(function, "returns");
+                owner.IsHidden = Get(function, "rule") is null && Get(function, "protected") is null && Text(function, "kind") != "extern";
                 owner.Parameters.AddRange(Items(function, "params").Select(p => (Text(p, "name")!, Text(p, "type")!)));
                 Checks(owner, function);
                 if (Get(function, "protected") is { } counts)
@@ -247,9 +313,30 @@ internal sealed partial class DocsEvidence
                     foreach (var variant in Items(type, "variants"))
                         owner.Members[Text(variant, "name")!] = string.Join(", ", Items(variant, "fields").Select(field => $"{Text(field, "name")}: {Text(field, "type")}"));
                     Checks(owner, type);
+                    foreach (var example in Items(type, "examples"))
+                    {
+                        var named = new Owner(name, $"{owner.Name}.{Text(example, "name")}", "example", owner.Place) { Rule = Canonical(Get(example, "assignments")) };
+                        named.Texts.AddRange(Texts(Get(example, "assignments")));
+                        _owners.Add(named);
+                    }
                     if (Get(type, "transitionGraph") is not { ValueKind: JsonValueKind.Object } graph) continue;
                     owner.Rule = string.Concat(graph.EnumerateObject().Where(part => part.Name is not ("verifications" or "forallClaims" or "never" or "rationale"))
                         .OrderBy(part => part.Name, StringComparer.Ordinal).Select(part => part.Name + Canonical(part.Value)));
+                    owner.Texts.AddRange(Texts(Get(graph, "transitions")));
+                    foreach (var arrows in Items(graph, "transitions").Concat(Items(graph, "commands")).GroupBy(arrow => Text(arrow, "name")!.Split('(', '@')[0], StringComparer.Ordinal))
+                    {
+                        var transition = new Owner(name, $"{owner.Name}.{arrows.Key}", "transition", owner.Place)
+                        {
+                            Rejects = true,
+                            Rule = string.Concat(arrows.Select(arrow => Canonical(arrow))) + Canonical(Get(graph, "otherwise")),
+                        };
+                        foreach (var arrow in arrows)
+                        {
+                            transition.Texts.AddRange(Texts(arrow));
+                            Checks(transition, arrow);
+                        }
+                        _owners.Add(transition);
+                    }
                     Claims(owner, graph, section, trust);
                     foreach (var never in Items(graph, "never"))
                     {
@@ -269,8 +356,8 @@ internal sealed partial class DocsEvidence
         private Owner Add(string module, JsonElement declaration, string kind)
         {
             var name = Text(declaration, "name")!;
-            var (anchor, reads) = _links.GetValueOrDefault((module, kind, name), ("", []));
-            var owner = new Owner(module, name, kind, new(module, anchor, anchor, _sourceFile, null));
+            var (anchor, digest, reads) = _links.GetValueOrDefault((module, kind, name), ("", null, []));
+            var owner = new Owner(module, name, kind, new(module, anchor, anchor, _sourceFile, null)) { Digest = digest };
             owner.Reads.AddRange(reads);
             _owners.Add(owner);
             return owner;
@@ -287,16 +374,22 @@ internal sealed partial class DocsEvidence
             foreach (var (block, index) in Items(host, "verifications").Select((block, i) => (block, i)))
             {
                 var history = "";
+                var earlier = new List<string>();
                 foreach (var (row, at) in Items(block, "assertions").Select((row, i) => (row, i)))
                 {
                     // A later step of a history starts where the steps before it end.
                     if (Get(row, "history") is not { } steps || Get(steps, "step") is not { } step || step.GetInt32() == 1) history = "";
-                    var (arguments, context, expected, text, expectedText) = Assertion(owner, row);
+                    var stated = Assertion(owner, row);
                     var example = Get(row, "example");
                     var (standing, label) = Of((example is { } ran ? Get(ran, "result") : null) ?? Get(block, "result")!.Value);
-                    owner.Claims.Add(new(owner, IsLaw: false, Text(block, "name") ?? "", arguments, context + history, expected, text, expectedText, standing, label, null,
-                        owner.Place with { Anchor = $"/{section}/{owner.Name}/verify/{index + 1}/row/{at + 1}", Line = example is { } where ? Number(where, "line") : null }));
-                    history += $";{string.Join(",", arguments.Select(argument => $"{argument.Name}={argument.Value}"))}{context}";
+                    if (history.Length == 0) earlier.Clear();
+                    owner.Claims.Add(stated with
+                    {
+                        Name = Text(block, "name") ?? "", Context = stated.Context + history, InputTexts = [.. earlier, .. stated.InputTexts], Standing = standing, Result = label,
+                        Place = owner.Place with { Anchor = $"/{section}/{owner.Name}/verify/{index + 1}/row/{at + 1}", Line = example is { } where ? Number(where, "line") : null },
+                    });
+                    history += $";{string.Join(",", stated.Arguments.Select(argument => $"{argument.Name}={argument.Value}"))}{stated.Context}";
+                    earlier.AddRange(stated.InputTexts);
                 }
             }
 
@@ -309,12 +402,12 @@ internal sealed partial class DocsEvidence
                     .Select(entry => Text(entry, "reason")).FirstOrDefault();
                 foreach (var (row, at) in Items(law, "assertions").Select((row, i) => (row, i)))
                 {
-                    var (arguments, context, expected, text, expectedText) = Assertion(owner, row);
                     var inferred = Items(row, "inferred").GroupBy(value => Text(value, "value") ?? "", StringComparer.Ordinal)
                         .ToDictionary(group => group.Key, group => Text(group.First(), "type"), StringComparer.Ordinal);
-                    owner.Claims.Add(new(owner, IsLaw: true, name, arguments, context, expected, text, expectedText, standing, label, reason,
-                        owner.Place with { Anchor = $"/{section}/{owner.Name}/forall/{index + 1}", Line = Number(law, "line") })
+                    owner.Claims.Add(Assertion(owner, row) with
                     {
+                        IsLaw = true, Name = name, Standing = standing, Result = label, Reason = reason,
+                        Place = owner.Place with { Anchor = $"/{section}/{owner.Name}/forall/{index + 1}", Line = Number(law, "line") },
                         Bindings = [.. Items(law, "bindings").Select(binding => Text(binding, "name")!).Zip(Items(law, "bindings"), (binding, written) => (binding,
                             Text(written, "type") ?? inferred.GetValueOrDefault(binding)
                                 ?? owner.Parameters.Where(parameter => parameter.Name == binding).Select(parameter => parameter.Type).FirstOrDefault()))],
@@ -347,24 +440,48 @@ internal sealed partial class DocsEvidence
             static int? Place(JsonElement? id, string name) => id is { } place ? Number(place, name) : null;
         }
 
-        private static (IReadOnlyList<(string Name, string Value)> Arguments, string Context, string Expected, string Text, string ExpectedText) Assertion(Owner owner, JsonElement row)
+        /// <summary>What a row states, without its name and its result.</summary>
+        private static Claim Assertion(Owner owner, JsonElement row)
         {
             var inputs = Items(row, "inputs").Select((input, i) => (
                 Path: Text(input, "path"),
                 Name: Text(input, "path") ?? (owner.Kind == "function" && i < owner.Parameters.Count ? owner.Parameters[i].Name : i.ToString(CultureInfo.InvariantCulture)),
                 Value: Get(input, "value")!.Value)).ToList();
             var expected = Get(row, "expected")!.Value;
+            var kind = Text(expected, "kind");
             var flow = Get(row, "flow");
+            var delivered = flow is { } after ? after.EnumerateObject().Where(part => part.Name is not ("given" or "trace")).ToList() : [];
+            var given = flow is { } started ? Get(started, "given") : null;
             var query = Get(row, "history") is { } step && Text(step, "kind") == "query" ? Text(step, "name") : null;
-            var states = Canonical(expected)
-                + (flow is { } after ? string.Concat(after.EnumerateObject().Where(part => part.Name is not ("given" or "trace")).Select(part => part.Name + Canonical(part.Value))) : "");
-            var context = query + Canonical(Get(row, "from")) + Canonical(Get(row, "capabilities")) + (flow is { } given ? Canonical(Get(given, "given")) : "");
             var shown = string.Join(", ", inputs.Select(input => (input.Path is null ? "" : input.Path + ": ") + Shown(input.Value)));
             var left = Text(row, "from") is { } from ? $"{from} -> {shown}" : owner.Kind == "function" || query is not null ? $"{query}({shown})" : shown;
             var right = Expectation(expected);
-            return Text(expected, "kind") == "law" ? ([], "", states, right, right)
-                : ([.. inputs.Select(input => (input.Name, Canonical(input.Value)))], context, states, $"{left} {right}", right);
+            var states = Canonical(expected) + string.Concat(delivered.Select(part => part.Name + Canonical(part.Value)));
+            List<string> fixes = [.. kind switch
+            {
+                "compares" => Text(expected, "op") == "==" ? [WholeResult] : [],
+                "rejects" => [WholeResult],
+                "matches" => Items(expected, "items").Select(item => Text(item, "kind") == "field" ? Text(item, "path")! : Canonical(item)),
+                _ => Array.Empty<string>(),
+            }, .. delivered.Select(part => part.Name), .. Items(expected, "emits").Any() ? ["emits"] : Array.Empty<string>()];
+            IReadOnlyList<string> texts = [.. Texts(expected), .. delivered.SelectMany(part => Texts(part.Value))];
+            return kind == "law"
+                ? new(owner, false, "", [], "", states, right, right, Standing.Open, "", null, owner.Place) { ExpectedTexts = texts }
+                : new(owner, false, "", [.. inputs.Select(input => (input.Name, Canonical(input.Value)))],
+                    query + Canonical(Get(row, "from")) + Canonical(Get(row, "capabilities")) + Canonical(given), states, $"{left} {right}", right, Standing.Open, "", null, owner.Place)
+                {
+                    HasSubject = true, Fixes = fixes, ExpectedTexts = texts,
+                    InputTexts = [.. inputs.SelectMany(input => Texts(input.Value)), Text(row, "from") ?? "", .. Texts(given)],
+                };
         }
+
+        private static IEnumerable<string> Texts(JsonElement? element) => element switch
+        {
+            { ValueKind: JsonValueKind.Object } value => value.EnumerateObject().SelectMany(part =>
+                part.Value.ValueKind == JsonValueKind.String ? Sources.Contains(part.Name) ? [part.Value.GetString()!] : [] : Texts(part.Value)),
+            { ValueKind: JsonValueKind.Array } value => value.EnumerateArray().SelectMany(item => Texts(item)),
+            _ => [],
+        };
 
         private static string Expectation(JsonElement expected) => Text(expected, "kind") switch
         {

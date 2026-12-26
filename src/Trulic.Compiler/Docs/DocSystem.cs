@@ -66,7 +66,7 @@ public sealed record DocRevision(
     string SourceDigest,
     [property: Description("SHA-256 hex digest of the combined logic hashes across executable targets in this system.")]
     string LogicDigest,
-    [property: Description("The Trulic release that generated this artifact, or `development build` for a build between two releases.")]
+    [property: Description("The version of Trulic that generated this artifact.")]
     string Toolchain,
     [property: DocOptional]
     [property: Description("Revision digest recorded by the verification evidence, when supplied.")]
@@ -75,9 +75,11 @@ public sealed record DocRevision(
     [property: Description("True when evidence lacks the matching source digest. The artifact withholds those results.")]
     bool StaleEvidence)
 {
-    /// <summary>The <see cref="Toolchain"/> of a build between two releases. Its version would change with each commit, and a
-    /// repository can commit its docs.</summary>
-    public const string DevelopmentBuild = "development build";
+    internal const string DevelopmentBuild = "development build";
+
+    /// <summary>The <see cref="Toolchain"/> as a page shows it. A build between two releases gets a new version with each
+    /// commit, and a repository can commit its pages.</summary>
+    internal string ReleaseOrDevelopment() => Config.ToolchainVersion.ReleaseOf(Toolchain) ?? DevelopmentBuild;
 
     [DocOptional]
     [Description("The settings that differ from their default and can change the library, its evidence or which result stops the build: those of `trulic.json`, with the options of this build over them.")]

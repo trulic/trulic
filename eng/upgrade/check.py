@@ -66,13 +66,15 @@ class Build:
         self.run("dotnet", "tool", "install", "Trulic.Cli", "--version", self.version, "--tool-path", "tool", "--configfile", "nuget.config")
 
     def verify(self):
+        if self.problems:
+            raise Unavailable("no guide, because the CLI is not installed")
         self.run(self.folder / "tool/trulic", "compile", cwd="Domain")
         self.verified = True
 
     def decide(self):
         self.run("dotnet", "build", "Host", "-c", "Release", f"-p:TrulicPackageVersion={self.version}")
         output = self.run("dotnet", "Host/bin/Release/net11.0/Host.dll", *EXPECTED)
-        self.decisions = dict(line.split("\t") for line in output.splitlines())
+        self.decisions = dict(line.split("\t", 1) for line in output.splitlines() if "\t" in line)
 
     def run(self, *command, cwd="."):
         environment = {name: value for name, value in os.environ.items() if not name.startswith(("NUGET_", "MSBuild", "MinVer"))}
@@ -107,14 +109,14 @@ def decisions(old, new):
 
 
 def evidence(old, new, tool):
-    """Whether the new build kept the evidence of the old one, as `trulic compare` of the candidate reports it."""
-    if not (old.verified and new.verified):
-        print("The evidence is unavailable, because one of the builds has no verified guide.\n")
-        return False
+    """The reason to refuse the evidence of the new build, as `trulic compare` of the candidate reports it."""
+    if not (old.verified and new.verified and tool.exists()):
+        print(f"The evidence is unavailable, because {'the candidate has no CLI' if not tool.exists() else 'one of the builds has no verified guide'}.\n")
+        return f"the evidence of {old.title} and {new.title} is not compared"
     done = subprocess.run([str(tool), "compare", *(str((build.folder / GUIDE).with_name("docs.json").relative_to(OUTPUT)) for build in (old, new))],
                           cwd=OUTPUT, text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, env=os.environ | {"NO_COLOR": "1"})
     print(f"```text\n{done.stdout.strip()}\n```\n")
-    return done.returncode == 0
+    return f"{new.title} lost evidence of {old.title}, or the comparison found no match for a claim" if done.returncode else None
 
 
 def main():
@@ -147,18 +149,18 @@ def main():
     for build in (old, new):
         failures += [f"{build.title}: day {case} gives {build.decisions.get(case, 'no decision')}, and the rule requires {expected}"
                      for case, expected in EXPECTED.items() if build.decisions.get(case) != expected]
-    if not evidence(old, new, tool):
-        failures.append("the candidate lost evidence, or the comparison found no match for a claim")
+    failures += filter(None, [evidence(old, new, tool)])
 
     print("## Control: identical packages\n")
-    if decisions(old, again) or not evidence(old, again, tool):
+    if decisions(old, again):
         failures.append("two builds with identical packages differ")
+    failures += filter(None, [evidence(old, again, tool)])
 
     print("## Control: an exclusive limit\n")
     if decisions(new, exclusive) != ["30"]:
         failures.append("an exclusive limit must change day 30 alone")
     print("\n".join(exclusive.problems) + "\n")
-    if len(exclusive.problems) != 1 or '"refund window" row 2' not in exclusive.problems[0]:
+    if tool.exists() and (len(exclusive.problems) != 1 or '"refund window" row 2' not in exclusive.problems[0]):
         failures.append("the example for day 30 alone must refuse an exclusive limit")
 
     print("## Result\n")
@@ -168,8 +170,12 @@ def main():
 
 EXPECTED = json.loads((HERE / "expected.json").read_text())
 OUTPUT = Path(sys.argv[2]).resolve() if len(sys.argv) == 3 else sys.exit(__doc__)
-with redirect_stdout(io.StringIO()) as report:
-    code = main()
-(OUTPUT / "report.md").write_text(report.getvalue())
-print(report.getvalue(), end="")
+report = io.StringIO()
+try:
+    with redirect_stdout(report):
+        code = main()
+finally:
+    if OUTPUT.exists():
+        (OUTPUT / "report.md").write_text(report.getvalue())
+    print(report.getvalue(), end="")
 sys.exit(code)

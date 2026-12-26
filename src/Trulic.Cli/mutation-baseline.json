@@ -446,7 +446,7 @@
     },
     "Trulic.Cli.ComparePolicy.Domain": {
       "Logic": "613164148885274d",
-      "Rows": "036748d41499908f",
+      "Rows": "403c6c7c06cfd9d7",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -784,8 +784,8 @@
       ]
     },
     "Trulic.Cli.ComparePolicy.Finding": {
-      "Logic": "b0f49de669e92b2a",
-      "Rows": "8248d02fc601f1ae",
+      "Logic": "853bc98662475b8f",
+      "Rows": "2ae130cd6b954f1d",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -801,8 +801,8 @@
       "Variants": []
     },
     "Trulic.Cli.ComparePolicy.FindingOf": {
-      "Logic": "489cc52fde0a1492",
-      "Rows": "e04f776773d47701",
+      "Logic": "a99e6effc4f31738",
+      "Rows": "99432a0669c30ff8",
       "Verdicts": {
         "Variants": 10,
         "ByRow": 10,
@@ -969,7 +969,7 @@
             "Trulic.Cli.ComparePolicy.FindingOf"
           ],
           "Op": "TableCellFlip",
-          "Edit": "Finding.Lost -> Finding.Unmatched",
+          "Edit": "Finding.Lost -> Finding.Changed",
           "Occurrence": 1,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -990,7 +990,7 @@
             "Trulic.Cli.ComparePolicy.FindingOf"
           ],
           "Op": "TableCellFlip",
-          "Edit": "Finding.Lost -> Finding.Unmatched",
+          "Edit": "Finding.Lost -> Finding.Changed",
           "Occurrence": 2,
           "Verdict": "DistinguishedByRowFailure",
           "Equivalence": null,
@@ -1023,6 +1023,219 @@
           "OracleRows": 8,
           "DisqualifiedRows": 0,
           "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        }
+      ]
+    },
+    "Trulic.Cli.ComparePolicy.FindingOfExpectation": {
+      "Logic": "610b1d5125e39585",
+      "Rows": "69b369f70eecb063",
+      "Verdicts": {
+        "Variants": 8,
+        "ByRow": 7,
+        "ByDefect": 0,
+        "ByAnalysis": 0,
+        "ByProof": 0,
+        "EquivalentZ3": 1,
+        "EquivalentExhaustive": 0,
+        "Survivors": 0,
+        "NoIndependentOracle": 0,
+        "Unassessed": 0
+      },
+      "Variants": [
+        {
+          "Subject": "Trulic.Cli.ComparePolicy.FindingOfExpectation",
+          "Owners": [
+            "Trulic.Cli.ComparePolicy.FindingOfExpectation"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(changed: Boolean, fixesAsMuch: Boolean) -> (fixesAsMuch: Boolean, changed: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "EquivalentProved",
+          "Equivalence": "Proved",
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": {
+            "Seed": 1285,
+            "Requested": 1000,
+            "Attempted": 1000,
+            "Compared": 1000,
+            "Excluded": 0,
+            "Lost": 0,
+            "RequiredBoundaryCases": 7,
+            "BoundariesComplete": true,
+            "BoundaryInputs": [
+              "changed = false, fixesAsMuch = false, weaker = false",
+              "changed = false, fixesAsMuch = false, weaker = false",
+              "changed = true, fixesAsMuch = false, weaker = false",
+              "changed = false, fixesAsMuch = false, weaker = false",
+              "changed = false, fixesAsMuch = true, weaker = false",
+              "changed = false, fixesAsMuch = false, weaker = false",
+              "changed = false, fixesAsMuch = false, weaker = true"
+            ],
+            "InputDigest": "4440caaf5a68fc8621690642190368142cf43ff200aaffb2be0efaa050b6bc30",
+            "ParameterDomains": [
+              "changed: Boolean",
+              "fixesAsMuch: Boolean",
+              "weaker: Boolean"
+            ],
+            "Limitation": null,
+            "ProverDiagnosticCode": null,
+            "ProverCause": null
+          },
+          "OracleRows": 5,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 5,
+          "SiteReached": true,
+          "InDenominator": false
+        },
+        {
+          "Subject": "Trulic.Cli.ComparePolicy.FindingOfExpectation",
+          "Owners": [
+            "Trulic.Cli.ComparePolicy.FindingOfExpectation"
+          ],
+          "Op": "ParameterTransposition",
+          "Edit": "(fixesAsMuch: Boolean, weaker: Boolean) -> (weaker: Boolean, fixesAsMuch: Boolean)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 5,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 5,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.ComparePolicy.FindingOfExpectation",
+          "Owners": [
+            "Trulic.Cli.ComparePolicy.FindingOfExpectation"
+          ],
+          "Op": "ArmReorder",
+          "Edit": "(false, _, _); (_, _, true) -> (_, _, true); (false, _, _)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 5,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 5,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.ComparePolicy.FindingOfExpectation",
+          "Owners": [
+            "Trulic.Cli.ComparePolicy.FindingOfExpectation"
+          ],
+          "Op": "TableCellFlip",
+          "Edit": "Finding.Unmatched -> Finding.Kept",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 5,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 2,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.ComparePolicy.FindingOfExpectation",
+          "Owners": [
+            "Trulic.Cli.ComparePolicy.FindingOfExpectation"
+          ],
+          "Op": "ArmReorder",
+          "Edit": "(_, false, _); (_, _, true) -> (_, _, true); (_, false, _)",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 5,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 5,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.ComparePolicy.FindingOfExpectation",
+          "Owners": [
+            "Trulic.Cli.ComparePolicy.FindingOfExpectation"
+          ],
+          "Op": "TableCellFlip",
+          "Edit": "Finding.Unmatched -> Finding.Kept",
+          "Occurrence": 2,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 5,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.ComparePolicy.FindingOfExpectation",
+          "Owners": [
+            "Trulic.Cli.ComparePolicy.FindingOfExpectation"
+          ],
+          "Op": "TableCellFlip",
+          "Edit": "Finding.Lost -> Finding.Changed",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 5,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
+          "SiteReached": true,
+          "InDenominator": true
+        },
+        {
+          "Subject": "Trulic.Cli.ComparePolicy.FindingOfExpectation",
+          "Owners": [
+            "Trulic.Cli.ComparePolicy.FindingOfExpectation"
+          ],
+          "Op": "TableCellFlip",
+          "Edit": "Finding.Changed -> Finding.Unmatched",
+          "Occurrence": 1,
+          "Verdict": "DistinguishedByRowFailure",
+          "Equivalence": null,
+          "DiagnosticCode": null,
+          "Cause": null,
+          "Witness": null,
+          "Row": null,
+          "Sampling": null,
+          "OracleRows": 5,
+          "DisqualifiedRows": 0,
+          "ExecutedRows": 1,
           "SiteReached": true,
           "InDenominator": true
         }
@@ -1174,7 +1387,7 @@
     },
     "Trulic.Cli.ComparePolicy.Standing": {
       "Logic": "31f1444f7145f53c",
-      "Rows": "153dffeafca1ff18",
+      "Rows": "e7f495636bb67c62",
       "Verdicts": {
         "Variants": 0,
         "ByRow": 0,
@@ -1208,7 +1421,7 @@
     },
     "Trulic.Cli.ComparePolicy.Weaker": {
       "Logic": "efd5f7d0899fc386",
-      "Rows": "7b70a6e251d5f715",
+      "Rows": "704ab51e40952038",
       "Verdicts": {
         "Variants": 7,
         "ByRow": 7,

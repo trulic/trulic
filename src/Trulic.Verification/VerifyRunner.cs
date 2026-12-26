@@ -161,6 +161,7 @@ public static class VerifyRunner
         IReadOnlyList<RowSuggestion.Suggested> suggestedRows = [];
 
         ExplorationInputs? inputs = null;
+        IReadOnlyDictionary<string, string>? implTexts = null;
         var executed = false;
 
         VerifyRun MakeRun(IReadOnlyList<VerificationResult> results) =>
@@ -175,6 +176,7 @@ public static class VerifyRunner
                 Modules = parsedModules,
                 Sources = parsedSources,
                 ModulePaths = modulePaths,
+                ImplTexts = implTexts,
                 BranchTables = branchTables,
                 SkippedClaims = referenceModules.Count == 0 ? skippedClaims : [.. skippedClaims.Where(c => IsOwnResult(c.SourceFile))],
                 Analysis = analysisResult,
@@ -273,6 +275,9 @@ public static class VerifyRunner
         if (!fragment.Executed || HasErrors(diagnostics, config))
             return MakeRun(Array.Empty<VerificationResult>());
         executed = true;
+        implTexts = fragment.ImplTexts?
+            .DistinctBy(impl => ProjectFolders.CanonicalOrParent(impl.Path), StringComparer.Ordinal)
+            .ToDictionary(impl => ProjectFolders.CanonicalOrParent(impl.Path), impl => impl.Text, StringComparer.Ordinal);
 
         IReadOnlyList<VerificationResult> results = fragment.Results;
 

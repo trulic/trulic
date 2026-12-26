@@ -17,7 +17,7 @@ _Project: `src/Trulic.Cli`_
 
 - the first reason · `VerdictOf` · verified
 
-**Evidence in this build** · source `af59314d9396`
+**Evidence in this build** · source `ed46dcb1a620`
 
 - **Build:** passed
 - **Examples:** 8 passed ([VerdictOf](Trulic.Cli.ReleasePolicy.md#/declarations/function/566572646963744f66) 8)
@@ -158,8 +158,8 @@ Whether a package gets a release record, and the reason when it gets none.
 |---|---|---|---|
 | `Accepted` | 0 | `Accepted` | — |
 | `FailedBuild` | 1 | `FailedBuild` | The build that wrote the docs failed. |
-| `NoEvidence` | 2 | `NoEvidence` | That build ran no claims. |
-| `ChangedDocs` | 3 | `ChangedDocs` | A page is not the one that the build wrote. |
+| `NoEvidence` | 2 | `NoEvidence` | That build ran no claims, or ran them on other sources. |
+| `ChangedDocs` | 3 | `ChangedDocs` | A page is missing, or is not one that the build wrote. |
 | `OtherToolchain` | 4 | `OtherToolchain` | — |
 | `OtherSources` | 5 | `OtherSources` | — |
 | `OtherSettings` | 6 | `OtherSettings` | — |

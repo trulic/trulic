@@ -34,19 +34,15 @@ internal static class ComparisonOutput
         }
 
         Line();
-        if (comparison.Rewritten.Count != 0)
-            Line($"Rules with another text: {string.Join(", ", comparison.Rewritten.Take(MostRules))}{(comparison.Rewritten.Count > MostRules ? $" and {comparison.Rewritten.Count - MostRules} more" : "")}");
+        foreach (var (title, names) in new[] { ("Rules with another text", comparison.Rewritten), ("Values that changed", comparison.Values) })
+            if (names.Count != 0)
+                Line($"{title}: {string.Join(", ", names.Take(MostRules))}{(names.Count > MostRules ? $" and {names.Count - MostRules} more" : "")}");
         foreach (var note in comparison.Notes) Line($"Note: {note}");
         Line($"{comparison.Count(ComparisonGroup.Lost)} lost, {comparison.Count(ComparisonGroup.Changed)} changed, {comparison.Count(ComparisonGroup.Unmatched)} unmatched. "
             + $"{DocsComparison.Number(comparison.Kept, "claim")} kept {(comparison.Kept == 1 ? "its" : "their")} evidence, and {comparison.Added} {(comparison.Added == 1 ? "is" : "are")} new.");
     }
 
-    private static string Tool(DocsEvidence evidence) => evidence.Toolchain switch
-    {
-        null => "an earlier version of Trulic",
-        DocRevision.DevelopmentBuild => $"a {DocRevision.DevelopmentBuild} of Trulic",
-        var release => $"Trulic {release}",
-    };
+    private static string Tool(DocsEvidence evidence) => evidence.Toolchain is { } version ? $"Trulic {version}" : "an earlier version of Trulic";
 
     private static IEnumerable<string> Settings(DocsEvidence before, DocsEvidence after)
     {

@@ -23,6 +23,11 @@ public sealed record EffectiveSetting(string Name, string Value)
         Add("module_names.mode", config.ModuleNames?.Mode ?? ModuleNamesMode.Declared, ModuleNamesMode.Declared, _ => "folders");
         Add("module_names.root", config.ModuleNames?.Root, null);
         Add("module_names.prefix", config.ModuleNames?.Prefix, null);
+        // The library names the types of a referenced project, and reads their fields, by the settings of that project.
+        Add("references.namespace_prefix", ByValue((config.ReferencePrefixes ?? new Dictionary<string, string?>()).Where(entry => !string.IsNullOrEmpty(entry.Value))
+            .Select(entry => (entry.Key, entry.Value!))), "");
+        Add("references.boundary.casing", ByValue((config.ReferenceBoundaries ?? new Dictionary<string, BoundaryConfig>()).Where(entry => entry.Value.Casing != BoundaryCasing.Pascal)
+            .Select(entry => (entry.Key, "camel"))), "");
         Add("complexity.max", config.Complexity?.Max, null);
         Add("verify.failOn", string.Join(", ", (config.Verify?.FailOn ?? VerifyConfig.DefaultFailOn).OrderBy(state => state, StringComparer.Ordinal)),
             string.Join(", ", VerifyConfig.DefaultFailOn.OrderBy(state => state, StringComparer.Ordinal)), text => text.Length == 0 ? "none" : text);
@@ -37,6 +42,10 @@ public sealed record EffectiveSetting(string Name, string Value)
             settings.Add(new($"diagnostics.{code}", severity.ToString().ToLowerInvariant()));
         return settings;
     }
+
+    private static string ByValue(IEnumerable<(string Module, string Value)> settings) => string.Join("; ", settings
+        .GroupBy(setting => setting.Value, StringComparer.Ordinal).OrderBy(group => group.Key, StringComparer.Ordinal)
+        .Select(group => $"{group.Key} for {string.Join(", ", group.Select(setting => setting.Module).OrderBy(module => module, StringComparer.Ordinal))}"));
 
     /// <summary>The digest of the settings, for a comparison of two builds.</summary>
     public static string DigestOf(IEnumerable<EffectiveSetting> settings) =>

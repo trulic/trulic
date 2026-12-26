@@ -13,7 +13,7 @@ namespace Trulic.Cli.Tests;
 
 /// <summary><c>trulic compare</c> (#1889): the evidence that a new build lost against an old one.</summary>
 [Collection("CliConsole")]
-public sealed class CompareCommandTests : IDisposable
+public sealed partial class CompareCommandTests : IDisposable
 {
     private const string Rates = """
         module Shipping.Rates
@@ -88,8 +88,7 @@ public sealed class CompareCommandTests : IDisposable
     {
         var (exit, output) = CliCommandHarness.RunIn<CompareCommand>(_root, "compare",
             Path.GetRelativePath(_root, Docs(old)), Path.GetRelativePath(_root, Docs(now)));
-        var tool = TrulicVersion.Release is { } release ? $"Trulic {release}" : "a development build of Trulic";
-        return (exit, Regex.Replace(output.ReplaceLineEndings("\n"), "source [0-9a-f]{12}", "source <digest>").Replace(tool, "<this Trulic>", StringComparison.Ordinal));
+        return (exit, Regex.Replace(output.ReplaceLineEndings("\n"), "source [0-9a-f]{12}", "source <digest>").Replace($"Trulic {TrulicVersion.Current}", "<this Trulic>", StringComparison.Ordinal));
     }
 
     /// <summary>The report without the two builds and without the links.</summary>
@@ -208,6 +207,7 @@ public sealed class CompareCommandTests : IDisposable
               Shipping.Rates.Fee "light parcels" forall (kg: Weight) where !IsHeavy(kg): (kg) == 5
                 The law is proven in both builds.
                 The condition depends on Shipping.Rates.Limit, which changed.
+            Values that changed: Shipping.Rates.Limit
             0 lost, 1 changed, 2 unmatched. 5 claims kept their evidence, and 2 are new.
             """ },
         { "another result", Edited(Rates, ("? 12 : 5", "? 14 : 5"), ("(21) == 12", "(21) == 14"), ("5 : 12", "5 : 14")), 0, """

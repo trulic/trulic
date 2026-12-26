@@ -17,7 +17,7 @@ _Project: `examples`_
 
 - Bulk and standard rates · `ParcelFee` · verified
 
-**Evidence in this build** · source `af59314d9396`
+**Evidence in this build** · source `ed46dcb1a620`
 
 - **Build:** passed
 - **Examples:** 3 passed ([ParcelFee](Examples.MutationStrengthened.md#/declarations/function/50617263656c466565) 3)

@@ -3,7 +3,7 @@ using Spectre.Console;
 using Spectre.Console.Cli;
 using Trulic.Cli.Build;
 using Trulic.Cli.Output;
-using Trulic.Cli.Release;
+using Trulic.Cli.Packages;
 using Trulic.Cli.ReleasePolicy;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Docs;
@@ -62,7 +62,7 @@ public sealed class ReleaseCommand : Command<ReleaseCommand.Settings>
             var verdict = ReleasePolicyFunctions.VerdictOf(
                 new Evidence(docs.Passed, docs.HasEvidence, changed is null),
                 new Shared(
-                    Toolchain: library.Stamp.Toolchain == TrulicVersion.Current && docs.Toolchain == DocsOutput.Toolchain,
+                    Toolchain: library.Stamp.Toolchain == TrulicVersion.Current && docs.Toolchain == TrulicVersion.Current,
                     Sources: project is not null,
                     Settings: project is not null && EffectiveSetting.DigestOf(project.Settings) == library.Stamp.SettingsDigest,
                     Implementation: project?.ImplDigest == library.Stamp.ImplDigest));
@@ -102,7 +102,7 @@ public sealed class ReleaseCommand : Command<ReleaseCommand.Settings>
         return 0;
     }
 
-    private static string Reason(Verdict verdict, PackagedLibrary library, DocumentedProject? project, ReleaseDocs docs, string docsFolder, ReleaseFile? changed)
+    private static string Reason(Verdict verdict, PackagedLibrary library, DocumentedProject? project, ReleaseDocs docs, string docsFolder, (string Path, FileChange Change)? changed)
     {
         const string again = "Run `trulic compile` and `dotnet pack -c Release` on the same files.";
         return verdict switch
@@ -111,10 +111,11 @@ public sealed class ReleaseCommand : Command<ReleaseCommand.Settings>
                 + string.Concat(docs.Failures.Take(ShownFailures).Select(failure => $"  {failure}\n"))
                 + (docs.Failures.Count > ShownFailures ? $"  {docs.Failures.Count - ShownFailures} more in {Shown(docsFolder)}\n" : "")
                 + "Correct the build, then run `trulic compile` and `dotnet pack -c Release` again.",
-            Verdict.NoEvidence => $"{Shown(docsFolder)} holds no evidence, because the build that wrote it ran no claims. Run `trulic compile`.",
-            Verdict.ChangedDocs => Changed(docsFolder, changed!, "`trulic compile` wrote") + " Run `trulic compile`.",
-            Verdict.OtherToolchain => docs.Toolchain != DocsOutput.Toolchain
-                ? $"Trulic {docs.Toolchain} wrote {Shown(docsFolder)}, and this is Trulic {DocsOutput.Toolchain}. Run `trulic compile` and `dotnet pack -c Release` with one version."
+            Verdict.NoEvidence => (docs.EvidenceRevision is null ? $"{Shown(docsFolder)} holds no evidence, because the build that wrote it ran no claims."
+                : $"the evidence in {Shown(docsFolder)} belongs to another source revision.") + " Run `trulic compile`.",
+            Verdict.ChangedDocs => Changed(docsFolder, changed!.Value, "`trulic compile` wrote") + " Run `trulic compile`.",
+            Verdict.OtherToolchain => docs.Toolchain != TrulicVersion.Current
+                ? $"Trulic {docs.Toolchain} wrote {Shown(docsFolder)}, and this is Trulic {TrulicVersion.Current}. Run `trulic compile` and `dotnet pack -c Release` with one version."
                 : $"Trulic {library.Stamp.Toolchain} generated {library.Path}, and this is Trulic {TrulicVersion.Current}. Use one version for the package reference of Trulic.SourceGenerator and for this tool.",
             Verdict.OtherSources => $"{library.Path} was built from other .trulic files than {Shown(docsFolder)}. {again}",
             Verdict.OtherSettings => $"{library.Path} was built with other settings than {Shown(docsFolder)}, "
@@ -125,9 +126,12 @@ public sealed class ReleaseCommand : Command<ReleaseCommand.Settings>
         };
     }
 
-    private static string Changed(string docsFolder, ReleaseFile file, string origin) => File.Exists(Path.Combine(docsFolder, file.Path))
-        ? $"{Shown(Path.Combine(docsFolder, file.Path))} is not the file that {origin}."
-        : $"{Shown(Path.Combine(docsFolder, file.Path))} is missing.";
+    private static string Changed(string docsFolder, (string Path, FileChange Change) file, string origin) => Shown(Path.Combine(docsFolder, file.Path)) + file.Change switch
+    {
+        FileChange.Missing => " is missing.",
+        FileChange.Added => $" is not one of the files that {origin}.",
+        _ => $" is not the file that {origin}.",
+    };
 
     private static string Shown(string path) => Path.GetRelativePath(CommandInput.StartDirectory, path).Replace('\\', '/');
 

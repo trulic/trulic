@@ -35,13 +35,15 @@ internal sealed class ExecutionStage : IDisposable
         IReadOnlyList<CompilerDiagnostic> Diagnostics,
         IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> BranchTables,
         IReadOnlySet<string> ImplFiles,
-        IReadOnlyDictionary<string, string>? ImplStamps = null);
+        IReadOnlyDictionary<string, string>? ImplStamps = null,
+        IReadOnlyList<(string Path, string Text)>? ImplTexts = null);
 
     internal sealed record RunFragment(
         IReadOnlyList<CompilerDiagnostic> Diagnostics,
         IReadOnlyList<VerificationResult> Results,
         IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> BranchTables,
-        bool Executed);
+        bool Executed,
+        IReadOnlyList<(string Path, string Text)>? ImplTexts = null);
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "Ownership of the stage transfers to the caller via the returned LoadResult; the caller unloads the ALC by disposing it.")]
@@ -88,7 +90,7 @@ internal sealed class ExecutionStage : IDisposable
         }
 
         return new LoadResult(
-            new ExecutionStage(assembly, loadContext), diagnostics, branchTables, implHintNames, implStamps);
+            new ExecutionStage(assembly, loadContext), diagnostics, branchTables, implHintNames, implStamps, implSources);
     }
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
@@ -136,7 +138,7 @@ internal sealed class ExecutionStage : IDisposable
         }
 
         return new LoadResult(
-            new ExecutionStage(assembly, loadContext), diagnostics, branchTables, implHintNames, implStamps);
+            new ExecutionStage(assembly, loadContext), diagnostics, branchTables, implHintNames, implStamps, implSources);
     }
 
     internal static (byte[]? PeBytes, IReadOnlyList<CompilerDiagnostic> Diagnostics) CompileEmittedTreesToPe(
@@ -241,7 +243,7 @@ internal sealed class ExecutionStage : IDisposable
             load.Stage.Dispose();
         }
 
-        return new RunFragment(load.Diagnostics, results, load.BranchTables, Executed: true);
+        return new RunFragment(load.Diagnostics, results, load.BranchTables, Executed: true, load.ImplTexts);
     }
 
     public AssemblyLoadContext LoadContext =>

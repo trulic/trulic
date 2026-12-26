@@ -511,8 +511,10 @@ Rules with another text: Shipping.Rates.Fee
 The report has three groups:
 
 - **Lost evidence**: a claim that is gone, covers fewer inputs or has a weaker result; an outcome without its example; a new assumption; a mutation that no claim finds now.
-- **Changed behavior**: the same inputs with another expected result.
-- **Unmatched claims**: claims whose inputs or domains have no known relation. The command does not guess.
+- **Changed behavior**: the rule changed, and its claims expect another result for the same inputs.
+- **Unmatched claims**: claims whose inputs have no known relation, or whose new expectation says less. The command does not guess.
+
+A claim can change below its text. When a constant in the check of an alias changes, a law over that alias is about other values. The report names the constant.
 
 The command exits with 1 for lost evidence or an unmatched claim. When you accept the change, replace the kept file.
 [ADR-0111](adr/0111-compare-evidence-by-the-claim.md) gives the reasons.
@@ -1379,7 +1381,7 @@ The last command compares the package with `docs/generated`. It writes `Orders.D
 - the versions of Trulic, Z3 and each dependency
 - the digest of each file in the docs
 
-There is no record when the inputs differ, when a page is not from the same build, or when the build failed:
+There is no record when the inputs differ, when the docs folder holds a page that is not from the same build, or when the build failed:
 
 ```text
 Error: the build that wrote docs/generated failed.
@@ -1397,7 +1399,7 @@ trulic release Orders.Domain.1.2.0.nupkg --check --docs docs
 
 The checks run on a verification build of the same files, not on the DLL in the package. Install the package from a local folder into a test application before you publish it. A failed check there does not change the record.
 
-The `///` comments of the rules ship as an XML documentation file, so an editor shows them in the application. Set `<GenerateDocumentationFile>false</GenerateDocumentationFile>` in the project to leave the file out.
+The `///` comments of the rules ship as an XML documentation file, so an editor shows them in the application. Set `<GenerateDocumentationFile>false</GenerateDocumentationFile>` in the project to leave the file out, or `true` to get warnings about the comments of your C# files.
 In a workspace, run the command once for each package. The docs of the workspace cover all of them.
 [ADR-0112](adr/0112-bind-a-package-to-its-evidence.md) gives the reasons and the limits.
 

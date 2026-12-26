@@ -45,8 +45,6 @@ internal static class DocsOutput
 {
     internal const string DefaultOutput = "docs/generated";
 
-    internal static string Toolchain => TrulicVersion.Release ?? DocRevision.DevelopmentBuild;
-
     internal const string HtmlFileName = "index.html";
 
     private const string StagingPrefix = ".generated-staging-";
@@ -324,11 +322,13 @@ internal static class DocsOutput
         return files;
     }
 
+    /// <summary>The digest of the files that the rows ran against. An edit after the run is not part of it.</summary>
     private static string? ImplDigest(VerifyRun run)
     {
         var own = run.Modules.Zip(run.ModulePaths).Where(module => !run.ReferenceModules.Contains(module.First.Name)).ToList();
         return ExternImplPaths.DigestOf([.. own.Select(module => module.First)], [.. own.Select(module => module.Second)],
-            path => File.Exists(path) ? Digest.OfText(File.ReadAllText(path)) : null);
+            path => (run.ImplTexts is { } ran ? ran.GetValueOrDefault(path) : File.Exists(path) ? File.ReadAllText(path) : null) is { } text
+                ? Digest.OfText(text) : null);
     }
 
     /// <summary>One project's doc model from its run, with its findings reported under <paramref name="project"/>
@@ -373,7 +373,7 @@ internal static class DocsOutput
             {
                 SourceFiles = SourceFiles(project, run),
                 EvidenceRevision = verified ? DocSystemBuilder.SourceDigest(run.Modules) : null,
-                Toolchain = Toolchain,
+                Toolchain = TrulicVersion.Current,
                 Settings = settings,
                 ImplDigest = ImplDigest(run),
                 Claims = claims,

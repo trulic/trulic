@@ -125,7 +125,8 @@
               ]
             }
           ],
-          "reads": []
+          "reads": [],
+          "codeDigest": "2e50d67e755e7483d917654c3a4295478d934b8d4431d3904b7d3dc4413f80d3"
         },
         {
           "target": {
@@ -153,7 +154,8 @@
               ]
             }
           ],
-          "reads": []
+          "reads": [],
+          "codeDigest": "514cde24e7b23408e13636759161318c6f10491db343251d462f866bc1931449"
         },
         {
           "target": {
@@ -175,7 +177,8 @@
               ]
             }
           ],
-          "reads": []
+          "reads": [],
+          "codeDigest": "0d879eadc44a314765eedccbe97ef7cbb73b54179d1cd3c80622f01e1180dcbe"
         },
         {
           "target": {
@@ -188,7 +191,8 @@
           "calls": [],
           "calledBy": [],
           "types": [],
-          "reads": []
+          "reads": [],
+          "codeDigest": "bc340212f18b09ae38c902bd133c132635fe6fe82497d4e300a11ccb87ec1753"
         }
       ]
     }

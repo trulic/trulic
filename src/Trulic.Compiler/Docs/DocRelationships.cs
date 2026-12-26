@@ -55,4 +55,8 @@ public sealed record DocDeclarationLinks(
 
     [Description("The module constants the declaration reads, its checks, rules and verify blocks included. Sorted by module, then name. Empty when it reads none.")]
     public IReadOnlyList<DocDeclarationTarget> Reads { get; init; } = [];
+
+    [DocOptional]
+    [Description("The digest of the code of the declaration and of all that it uses, without layout, documentation, named examples and claims. Omitted when the code holds a protected value.")]
+    public string? CodeDigest { get; init; }
 }

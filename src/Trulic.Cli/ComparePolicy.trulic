@@ -28,6 +28,8 @@ enum Domain {
 enum Finding {
   Kept
   Lost
+  /// The rule gives another result, and the claim states it.
+  Changed
   /// The two claims cannot be compared.
   Unmatched
 }
@@ -104,6 +106,26 @@ pure FindingOf(domain: Domain, before: Standing, after: Standing): Finding {
     (Domain.Same, before: Standing.Proven, after: Standing.Sampled(200)) == Finding.Lost
     (Domain.Same, before: Standing.Proven, after: Standing.Proven) == Finding.Kept
     (Domain.Wider, before: Standing.Proven, after: Standing.Proven) == Finding.Kept
+  }
+}
+
+/// What the command reports when a claim has a new expectation for the same
+/// inputs. The behavior changed only when the rule did, or something below it.
+/// The new claim must also fix as much of the result as the old one.
+pure FindingOfExpectation(changed: Boolean, fixesAsMuch: Boolean, weaker: Boolean): Finding {
+  return match (changed, fixesAsMuch, weaker) {
+    (false, _, _) => Finding.Unmatched
+    (_, false, _) => Finding.Unmatched
+    (_, _, true) => Finding.Lost
+    (_, _, false) => Finding.Changed
+  }
+
+  verify "a new expectation" {
+    (changed: true, fixesAsMuch: true, weaker: false) == Finding.Changed
+    (changed: true, fixesAsMuch: true, weaker: true) == Finding.Lost
+    (changed: true, fixesAsMuch: false, weaker: true) == Finding.Unmatched
+    (changed: false, fixesAsMuch: true, weaker: false) == Finding.Unmatched
+    (changed: false, fixesAsMuch: true, weaker: true) == Finding.Unmatched
   }
 }
 

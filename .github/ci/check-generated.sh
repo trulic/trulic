@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Compare the generated docs and the mutation baselines with the commit.
-# The commit holds the docs of a development build, and a release states its own version. That line is no difference, and
-# neither is the digest of a page: the page itself shows a change.
+# docs.json names the version of the build, which changes with each commit, and a page names a release. Those lines are no
+# difference, and neither is the digest of a page: the page itself shows a change.
 set -euo pipefail
 
 paths=(docs/generated ':(glob)**/mutation-baseline.json')

@@ -58,6 +58,7 @@ public static partial class DocSystemBuilder
                 .Select(read => (Constant: read.Symbol as BoundDeclarationSymbol, Reader: module.Name)))
             .Where(read => read.Constant is not null && read.Constant.Module != read.Reader)
             .ToLookup(read => (read.Constant!.Module, read.Constant.Name), read => read.Reader);
+        var digests = DeclarationDigests.Of(modules, context.Redaction);
         var results = new List<DocModule>();
         for (var moduleIndex = 0; moduleIndex < built.Count; moduleIndex++)
         {
@@ -89,6 +90,7 @@ public static partial class DocSystemBuilder
                         .Select(read => read.Symbol is BoundDeclarationSymbol constant
                             && targets.TryGetValue((constant.Module, "const", constant.Name), out var found) ? found : null)
                         .OfType<DocDeclarationTarget>()),
+                    CodeDigest = digests.TryGetValue(target.Module + "." + target.Name, out var digest) ? digest : null,
                 });
             }
             results.Add(module with

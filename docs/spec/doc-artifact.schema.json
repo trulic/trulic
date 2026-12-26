@@ -1034,6 +1034,10 @@
             "$ref": "#/$defs/declarationTarget"
           },
           "description": "The module constants the declaration reads, its checks, rules and verify blocks included. Sorted by module, then name. Empty when it reads none."
+        },
+        "codeDigest": {
+          "type": "string",
+          "description": "The digest of the code of the declaration and of all that it uses, without layout, documentation, named examples and claims. Omitted when the code holds a protected value."
         }
       }
     },
@@ -3642,7 +3646,7 @@
         },
         "toolchain": {
           "type": "string",
-          "description": "The Trulic release that generated this artifact, or `development build` for a build between two releases."
+          "description": "The version of Trulic that generated this artifact."
         },
         "evidenceRevision": {
           "type": "string",

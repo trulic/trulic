@@ -501,7 +501,7 @@ internal static class ProjectBuild
             report.Context.AddSource(hintName, sourceText);
         }
         if (options.ProductionEmit)
-            AddStamp(report.Context, resolved, ownModules, ownModulePaths, config, csharpInputs);
+            AddStamp(report.Context, resolved, ownModules, ownModulePaths, emitConfig, csharpInputs);
     }
 
     /// <summary>Writes the <see cref="BuildStamp"/> of a domain library. A host unit has none: its DLL also holds C# that

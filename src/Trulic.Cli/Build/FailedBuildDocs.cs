@@ -360,7 +360,7 @@ internal static class FailedBuildDocs
                 validModules,
                 analysis,
                 config,
-                new DocRunFacts { BuildStatus = buildStatus, SourceFiles = DocsOutput.SourceFiles(system, run), Toolchain = DocsOutput.Toolchain },
+                new DocRunFacts { BuildStatus = buildStatus, SourceFiles = DocsOutput.SourceFiles(system, run), Toolchain = TrulicVersion.Current },
                 documented,
                 linkable);
 

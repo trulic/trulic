@@ -10,9 +10,9 @@ enum Verdict {
   Accepted
   /// The build that wrote the docs failed.
   FailedBuild
-  /// That build ran no claims.
+  /// That build ran no claims, or ran them on other sources.
   NoEvidence
-  /// A page is not the one that the build wrote.
+  /// A page is missing, or is not one that the build wrote.
   ChangedDocs
   OtherToolchain
   OtherSources

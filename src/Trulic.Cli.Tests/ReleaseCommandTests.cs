@@ -269,16 +269,30 @@ public sealed class ReleaseCommandTests : IDisposable
         File.Delete(page);
         Assert.Equal((1, "Error: docs/generated/Orders.Review.md is missing. Run `trulic compile`."), Release());
         File.WriteAllText(page, text);
+        File.WriteAllText(In("docs/generated/Orders.Approval.md"), "Approved.\n");
+        Assert.Equal((1, "Error: docs/generated/Orders.Approval.md is not one of the files that `trulic compile` wrote. Run `trulic compile`."), Release());
+        File.Delete(In("docs/generated/Orders.Approval.md"));
+        File.WriteAllText(In("docs/generated/.nojekyll"), "");
+        Assert.Equal(0, Release().Exit);
 
-        EditDocs(docs => docs["revision"]!["toolchain"] = "0.4.9");
-        Assert.Equal((1, $"Error: Trulic 0.4.9 wrote docs/generated, and this is Trulic {TrulicVersion.Release ?? DocRevision.DevelopmentBuild}. "
-            + "Run `trulic compile` and `dotnet pack -c Release` with one version."), Release());
+        // Two nightly builds of one release can differ.
+        foreach (var other in new[] { "0.4.9", TrulicVersion.Current + ".1" })
+        {
+            EditDocs(docs => docs["revision"]!["toolchain"] = other);
+            Assert.Equal((1, $"Error: Trulic {other} wrote docs/generated, and this is Trulic {TrulicVersion.Current}. "
+                + "Run `trulic compile` and `dotnet pack -c Release` with one version."), Release());
+        }
+        EditDocs(docs => docs["revision"]!["evidenceRevision"] = "other");
+        Assert.Equal((1, "Error: the evidence in docs/generated belongs to another source revision. Run `trulic compile`."), Release());
         EditDocs(docs => docs["revision"]!.AsObject().Remove("evidenceRevision"));
         Assert.Equal((1, "Error: docs/generated holds no evidence, because the build that wrote it ran no claims. Run `trulic compile`."), Release());
         EditDocs(docs => docs["version"] = "0.73");
         Assert.Equal((1, $"Error: docs/generated/docs.json: An earlier Trulic wrote the file: it has the format 0.73, and this Trulic writes the format {DocSystem.ArtifactVersion}. Run `trulic compile`."), Release());
-        File.WriteAllText(In("docs/generated/docs.json"), "[]");
-        Assert.Equal((1, "Error: docs/generated/docs.json: The file is not a docs.json of Trulic."), Release());
+        foreach (var other in new[] { "[]", $$"""{ "version": "{{DocSystem.ArtifactVersion}}" }""" })
+        {
+            File.WriteAllText(In("docs/generated/docs.json"), other);
+            Assert.Equal((1, "Error: docs/generated/docs.json: The file is not a docs.json of Trulic."), Release());
+        }
         File.Delete(In("docs/generated/docs.json"));
         Assert.Equal((1, "Error: docs/generated/docs.json: The folder has no docs.json. Add \"json\" to docs.formats in trulic.json, and run `trulic compile`."), Release());
 
@@ -301,6 +315,47 @@ public sealed class ReleaseCommandTests : IDisposable
             """.ReplaceLineEndings("\n")), Release());
     }
 
+    /// <summary>The docs name the C# code that the examples ran against, not the file as it is when the build ends.</summary>
+    [Fact]
+    public void HostCodeThatChangesDuringTheBuild_IsNotTheVerifiedCode()
+    {
+        static string Code(string body) => $$"""
+            namespace Orders.Review;
+
+            public static partial class ReviewFunctions
+            {
+                private static partial long Rounded__Impl(long amount) => {{body}};
+            }
+            """;
+        File.WriteAllText(In("review.trulic"), """
+            extern module Orders.Review impl "Review.cs"
+
+            public extern Rounded(amount: Integer): Integer
+              because "the host rounds"
+
+              verify "a whole amount" {
+                (1) == 1
+              }
+
+            """);
+        string? Verified(string body)
+        {
+            File.WriteAllText(In("Review.cs"), Code(body));
+            Compile();
+            return (string?)Docs["revision"]!["implDigest"];
+        }
+        var other = Verified("amount + 0");
+        var own = Verified("amount");
+        Assert.NotEqual(other, own);
+
+        using (VerifyRunner.ObserveLoadContextsForTests(_ => File.WriteAllText(In("Review.cs"), Code("amount + 0"))))
+            Assert.Equal(own, Verified("amount"));
+
+        Pack(("Trulic.ImplDigest", other!));
+        Assert.Equal((1, "Error: lib/net11.0/Orders.dll holds other C# code behind an `impl` clause than the build of docs/generated. "
+            + "Run `trulic compile` and `dotnet pack -c Release` on the same files."), Release());
+    }
+
     [Fact]
     public void Check_ComparesThePackageAndTheDocsWithTheRecord()
     {
@@ -320,12 +375,17 @@ public sealed class ReleaseCommandTests : IDisposable
         Assert.Equal((1, "Error: no trulic.json here or in a parent folder. Name the docs folder with --docs."), Release(Package, "--check"));
 
         var record = File.ReadAllText(In(Record));
+        File.WriteAllText(In("installed/Approval.html"), "Approved.");
+        Assert.Equal((1, "Error: installed/Approval.html is not one of the files that the release record names."), Release(Package, "--check", "--docs", "installed"));
+        File.Delete(In("installed/Approval.html"));
         File.AppendAllText(In("installed/README.md"), "Approved.\n");
         Assert.Equal((1, "Error: installed/README.md is not the file that the release record names."), Release(Package, "--check", "--docs", "installed"));
         File.WriteAllText(In(Record), record.Replace("\"version\": \"1\"", "\"version\": \"2\"", StringComparison.Ordinal));
         Assert.Equal((1, "Error: Orders.1.2.0.trulic-release.json: A later Trulic wrote the release record: it has the format 2, and this Trulic reads the format 1."),
             Release(Package, "--check", "--docs", "installed"));
-        foreach (var other in new[] { "[]", "{", "{}", """{ "version": "1" }""" })
+        var pages = JsonNode.Parse(record)!;
+        pages["docs"]!.AsArray().RemoveAt(0);
+        foreach (var other in new[] { "[]", "{", "{}", """{ "version": "1" }""", pages.ToJsonString() })
         {
             File.WriteAllText(In(Record), other);
             Assert.Equal((1, "Error: Orders.1.2.0.trulic-release.json: The file is not a release record."), Release(Package, "--check", "--docs", "installed"));

@@ -693,7 +693,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             failOn, failOnSampled, mutation.Errors, proofErrors, mutation.SkippedTargets, explorationErrors);
 
         var docsErrors = 0;
-        var docsSettings = ExplorationOutput.SettingsOf(system, settings);
+        var docsSettings = ExplorationOutput.SettingsOf(system, run, settings);
         // Docs consume this build's measured or retained mutation evidence. A workspace writes its members' docs.
         if (member is null)
         {

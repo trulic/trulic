@@ -33,6 +33,9 @@ public sealed partial class StandaloneDomainLibraryTests
                 """);
             var orders = Scaffold(workDir, "Orders.Domain");
             WriteOrderAndChecksums(orders);
+            // The build does not start to check the comments of C# that the project already had.
+            var implementation = Path.Combine(orders, "domain", "Checksums.impl.cs");
+            File.WriteAllText(implementation, File.ReadAllText(implementation).Replace("public static partial class", "/// <summary>Sums < 1000.</summary>\n    public static partial class", StringComparison.Ordinal));
             File.WriteAllText(Path.Combine(orders, "trulic.json"), """{ "references": ["../Shared.Domain"] }""");
             var project = Path.Combine(orders, "Orders.Domain.csproj");
             File.WriteAllText(project, File.ReadAllText(project).Replace("</Project>",
@@ -63,6 +66,13 @@ public sealed partial class StandaloneDomainLibraryTests
             using (var contents = ZipFile.OpenRead(Pack(shared, "undocumented", "-p:GenerateDocumentationFile=false")))
                 Assert.Null(contents.GetEntry("lib/net11.0/Shared.Domain.xml"));
 
+            // A member has the layout of its workspace, and an in-host project holds C# of its own.
+            Assert.Equal("true", WritesDocumentation(orders));
+            var workspace = File.ReadAllText(Path.Combine(workDir, "trulic.json"));
+            File.WriteAllText(Path.Combine(workDir, "trulic.json"), workspace.Replace("{ \"projects\"", "{ \"layout\": \"in-host\", \"projects\"", StringComparison.Ordinal));
+            Assert.NotEqual("true", WritesDocumentation(orders));
+            File.WriteAllText(Path.Combine(workDir, "trulic.json"), workspace);
+
             RunInCleanHost(workDir);
 
             // The rule changes in the project that Orders references.
@@ -76,6 +86,12 @@ public sealed partial class StandaloneDomainLibraryTests
             package = Pack(orders, "packages");
             Release(workDir, 0, package, "Orders.Domain 1.0.0 holds the rules");
             Release(workDir, 1, package, "was built from other .trulic files than old-docs", "--docs old-docs");
+
+            // Orders names the types of Shared, and reads their fields, by the settings of Shared.
+            File.WriteAllText(Path.Combine(shared, "trulic.json"), """{ "namespace_prefix": "Acme", "boundary": { "casing": "camel" } }""");
+            Compile(workDir);
+            Release(workDir, 1, package, "was built with other settings than docs/generated, which used references.namespace_prefix = Acme for Shared.Money, references.boundary.casing = camel for Shared.Money.");
+            Release(workDir, 0, Pack(orders, "packages"), "Orders.Domain 1.0.0 holds the rules");
         }
         finally
         {
@@ -104,6 +120,13 @@ public sealed partial class StandaloneDomainLibraryTests
         var pack = DotnetCli.Run($"pack -c Release -warnaserror -p:NoWarn=NU5104 -o \"{directory}\" {options}", projectDir);
         Assert.True(pack.ExitCode == 0, pack.Output);
         return Path.GetFullPath(Path.Combine(directory, Path.GetFileName(projectDir) + ".1.0.0.nupkg"));
+    }
+
+    private static string WritesDocumentation(string projectDir)
+    {
+        var property = DotnetCli.Run("msbuild -getProperty:GenerateDocumentationFile", projectDir);
+        Assert.True(property.ExitCode == 0, property.Output);
+        return property.Output.Trim();
     }
 
     private void Release(string workDir, int exit, string package, string expected, string options = "")
