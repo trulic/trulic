@@ -4,13 +4,33 @@ import subprocess
 
 
 SUITES = {
-    "Trulic.Compiler.Tests": ("unit-tests", "Unit Tests"),
-    "Trulic.Analyzers.Tests": ("unit-tests", "Host Analyzer Tests"),
-    "Trulic.Compiler.Tests.E2E": ("e2e-tests", "E2E Tests"),
-    "Trulic.Lsp.Tests": ("lsp-tests", "LSP Tests"),
-    "Trulic.Cli.Tests": ("cli-tests", "CLI Tests"),
-    "Trulic.Verification.Tests": ("verification-tests", "Verification Tests"),
-    "Trulic.Testing.Tests": ("main-gates", "Testing framework Tests (dogfood gate)"),
+    "Trulic.Compiler.Tests": [
+        ("unit-tests (1/2)", "Unit Tests"),
+        ("unit-tests (2/2)", "Unit Tests"),
+    ],
+    "Trulic.Analyzers.Tests": [
+        ("unit-tests (1/2)", "Host Analyzer Tests"),
+    ],
+    "Trulic.Compiler.Tests.E2E": [
+        ("e2e-tests (1/2)", "E2E Tests"),
+        ("e2e-tests (2/2)", "E2E Tests"),
+    ],
+    "Trulic.Lsp.Tests": [
+        ("lsp-tests", "LSP Tests"),
+    ],
+    "Trulic.Cli.Tests": [
+        ("cli-tests (1/2)", "CLI Tests"),
+        ("cli-tests (2/2)", "CLI Tests"),
+    ],
+    "Trulic.Verification.Tests": [
+        ("verification-tests (1/3)", "Verification Tests"),
+        ("verification-tests (2/3)", "Verification Tests"),
+        ("verification-tests (3/3)", "Verification Tests"),
+    ],
+    "Trulic.Testing.Tests": [
+        ("main-gates (1/2)", "Testing framework Tests (dogfood gate)"),
+        ("main-gates (2/2)", "Testing framework Tests (dogfood gate)"),
+    ],
 }
 
 EXTENSION = {
@@ -64,8 +84,9 @@ def main():
             link = f"[CI]({prior})" if prior else f"[Build]({build})"
             print(f"- {name} — {link}", file=summary)
 
-        for suite, key in SUITES.items():
-            prior = net.get(key)
+        for suite, keys in SUITES.items():
+            priors = [net.get(key) for key in keys]
+            prior = priors[0] if all(priors) else None
             if not prior:
                 env = os.environ.copy()
                 if suite == "Trulic.Compiler.Tests.E2E":
