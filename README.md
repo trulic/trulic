@@ -355,6 +355,12 @@ The shell feeds validated data into the core and reacts to the explicit domain o
 | [Contributing](CONTRIBUTING.md) | Build from source, run tests, project structure |
 | [VS Code Extension](vscode-extension/README.md) | Syntax highlighting and language server client for `.trulic` files |
 
+## Sample applications
+
+[Subscription billing](samples/subscription-billing/README.md) is a complete project to read or to start from. An ASP.NET Core API takes requests, EF Core saves the subscriptions in PostgreSQL, a scheduler charges each period, and an outbox sends the events. The rules for prices, trials, failed payments and cancellations are in Trulic, and the tests run against a real database.
+
+[Message consumer](samples/message-consumer/README.md) is a small worker that reads new and saved orders from two queues.
+
 ## Examples
 
 - `examples/Shared.trulic`: shared aliases used by other example modules via imports
@@ -362,7 +368,6 @@ The shell feeds validated data into the core and reacts to the explicit domain o
 - `examples/EventsAndProjections.trulic`: write-side event emission and read models
 - `examples/Governance.trulic`: typed tags, governance metadata, and sanitization boundaries
 - `examples/AdvancedPatterns.trulic`: contextual capabilities, generic envelopes, and bytes usage
-- [`samples/message-consumer`](samples/message-consumer/README.md): a C# worker that reads new and saved orders from two queues
 
 ## Branding
 

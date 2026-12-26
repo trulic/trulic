@@ -1,0 +1,170 @@
+module Billing.Reports
+
+import Billing.Subscriptions { BillingEvent, CancelReason, Subscription }
+
+rationale {
+    A report reads the events from the oldest to the newest, and nothing else.
+}
+
+/// The customers who paid and did not cancel.
+shape ActiveSubscribers {
+    Count: Integer
+
+    transitions {
+        init { Count: 0 }
+
+        BillingEvent {
+            SubscriptionActivated: _ => with { Count: Count + 1 }
+            SubscriptionCancelled cancelled {
+                _ => with { Count: Count - 1 } when cancelled.HadPaid
+                _ => unchanged
+            }
+            PaymentRequested: _ => unchanged
+            PaymentFailed: _ => unchanged
+            SubscriptionRenewed: _ => unchanged
+        }
+
+        verify "a cancelled trial was never active" {
+            [
+                BillingEvent.SubscriptionActivated {
+                    Subscription: Subscription.New.Id
+                    MonthlyPrice: 30.00
+                },
+                BillingEvent.SubscriptionActivated {
+                    Subscription: Subscription.New.Id
+                    MonthlyPrice: 25.00
+                },
+                BillingEvent.SubscriptionCancelled {
+                    Subscription: Subscription.New.Id
+                    Reason: CancelReason.Requested
+                    MonthlyPrice: 30.00
+                    HadPaid: false
+                },
+            ] is { Count: 2 }
+        }
+
+        verify "a cancelled customer is not active" {
+            [
+                BillingEvent.SubscriptionActivated {
+                    Subscription: Subscription.New.Id
+                    MonthlyPrice: 30.00
+                },
+                BillingEvent.SubscriptionCancelled {
+                    Subscription: Subscription.New.Id
+                    Reason: CancelReason.Unpaid
+                    MonthlyPrice: 30.00
+                    HadPaid: true
+                },
+            ] is { Count: 0 }
+        }
+    }
+}
+
+/// The revenue of one month from the active subscriptions.
+shape MonthlyRevenue {
+    Amount: Rational
+
+    transitions {
+        init { Amount: 0.00 }
+
+        BillingEvent {
+            SubscriptionActivated activated: _ => with { Amount: Amount + activated.MonthlyPrice }
+            SubscriptionCancelled cancelled {
+                _ => with { Amount: Amount - cancelled.MonthlyPrice } when cancelled.HadPaid
+                _ => unchanged
+            }
+            PaymentRequested: _ => unchanged
+            PaymentFailed: _ => unchanged
+            SubscriptionRenewed: _ => unchanged
+        }
+
+        verify "a cancellation takes its price away" {
+            [
+                BillingEvent.SubscriptionActivated {
+                    Subscription: Subscription.New.Id
+                    MonthlyPrice: 30.00
+                },
+                BillingEvent.SubscriptionActivated {
+                    Subscription: Subscription.New.Id
+                    MonthlyPrice: 25.00
+                },
+                BillingEvent.SubscriptionCancelled {
+                    Subscription: Subscription.New.Id
+                    Reason: CancelReason.Unpaid
+                    MonthlyPrice: 30.00
+                    HadPaid: true
+                },
+                BillingEvent.SubscriptionCancelled {
+                    Subscription: Subscription.New.Id
+                    Reason: CancelReason.Requested
+                    MonthlyPrice: 5.00
+                    HadPaid: false
+                },
+            ] is { Amount: 25.00 }
+        }
+    }
+}
+
+/// How many of the customers who ever paid have cancelled.
+shape Churn {
+    Activated: Integer
+    Lost: Integer
+
+    transitions {
+        init { Activated: 0, Lost: 0 }
+
+        BillingEvent {
+            SubscriptionActivated: _ => with { Activated: Activated + 1 }
+            SubscriptionCancelled cancelled {
+                _ => with { Lost: Lost + 1 } when cancelled.HadPaid
+                _ => unchanged
+            }
+            PaymentRequested: _ => unchanged
+            PaymentFailed: _ => unchanged
+            SubscriptionRenewed: _ => unchanged
+        }
+
+        verify "a cancelled trial is no lost customer" {
+            [
+                BillingEvent.SubscriptionActivated {
+                    Subscription: Subscription.New.Id
+                    MonthlyPrice: 30.00
+                },
+                BillingEvent.SubscriptionActivated {
+                    Subscription: Subscription.New.Id
+                    MonthlyPrice: 25.00
+                },
+                BillingEvent.SubscriptionCancelled {
+                    Subscription: Subscription.New.Id
+                    Reason: CancelReason.Unpaid
+                    MonthlyPrice: 30.00
+                    HadPaid: true
+                },
+                BillingEvent.SubscriptionCancelled {
+                    Subscription: Subscription.New.Id
+                    Reason: CancelReason.Requested
+                    MonthlyPrice: 30.00
+                    HadPaid: false
+                },
+                BillingEvent.SubscriptionCancelled {
+                    Subscription: Subscription.New.Id
+                    Reason: CancelReason.Requested
+                    MonthlyPrice: 30.00
+                    HadPaid: false
+                },
+            ] is { Activated: 2, Lost: 1 }
+        }
+    }
+}
+
+/// The churn as a share, such as 0.125 for one customer of eight.
+pure ChurnRate(churn: Churn): Rational {
+    return churn.Activated == 0 ? 0.0 : (churn.Lost / churn.Activated rounded HalfEven to 3)
+
+    verify "a share of all customers who paid" {
+        (Churn { Activated: 0, Lost: 0 }) == 0.0
+        (Churn { Activated: 8, Lost: 1 }) == 0.125
+        (Churn { Activated: 3, Lost: 1 }) == 0.333
+        (Churn { Activated: 16, Lost: 1 }) == 0.062
+    }
+}

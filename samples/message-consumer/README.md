@@ -17,7 +17,7 @@ A restored order passes all checks of [the rules](Orders/Orders.trulic). The rul
 - **Age.** A late copy of a `Paid` order is valid, but it must not replace the `Shipped` order in the store. The store keeps the revision of each order and ignores the same or an older one.
 - **Failed read.** The consumer returns the path and the code of each problem, such as `customer.email: InvalidEmail`. It leaves out the value, saves nothing and starts no job.
 
-This sample keeps the orders in memory. In your application, save the order and the job in one database transaction. A lost connection then cannot leave one without the other.
+This sample keeps the orders in memory. In your application, save the order and the job in one database transaction. A lost connection then cannot leave one without the other. The [subscription billing sample](../subscription-billing/README.md) does so.
 
 ## Run it
 

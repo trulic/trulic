@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+  <ItemGroup>
+    <ProjectReference Include="..\Billing\Billing.csproj" />
+    <PackageReference Include="Trulic.AspNetCore" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design" PrivateAssets="all" />
+  </ItemGroup>
+
+  <!-- The application serves the guide that `trulic compile` wrote. -->
+  <ItemGroup>
+    <Content Include="..\Billing\docs\generated\**" LinkBase="rules" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

@@ -4,6 +4,14 @@
   <p>These features are already on <code>main</code>. Try them in a recent nightly build.</p>
 </div>
 <div class="packages">
+  <a class="card" href="https://github.com/trulic/trulic/blob/main/samples/subscription-billing/README.md">
+    <strong>Start from a complete application</strong>
+    <span>An ASP.NET Core API, PostgreSQL, a scheduler and an outbox around the rules of a subscription. Run it, then replace the rules with yours.</span>
+  </a>
+  <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/usage-guide.md#host-integration">
+    <strong>Refuse a bad request with every error at once</strong>
+    <span><code>Trulic.AspNetCore</code> runs your rules on each request. A handler only runs with a valid value, and the client learns each problem in one answer.</span>
+  </a>
   <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/language-reference.md#96-generated-documentation-governance-406">
     <strong>Choose what the guide shows</strong>
     <span>Source listings and links are opt-in. Mark a function with <code>@Secret</code> to hide its implementation even when you include source.</span>
@@ -23,5 +31,13 @@
   <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/language-reference.md#612-mutation-analysis">
     <strong>See when the order of your rules matters</strong>
     <span>A park is closed and the visitor is too young. Which reason do they get? The build swaps two checks or cases and names an input that your examples leave open.</span>
+  </a>
+  <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/usage-guide.md#compare-the-evidence-of-two-builds">
+    <strong>See which evidence a change lost</strong>
+    <span>A build can pass with a weaker proof or without an example that it had before. <code>trulic compare</code> names each claim that lost evidence and fails your pipeline.</span>
+  </a>
+  <a class="card" href="https://github.com/trulic/trulic/blob/main/docs/usage-guide.md#157-use-examples-in-c-tests">
+    <strong>Test your C# with the examples of your rules</strong>
+    <span>The build turns <code>example Paid</code> into <code>OrderExamples.Paid</code>, a checked value for a repository or an API test. Only a test project gets it.</span>
   </a>
 </div>

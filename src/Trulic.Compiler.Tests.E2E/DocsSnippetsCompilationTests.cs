@@ -167,6 +167,7 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Examples.DecisionOrder",
         "docs/language-reference.md#Shop.Shipping",
         "docs/usage-guide.md#Guide.SafeDivide",
+        "docs/usage-guide.md#Guide.Trials",
         "docs/usage-guide.md#Risk.Policy",
     ];
 
@@ -491,6 +492,7 @@ public class DocsSnippetsCompilationTests
         ("docs/language-reference.md#Examples.DecisionOrder", 4),
         ("docs/language-reference.md#Shop.Shipping", 4),
         ("docs/usage-guide.md#Guide.SafeDivide", 4),
+        ("docs/usage-guide.md#Guide.Trials", 6),
         ("docs/usage-guide.md#Risk.Policy", 2),
     ];
 
@@ -690,11 +692,11 @@ public class DocsSnippetsCompilationTests
         var checkedOnly = unexecuted.Count(s =>
             !s.IsIgnored && s.DemonstratedFailure is null && !s.SkipsVerifyExecution);
 
-        Assert.Equal(21, ignored);
+        Assert.Equal(20, ignored);
         Assert.Equal(16, demonstratesFailure);
         Assert.Equal(0, optedOut);
         Assert.Equal(9, checkedOnly);
-        Assert.Equal(46, unexecuted.Count);
+        Assert.Equal(45, unexecuted.Count);
     }
 
     /// <summary>

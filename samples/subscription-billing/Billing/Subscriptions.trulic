@@ -1,0 +1,513 @@
+module Billing.Subscriptions
+
+import Billing.Customers { CustomerId }
+import Billing.Plans
+
+rationale {
+    The rules decide which action is due and what it does. The host asks at
+    its own pace, saves the result and sends the events.
+}
+
+type SubscriptionId: Uuid
+
+/// One charge. The payment provider gets the same ID when the host repeats it.
+type PaymentId: String
+    check value.Length > 0 rejects InvalidPaymentId
+
+    verify "not empty" {
+        ("p") == "p"
+        ("") rejects InvalidPaymentId
+    }
+
+enum CancelReason {
+    Requested
+    Unpaid
+}
+
+union SubscriptionStatus {
+    New
+    Trial(EndsAt: Instant)
+
+    /// The provider has the charge, and its answer is on the way.
+    PaymentPending(Payment: PaymentId, Attempt: Integer, PeriodStart: Instant)
+    Active(PaidUntil: Instant)
+    PastDue(Attempts: Integer, RetryAt: Instant, PeriodStart: Instant)
+
+    /// The last attempt failed.
+    FinalNotice(CancelAt: Instant)
+    Cancelled(Reason: CancelReason, At: Instant)
+}
+
+/// What the host sends to other systems.
+union BillingEvent {
+    PaymentRequested(Subscription: SubscriptionId, Payment: PaymentId, Amount: Money)
+    PaymentFailed(Subscription: SubscriptionId, Payment: PaymentId, Attempt: Integer)
+    SubscriptionActivated(Subscription: SubscriptionId, MonthlyPrice: Money)
+    SubscriptionRenewed(Subscription: SubscriptionId, PaidUntil: Instant)
+
+    SubscriptionCancelled(Subscription: SubscriptionId, Reason: CancelReason, MonthlyPrice: Money, HadPaid: Boolean)
+}
+
+error BillingError {
+    NotDue(DueAt: Instant)
+    UnknownPayment
+}
+
+/// The time from a failed payment to the next step: another attempt, or the cancellation after the fourth.
+pure DunningDelay(attempts: Integer): Duration {
+    return match attempts {
+        1 => "P1D"
+        2 => "P3D"
+        3 => "P5D"
+        _ => "P7D"
+    }
+
+    verify "each delay is longer than the last" {
+        (1) == "P1D"
+        (2) == "P3D"
+        (3) == "P5D"
+        (4) == "P7D"
+    }
+}
+
+entity Subscription {
+    Id: SubscriptionId
+    CustomerId: CustomerId
+    PlanId: PlanId
+
+    /// The price that the customer agreed to. A new price of the plan does not change it.
+    Price: Money
+    Cycle: BillingCycle
+    HasPaid: Boolean
+    Status: SubscriptionStatus
+
+    transitions on Status {
+        using [Moment]
+
+        init New
+
+        StartTrial(length: Duration): New => Trial(Moment + length)
+
+        RequestPayment(payment: PaymentId) {
+            [Trial(due), Active(due)] => PaymentPending {
+                Payment: payment
+                Attempt: 1
+                PeriodStart: due
+            }
+                check Moment >= due rejects BillingError.NotDue(due)
+                emits BillingEvent.PaymentRequested {
+                    Subscription: Id
+                    Payment: payment
+                    Amount: Price
+                }
+            PastDue { Attempts: attempts, RetryAt: due, PeriodStart: start } => PaymentPending {
+                Payment: payment
+                Attempt: attempts + 1
+                PeriodStart: start
+            }
+                check Moment >= due rejects BillingError.NotDue(due)
+                emits BillingEvent.PaymentRequested {
+                    Subscription: Id
+                    Payment: payment
+                    Amount: Price
+                }
+        }
+
+        ConfirmPayment(payment: PaymentId) {
+            PaymentPending {
+                Payment: pending
+                Attempt: _
+                PeriodStart: start
+            } => Active(start + CycleLength(Cycle)) when HasPaid
+                check payment == pending rejects BillingError.UnknownPayment
+                emits BillingEvent.SubscriptionRenewed {
+                    Subscription: Id
+                    PaidUntil: start + CycleLength(Cycle)
+                }
+            PaymentPending {
+                Payment: pending
+                Attempt: _
+                PeriodStart: start
+            } => Active(start + CycleLength(Cycle))
+                check payment == pending rejects BillingError.UnknownPayment
+                with { HasPaid: true }
+                emits BillingEvent.SubscriptionActivated {
+                    Subscription: Id
+                    MonthlyPrice: MonthlyPrice(Price, Cycle)
+                }
+        }
+
+        RejectPayment(payment: PaymentId) {
+            PaymentPending { Payment: pending, Attempt: attempt, PeriodStart: start } => PastDue {
+                Attempts: attempt
+                RetryAt: Moment + DunningDelay(attempt)
+                PeriodStart: start
+            } when attempt < 4
+                check payment == pending rejects BillingError.UnknownPayment
+                emits BillingEvent.PaymentFailed {
+                    Subscription: Id
+                    Payment: payment
+                    Attempt: attempt
+                }
+            PaymentPending {
+                Payment: pending
+                Attempt: attempt
+                PeriodStart: _
+            } => FinalNotice(Moment + DunningDelay(attempt))
+                check payment == pending rejects BillingError.UnknownPayment
+                emits BillingEvent.PaymentFailed {
+                    Subscription: Id
+                    Payment: payment
+                    Attempt: attempt
+                }
+        }
+
+        CancelUnpaid: FinalNotice(due) => Cancelled { Reason: CancelReason.Unpaid, At: Moment }
+            check Moment >= due rejects BillingError.NotDue(due)
+            emits BillingEvent.SubscriptionCancelled {
+                Subscription: Id
+                Reason: CancelReason.Unpaid
+                MonthlyPrice: MonthlyPrice(Price, Cycle)
+                HadPaid: HasPaid
+            }
+
+        /// A payment on its way must arrive or fail first.
+        Cancel: [New, Trial, Active, PastDue, FinalNotice] => Cancelled {
+            Reason: CancelReason.Requested
+            At: Moment
+        }
+            emits BillingEvent.SubscriptionCancelled {
+                Subscription: Id
+                Reason: CancelReason.Requested
+                MonthlyPrice: MonthlyPrice(Price, Cycle)
+                HadPaid: HasPaid
+            }
+
+        never ever Cancelled => PaymentPending because "A cancelled subscription is never charged again"
+
+        verify "a trial ends with a payment, and each period starts where the last one ended" {
+            StartTrial(Subscription.New, "P14D", Moment: "2026-01-01T00:00:00Z") is {
+                Status: SubscriptionStatus.Trial("2026-01-15T00:00:00Z")
+            }
+            then RequestPayment("p-1", Moment: "2026-01-14T23:59:59Z") rejects BillingError.NotDue("2026-01-15T00:00:00Z")
+            then RequestPayment("p-1", Moment: "2026-01-15T00:00:00Z") is {
+                Status: SubscriptionStatus.PaymentPending {
+                    Payment: "p-1"
+                    Attempt: 1
+                    PeriodStart: "2026-01-15T00:00:00Z"
+                }
+            } emits [
+                BillingEvent.PaymentRequested {
+                    Subscription: Subscription.New.Id
+                    Payment: "p-1"
+                    Amount: 30.00
+                },
+            ]
+            then RequestPayment("p-2", Moment: "2026-01-15T00:00:00Z") rejects NotAllowed
+            then ConfirmPayment("p-2") rejects BillingError.UnknownPayment
+            then ConfirmPayment("p-1", Moment: "2026-01-16T00:00:00Z") is {
+                HasPaid: true
+                Status: SubscriptionStatus.Active("2026-02-14T00:00:00Z")
+            } emits [
+                BillingEvent.SubscriptionActivated {
+                    Subscription: Subscription.New.Id
+                    MonthlyPrice: 30.00
+                },
+            ]
+            then RequestPayment("p-2", Moment: "2026-02-13T23:59:59Z") rejects BillingError.NotDue("2026-02-14T00:00:00Z")
+            then RequestPayment("p-2", Moment: "2026-02-14T00:00:00Z") is {
+                Status: SubscriptionStatus.PaymentPending {
+                    Payment: "p-2"
+                    Attempt: 1
+                    PeriodStart: "2026-02-14T00:00:00Z"
+                }
+            } emits [
+                BillingEvent.PaymentRequested {
+                    Subscription: Subscription.New.Id
+                    Payment: "p-2"
+                    Amount: 30.00
+                },
+            ]
+            then ConfirmPayment("p-1") rejects BillingError.UnknownPayment
+            then ConfirmPayment("p-2") is {
+                HasPaid: true
+                Status: SubscriptionStatus.Active("2026-03-16T00:00:00Z")
+            } emits [
+                BillingEvent.SubscriptionRenewed {
+                    Subscription: Subscription.New.Id
+                    PaidUntil: "2026-03-16T00:00:00Z"
+                },
+            ]
+        }
+
+        verify "four failed payments end a subscription" {
+            RequestPayment(Subscription.Active, "p-1", Moment: "2026-02-01T00:00:00Z") is {
+                Status: SubscriptionStatus.PaymentPending {
+                    Payment: "p-1"
+                    Attempt: 1
+                    PeriodStart: "2026-02-01T00:00:00Z"
+                }
+            }
+            then RejectPayment("p-0") rejects BillingError.UnknownPayment
+            then RejectPayment("p-1", Moment: "2026-02-01T00:00:00Z") is {
+                Status: SubscriptionStatus.PastDue {
+                    Attempts: 1
+                    RetryAt: "2026-02-02T00:00:00Z"
+                    PeriodStart: "2026-02-01T00:00:00Z"
+                }
+            } emits [
+                BillingEvent.PaymentFailed {
+                    Subscription: Subscription.Active.Id
+                    Payment: "p-1"
+                    Attempt: 1
+                },
+            ]
+            then RequestPayment("p-2", Moment: "2026-02-01T23:59:59Z") rejects BillingError.NotDue("2026-02-02T00:00:00Z")
+            then RequestPayment("p-2", Moment: "2026-02-02T00:00:00Z") is {
+                Status: SubscriptionStatus.PaymentPending {
+                    Payment: "p-2"
+                    Attempt: 2
+                    PeriodStart: "2026-02-01T00:00:00Z"
+                }
+            } emits [
+                BillingEvent.PaymentRequested {
+                    Subscription: Subscription.Active.Id
+                    Payment: "p-2"
+                    Amount: 30.00
+                },
+            ]
+            then RejectPayment("p-2", Moment: "2026-02-02T00:00:00Z") is {
+                Status: SubscriptionStatus.PastDue {
+                    Attempts: 2
+                    RetryAt: "2026-02-05T00:00:00Z"
+                    PeriodStart: "2026-02-01T00:00:00Z"
+                }
+            }
+            then RequestPayment("p-3", Moment: "2026-02-05T00:00:00Z") is {
+                Status: SubscriptionStatus.PaymentPending {
+                    Payment: "p-3"
+                    Attempt: 3
+                    PeriodStart: "2026-02-01T00:00:00Z"
+                }
+            }
+            then RejectPayment("p-3", Moment: "2026-02-05T00:00:00Z") is {
+                Status: SubscriptionStatus.PastDue {
+                    Attempts: 3
+                    RetryAt: "2026-02-10T00:00:00Z"
+                    PeriodStart: "2026-02-01T00:00:00Z"
+                }
+            }
+            then RequestPayment("p-4", Moment: "2026-02-10T00:00:00Z") is {
+                Status: SubscriptionStatus.PaymentPending {
+                    Payment: "p-4"
+                    Attempt: 4
+                    PeriodStart: "2026-02-01T00:00:00Z"
+                }
+            }
+            then RejectPayment("p-3") rejects BillingError.UnknownPayment
+            then RejectPayment("p-4", Moment: "2026-02-10T00:00:00Z") is {
+                Status: SubscriptionStatus.FinalNotice("2026-02-17T00:00:00Z")
+            } emits [
+                BillingEvent.PaymentFailed {
+                    Subscription: Subscription.Active.Id
+                    Payment: "p-4"
+                    Attempt: 4
+                },
+            ]
+            then CancelUnpaid(Moment: "2026-02-16T23:59:59Z") rejects BillingError.NotDue("2026-02-17T00:00:00Z")
+            then CancelUnpaid(Moment: "2026-02-17T00:00:00Z") is {
+                Status: SubscriptionStatus.Cancelled {
+                    Reason: CancelReason.Unpaid
+                    At: "2026-02-17T00:00:00Z"
+                }
+            } emits [
+                BillingEvent.SubscriptionCancelled {
+                    Subscription: Subscription.Active.Id
+                    Reason: CancelReason.Unpaid
+                    MonthlyPrice: 30.00
+                    HadPaid: true
+                },
+            ]
+        }
+
+        verify "a cancelled subscription gets no payment request" {
+            Cancel(Subscription.Active, Moment: "2026-01-20T00:00:00Z") is {
+                Status: SubscriptionStatus.Cancelled {
+                    Reason: CancelReason.Requested
+                    At: "2026-01-20T00:00:00Z"
+                }
+            } emits [
+                BillingEvent.SubscriptionCancelled {
+                    Subscription: Subscription.Active.Id
+                    Reason: CancelReason.Requested
+                    MonthlyPrice: 30.00
+                    HadPaid: true
+                },
+            ]
+            then RequestPayment("p-1", Moment: "2026-02-01T00:00:00Z") rejects NotAllowed
+        }
+
+        verify "the event says whether the customer paid" {
+            Cancel(Subscription.New, Moment: "2026-01-01T00:00:00Z") is {
+                Status: SubscriptionStatus.Cancelled {
+                    Reason: CancelReason.Requested
+                    At: "2026-01-01T00:00:00Z"
+                }
+            } emits [
+                BillingEvent.SubscriptionCancelled {
+                    Subscription: Subscription.New.Id
+                    Reason: CancelReason.Requested
+                    MonthlyPrice: 30.00
+                    HadPaid: false
+                },
+            ]
+        }
+    }
+
+    example New {
+        Id: "50000000-0000-0000-0000-000000000001"
+        CustomerId: "c0000000-0000-0000-0000-000000000001"
+        PlanId: "team"
+        Price: 30.00
+        Cycle: BillingCycle.Monthly
+        HasPaid: false
+        Status: SubscriptionStatus.New
+    }
+
+    /// Paid until the first of February.
+    example Active {
+        Id: "50000000-0000-0000-0000-000000000001"
+        CustomerId: "c0000000-0000-0000-0000-000000000001"
+        PlanId: "team"
+        Price: 30.00
+        Cycle: BillingCycle.Monthly
+        HasPaid: true
+        Status: SubscriptionStatus.Active("2026-02-01T00:00:00Z")
+    }
+}
+
+/// The facts that only the host can look up.
+shape OpeningFacts {
+    /// The customer has a subscription that is not cancelled.
+    IsSubscribed: Boolean
+}
+
+error OpeningError {
+    AlreadySubscribed
+    PlanNotOffered
+}
+
+/// What a customer sends to start. The status is not a part of it.
+shape SubscriptionRequest {
+    CustomerId: CustomerId
+    PlanId: PlanId
+}
+
+pure Open(id: SubscriptionId, customerId: CustomerId, plan: Plan, facts: OpeningFacts): Subscription
+    rejects OpeningError
+    check !facts.IsSubscribed rejects OpeningError.AlreadySubscribed
+        because "A second subscription is almost always a mistake"
+    check plan.IsOffered rejects OpeningError.PlanNotOffered
+{
+    return Subscription {
+        Id: id
+        CustomerId: customerId
+        PlanId: plan.Id
+        Price: plan.Price
+        Cycle: plan.Cycle
+        HasPaid: false
+    }
+
+    verify "one offered plan for each customer" {
+        (Subscription.New.Id, Subscription.New.CustomerId, Plan.Team, OpeningFacts {
+            IsSubscribed: false
+        }) is {
+            Id: Subscription.New.Id
+            CustomerId: Subscription.New.CustomerId
+            PlanId: "team"
+            Price: 30.00
+            Cycle: BillingCycle.Monthly
+            HasPaid: false
+            Status: SubscriptionStatus.New
+        }
+        (Subscription.New.Id, Subscription.New.CustomerId, Plan.Team with {
+            IsOffered: false
+        }, OpeningFacts { IsSubscribed: true }) rejects OpeningError.AlreadySubscribed
+        (Subscription.New.Id, Subscription.New.CustomerId, Plan.Team with {
+            IsOffered: false
+        }, OpeningFacts { IsSubscribed: false }) rejects OpeningError.PlanNotOffered
+    }
+}
+
+enum BillingAction {
+    RequestPayment
+    CancelUnpaid
+}
+
+/// What the scheduler must do, and when.
+shape NextStep {
+    Action: BillingAction
+    DueAt: Instant
+}
+
+/// The next step that no person starts. A subscription without one waits for a person or for the payment provider.
+pure NextStepOf(subscription: Subscription): Option<NextStep> {
+    return match subscription.Status {
+        Trial(due) => Some(NextStep { Action: BillingAction.RequestPayment, DueAt: due })
+        Active(due) => Some(NextStep { Action: BillingAction.RequestPayment, DueAt: due })
+        PastDue { Attempts: _, RetryAt: due, PeriodStart: _ } => Some(NextStep {
+            Action: BillingAction.RequestPayment
+            DueAt: due
+        })
+        FinalNotice(due) => Some(NextStep { Action: BillingAction.CancelUnpaid, DueAt: due })
+        New => None
+        PaymentPending { Payment: _, Attempt: _, PeriodStart: _ } => None
+        Cancelled { Reason: _, At: _ } => None
+    }
+
+    verify "the end of a trial" {
+        (Subscription.New with {
+            Status: SubscriptionStatus.Trial("2026-01-15T00:00:00Z")
+        }) == Some(NextStep { Action: BillingAction.RequestPayment, DueAt: "2026-01-15T00:00:00Z" })
+    }
+
+    verify "the renewal" {
+        (Subscription.Active) == Some(NextStep {
+            Action: BillingAction.RequestPayment
+            DueAt: "2026-02-01T00:00:00Z"
+        })
+    }
+
+    verify "the next attempt after a failed payment" {
+        (Subscription.Active with {
+            Status: SubscriptionStatus.PastDue {
+                Attempts: 1
+                RetryAt: "2026-02-02T00:00:00Z"
+                PeriodStart: "2026-02-01T00:00:00Z"
+            }
+        }) == Some(NextStep { Action: BillingAction.RequestPayment, DueAt: "2026-02-02T00:00:00Z" })
+    }
+
+    verify "the cancellation after the last attempt" {
+        (Subscription.Active with {
+            Status: SubscriptionStatus.FinalNotice("2026-02-17T00:00:00Z")
+        }) == Some(NextStep { Action: BillingAction.CancelUnpaid, DueAt: "2026-02-17T00:00:00Z" })
+    }
+
+    verify "nothing to do" {
+        (Subscription.New) == None
+        (Subscription.Active with {
+            Status: SubscriptionStatus.PaymentPending {
+                Payment: "p-1"
+                Attempt: 1
+                PeriodStart: "2026-02-01T00:00:00Z"
+            }
+        }) == None
+        (Subscription.Active with {
+            Status: SubscriptionStatus.Cancelled {
+                Reason: CancelReason.Requested
+                At: "2026-01-20T00:00:00Z"
+            }
+        }) == None
+    }
+}

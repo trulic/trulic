@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Each row of a `verify` block is a test in Test Explorer and `dotnet test`. -->
+  <ItemGroup>
+    <PackageReference Include="Trulic.Testing" />
+    <ProjectReference Include="..\Billing\Billing.csproj" />
+  </ItemGroup>
+</Project>
