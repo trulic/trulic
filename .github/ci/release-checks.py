@@ -9,14 +9,15 @@ SUITES = {
         ("unit-tests (2/2)", "Unit Tests"),
     ],
     "Trulic.Analyzers.Tests": [
-        ("unit-tests (1/2)", "Host Analyzer Tests"),
+        ("unit-tests (2/2)", "Host Analyzer Tests"),
     ],
     "Trulic.Compiler.Tests.E2E": [
         ("e2e-tests (1/2)", "E2E Tests"),
         ("e2e-tests (2/2)", "E2E Tests"),
     ],
     "Trulic.Lsp.Tests": [
-        ("lsp-tests", "LSP Tests"),
+        ("lsp-tests (1/2)", "LSP Tests"),
+        ("lsp-tests (2/2)", "LSP Tests"),
     ],
     "Trulic.Cli.Tests": [
         ("cli-tests (1/2)", "CLI Tests"),

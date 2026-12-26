@@ -28,5 +28,6 @@ runs:
             -p:BuildProjectReferences=false \
             -p:ProduceReferenceAssembly=false \
             -p:UseAppHost=false \
-            -p:EnableNETAnalyzers=false
+            -p:EnableNETAnalyzers=false \
+            -p:NuGetAudit=false
         done

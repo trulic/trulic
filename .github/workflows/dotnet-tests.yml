@@ -14,6 +14,8 @@ concurrency:
 env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  DOTNET_GENERATE_ASPNET_CERTIFICATE: false
 
 jobs:
   build:
@@ -66,7 +68,14 @@ jobs:
 
       - name: Build Linux core
         if: steps.changes.outputs.run == 'true'
-        run: dotnet build eng/ci/core.slnf -c Release
+        run: |
+          set -euo pipefail
+          dotnet build eng/ci/core.slnf -c Release -p:EnableNETAnalyzers=false -p:ProduceReferenceAssembly=false
+          dotnet build src/Trulic.Compiler.Tests/Runtime/CollationChild/CollationChild.csproj -c Release \
+            -p:BuildProjectReferences=false \
+            -p:ProduceReferenceAssembly=false \
+            -p:EnableNETAnalyzers=false \
+            -p:NuGetAudit=false
 
       - name: Host analyzer package check
         if: steps.changes.outputs.run == 'true'
@@ -126,7 +135,7 @@ jobs:
             --exclude='*/libz3.dll' \
             --exclude='*/publish' \
             --exclude='src/Trulic.Testing.Probe/bin/Release' \
-            -cf - src/*/bin/Release \
+            -cf - src/*/bin/Release src/Trulic.Compiler.Tests/Runtime/CollationChild/bin/Release \
             | zstd -3 -T0 --long=27 -o /tmp/linux-build.tar.zst
           ls -lh /tmp/linux-build.tar.zst
 
@@ -143,7 +152,7 @@ jobs:
         if: steps.changes.outputs.run != 'true' && steps.changes.outputs.docs == 'true'
         run: |
           set -euo pipefail
-          dotnet build eng/ci/docs.slnf -c Release -p:EnableNETAnalyzers=false
+          dotnet build eng/ci/docs.slnf -c Release -p:EnableNETAnalyzers=false -p:ProduceReferenceAssembly=false -p:NuGetAudit=false
           dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release \
             --filter 'FullyQualifiedName~Doc|FullyQualifiedName~Readme' \
             -- RunConfiguration.TreatNoTestsAsError=true
@@ -153,6 +162,41 @@ jobs:
           dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj --no-build -c Release \
             --filter 'FullyQualifiedName~Trulic.Cli.Tests.ProofArtifactCommandTests.ProofCheckResultSchema_MatchesTheCompleteSerializedShape' \
             -- RunConfiguration.TreatNoTestsAsError=true
+
+  analyzers:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Select affected checks
+        id: changes
+        working-directory: ${{ github.workspace }}
+        env:
+          CI_LANE: net
+        run: python .github/ci/select-changes.py
+
+      - name: Setup .NET 11
+        if: steps.changes.outputs.run == 'true'
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+
+      - name: Cache Z3 package feed
+        if: steps.changes.outputs.run == 'true'
+        uses: ./.github/actions/cache-z3-feed
+
+      - name: Cache NuGet packages
+        if: steps.changes.outputs.run == 'true'
+        uses: ./.github/actions/cache-nuget
+
+      - name: Build Linux core with .NET analyzers
+        if: steps.changes.outputs.run == 'true'
+        run: dotnet build eng/ci/core.slnf -c Release
 
   unit-tests:
     needs: [build]
@@ -171,16 +215,13 @@ jobs:
       - uses: ./.github/actions/build-test-suite
         with:
           z3: 'false'
-          projects: >-
-            src/Trulic.Compiler.Tests/Runtime/CollationChild/CollationChild.csproj
-            src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj
-            ${{ matrix.shard == '1/2' && 'src/Trulic.Analyzers.Tests/Trulic.Analyzers.Tests.csproj' || '' }}
+          projects: ${{ matrix.shard == '2/2' && 'eng/ci/unit-analyzers.slnf' || 'src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj' }}
 
       - name: Unit Tests
         run: bash .github/ci/test-suite.sh Trulic.Compiler.Tests --shard ${{ matrix.shard }}
 
       - name: Host Analyzer Tests
-        if: matrix.shard == '1/2'
+        if: matrix.shard == '2/2'
         run: bash .github/ci/test-suite.sh Trulic.Analyzers.Tests
 
   e2e-tests:
@@ -210,6 +251,10 @@ jobs:
     needs: [build]
     if: needs.build.outputs.run == 'true'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ['1/2', '2/2']
 
     steps:
       - uses: actions/checkout@v4
@@ -221,7 +266,7 @@ jobs:
           projects: src/Trulic.Lsp.Tests/Trulic.Lsp.Tests.csproj
 
       - name: LSP Tests
-        run: bash .github/ci/test-suite.sh Trulic.Lsp.Tests
+        run: bash .github/ci/test-suite.sh Trulic.Lsp.Tests --shard ${{ matrix.shard }}
 
   cli-tests:
     needs: [build]
@@ -305,6 +350,9 @@ jobs:
           path: artifacts/standalone/index.html
           retention-days: 7
 
+      - name: Compare both engines on 10,000 inputs
+        run: bash .github/ci/explore.sh 10000 42
+
   dogfood-explore:
     needs: [build]
     if: needs.build.outputs.run == 'true' && (github.event_name != 'pull_request' || needs.build.outputs.dogfood == 'true')
@@ -321,9 +369,6 @@ jobs:
 
       - name: Explore the workspace with up to 1,000 inputs per member
         run: bash .github/ci/explore-workspace.sh 1000 42
-
-      - name: Compare both engines on 10,000 inputs
-        run: bash .github/ci/explore.sh 10000 42
 
   dogfood-website:
     needs: [build]
@@ -401,7 +446,7 @@ jobs:
 
       - name: Build Testing framework tests
         if: steps.changes.outputs.run == 'true'
-        run: dotnet build eng/ci/main-gates.slnf -c Release -p:EnableNETAnalyzers=false
+        run: dotnet build eng/ci/main-gates.slnf -c Release -p:EnableNETAnalyzers=false -p:ProduceReferenceAssembly=false -p:NuGetAudit=false
 
       - name: Testing framework Tests (dogfood gate)
         if: steps.changes.outputs.run == 'true'
@@ -457,7 +502,7 @@ jobs:
 
       - name: Build Windows test suites
         if: steps.changes.outputs.run == 'true'
-        run: dotnet build eng/ci/windows-collation.slnf -c Release -p:EnableNETAnalyzers=false
+        run: dotnet build eng/ci/windows-collation.slnf -c Release -p:EnableNETAnalyzers=false -p:ProduceReferenceAssembly=false -p:NuGetAudit=false
 
       - name: Windows host ICU and diagram tests
         if: steps.changes.outputs.run == 'true'
@@ -525,7 +570,7 @@ jobs:
 
       - name: Build the collation tests and the CLI
         if: steps.changes.outputs.run == 'true'
-        run: dotnet build eng/ci/macos-collation.slnf -c Release -p:EnableNETAnalyzers=false
+        run: dotnet build eng/ci/macos-collation.slnf -c Release -p:EnableNETAnalyzers=false -p:ProduceReferenceAssembly=false -p:NuGetAudit=false
 
       - name: macOS host ICU tests
         if: steps.changes.outputs.run == 'true'
@@ -577,6 +622,7 @@ jobs:
     runs-on: ubuntu-latest
     needs:
       - build
+      - analyzers
       - unit-tests
       - e2e-tests
       - lsp-tests
@@ -591,6 +637,7 @@ jobs:
       - name: Every job this one waits on must have succeeded
         if: >-
           needs.build.result != 'success' ||
+          needs.analyzers.result != 'success' ||
           contains(needs.*.result, 'failure') ||
           contains(needs.*.result, 'cancelled') ||
           (needs.build.outputs.run == 'true' && (
