@@ -297,27 +297,31 @@ public sealed class DiagnosticsReportTests : IDisposable
         Assert.DoesNotContain("1000001", survivor.ToJsonString());
     }
 
-    /// <summary>A fix that writes source again, such as the canonical format or a moved block, writes the values in it.</summary>
+    /// <summary>The guide shows no source of a module with a protected value. The canonical format and a moved block write
+    /// that source again, also where it states the value in a comment or as an empty value.</summary>
     [Theory]
-    [InlineData(DiagnosticCodes.FileNotFormatted, 0,
-        "module A\n\ntag Secret propagates redacts\n\npure Open(pin: @Secret Integer): Integer {\n    return pin\n\n    verify \"open\" { (1234567)   ==   1234567 }\n}\n")]
     [InlineData(DiagnosticCodes.VerificationBeforeBody, 1,
         "module A\ntag Secret propagates redacts\npure Open(pin: @Secret Integer): Integer\n verify \"open\" { (1234567) == 1234567 }\n{ return pin }")]
-    [InlineData(DiagnosticCodes.VerificationBeforeBody, 1,
-        "module A\ntag Secret propagates redacts\nenum Rank { Low, Captain }\npure Open(rank: @Secret Rank): Rank\n verify \"open\" { (Rank.Captain) == Rank.Captain }\n{ return rank }")]
     [InlineData(DiagnosticCodes.FileNotFormatted, 0,
-        "module A\n\ntag Secret propagates redacts\n\nenum Ra\u0301nk {\n    Low\n    Ca\u0301ptain\n}\n\nshape Account {\n    @Secret\n    Level: Ra\u0301nk\n\n    example Test {\n        Level:    Ra\u0301nk.Ca\u0301ptain\n    }\n}\n")]
+        "module A\n\ntag Secret propagates redacts\n\nshape Account {\n    @Secret\n    Level: Option<Integer>\n\n    example Test {\n        Level:    None\n    }\n}\n")]
     [InlineData(DiagnosticCodes.FileNotFormatted, 0,
-        "module A\n\ntag Secret propagates redacts\n\npure Open(pin: @Secret Integer): Integer {\n    return pin\n\n    verify \"open\" { (1234567) == 1234567 }\n}\n\npure Two(n: Integer): Integer {\n    return   n // not 1234567\n\n    verify \"two\" { (2) == 2 }\n}\n")]
-    public void AFixThatWritesAProtectedValue_IsLeftOut(string code, int exit, string source)
+        "module A\n\ntag Secret propagates redacts\n\npure Open(pin: @Secret Integer): Integer {\n    return pin\n\n    verify \"open\" { (1234567) == 1234567 }\n}\n\npure Two(n: Integer): Integer {\n    return   n // The pin is 1234567.\n\n    verify \"two\" { (2) == 2 }\n}\n")]
+    public void AFixThatWritesWithheldSource_IsLeftOut(string code, int exit, string source)
     {
         Write("a.trulic", source);
 
-        var reported = Reported(exit);
+        Assert.Empty(Assert.Single(Reported(exit), d => Text(d!["code"]) == code)!["fixes"]!.AsArray());
+    }
 
-        Assert.Empty(Assert.Single(reported, d => Text(d!["code"]) == code)!["fixes"]!.AsArray());
-        Assert.DoesNotContain("1234567", reported.ToJsonString());
-        Assert.DoesNotContain("ptain", reported.ToJsonString());
+    [Fact]
+    public void TheFormatOfAModule_IsReportedBesideAModuleWithAProtectedValue()
+    {
+        Write("a.trulic", "module A\n\ntag Secret propagates redacts\n\npure Open(pin: @Secret Integer): Integer {\n    return   pin\n\n    verify \"open\" { (1234567) == 1234567 }\n}\n");
+        Write("b.trulic", "module B\n\ntype   Rate: Integer\n");
+
+        var format = Assert.Single(Reported(exit: 0).SelectMany(d => Fixes(d, "automatic")));
+
+        Assert.Equal(["b.trulic: type Rate: Integer\n"], format["edits"]!.AsArray().Select(edit => $"{Text(edit!["file"])}: {Text(edit["newText"])}"));
     }
 
     /// <summary>No analysis tells which value a tag protects in a file that does not parse.</summary>
@@ -397,18 +401,6 @@ public sealed class DiagnosticsReportTests : IDisposable
                 "Declare `rejects Quantity.BelowZero` on Left and add the row `(0, 1) rejects Quantity.BelowZero`",
                 "Handle `Quantity.BelowZero`: wrap `stock - asked` in `match Quantity(…)`",
             ], Fixes(landing, "choice").Select(fix => Text(fix["title"])));
-    }
-
-    [Fact]
-    public void TheFormatOfAPublicFunction_IsReportedBesideAProtectedFunction()
-    {
-        Write("a.trulic", "module A\n\ntag Secret propagates redacts\n\npure Open(pin: @Secret Boolean): Boolean {\n    return pin\n\n    verify \"open\" {\n"
-            + "        (true) == true\n        (false) == false\n    }\n}\n\npure Two(n: Integer): Boolean {\n    return   n == 2 ? true : false\n\n    verify \"two\" {\n"
-            + "        (2) == true\n        (3) == false\n    }\n}\n");
-
-        var format = Assert.Single(Reported(exit: 0).SelectMany(d => Fixes(d, "automatic")));
-
-        Assert.Equal(["    return n == 2 ? true : false\n"], format["edits"]!.AsArray().Select(edit => Text(edit!["newText"])));
     }
 
     [Fact]

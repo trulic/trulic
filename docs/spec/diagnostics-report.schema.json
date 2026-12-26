@@ -63,7 +63,7 @@
         },
         "fixes": {
           "type": "array",
-          "description": "The quick fixes that an editor offers for the diagnostic, without a fix that writes a value that the generated documentation hides.",
+          "description": "The quick fixes that an editor offers for the diagnostic, without a fix that writes source again in a module whose source the generated documentation withholds.",
           "items": { "$ref": "#/$defs/fix" }
         }
       }

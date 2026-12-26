@@ -110,7 +110,7 @@ internal sealed class DiagnosticsReport
         private readonly IReadOnlyList<string> _files;
         private readonly Lazy<FixScope?> _scope;
         private readonly Lazy<DocDiagnosticRedaction> _redaction;
-        private readonly Lazy<FixDisclosure> _disclosure;
+        private readonly Lazy<HashSet<string>> _withheld;
         private readonly Dictionary<string, bool> _unparsed;
 
         public Project(VerifyRun run, IReadOnlyList<ParsedSource> parsed, ProjectBoundaries? projects)
@@ -122,7 +122,7 @@ internal sealed class DiagnosticsReport
             _files = [.. run.ModulePaths.Select(ProjectFolders.Canonical)];
             _redaction = new(() => run.Analysis is { } analysis
                 ? DocDiagnosticRedaction.ForBoundModules(analysis.Hir) : new DocDiagnosticRedaction(run.Modules));
-            _disclosure = new(() => new FixDisclosure(run.Analysis?.Hir ?? [], Redaction));
+            _withheld = new(() => run.Analysis is { } analysis ? DocListing.Withheld(analysis.Hir, new DocRedaction(analysis.Hir)) : []);
             _scope = new(() => run.Analysis is not { } analysis || sources.Count != run.Modules.Count ? null
                 : new FixScope(
                     [.. sources.Select((source, i) => new FixModule(source, analysis.Hir[i], Reported(run.Modules[i].Name)))], run.Config)
@@ -161,8 +161,27 @@ internal sealed class DiagnosticsReport
                 // A build writes its own files. The files of a referenced project are its own build's.
                 ? [.. DiagnosticFixes.For(scope, module, diagnostic)
                     .Where(fix => fix.Edits.All(edit => !_run.ReferenceModules.Contains(NameOf(edit.Module)))
-                        && !_disclosure.Value.WritesProtectedValue(scope, fix, shown))]
+                        && !WritesWithheldSource(scope, fix, shown))]
                 : [];
+
+        /// <summary>Whether the fix writes source again that no page shows, as the canonical format and a moved block do.
+        /// A value that the analysis found is in the diagnostic, which <see cref="Redaction"/> judges.</summary>
+        private bool WritesWithheldSource(FixScope scope, DiagnosticFix fix, string shown)
+        {
+            var replaced = fix.Edits.Where(edit => _withheld.Value.Contains(NameOf(edit.Module)))
+                .Select(edit => scope.Modules[edit.Module].Source.Tree.Text.Substring(edit.Change.Span.Start, edit.Change.Span.Length))
+                .Where(text => !shown.Contains(text, StringComparison.Ordinal))
+                .SelectMany(Words).ToHashSet();
+            return replaced.Count > 0 && fix.Edits.Any(edit => Words(edit.Change.NewText).Any(replaced.Contains));
+        }
+
+        /// <summary>The tokens and the comments of <paramref name="text"/>.</summary>
+        private static IEnumerable<string> Words(string text)
+        {
+            var read = Lexer.Tokenize(text);
+            return read.Tokens.Where(token => token.Kind is not (TokenKind.Newline or TokenKind.Eof)).Select(token => token.Value)
+                .Concat(read.Trivia.Select(comment => comment.Value));
+        }
 
         private IReadOnlyList<Diagnostic> Reported(string module) =>
             [.. _run.ModuleDiagnostics.Where(m => m.ModuleName == module).Select(m => m.Diagnostic)];
