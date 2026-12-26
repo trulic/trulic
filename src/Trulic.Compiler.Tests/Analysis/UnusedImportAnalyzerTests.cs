@@ -54,6 +54,16 @@ public class UnusedImportAnalyzerTests
     public void AUsedName_KeepsItsImport(string name, string use) =>
         Assert.Empty(Unused($"module P.App\nimport P.Lib {{ {name} }}\n{use}\n"));
 
+    /// <summary>A doc comment names a declaration by its identifier, which can hold combining marks.</summary>
+    [Theory]
+    [InlineData("Price\u0930\u093E\u0936\u093F", "Price\u0930\u093E\u0936\u093F")]
+    [InlineData("Caf\u00E9", "Cafe\u0301")]
+    [InlineData("Cafe\u0301", "Caf\u00E9")]
+    public void ANameWithCombiningMarksInADocComment_KeepsItsImport(string declared, string written) =>
+        Assert.Empty(Analyze($"module P.Lib\ntype {declared}: Integer\n",
+                $"module P.App\nimport P.Lib {{ {declared} }}\n/// Prices a `{written}`.\npure Run(n: Integer): Integer {{ return n }}\n")
+            .Where(d => d.Code == DiagnosticCodes.UnusedImport));
+
     /// <summary>A case, a qualifier and the case that an extern adds name the import without the name of a declaration.</summary>
     [Theory]
     [InlineData("import P.Lib { Fig }", "pure Run(f: Integer): Integer { return match Circle(f) { Circle(r) => r, Dot => 0 } }")]

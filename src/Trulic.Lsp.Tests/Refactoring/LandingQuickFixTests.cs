@@ -580,6 +580,49 @@ public class LandingQuickFixTests
             Apply(source, action));
     }
 
+    private sealed class NoDecorations : Trulic.Lsp.Verification.ILiveDecorationPublisher
+    {
+        public void Publish(Trulic.Lsp.Verification.LiveDecorationsParams payload) { }
+    }
+
+    /// <summary>The diagnostic as the live verification finds it and the server publishes it.</summary>
+    [Fact]
+    public async Task ThePublishedError_OffersBothFixes()
+    {
+        const string source = """
+            module Test.Landing
+
+            type Quantity: Integer
+              check value >= 0 rejects BelowZero
+
+            pure Left(stock: Quantity, asked: Quantity): Quantity {
+              return stock - asked
+
+              verify "the rest stays" {
+                (stock: 5, asked: 2) == 3
+              }
+            }
+            """;
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Uri, source);
+        using var coordinator = new Trulic.Lsp.Verification.LiveVerificationCoordinator(new NoDecorations(), configuredSeverities: null);
+        await coordinator.OnDocumentChangedAsync(Uri, workspace.GetDocumentSource(Uri)!);
+        LspDiagnostic? Published() => TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, Uri)
+            .SingleOrDefault(d => d.Code?.String == DiagnosticCodes.UnprovenLanding);
+        var deadline = DateTime.UtcNow + Trulic.Testing.HangGuard.Bound;
+        while (Published() is null && DateTime.UtcNow < deadline)
+            await Task.Delay(20);
+        var published = Published();
+        Assert.NotNull(published);
+
+        var actions = await LandingActionsAsync(published.Message, source, published.Range.Start);
+
+        Assert.Equal(
+            ["Declare `rejects Quantity.BelowZero` on Left and add the row `(0, 1) rejects Quantity.BelowZero`",
+             "Handle `Quantity.BelowZero`: wrap `stock - asked` in `match Quantity(…)`"],
+            actions.Select(a => a.Title));
+    }
+
     [Theory]
     // The counterexample names `i`; the function also takes `k`, so the row
     // has no value for it.

@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text.RegularExpressions;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
@@ -14,8 +13,6 @@ namespace Trulic.Compiler.Analysis;
 /// something else keeps the import without a report.</summary>
 internal static class UnusedImportAnalyzer
 {
-    private static readonly Regex Word = new(@"\w+", RegexOptions.CultureInvariant);
-
     internal static IEnumerable<Diagnostic> Analyze(ParsedModule module, IReadOnlyDictionary<string, ParsedModule> modules)
     {
         if (VariantDomains.TryModuleSyntax(module) is not { Imports.Count: > 0 } syntax || HasSyntaxError(syntax))
@@ -111,13 +108,22 @@ internal static class UnusedImportAnalyzer
                 case GreenToken { Kind: TokenKind.DocComment or TokenKind.RationaleText } text:
                     var spans = text.Value.Split('`');
                     for (var i = 1; i < spans.Length; i += 2)
-                        foreach (Match word in Word.Matches(spans[i]))
-                            names.Add(word.Value);
+                        names.UnionWith(WordsOf(TrulicIdentifier.Canonicalize(spans[i])));
                     break;
                 case GreenToken { Kind: TokenKind.TypeIdentifier or TokenKind.Identifier } name:
                     names.Add(name.Value);
                     break;
             }
+        }
+    }
+
+    private static IEnumerable<string> WordsOf(string text)
+    {
+        for (int start = 0, end; start < text.Length; start = end + 1)
+        {
+            for (end = start; end < text.Length && TrulicIdentifier.IsContinue(text[end]); end++) { }
+            if (end > start)
+                yield return text.Substring(start, end - start);
         }
     }
 

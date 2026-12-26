@@ -63,7 +63,7 @@
         },
         "fixes": {
           "type": "array",
-          "description": "The quick fixes that an editor offers for the diagnostic.",
+          "description": "The quick fixes that an editor offers for the diagnostic, without a fix that writes a value that the generated documentation hides.",
           "items": { "$ref": "#/$defs/fix" }
         }
       }

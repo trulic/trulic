@@ -148,17 +148,29 @@ public static class MissingImportRewriter
         {
             if (diagnostic.MissingImport is not { } import
                 || moduleName is null || shared.Contains(moduleName)
-                || !indexOf.TryGetValue(moduleName, out var index)
-                || !Importable(boundModules, projectOf, moduleName, import))
+                || !indexOf.TryGetValue(moduleName, out var index))
                 continue;
             missing[index].Add(import);
         }
 
-        var edges = Edges(boundModules);
-        for (var i = 0; i < missing.Count; i++)
+        var added = Added(boundModules, projectOf, missing);
+        return [.. sources.Select((source, i) => Apply(source, Plan(source, added[i])))];
+    }
+
+    /// <summary>The imports of <paramref name="missing"/> that each module gets, in the order of
+    /// <paramref name="modules"/>. An import stays out when no reference reaches the declaration, or when it closes a
+    /// cycle with the imports that the modules have and those added before it.</summary>
+    internal static IReadOnlyList<IReadOnlyList<MissingImport>> Added(
+        IReadOnlyList<BoundModule> modules, IReadOnlyDictionary<string, ProjectBoundaries.Project>? projectOf,
+        IReadOnlyList<IReadOnlyList<MissingImport>> missing)
+    {
+        var edges = Edges(modules);
+        var added = new List<IReadOnlyList<MissingImport>>();
+        for (var i = 0; i < modules.Count; i++)
         {
-            var from = boundModules[i].Name;
-            missing[i] = missing[i]
+            var from = modules[i].Name;
+            added.Add([.. missing[i]
+                .Where(import => Importable(modules, projectOf, from, import))
                 .OrderBy(import => import.Module, StringComparer.Ordinal)
                 .Where(import =>
                 {
@@ -166,10 +178,9 @@ public static class MissingImportRewriter
                         return false;
                     edges[from].Add(import.Module);
                     return true;
-                })
-                .ToList();
+                })]);
         }
-        return [.. sources.Select((source, i) => Apply(source, Plan(source, missing[i])))];
+        return added;
     }
 
     /// <summary>Whether the module <paramref name="from"/> can take <paramref name="import"/>: a reference reaches the

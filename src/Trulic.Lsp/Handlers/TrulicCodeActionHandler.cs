@@ -260,7 +260,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         var survivors = new Lazy<IReadOnlyList<MutationStatus.Placed>>(() => MutationStatus.Survivors(_workspace, snapshot.Uri));
         var scope = new FixScope(
             [.. modules.Select((m, i) => i == own ? new FixModule(source, snapshot.Hir, snapshot.Diagnostics) : new FixModule(m.Source, m.Bound, []))],
-            _workspace.ProjectConfig)
+            _workspace.ConfigFor(snapshot.Uri))
         {
             DeadOutcomeOf = diagnostic => DeadOutcome(snapshot, source, diagnostic, currentHash),
         };

@@ -37,6 +37,19 @@ internal sealed record FixScope(IReadOnlyList<FixModule> Modules, TrulicProjectC
     public IReadOnlyDictionary<string, ProjectBoundaries.Project>? ProjectOf { get; init; }
 
     public Func<Diagnostic, DeadOutcomeRule.Finding?> DeadOutcomeOf { get; init; } = static _ => null;
+
+    private IReadOnlyList<IReadOnlyList<MissingImport>>? _addedImports;
+
+    /// <summary>Whether <c>trulic compile fix</c> adds the import. Of two imports that would close a cycle together, it
+    /// adds the first.</summary>
+    public bool Adds(int module, MissingImport import)
+    {
+        if (Modules.Any(m => m.Hir is null))
+            return true;
+        _addedImports ??= MissingImportRewriter.Added([.. Modules.Select(m => m.Hir!)], ProjectOf,
+            [.. Modules.Select(m => (IReadOnlyList<MissingImport>)[.. m.Diagnostics.Select(d => d.MissingImport).OfType<MissingImport>()])]);
+        return _addedImports[module].Contains(import);
+    }
 }
 
 /// <summary>The one source of the fixes for a diagnostic. The language server offers them and
@@ -116,7 +129,7 @@ internal static partial class DiagnosticFixes
         var joinsAList = !insertions[0].NewText.Contains("import ", StringComparison.Ordinal);
         return place.Fix(
             joinsAList ? $"Add `{import.Name}` to the import of `{import.Module}`" : $"Add `import {import.Module} {{ {import.Name} }}`",
-            automatic: true, insertions);
+            automatic: place.Scope.Adds(place.Module, import), insertions);
     }
 
     private static DiagnosticFix? RowLabels(Place place)
@@ -316,7 +329,7 @@ internal static partial class DiagnosticFixes
         var (line, column) = (place.Diagnostic.Location.Line, place.Diagnostic.Location.Column);
         var function = place.Syntax?.Declarations.OfType<FunctionDeclarationSyntax>()
             .FirstOrDefault(f => f.Body is { } body && body.Statements.Any(statement => HoldsNodeAt(statement.Node, line, column)));
-        if (function is not null && message.Contains("declare the rejection", StringComparison.Ordinal)
+        if (function is not null && $"{message}\n{place.Diagnostic.Help}".Contains("declare the rejection", StringComparison.Ordinal)
             && LandingQuickFixes.DeclareRejection(place.Tree, function, reading) is { } declared)
             yield return place.Fix(declared.Title, automatic: false, declared.Edits);
         if (LandingQuickFixes.WrapInMatch(place.Tree, place.Own.Source, line, column, reading, place.Hir) is { } wrapped)

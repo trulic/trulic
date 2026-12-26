@@ -102,12 +102,33 @@ internal sealed class DiagnosticsReport
 
     private string Shown(string path) => Path.GetRelativePath(_root, path).Replace('\\', '/');
 
+    /// <summary>The words by which new text can state a protected value.</summary>
+    /// <param name="Modules">The modules whose source the generated documentation withholds.</param>
+    /// <param name="Words">The names in the values that a page hides.</param>
+    private sealed record ProtectedText(HashSet<string> Modules, HashSet<string> Words)
+    {
+        public static ProtectedText Of(IReadOnlyList<BoundModule> modules)
+        {
+            var hidden = new DocHiddenSource(modules);
+            return new ProtectedText(DocListing.Withheld(modules, new DocRedaction(modules)),
+                [.. modules.SelectMany(module => hidden.Of(module.Syntax)).SelectMany(value => value.DescendantTokens())
+                    .Select(token => token.Text).Where(text => TrulicIdentifier.IsStart(text[0]))]);
+        }
+
+        /// <summary>A name in a hidden value, or any literal: the source can repeat a hidden literal at a place that no
+        /// page hides.</summary>
+        public bool IsIn(string module, string text) => Modules.Contains(module) && Lexer.Tokenize(text).Tokens.Any(token =>
+            token.Kind is TokenKind.StringLiteral or TokenKind.IntegerLiteral or TokenKind.DecimalLiteral or TokenKind.HexLiteral
+            || Words.Contains(token.Value));
+    }
+
     private sealed class Project
     {
         private readonly VerifyRun _run;
         private readonly IReadOnlyList<string> _files;
         private readonly Lazy<FixScope?> _scope;
         private readonly Lazy<DocDiagnosticRedaction> _redaction;
+        private readonly Lazy<ProtectedText> _protected;
 
         public Project(VerifyRun run, IReadOnlyList<SourceModule> sources, ProjectBoundaries? projects)
         {
@@ -115,6 +136,7 @@ internal sealed class DiagnosticsReport
             _files = [.. run.ModulePaths.Select(ProjectFolders.Canonical)];
             _redaction = new(() => run.Analysis is { } analysis
                 ? DocDiagnosticRedaction.ForBoundModules(analysis.Hir) : new DocDiagnosticRedaction(run.Modules));
+            _protected = new(() => ProtectedText.Of(run.Analysis?.Hir ?? []));
             _scope = new(() => run.Analysis is not { } analysis || sources.Count != run.Modules.Count ? null
                 : new FixScope(
                     [.. sources.Select((source, i) => new FixModule(source, analysis.Hir[i], Reported(run.Modules[i].Name)))], run.Config)
@@ -144,7 +166,8 @@ internal sealed class DiagnosticsReport
             _scope.Value is { } scope
                 // A build writes its own files. The files of a referenced project are its own build's.
                 ? [.. DiagnosticFixes.For(scope, module, diagnostic)
-                    .Where(fix => fix.Edits.All(edit => !_run.ReferenceModules.Contains(NameOf(edit.Module))))]
+                    .Where(fix => fix.Edits.All(edit => !_run.ReferenceModules.Contains(NameOf(edit.Module))
+                        && !_protected.Value.IsIn(NameOf(edit.Module), edit.Change.NewText)))]
                 : [];
 
         private IReadOnlyList<Diagnostic> Reported(string module) =>

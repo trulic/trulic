@@ -46,6 +46,7 @@ public static class DiagnosticsPublisher
     internal static string PublishedMessage(TrulicDiagnostic diagnostic) =>
         diagnostic.Help is { } help && diagnostic.Code is DiagnosticCodes.UnhandledRejection
             or DiagnosticCodes.MissingRejectionVerification or DiagnosticCodes.IncompleteDecision
+            or DiagnosticCodes.UnprovenLanding
             ? diagnostic.Message + "\n" + help
             : diagnostic.Message;
 

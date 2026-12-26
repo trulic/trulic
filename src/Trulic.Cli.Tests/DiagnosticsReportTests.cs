@@ -297,6 +297,108 @@ public sealed class DiagnosticsReportTests : IDisposable
         Assert.DoesNotContain("1000001", survivor.ToJsonString());
     }
 
+    /// <summary>A fix that writes source again, such as the canonical format or a moved block, writes the values in it.</summary>
+    [Theory]
+    [InlineData(DiagnosticCodes.FileNotFormatted, 0,
+        "module A\n\ntag Secret propagates redacts\n\npure Open(pin: @Secret Integer): Integer {\n    return pin\n\n    verify \"open\" { (1234567)   ==   1234567 }\n}\n")]
+    [InlineData(DiagnosticCodes.VerificationBeforeBody, 1,
+        "module A\ntag Secret propagates redacts\npure Open(pin: @Secret Integer): Integer\n verify \"open\" { (1234567) == 1234567 }\n{ return pin }")]
+    [InlineData(DiagnosticCodes.VerificationBeforeBody, 1,
+        "module A\ntag Secret propagates redacts\nenum Rank { Low, Captain }\npure Open(rank: @Secret Rank): Rank\n verify \"open\" { (Rank.Captain) == Rank.Captain }\n{ return rank }")]
+    public void AFixThatWritesAProtectedValue_IsLeftOut(string code, int exit, string source)
+    {
+        Write("a.trulic", source);
+
+        var reported = Reported(exit);
+
+        Assert.Empty(Assert.Single(reported, d => Text(d!["code"]) == code)!["fixes"]!.AsArray());
+        Assert.DoesNotContain("1234567", reported.ToJsonString());
+        Assert.DoesNotContain("Captain", reported.ToJsonString());
+    }
+
+    [Fact]
+    public void AFixBesideAProtectedValue_IsReported()
+    {
+        Write("a.trulic", """
+            module A
+            tag Secret propagates redacts
+            pure Open(Pin: @Secret Integer): Integer {
+                return Pin
+                verify "open" { (Pin: 1234567) == 1234567 }
+            }
+            """);
+
+        var rename = Assert.Single(Reported(exit: 1).SelectMany(d => Fixes(d, "automatic")));
+
+        Assert.Equal("Rename 'Pin' to 'pin'", Text(rename["title"]));
+        Assert.All(rename["edits"]!.AsArray(), edit => Assert.Equal("pin", Text(edit!["newText"])));
+    }
+
+    /// <summary>Two modules that each lack an import of the other cannot both get it: imports form no cycle.</summary>
+    [Fact]
+    public void ImportsThatExcludeEachOther_AreAutomaticAsFarAsCompileFixAddsThem()
+    {
+        var sources = new Dictionary<string, string>
+        {
+            ["a.trulic"] = "module A\ntype Alpha: Integer\npure One(b: Beta): Integer { return 1\n verify \"one\" { (1) == 1 } }",
+            ["b.trulic"] = "module B\ntype Beta: Integer\npure Two(a: Alpha): Integer { return 2\n verify \"two\" { (1) == 2 } }",
+        }.ToDictionary(file => file.Key, file => Formatter.Format(file.Value).Output!);
+        foreach (var (name, source) in sources)
+            Write(name, source);
+
+        var reported = Reported(exit: 1);
+        Assert.Equal("Add `import A { Alpha }`", Text(Assert.Single(reported.SelectMany(d => Fixes(d, "choice")))["title"]));
+        Assert.Equal("Add `import B { Beta }`", Text(Assert.Single(reported.SelectMany(d => Fixes(d, "automatic")))["title"]));
+        Apply(reported.SelectMany(d => Fixes(d, "automatic")));
+        var applied = sources.Keys.ToDictionary(name => name, name => File.ReadAllText(Path.Combine(_root, name)));
+
+        foreach (var (name, source) in sources)
+            Write(name, source);
+        CliCommandHarness.RunIn<CompileFixCommand>(_root, "fix");
+        Assert.Equal(applied, sources.Keys.ToDictionary(name => name, name => File.ReadAllText(Path.Combine(_root, name))));
+    }
+
+    /// <summary>The example that <c>docs/explanations/TRULIC3020.md</c> explains has a fix for each of its corrections
+    /// that an edit can write.</summary>
+    [Fact]
+    public void AValueThatMayFailItsChecks_HasBothFixes()
+    {
+        var path = Write("a.trulic", """
+            module A
+
+            type Quantity: Integer
+              check value >= 0 rejects BelowZero
+
+              verify "zero is a quantity" {
+                (0) == 0
+                (-1) rejects Quantity.BelowZero
+              }
+
+            pure Left(stock: Quantity, asked: Quantity): Quantity {
+              return stock - asked
+
+              verify "the rest stays" {
+                (stock: 5, asked: 2) == 3
+              }
+            }
+            """);
+        var source = File.ReadAllText(path);
+
+        var landing = Assert.Single(Reported(exit: 1), d => Text(d!["code"]) == DiagnosticCodes.UnprovenLanding);
+        Assert.Empty(Fixes(landing, "automatic"));
+        var choices = Fixes(landing, "choice").ToList();
+        Assert.Equal(
+            ["Declare `rejects Quantity.BelowZero` on Left and add the row `(0, 1) rejects Quantity.BelowZero`",
+             "Handle `Quantity.BelowZero`: wrap `stock - asked` in `match Quantity(…)`"],
+            choices.Select(fix => Text(fix["title"])));
+        Assert.All(choices, choice =>
+        {
+            File.WriteAllText(path, source);
+            Apply([choice]);
+            Assert.DoesNotContain(Compile(_root).Output, DiagnosticCodes.UnprovenLanding);
+        });
+    }
+
     [Fact]
     public void AReportThatCannotBeWritten_FailsTheBuild()
     {
