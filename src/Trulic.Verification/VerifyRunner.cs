@@ -433,6 +433,13 @@ public static class VerifyRunner
     /// own build requires. One error per project that does not analyze clean.</summary>
     internal static IEnumerable<ModuleDiagnostic> ReferenceFailures(
         ProjectBoundaries projects, IReadOnlyList<ParsedSource> sources, CancellationToken cancellationToken) =>
+        ReferenceFailures(projects, sources, cache: null, cancellationToken);
+
+    internal static IEnumerable<ModuleDiagnostic> ReferenceFailures(
+        ProjectBoundaries projects,
+        IReadOnlyList<ParsedSource> sources,
+        IDictionary<string, ModuleDiagnostic?>? cache,
+        CancellationToken cancellationToken) =>
         ReferenceAnalysis.Failures(
             projects,
             sources.Select(s => (s.Path, s.Module, s.Diagnostics)),
@@ -441,6 +448,7 @@ public static class VerifyRunner
                 VerificationPipeline.CollectExternImplSources(modules, paths, out var implDiagnostics, out _);
                 return implDiagnostics.Select(d => (d.SourceFile, (CompilerDiagnostic)d));
             },
+            cache,
             cancellationToken);
 
     private static IEnumerable<ModuleDiagnostic> AttributeModuleDiagnostics(

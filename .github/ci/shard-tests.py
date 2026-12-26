@@ -6,6 +6,7 @@ full class name, and greedily assigns classes to N shards (Longest Processing
 Time first) so every class lands in exactly one shard.
 """
 import collections
+import os
 import subprocess
 import sys
 
@@ -100,6 +101,7 @@ WEIGHT_HINTS = {
 
 def discover_classes(dll_path: str) -> dict[str, int]:
     out = subprocess.check_output(["dotnet", "test", dll_path, "--list-tests"], text=True)
+    assembly_prefix = os.path.splitext(os.path.basename(dll_path))[0] + "."
     counts: dict[str, int] = collections.Counter()
     in_list = False
     for line in out.splitlines():
@@ -108,8 +110,11 @@ def discover_classes(dll_path: str) -> dict[str, int]:
             continue
         if in_list and line.startswith("    "):
             fqn = line.strip().split("(", 1)[0]
-            if "." not in fqn:
-                continue
+            if not fqn.startswith(assembly_prefix) or "." not in fqn:
+                raise SystemExit(
+                    f"Unexpected test name in {dll_path}: {line.strip()!r} "
+                    f"(expected prefix {assembly_prefix!r}; custom DisplayName breaks class-level sharding)"
+                )
             cls = fqn.rsplit(".", 1)[0]
             counts[cls] += 1
     if not counts:

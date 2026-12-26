@@ -57,7 +57,7 @@ public static class DeadOutcomeRemoval
         var writableCount = ownSourceCount is { } count ? Math.Min(count, sources.Count) : sources.Count;
         // A removal that did not compile is not tried again on a later pass.
         var refused = new HashSet<(int Source, string Text)>();
-        var maxParallelSmt = Math.Max(1, Environment.ProcessorCount);
+        var maxParallelSmt = Smt.SmtParallelism.Resolve(config?.Verify?.MaxParallelSmt);
         var initialAnalysis = precomputedAnalysis;
         while (true)
         {

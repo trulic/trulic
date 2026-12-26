@@ -45,14 +45,12 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
                 DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
         }
         var exit = 0;
-        var verifiedCleanMembers = new HashSet<string>(ProjectFolders.Comparer);
+        var referenceFailureCache = new Dictionary<string, ModuleDiagnostic?>(ProjectFolders.Comparer);
         foreach (var member in CompileCommand.InReferenceOrder(system.Members))
         {
             var folder = Path.GetRelativePath(system.Directory, member.Directory).Replace('\\', '/');
             AnsiConsole.MarkupLine($"[bold]Member {Markup.Escape(folder)}[/]");
-            var memberExit = FixProject(member, settings, cancellationToken, verifiedCleanMembers);
-            if (memberExit == 0)
-                verifiedCleanMembers.Add(ProjectFolders.Canonical(member.Directory));
+            var memberExit = FixProject(member, settings, cancellationToken, referenceFailureCache);
             exit = Math.Max(exit, memberExit);
         }
         return exit;
@@ -62,7 +60,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         TrulicRoot system,
         Settings settings,
         CancellationToken cancellationToken,
-        HashSet<string>? verifiedCleanMembers = null)
+        Dictionary<string, ModuleDiagnostic?>? referenceFailureCache = null)
     {
         using var sourceRoot = DiagnosticOutput.WithSourceRoot(system.Directory);
 
@@ -107,8 +105,6 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         var projects = Trulic.Compiler.Analysis.ProjectBoundaries.For(system);
         if (projects is not null)
         {
-            var allRefsVerifiedClean = verifiedCleanMembers is not null
-                && projects.Projects.Skip(1).All(p => verifiedCleanMembers.Contains(ProjectFolders.Canonical(p.Directory)));
             var parsedReferences = new List<Trulic.Verification.ParsedSource>();
             var referenceSources = new List<(string Path, string Source, SourceModule? Module)>();
             foreach (var filePath in projects.ReferenceFiles)
@@ -119,16 +115,14 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
                 parsedReferences.Add(parsed);
                 referenceSources.Add((filePath, source, parsed.Source));
             }
-            if (!allRefsVerifiedClean)
+            var failures = Trulic.Verification.VerifyRunner.ReferenceFailures(
+                projects, parsedReferences, referenceFailureCache, cancellationToken).ToList();
+            if (failures.Count > 0)
             {
-                var failures = Trulic.Verification.VerifyRunner.ReferenceFailures(projects, parsedReferences, cancellationToken).ToList();
-                if (failures.Count > 0)
-                {
-                    foreach (var failure in failures)
-                        DiagnosticOutput.WriteDiagnosticLine(failure.Diagnostic, sourceFile: null);
-                    AnsiConsole.MarkupLine("[red]Error:[/] a referenced project does not analyze clean; not fixing.");
-                    return 1;
-                }
+                foreach (var failure in failures)
+                    DiagnosticOutput.WriteDiagnosticLine(failure.Diagnostic, sourceFile: null);
+                AnsiConsole.MarkupLine("[red]Error:[/] a referenced project does not analyze clean; not fixing.");
+                return 1;
             }
             foreach (var (filePath, source, module) in referenceSources)
             {
@@ -183,11 +177,26 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         }
 
         // Reuse one analysis across all files in ForallBindingRewriter instead of analyzing O(N) times.
+        // Fall back to per-file analysis for modules that collide on a resolved name, because
+        // SemanticAnalyzer suppresses non-TRULIC2060 diagnostics for duplicate module names.
         var initialForallAnalysis = TryGetAnalysis(systemSources);
+        var resolvedNameCounts = initialForallAnalysis is not null && initialForallAnalysis.Modules.Count == systemSources.Count
+            ? initialForallAnalysis.Modules
+                .GroupBy(m => m.Name, StringComparer.Ordinal)
+                .ToDictionary(g => g.Key, g => g.Count(), StringComparer.Ordinal)
+            : null;
         var forallBindings = systemSources.Select((source, i) =>
-            i < files.Count
-                ? ForallBindingRewriter.Rewrite(source, modules, initialForallAnalysis)
-                : new ForallBindingRewriter.RewriteResult(source, 0, [], [])).ToArray();
+        {
+            if (i >= files.Count)
+                return new ForallBindingRewriter.RewriteResult(source, 0, [], []);
+            var resolvedName = resolvedNameCounts is not null ? initialForallAnalysis!.Modules[i].Name : null;
+            var canUseShared = resolvedName is not null && resolvedNameCounts![resolvedName] == 1;
+            return ForallBindingRewriter.Rewrite(
+                source,
+                modules,
+                canUseShared ? initialForallAnalysis : null,
+                canUseShared ? resolvedName : null);
+        }).ToArray();
         var currentSources = forallBindings.Select(result => result.Output!).ToList();
         if (forallBindings.Any(r => r.Applied > 0))
             sharedAnalysis = null;
@@ -313,6 +322,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             else
             {
                 File.WriteAllText(filePath, formatted.Output);
+                referenceFailureCache?.Remove(ProjectFolders.Canonical(system.Directory));
                 AnsiConsole.MarkupLine($"  [green]fixed[/] {Markup.Escape(fileName)} ({what})");
             }
         }

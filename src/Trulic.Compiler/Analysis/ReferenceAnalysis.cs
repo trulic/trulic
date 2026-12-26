@@ -90,13 +90,29 @@ public static class ReferenceAnalysis
         ProjectBoundaries projects,
         IEnumerable<(string Path, ParsedModule? Module, IReadOnlyList<Diagnostic> Diagnostics)> sources,
         Func<IReadOnlyList<ParsedModule>, IReadOnlyList<string>, IEnumerable<(string? File, Diagnostic Diagnostic)>>? hostChecks,
+        CancellationToken cancellationToken) =>
+        Failures(projects, sources, hostChecks, cache: null, cancellationToken);
+
+    public static IEnumerable<ModuleDiagnostic> Failures(
+        ProjectBoundaries projects,
+        IEnumerable<(string Path, ParsedModule? Module, IReadOnlyList<Diagnostic> Diagnostics)> sources,
+        Func<IReadOnlyList<ParsedModule>, IReadOnlyList<string>, IEnumerable<(string? File, Diagnostic Diagnostic)>>? hostChecks,
+        IDictionary<string, ModuleDiagnostic?>? cache,
         CancellationToken cancellationToken)
     {
         var files = sources.ToList();
-        var findings = new List<(ProjectBoundaries.Project, string?, Diagnostic)>();
+        var results = new List<ModuleDiagnostic>();
         foreach (var reference in projects.Projects.Skip(1))
         {
             cancellationToken.ThrowIfCancellationRequested();
+            var cacheKey = cache is not null ? Config.ProjectFolders.Canonical(reference.Directory) : null;
+            if (cacheKey is not null && cache!.TryGetValue(cacheKey, out var cached))
+            {
+                if (cached is not null)
+                    results.Add(cached);
+                continue;
+            }
+            var findings = new List<(ProjectBoundaries.Project, string?, Diagnostic)>();
             var scope = projects.SeenFrom(reference);
             var modules = new List<ParsedModule>();
             var paths = new List<string>();
@@ -112,31 +128,38 @@ public static class ReferenceAnalysis
                 modules.Add(module);
                 paths.Add(Path.GetFullPath(path));
             }
-            if (modules.Count == 0)
-                continue;
-            var analysis = SemanticAnalyzer.Analyze(
-                modules, reference.Config, paths, reference.Directory, scope.Projects.Count > 1 ? scope : null);
-            var fileOf = new Dictionary<string, string>(StringComparer.Ordinal);
-            for (var i = 0; i < modules.Count; i++)
-                if (ReferenceEquals(projects.ProjectOf(paths[i]), reference))
-                {
-                    fileOf[modules[i].Name] = paths[i];
-                    if (i < analysis.Modules.Count)
-                        fileOf[analysis.Modules[i].Name] = paths[i];
-                }
-            foreach (var md in analysis.ModuleDiagnostics)
-                if (md.ModuleName is not null && fileOf.TryGetValue(md.ModuleName, out var file))
-                    findings.Add((reference, file, md.Diagnostic));
+            if (modules.Count > 0)
+            {
+                var analysis = SemanticAnalyzer.Analyze(
+                    modules, reference.Config, paths, reference.Directory, scope.Projects.Count > 1 ? scope : null);
+                var fileOf = new Dictionary<string, string>(StringComparer.Ordinal);
+                for (var i = 0; i < modules.Count; i++)
+                    if (ReferenceEquals(projects.ProjectOf(paths[i]), reference))
+                    {
+                        fileOf[modules[i].Name] = paths[i];
+                        if (i < analysis.Modules.Count)
+                            fileOf[analysis.Modules[i].Name] = paths[i];
+                    }
+                foreach (var md in analysis.ModuleDiagnostics)
+                    if (md.ModuleName is not null && fileOf.TryGetValue(md.ModuleName, out var file))
+                        findings.Add((reference, file, md.Diagnostic));
 
-            if (hostChecks is null)
-                continue;
-            var own = Enumerable.Range(0, modules.Count).Where(i => ReferenceEquals(projects.ProjectOf(paths[i]), reference)).ToList();
-            findings.AddRange(hostChecks(
-                    [.. own.Select(i => i < analysis.Modules.Count ? analysis.Modules[i] : modules[i])],
-                    [.. own.Select(i => paths[i])])
-                .Select(found => (reference, found.File, found.Diagnostic)));
+                if (hostChecks is not null)
+                {
+                    var own = Enumerable.Range(0, modules.Count).Where(i => ReferenceEquals(projects.ProjectOf(paths[i]), reference)).ToList();
+                    findings.AddRange(hostChecks(
+                            [.. own.Select(i => i < analysis.Modules.Count ? analysis.Modules[i] : modules[i])],
+                            [.. own.Select(i => paths[i])])
+                        .Select(found => (reference, found.File, found.Diagnostic)));
+                }
+            }
+            var failure = Failures(findings).FirstOrDefault();
+            if (cacheKey is not null)
+                cache![cacheKey] = failure;
+            if (failure is not null)
+                results.Add(failure);
         }
-        return Failures(findings);
+        return results;
     }
 
     /// <summary>One error per referenced project whose findings hold an error under its own settings.</summary>

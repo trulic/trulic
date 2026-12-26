@@ -412,6 +412,27 @@ public sealed class ProjectReferenceCompileTests : IDisposable
         Assert.Equal(OrdersWithoutImport, File.ReadAllText(orders));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void WorkspaceCompileFix_FixesNothingWhileAReferenceDoesNotAnalyze(bool check)
+    {
+        Write("trulic.json", """{ "projects": ["Lib", "App"] }""");
+        LibAndApp(Money.Replace("return Add(a, a)", "return Add(a, missing)", StringComparison.Ordinal));
+        // Normalize Lib's formatting first so `fix --check` reports "Nothing to fix" on Lib while Lib still has TRULIC2002.
+        Assert.Equal(0, CliCommandHarness.RunIn<CompileFixCommand>(Path.Combine(_root, "Lib"), "fix").ExitCode);
+        var orders = Write("App/Orders.trulic", OrdersWithoutImport);
+
+        var (exit, output) = check
+            ? CliCommandHarness.RunIn<CompileFixCommand>(_root, "fix", "--check")
+            : CliCommandHarness.RunIn<CompileFixCommand>(_root, "fix");
+
+        Assert.Equal(1, exit);
+        Assert.Contains("TRULIC4018: The referenced project 'Lib' does not analyze clean", output, StringComparison.Ordinal);
+        Assert.Contains("Error: a referenced project does not analyze clean; not fixing.", output, StringComparison.Ordinal);
+        Assert.Equal(OrdersWithoutImport, File.ReadAllText(orders));
+    }
+
     [Fact]
     public void AReferenceThatDoesNotAnalyze_IsOneTrulic4018_AndItsOwnErrorsStayItsOwn()
     {

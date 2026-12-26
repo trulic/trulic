@@ -74,8 +74,7 @@ jobs:
           dotnet build src/Trulic.Compiler.Tests/Runtime/CollationChild/CollationChild.csproj -c Release \
             -p:BuildProjectReferences=false \
             -p:ProduceReferenceAssembly=false \
-            -p:EnableNETAnalyzers=false \
-            -p:NuGetAudit=false
+            -p:EnableNETAnalyzers=false
 
       - name: Host analyzer package check
         if: steps.changes.outputs.run == 'true'
@@ -152,7 +151,7 @@ jobs:
         if: steps.changes.outputs.run != 'true' && steps.changes.outputs.docs == 'true'
         run: |
           set -euo pipefail
-          dotnet build eng/ci/docs.slnf -c Release -p:EnableNETAnalyzers=false -p:ProduceReferenceAssembly=false -p:NuGetAudit=false
+          dotnet build eng/ci/docs.slnf -c Release -p:EnableNETAnalyzers=false -p:ProduceReferenceAssembly=false
           dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release \
             --filter 'FullyQualifiedName~Doc|FullyQualifiedName~Readme' \
             -- RunConfiguration.TreatNoTestsAsError=true
@@ -413,7 +412,7 @@ jobs:
 
       - name: Build Testing framework tests
         if: steps.changes.outputs.run == 'true'
-        run: dotnet build eng/ci/main-gates.slnf -c Release -p:EnableNETAnalyzers=false -p:ProduceReferenceAssembly=false -p:NuGetAudit=false
+        run: dotnet build eng/ci/main-gates.slnf -c Release -p:EnableNETAnalyzers=false -p:ProduceReferenceAssembly=false
 
       - name: Testing framework Tests (dogfood gate)
         if: steps.changes.outputs.run == 'true'
@@ -469,7 +468,7 @@ jobs:
 
       - name: Build Windows test suites
         if: steps.changes.outputs.run == 'true'
-        run: dotnet build eng/ci/windows-collation.slnf -c Release -p:EnableNETAnalyzers=false -p:ProduceReferenceAssembly=false -p:NuGetAudit=false
+        run: dotnet build eng/ci/windows-collation.slnf -c Release -p:EnableNETAnalyzers=false -p:ProduceReferenceAssembly=false
 
       - name: Windows host ICU and diagram tests
         if: steps.changes.outputs.run == 'true'
@@ -537,7 +536,7 @@ jobs:
 
       - name: Build the collation tests and the CLI
         if: steps.changes.outputs.run == 'true'
-        run: dotnet build eng/ci/macos-collation.slnf -c Release -p:EnableNETAnalyzers=false -p:ProduceReferenceAssembly=false -p:NuGetAudit=false
+        run: dotnet build eng/ci/macos-collation.slnf -c Release -p:EnableNETAnalyzers=false -p:ProduceReferenceAssembly=false
 
       - name: macOS host ICU tests
         if: steps.changes.outputs.run == 'true'

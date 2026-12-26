@@ -23,16 +23,16 @@ public static class ForallBindingRewriter
         IReadOnlyList<Plan> Plans);
 
     public static RewriteResult Rewrite(
-        string source, IReadOnlyList<SourceModule> systemModules, AnalysisResult? precomputedAnalysis = null)
+        string source, IReadOnlyList<SourceModule> systemModules, AnalysisResult? precomputedAnalysis = null, string? resolvedModuleName = null)
     {
         if (systemModules is null) throw new ArgumentNullException(nameof(systemModules));
-        return Rewrite(source, [.. systemModules.Select(m => m.Module)], precomputedAnalysis);
+        return Rewrite(source, [.. systemModules.Select(m => m.Module)], precomputedAnalysis, resolvedModuleName);
     }
 
     public static RewriteResult Rewrite(
-        string source, IReadOnlyList<ParsedModule>? systemModules = null, AnalysisResult? precomputedAnalysis = null)
+        string source, IReadOnlyList<ParsedModule>? systemModules = null, AnalysisResult? precomputedAnalysis = null, string? resolvedModuleName = null)
     {
-        var planned = Plans(source, systemModules, precomputedAnalysis);
+        var planned = Plans(source, systemModules, precomputedAnalysis, resolvedModuleName);
         if (planned.Output is null || planned.Plans.Count == 0)
             return planned;
 
@@ -41,14 +41,14 @@ public static class ForallBindingRewriter
     }
 
     public static RewriteResult Plans(
-        string source, IReadOnlyList<SourceModule> systemModules, AnalysisResult? precomputedAnalysis = null)
+        string source, IReadOnlyList<SourceModule> systemModules, AnalysisResult? precomputedAnalysis = null, string? resolvedModuleName = null)
     {
         if (systemModules is null) throw new ArgumentNullException(nameof(systemModules));
-        return Plans(source, [.. systemModules.Select(m => m.Module)], precomputedAnalysis);
+        return Plans(source, [.. systemModules.Select(m => m.Module)], precomputedAnalysis, resolvedModuleName);
     }
 
     public static RewriteResult Plans(
-        string source, IReadOnlyList<ParsedModule>? systemModules = null, AnalysisResult? precomputedAnalysis = null)
+        string source, IReadOnlyList<ParsedModule>? systemModules = null, AnalysisResult? precomputedAnalysis = null, string? resolvedModuleName = null)
     {
         if (source is null) throw new ArgumentNullException(nameof(source));
         var (parsed, parseDiagnostics, tree) = SourceModule.TryParseWithTree(source);
@@ -59,8 +59,9 @@ public static class ForallBindingRewriter
         IReadOnlyList<Diagnostic> diagnostics;
         if (precomputedAnalysis is not null)
         {
+            var targetName = resolvedModuleName ?? module.Name;
             diagnostics = precomputedAnalysis.ModuleDiagnostics
-                .Where(item => item.ModuleName == module.Name)
+                .Where(item => item.ModuleName == targetName)
                 .Select(item => item.Diagnostic)
                 .ToList();
         }
