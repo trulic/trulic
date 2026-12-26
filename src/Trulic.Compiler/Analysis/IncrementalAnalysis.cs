@@ -30,6 +30,7 @@ internal sealed class IncrementalAnalysis
     private readonly Lazy<System.Collections.Immutable.ImmutableArray<Hir.BoundDecl>>[] _strippedBaselineDecls;
     private readonly Lazy<ScopeFeatureFlags> _scopeFeatures;
     private readonly Lazy<HashSet<string>> _governedSymbolNames;
+    private readonly Lazy<IReadOnlyDictionary<string, ParsedModule>> _modulesByName;
     private readonly Lazy<HashSet<string>> _tagAffectedModules;
     private readonly Lazy<HashSet<string>> _tagCalledFunctions;
     private readonly Lazy<HashSet<string>> _checkCalledFunctions;
@@ -287,6 +288,7 @@ internal sealed class IncrementalAnalysis
             () => BuildStrippedBaselineDecls(i, baseline)))];
         _scopeFeatures = new Lazy<ScopeFeatureFlags>(() => ComputeScopeFeatures(baseline.Modules));
         _governedSymbolNames = new Lazy<HashSet<string>>(() => ComputeGovernedSymbolNames(baseline.Modules));
+        _modulesByName = new Lazy<IReadOnlyDictionary<string, ParsedModule>>(() => ModuleVisibility.BuildModuleLookup(baseline.Modules));
         _tagAffectedModules = new Lazy<HashSet<string>>(() => ComputeTagAffectedModules(baseline.Modules));
         _tagCalledFunctions = new Lazy<HashSet<string>>(() => ReachableFrom(
             _calls.Value, _calls.Value.Modules.Where(node => _tagAffectedModules.Value.Contains(node.Value)).Select(node => node.Key)));
@@ -606,10 +608,13 @@ internal sealed class IncrementalAnalysis
                 && string.CompareOrdinal(report.Diagnostic.Code, "TRULIC3000") < 0);
         bool Kept(ModuleDiagnostic report) =>
             !InWritten(report)
+            && !(report.Diagnostic.Code == DiagnosticCodes.UnusedImport
+                && string.Equals(report.ModuleName, changed.Name, StringComparison.Ordinal))
             && !(ceilingDropped && report.Diagnostic.Code == DiagnosticCodes.ComplexityCeilingExceeded
                 && string.Equals(report.ModuleName, changed.Name, StringComparison.Ordinal));
         var diagnostics = _baseline.ModuleDiagnostics.Where(Kept)
             .Concat(analysis.ModuleDiagnostics.Where(InChange))
+            .Concat(UnusedImportAnalyzer.Analyze(changed, _modulesByName.Value).Select(report => new ModuleDiagnostic(changed.Name, report)))
             .ToList();
 
         var modules = _baseline.Modules.ToArray();

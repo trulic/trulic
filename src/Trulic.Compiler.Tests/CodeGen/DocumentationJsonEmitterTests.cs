@@ -105,7 +105,7 @@ public class DocumentationJsonEmitterTests
         var modules = Trulic.Compiler.Tests.Analysis.AliasFieldScopeCases.Sources(route, ownerReverse, callerReverse, rightBase)
             .Select(TrulicParser.Parse).ToList();
         var clean = route is "private-callers" or "sole-public";
-        Assert.Equal(clean ? [] : new[] { "TRULIC2082" }, SemanticAnalyzer.Analyze(modules).Diagnostics.Select(d => d.Code));
+        Assert.Equal(clean ? [] : new[] { "TRULIC2082" }, SemanticAnalyzer.Analyze(modules).Diagnostics.Where(d => d.Code != DiagnosticCodes.UnusedImport).Select(d => d.Code));
         var owner = ModuleAnalysis.Build(modules[^1], modules);
         var refuses = route is "owner" or "owner-private" or "local" || (!clean && rightBase == "String");
         Assert.Equal(refuses ? null : api == "base" ? "Integer" : "Item", api == "base"
@@ -129,7 +129,7 @@ public class DocumentationJsonEmitterTests
     {
         var modules = Trulic.Compiler.Tests.Analysis.AliasFieldScopeCases.ContradictorySources(ownerReverse, privateCaller)
             .Select(TrulicParser.Parse).ToList();
-        Assert.Equal(["TRULIC2082"], SemanticAnalyzer.Analyze(modules).Diagnostics.Select(d => d.Code));
+        Assert.Equal(["TRULIC2082"], SemanticAnalyzer.Analyze(modules).Diagnostics.Where(d => d.Code != DiagnosticCodes.UnusedImport).Select(d => d.Code));
         var owner = ModuleAnalysis.Build(modules[^1], modules);
         var checks = owner.MemberAliasChecks("Added", "Value");
         Assert.Equal(((string?)null, (string?)null, "0:"),
@@ -155,7 +155,7 @@ public class DocumentationJsonEmitterTests
             $"module Links.Right\n{(hidden ? "private " : "")}type Item: {rightBase}",
             $"module Links.Use\n{imports}"
         }.Select(TrulicParser.Parse).ToList();
-        Assert.Equal(hidden ? [] : new[] { "TRULIC2082" }, SemanticAnalyzer.Analyze(modules).Diagnostics.Select(d => d.Code));
+        Assert.Equal(hidden ? [] : new[] { "TRULIC2082" }, SemanticAnalyzer.Analyze(modules).Diagnostics.Where(d => d.Code != DiagnosticCodes.UnusedImport).Select(d => d.Code));
         var owner = ModuleAnalysis.Build(modules[2], modules);
         var agrees = hidden || rightBase == "Integer";
         Assert.Equal(agrees ? "Integer" : null, owner.MemberBaseTypeName("Added", "Value"));
@@ -178,7 +178,7 @@ public class DocumentationJsonEmitterTests
             "module Links.Right\nimport Links.Root\ntype Hop: State\ntype Top: Hop",
             $"module Links.Use\n{imports}\nimport Links.Root"
         }.Select(TrulicParser.Parse).ToList();
-        Assert.Equal(["TRULIC2082"], SemanticAnalyzer.Analyze(modules).Diagnostics.Select(d => d.Code));
+        Assert.Equal(["TRULIC2082"], SemanticAnalyzer.Analyze(modules).Diagnostics.Where(d => d.Code != DiagnosticCodes.UnusedImport).Select(d => d.Code));
         Assert.Equal(mixed || reverse, ModuleAnalysis.Build(modules[3], modules).AliasChainReadsAsDeclared("Top"));
     }
 
@@ -311,7 +311,7 @@ public class DocumentationJsonEmitterTests
             $"module Links.Use\n{imports}\nprivate pure Read({(returning ? "" : "h: Holder")}): Integer {{ return {expression} }}"
         }.Select(TrulicParser.Parse).ToList();
         var analysis = SemanticAnalyzer.Analyze(modules);
-        Assert.Empty(analysis.Diagnostics);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Code != DiagnosticCodes.UnusedImport);
         var model = DocSystemBuilder.Build(modules, supplied ? analysis : null).System;
         var expected = new List<string> { "Links.Facade." + (returning ? "Make" : "Holder") + ":Links.Use" };
         if (generic) expected.Add("Links.Types.Box:Links.Facade,Links.Use");
@@ -392,7 +392,7 @@ public class DocumentationJsonEmitterTests
             $"module Links.Use\nimport Links.Library\nimport Links.Unused\npure Run(n: Integer): Integer {{\n  {body}\n\n  verify \"{route}\" {{ (1) == 1 }}\n}}"
         }.Select(TrulicParser.Parse).ToList();
         var analysis = SemanticAnalyzer.Analyze(modules);
-        Assert.Empty(analysis.Diagnostics);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Code != DiagnosticCodes.UnusedImport);
         var model = DocSystemBuilder.Build(modules, analysis).System;
         Assert.Equal([$"Links.Library:{kind}:{name}:Links.Use"], model.ReferenceIndex.Select(e =>
             $"{e.Module}:{e.Kind}:{e.Name}:{string.Join(',', e.ReferencedBy)}"));
@@ -539,7 +539,7 @@ public class DocumentationJsonEmitterTests
         }.Select(TrulicParser.Parse).ToList();
         if (reverseModules) modules.Reverse();
         var analysis = SemanticAnalyzer.Analyze(modules);
-        Assert.Empty(analysis.Diagnostics);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Code != DiagnosticCodes.UnusedImport);
         var use = modules.Single(m => m.Name == "Links.Use");
         var type = variant ? use.Declarations.OfType<UnionDeclarationSyntax>().Single().Variants.Single().Fields.Single().Type!
             : use.Declarations.OfType<ShapeDeclarationSyntax>().Single().Fields.Single().Type!;
@@ -776,7 +776,7 @@ public class DocumentationJsonEmitterTests
             "module Links.Right\nimport Links.Root\ntype Hop: State\ntype Top: Hop",
             "module Links.Use\nimport Links.Left\nimport Links.Right\nimport Links.Root"
         }.Select(TrulicParser.Parse).ToList();
-        Assert.Equal(["TRULIC2082"], SemanticAnalyzer.Analyze(modules).Diagnostics.Select(d => d.Code));
+        Assert.Equal(["TRULIC2082"], SemanticAnalyzer.Analyze(modules).Diagnostics.Where(d => d.Code != DiagnosticCodes.UnusedImport).Select(d => d.Code));
         var owner = ModuleAnalysis.Build(modules[3], modules);
         Assert.True(owner.AliasChainReadsAsDeclared("Hop"));
         Assert.False(owner.AliasChainReadsAsDeclared("Top"));
@@ -988,7 +988,7 @@ public class DocumentationJsonEmitterTests
             "module Private.Library\nprivate type Base: Decimal",
             $"module Beta.Narrow\n{imports}\nshape Box {{ Value: Public }}"
         }.Select(TrulicParser.Parse).ToList();
-        Assert.Empty(SemanticAnalyzer.Analyze(modules).Diagnostics);
+        Assert.DoesNotContain(SemanticAnalyzer.Analyze(modules).Diagnostics, d => d.Code != DiagnosticCodes.UnusedImport);
         var owner = ModuleAnalysis.Build(modules[2], modules);
         Assert.True(owner.AliasChainReadsAsDeclared("Public"));
         Assert.Equal("Integer", owner.BaseTypeName("Public"));

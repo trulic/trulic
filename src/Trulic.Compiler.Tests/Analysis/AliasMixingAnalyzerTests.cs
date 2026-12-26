@@ -99,7 +99,7 @@ public class AliasMixingAnalyzerTests
               verify "mixed" { (1) == {{(body ? "true" : "Other(1)")}} }
             }
             """);
-        var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([c, b, a]).Diagnostics);
+        var diagnostic = Assert.Single(SemanticAnalyzer.Analyze([c, b, a]).Diagnostics, d => d.Code != DiagnosticCodes.UnusedImport);
         Assert.Equal(DiagnosticCodes.DistinctAliasMixing, diagnostic.Code);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         var function = Assert.Single(a.Declarations.OfType<FunctionDeclarationSyntax>());
@@ -295,12 +295,13 @@ public class AliasMixingAnalyzerTests
             Assert.Equal(new BoundTypeIdentity.Declared("C", member.MemberName == "Order" ? other : "UserId"), bound.Identity);
         }
         Assert.Equal(carrier == "call" ? 1 : 2, sites.Count);
+        var findings = result.Diagnostics.Where(d => d.Code != DiagnosticCodes.UnusedImport);
         if (relation != "sibling")
         {
-            Assert.Empty(result.Diagnostics);
+            Assert.Empty(findings);
             return;
         }
-        var diagnostic = Assert.Single(result.Diagnostics);
+        var diagnostic = Assert.Single(findings);
         Assert.Equal(DiagnosticCodes.DistinctAliasMixing, diagnostic.Code);
         Assert.Equal(DiagnosticSeverity.Error, diagnostic.Severity);
         var siteNode = carrier == "call" ? sites[0].Node

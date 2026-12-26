@@ -512,7 +512,7 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
                 or DiagnosticCodes.UndefinedType or DiagnosticCodes.VerificationBeforeBody
                 or DiagnosticCodes.RowLeadingSubject or DiagnosticCodes.MissingCapabilityLabel or DiagnosticCodes.CapabilityLabelCaseMismatch
                 or DiagnosticCodes.RetiredIsComparison or DiagnosticCodes.RowTagClaim or DiagnosticCodes.IgnoredEntityField
-                or DiagnosticCodes.RetiredTableKeyword)).ToList();
+                or DiagnosticCodes.RetiredTableKeyword or DiagnosticCodes.UnusedImport)).ToList();
         if (candidates.Count == 0) yield break;
         var tree = snapshot.Tree;
         var offered = new HashSet<SourceFix>();

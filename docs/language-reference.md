@@ -436,6 +436,14 @@ qualifiers, and the bare name means that one declaration, so
 `import P.Lib as L { E }` beside `import P.Lib as A { E }` binds `E`, `L.E`
 and `A.E` to `P.Lib`'s `E` with no conflict.
 
+An import that the module uses nowhere is the warning `TRULIC2232`, and so is a
+name of an import list. A name counts as used when the module writes it, or a
+case of the type it names, outside its imports. A code span in a doc comment or
+a rationale counts too, since the generated documentation links it. An import
+with no list counts as used when any name of the other module does, or when the
+module writes its qualifier. The editor's quick fix and `trulic compile fix`
+remove the unused import or name, unless a comment stands beside it.
+
 A name that the module neither declares nor imports, and that another module of
 the system declares, is refused with its usual code: `TRULIC2001` for a type and
 `TRULIC2002` for a function or a qualified name (`Color.Red`). The message names

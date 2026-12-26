@@ -246,6 +246,7 @@
 | TRULIC2226 | DecisionInputNotPath |
 | TRULIC2230 | DeclaredMethodCall |
 | TRULIC2231 | ExampleCycle |
+| TRULIC2232 | UnusedImport |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 
