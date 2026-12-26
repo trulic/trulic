@@ -218,9 +218,15 @@ internal static class HostCompilation
             : Run(GenerateForCachedSingleModule(hostSource, "/domain/Discard.trulic", module), new DiscardedOutcomeAnalyzer());
 
     internal static ImmutableArray<Diagnostic> AnalyzeAliasDefaults(string hostSource, string module, bool referenced)
+        => AnalyzeAliases(new AliasDefaultAnalyzer(), hostSource, module, referenced);
+
+    internal static ImmutableArray<Diagnostic> AnalyzeAliasEqualities(string hostSource, string module, bool referenced)
+        => AnalyzeAliases(new SiblingAliasEqualityAnalyzer(), hostSource, module, referenced);
+
+    private static ImmutableArray<Diagnostic> AnalyzeAliases(DiagnosticAnalyzer analyzer, string hostSource, string module, bool referenced)
         => referenced
-            ? AnalyzeAgainstReferencedDomain(hostSource, module, new AliasDefaultAnalyzer())
-            : Run(GenerateForCachedSingleModule(hostSource, "/domain/Aliases.trulic", module), new AliasDefaultAnalyzer());
+            ? AnalyzeAgainstReferencedDomain(hostSource, module, analyzer)
+            : Run(GenerateForCachedSingleModule(hostSource, "/domain/Aliases.trulic", module), analyzer);
 
     private static CSharpCompilation GenerateForCachedSingleModule(string hostSource, string modulePath, string moduleSource)
     {

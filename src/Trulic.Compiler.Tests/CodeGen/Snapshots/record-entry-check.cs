@@ -54,7 +54,7 @@ public readonly record struct Pile : global::System.IComparable<Pile>, global::T
     }
 
     public static implicit operator global::Trulic.Runtime.TrulicMap<Account, Pile>(Pile self) => self.Value;
-    public static implicit operator Pile(global::Trulic.Runtime.TrulicMap<Account, Pile> value) => Create(value);
+    public static explicit operator Pile(global::Trulic.Runtime.TrulicMap<Account, Pile> value) => Create(value);
 
     public bool Equals(Pile other) => global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<global::Trulic.Runtime.TrulicMap<Account, Pile>>(this.Value, other.Value);
 

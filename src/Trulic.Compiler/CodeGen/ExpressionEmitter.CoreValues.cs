@@ -589,7 +589,7 @@ internal sealed partial class ExpressionEmitSession
         }
 
         if (owner is not null && TypeCaseHolding(owner, construct.Case) is { } union)
-            return $"new {Spelled(union)}({string.Join(", ", construct.Payload.Select(field => TypeCaseOperand(field.Value, union)))})";
+            return $"new {Spelled(union)}({string.Join(", ", construct.Payload.Select(field => Value(field.Value)))})";
         var defaultInstance = construct.Type is { TypeArguments.Count: > 0 } defaultTyped && owner is not null
             && defaultTyped.Identity == (BaseOf(owner) ?? owner).Identity
                 ? BaseOf(defaultTyped) ?? defaultTyped

@@ -495,6 +495,37 @@ public sealed class LandingConversionE2ETests
               verify "row" { ([]) == Pile([]) }
             }
             """, ["row"]),
+        // #1559: a base value enters an alias only through a conversion the emitter writes.
+        ["fold-seed-of-an-alias-at-return"] = ("""
+            module Landing
+            type Total: Integer
+              check value > 0 rejects NotPositive("positive")
+            pure Last(xs: List<Integer>, seed: Integer): Total
+            {
+              let start: Total = seed
+              return xs.fold(start, (acc, x) => x)
+
+              verify "step" { ([2, 3], 1) == 3 }
+              verify "seed" { ([], 1) == 1 }
+            }
+            """, ["step", "seed"]),
+        ["type-case-of-an-alias"] = ("""
+            module Landing
+            shape Pair<T> { V: T }
+            type Text: Pair<String>
+            type Count: Integer
+            union Held(Text, Count)
+            pure Size(h: Held): Integer
+            {
+              return match h {
+                Text { V: v } => v.Length
+                Count c => c
+              }
+
+              verify "shape" { (Pair { V: "hi" }) == 2 }
+              verify "number" { (5) == 5 }
+            }
+            """, ["shape", "number"]),
     };
 
     public static TheoryData<string> Forms() => [.. Modules.Keys];
@@ -674,20 +705,14 @@ public sealed class LandingConversionE2ETests
         Assert.All(rows, row => Assert.EndsWith(": Pass", row, StringComparison.Ordinal));
     }
 
-    /// <summary>
-    /// A whole-number literal at a union with type cases names its case with
-    /// a cast only where another case takes the literal too, so the host
-    /// overload would be ambiguous (#1479); a union whose one number case
-    /// alone takes it emits the literal as it did. Two number cases at the
-    /// host's own types (`long` and `decimal`, or `long` and `Rational`)
-    /// resolve the bare literal to `long` already, so they take no cast.
-    /// </summary>
+    /// <summary>A whole-number literal at a union with an <c>Integer</c> case takes that case beside another case it could
+    /// enter (#1479). A base value enters an alias only by a cast, so the host overload is never ambiguous.</summary>
     [Theory]
-    [InlineData("String, Integer", "new global::U.Choice(2)", "(long)(2)")]
-    [InlineData("UserId, Integer", "new global::U.Choice((long)(2))", "Choice(2)")]
-    [InlineData("Integer, Decimal", "new global::U.Choice(2)", "(long)(2)")]
-    [InlineData("Integer, Rational", "new global::U.Choice(2)", "(long)(2)")]
-    public void ALiteralAtAUnion_IsCastOnlyWhereTwoCasesTakeIt(string cases, string emitted, string absent)
+    [InlineData("String, Integer")]
+    [InlineData("UserId, Integer")]
+    [InlineData("Integer, Decimal")]
+    [InlineData("Integer, Rational")]
+    public void ALiteralAtAUnion_TakesItsIntegerCaseWithoutACast(string cases)
     {
         var module = TrulicParser.Parse($$"""
             module U
@@ -700,8 +725,8 @@ public sealed class LandingConversionE2ETests
             && d.Code != Trulic.Compiler.Diagnostics.DiagnosticCodes.MissingHappyPathVerification);
         var functions = Assert.Single(
             CodeGenPipeline.EmitProject([module], ["U.trulic"], config: null), e => e.HintName == "UFunctions.g.cs");
-        Assert.Contains(emitted, functions.SourceText);
-        Assert.DoesNotContain(absent, functions.SourceText);
+        Assert.Contains("new global::U.Choice(2)", functions.SourceText);
+        Assert.DoesNotContain("(long)(2)", functions.SourceText);
     }
 
     /// <summary>

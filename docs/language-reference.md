@@ -1976,7 +1976,7 @@ sanctioned ingest seams:
   source as NFC or NFD.
 
 *Caveat:* values constructed host-side through the generated constructors or
-implicit conversions bypass normalization. Route untrusted or user-entered text
+casts bypass normalization. Route untrusted or user-entered text
 through the boundary parsers; host code that constructs values directly is
 responsible for handing over NFC strings.
 
@@ -2262,8 +2262,17 @@ and so does a host `alias with { Value = … }`:
   `error`, and the generated union `Alias.CreateRejection` when the checks
   name rejections of more than one owner and no check rejects with text only.
   When each check rejects with text only, `E` is `String`.
-- The constructor `new Alias(baseValue)` and the implicit conversion from the
-  base type throw `AliasValidationException` for a failed check (below).
+- The constructor `new Alias(baseValue)` and the cast `(Alias)baseValue` throw
+  `AliasValidationException` for a failed check (below).
+
+C# reads an alias as its base type, and as each type on its alias chain,
+without a cast. A base value enters an alias only in one of the three ways
+above, also when the alias has no check, so `Price p = raw;` does not compile
+([ADR-0109](adr/0109-an-alias-is-entered-by-a-cast-in-csharp.md)).
+In C#, `==` and `!=` between two different aliases would compare their base
+values. The analyzer that ships with `Trulic.Runtime` refuses them with
+`TRULICA005`, as a module does with TRULIC2093, unless one alias is built on
+the other. Write `.Value` on both sides to compare the base values.
 
 `default(Alias)` and `new Alias()` run no code, so they hold the base type's
 default value without a check. Generated host entries re-run the checks on each

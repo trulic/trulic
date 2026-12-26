@@ -213,8 +213,8 @@ of a union or an error has a record under `.Variants`.
 The host keeps these jobs:
 
 - **Parse input at the boundary.** `T.Parse(raw)` returns every error with its
-  path and code. A direct conversion to an alias runs the check and throws on an
-  invalid value.
+  path and code. `Money.Create(amount)` returns the rejection as a value. The
+  cast `(Money)amount` from the base type throws on an invalid value.
 - **Supply each capability.** Pass one `DateTimeOffset` from one clock for
   `Moment`.
 - **Map each rejection.** The rejection is data: choose the response, the retry
