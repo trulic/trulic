@@ -46,10 +46,14 @@ internal sealed class CheckedType : IValidationMetadataProvider, IDisplayMetadat
         if (Bound.Of(context.Key.ModelType) is null) return;
         context.ValidationMetadata.ValidateChildren = false;
         if (IsPartOfHostType(context.Key)) return;
-        // MVC adds a required check of its own to a type that is not nullable. The attributes of the host stay.
-        context.ValidationMetadata.IsRequired = context.Attributes.OfType<RequiredAttribute>().Any();
-        for (var i = context.ValidationMetadata.ValidatorMetadata.Count - 1; i >= 0; i--)
-            if (!context.Attributes.Contains(context.ValidationMetadata.ValidatorMetadata[i])) context.ValidationMetadata.ValidatorMetadata.RemoveAt(i);
+        // MVC gives a type that is not nullable this attribute. Each other rule is one of the host, and stays.
+        if (context.ValidationMetadata.ValidatorMetadata.OfType<RequiredAttribute>().FirstOrDefault() is not { } required)
+            context.ValidationMetadata.IsRequired ??= false;
+        else if (required.AllowEmptyStrings && !context.Attributes.Contains(required))
+        {
+            context.ValidationMetadata.ValidatorMetadata.Remove(required);
+            context.ValidationMetadata.IsRequired = false;
+        }
     }
 
     /// <summary>JSON can fill a type of the host without the binder, so MVC still requires each part of that type.</summary>

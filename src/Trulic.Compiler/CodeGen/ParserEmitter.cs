@@ -1199,7 +1199,7 @@ public static class ParserEmitter
             sb.AppendLine("        }");
         }
         sb.AppendLine($"        if (!{EmittedTypeNames.ParseSupportClass}.AsMap(input, out {EmittedFrameworkTypeNames.IReadOnlyDictionary}<string, object?> map)) {{ errors.Add(new {EmittedTypeNames.ParseError}(path, \"InvalidFormat\")); return {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors); }}");
-        sb.AppendLine($"        if (!map.TryGetValue({Quote(UnionTag)}, out object? __tagObj) || __tagObj is not string __tag)");
+        sb.AppendLine($"        if (!map.TryGetValue({Quote(UnionTag)}, out object? __tagObj) || {EmittedTypeNames.ParseSupportClass}.Unwrap(__tagObj) is not string __tag)");
         sb.AppendLine($"        {{ errors.Add(new {EmittedTypeNames.ParseError}(path, \"UnknownUnionTag\", null, new {EmittedFrameworkTypeNames.Dictionary}<string, string> {{ [\"availableTags\"] = {Quote(available)} }})); return {EmittedTypeNames.ParseResult}.Failure<{resultType}>(errors); }}");
         sb.AppendLine("        switch (__tag)");
         sb.AppendLine("        {");

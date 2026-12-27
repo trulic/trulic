@@ -23,8 +23,11 @@ internal static class ExampleEmitter
     private const string HelperNamespace = "Trulic.Generated";
     private const string HelperClass = "TrulicExamples";
 
-    // The writer refuses a deeper value, and the reader of `System.Text.Json` stops at 64 by default.
+    /// <summary>The levels of JSON that <c>Restore</c> reads.</summary>
     private const int MaxDepth = 1000;
+
+    /// <summary>The levels of a map key that the parser of the DLL reads.</summary>
+    private const int MaxKeyDepth = 64;
 
     internal const string HelperHint = "__" + HelperClass + ".g.cs";
 
@@ -146,7 +149,7 @@ internal static class ExampleEmitter
             BoundTypeIdentity.Case held => (held.ModuleName, held.UnionName),
             _ => ("", ""),
         };
-        return analysis.ModuleNamed(declaring) is { } home && !VisibilityAnalyzer.Exports(home, name)
+        return analysis.ModuleNamed(declaring) is { } home && !VisibilityAnalyzer.ExportsType(home, name)
             ? name
             : type.TypeArguments.Select(argument => HiddenIn(argument, analysis)).FirstOrDefault(found => found is not null);
     }
@@ -195,16 +198,18 @@ internal static class ExampleEmitter
     private static string Quote(string text) => "\"" + CSharpSpelling.EscapeStringLiteral(text) + "\"";
 
     // The wire form that the generated converters write (WireFormWriter), over a value of the evaluator.
-    private static string Json(object? value, ParserEmitter.Registry registry)
+    private static string Json(object? value, ParserEmitter.Registry registry, int maxDepth = MaxDepth)
     {
         using var buffer = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, MaxDepth = MaxDepth }))
+        using (var writer = new Utf8JsonWriter(buffer, new JsonWriterOptions { Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping, MaxDepth = maxDepth }))
             Write(writer, value, registry);
         return Encoding.UTF8.GetString(buffer.ToArray());
     }
 
     private static void Write(Utf8JsonWriter writer, object? value, ParserEmitter.Registry registry)
     {
+        if (writer.CurrentDepth == writer.Options.MaxDepth)
+            throw new CoreEvaluationRefusal($"it holds a value with more than {writer.Options.MaxDepth} levels");
         switch (value)
         {
             case EvaluatedAlias alias:
@@ -300,7 +305,7 @@ internal static class ExampleEmitter
         long whole => whole.ToString(CultureInfo.InvariantCulture),
         decimal number => number.ToString(CultureInfo.InvariantCulture),
         bool truth => truth ? "true" : "false",
-        EvaluatedObject or TrulicList<object?> or TrulicMap<object, object?> or Option<object?> => Json(key, registry),
+        EvaluatedObject or TrulicList<object?> or TrulicMap<object, object?> or Option<object?> => Json(key, registry, MaxKeyDepth),
         _ => ScalarText(key),
     };
 

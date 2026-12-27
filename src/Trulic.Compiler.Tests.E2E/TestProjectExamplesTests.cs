@@ -336,6 +336,16 @@ public sealed class TestProjectExamplesTests
               Id: Integer
             }
 
+            // A function can have the name of a type.
+            pure Secret(id: Integer): Integer
+            {
+              return id
+
+              verify "same" {
+                (1) == 1
+              }
+            }
+
             shape Box<T> {
               Items: List<T>
 
@@ -384,6 +394,38 @@ public sealed class TestProjectExamplesTests
             for (var box = Shop.Boxes.BoxExamples.Depth60; box.Nested.Length > 0; box = box.Nested[0]) depth++;
             return depth.ToString();
             """, Build(shop)));
+    }
+
+    /// <summary>A map key with parts is JSON text in the JSON, and the DLL reads that text with a limit of its own.</summary>
+    [Fact]
+    public void AMapKeyThatIsTooDeep_IsAMemberThatNoTestCanUse()
+    {
+        static string Key(int levels) => $"{string.Concat(Enumerable.Repeat("Key.More(", levels - 1))}Key.End{new string(')', levels - 1)}";
+        var shop = new Project("Shop", "{}", ("Tables.trulic", $$"""
+            module Shop.Tables
+
+            union Key {
+              End
+              More(Next: Key)
+            }
+
+            shape Table {
+              Rows: Map<Key, String>
+
+              example Deep {
+                Rows: Map<Key, String> { {{Key(64)}}: "a" }
+              }
+
+              example TooDeep {
+                Rows: Map<Key, String> { {{Key(65)}}: "a" }
+              }
+            }
+            """));
+        var tests = ExamplesOf(shop);
+
+        Assert.Empty(tests.Diagnostics);
+        Assert.Contains("Reason: it holds a value with more than 64 levels.\", error: true)]\n    public static global::Shop.Tables.Table TooDeep", tests.Sources.Single(source => source.Hint == "Shop.Tables.Examples.g.cs").Text);
+        Assert.Equal("1", Run(tests, "return Shop.Tables.TableExamples.Deep.Rows.Length.ToString();", Build(shop)));
     }
 
     [Fact]

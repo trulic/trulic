@@ -384,7 +384,7 @@ public closed record Shape : global::System.IComparable<Shape>
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Shape>(errors); }
-        if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
+        if (!map.TryGetValue("$type", out object? __tagObj) || __TrulicParseSupport.Unwrap(__tagObj) is not string __tag)
         { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Circle, Rect, Point" })); return global::Trulic.Runtime.ParseResult.Failure<Shape>(errors); }
         switch (__tag)
         {
@@ -816,7 +816,7 @@ public closed record Cell : global::System.IComparable<Cell>
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Cell>(errors); }
-        if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
+        if (!map.TryGetValue("$type", out object? __tagObj) || __TrulicParseSupport.Unwrap(__tagObj) is not string __tag)
         { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "One, Empty" })); return global::Trulic.Runtime.ParseResult.Failure<Cell>(errors); }
         switch (__tag)
         {
@@ -1127,7 +1127,7 @@ public closed record Wrapper : global::System.IComparable<Wrapper>
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Wrapper>(errors); }
-        if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
+        if (!map.TryGetValue("$type", out object? __tagObj) || __TrulicParseSupport.Unwrap(__tagObj) is not string __tag)
         { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Holds, Nothing" })); return global::Trulic.Runtime.ParseResult.Failure<Wrapper>(errors); }
         switch (__tag)
         {
@@ -1435,7 +1435,7 @@ public closed record GateFault : global::System.IComparable<GateFault>
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<GateFault>(errors); }
-        if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
+        if (!map.TryGetValue("$type", out object? __tagObj) || __TrulicParseSupport.Unwrap(__tagObj) is not string __tag)
         { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "NonPositiveCircle" })); return global::Trulic.Runtime.ParseResult.Failure<GateFault>(errors); }
         switch (__tag)
         {

@@ -30,7 +30,7 @@ internal static class RawInput
                 node = node.Child(part);
             node.Texts = StringValues.Concat(node.Texts, texts);
         }
-        return root.Read("") as IReadOnlyDictionary<string, object?> ?? ImmutableDictionary<string, object?>.Empty;
+        return root.Read() as IReadOnlyDictionary<string, object?> ?? ImmutableDictionary<string, object?>.Empty;
     }
 
     /// <summary>The value of <paramref name="name"/> with the names below it, such as <c>tags</c> and <c>tags[0]</c>.</summary>
@@ -111,16 +111,13 @@ internal static class RawInput
             return child;
         }
 
-        public object? Read(string part)
+        public object? Read()
         {
             var parts = new Dictionary<string, object?>(StringComparer.OrdinalIgnoreCase);
             foreach (var (name, child) in _children ?? [])
-                parts[name] = child.Read(name);
+                parts[name] = child.Read();
             var fields = parts.Where(each => each.Value is not null).ToDictionary(StringComparer.OrdinalIgnoreCase);
-            if (Value(Texts) is { } value)
-                return fields.Count != 0 ? new TextAndParts()
-                    // A generated union parser reads the name of its case as plain text.
-                    : part.Equals(CaseName, StringComparison.OrdinalIgnoreCase) ? TrulicParseSupport.Unwrap(value) : value;
+            if (Value(Texts) is { } value) return fields.Count != 0 ? new TextAndParts() : value;
             return fields.Count == 0 ? null : Items(parts) is { } items ? new Indexed(items, fields) : fields;
         }
 

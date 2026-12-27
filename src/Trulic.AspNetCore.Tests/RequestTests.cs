@@ -60,6 +60,8 @@ public sealed class RequestTests(ShopHost shop) : IClassFixture<ShopHost>
         { "GET", "/batch?utm=1", null, null, "200 [\"none\"]" },
         { "GET", "/batch?[0].sku=A&[0].count=1", null, null, "200 [\"1\"]" },
         { "GET", "/batch?lines[0].sku=A&lines[0].count=0", null, null, """400 {"lines[0].count":["InvalidQuantity"]}""" },
+        // In a map, the same text is a key like each other one.
+        { "GET", "/tags?[$TYPE]=1&[size]=1&[size]=2", null, null, "200 [\"$TYPE=1 size=2\"]" },
         { "GET", "/status?$type=Draft", null, null, "200 [\"Draft { }\"]" },
         { "GET", "/status?status.$Type=Draft", null, null, "200 [\"Draft { }\"]" },
         { "GET", "/status?$type=Paid", null, null, """400 {"Paid.reference":["MissingRequired"]}""" },
@@ -143,12 +145,14 @@ public sealed class RequestTests(ShopHost shop) : IClassFixture<ShopHost>
     }
 
     [Theory]
-    [InlineData("?channel=Web", "200 [\"Web\"]")]
-    [InlineData("", """400 {"channel":["The channel field is required."]}""")]
-    [InlineData("?channel=Phone", """400 {"channel":["The channel field does not equal any of the values specified in AllowedValuesAttribute."]}""")]
-    [InlineData("?channel=Fax", """400 {"channel":["UnknownEnumValue"]}""")]
-    public async Task AValidationAttribute_OfTheHost_StillApplies(string query, string expected) =>
-        Assert.Equal(expected, await AnswerAsync("GET", "/mvc/limited" + query));
+    [InlineData("limited?channel=Web", "200 [\"Web\"]")]
+    [InlineData("limited", """400 {"channel":["The channel field is required."]}""")]
+    [InlineData("limited?channel=Phone", """400 {"channel":["The channel field does not equal any of the values specified in AllowedValuesAttribute."]}""")]
+    [InlineData("limited?channel=Fax", """400 {"channel":["UnknownEnumValue"]}""")]
+    [InlineData("restricted?restricted=Web", "200 [\"Web\"]")]
+    [InlineData("restricted?restricted=Phone", """400 {"restricted":["The restricted field does not equal any of the values specified in AllowedValuesAttribute."]}""")]
+    public async Task AValidationRule_OfTheHost_StillApplies(string path, string expected) =>
+        Assert.Equal(expected, await AnswerAsync("GET", "/mvc/" + path));
 
     [Fact]
     public async Task ABinderOfTheHost_ReadsItsOwnValue() =>

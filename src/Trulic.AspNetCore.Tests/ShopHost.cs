@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
+using Microsoft.AspNetCore.Mvc.ModelBinding.Metadata;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Shop.Orders;
@@ -25,7 +26,7 @@ public sealed class ShopHost : IAsyncLifetime
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Development" });
         builder.WebHost.UseKestrel(server => server.Limits.MaxRequestBodySize = 4096).UseUrls("http://127.0.0.1:0");
         builder.Logging.ClearProviders();
-        builder.Services.AddControllers().AddApplicationPart(typeof(ShopHost).Assembly).AddTrulic();
+        builder.Services.AddControllers(options => options.ModelMetadataDetailsProviders.Add(new WebOnly())).AddApplicationPart(typeof(ShopHost).Assembly).AddTrulic();
         configure?.Invoke(builder);
         return builder.Build();
     }
@@ -60,6 +61,7 @@ public sealed class ShopHost : IAsyncLifetime
         shop.MapGet("/status", (Parsed<Status> status, HttpResponse response) => Handled(response, $"{status.Value}"));
         shop.MapGet("/filter", (Parsed<Option<OrderQuery>> query, HttpResponse response) => Handled(response, query.Value.IsSome ? query.Value.Value.Page.Value : "all"));
         shop.MapGet("/batch", (Parsed<TrulicList<Line>>? lines, HttpResponse response) => Handled(response, lines?.Value.Length.ToString() ?? "none"));
+        shop.MapGet("/tags", (Parsed<TrulicMap<string, TrulicList<Quantity>>> tags, HttpResponse response) => Handled(response, string.Join(' ', tags.Value.Select(tag => $"{tag.Key}={tag.Value.Length}"))));
         shop.MapGet("/lines", (Parsed<TrulicList<Quantity>> counts, HttpResponse response) => Handled(response, string.Join('+', counts.Value.Select(count => count.Value))));
         shop.MapPost("/form", (IFormCollection form, HttpResponse response) =>
         {
@@ -132,6 +134,12 @@ public sealed class OrdersController : ControllerBase
     [HttpGet("batch")]
     public IActionResult Batch([FromQuery] TrulicList<Line>? lines) => Handled(lines?.Length.ToString() ?? "none");
 
+    [HttpGet("restricted")]
+    public IActionResult Restricted([FromQuery] Channel? restricted) => Handled($"{restricted}");
+
+    [HttpGet("tags")]
+    public IActionResult Tags([FromQuery] TrulicMap<string, TrulicList<Quantity>> tags) => Handled(string.Join(' ', tags.Select(tag => $"{tag.Key}={tag.Value.Length}")));
+
     [HttpGet("limited")]
     public IActionResult Limited([Required, AllowedValues(Channel.Web, null), FromQuery] Channel? channel) => Handled($"{channel}");
 
@@ -148,6 +156,15 @@ public sealed class OrdersController : ControllerBase
     {
         Response.Headers["X-Handled"] = "yes";
         return Ok(new[] { value });
+    }
+}
+
+/// <summary>A rule of the host for each parameter with the name <c>restricted</c>.</summary>
+public sealed class WebOnly : IValidationMetadataProvider
+{
+    public void CreateValidationMetadata(ValidationMetadataProviderContext context)
+    {
+        if (context.Key.ParameterInfo?.Name == "restricted") context.ValidationMetadata.ValidatorMetadata.Add(new AllowedValuesAttribute(Channel.Web));
     }
 }
 
