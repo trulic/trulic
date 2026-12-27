@@ -221,6 +221,17 @@ public sealed partial class CompareCommandTests : IDisposable
             Rules that changed: Shipping.Rates.Fee
             0 lost, 2 changed, 0 unmatched. 6 claims kept their evidence, and 0 are new.
             """ },
+        { "a value that is no longer refused", Edited(Rates, ("  check value >= 0 rejects Negative\n", "  check value >= -1 rejects Negative\n"), ("(-1) rejects Weight.Negative", "(-1) == -1\n    (-2) rejects Weight.Negative")), 1, """
+            Changed behavior (1)
+              Shipping.Rates.Weight "a weight": -1 rejects Weight.Negative
+                Now: == -1
+            Unmatched claims (1)
+              Shipping.Rates.Weight accepts other values
+                New check: value >= -1
+                Gone: check value >= 0
+                These laws are about the values of the new build: Shipping.Rates.Fee "price", Shipping.Rates.Fee "light parcels".
+            0 lost, 1 changed, 1 unmatched. 5 claims kept their evidence, and 1 is new.
+            """ },
         { "an example that is gone", Edited(Rates, ("    (21) == 12\n", "")), 1, """
             Lost evidence (2)
               Shipping.Rates.Fee
