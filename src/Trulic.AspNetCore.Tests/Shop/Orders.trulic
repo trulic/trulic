@@ -73,6 +73,11 @@ shape Folder {
   Folders: List<Folder>
 }
 
+/// The number of parcels. Its field has the name that an alias has in C#.
+shape Parcels {
+  Value: Quantity
+}
+
 /// A filter for the list of orders.
 shape OrderQuery {
   Channel: Option<Channel>

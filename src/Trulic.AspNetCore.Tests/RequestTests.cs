@@ -62,6 +62,7 @@ public sealed class RequestTests(ShopHost shop) : IClassFixture<ShopHost>
         { "GET", "/batch?lines[0].sku=A&lines[0].count=0", null, null, """400 {"lines[0].count":["InvalidQuantity"]}""" },
         // In a map, the same text is a key like each other one.
         { "GET", "/tags?[$TYPE]=1&[size]=1&[size]=2", null, null, "200 [\"$TYPE=1 size=2\"]" },
+        { "GET", "/parcels?value=3", null, null, "200 [3]" },
         { "GET", "/status?$type=Draft", null, null, "200 [\"Draft { }\"]" },
         { "GET", "/status?status.$Type=Draft", null, null, "200 [\"Draft { }\"]" },
         { "GET", "/status?$type=Paid", null, null, """400 {"Paid.reference":["MissingRequired"]}""" },

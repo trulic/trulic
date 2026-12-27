@@ -62,6 +62,7 @@ public sealed class ShopHost : IAsyncLifetime
         shop.MapGet("/filter", (Parsed<Option<OrderQuery>> query, HttpResponse response) => Handled(response, query.Value.IsSome ? query.Value.Value.Page.Value : "all"));
         shop.MapGet("/batch", (Parsed<TrulicList<Line>>? lines, HttpResponse response) => Handled(response, lines?.Value.Length.ToString() ?? "none"));
         shop.MapGet("/tags", (Parsed<TrulicMap<string, TrulicList<Quantity>>> tags, HttpResponse response) => Handled(response, string.Join(' ', tags.Value.Select(tag => $"{tag.Key}={tag.Value.Length}"))));
+        shop.MapGet("/parcels", (Parsed<Parcels> parcels, HttpResponse response) => Handled(response, parcels.Value.Value.Value));
         shop.MapGet("/lines", (Parsed<TrulicList<Quantity>> counts, HttpResponse response) => Handled(response, string.Join('+', counts.Value.Select(count => count.Value))));
         shop.MapPost("/form", (IFormCollection form, HttpResponse response) =>
         {
@@ -139,6 +140,9 @@ public sealed class OrdersController : ControllerBase
 
     [HttpGet("tags")]
     public IActionResult Tags([FromQuery] TrulicMap<string, TrulicList<Quantity>> tags) => Handled(string.Join(' ', tags.Select(tag => $"{tag.Key}={tag.Value.Length}")));
+
+    [HttpGet("parcels")]
+    public IActionResult Count([FromQuery] Parcels parcels) => Handled(parcels.Value.Value);
 
     [HttpGet("limited")]
     public IActionResult Limited([Required, AllowedValues(Channel.Web, null), FromQuery] Channel? channel) => Handled($"{channel}");

@@ -23,7 +23,7 @@ public sealed class NameTests
     [InlineData("[0].a=1", """[{"a":["1"]}]""")]
     [InlineData("s.$type=Paid&s.reference=p", """{"s":{"$type":["Paid"],"reference":["p"]}}""")]
     // A name in another form is one name.
-    [InlineData("a[=1&a[]=2&a..b=3&.c=4&d.=5&a[0]x=6&a[\"q=7&=8", """{"a[":["1"],"a[]":["2"],"a..b":["3"],".c":["4"],"d.":["5"],"a[0]x":["6"],"a[\u0022q":["7"],"":["8"]}""")]
+    [InlineData("a[=1&a[]=2&a..b=3&.c=4&d.=5&a[0]x=6&a[\"q=7&=8&a[\"r\"=9", """{"a[":["1"],"a[]":["2"],"a..b":["3"],".c":["4"],"d.":["5"],"a[0]x":["6"],"a[\u0022q":["7"],"":["8"],"a[\u0022r\u0022":["9"]}""")]
     public void AName_IsAPath(string form, string expected)
     {
         var values = form.Split('&').Select(pair => pair.Split('=')).GroupBy(pair => pair[0], pair => pair[1])
