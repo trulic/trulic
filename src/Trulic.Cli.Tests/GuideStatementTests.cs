@@ -51,6 +51,7 @@ public sealed partial class GuideStatementTests : IDisposable
         var (exit, output) = Compile(modules);
 
         Assert.True(exit == 0, output);
+        Assert.Matches(@"(?m)^  WRN TRULIC2049 Decisions\.trulic", output);
     }
 
     [Theory]

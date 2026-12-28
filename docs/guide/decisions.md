@@ -65,8 +65,8 @@ pure Fee(region: Region, grams: Integer): Decimal
   an error, such as `TRULIC3027`, which can show an input without a row. A last row with
   `_` closes the table. Leave it out for a union, and the build then finds each `match`
   that a new case needs.
-- **Every row has an input.** The build fails when the rows above take each input that a
-  row could take.
+- **Every row has an input.** The build fails when it proves that no input reaches a row.
+  Some rows that the rows above hide give only a warning.
 - **Every row that an input can select has evidence.** An example or a `forall` claim must
   reach it, or the build reports `TRULIC3005`. `trulic compile fix` can add an example
   with `___` for the result. Write the result that the rule requires.

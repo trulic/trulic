@@ -96,7 +96,17 @@ public sealed partial class GuideStatementTests
             {
                 return Money(a)
 
-                verify "the caller gets the refusal" {
+                verify "a conversion" {
+                    (1.0) == 1.0
+                    (-1.0) rejects Money.Negative
+                }
+            }
+            pure Returned(a: Decimal): Money
+                rejects Money.Negative
+            {
+                return a
+
+                verify "a return" {
                     (1.0) == 1.0
                     (-1.0) rejects Money.Negative
                 }
@@ -107,7 +117,17 @@ public sealed partial class GuideStatementTests
                 let price: Money = a
                 return price
 
-                verify "from a let" {
+                verify "a let" {
+                    (1.0) == 1.0
+                    (-1.0) rejects Money.Negative
+                }
+            }
+            pure Passed(a: Decimal): Money
+                rejects Money.Negative
+            {
+                return Same(a)
+
+                verify "an argument" {
                     (1.0) == 1.0
                     (-1.0) rejects Money.Negative
                 }
@@ -115,9 +135,9 @@ public sealed partial class GuideStatementTests
             pure Boxed(a: Decimal): Box
                 rejects Money.Negative
             {
-                return Box { Price: Same(a) }
+                return Box { Price: a }
 
-                verify "from an argument" {
+                verify "a field" {
                     (1.0) is { Price: 1.0 }
                     (-1.0) rejects Money.Negative
                 }
@@ -310,6 +330,17 @@ public sealed partial class GuideStatementTests
                 verify "a field of the content" {
                     (Region.Abroad(1)) == true
                     (Region.Abroad(2)) == false
+                }
+            }
+            pure Everywhere(region: Region): Integer {
+                return match region {
+                    _ => 1
+                    Domestic => 0
+                }
+
+                verify "a hidden row that gives only a warning" {
+                    (Region.Domestic) == 1
+                    (Region.Abroad(1)) == 1
                 }
             }
             pure Country(code: String): Integer {
@@ -715,7 +746,7 @@ public sealed partial class GuideStatementTests
         ("decisions", "proof", "ERR TRULIC3027: match in `F` is not exhaustive: no arm matches n = 3", "pure F(n: Integer): Integer {\n return match n {\n > 3 => 1\n < 3 => 0\n }\n verify \"x\" {\n (4) == 1\n (2) == 0\n }\n}"),
         ("decisions", "proof", "ERR TRULIC3027: decision table in `F` is not exhaustive: no row matches s = Status.Paid", "pure F(s: Status, n: Integer): Integer {\n return match (s, n) {\n (Draft, _) => 1\n (Paid, > 3) => 2\n }\n verify \"x\" {\n (Status.Draft, 1) == 1\n (Status.Paid, 4) == 2\n }\n}"),
         ("decisions", "proof", "ERR TRULIC3027: match in `F` has uncovered input under guards: no arm covers `Status.Paid`", "pure F(s: Status): Integer {\n return match s {\n Draft when true => 1\n }\n verify \"x\" { (Status.Draft) == 1 }\n}"),
-        // A row that the rows above hide. The build fails, whether the diagnostic is a warning or an error.
+        // No input reaches the row. The build fails, whether the diagnostic is a warning or an error.
         ("decisions", "proof", "FAIL vc.table.reach", "pure F(s: Status): Integer {\n return match s {\n _ => 1\n Paid => 0\n }\n verify \"x\" {\n (Status.Draft) == 1\n (Status.Paid) == 1\n }\n}"),
         ("decisions", "proof", "FAIL vc.table.reach", "pure F(n: Integer): Integer {\n return match n {\n > 3 => 1\n > 5 => 2\n _ => 0\n }\n verify \"x\" {\n (4) == 1\n (3) == 0\n }\n}"),
         ("decisions", "proof", "ERR TRULIC3022", "pure F(n: Integer): Integer {\n return match n {\n n when n >= 0 => 1\n n when n > 0 => 2\n _ => 0\n }\n verify \"x\" {\n (0) == 1\n (-1) == 0\n }\n}"),
