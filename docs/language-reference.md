@@ -2620,7 +2620,8 @@ every run, before the function or the transition runs, so it is
 `TRULIC2173` at that input even when the row expects a rejection: the build
 reports a constant input, and the run reports a computed one. Only a row of
 the alias's own `verify` block shows the values the alias rejects. The
-diagnostic leaves out the value of a parameter whose tag redacts.
+diagnostic leaves out a value given to a parameter or a field whose tag
+redacts, and quotes no record that holds one.
 
 A shape's or an entity's checks are judged the same way wherever a record is
 built from values the build reads: a record literal, a `with` (over the fields
@@ -2643,14 +2644,13 @@ read in the build's row run instead: the host builds it, and every check on the
 way runs. That holds for a record without checks too, because the call can feed
 an alias with a check (`Count: Zero()` where `Count: Positive`), an item of a
 list, a payload, a nested record or the parameter of another call. One that
-fails a check is
-**`TRULIC2173`** at the example or the seed (`` example `ByCall` is not a valid
-Account: Not a valid Account: a balance is not negative. ``, or `` example `Bad`
-holds no valid Positive ``), whether or not a row reads it. One that throws
-anything else, such as an overflow, is `TRULIC3020` there, since nothing shows it
-is valid. An alias or a nested record in a seed is a landing too, so where the
-gate finds a value that fails, its `TRULIC3020` at the field is the one error.
-The diagnostic leaves out the value of a field whose tag redacts.
+fails a check is **`TRULIC2173`** at the example or the seed (`` example
+`ByCall` is not a valid Account: Not a valid Account: a balance is not
+negative. ``, or `` example `Bad` holds no valid Positive ``), whether or not a
+row reads it. One that throws anything else, such as an overflow, is
+`TRULIC3020` there, since nothing shows it is valid. A value in a seed is a
+landing too, so where the gate finds one that fails, its `TRULIC3020` at the
+field is the one error.
 A generic owner's seed has no `Initial` to read, since its type
 arguments are the host's to name. Its fields cannot involve the type
 parameters, so the gate models the seed as it does any landing and proves

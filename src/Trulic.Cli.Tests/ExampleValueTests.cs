@@ -18,7 +18,7 @@ public sealed class ExampleValueTests : IDisposable
         tag Secret
 
         type Positive: Integer
-            check value > 0 rejects NotPositive
+            check value > 0 rejects NotPositive("a count is positive")
 
             verify "positive" {
                 (1) == 1
@@ -103,7 +103,7 @@ public sealed class ExampleValueTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Equal(
             [
-                "  ERR TRULIC2173 Lines.trulic(42,5): example `Sample` holds no valid Positive: Value '-7234567' is not a valid Positive (Parameter 'value'). "
+                "  ERR TRULIC2173 Lines.trulic(42,5): example `Sample` holds no valid Positive: Value '-7234567' is not a valid Positive: a count is positive (Parameter 'value'). "
                     + "The build read it, and it fails on every read, so a declared rejection does not make it valid.",
                 "Build failed.",
             ],
@@ -182,6 +182,7 @@ public sealed class ExampleValueTests : IDisposable
         + "The value fails on every path, so a declared rejection does not make it valid.", "Build aborted due to compilation errors.")]
     [InlineData(true, "-7234567", "This value is not a valid Positive: it fails `value > 0` (Positive.NotPositive). "
         + "The value fails on every path, so a declared rejection does not make it valid.", "Build aborted due to compilation errors.")]
+    [InlineData(true, "Less(1)", "`Less(1)` may not be a valid Positive: [redacted]", "Build failed.")]
     public void AProtectedValue_StaysOutOfEverySurface(bool seed, string value, string message, string verdict)
     {
         Write(seed ? Seed : Example, "Positive", value, tag: "@Secret ");
@@ -191,15 +192,95 @@ public sealed class ExampleValueTests : IDisposable
         Assert.Equal(1, exit);
         var lines = CliCommandHarness.DiagnosticsAndVerdict(output);
         Assert.Equal(2, lines.Length);
-        Assert.StartsWith("  ERR TRULIC2173 Lines.trulic(", lines[0], StringComparison.Ordinal);
+        Assert.StartsWith("  ERR TRULIC", lines[0], StringComparison.Ordinal);
         Assert.EndsWith("): " + message, lines[0], StringComparison.Ordinal);
         Assert.Equal(verdict, lines[1]);
         Assert.All(
             Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories)
-                .Where(file => !file.EndsWith(".trulic", StringComparison.Ordinal))
+                // The proof cache is local to the machine and in no report.
+                .Where(file => !file.EndsWith(".trulic", StringComparison.Ordinal) && !file.Contains("proof-cache", StringComparison.Ordinal))
                 .Select(file => (Name: Path.GetFileName(file), Text: File.ReadAllText(file)))
                 .Append((Name: "output", Text: output)),
             surface => Assert.False(surface.Text.Contains("-7234567", StringComparison.Ordinal), $"{surface.Name} shows it"));
+    }
+
+    /// <summary>A tag hides a constant wherever it goes into the tagged field or parameter, also inside a record the
+    /// message quotes. The untagged field beside it keeps its value.</summary>
+    [Fact]
+    public void AProtectedSlot_HidesTheConstantItTakes()
+    {
+        File.WriteAllText(Path.Combine(_root, "Cards.trulic"), """
+            module Shop.Cards
+
+            tag Secret
+
+            type Pin: Integer
+                check value > 0 rejects Bad
+
+            shape Card {
+                @Secret Code: Pin
+                @Secret Sum: Integer
+                Tries: Pin
+
+                check Sum > 0 rejects BadSum
+            }
+
+            union Key {
+                Empty
+                Coded(@Secret Code: Pin)
+            }
+
+            shape Wallet {
+                Main: Card
+                Rest: List<Card>
+
+                example Nested { Main: Card { Code: -701, Sum: 1, Tries: -1 }, Rest: [] }
+
+                transitions {
+                    init { Main: Card { Code: -702, Sum: 1, Tries: 1 }, Rest: [] }
+
+                    Path: _ => with { Main.Code: -703 }
+                    Rebuild: _ => with { Main.Sum: -704 }
+                }
+            }
+
+            pure Open(code: @Secret Pin): Boolean {
+                return code.Value > 5
+            }
+
+            pure Uses(card: Card, cards: List<Card>, n: Integer): Boolean {
+                let copied = card with { Code: -705, Tries: -2 }
+                let quoted = Card { Code: 1, Sum: -706, Tries: 1 }
+                let shown = Card { Code: 1, Sum: n, Tries: -3 }
+                let key = Key.Coded(-707)
+                return Open(-708)
+            }
+            """);
+
+        var (exit, output) = Compile();
+
+        Assert.Equal(1, exit);
+        const string Alias = "is not a valid Pin: it fails `value > 0` (Pin.Bad). The value fails";
+        const string Record = "is not a valid Card: it fails `Sum > 0` (Card.BadSum). The fields it sets fail";
+        Assert.Equal(
+            [
+                $"(25,41): This value {Alias}",
+                $"(25,62): -1 {Alias}",
+                $"(28,35): This value {Alias}",
+                $"(30,38): This value {Alias}",
+                $"(31,30): This value, which `Rebuild`'s `with {{ … }}` rebuilds, {Record}",
+                $"(40,36): This value {Alias}",
+                $"(40,49): -2 {Alias}",
+                $"(41,18): This value {Record}",
+                $"(42,48): -3 {Alias}",
+                $"(43,25): This value {Alias}",
+                $"(44,17): This value {Alias}",
+            ],
+            CliCommandHarness.DiagnosticsAndVerdict(output)
+                .Where(line => line.Contains("TRULIC2173", StringComparison.Ordinal))
+                .Select(line => line[line.IndexOf('(', StringComparison.Ordinal)..].Replace(" on every path, so a declared rejection does not make it valid.", "", StringComparison.Ordinal))
+                .OrderBy(line => int.Parse(line[1..line.IndexOf(',', StringComparison.Ordinal)], System.Globalization.CultureInfo.InvariantCulture)));
+        Assert.DoesNotContain("-70", output, StringComparison.Ordinal);
     }
 
     private (int ExitCode, string Output) Compile(params string[] args) =>

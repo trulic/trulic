@@ -26,8 +26,7 @@ internal static class SureLandingAnalyzer
         var judged = new HashSet<BoundNode>(SameSyntax.Instance);
         var rebuiltJudged = new HashSet<BoundNode>(SameSyntax.Instance);
         var rowInputs = RowInputs(hir);
-        var protectedInputs = ProtectedInputs(hir);
-        var hidesValue = false;
+        HashSet<BoundNode>? hidden = null;
         Func<BoundExpr, bool>? flows = null;
         string? subject = null;
         foreach (var (root, aliases) in EmittedRoots(hir))
@@ -49,22 +48,22 @@ internal static class SureLandingAnalyzer
                     foreach (var arrow in ArrowsAndClauses(entry))
                         foreach (var rebuilt in LandingSites.RebuiltByArrow(
                                      arrow.Updates, declaration.Fields, analysis))
-                            JudgeRebuilt(rebuilt, value => $"`{Excerpt(value)}`, which `{entry.Name}`'s `with {{ … }}` rebuilds,");
+                            JudgeRebuilt(rebuilt, value => $"{Quoted(value)}, which `{entry.Name}`'s `with {{ … }}` rebuilds,");
             }
             if (declaration.Checked is not { Checks.Count: > 0 } record)
                 return;
             var type = CoreJudge.TypeOf(declaration, hir);
             foreach (var example in declaration.Examples)
-                JudgeFields(example, example.Location, example.Fields, record, type, $"example `{example.Name}`");
+                JudgeFields(example, example.Location, example.Fields, record, type, () => $"example `{example.Name}`");
             if (declaration.Transitions is not { } block)
                 return;
             if (block.InitRecord is { IsDefaultOrEmpty: false } seed)
-                JudgeFields(seed[0], seed[0].Location, seed, record, type, "the `init { … }` seed");
+                JudgeFields(seed[0], seed[0].Location, seed, record, type, () => "the `init { … }` seed");
             foreach (var entry in block.Entries.Concat(block.Handles.SelectMany(group => group.Facts)))
                 foreach (var arrow in ArrowsAndClauses(entry))
                     if (arrow.Updates.Length > 0)
                         JudgeFields(arrow.Updates[0], arrow.Updates[0].Location, arrow.Updates, record, type,
-                            $"`{entry.Name}`'s `with {{ … }}`");
+                            () => $"`{entry.Name}`'s `with {{ … }}`");
         }
 
         void JudgeRebuilt(LandingSites.Rebuilt rebuilt, Func<BoundExpr, string> what)
@@ -75,40 +74,40 @@ internal static class SureLandingAnalyzer
             JudgeFields(
                 rebuilt.Value, rebuilt.Value.Location,
                 FieldInitsOf(rebuilt.Value),
-                rebuilt.Record, CoreJudge.TypeOf(recordDecl, declaring), what(rebuilt.Value));
+                rebuilt.Record, CoreJudge.TypeOf(recordDecl, declaring), () => what(rebuilt.Value));
         }
 
         void JudgeFields(
-            BoundNode key, SourceLocation at, IReadOnlyList<BoundFieldInit> fields, CheckedType record, BoundType type, string what)
+            BoundNode key, SourceLocation at, IReadOnlyList<BoundFieldInit> fields, CheckedType record, BoundType type, Func<string> what)
         {
             if (record.Checks.Count == 0 || judged.Contains(key))
                 return;
             if (judge.Record(type, fields, hir) is not { Failed: { } failed })
                 return;
             judged.Add(key);
-            diagnostics.Add(RecordFailure(at, hidesValue ? Unnamed() : what, failed));
+            diagnostics.Add(RecordFailure(at, what(), failed));
         }
 
         string Unnamed() => subject is null ? "This value" : "This input";
 
-        // A value hides when it binds a parameter or a field whose tag redacts, or when a protected value flows into it.
+        string Quoted(BoundExpr value) => Hides(value) ? Unnamed() : $"`{Excerpt(value)}`";
+
+        // The text of a value shows each constant it gives a tagged parameter or field.
+        bool Hides(BoundExpr value)
+        {
+            hidden ??= HiddenValues(hir);
+            return hidden.Count > 0 && HirWalk.DescendantsAndSelf(value).Any(hidden.Contains);
+        }
+
         bool Protects(BoundExpr value)
         {
-            if (hidesValue)
+            if (Hides(value))
                 return true;
             flows ??= TaintAnalyzer.ProtectedResults.FlowInto(hir);
             return flows(value);
         }
 
         void Walk(BoundNode node, bool inComparison, bool aliases)
-        {
-            var outer = hidesValue;
-            hidesValue |= protectedInputs.Contains(node);
-            WalkNode(node, inComparison, aliases);
-            hidesValue = outer;
-        }
-
-        void WalkNode(BoundNode node, bool inComparison, bool aliases)
         {
             if (node is not BoundExpr expr)
             {
@@ -143,17 +142,17 @@ internal static class SureLandingAnalyzer
             {
                 case BoundRecord construct when construct.Type is { } built
                     && RecordLandingOf(built, analysis) is { Checks.Count: > 0 } landing:
-                    JudgeFields(construct, construct.Location, construct.Fields, landing, built, $"`{Excerpt(construct)}`");
+                    JudgeFields(construct, construct.Location, construct.Fields, landing, built, () => Quoted(construct));
                     break;
                 case BoundWith with when HirBinder.Unwrap(with.Base).Type is { } copied
                     && RecordLandingOf(copied, analysis) is { Checks.Count: > 0 } landing:
-                    JudgeFields(with, with.Location, FieldInitsOf(with), landing, copied, $"`{Excerpt(with)}`");
+                    JudgeFields(with, with.Location, FieldInitsOf(with), landing, copied, () => Quoted(with));
                     break;
             }
             if (inner is BoundWith rebuilding && rebuiltJudged.Add(rebuilding))
             {
                 foreach (var rebuilt in LandingSites.RebuiltAt(rebuilding, analysis))
-                    JudgeRebuilt(rebuilt, value => $"`{Excerpt(value)}`");
+                    JudgeRebuilt(rebuilt, Quoted);
             }
             var elements = !handled
                 && (inner is BoundBinary { Operator: "==" or "!=" } || (inComparison && TakesTheOtherSide(inner)));
@@ -517,56 +516,58 @@ internal static class SureLandingAnalyzer
         return inputs;
     }
 
-    /// <summary>The values a tag hides because of where they go: a function row's input or an argument of a transition
-    /// row's call that binds a tagged parameter, and a value an example or a seed gives a tagged field.</summary>
-    private static HashSet<BoundNode> ProtectedInputs(BoundModule hir)
+    /// <summary>Each value a tag hides because of where it goes, with each part of it: what a row, a call, an example, a
+    /// seed, a record or an update gives a tagged parameter or field.</summary>
+    private static HashSet<BoundNode> HiddenValues(BoundModule hir)
     {
         var redacting = hir.Analysis.RedactingTags;
-        bool Redacts(IEnumerable<BoundTag> tags) => tags.Any(tag => redacting.Contains(tag.Name));
-        bool Hides(BoundParameter? parameter) => parameter is not null && Redacts(parameter.Tags);
-        var inputs = new HashSet<BoundNode>(SameSyntax.Instance);
+        bool Tagged(BoundParameter? parameter) => parameter is not null && parameter.Tags.Any(tag => redacting.Contains(tag.Name));
+        var hidden = new HashSet<BoundNode>(SameSyntax.Instance);
+        var results = TaintAnalyzer.ProtectedResults.Reaching(hir);
+        if (results.IsEmpty)
+            return hidden;
         foreach (var declaration in hir.TargetDeclarations)
         {
+            if (declaration is BoundFunctionDecl function)
+                foreach (var row in function.Verify.SelectMany(block => block.Rows))
+                    foreach (var input in row.Inputs)
+                        if (input.Slot is { Kind: BoundRowSlotKind.Parameter, Name: var name }
+                            && Tagged(function.Parameters.FirstOrDefault(parameter => parameter.Name == name)))
+                            Hide(input.Value);
             if (declaration is BoundRecordDecl record)
-                AddFields(record);
-            switch (declaration)
-            {
-                case BoundFunctionDecl function:
-                    foreach (var row in function.Verify.SelectMany(block => block.Rows))
-                        foreach (var input in row.Inputs)
-                            if (input.Slot is { Kind: BoundRowSlotKind.Parameter, Name: var name }
-                                && Hides(function.Parameters.FirstOrDefault(parameter => parameter.Name == name)))
-                                inputs.Add(input.Value);
-                    break;
-                case BoundRecordDecl { Transitions: { } transitions }:
-                    AddTransitionArguments(transitions);
-                    break;
-                case BoundUnionDecl { Transitions: { } transitions }:
-                    AddTransitionArguments(transitions);
-                    break;
-            }
+                foreach (var value in results.GivenToProtected(hir, CoreJudge.TypeOf(record, hir), FieldValuesOf(record)))
+                    Hide(value);
+            if (declaration is BoundRecordDecl { Transitions: { } moves })
+                HideTransitionArguments(moves);
+            if (declaration is BoundUnionDecl { Transitions: { } states })
+                HideTransitionArguments(states);
         }
-        return inputs;
+        foreach (var (root, _) in EmittedRoots(hir))
+            foreach (var node in HirWalk.DescendantsAndSelf(root))
+                foreach (var value in results.GivenToProtected(hir, node))
+                    Hide(value);
+        return hidden;
 
-        void AddFields(BoundRecordDecl record)
-        {
-            var hidden = new HashSet<string>(
-                record.ProtectedFields().Where(field => Redacts(field.Tags)).Select(field => field.Name), StringComparer.Ordinal);
-            if (hidden.Count == 0)
-                return;
-            foreach (var field in record.Examples.SelectMany(example => example.Fields)
-                         .Concat(record.Transitions?.InitRecord ?? []))
-                if (hidden.Contains(field.Path[0]))
-                    inputs.Add(field.Value);
-        }
+        void Hide(BoundExpr value) => hidden.UnionWith(HirWalk.DescendantsAndSelf(value));
 
-        void AddTransitionArguments(BoundTransitions transitions)
+        void HideTransitionArguments(BoundTransitions transitions)
         {
             foreach (var row in transitions.Verify.SelectMany(block => block.Rows))
                 if (row.Inputs.Length > 0 && HirBinder.Unwrap(row.Inputs[0].Value) is BoundCall head)
                     for (var i = 0; i < head.Arguments.Length; i++)
-                        if (Hides(transitions.ParameterPassedBy(row, i)))
-                            inputs.Add(head.Arguments[i]);
+                        if (Tagged(transitions.ParameterPassedBy(row, i)))
+                            Hide(head.Arguments[i]);
+        }
+
+        static IEnumerable<BoundFieldInit> FieldValuesOf(BoundRecordDecl record)
+        {
+            var written = record.Examples.SelectMany(example => example.Fields);
+            if (record.Transitions is not { } transitions)
+                return written;
+            return written
+                .Concat(transitions.InitRecord ?? [])
+                .Concat(transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts))
+                    .SelectMany(ArrowsAndClauses).SelectMany(arrow => arrow.Updates));
         }
     }
 

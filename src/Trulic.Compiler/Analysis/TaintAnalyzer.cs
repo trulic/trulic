@@ -1535,7 +1535,11 @@ public static partial class TaintAnalyzer
 
         /// <summary>Whether a protected value flows into an expression of <paramref name="module"/> that reads no
         /// parameter, such as a row input, with the protected values of the modules it imports.</summary>
-        public static Func<BoundExpr, bool> FlowInto(BoundModule module)
+        public static Func<BoundExpr, bool> FlowInto(BoundModule module) =>
+            Reaching(module) is { IsEmpty: false } results ? results.FlowOf(module, []) : _ => false;
+
+        /// <summary>The protected values of <paramref name="module"/> and of the modules it imports.</summary>
+        public static ProtectedResults Reaching(BoundModule module)
         {
             var modules = new List<BoundModule> { module };
             var seen = new HashSet<string>(StringComparer.Ordinal) { module.Name };
@@ -1543,8 +1547,65 @@ public static partial class TaintAnalyzer
                 foreach (var import in modules[i].Imports)
                     if (seen.Add(import.Module) && module.Analysis.ModuleNamed(import.Module) is { } imported)
                         modules.Add(module.Declaring(imported));
-            var results = new ProtectedResults(modules, module.Analysis.RedactingTags, protectedFields: false);
-            return results.IsEmpty ? _ => false : results.FlowOf(module, []);
+            return new ProtectedResults(modules, module.Analysis.RedactingTags, protectedFields: false);
+        }
+
+        /// <summary>The values <paramref name="node"/> gives a protected field or parameter of what it builds, copies or
+        /// calls.</summary>
+        public IEnumerable<BoundExpr> GivenToProtected(BoundModule module, BoundNode node)
+        {
+            if (IsEmpty)
+                return [];
+            switch (node)
+            {
+                case BoundRecord { Type: { } built } construct:
+                    return GivenToProtected(module, built, construct.Fields);
+                case BoundWith with when (HirBinder.Unwrap(with.Base).Type ?? with.Type) is { } copied:
+                    return GivenToProtected(module, copied, with.Updates);
+                case BoundCall call:
+                    var context = _modules[module.Name];
+                    if (context.ProtectedPayload(call) is { } payload)
+                        return call.Arguments.Where((_, i) => i < payload.Count && payload[i].TagNames.Any(_protectedTags.Contains));
+                    return AppliedCallee(call, context) is { } applied
+                        ? applied.Arguments.Where((_, i) => i < applied.Callee.Parameters.Length
+                            && applied.Callee.Parameters[i].Tags.Any(tag => _protectedTags.Contains(tag.Name)))
+                        : [];
+                default:
+                    return [];
+            }
+        }
+
+        /// <summary>The values <paramref name="assignments"/> give a protected field of <paramref name="owner"/>, or a
+        /// position inside one.</summary>
+        public IEnumerable<BoundExpr> GivenToProtected(BoundModule module, BoundType owner, IEnumerable<BoundExpr> assignments)
+        {
+            if (IsEmpty)
+                yield break;
+            var context = _modules[module.Name];
+            foreach (var assignment in assignments)
+            {
+                (IEnumerable<(string Field, bool Item)> path, BoundExpr? value) = HirBinder.Unwrap(assignment) switch
+                {
+                    BoundFieldInit field => (field.Path.Select(name => (name, false)), field.Value),
+                    BoundIndexedFieldUpdate indexed => (indexed.Segments.Select(segment => (segment.Field, segment.Index is not null)), indexed.Value),
+                    _ => ([], (BoundExpr?)null),
+                };
+                BoundType? at = owner;
+                foreach (var (field, item) in path)
+                {
+                    if (at is null)
+                        break;
+                    var holder = context.Analysis.ResolveBaseType(at)?.Base ?? at;
+                    if (context.GetFieldTags(holder)?.ContainsKey(field) == true)
+                    {
+                        yield return value!;
+                        break;
+                    }
+                    at = context.Analysis.MemberTypeOf(holder, field) is { } held
+                        ? item ? LandingSites.ElementOf(held, context.Analysis) : held
+                        : null;
+                }
+            }
         }
 
         internal sealed record ProtectedState(HashSet<string> Fields, bool Whole)

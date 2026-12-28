@@ -125,8 +125,9 @@ internal sealed record FailedExample(string Title, VerificationResult Display)
     }
 
     /// <summary>The console and editor display of each <c>forall</c> or module claim, and each unverified row, whose
-    /// declaration a protected value decides (<see cref="DocRedaction.ProtectsEvidence"/>). Its texts keep their lead
-    /// and lose their inputs (<see cref="WithholdInputs"/>); its verdict and location stay.</summary>
+    /// declaration a protected value decides (<see cref="DocRedaction.ProtectsEvidence"/>). A claim's texts keep their
+    /// lead and lose their inputs (<see cref="WithholdInputs"/>). A row's text is what its run threw, which can quote a
+    /// value anywhere, so it is withheld whole. The verdict and location stay.</summary>
     internal static Dictionary<VerificationResult, VerificationResult> WithheldClaims(
         IReadOnlyList<ParsedModule> modules, IReadOnlyList<VerificationResult> results)
     {
@@ -148,7 +149,8 @@ internal sealed record FailedExample(string Title, VerificationResult Display)
 
             // A sample's position can identify its input. An undecided fallback starts with the solver's refusal.
             var check = claim.CrossCheck;
-            var hideMessage = claim.SampledCases is not null && claim.State == VerificationState.Failed
+            var hideMessage = VerificationStatePolicy.ClaimKindOf(claim) == VerificationPolicy.ClaimKind.Verify
+                || claim.SampledCases is not null && claim.State == VerificationState.Failed
                 || claim.Sample is not null && check is not null && claim.Message == check.Detail;
             withheld.Add(claim, claim with
             {

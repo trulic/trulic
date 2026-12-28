@@ -401,7 +401,7 @@ internal static class LandingSites
         return built;
     }
 
-    private static BoundType? ElementOf(BoundType type, ModuleAnalysis analysis) =>
+    internal static BoundType? ElementOf(BoundType type, ModuleAnalysis analysis) =>
         analysis.ResolveBaseType(type)?.Base switch
         {
             { Identity: BoundTypeIdentity.BuiltIn { Name: "List" }, TypeArguments.Count: 1 } list => list.TypeArguments[0],
