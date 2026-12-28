@@ -26,6 +26,7 @@ def report(source: str) -> str:
 
     title = escape(tokens[1].content)
     sections, waves, questions = {}, {}, {}
+    anchors = set()
     section = None
     for i, token in enumerate(tokens):
         if token.type != "heading_open" or token.level != 0:
@@ -36,25 +37,38 @@ def report(source: str) -> str:
             key = "section-" + str(len(sections) + 1)
             if text in ("Waves", "Open questions"):
                 key = text.lower().replace(" ", "-")
-            group = sections
-        elif token.tag == "h3" and section in ("Waves", "Open questions"):
-            group = waves if section == "Waves" else questions
-            prefix = "Wave " if group is waves else "Q-"
+            sections[key] = escape(text)
+        elif (token.tag == "h3" and section in ("Waves", "Open questions")) or (
+            token.tag == "h4" and section == "Waves" and text.startswith("Q-")
+        ):
+            wave = section == "Waves" and token.tag == "h3"
+            prefix = "Wave " if wave else "Q-"
             match = re.fullmatch(rf"{prefix}(0|[1-9][0-9]*) — (.+)", text)
             if not match:
-                raise ValueError(f"Expected '### {prefix}1 — Title', found '{text}'.")
+                raise ValueError(f"Expected '{token.markup} {prefix}1 — Title', found '{text}'.")
             key = prefix.lower().replace(" ", "-") + match[1]
+            if wave:
+                waves[key] = escape(text)
+            elif section == "Open questions":
+                questions[key] = escape(text)
+            elif not waves:
+                raise ValueError("Put resolved questions under their wave.")
         else:
             continue
-        if key in group:
+        if key in anchors:
             raise ValueError(f"Duplicate report link #{key}. Keep one entry per ID.")
-        group[key] = escape(text)
+        anchors.add(key)
         token.attrSet("id", key)
 
     if not waves:
         raise ValueError("Add a wave under ## Waves. See REPORT.md.")
     if "open-questions" in sections and not questions:
         raise ValueError("Give each open question a Q-number or omit the empty section.")
+    for token in tokens:
+        for child in token.children or ():
+            href = child.attrGet("href") or ""
+            if href.startswith(("#q-", "#wave-")) and href[1:] not in anchors:
+                raise ValueError(f"Missing destination for report link {href}.")
 
     def links(entries):
         return "\n".join(f'<a href="#{key}">{label}</a>' for key, label in entries)

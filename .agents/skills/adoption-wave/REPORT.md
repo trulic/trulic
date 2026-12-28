@@ -9,9 +9,10 @@ Start the log with `# <application name>`. Use plain text in headings. Keep the 
 - Put `## Open questions` first when questions remain. Give each question a heading such as `### Q-1 — Should a full refund include delivery?`. Name the wave, finding ID, current outcome, proposed alternative and who can decide. State whether it blocks the port.
 - Under `## Waves`, append one `### Wave 0 — Setup`, `### Wave 1 — Refunds` and so on. Keep numbers stable. Update the same entry on a retry. Use level four for details within a wave.
 - Lead each wave with the date, status and effect on the user. Give the input and outcomes before and after the port. Include the [rule record](PORTING.md#account-for-the-rule), changes to Trulic and the next step. Put measured evidence and revisions after the decision. Say which checks could not run.
-- Cite open questions by ID in the affected waves. A passing example can still need business confirmation. Keep its actual evidence status. When a decision arrives, record the answer, source and date in the wave. Remove the question from the current list. Omit an empty list.
+- Link each question to its wave with `[Wave 1](#wave-1)`. In affected waves, link back with `[Q-1](#q-1)`. A passing example can still need business confirmation. Keep its actual evidence status.
+- On settlement, move the question under its wave as `#### Q-1 — Should a full refund include delivery?`. Record the answer, source and date. On reopening, return the heading to the open list and leave the prior answer in the wave. Omit an empty list. Never reuse an ID or depend on a module's numbering.
 
-Use Markdown prose, links, tables and fenced code. Use synthetic inputs and redact confidential details before you write the log. The renderer includes the entire log.
+Use Markdown prose, links, tables and fenced code. The renderer includes the entire log. Use synthetic inputs. Before each render, check earlier entries too. For protected decisions show only “Restricted decision” and status. Remove identifying links, IDs, prose and evidence from both files. Keep sensitive investigation details in the host's restricted records.
 
 ## Generate and deliver
 

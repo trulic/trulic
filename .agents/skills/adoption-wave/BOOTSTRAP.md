@@ -33,7 +33,7 @@ Record the branch and adoption mode in the findings file. For a maintained sampl
 
 ## Pin the toolchain
 
-Reference the toolchain from a stable checkout, not a temporary worktree that a cleanup deletes. Record its revision beside every count in the findings file.
+Use the [reference fork setup](REFERENCE-FORK.md#wave-0) for a maintained sample. For a private adoption, reference the toolchain from a stable checkout. Record its revision beside every count in the findings file.
 
 A fix made upstream during a wave reaches the host only when that checkout moves. Move it on purpose, re-run the gate, and record the new revision.
 
