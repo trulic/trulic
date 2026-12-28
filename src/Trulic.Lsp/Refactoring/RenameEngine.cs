@@ -258,6 +258,10 @@ public static class RenameEngine
         var key = occurrence.Key;
         var span = occurrence.Span;
 
+        if (graph.HasHiddenUses(key))
+            return new RenameRefusal(DiagnosticCodes.RenameConflict,
+                "Cannot rename this symbol because some references are unavailable.", span.Uri, span.Line, span.Column);
+
         if (key.Kind == SymbolKind.FulfillsId)
         {
             return new RenameRefusal(
@@ -333,6 +337,18 @@ public static class RenameEngine
         {
             problem = "the new name is empty";
         }
+        else if (key.Kind == SymbolKind.Decision)
+        {
+            if (!DecisionEdits.ValidName(newName))
+                problem = DecisionEdits.NameRule;
+            else if (DecisionEdits.IsNumber(newName))
+            {
+                var uses = graph.GetReferences(key);
+                if (uses.Any(r => r.QualifiedDecision) ||
+                    uses.Count(r => r.Usage == UsageKind.DecisionTarget) > 1)
+                    problem = "a numbered decision must have one target and only unqualified references";
+            }
+        }
         else if (key.Kind == SymbolKind.Module)
         {
             // Dotted module path: every segment must be a valid uppercase identifier
@@ -361,6 +377,11 @@ public static class RenameEngine
 
         switch (key.Kind)
         {
+            case SymbolKind.Decision:
+                if (graph.GetDefinition(key with { Name = newName }) is not null || graph.HasHiddenUses(key with { Name = newName }))
+                    return new RenameRefusal(DiagnosticCodes.RenameConflict,
+                        "The module already uses that decision name.", span.Uri, span.Line, span.Column);
+                break;
             case SymbolKind.Type:
             case SymbolKind.Function:
             case SymbolKind.Tag:
@@ -498,6 +519,7 @@ public static class RenameEngine
 
     private static string KindLabel(SymbolKind kind) => kind switch
     {
+        SymbolKind.Decision => "decision",
         SymbolKind.Type => "type",
         SymbolKind.Function => "function",
         SymbolKind.Field => "field",

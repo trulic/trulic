@@ -26,7 +26,7 @@
         },
         "kind": {
           "type": "string",
-          "enum": ["Module", "Type", "Function", "Field", "Variant", "Tag", "Example", "Local"],
+          "enum": ["Module", "Type", "Function", "Field", "Variant", "Tag", "Example", "Local", "Decision"],
           "description": "What kind of symbol was renamed."
         },
         "oldName": {

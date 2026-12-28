@@ -176,6 +176,44 @@ public sealed class RequestSnapshotTests : IDisposable
     private static ExecuteCommandParams Command(string name, string arguments) =>
         new() { Command = name, Arguments = Newtonsoft.Json.Linq.JArray.Parse(arguments) };
 
+    [Theory]
+    [InlineData("10", "\n")]
+    [InlineData("Renewal", "\r\n")]
+    public async Task ExtractOneUnsavedQuestionFromAMixedGroup(string name, string newline)
+    {
+        const string uri = "file:///Orders.trulic";
+        const string question = "\"Which \\\"rate\\\"?\"";
+        var source = ("module Orders\nconst Fee: Integer = 2 [#9, #" + question + ", #Rate] // keep\n"
+            + "[#9]: \"When?\"\n[#Rate]: \"Which rate?\"\n// last").ReplaceLineEndings(newline);
+        var workspace = new TrulicWorkspace();
+        workspace.LoadDiskDocument(uri, "module Orders");
+        workspace.OpenDocument(uri, source, Read);
+        var pos = new Position(1, source.Split('\n')[1].IndexOf("Which", StringComparison.Ordinal));
+        var actions = await new TrulicCodeActionHandler(workspace).Handle(new CodeActionParams
+        {
+            TextDocument = new TextDocumentIdentifier { Uri = DocumentUri.From(uri) },
+            Range = new LspRange(pos, pos),
+            Context = new CodeActionContext { Diagnostics = new Container<LspDiagnostic>() },
+        }, CancellationToken.None);
+        var action = Assert.Single(actions!.Where(a => a.CodeAction?.Title == "Extract to decision record")).CodeAction!;
+        Assert.Equal("trulic.extractDecision.prompt", action.Command!.Name);
+        var args = action.Command.Arguments!;
+        Assert.Equal(new Newtonsoft.Json.Linq.JArray(uri, 1, pos.Character, Read, "10").ToString(), args.ToString());
+        args[4] = name;
+        var command = new ExecuteCommandParams { Command = "trulic.extractDecision", Arguments = args };
+        var plan = TrulicRefactorCommandHandler.Plan(workspace, false, command);
+        Assert.NotNull(plan);
+        Assert.Null(plan.Error);
+        Assert.Equal(Read, Assert.Single(plan.Edit!.DocumentVersions()).Value);
+        var updated = Apply(source, Assert.Single(plan.Edit!.DocumentEdits()).Value);
+        Assert.Equal(source.Replace(question, name, StringComparison.Ordinal) + newline + newline + $"[#{name}]: {question}" + newline,
+            updated);
+        workspace.UpdateDocument(uri, updated, Read + 1);
+        Assert.Empty(workspace.GetDiagnostics(uri).Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error));
+        workspace.UpdateDocument(uri, source.Replace("rate", "time", StringComparison.Ordinal), Read + 2);
+        Assert.Null(TrulicRefactorCommandHandler.Plan(workspace, false, command));
+    }
+
     [Fact]
     public void TheExtractTypeCommand_WithTheArgumentsAClientSends_ExtractsTheCheck()
     {

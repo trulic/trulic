@@ -49,6 +49,8 @@ public static class SymbolFinder
             return null;
 
         var syntax = snapshot.Tree.FindToken(new SourceLocation(token.Line, token.Column));
+        if (syntax?.Parent?.Kind == SyntaxKind.DecisionMarker)
+            return null;
         var cstKind = syntax?.Kind;
         if (token.Kind == TokenKind.It || cstKind == TokenKind.It)
             return ResolveSubject(snapshot, token.Kind == TokenKind.It ? token : token with { Kind = TokenKind.It });

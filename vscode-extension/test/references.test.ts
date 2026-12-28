@@ -9,6 +9,8 @@ import {
   usageLabel,
 } from "../src/references";
 import {
+  promptDecision,
+  validateDecisionName,
   buildExtractFunctionArgs,
   buildExtractTypeArgs,
   buildMoveArgs,
@@ -17,6 +19,22 @@ import {
   validateModuleName,
   validateUpperIdentifier,
 } from "../src/refactorCommands";
+
+describe("extract to decision record", () => {
+  it.each([undefined, "12", "Rate"])("forwards the selected name and original version for %s", async name => {
+    const commands: unknown[][] = [];
+    await promptDecision("file:///a.trulic", 2, 8, 7, "12", async value => {
+      expect(value).toBe("12");
+      return name;
+    }, async (...args) => commands.push(args));
+    expect(commands).toEqual(name ? [["trulic.extractDecision", "file:///a.trulic", 2, 8, 7, name]] : []);
+  });
+
+  it("accepts a number or a local name", () => {
+    expect(["1", "Rate", "År"].map(validateDecisionName)).toEqual([undefined, undefined, undefined]);
+    for (const name of ["", "0", "03", "lower", "Other.Rate"]) expect(validateDecisionName(name)).toBeDefined();
+  });
+});
 
 function ref(over: Partial<TrulicReference> = {}): TrulicReference {
   return {

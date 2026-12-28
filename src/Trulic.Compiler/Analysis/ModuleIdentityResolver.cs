@@ -207,10 +207,10 @@ public static class ModuleIdentityResolver
 
     private static string[]? RelativeFolderSegments(string rootDir, string fileAbs)
     {
-        if (string.Equals(fileAbs, rootDir, System.StringComparison.Ordinal))
+        if (string.Equals(fileAbs, rootDir, ProjectFolders.Comparison))
             return System.Array.Empty<string>();
         var prefix = rootDir.EndsWith("/", System.StringComparison.Ordinal) ? rootDir : rootDir + "/";
-        if (!fileAbs.StartsWith(prefix, System.StringComparison.Ordinal))
+        if (!fileAbs.StartsWith(prefix, ProjectFolders.Comparison))
             return null;
         var rel = fileAbs.Substring(prefix.Length);
         var parts = rel.Split('/');

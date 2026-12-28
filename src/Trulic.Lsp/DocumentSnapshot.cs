@@ -68,6 +68,8 @@ internal sealed class DocumentSnapshot
     /// <summary>The text of this version.</summary>
     public string Content { get; }
 
+    public DecisionIndex Decisions { get; init; } = DecisionIndex.Empty;
+
     public int? Version { get; }
 
     /// <summary>The parse of this version, or null when it does not parse.</summary>

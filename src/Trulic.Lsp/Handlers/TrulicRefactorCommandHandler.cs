@@ -11,6 +11,7 @@ namespace Trulic.Lsp;
 [ExcludeFromCodeCoverage(Justification = "LSP framework glue; the engines are tested directly.")]
 internal sealed class TrulicRefactorCommandHandler : ExecuteCommandHandlerBase
 {
+    public const string ExtractDecisionCommand = "trulic.extractDecision";
     public const string MoveCommand = "trulic.move";
     public const string ExtractTypeCommand = "trulic.extractType";
     public const string ExtractFunctionCommand = "trulic.extractFunction";
@@ -32,7 +33,7 @@ internal sealed class TrulicRefactorCommandHandler : ExecuteCommandHandlerBase
     protected override ExecuteCommandRegistrationOptions CreateRegistrationOptions(
         ExecuteCommandCapability capability,
         ClientCapabilities clientCapabilities) =>
-        new() { Commands = new Container<string>(MoveCommand, ExtractTypeCommand, ExtractFunctionCommand, ConvertToPreconditionCommand) };
+        new() { Commands = new Container<string>(ExtractDecisionCommand, MoveCommand, ExtractTypeCommand, ExtractFunctionCommand, ConvertToPreconditionCommand) };
 
     /// <summary>The edit a refactoring command makes, with its label, or the message of a refusal.</summary>
     internal sealed record CommandPlan(string Label, WorkspaceEdit? Edit, string? Error)
@@ -68,6 +69,7 @@ internal sealed class TrulicRefactorCommandHandler : ExecuteCommandHandlerBase
             return null;
         return request.Command switch
         {
+            ExtractDecisionCommand => PlanDecision(workspace, args),
             MoveCommand => PlanMove(workspace, fileCreateSupported, args),
             ExtractTypeCommand => PlanExtractType(workspace, args),
             ExtractFunctionCommand => PlanExtractFunction(workspace, args),
@@ -127,6 +129,16 @@ internal sealed class TrulicRefactorCommandHandler : ExecuteCommandHandlerBase
 
     internal static OmniSharp.Extensions.LanguageServer.Protocol.Models.Range WholeDocumentRange(string source) =>
         LspTextEdits.RangeOf(new Trulic.Compiler.Syntax.Tree.LineMap(source), new Trulic.Compiler.Syntax.Tree.SourceSpan(0, source.Length));
+
+    private static CommandPlan? PlanDecision(TrulicWorkspace workspace, Newtonsoft.Json.Linq.JArray? args)
+    {
+        if (args is not { Count: 5 })
+            return null;
+        var (line, column) = LspPositionConverter.ToTrulic(IntAt(args, 1), IntAt(args, 2));
+        var outcome = Refactoring.DecisionEdits.Extract(workspace, StringAt(args, 0), line, column,
+            args[3]?.ToObject<int?>(), StringAt(args, 4));
+        return ExtractPlan(outcome, "Extract to decision record");
+    }
 
     private static CommandPlan? PlanExtractType(TrulicWorkspace workspace, Newtonsoft.Json.Linq.JArray? args)
     {

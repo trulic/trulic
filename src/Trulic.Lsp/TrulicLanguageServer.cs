@@ -237,7 +237,8 @@ public static class TrulicLanguageServer
 
             var (config, diagnostics, workspaceConfig) = TrulicRoot.SettingsOf(configPath);
             // A workspace member opens as the CLI opens it: the folders of members inside it belong to them.
-            if ((config.IsWorkspace || config.References.Count > 0 || workspaceConfig is not null)
+            if ((config.IsWorkspace || config.References.Count > 0 || workspaceConfig is not null
+                    || config.ModuleNames?.Mode == ModuleNamesMode.Folders)
                 && !diagnostics.Any(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error))
             {
                 return [.. workspace.InitializeProjects(TrulicRoot.Open(configPath))

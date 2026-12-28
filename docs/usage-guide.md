@@ -1621,11 +1621,18 @@ The Trulic LSP (VS Code extension, or any LSP client) ships a refactoring suite 
 
 ### Find All References
 
-References work on every symbol kind: types, functions, constants, fields, union variants, tags, modules, examples, and `fulfills` spec IDs. Each reference carries a usage kind (type position, value position, in pattern, in with-expression, in verify block, import, tag application). In VS Code, *Trulic: Find All References* populates the **Trulic References** view grouped by usage kind; `fulfills` IDs group every declaration that fulfills a given spec.
+On a [business decision](language-reference.md#226-business-decisions), use **Go to Definition** on the name or number to read the record.
+Use **Find All References** on the record to see each target and citation. The Trulic References view lists them in separate groups.
+The editor omits protected decisions and citations from protected records. It refuses a rename that would need a hidden reference.
+
+References also work on types, functions, constants, fields, union variants, tags, modules, examples, and `fulfills` spec IDs. Each reference carries a usage kind (type position, value position, in pattern, in with-expression, in verify block, import, tag application). In VS Code, *Trulic: Find All References* populates the **Trulic References** view grouped by usage kind; `fulfills` IDs group every declaration that fulfills a given spec.
 
 ### Rename
 
 Renaming rewrites the definition and every reference across all modules in the workspace, including imports, patterns, and with-expressions. Renaming a module also renames its `.trulic` file (when the file follows the last-segment naming convention and the client supports file operations). Applied renames append to `.trulic/renames.json` (see `docs/spec/rename-manifest.schema.json`) so external tooling can follow.
+
+**Rename** on a decision changes the definition, every target and each citation in the project, even in a module without an import.
+A module rename updates the qualifiers in these references. A number can replace a name only for one target with no qualified references.
 
 Rename refuses, with the offending name and location:
 
@@ -1646,6 +1653,7 @@ Comments travel by one rule. The declaration takes its doc comment, the comments
 
 ### Extract
 
+- **Extract to decision record** - Put the cursor in one inline question. Accept the next number above all numbers in this module or type a name such as `RefundWindow`. The editor replaces only that question and appends the record to the module. Press Escape to cancel.
 - **Extract type alias** — on a function `check` clause constraining a single parameter: the check becomes a named `type` alias, with each read of the parameter rewritten to `value`, and the parameter is retyped. Every other check in the module that reads the same once its parameter is written `value` is replaced the same way, and each parameter is retyped once. A check that reads its parameter where it binds `value` itself is refused (`TRULIC5009`), since the read would name that binding in the alias; such a check is never a match either. The comments in the selected clause, before it on its first line and after it on its last line go to the alias. An identical clause that holds a comment stays as written.
 - **Extract function** — on a selected expression: free variables become typed parameters and the new function's kind follows the selection's capability footprint (`contextual` carrying the capability when the selection touches one, `pure` otherwise).
 

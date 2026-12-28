@@ -74,6 +74,9 @@ export const USAGE_GROUP_ORDER: readonly string[] = [
   "InWith",
   "InVerify",
   "Import",
+  "DecisionTarget",
+  "DecisionCitation",
+  "DecisionQualifier",
   "TagUse",
   "Fulfills",
 ];
@@ -86,6 +89,9 @@ const USAGE_LABELS: Record<string, string> = {
   InWith: "In with-expressions",
   InVerify: "In verify blocks",
   Import: "Imports",
+  DecisionTarget: "Decision targets",
+  DecisionCitation: "Decision citations",
+  DecisionQualifier: "Decision qualifiers",
   TagUse: "Tag applications",
   Fulfills: "Fulfilled by",
 };

@@ -58,6 +58,26 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
         var (startLine, startColumn) = LspPositionConverter.ToTrulic(
             (int)request.Range.Start.Line, (int)request.Range.Start.Character);
 
+        if (DecisionEdits.InlineAt(snapshot, startLine, startColumn) is not null)
+        {
+            const string title = "Extract to decision record";
+            actions.Add(new CommandOrCodeAction(new CodeAction
+            {
+                Title = title,
+                Kind = CodeActionKind.RefactorExtract,
+                Command = new Command
+                {
+                    Title = title,
+                    Name = "trulic.extractDecision.prompt",
+                    Arguments = new Newtonsoft.Json.Linq.JArray
+                    {
+                        uri, (int)request.Range.Start.Line, (int)request.Range.Start.Character,
+                        snapshot.Version, DecisionEdits.NextNumber(snapshot),
+                    },
+                },
+            }));
+        }
+
         // Extract Type: the range starts on a function check clause
         var hasCheckHere = module.Declarations.OfType<FunctionDeclarationSyntax>()
             .Any(f => f.Checks.Any(c => c.Location.Line == startLine));
