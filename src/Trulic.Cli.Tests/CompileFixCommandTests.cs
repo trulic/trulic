@@ -1249,7 +1249,7 @@ public sealed class CompileFixCommandTests : IDisposable
             """.ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
         Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix("--check"));
         Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix());
-        var blankCol = "        ".Length + $"({witness}) == ___".IndexOf("___", StringComparison.Ordinal) + 1;
+        var blankCol = "        ".Length + $"({redMatch.Groups[1].Value}) == ___".IndexOf("___", StringComparison.Ordinal) + 1;
         var (compiled, compileOutput) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
         Assert.Equal(1, compiled);
         Assert.Equal(
