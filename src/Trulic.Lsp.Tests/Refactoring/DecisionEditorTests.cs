@@ -171,6 +171,28 @@ public class DecisionEditorTests
     }
 
     [Fact]
+    public void ModuleRenameCannotCaptureAnUnresolvedDecision()
+    {
+        var workspace = Shared();
+        workspace.UpdateDocument(Other, "module Other\nconst Fee: Integer = 3 [#Prices.Terms]");
+        var rename = RenameEngine.Rename(workspace, Policy, 1, 10, "Prices");
+        Assert.Null(rename.Edits);
+        Assert.Equal(DiagnosticCodes.RenameConflict, rename.Refusal?.Code);
+    }
+
+    [Fact]
+    public void CitationsInDuplicateDefinitionsStillReferToTheirOwnDecision()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Orders, "module Orders\nconst Fee: Integer = 2 [#Terms, #Note, #\"Ask?\"]\n"
+            + "[#Terms]: \"When?\"\n[#Note]: \"A?\"\n[#Note]: \"B?\" { reference [#Terms] reference [#Other] }", 4);
+        var rename = RenameEngine.Rename(workspace, Orders, 3, 3, "Window");
+        Assert.Null(rename.Refusal);
+        Assert.Equal(new[] { 2, 3, 5 }, rename.Edits!.Select(e => e.Line));
+        Assert.Equal(DiagnosticCodes.RenameConflict, DecisionEdits.Extract(workspace, Orders, 2, 44, 4, "Other").Refusal?.Code);
+    }
+
+    [Fact]
     public void ModuleRenameRewritesQualifiersOnTargetsAndCitations()
     {
         var workspace = Shared();

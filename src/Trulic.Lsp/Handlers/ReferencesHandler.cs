@@ -63,6 +63,6 @@ public static class ReferencesResolver
             .ToList();
 
         return new TrulicReferencesResult(
-            key.Name, key.Kind, key.Module, key.Container, definition, references);
+            key.FullName, key.Kind, key.DefiningModule, key.Container, definition, references);
     }
 }

@@ -489,8 +489,15 @@ public static class RenameEngine
 
             case SymbolKind.Module:
             {
+                var destination = key.ModulePrefix + newName;
+                var definition = graph.GetDefinition(key)!;
+                var decisions = workspace.DecisionsFor(definition.NameSpan.Uri).Index;
+                if (decisions.HasUnresolvedQualifier(key.FullName, destination))
+                    return new RenameRefusal(DiagnosticCodes.RenameConflict,
+                        "Resolve the decision references to these module names before the rename.", span.Uri, span.Line, span.Column);
+
                 var existing = graph.AllDefinitions.FirstOrDefault(d =>
-                    d.Key.Kind == SymbolKind.Module && d.Key.Project == key.Project && d.Key.Module + d.Key.Name == key.Module + newName);
+                    d.Key.Kind == SymbolKind.Module && d.Key.Project == key.Project && d.Key.FullName == destination);
 
                 if (existing is not null)
                 {

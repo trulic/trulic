@@ -34,9 +34,9 @@ public static class RenameManifestWriter
             entries.Add(new ManifestEntry(
                 DateTimeOffset.UtcNow.ToString("O"),
                 outcome.Symbol.Kind.ToString(),
-                outcome.OldName ?? "",
-                outcome.NewName ?? "",
-                outcome.Symbol.Module,
+                outcome.Symbol.ModulePrefix + outcome.OldName,
+                outcome.Symbol.ModulePrefix + outcome.NewName,
+                outcome.Symbol.DefiningModule,
                 outcome.Symbol.Container,
                 outcome.Edits
                     .Select(e => new ManifestLocation(e.Uri, e.Line, e.Column))

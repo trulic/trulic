@@ -120,6 +120,31 @@ public sealed class ProjectReferenceTests : IDisposable
             new Trulic.Lsp.Refactoring.RenameEdit(Uri("Orders.trulic"), 2, 18, 5, "Prices"),
             new Trulic.Lsp.Refactoring.RenameEdit(Uri("Orders.trulic"), 3, 36, 5, "Prices"),
         }, rename.Edits!.Where(e => e.Uri == Uri("Orders.trulic")));
+
+        var references = ReferencesResolver.ResolveWithKinds(workspace, Uri("east/Rates.trulic"), 1, 8);
+        Assert.NotNull(references);
+        Assert.Equal(("Shop.east.Rates", ""), (references.Name, references.Module));
+
+        Trulic.Lsp.Refactoring.RenameManifestWriter.Append(_root, rename);
+        using var manifest = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Folder(".trulic/renames.json")));
+        var entry = Assert.Single(manifest.RootElement.GetProperty("renames").EnumerateArray());
+        Assert.Equal("", entry.GetProperty("module").GetString());
+        Assert.Equal("Shop.east.Rates", entry.GetProperty("oldName").GetString());
+        Assert.Equal("Shop.east.Prices", entry.GetProperty("newName").GetString());
+    }
+
+    [Fact]
+    public void AReferenceToAnUnknownModuleReservesItsNameInTheProjectThatWroteIt()
+    {
+        Write("Lib/trulic.json", "{}");
+        Write("Lib/Shared.trulic", "module Shared\ntype Money: Integer");
+        Write("App/trulic.json", """{"references":["../Lib"]}""");
+        Write("App/Orders.trulic", "module Orders\nconst Fee: Integer = 2 [#Policy.Terms, #Prices.Terms]");
+        Write("App/Policy.trulic", "module Policy\n[#Terms]: \"When?\"");
+        var (workspace, _) = Open("App");
+        var rename = Trulic.Lsp.Refactoring.RenameEngine.Rename(workspace, Uri("App/Policy.trulic"), 1, 8, "Prices");
+        Assert.Null(rename.Edits);
+        Assert.Equal(DiagnosticCodes.RenameConflict, rename.Refusal?.Code);
     }
 
     private void LibAndApp(string money = Money, string appConfig = """{ "references": ["../Lib"] }""")

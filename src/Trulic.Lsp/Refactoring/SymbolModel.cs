@@ -56,6 +56,10 @@ public sealed record SymbolKey(SymbolKind Kind, string Module, string Container,
 {
     internal string? Project { get; init; }
 
+    internal string DefiningModule => Kind == SymbolKind.Module ? "" : Module;
+    internal string ModulePrefix => Kind == SymbolKind.Module ? Module : "";
+    internal string FullName => ModulePrefix + Name;
+
     internal static SymbolKey ForModule(string full, string declared, string? project) =>
         new(SymbolKind.Module, full[..^declared.Length], "", declared) { Project = project };
 }
