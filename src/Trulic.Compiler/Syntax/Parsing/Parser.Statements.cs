@@ -61,7 +61,7 @@ public sealed partial class Parser
 
     /// <summary>Parses a statement that starts with its keyword and returns its kind, or returns null when the current
     /// token starts none. A <c>match</c> is a statement only where <paramref name="matchIsStatement"/> says so.</summary>
-    private SyntaxKind? TryParseKeywordStatement(bool matchIsStatement)
+    private SyntaxKind? TryParseKeywordStatement(bool matchIsStatement, bool inArm = false)
     {
         switch (Kind)
         {
@@ -69,13 +69,13 @@ public sealed partial class Parser
                 ParseIfStatement();
                 return SyntaxKind.IfStatement;
             case TokenKind.Let:
-                ParseLetStatement();
+                ParseLetStatement(inArm);
                 return SyntaxKind.LetStatement;
             case TokenKind.Return:
-                ParseReturnStatement();
+                ParseReturnStatement(inArm);
                 return SyntaxKind.ReturnStatement;
             case TokenKind.Reject:
-                ParseRejectStatement();
+                ParseRejectStatement(inArm);
                 return SyntaxKind.RejectStatement;
             case TokenKind.Emit:
                 ParseEmitStatement();
@@ -148,13 +148,13 @@ public sealed partial class Parser
             help: "blocks contain only statements; write `return <value>` to return a value");
     }
 
-    internal void ParseStandaloneStatement()
+    internal void ParseStandaloneStatement(bool inArm = false)
     {
-        if (TryParseKeywordStatement(matchIsStatement: false) is null)
+        if (TryParseKeywordStatement(matchIsStatement: false, inArm) is null)
             ParseExpressionStatement();
     }
 
-    private void ParseLetStatement()
+    private void ParseLetStatement(bool inArm)
     {
         using var node = Node(SyntaxKind.LetStatement);
         Advance(); // let
@@ -182,22 +182,28 @@ public sealed partial class Parser
         SkipNewlines();
 
         _ = ParseExpr();
+        if (!inArm)
+            ParseDecisions();
     }
 
-    private void ParseReturnStatement()
+    private void ParseReturnStatement(bool inArm)
     {
         using var node = Node(SyntaxKind.ReturnStatement);
         Advance(); // return
         SkipNewlines();
         _ = ParseExpr();
+        if (!inArm)
+            ParseDecisions();
     }
 
-    private void ParseRejectStatement()
+    private void ParseRejectStatement(bool inArm)
     {
         using var node = Node(SyntaxKind.RejectStatement);
         Advance(); // reject
         SkipNewlines();
         _ = ParseExpr();
+        if (!inArm)
+            ParseDecisions();
     }
 
     private void ParseEmitStatement()
@@ -265,6 +271,7 @@ public sealed partial class Parser
 
         if (Kind == TokenKind.Newline && PeekNonNewline().Kind == TokenKind.LBrace)
             SkipNewlines();
+        ParseDecisions(beforeBrace: true);
         ParseBlockInternal();
 
         var saved = Mark();
@@ -275,6 +282,8 @@ public sealed partial class Parser
             Advance();
             if (Kind == TokenKind.Newline && PeekNonNewline().Kind is TokenKind.LBrace or TokenKind.If)
                 SkipNewlines();
+            if (Kind != TokenKind.If)
+                ParseDecisions(beforeBrace: true);
             ExpectElseBranch();
             if (Kind == TokenKind.If)
                 ParseIfStatement();

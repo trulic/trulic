@@ -175,37 +175,42 @@ public static class Formatter
     /// built directly from its lossless tree without re-parsing. Nodes in <paramref name="redacted"/> render
     /// as the redaction placeholder.</summary>
     internal static string FormatNode(
-        SyntaxNode node, FragmentKind kind, FormattingOptions? options = null, ISet<SyntaxNode>? redacted = null)
+        SyntaxNode node, FragmentKind kind, FormattingOptions? options = null, ISet<SyntaxNode>? redacted = null,
+        bool includeDecisions = true)
     {
         var builder = new TreeDocBuilder(node.Tree, node, redacted);
-        return DocPrinter.Print(builder.BuildFragment(node, kind), options ?? FormattingOptions.Default).TrimEnd('\n');
+        return DocPrinter.Print(builder.BuildFragment(node, kind, includeDecisions), options ?? FormattingOptions.Default).TrimEnd('\n');
     }
+
+    internal static string FormatQuote(
+        SyntaxNode node, FragmentKind kind, FormattingOptions? options = null, ISet<SyntaxNode>? redacted = null) =>
+        FormatNode(node, kind, options, redacted, includeDecisions: false);
 
     /// <summary>The canonical layout of the expression node <paramref name="node"/>.</summary>
     internal static string FormatExpressionNode(
         SyntaxNode node, FormattingOptions? options = null, ISet<SyntaxNode>? redacted = null) =>
-        FormatNode(node, FragmentKind.Expression, options, redacted);
+        FormatQuote(node, FragmentKind.Expression, options, redacted);
 
     /// <summary>The canonical layout of the match or table pattern node <paramref name="node"/>.</summary>
     internal static string FormatPatternNode(SyntaxNode node, ISet<SyntaxNode>? redacted = null) =>
-        FormatNode(node, FragmentKind.Pattern, redacted: redacted);
+        FormatQuote(node, FragmentKind.Pattern, redacted: redacted);
 
     /// <summary>The canonical layout of the block node <paramref name="node"/>.</summary>
     internal static string FormatBlockNode(SyntaxNode node, ISet<SyntaxNode>? redacted = null) =>
-        FormatNode(node, FragmentKind.Block, redacted: redacted);
+        FormatQuote(node, FragmentKind.Block, redacted: redacted);
 
     /// <summary>The canonical layout of the match arm node <paramref name="node"/> on one line.</summary>
     internal static string FormatMatchArmNode(SyntaxNode node, ISet<SyntaxNode>? redacted = null) =>
-        FormatNode(node, FragmentKind.MatchArm, OneLine, redacted);
+        FormatQuote(node, FragmentKind.MatchArm, OneLine, redacted);
 
     /// <summary>The canonical layout of the table row node <paramref name="node"/> on one line.</summary>
     internal static string FormatTableRowNode(SyntaxNode node, ISet<SyntaxNode>? redacted = null) =>
-        FormatNode(node, FragmentKind.TableRow, OneLine, redacted);
+        FormatQuote(node, FragmentKind.TableRow, OneLine, redacted);
 
     /// <summary>The canonical layout of the verify row node <paramref name="node"/> on one line.</summary>
     internal static string FormatVerifyRowNode(
         SyntaxNode node, VerifyRowOwner owner = VerifyRowOwner.Function, ISet<SyntaxNode>? redacted = null) =>
-        FormatNode(node, owner switch
+        FormatQuote(node, owner switch
         {
             VerifyRowOwner.TypeAlias => FragmentKind.TypeAliasVerifyRow,
             VerifyRowOwner.Transitions => FragmentKind.TransitionVerifyRow,

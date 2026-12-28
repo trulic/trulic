@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.75",
+      "const": "0.76",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -62,6 +62,13 @@
         "type": "string"
       },
       "description": "The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier."
+    },
+    "decisions": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/decision"
+      },
+      "description": "Business questions and decisions. A restricted entry discloses only its status."
     },
     "work": {
       "$ref": "#/$defs/workTotals"
@@ -202,6 +209,9 @@
             "$ref": "#/$defs/outcomeId"
           },
           "description": "The outcomes the row's subject took when the build ran it, each with the owner whose body holds it, sorted: the outcomes coverage credits to the row. A call the row's inputs or expected value make takes none. Absent when the build did not run the row; a forall claim's rows have none, since a proof or a sample runs no row."
+        },
+        "decisionTarget": {
+          "$ref": "#/$defs/decisionLocation"
         },
         "history": {
           "$ref": "#/$defs/history",
@@ -487,6 +497,9 @@
         "because": {
           "type": "string",
           "description": "The `because \"…\"` rationale."
+        },
+        "decisionTarget": {
+          "$ref": "#/$defs/decisionLocation"
         },
         "uses": {
           "type": "array",
@@ -1046,6 +1059,112 @@
         "none": {
           "type": "integer",
           "minimum": 0
+        }
+      }
+    },
+    "decision": {
+      "type": "object",
+      "required": [
+        "status",
+        "restricted"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "open",
+            "settled"
+          ]
+        },
+        "restricted": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "question": {
+          "type": "string"
+        },
+        "definition": {
+          "$ref": "#/$defs/decisionLocation"
+        },
+        "fields": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/decisionField"
+          }
+        },
+        "targets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/decisionTarget"
+          }
+        }
+      }
+    },
+    "decisionField": {
+      "type": "object",
+      "required": [
+        "kind",
+        "text"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "reason": {
+          "type": "string"
+        },
+        "destination": {
+          "type": "string"
+        },
+        "decision": {
+          "type": "string"
+        }
+      }
+    },
+    "decisionLocation": {
+      "type": "object",
+      "required": [
+        "module",
+        "line",
+        "column"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "module": {
+          "type": "string"
+        },
+        "line": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "column": {
+          "type": "integer",
+          "minimum": 0
+        }
+      }
+    },
+    "decisionTarget": {
+      "type": "object",
+      "required": [
+        "location",
+        "kind"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "location": {
+          "$ref": "#/$defs/decisionLocation"
+        },
+        "kind": {
+          "type": "string"
+        },
+        "declaration": {
+          "type": "string"
         }
       }
     },
@@ -2069,6 +2188,9 @@
           "items": {
             "type": "string"
           }
+        },
+        "decisionTarget": {
+          "$ref": "#/$defs/decisionLocation"
         },
         "because": {
           "type": "string",
@@ -5467,6 +5589,9 @@
           "items": {
             "type": "string"
           }
+        },
+        "decisionTarget": {
+          "$ref": "#/$defs/decisionLocation"
         },
         "because": {
           "type": "string",

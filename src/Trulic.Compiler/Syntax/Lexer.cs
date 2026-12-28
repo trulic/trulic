@@ -502,6 +502,7 @@ public static class Lexer
                 '}' => TokenKind.RBrace,
                 '(' => TokenKind.LParen,
                 ')' => TokenKind.RParen,
+                '#' when bracketDepth > 0 => TokenKind.Hash,
                 '[' => TokenKind.LBracket,
                 ']' => TokenKind.RBracket,
                 ',' => TokenKind.Comma,

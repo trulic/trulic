@@ -1093,11 +1093,14 @@ public class DivisionGuardAnalyzerTests
               S: State
               F: Integer
               transitions on S {
-                Go(amount: Integer): Open => Closed(4 / (match amount { _ => self.F }))
+                Go(amount: Integer): Open => Closed(4 / (match amount { _ => self.F [#MergerPolicy] }))
               }
             }
+            @Secret
+            [#MergerPolicy]: "Internal"
             """));
 
+        Assert.DoesNotContain("MergerPolicy", diagnostic.Help, StringComparison.Ordinal);
         Assert.Equal(DiagnosticCodes.DivisionByZeroNotGuarded, diagnostic.Code);
         Assert.Equal(
             "divisor `match amount {\n    _ => F\n}` is not guaranteed to be non-zero, so this division can throw at runtime",

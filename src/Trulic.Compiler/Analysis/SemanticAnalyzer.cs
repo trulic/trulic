@@ -14,6 +14,8 @@ public record AnalysisResult(
     IReadOnlyList<ModuleDiagnostic> ModuleDiagnostics,
     IReadOnlyList<ParsedModule> Modules)
 {
+    internal DecisionIndex Decisions { get; init; } = DecisionIndex.Empty;
+
     internal ModuleAnalysisSet? Analyses { get; init; }
 
     internal IReadOnlyList<IReadOnlyList<PreconditionRewrite>>? PreconditionRewrites { get; init; }
@@ -83,6 +85,15 @@ public sealed class SemanticAnalyzer
         IReadOnlyList<string>? modulePaths = null,
         string? configDirectory = null,
         ProjectBoundaries? projects = null) =>
+        AnalyzeCore(modules, config, modulePaths, configDirectory, preconditionAdvice: true, projects: projects, bindDecisions: true);
+
+    internal static AnalysisResult AnalyzeProject(IReadOnlyList<ParsedModule> modules, bool complete,
+        Config.TrulicProjectConfig? config, IReadOnlyList<string>? modulePaths, string? configDirectory, ProjectBoundaries? projects) =>
+        AnalyzeCore(modules, config, modulePaths, configDirectory, preconditionAdvice: true, projects: projects, bindDecisions: complete);
+
+    // An executable dependency closure can omit both definitions and targets of business decisions.
+    internal static AnalysisResult AnalyzeComponent(IReadOnlyList<ParsedModule> modules, Config.TrulicProjectConfig? config = null,
+        IReadOnlyList<string>? modulePaths = null, string? configDirectory = null, ProjectBoundaries? projects = null) =>
         AnalyzeCore(modules, config, modulePaths, configDirectory, preconditionAdvice: true, projects: projects);
 
     internal static (IReadOnlyList<ParsedModule> Modules, IReadOnlyList<ModuleDiagnostic> Diagnostics) ResolveIdentities(
@@ -188,7 +199,7 @@ public sealed class SemanticAnalyzer
     private static AnalysisResult AnalyzeCore(
         IReadOnlyList<ParsedModule> modules, Config.TrulicProjectConfig? config,
         IReadOnlyList<string>? modulePaths, string? configDirectory, bool preconditionAdvice,
-        IncrementalAnalysis.Change? change = null, ProjectBoundaries? projects = null)
+        IncrementalAnalysis.Change? change = null, ProjectBoundaries? projects = null, bool bindDecisions = false)
     {
         var moduleDiagnostics = new List<ModuleDiagnostic>();
         var deferredRejectionErrors = new List<(int Index, ModuleDiagnostic Report, SyntaxNode Head)>();
@@ -869,9 +880,13 @@ public sealed class SemanticAnalyzer
             }
         }
 
+        var decisions = bindDecisions
+            ? DecisionIndex.Bind(inputs, hir, config, configDirectory, projectOf, moduleDiagnostics)
+            : DecisionIndex.Empty;
         analysed = new AnalysisResult(primaryTable, moduleDiagnostics.Select(d => d.Diagnostic).ToList(),
             moduleDiagnostics, inputs)
         {
+            Decisions = decisions,
             Expanded = modules,
             Analyses = writtenAnalyses.AnsweringFor(inputs), PreconditionRewrites = preconditionRewrites, Inputs = inputs, Bound = hir,
             Program = change is null ? new ProgramFacts(tables, governedUnions, eventUnions, eventUnionsKnown) : null,

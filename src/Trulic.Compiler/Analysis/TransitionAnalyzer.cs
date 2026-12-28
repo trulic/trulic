@@ -3546,7 +3546,7 @@ public static class TransitionAnalyzer
         if (!unwrapped.Synthesized
             && !ReferenceEquals(unwrapped.Syntax, Synthesis.NoSyntax)
             && SyntaxSpelling.Spells(unwrapped.Syntax.Kind))
-            return Formatting.Formatter.FormatNode(unwrapped.Syntax, Formatting.FragmentKind.Expression);
+            return Formatting.Formatter.FormatQuote(unwrapped.Syntax, Formatting.FragmentKind.Expression);
         return Formatting.Formatter.FormatFragment(
             Formatting.FragmentKind.Expression,
             Docs.DocBoundSpelling.Format(unwrapped));
@@ -3565,7 +3565,7 @@ public static class TransitionAnalyzer
         if (!pattern.Synthesized
             && !ReferenceEquals(pattern.Syntax, Synthesis.NoSyntax)
             && SyntaxSpelling.Spells(pattern.Syntax.Kind))
-            return Formatting.Formatter.FormatNode(pattern.Syntax, Formatting.FragmentKind.Pattern);
+            return Formatting.Formatter.FormatQuote(pattern.Syntax, Formatting.FragmentKind.Pattern);
         return Formatting.Formatter.FormatFragment(
             Formatting.FragmentKind.Pattern,
             Docs.DocBoundSpelling.Format(pattern));
@@ -3591,7 +3591,7 @@ public static class TransitionAnalyzer
         QualifiedNameExpressionSyntax { Parts.Count: > 0 } q => string.Join(".", q.Parts),
         MemberAccessExpressionSyntax { Object: { } obj, MemberName: { } member } when IsNamePath(obj) =>
             $"{DescribeSubject(obj, kind)}.{member}",
-        _ => Formatting.Formatter.FormatNode(subject.Node, kind),
+        _ => Formatting.Formatter.FormatQuote(subject.Node, kind),
     };
 
     internal static string DescribeSubject(
@@ -3599,7 +3599,7 @@ public static class TransitionAnalyzer
         Formatting.FragmentKind kind = Formatting.FragmentKind.Expression) =>
         SyntaxView.Of(subject) is { } view
             ? DescribeSubject(view, kind)
-            : Formatting.Formatter.FormatNode(subject, kind);
+            : Formatting.Formatter.FormatQuote(subject, kind);
 
     private static bool IsNamePath(SyntaxView node) => node switch
     {

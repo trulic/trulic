@@ -57,6 +57,8 @@ public record Diagnostic(
 
     public string? SourceFile { get; init; }
 
+    internal bool RestrictedDecision { get; init; }
+
     internal SourceFix? Fix { get; init; }
 
     public override string ToString() =>

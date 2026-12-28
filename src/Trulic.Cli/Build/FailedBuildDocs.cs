@@ -351,11 +351,16 @@ internal static class FailedBuildDocs
             }
             else
             {
-                analysis = SemanticAnalyzer.Analyze(
+                analysis = SemanticAnalyzer.AnalyzeComponent(
                     validModules, config, validPaths.Select(Path.GetFullPath).ToList(), system.Directory, projects);
             }
 
-            var documented = run.ReferenceModules.Count == 0 && linkable is null ? null : validOwnNames;
+            // A target in an unavailable module can protect a decision in any other module, independently of imports.
+            if (unparsedByPath.Count > 0)
+                analysis = analysis with { Decisions = DecisionIndex.Empty };
+            else if (run.Analysis is { } original && !ReferenceEquals(analysis, original))
+                analysis = analysis with { Decisions = original.Decisions };
+            var documented = validOwnNames;
             docBuild = DocSystemBuilder.Build(
                 validModules,
                 analysis,

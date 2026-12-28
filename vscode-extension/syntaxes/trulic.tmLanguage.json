@@ -175,6 +175,27 @@
       ]
     },
     "strings": {
+      "patterns": [
+        {
+          "include": "#decisions"
+        },
+        {
+          "include": "#literalStrings"
+        }
+      ]
+    },
+    "decisions": {
+      "patterns": [
+        {
+          "match": "(#)([0-9]+|[\\p{L}][\\p{L}\\p{Nd}_.]*)?",
+          "captures": {
+            "1": { "name": "punctuation.definition.decision.trulic" },
+            "2": { "name": "entity.name.label.decision.trulic" }
+          }
+        }
+      ]
+    },
+    "literalStrings": {
       "comment": "The `$` in the end follows the lexer, which ends an unterminated string at the newline. It costs one line of the corpus, a quotation over a line break inside a `rationale` body, where the lexer reads one raw token and neither pairing is a literal.",
       "name": "string.quoted.double.trulic",
       "begin": "\"",
@@ -294,7 +315,7 @@
           "include": "#block"
         },
         {
-          "include": "#strings"
+          "include": "#literalStrings"
         }
       ],
       "contentName": "string.unquoted.rationale.trulic"

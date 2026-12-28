@@ -527,6 +527,10 @@ public static class DiagnosticCodes
     /// <summary>An import, or a name of its list, that nothing in the module uses.</summary>
     public const string UnusedImport = "TRULIC2232";
 
+    public const string InvalidDecision = "TRULIC2233";
+
+    public const string InvalidDecisionReference = "TRULIC2234";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";
@@ -571,6 +575,10 @@ public static class DiagnosticCodes
     public const string LibraryUndeclaredHostSource = "TRULIC4024";
 
     public const string ExternImplUnrelatedDeclaration = "TRULIC4025";
+
+    public const string OpenBusinessQuestion = "TRULIC4026";
+
+    public const string RestrictedDecision = "TRULIC4027";
 
     public const string RenameBuiltInSymbol = "TRULIC5001";
 

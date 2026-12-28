@@ -247,6 +247,8 @@
 | <a id="trulic2230"></a>TRULIC2230 | DeclaredMethodCall |
 | <a id="trulic2231"></a>TRULIC2231 | ExampleCycle |
 | <a id="trulic2232"></a>TRULIC2232 | UnusedImport |
+| <a id="trulic2233"></a>TRULIC2233 | InvalidDecision |
+| <a id="trulic2234"></a>TRULIC2234 | InvalidDecisionReference |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 
@@ -309,6 +311,8 @@
 | <a id="trulic4023"></a>TRULIC4023 | ConfigInvalidLayout |
 | <a id="trulic4024"></a>TRULIC4024 | LibraryUndeclaredHostSource |
 | <a id="trulic4025"></a>TRULIC4025 | ExternImplUnrelatedDeclaration |
+| <a id="trulic4026"></a>TRULIC4026 | OpenBusinessQuestion |
+| <a id="trulic4027"></a>TRULIC4027 | RestrictedDecision |
 
 ## 5xxx — Refactoring refusals (rename / move / extract)
 

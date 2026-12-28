@@ -209,7 +209,8 @@ public static class VerifyRunner
         if (parsedModules.Count > 0)
         {
             var written = parsedModules;
-            var analysis = SemanticAnalyzer.Analyze(parsedModules, config, absolutePaths, configDirectory, projects);
+            var analysis = SemanticAnalyzer.AnalyzeProject(parsedModules, sources.All(s => s.Module is not null || ReferenceOf(s.Path) is not null),
+                config, absolutePaths, configDirectory, projects);
             analysisResult = analysis;
             parsedModules = analysis.Modules.ToList();
             if (projects is not null)

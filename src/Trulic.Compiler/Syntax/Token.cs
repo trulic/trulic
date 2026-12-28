@@ -132,6 +132,7 @@ public enum TokenKind
     Eof,
 
     RationaleText,
+    Hash,
 }
 
 public sealed record Token(

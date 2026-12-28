@@ -89,6 +89,7 @@ public static partial class DocSystemBuilder
             trackers)
         {
             Build = buildStatus,
+            Decisions = [.. systems.SelectMany(s => s.Decisions).OrderBy(d => d.Status).ThenBy(d => d.Id, StringComparer.Ordinal)],
             Events = MergeEvents(systems.SelectMany(system => system.Events), modules, buildStatus),
             Revision = mergedRevision,
             Explanations = DocExplanations.English(modules),

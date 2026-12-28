@@ -473,6 +473,11 @@ internal sealed class IncrementalAnalysis
             fullBecause = "the change names no module of the program";
             return null;
         }
+        if (_baseline.Decisions != DecisionIndex.Empty || DecisionIndex.MayHaveDecisions(changed))
+        {
+            fullBecause = "decision targets and references can cross module boundaries";
+            return null;
+        }
         var written = _written[moduleIndex];
         var writtenSyntax = VariantDomains.TryModuleSyntax(written);
         var changedSyntax = VariantDomains.TryModuleSyntax(changed);

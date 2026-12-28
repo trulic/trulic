@@ -114,6 +114,7 @@ public static class ReferenceAnalysis
             }
             var findings = new List<(ProjectBoundaries.Project, string?, Diagnostic)>();
             var scope = projects.SeenFrom(reference);
+            var complete = true;
             var modules = new List<ParsedModule>();
             var paths = new List<string>();
             foreach (var (path, module, fileDiagnostics) in files)
@@ -122,7 +123,10 @@ public static class ReferenceAnalysis
                 if (project is null || !scope.Projects.Contains(project))
                     continue;
                 if (ReferenceEquals(project, reference))
+                {
+                    complete &= module is not null;
                     findings.AddRange(fileDiagnostics.Select(d => (reference, (string?)path, d)));
+                }
                 if (module is null)
                     continue;
                 modules.Add(module);
@@ -130,8 +134,8 @@ public static class ReferenceAnalysis
             }
             if (modules.Count > 0)
             {
-                var analysis = SemanticAnalyzer.Analyze(
-                    modules, reference.Config, paths, reference.Directory, scope.Projects.Count > 1 ? scope : null);
+                var analysis = SemanticAnalyzer.AnalyzeProject(
+                    modules, complete, reference.Config, paths, reference.Directory, scope.Projects.Count > 1 ? scope : null);
                 var fileOf = new Dictionary<string, string>(StringComparer.Ordinal);
                 for (var i = 0; i < modules.Count; i++)
                     if (ReferenceEquals(projects.ProjectOf(paths[i]), reference))
@@ -182,6 +186,7 @@ public static class ReferenceAnalysis
                 DiagnosticSeverity.Error,
                 new SourceLocation(0, 0))
             {
+                RestrictedDecision = first.RestrictedDecision,
                 Help = $"run `trulic compile` in '{group.Key.Directory}' and fix its errors",
             });
         }

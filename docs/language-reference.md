@@ -834,6 +834,72 @@ Each module page, `docs.json` and the single HTML page show what the build deriv
 - **Find a case.** Search by module, declaration, command, example input, result or requirement ID. You can also search by the words of a rule: a description, a rationale, an author’s reason, the rule itself, a check, an arrow, a `never` claim or the title of a verify block. Each result shows the declaration name above its module, the kind of passage and the words that matched. A verify block, a row and a claim show their own result. Select a result or press Enter for the first match. A link opens that passage and the details that contain it, including after a reload. Two owners with the same title give two results. The search reads only the text that the page shows, so a redacted value cannot match. These links identify positions in this build. A later build can reorder examples. See [ADR-0075](adr/0075-search-the-text-the-guide-shows.md).
 - **Filter the page.** Open **System evidence** for example totals and counts of declarations with failures, coverage gaps, unproven claims, missed changes or trust entries. A declaration can appear in several counts. Select a count to see the declarations. Use **Expand all evidence** to inspect the results together. Use `@Tag` for a tagged declaration, `trust:` or `trust:sampled` for trust entries and `missing:` or `missing:Variant` for unmet obligations. The page ends with the trust report, unresolved mutation comparisons, extern justifications and the obligation map. Each system uses the same script for navigation and diagrams.
 
+### 2.2.6 Business decisions
+
+Use a [business decision](../CONTEXT.md#verification) to record a question about a rule, even when every example passes.
+An open question gives information (`TRULIC4026`). The usual diagnostic settings can change its severity.
+
+```trulic emit
+module Refunds
+
+pure Eligible(days: Integer): Boolean {
+  return days <= 14 [#Window]
+
+  verify "refund window" {
+    (14) == true [#Window, #1]
+    (15) == false
+  }
+}
+
+[#1]: "Does the last day end at local midnight?"
+
+[#Window]: "How long can a customer claim a refund?" {
+  decision "Accept a claim through day 14."
+  date "2026-12-12"
+  because "The contract includes the last day."
+  reference [#1]
+}
+```
+
+The **Decision log** under **Business decisions** separates **Open questions** from **Decision records**.
+The first row shares the settled answer with the return statement. Only that row has the open question.
+The answer does not change the result of either row.
+
+#### Attach a question
+
+- Write one bracketed group. Prefix each item with `#`. A group can span lines and end with a comma.
+- Write an inline question such as `[#"Does zero qualify?"]` on one line. Each occurrence stands alone, even if the text repeats.
+- Give a local question a positive number such as `[#1]`. Use it on exactly one target in that module.
+- Use a name such as `[#Window]` on one or more targets. In another module, use the full module name, for example `[#Refunds.Window]`. No import is necessary.
+- Define each number or name once at module scope, before or after its targets. A module can contain only definitions. A citation alone does not count as a target.
+
+Put the group before the opening brace of a declaration, branch, transition, example, verification block or universal claim.
+For a module header, field, case, check, single transition, `let`, `return`, `reject` or verification row, put it at the end.
+Place it after a check's `because` clause. A marker after the last check on a transition belongs to that check.
+Use braces to mark the transition itself. For a transition with clauses only, put the group after the name and parameters.
+Put a marker on a `never` or `never ever` claim after its optional reason. On a type alias or extern, put it after the declared type.
+A marker after a match arm belongs to the whole arm. Use braces around the statements to mark a return inside the arm.
+An operator, literal or part of an expression cannot take a marker.
+
+#### Record the answer
+
+Use ordinary strings. A question can have a `context`, repeated `reference` entries and repeated alternatives.
+Each `alternative` needs its own `because` reason.
+To settle a question, supply `decision`, a calendar `date` in `YYYY-MM-DD` form and `because`.
+You can add a `team`, a `method` and repeated `consequence` entries. Remove these response fields together to reopen the question.
+The formatter keeps the order of the fields. The guide puts the answer before the supporting evidence.
+Duplicate or unused definitions, repeated targets and incomplete answers give `TRULIC2233`.
+
+A `reference` accepts a decision marker, an HTTP or HTTPS URL, a [tracker ID](#68-the-fulfills-keyword-requirement-traceability) or a file path relative to the project’s `trulic.json`.
+Citations may form cycles. Trulic checks decision names and local files offline.
+An absent file, directory, glob, path outside the project, unsupported URL scheme or unknown decision gives `TRULIC2234`.
+An unmapped tracker ID stays visible as text with `TRULIC4007`.
+
+A decision inherits the strictest protection of its targets. A shared decision with both public and protected targets gives `TRULIC4027`.
+Write `@Secret` before a definition to protect it explicitly. Extract an inline question to a definition first.
+The guide shows only the status and **Restricted decision**. A public citation to that entry has no link.
+See [ADR-0117](adr/0117-business-decisions.md).
+
 ## 2.3 Names and Identifiers
 
 An identifier starts with a letter or `_` and continues with letters, digits,
@@ -9795,7 +9861,7 @@ pure ProcessOrder(
 ## 6.7 Logic Hash
 
 The [Logic Hash](../CONTEXT.md#verification) identifies the executable logic
-of a declaration, including the logic it calls. Changes to comments or
+of a declaration, including the logic it calls. Changes to comments, business decisions or
 `verify` rows leave that hash unchanged. The proof cache uses it to check
 whether a proof still applies. Mutation evidence also depends on the rows
 (§6.12).

@@ -77,6 +77,8 @@ A `___` marks a value that you still owe. The build stays red until you write it
 The build compares the rule with the results that you wrote. When both follow the same
 wrong policy, it passes. Work out each expected result from the policy, before you run
 the rule. When the policy does not decide a case, ask its owner.
+Put a question such as `[#"Does the last day count?"]` after the example row.
+The decision log keeps that question open even when the row passes.
 
 Prefer a proof for a statement about all inputs. When the build reports a sample, the
 message says what the prover could not read. A limit with `where` or `check` often

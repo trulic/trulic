@@ -116,7 +116,7 @@ public static partial class DocSystemBuilder
             ? new DocRunFacts { BuildStatus = rawRun.BuildStatus, EvidenceRevision = rawRun.EvidenceRevision, SourceFiles = rawRun.SourceFiles }
             : rawRun;
         var context = new Context(modules, inferred, DocOutcomeOwners.Complexities(analysed),
-            HirOver(analysed, modules), config ?? TrulicProjectConfig.Empty, effectiveRun);
+            HirOver(analysed, modules), config ?? TrulicProjectConfig.Empty, effectiveRun, analysed.Decisions, documented);
 
         var diagnostics = new List<DocDiagnostic>();
         var built = new List<DocModule>();
@@ -165,6 +165,7 @@ public static partial class DocSystemBuilder
             context.Config.Trackers)
         {
             Build = context.Run.BuildStatus,
+            Decisions = context.DecisionLog,
             Events = events,
             Revision = revision,
             Explanations = DocExplanations.English(built),
@@ -236,8 +237,11 @@ public static partial class DocSystemBuilder
 
         public Context(
             IReadOnlyList<ParsedModule> modules, DocInferredTypes inferred, IReadOnlyDictionary<string, int> complexities,
-            IReadOnlyList<BoundModule> hir, TrulicProjectConfig config, DocRunFacts run)
+            IReadOnlyList<BoundModule> hir, TrulicProjectConfig config, DocRunFacts run, DecisionIndex decisions, ISet<string>? documented)
         {
+            DecisionLog = Decisions(decisions, documented);
+            if (DecisionLog.Count > 0)
+                DecisionTargets = new HashSet<DocDecisionLocation>(DecisionLog.SelectMany(d => d.Targets).Select(t => t.Location));
             _modules = modules;
             _hirOf = new Dictionary<ParsedModule, BoundModule>(ModuleIdentity.Instance);
             for (var i = 0; i < modules.Count; i++)
@@ -249,7 +253,7 @@ public static partial class DocSystemBuilder
             Inferred = inferred;
             ExternTaint = ExternTaintAnalyzer.Analyze(modules);
             Redaction = new DocRedaction(Hir);
-            Withheld = DocListing.Withheld(Hir, Redaction);
+            Withheld = DocListing.Withheld(Hir, Redaction, decisions);
             Run = ProtectImplementations(run, Redaction.Implementations);
             RejectionErrors = inferred.RejectionErrors(Hir);
             ModuleLookup = ModuleVisibility.BuildModuleLookup(modules);
@@ -267,6 +271,8 @@ public static partial class DocSystemBuilder
         private CoreEvaluator? _evaluator;
 
         public IReadOnlyDictionary<string, int> Complexities { get; }
+        public List<DocDecision> DecisionLog { get; }
+        public HashSet<DocDecisionLocation>? DecisionTargets { get; }
         public HashSet<string> Withheld { get; }
         public bool Embeds(string module) => Config.Docs.Source == DocsConfig.Embedded && !Withheld.Contains(module);
         public TrulicProjectConfig Config { get; }
@@ -357,7 +363,7 @@ public static partial class DocSystemBuilder
                 return null;
             if (redacted is { Count: > 0 } && redacted.Contains(Synthesis.NoSyntax))
                 return null;
-            return Formatter.FormatNode(target.Syntax, kind, redacted: redacted);
+            return Formatter.FormatQuote(target.Syntax, kind, redacted: redacted);
         }
 
         public Dictionary<BoundDecl, List<Diagnostic>> Diagnostics { get; } = new(SameSyntax.Instance);

@@ -1,0 +1,220 @@
+using System.Globalization;
+using System.IO;
+using Trulic.Compiler.Config;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Docs;
+using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
+
+namespace Trulic.Compiler.Analysis;
+
+internal sealed record DecisionTarget(string Module, string? Declaration, SyntaxNode Owner,
+    DecisionMarkerSyntax Marker, bool Restricted);
+
+internal sealed class BusinessDecision(string module, DecisionMarkerSyntax marker, DecisionDefinitionSyntax? definition)
+{
+    public string Module { get; } = module;
+    public DecisionMarkerSyntax Marker { get; } = marker;
+    public DecisionDefinitionSyntax? Definition { get; } = definition;
+    public string Question => Definition?.Question ?? Marker.Question!;
+    public List<DecisionTarget> Targets { get; } = [];
+    public bool Settled => Definition?.Details.Any(f => f.Key == "decision") == true;
+    public bool Restricted => Definition?.Secret == true || RestrictedDuplicate || Targets.Any(t => t.Restricted);
+    internal bool RestrictedDuplicate { get; set; }
+}
+
+/// <summary>Decision names have project scope. Only attachments contribute targets and sensitivity.</summary>
+internal sealed class DecisionIndex
+{
+    public static readonly DecisionIndex Empty = new();
+    private readonly List<BusinessDecision> _entries = [];
+    private readonly Dictionary<SyntaxNode, BusinessDecision> _bindings = [];
+    private readonly Dictionary<SyntaxNode, string> _destinations = [];
+
+    public IReadOnlyList<BusinessDecision> Entries => _entries;
+    public BusinessDecision? Resolve(SyntaxNode marker) => _bindings.TryGetValue(marker, out var item) ? item : null;
+    public string? Destination(SyntaxNode field) => _destinations.TryGetValue(field, out var url) ? url : null;
+
+    internal static bool MayHaveDecisions(ParsedModule module)
+    {
+        if (module.SyntaxTree is not { } tree) return false;
+        for (var at = tree.Text.IndexOf('#'); at >= 0; at = tree.Text.IndexOf('#', at + 1))
+            if (tree.FindToken(at).Kind == TokenKind.Hash)
+                return true;
+        return false;
+    }
+
+    public static DecisionIndex Bind(IReadOnlyList<ParsedModule> modules, IReadOnlyList<BoundModule> bound,
+        TrulicProjectConfig? config, string? directory, IReadOnlyDictionary<string, ProjectBoundaries.Project>? projects,
+        List<ModuleDiagnostic> diagnostics)
+    {
+        if (!modules.Any(MayHaveDecisions))
+            return Empty;
+        var index = new DecisionIndex();
+        var names = new Dictionary<(string Module, string Id), BusinessDecision>();
+        var groups = new List<(int Module, DecisionGroupSyntax Group)>();
+        var duplicates = new List<(BusinessDecision Entry, string Module, DecisionMarkerSyntax Marker, string Message)>();
+        for (var i = 0; i < modules.Count; i++)
+        {
+            var module = modules[i];
+            if (!MayHaveDecisions(module)) continue;
+            foreach (var node in module.SyntaxTree.Root.DescendantNodes())
+            {
+                if (node.Kind == SyntaxKind.DecisionGroup)
+                    groups.Add((i, (DecisionGroupSyntax)SyntaxView.Of(node)!));
+                if (node.Kind != SyntaxKind.DecisionDefinition ||
+                    SyntaxView.Of(node) is not DecisionDefinitionSyntax { Marker: { Name: { } id } marker } definition)
+                    continue;
+                var key = (module.Name, id);
+                if (names.TryGetValue(key, out var previous))
+                {
+                    previous.RestrictedDuplicate |= definition.Secret;
+                    duplicates.Add((previous, module.Name, marker, "Define each decision only once in the module."));
+                    continue;
+                }
+                names.Add(key, Add(module.Name, marker, definition));
+            }
+        }
+        if (groups.Count == 0 && names.Count == 0)
+            return Empty;
+
+        var disclosure = new DocRedaction(bound);
+        foreach (var (position, group) in groups)
+        {
+            var module = bound[position];
+            var owner = group.Node.Parent!;
+            var declaration = module.Declarations.FirstOrDefault(d => !d.Synthesized &&
+                d.Syntax.Span.Start <= owner.Span.Start && d.Syntax.Span.End >= owner.Span.End);
+            var restricted = owner.Kind == SyntaxKind.FieldDeclaration
+                ? HasProtectedTag(owner) || declaration is not null && HasProtectedTag(declaration.Syntax)
+                : declaration is null ? module.Declarations.Any(Hidden) : Hidden(declaration);
+            var seen = new HashSet<BusinessDecision>();
+            foreach (var marker in group.Markers)
+            {
+                var decision = marker.Question is null ? Lookup(module.Name, marker, restricted) : Add(module.Name, marker, null);
+                if (decision is null) continue;
+                if (!seen.Add(decision) || (marker.Number is not null && decision.Targets.Count > 0))
+                {
+                    decision.RestrictedDuplicate |= restricted;
+                    duplicates.Add((decision, module.Name, marker, "Use a numbered decision once and a named decision once per target."));
+                    continue;
+                }
+                decision.Targets.Add(new DecisionTarget(module.Name, declaration?.Name, owner, marker, restricted));
+            }
+
+            bool Hidden(BoundDecl decl) =>
+                disclosure.ProtectsEvidence(module, decl) || disclosure.Implementations.Contains(module.Name + "." + decl.Name)
+                || decl.Syntax.DescendantNodesAndSelf().Any(HasProtectedTag);
+
+            bool HasProtectedTag(SyntaxNode node) => node.ChildNodes(SyntaxKind.TagApplication).Any(n =>
+                n.ChildToken(TokenKind.TypeIdentifier) is { } tag && disclosure.Tags.Contains(tag.Value));
+        }
+
+        foreach (var (entry, module, marker, message) in duplicates)
+            Error(module, marker, message, entry.Restricted);
+
+        foreach (var entry in index.Entries)
+        {
+            if (entry.Targets.Count == 0)
+                Error(entry.Module, entry.Marker, "Attach this decision to a target. A citation alone does not count.", entry.Restricted);
+            if (entry.Definition is { } definition)
+            {
+                var keys = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var field in definition.Details)
+                {
+                    if (field.Key is not { } key) continue;
+                    if (!keys.Add(key) && key is not ("alternative" or "reference" or "consequence"))
+                        Error(entry.Module, field, "Write this decision field only once.", entry.Restricted);
+                    if (key == "date" && !DateTime.TryParseExact(field.Text, "yyyy-MM-dd",
+                        CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
+                        Error(entry.Module, field, "Use a calendar date in YYYY-MM-DD format.", entry.Restricted);
+                    if (field.Reference is { } reference)
+                        Lookup(entry.Module, reference, entry.Restricted);
+                    else if (key == "reference" && field.Text is { } value)
+                        CheckReference(entry, field, value);
+                }
+                if (keys.Overlaps(["decision", "team", "date", "because", "method", "consequence"])
+                    && !keys.IsSupersetOf(["decision", "date", "because"]))
+                    Error(entry.Module, definition, "A settled decision needs a decision, a date and a reason with `because`.", entry.Restricted);
+            }
+
+            if (entry.Definition is { Secret: false } && entry.Targets.Any(t => t.Restricted) && entry.Targets.Any(t => !t.Restricted))
+                Report(entry.Module, entry.Marker, DiagnosticCodes.RestrictedDecision, DiagnosticSeverity.Warning,
+                    "A protected target restricts a shared decision.", restricted: true);
+            if (!entry.Settled)
+                Report(entry.Module, entry.Marker, DiagnosticCodes.OpenBusinessQuestion,
+                    DiagnosticSeverity.Info, entry.Restricted ? "Restricted decision. Open." : "Open business question.", entry.Restricted);
+        }
+        return index;
+
+        ProjectBoundaries.Project? Project(string name) =>
+            projects is not null && projects.TryGetValue(name, out var project) ? project : null;
+
+        BusinessDecision Add(string module, DecisionMarkerSyntax marker, DecisionDefinitionSyntax? definition)
+        {
+            var decision = new BusinessDecision(module, marker, definition);
+            index._entries.Add(decision);
+            index._bindings.Add(marker.Node, decision);
+            return decision;
+        }
+
+        BusinessDecision? Lookup(string module, DecisionMarkerSyntax marker, bool restricted)
+        {
+            var target = marker.Qualifier ?? module;
+            if (marker.Name is { } name && names.TryGetValue((target, name), out var decision)
+                && Project(module) == Project(target))
+            {
+                index._bindings[marker.Node] = decision;
+                return decision;
+            }
+            Report(module, marker, DiagnosticCodes.InvalidDecisionReference, DiagnosticSeverity.Error,
+                "No such decision in this project. Use the full module name for a decision in another module.", restricted);
+            return null;
+        }
+
+        void CheckReference(BusinessDecision entry, DecisionFieldSyntax field, string value)
+        {
+            var project = Project(entry.Module);
+            if (TrackerLinkSubstitution.LooksLikeTrackerRef(value, out var prefix))
+            {
+                var trackers = (project?.Config ?? config ?? TrulicProjectConfig.Empty).Trackers;
+                if (trackers.TryGetValue(prefix!, out var template))
+                    index._destinations.Add(field.Node, template.Replace("{id}", value.Substring(prefix!.Length + 1)));
+                else
+                    Report(entry.Module, field, DiagnosticCodes.FulfillsUnknownTracker,
+                        DiagnosticSeverity.Warning, "No tracker is configured for this decision reference.", entry.Restricted);
+                return;
+            }
+            if (Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
+            {
+                index._destinations.Add(field.Node, value);
+                return;
+            }
+            var root = project?.Directory ?? directory;
+            var relative = ProjectFolders.Normalize(value);
+            if (relative is not null && relative.IndexOfAny([':', '*', '?', '[', ']']) < 0
+                && root is not null && IsProjectFile(root, relative))
+            {
+                index._destinations.Add(field.Node, relative);
+                return;
+            }
+            Report(entry.Module, field, DiagnosticCodes.InvalidDecisionReference, DiagnosticSeverity.Error,
+                "Reference a file inside the project, an HTTP(S) URL, a tracker ID or a decision.", entry.Restricted);
+        }
+
+        void Error(string module, SyntaxView at, string message, bool restricted = false) =>
+            Report(module, at, DiagnosticCodes.InvalidDecision, DiagnosticSeverity.Error, message, restricted);
+
+        void Report(string module, SyntaxView at, string code, DiagnosticSeverity severity, string message, bool restricted = false) =>
+            diagnostics.Add(new ModuleDiagnostic(module, new Diagnostic(code, message, severity, at.Location)
+            {
+                RestrictedDecision = restricted,
+            }));
+    }
+
+    private static bool IsProjectFile(string root, string relative) =>
+        ProjectFolders.Resolve(root, relative) is { } file && ProjectFolders.IsAtOrBelow(root, file)
+        && File.Exists(file) && ProjectFolders.IsAtOrBelow(ProjectFolders.Canonical(root), ProjectFolders.Canonical(file));
+}

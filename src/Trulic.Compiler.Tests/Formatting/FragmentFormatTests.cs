@@ -10,6 +10,18 @@ namespace Trulic.Compiler.Tests.Formatting;
 /// <summary>A fragment that code writes or quotes is laid out by the rules that lay out a module.</summary>
 public class FragmentFormatTests
 {
+    [Fact]
+    public void ASourceFragmentKeepsDecisionMarkersButEvidenceQuotesOmitThem()
+    {
+        const string input = "(1)==1 [#Policy, #\"Allow one?\"]";
+        var tree = SyntaxTree.Parse($"module Orders\npure Fee(n: Integer): Integer {{ return n\nverify \"fee\" {{ {input} }} }}");
+        var row = tree.Root.DescendantNodes().Single(n => n.Kind == SyntaxKind.VerifyRow);
+        const string source = "(1) == 1 [#Policy, #\"Allow one?\"]";
+        Assert.Equal(source, Formatter.FormatVerifyRow(input));
+        Assert.Equal(source, Formatter.FormatNode(row, FragmentKind.FunctionVerifyRow));
+        Assert.Equal("(1) == 1", Formatter.FormatVerifyRowNode(row));
+    }
+
     /// <summary>A fragment of a module from its lossless syntax tree.</summary>
     private sealed record Fragment(string What, SyntaxNode Node, FragmentKind Kind);
 

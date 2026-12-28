@@ -102,6 +102,8 @@ public sealed class DocDiagnosticRedaction
             DiagnosticSeverity.Warning => DocDiagnosticSeverity.Warning,
             _ => DocDiagnosticSeverity.Info,
         };
+        if (diagnostic.RestrictedDecision)
+            return new DocBuildDiagnostic(diagnostic.Code, severity, "Restricted decision", null, null, null, null, null);
         var line = diagnostic.Location.Line > 0 ? diagnostic.Location.Line : (int?)null;
         var column = diagnostic.Location.Column > 0 ? diagnostic.Location.Column : (int?)null;
         var file = relativeFile?.Replace('\\', '/');
