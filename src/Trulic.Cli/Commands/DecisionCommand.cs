@@ -82,7 +82,7 @@ public static class DecisionCommands
         DocDecisionLocation? Location = null, string? File = null);
     private sealed record Change(string Selector, string ChangeKind);
     private sealed record Choice(string Id, string Selector, string Path, ReviewFile File, DecisionComparison Item, DecisionLedger Project);
-    private sealed record Removal(Change Summary, PendingReview Pending, ReviewFile File);
+    private sealed record Removal(Change Summary, PendingReview Pending, ReviewFile File, DecisionLedger Project);
 
     private sealed class Report
     {
@@ -166,7 +166,7 @@ public static class DecisionCommands
         private void AddRemovals(DecisionLedger ledger, string prefix)
         {
             foreach (var change in ledger.Pending)
-                Removals.Add(new(new(prefix + change.Selector, change.Change), change, ledger.Files[change.Path]));
+                Removals.Add(new(new(prefix + change.Selector, change.Change), change, ledger.Files[change.Path], ledger));
         }
 
         private void AddFinding(ModuleDiagnostic md, TrulicProjectConfig config, HashSet<Finding> hidden, string? file = null)
@@ -318,26 +318,37 @@ public static class DecisionCommands
                 c.Item.Decision.Definition!.Details.First(f => f.Key == "decision").Text + " · " +
                 Passage(c.Item.Target) + " · " + c.Item.Target.Review!.Status + " " + string.Join(" ", c.Item.Target.Review.Reasons))
             .Concat(removals.Select(r => r.Summary.Selector + " · " + r.Summary.ChangeKind)).ToArray();
-        var files = new Dictionary<string, ReviewFile>(ProjectFolders.Comparer);
+        var files = new Dictionary<string, (ReviewFile File, DecisionLedger Project)>(ProjectFolders.Comparer);
         var retained = new Dictionary<ReviewedTarget, DecisionFingerprint>(ReferenceEqualityComparer.Instance);
-        foreach (var choice in choices) files[choice.Path] = choice.File;
-        foreach (var removal in removals) files[removal.Pending.Path] = removal.File;
+        foreach (var choice in choices) files[choice.Path] = (choice.File, choice.Project);
+        foreach (var removal in removals) files[removal.Pending.Path] = (removal.File, removal.Project);
+        var renames = new Dictionary<(string Path, string Decision), string>();
         // A new name on just one approval would make the other matches look like detachments.
         foreach (var other in report.Choices)
         {
-            if (other.Item.Previous is not { } prior || choices.Contains(other)) continue;
+            if (other.Item.Previous is not { } prior) continue;
             var old = prior.Fingerprint;
             var now = other.Item.Current;
             var decision = old.Decision != now.Decision && choices.Any(c => c.Item.Decision == other.Item.Decision);
-            var declaration = old.Declaration != now.Declaration && choices.Any(c => c.Project == other.Project &&
-                c.Item.Current.Module == now.Module && c.Item.Current.Declaration == now.Declaration);
+            if (decision) renames[(other.Path, old.Decision)] = now.Decision;
+            if (choices.Contains(other)) continue;
+            var declaration = old.Declaration != now.Declaration && !other.Project.LiveSubjects.Contains(ReviewSubject.Of(prior)) &&
+                choices.Any(c => c.Project == other.Project &&
+                    c.Item.Current.Module == now.Module && c.Item.Current.Declaration == now.Declaration);
             if (!decision && !declaration) continue;
-            files[other.Path] = other.File;
+            files[other.Path] = (other.File, other.Project);
             retained[prior] = old with
             {
                 Decision = decision ? now.Decision : old.Decision,
                 Declaration = declaration ? now.Declaration : old.Declaration,
             };
+        }
+        // A detached peer still belongs to the renamed decision until the reviewer acknowledges it.
+        foreach (var removal in report.Removals)
+        {
+            var prior = removal.Pending.Previous;
+            if (renames.TryGetValue((removal.Pending.Path, prior.Fingerprint.Decision), out var name))
+                retained[prior] = prior.Fingerprint with { Decision = name };
         }
         foreach (var removal in removals)
         {
@@ -355,7 +366,7 @@ public static class DecisionCommands
         var confirmation = Digest(new
         {
             action, ids, settings.Reviewer, settings.Reason, changes, sampled,
-            files = files.Values,
+            files = files.Values.Select(f => f.File),
             targets = choices.Select(c => c.Item.Current),
             retained = retained.Select(p => new { p.Key, p.Value }),
             pending = removals.Select(r => r.Pending.Previous),
@@ -367,7 +378,8 @@ public static class DecisionCommands
             if (sampled && settings is not ReviewSettings { AcceptSampled: true }) throw new InvalidDataException("Sampled evidence requires --accept-sampled.");
             cancellationToken.ThrowIfCancellationRequested();
             var today = DateOnly.FromDateTime(DateTime.UtcNow);
-            foreach (var (path, file) in files)
+            var writes = new List<DecisionLedger.Update>();
+            foreach (var (path, (file, project)) in files)
             {
                 var selected = choices.Where(c => c.Path == path).ToArray();
                 var removed = removals.Where(r => r.Pending.Path == path).ToArray();
@@ -375,13 +387,14 @@ public static class DecisionCommands
                     && !removed.Any(r => ReferenceEquals(r.Pending.Previous, p)))
                     .Select(p => retained.TryGetValue(p, out var identity) ? p with { Fingerprint = identity } : p);
                 var added = selected.Select(c => new ReviewedTarget(c.Item.Current, settings.Reviewer!, today, settings.Reason));
-                var updated = file with { Reviews = [.. keep, .. added] };
+                var updated = file.WithReviews([.. keep, .. added], project);
                 if (removed.Length > 0) updated = updated with
                 {
                     LastAcknowledgement = new(removed.Select(r => r.Summary.Selector).ToArray(), settings.Reviewer!, today, settings.Reason!),
                 };
-                DecisionLedger.Save(path, file, updated);
+                writes.Add(new(path, file, updated));
             }
+            DecisionLedger.Save(writes);
         }
         if (settings.Json) Write(JsonSerializer.Serialize(new { changes, eligible, sampled, confirmed, confirmation }, Options));
         else

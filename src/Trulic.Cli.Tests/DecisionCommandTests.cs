@@ -195,6 +195,54 @@ public sealed class DecisionCommandTests : IDisposable
         Assert.Equal("NeedsReview", added.GetProperty("status").GetString());
         Assert.Equal(Enumerable.Repeat("Removal", keepPolicy ? 2 : 3),
             result.GetProperty("pending").EnumerateArray().Select(p => p.GetProperty("changeKind").GetString()));
+        if (keepPolicy) return;
+
+        var library = Directory.CreateDirectory(Path.Combine(_root, "Lib")).FullName;
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"exclude":["Lib/**"],"references":["./Lib"]}""");
+        File.WriteAllText(Path.Combine(library, "trulic.json"), "{}");
+        var dependency = Path.Combine(library, "Broken.trulic");
+        File.WriteAllText(dependency, "module Broken\nconst Wrong: Integer =");
+        var incomplete = Run(1, "check");
+        Assert.True(incomplete.GetProperty("incomplete").GetBoolean());
+        Assert.Equal(["TRULIC4028", "TRULIC4029"], incomplete.GetProperty("diagnostics").EnumerateArray()
+            .Select(d => d.GetProperty("code").GetString()).Order());
+        File.WriteAllText(dependency, "module Broken\nconst Value: Integer = 1");
+
+        var policyRemoval = result.GetProperty("pending")[2].GetProperty("selector").GetString()!;
+        string[] command = ["acknowledge", policyRemoval, "--reviewer", "Brook", "--reason", "Policy retired"];
+        Run(0, [.. command, "--confirm", Run(0, command).GetProperty("confirmation").GetString()!]);
+        Assert.Empty(JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.ChangeExtension(policy, ".decisions.json")))
+            .GetProperty("reviews").EnumerateArray());
+        var after = Run(0, "check");
+        Assert.Equal("NeedsReview", after.GetProperty("decisions")[0].GetProperty("status").GetString());
+        Assert.Equal(["Removal", "Removal"], after.GetProperty("pending").EnumerateArray().Select(p => p.GetProperty("changeKind").GetString()));
+    }
+
+    [Fact]
+    public void MovingARuleDoesNotGiveItsPreviousFunctionAnotherReview()
+    {
+        const string rule = """
+            pure Exchange(days: Integer): Boolean {
+                return days <= 14 [#Keep]
+                verify "exchange" { (15) == false }
+            }
+
+            """;
+        var definitions = Settlement + "\n" + Settlement.Replace("Window", "Keep");
+        File.WriteAllText(FileName, "module Orders\n" + rule +
+            rule.Replace("Exchange", "Refund").Replace(" [#Keep]", "").Replace("false", "false [#Window]") + definitions);
+        Approve("Orders.Window");
+        Approve("Orders.Keep");
+        File.WriteAllText(FileName, "module Orders\n" +
+            rule.Replace(" [#Keep]", "").Replace("false", "false [#Window]") +
+            rule.Replace("Exchange", "Accept").Replace("false", "false [#New]") +
+            definitions + "\n" + Settlement.Replace("Window", "New"));
+        Assert.Equal("NeedsReview", Run(0, "show", "Orders.Window").GetProperty("decisions")[0].GetProperty("status").GetString());
+        Approve("Orders.New");
+        var result = Run(0, "check");
+        Assert.Equal("NeedsReview", result.GetProperty("decisions").EnumerateArray().Single(d =>
+            d.GetProperty("id").GetString() == "Orders.Window").GetProperty("status").GetString());
+        Assert.Equal("Detachment", Assert.Single(result.GetProperty("pending").EnumerateArray()).GetProperty("changeKind").GetString());
     }
 
     [Fact]
@@ -516,6 +564,55 @@ public sealed class DecisionCommandTests : IDisposable
         var path = separate ? Path.Combine(_root, "Policy.decisions.json") : Reviews;
         var entries = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(path)).GetProperty("reviews");
         Assert.Single(entries.EnumerateArray(), r => r.GetProperty("reviewer").GetString() == "River");
+    }
+
+    [Fact]
+    public void ADetachedPeerFollowsTheRenamedDecisionUntilAcknowledgement()
+    {
+        var source = Source.Replace("(15) == false", "(15) == false [#Window]");
+        File.WriteAllText(FileName, source);
+        foreach (var target in Run(0, "list").GetProperty("decisions")[0].GetProperty("targets").EnumerateArray())
+            Approve(target.GetProperty("selector").GetString()!);
+        var reduced = Source.Replace("Window", "Limit").Replace("days <= 14", "days < 15");
+        File.WriteAllText(FileName, reduced);
+        Approve("Orders.Limit@Orders:3:5");
+        var pending = Assert.Single(Run(0, "check").GetProperty("pending").EnumerateArray());
+        Assert.Equal("Detachment", pending.GetProperty("changeKind").GetString());
+        string[] command = ["acknowledge", pending.GetProperty("selector").GetString()!, "--reviewer", "Brook", "--reason", "Separate policy"];
+        Run(0, [.. command, "--confirm", Run(0, command).GetProperty("confirmation").GetString()!]);
+        File.WriteAllText(FileName, reduced.Replace("(14)", "(13)"));
+        var result = Run(0, "check");
+        Assert.Empty(result.GetProperty("pending").EnumerateArray());
+        Assert.Equal(["The specification changed.", "The inputs changed."], result.GetProperty("decisions")[0]
+            .GetProperty("targets")[1].GetProperty("reasons").EnumerateArray().Select(r => r.GetString()));
+    }
+
+    [Fact]
+    public void AReadOnlyReviewFileLeavesBothFilesUnchanged()
+    {
+        var policy = Path.Combine(_root, "Policy.trulic");
+        var source = Source.Replace("true [#Window]", "true [#Policy.Keep]");
+        File.WriteAllText(policy, "module Policy\n" + Settlement.Replace("Window", "Keep"));
+        File.WriteAllText(FileName, source);
+        Approve("Orders.Window");
+        Approve("Policy.Keep");
+        File.WriteAllText(FileName, source.Replace("Refund", "Accept").Replace("days <= 14", "days < 15"));
+        var second = Path.ChangeExtension(policy, ".decisions.json");
+        var firstBytes = File.ReadAllBytes(Reviews);
+        var secondBytes = File.ReadAllBytes(second);
+        string[] command = ["review", "Orders.Window", "--reviewer", "Brook"];
+        var token = Run(0, command).GetProperty("confirmation").GetString()!;
+        File.SetAttributes(second, FileAttributes.ReadOnly);
+        try
+        {
+            var result = Run(1, [.. command, "--confirm", token]);
+            Assert.Equal("Could not read or write the project files.", result.GetProperty("error").GetString());
+            Assert.Equal(firstBytes, File.ReadAllBytes(Reviews));
+            Assert.Equal(secondBytes, File.ReadAllBytes(second));
+        }
+        finally { File.SetAttributes(second, FileAttributes.Normal); }
+        Run(0, [.. command, "--confirm", token]);
+        Assert.Equal(2, Run(0, "check").GetProperty("total").GetProperty("current").GetInt32());
     }
 
     [Fact]

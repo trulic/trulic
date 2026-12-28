@@ -17,6 +17,7 @@ internal sealed record PendingReview(string Path, ReviewedTarget Previous, strin
 
 internal sealed class DecisionLedger
 {
+    internal HashSet<ReviewSubject> LiveSubjects { get; } = [];
     internal Dictionary<string, ReviewFile> Files { get; } = new(ProjectFolders.Comparer);
     private readonly HashSet<ReviewedTarget> _ambiguous = new(ReferenceEqualityComparer.Instance);
     internal List<PendingReview> Pending { get; } = [];
@@ -75,16 +76,63 @@ internal sealed class DecisionLedger
         }
     }
 
-    internal static void Save(string path, ReviewFile expected, ReviewFile updated)
+    internal sealed record Update(string Path, ReviewFile Expected, ReviewFile Updated)
     {
-        var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        internal string Staged { get; } = Path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        internal string Backup => Staged + ".bak";
+
+        internal void Validate()
+        {
+            if (File.Exists(Path) && (File.GetAttributes(Path) & FileAttributes.ReadOnly) != 0)
+                throw new UnauthorizedAccessException();
+            if (Digest(ReviewFile.Read(Path)) != Digest(Expected))
+                throw new InvalidDataException("The reviews changed. Preview the selection again.");
+        }
+    }
+
+    internal static void Save(List<Update> writes)
+    {
+        var applied = new Stack<(Update Write, bool Existed)>();
         try
         {
-            File.WriteAllBytes(temporary, JsonSerializer.SerializeToUtf8Bytes(updated, ReviewFile.Options));
-            if (Digest(ReviewFile.Read(path)) != Digest(expected))
-                throw new InvalidDataException("The reviews changed. Preview the selection again.");
-            File.Move(temporary, path, overwrite: true);
+            foreach (var write in writes)
+            {
+                write.Validate();
+                File.WriteAllBytes(write.Staged, JsonSerializer.SerializeToUtf8Bytes(write.Updated, ReviewFile.Options));
+            }
+            foreach (var write in writes)
+            {
+                write.Validate();
+                var existed = File.Exists(write.Path);
+                if (existed) File.Replace(write.Staged, write.Path, write.Backup);
+                else File.Move(write.Staged, write.Path);
+                applied.Push((write, existed));
+            }
         }
-        finally { File.Delete(temporary); }
+        catch
+        {
+            var restored = true;
+            foreach (var (write, existed) in applied)
+            {
+                try
+                {
+                    if (Digest(ReviewFile.Read(write.Path)) != Digest(write.Updated)) restored = false;
+                    else if (existed) File.Move(write.Backup, write.Path, overwrite: true);
+                    else File.Delete(write.Path);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException)
+                {
+                    restored = false;
+                }
+            }
+            if (!restored) throw new InvalidDataException("Could not restore all review files. Check the files and their .tmp.bak copies.");
+            throw;
+        }
+        finally
+        {
+            foreach (var write in writes) File.Delete(write.Staged);
+        }
+        foreach (var (write, existed) in applied)
+            if (existed) File.Delete(write.Backup);
     }
 }

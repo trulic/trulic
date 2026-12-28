@@ -12,11 +12,27 @@ using Trulic.Verification.DecisionPolicy;
 
 namespace Trulic.Verification;
 
+internal sealed record ReviewSubject(string Module, string Declaration)
+{
+    internal static ReviewSubject Of(ReviewedTarget review) => new(review.Fingerprint.Module, review.Fingerprint.Declaration);
+}
+
 internal sealed record ReviewedTarget(DecisionFingerprint Fingerprint, string Reviewer, DateOnly Date, string? Comment = null);
 internal sealed record ReviewFile(int Version, ReviewedTarget[] Reviews)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Acknowledgement? LastAcknowledgement { get; init; }
+    public ReviewSubject[] OtherSubjects { get; init; } = [];
+
+    internal IEnumerable<ReviewSubject> Subjects() => Reviews.Select(ReviewSubject.Of).Concat(OtherSubjects);
+
+    internal ReviewFile WithReviews(ReviewedTarget[] reviews, DecisionLedger project)
+    {
+        // Acknowledging a removal must not make an existing function look like a rename.
+        var retained = Subjects().Where(project.LiveSubjects.Contains).Except(reviews.Select(ReviewSubject.Of));
+        return this with { Reviews = reviews, OtherSubjects = [.. retained] };
+    }
+
     internal static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
@@ -30,7 +46,7 @@ internal sealed record ReviewFile(int Version, ReviewedTarget[] Reviews)
         try
         {
             var file = JsonSerializer.Deserialize<ReviewFile>(File.ReadAllText(path), Options);
-            if (file is { Version: 1 } && file.Reviews.All(r => r is not null &&
+            if (file is { Version: 1 } && file.OtherSubjects.All(s => s is not null) && file.Reviews.All(r => r is not null &&
                 !string.IsNullOrWhiteSpace(r.Reviewer) && r.Date != default &&
                 r.Fingerprint.Complete)) return file;
         }
@@ -66,8 +82,13 @@ internal static class DecisionReviews
         ledger ??= new DecisionLedger();
         var complete = ledger.Load(groups.Keys.Concat(reviewFiles ?? []), report, groups);
         // A different definition file can establish that a subject already existed before a rename.
-        var savedSubjects = ledger.Files.Values.SelectMany(file => file.Reviews)
-            .Select(r => (r.Fingerprint.Module, r.Fingerprint.Declaration)).ToHashSet();
+        var savedSubjects = ledger.Files.Values.SelectMany(file => file.Subjects()).ToHashSet();
+        foreach (var module in analysis.Hir)
+        {
+            var name = DecisionFingerprintBuilder.Digest(module.Name);
+            foreach (var declaration in module.Declarations)
+                ledger.LiveSubjects.Add(new(name, DecisionFingerprintBuilder.Digest(declaration.Name)));
+        }
         foreach (var (path, group) in groups)
         {
             var current = new List<DecisionComparison>();
@@ -83,7 +104,7 @@ internal static class DecisionReviews
             }
             if (ledger.Files.TryGetValue(path, out var file))
             {
-                Match(current, file.Reviews, analysis, complete ? savedSubjects : null);
+                Match(current, file.Reviews, analysis, ledger, complete ? savedSubjects : null);
                 if (current.Any(item => item.Previous is { Fingerprint: var saved } &&
                     saved.Content == item.Current.Content && saved.Evidence?.Length != item.Current.Evidence?.Length))
                 {
@@ -166,8 +187,8 @@ internal static class DecisionReviews
             yield return evidence.Counterexample ?? (evidence.Failed ? "Verification failed." : "Verification evidence is unavailable.");
     }
 
-    private static void Match(List<DecisionComparison> current, ReviewedTarget[] previous, AnalysisResult analysis,
-        HashSet<(string Module, string Declaration)>? savedSubjects)
+    private static void Match(List<DecisionComparison> current, ReviewedTarget[] previous, AnalysisResult analysis, DecisionLedger ledger,
+        HashSet<ReviewSubject>? savedSubjects)
     {
         var remaining = previous.ToList();
         var liveNames = analysis.Decisions.Entries.Select(d =>
@@ -207,9 +228,8 @@ internal static class DecisionReviews
 
         bool CanMove(DecisionComparison item, ReviewedTarget match) =>
             item.Evidence is null || match.Fingerprint.Declaration == item.Current.Declaration ||
-            savedSubjects is not null && !savedSubjects.Contains((item.Current.Module, item.Current.Declaration)) &&
-            !analysis.Hir.First(m => m.Name == item.Target.Module).Declarations.Any(d =>
-                DecisionFingerprintBuilder.Digest(d.Name) == match.Fingerprint.Declaration);
+            savedSubjects is not null && !savedSubjects.Contains(new(item.Current.Module, item.Current.Declaration)) &&
+            !ledger.LiveSubjects.Contains(ReviewSubject.Of(match));
 
         void Pair<T>(Func<DecisionFingerprint, T> identity, bool rename = false)
         {

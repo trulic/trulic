@@ -204,7 +204,7 @@ public static class VerifyRunner
             var reviews = DecisionReviews.Compare(analysisResult, moduleFiles, configDirectory, run.Results,
                 diagnostic => AddAttributedDiagnostics([diagnostic]), run.LandingFailedKeys,
                 ExternImplPaths.FilesOf(parsedModules, modulePaths, (_, _, path) =>
-                    run.ImplTexts?.GetValueOrDefault(path) is { } text ? Digest.OfText(text) : null), run.Ledger, parsed ? reviewFiles : null);
+                    run.ImplTexts?.GetValueOrDefault(path) is { } text ? Digest.OfText(text) : null), run.Ledger, reviewFiles);
             if (parsed)
                 run.Ledger.FindPending(analysisResult.Decisions, diagnostic => AddAttributedDiagnostics([diagnostic]));
             return run with { DecisionReviews = reviews, ReusedRows = selected?.Reused ?? 0 };

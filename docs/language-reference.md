@@ -956,6 +956,7 @@ A failure in a separate example does not block the review. The command needs a p
 The review file holds the latest review per target, with the reviewer, UTC date and optional `--reason`.
 When you approve a renamed decision or function, Trulic also updates its name in other matching reviews, even across files.
 Those reviews keep their evidence, reviewers and dates.
+Commit all affected review files together. If a file is read-only, Trulic refuses the update.
 Keep sensitive data out of comments. Commit the file with the source. Repository permissions control who can approve.
 Git retains prior reviews. Public reports omit reviewer details. For a protected decision, supply the selector directly from source.
 
@@ -964,6 +965,7 @@ The warning persists while the change remains unacknowledged, even if only the r
 Use the opaque selector from the pending changes in `trulic decisions list`.
 Preview `trulic decisions acknowledge <selector> --reviewer "River" --reason "Contract ended"`.
 Repeat with `--confirm` and the token to retire the selected review and record the acknowledgement.
+If the function still exists, Trulic keeps a digest of its identity to prevent a transfer of approval from another function.
 When several targets fit an old review, the pending list shows **Ambiguous match**.
 Give identical examples distinct block titles. Restore one edit at a time to recover a unique match.
 If you cannot restore it, acknowledge the ambiguous entries with a reason before you review the current targets.
