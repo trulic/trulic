@@ -30,7 +30,6 @@ def report(source: str) -> str:
     sections, waves, questions = {}, {}, {}
     anchors = set()
     section = None
-    restricted = set()
     for i, token in enumerate(tokens):
         if token.type != "heading_open" or token.level != 0:
             continue
@@ -43,7 +42,6 @@ def report(source: str) -> str:
                 following = tokens[i + 3]
                 if following.type != "heading_open" or following.tag not in ("h2", "h3"):
                     raise ValueError("Remove all details under '### Restricted decision' before rendering.")
-            restricted.add(section)
             continue
         if token.tag == "h2":
             section = normalized
@@ -51,9 +49,9 @@ def report(source: str) -> str:
             if section == "waves" or section in DECISION_SECTIONS:
                 key = section.replace(" ", "-")
             sections[key] = escape(text)
-            if section == "settled decisions":
+            if section in DECISION_SECTIONS:
                 if i + 3 >= len(tokens) or tokens[i + 3].type != "heading_open" or tokens[i + 3].tag != "h3":
-                    raise ValueError("Use only '### Restricted decision' under Settled decisions.")
+                    raise ValueError(f"Start {text} with a level-three entry or omit the empty section.")
         elif section == "settled decisions":
             raise ValueError("Move public decisions to their wave. Keep protected decisions anonymous.")
         elif token.tag == "h3" and section in ("waves", "open questions"):
@@ -80,8 +78,6 @@ def report(source: str) -> str:
 
     if not waves:
         raise ValueError("Add a wave under ## Waves. See REPORT.md.")
-    if "open-questions" in sections and not questions and "open questions" not in restricted:
-        raise ValueError("Give open questions a Q-number or use '### Restricted decision'. Omit an empty section.")
     for token in tokens:
         for child in token.children or ():
             href = child.attrGet("href") or ""
