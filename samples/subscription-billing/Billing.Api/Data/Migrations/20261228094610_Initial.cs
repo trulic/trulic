@@ -9,7 +9,7 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Billing.Api.Data.Migrations;
 
 /// <inheritdoc />
-public partial class _20261226234036_Initial : Migration
+public partial class _20261228094610_Initial : Migration
 {
     /// <inheritdoc />
     protected override void Up(MigrationBuilder migrationBuilder)
@@ -26,20 +26,6 @@ public partial class _20261226234036_Initial : Migration
             constraints: table =>
             {
                 table.PrimaryKey("PK_Customers", x => x.Id);
-            });
-
-        migrationBuilder.CreateTable(
-            name: "Events",
-            columns: table => new
-            {
-                Id = table.Column<long>(type: "bigint", nullable: false)
-                    .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
-                Event = table.Column<string>(type: "jsonb", nullable: false),
-                SentAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
-            },
-            constraints: table =>
-            {
-                table.PrimaryKey("PK_Events", x => x.Id);
             });
 
         migrationBuilder.CreateTable(
@@ -89,6 +75,28 @@ public partial class _20261226234036_Initial : Migration
                     onDelete: ReferentialAction.Restrict);
             });
 
+        migrationBuilder.CreateTable(
+            name: "Events",
+            columns: table => new
+            {
+                Id = table.Column<long>(type: "bigint", nullable: false)
+                    .Annotation("Npgsql:ValueGenerationStrategy", NpgsqlValueGenerationStrategy.IdentityByDefaultColumn),
+                SubscriptionId = table.Column<Guid>(type: "uuid", nullable: false),
+                Event = table.Column<string>(type: "jsonb", nullable: false),
+                SentAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true),
+                RetryAt = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: true)
+            },
+            constraints: table =>
+            {
+                table.PrimaryKey("PK_Events", x => x.Id);
+                table.ForeignKey(
+                    name: "FK_Events_Subscriptions_SubscriptionId",
+                    column: x => x.SubscriptionId,
+                    principalTable: "Subscriptions",
+                    principalColumn: "Id",
+                    onDelete: ReferentialAction.Restrict);
+            });
+
         migrationBuilder.InsertData(
             table: "Plans",
             columns: new[] { "Id", "Cycle", "IsOffered", "Price", "Trial" },
@@ -108,7 +116,7 @@ public partial class _20261226234036_Initial : Migration
         migrationBuilder.CreateIndex(
             name: "IX_Events_Unsent",
             table: "Events",
-            column: "Id",
+            columns: new[] { "SubscriptionId", "Id" },
             filter: "\"SentAt\" IS NULL");
 
         migrationBuilder.CreateIndex(

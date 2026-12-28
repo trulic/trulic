@@ -1,4 +1,7 @@
+using Billing.Api;
 using Billing.Subscriptions;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 
 namespace Billing.Tests;
@@ -96,14 +99,55 @@ public sealed class LifecycleTests : IAsyncDisposable
         _host.Clock.Pass(days: 14);
         _host.Publisher.IsDown = true;
         await _host.Worker.RunStepAsync(id);
-        await Assert.ThrowsAsync<IOException>(_host.Worker.SendEventsAsync);
+        await _host.Worker.SendEventsAsync();
         Assert.StartsWith("""{"$type":"PaymentPending",""", await StatusAsync(id));
 
         _host.Publisher.IsDown = false;
+        _host.Clock.Pass(minutes: 1);
         await _host.Worker.SendEventsAsync();
         Assert.StartsWith("""{"$type":"Active",""", await StatusAsync(id));
         Assert.Equal(2, _host.Payments.Charges.Count);
         Assert.Single(_host.Payments.Charges.Distinct());
+    }
+
+    [Fact]
+    public async Task AnEventThatFails_StopsNoOtherSubscription()
+    {
+        var silent = await _host.SubscribeAsync(name: "silent");
+        var invalid = await _host.SubscribeAsync(name: "invalid");
+        var healthy = await _host.SubscribeAsync(name: "healthy");
+        await _host.InDbAsync(db => db.Database.ExecuteSqlAsync($"""UPDATE "Customers" SET "PaymentToken" = 'old' WHERE "Name" = 'invalid'"""));
+        _host.Payments.SilentCard = "tok_silent";
+        _host.Clock.Pass(days: 14);
+
+        await _host.Worker.RunAsync();
+        Assert.StartsWith("""{"$type":"Active",""", await StatusAsync(healthy));
+        Assert.StartsWith("""{"$type":"PaymentPending",""", await StatusAsync(silent));
+        Assert.StartsWith("""{"$type":"PaymentPending",""", await StatusAsync(invalid));
+
+        _host.Payments.SilentCard = null;
+        _host.Clock.Pass(minutes: 1);
+        await _host.Worker.RunAsync();
+        Assert.StartsWith("""{"$type":"Active",""", await StatusAsync(silent));
+        Assert.Equal(2, _host.Payments.Charges.Count);
+    }
+
+    [Fact]
+    public async Task ManySenders_ChargeOnce_AndKeepTheOrderOfASubscription()
+    {
+        var id = await _host.SubscribeAsync();
+        _host.Clock.Pass(days: 14);
+        await _host.Worker.RunStepAsync(id);
+        // The answer of the provider comes first, through a webhook, and then the customer cancels.
+        var requested = Assert.IsType<BillingEvent.Variants.PaymentRequested>(Assert.Single(await _host.EventsAsync()));
+        await using (var scope = _host.Services.CreateAsyncScope())
+            await scope.ServiceProvider.GetRequiredService<SubscriptionCommands>().RunAsync(id, new Subscription.Command.ConfirmPayment(requested.Payment));
+        Assert.Equal(200, (await _host.SendAsync("POST", $"/subscriptions/{id.Value}/cancel")).Status);
+
+        await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => _host.Worker.SendEventsAsync()));
+
+        Assert.Single(_host.Payments.Charges);
+        Assert.Equal(["PaymentRequested", "SubscriptionActivated", "SubscriptionCancelled"], _host.Publisher.Published.Select(each => each.GetType().Name));
     }
 
     private async Task<string> StatusAsync(SubscriptionId id) => (await _host.SendAsync("GET", $"/subscriptions/{id.Value}")).Body!["status"]!.ToJsonString();

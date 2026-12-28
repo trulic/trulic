@@ -12,15 +12,15 @@ using Npgsql.EntityFrameworkCore.PostgreSQL.Metadata;
 namespace Billing.Api.Data.Migrations;
 
 [DbContext(typeof(BillingDb))]
-[Migration("20261226234036_Initial")]
-partial class _20261226234036_Initial
+[Migration("20261228094610_Initial")]
+partial class _20261228094610_Initial
 {
     /// <inheritdoc />
     protected override void BuildTargetModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder
-            .HasAnnotation("ProductVersion", "11.0.1")
+            .HasAnnotation("ProductVersion", "11.0.0")
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -63,12 +63,18 @@ partial class _20261226234036_Initial
                     .IsRequired()
                     .HasColumnType("jsonb");
 
+                b.Property<DateTimeOffset?>("RetryAt")
+                    .HasColumnType("timestamp with time zone");
+
                 b.Property<DateTimeOffset?>("SentAt")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<Guid>("SubscriptionId")
+                    .HasColumnType("uuid");
+
                 b.HasKey("Id");
 
-                b.HasIndex("Id")
+                b.HasIndex("SubscriptionId", "Id")
                     .HasDatabaseName("IX_Events_Unsent")
                     .HasFilter("\"SentAt\" IS NULL");
 
@@ -179,6 +185,15 @@ partial class _20261226234036_Initial
                 b.HasIndex("PlanId");
 
                 b.ToTable("Subscriptions");
+            });
+
+        modelBuilder.Entity("Billing.Api.Data.EventRow", b =>
+            {
+                b.HasOne("Billing.Api.Data.SubscriptionRow", null)
+                    .WithMany()
+                    .HasForeignKey("SubscriptionId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Billing.Api.Data.SubscriptionRow", b =>

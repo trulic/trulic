@@ -22,12 +22,19 @@ type CustomerName: String
         ("  ") rejects InvalidCustomerName
     }
 
+/// An address in lower case with no spaces around it. Another form of the same address could open a second account.
 type Email: String
     check value.contains("@") rejects InvalidEmail
+    check value == value.Trim.toLower(Locale.Invariant) rejects InvalidEmail
 
     verify "an address needs its separator" {
         ("a@b.se") == "a@b.se"
         ("a.b.se") rejects InvalidEmail
+    }
+
+    verify "an address has one form" {
+        ("A@b.se") rejects InvalidEmail
+        (" a@b.se") rejects InvalidEmail
     }
 
 /// The reference to a card at the payment provider.

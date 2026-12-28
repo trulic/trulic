@@ -23,12 +23,13 @@ public sealed class BillingWorker(IServiceScopeFactory scopes, TimeProvider cloc
         await SendEventsAsync();
     }
 
+    /// <summary>The ID of each due subscription. A row that fails a check stays due, so a limit here could hide the rows behind it.</summary>
     public async Task<IReadOnlyList<SubscriptionId>> FindDueAsync()
     {
         await using var scope = scopes.CreateAsyncScope();
         var now = clock.GetUtcNow();
         var due = await scope.ServiceProvider.GetRequiredService<BillingDb>().Subscriptions
-            .Where(row => row.DueAt <= now).OrderBy(row => row.DueAt).Select(row => row.Id).Take(100).ToListAsync();
+            .Where(row => row.DueAt <= now).OrderBy(row => row.DueAt).Select(row => row.Id).ToListAsync();
         return [.. due.Select(SubscriptionId.Create)];
     }
 
@@ -56,7 +57,8 @@ public sealed class BillingWorker(IServiceScopeFactory scopes, TimeProvider cloc
         {
             await run();
         }
-        catch (Exception error) when (error is not OperationCanceledException)
+        // Also an OperationCanceledException: an HttpClient reports a timeout with it.
+        catch (Exception error)
         {
             log.LogError(error, "Could not {Action}. The next round tries again.", action);
         }

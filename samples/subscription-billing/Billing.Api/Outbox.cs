@@ -19,29 +19,52 @@ public sealed class LogPublisher(ILogger<LogPublisher> log) : IEventPublisher
     }
 }
 
-/// <summary>Sends the saved events in their order.</summary>
-public sealed class Outbox(BillingDb db, SubscriptionCommands subscriptions, IPaymentProvider provider, IEventPublisher publisher, TimeProvider clock)
+/// <summary>Sends the saved events. Those of one subscription go out in their order.</summary>
+public sealed class Outbox(
+    BillingDb db, SubscriptionCommands subscriptions, IPaymentProvider provider, IEventPublisher publisher, TimeProvider clock, ILogger<Outbox> log)
 {
+    private static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(1);
+
     /// <summary>
-    /// Sends the oldest event that nobody sent. When the process stops before the commit, the event stays and goes out
-    /// again.
+    /// Takes the oldest event that can go out, and returns false when there is none. When the process stops before the
+    /// commit, the event stays and goes out again.
     /// </summary>
     public async Task<bool> SendNextAsync()
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
-        // The lock makes a second instance wait, so the order stays.
+        // An event waits for the earlier ones of its subscription only. A second instance skips an event that is locked.
         var next = await db.Events
-            .FromSql($"""SELECT * FROM "Events" WHERE "SentAt" IS NULL ORDER BY "Id" LIMIT 1 FOR UPDATE""")
+            .FromSql($"""
+                SELECT * FROM "Events" AS next
+                WHERE "SentAt" IS NULL AND ("RetryAt" IS NULL OR "RetryAt" <= {clock.GetUtcNow()}) AND NOT EXISTS (
+                    SELECT 1 FROM "Events" AS earlier
+                    WHERE earlier."SubscriptionId" = next."SubscriptionId" AND earlier."SentAt" IS NULL AND earlier."Id" < next."Id")
+                ORDER BY "Id" LIMIT 1 FOR UPDATE SKIP LOCKED
+                """)
             .AsNoTracking().SingleOrDefaultAsync();
         if (next is null) return false;
 
-        var value = next.Restore();
-        if (value is BillingEvent.Variants.PaymentRequested request) await ChargeAsync(request);
-        await publisher.PublishAsync(next.Id, value);
-
-        await db.Events.Where(row => row.Id == next.Id).ExecuteUpdateAsync(row => row.SetProperty(each => each.SentAt, clock.GetUtcNow()));
+        await transaction.CreateSavepointAsync("taken");
+        try
+        {
+            await SendAsync(next);
+            await db.Events.Where(row => row.Id == next.Id).ExecuteUpdateAsync(row => row.SetProperty(each => each.SentAt, clock.GetUtcNow()));
+        }
+        catch (Exception error)
+        {
+            log.LogError(error, "Could not send event {Id}. It goes out again after {Delay}.", next.Id, RetryDelay);
+            await transaction.RollbackToSavepointAsync("taken");
+            await db.Events.Where(row => row.Id == next.Id).ExecuteUpdateAsync(row => row.SetProperty(each => each.RetryAt, clock.GetUtcNow() + RetryDelay));
+        }
         await transaction.CommitAsync();
         return true;
+    }
+
+    private async Task SendAsync(EventRow row)
+    {
+        var value = row.Restore();
+        if (value is BillingEvent.Variants.PaymentRequested request) await ChargeAsync(request);
+        await publisher.PublishAsync(row.Id, value);
     }
 
     /// <summary>A real provider often answers later with a call to a webhook. The webhook then runs the command.</summary>

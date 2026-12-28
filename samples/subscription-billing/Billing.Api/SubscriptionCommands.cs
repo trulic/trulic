@@ -36,7 +36,7 @@ public sealed class SubscriptionCommands(BillingDb db, TimeProvider clock)
         if (decision.IsOk)
         {
             row.Update(decision.Value.Result);
-            db.Events.AddRange(decision.Value.Events.OfType<BillingEvent>().Select(EventRow.From));
+            db.Events.AddRange(decision.Value.Events.OfType<BillingEvent>().Select(each => EventRow.From(id, each)));
             await db.SaveChangesAsync();
         }
         return decision;

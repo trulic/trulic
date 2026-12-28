@@ -49,6 +49,34 @@ public sealed class StorageTests : IAsyncDisposable
         Assert.Empty(await _host.EventsAsync());
     }
 
+    /// <summary>The database refuses the event, so the state must not change either.</summary>
+    [Fact]
+    public async Task AStateAndItsEvents_AreSavedTogether()
+    {
+        await SaveAsync();
+        await _host.InDbAsync(db => db.Database.ExecuteSqlAsync($"""ALTER TABLE "Events" ADD CHECK (false)"""));
+
+        Assert.Equal(500, (await _host.SendAsync("POST", $"/subscriptions/{Active.Id.Value}/cancel")).Status);
+
+        Assert.Equal(Active.Status, (await RowAsync()).Restore().Status);
+    }
+
+    [Fact]
+    public async Task ManyRowsThatFailACheck_DoNotHideADueOne()
+    {
+        await _host.InDbAsync(db => db.Database.ExecuteSqlAsync($$"""
+            INSERT INTO "Customers" SELECT gen_random_uuid(), 'Bo', n || '@example.com', 'tok_bo' FROM generate_series(1, 100) AS n;
+            INSERT INTO "Subscriptions" ("Id", "CustomerId", "PlanId", "Price", "Cycle", "HasPaid", "Status", "DueAt")
+            SELECT gen_random_uuid(), "Id", 'solo', -1, 'Monthly', true, '{"$type":"Active","paidUntil":"2026-01-01T00:00:00Z"}', '2026-01-01T00:00:00Z' FROM "Customers"
+            """));
+        await SaveAsync();
+        _host.Clock.Pass(days: 31);
+
+        await _host.Worker.RunAsync();
+
+        Assert.Single(_host.Payments.Charges);
+    }
+
     private Task SaveAsync() => _host.InDbAsync(db =>
     {
         db.Customers.Add(CustomerRow.From(CustomerExamples.Ada));

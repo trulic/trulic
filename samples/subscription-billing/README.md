@@ -2,7 +2,7 @@
 
 A complete application with Trulic at its centre: an ASP.NET Core API, PostgreSQL through EF Core, a scheduler and an outbox. A customer registers, starts a trial, pays each period and can cancel. Four failed payments end the subscription.
 
-The sample shows how the parts connect. It is not ready for production: it has no sign-in, no rate limits, no monitoring, no refunds and no taxes, and its payment provider is a stand-in.
+The sample shows how the parts connect. It is not ready for production: it has no sign-in, no rate limits, no monitoring, no refunds and no taxes, and its payment provider is a stand-in. A month is 30 days, and a customer who cancels can start a new trial.
 
 ## Which part does what
 
@@ -13,6 +13,7 @@ The sample shows how the parts connect. It is not ready for production: it has n
 | When does the application look for work? | [`BillingWorker`](Billing.Api/BillingWorker.cs), each five seconds |
 | How is a decision saved? | [`SubscriptionCommands`](Billing.Api/SubscriptionCommands.cs) saves the new state and its events in one transaction |
 | What if the process stops before an event goes out? | [`Outbox`](Billing.Api/Outbox.cs) sends it again |
+| What if the payment provider does not answer? | [`Outbox`](Billing.Api/Outbox.cs) tries again after a minute. Only the later events of the same subscription wait for it |
 
 Four places are worth a look:
 
@@ -39,7 +40,7 @@ curl localhost:5080/customers --json '{ "name": "Ada", "email": "ada@example.com
 curl localhost:5080/subscriptions --json '{ "customerId": "<id>", "planId": "solo" }'
 ```
 
-An email address without `@` gives `{ "email": ["InvalidEmail"] }` with the status 400. The guide to the rules is at <http://localhost:5080/rules>.
+An email address without `@` gives `{ "email": ["InvalidEmail"] }` with the status 400. So does `Ada@example.com`, because another form of one address could open a second account. The guide to the rules is at <http://localhost:5080/rules>.
 
 From another commit, `bash samples/test.sh` in the root of the repository builds the Trulic packages first and runs each sample.
 
@@ -52,7 +53,7 @@ dotnet test
 - [`Billing.Verify`](Billing.Verify) shows each row of the rules as a test. It has no code.
 - [`Billing.Tests`](Billing.Tests) tests what the C# adds, through HTTP and a real database. The tests move the clock, so [`LifecycleTests`](Billing.Tests/LifecycleTests.cs) shows a whole year of a subscription. They start from [examples of the rules](../../docs/usage-guide.md#157-use-examples-in-c-tests), such as `SubscriptionExamples.Active`.
 
-In GitHub Actions, the same commands are the pipeline:
+In a repository of its own, the same commands are the pipeline in GitHub Actions:
 
 ```yaml
 jobs:
@@ -73,9 +74,10 @@ This repository does not commit the generated guide of the sample. To commit you
 
 ## Use it for your application
 
-1. Replace the modules in `Billing`. Keep the folder a library of its own, because `trulic compile` and the tests need nothing else.
-2. Keep `BillingDb.DecideAsync`, `SubscriptionCommands`, `Outbox` and the restoring half of `Rows.cs`. They hold few names of this domain.
-3. Replace `SandboxPaymentProvider` and `LogPublisher`. A payment provider often answers later, through a webhook. The webhook then runs `ConfirmPayment` or `RejectPayment`.
-4. Apply the migrations when you deploy. The API applies them itself in development only.
+1. Copy this folder. Copy `Directory.Build.props` and `Directory.Packages.props` from the folder above into the copy. They hold the target framework and the package versions.
+2. Replace the modules in `Billing`. Keep the folder a library of its own, because `trulic compile` and the tests need nothing else.
+3. Keep `BillingDb.DecideAsync`, `SubscriptionCommands`, `Outbox` and the restoring half of `Rows.cs`. They hold few names of this domain.
+4. Replace `SandboxPaymentProvider` and `LogPublisher`. A payment provider often answers later, through a webhook. The webhook then runs `ConfirmPayment` or `RejectPayment`.
+5. Apply the migrations when you deploy. The API applies them itself in development only.
 
 The [usage guide](../../docs/usage-guide.md#15-boundary-patterns) explains the patterns one at a time.

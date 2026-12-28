@@ -16,13 +16,13 @@ partial class BillingDbModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261226234036_Initial";
+    public override string LastMigrationId => "20261228094610_Initial";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
 #pragma warning disable 612, 618
         modelBuilder
-            .HasAnnotation("ProductVersion", "11.0.1")
+            .HasAnnotation("ProductVersion", "11.0.0")
             .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
         NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
@@ -65,12 +65,18 @@ partial class BillingDbModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("jsonb");
 
+                b.Property<DateTimeOffset?>("RetryAt")
+                    .HasColumnType("timestamp with time zone");
+
                 b.Property<DateTimeOffset?>("SentAt")
                     .HasColumnType("timestamp with time zone");
 
+                b.Property<Guid>("SubscriptionId")
+                    .HasColumnType("uuid");
+
                 b.HasKey("Id");
 
-                b.HasIndex("Id")
+                b.HasIndex("SubscriptionId", "Id")
                     .HasDatabaseName("IX_Events_Unsent")
                     .HasFilter("\"SentAt\" IS NULL");
 
@@ -181,6 +187,15 @@ partial class BillingDbModelSnapshot : ModelSnapshot
                 b.HasIndex("PlanId");
 
                 b.ToTable("Subscriptions");
+            });
+
+        modelBuilder.Entity("Billing.Api.Data.EventRow", b =>
+            {
+                b.HasOne("Billing.Api.Data.SubscriptionRow", null)
+                    .WithMany()
+                    .HasForeignKey("SubscriptionId")
+                    .OnDelete(DeleteBehavior.Restrict)
+                    .IsRequired();
             });
 
         modelBuilder.Entity("Billing.Api.Data.SubscriptionRow", b =>

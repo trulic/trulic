@@ -1031,17 +1031,29 @@ pure ExpiresAt(activatedAt: Instant): Instant {
 `ExpiresAt` is a function of its own because it has two users. The transition refuses an early call with it, and the host saves its result in a column to find the rows:
 
 ```csharp
-// Each hour, in a BackgroundService. TrialRow is a class of the host (§15.4).
+// Each hour, in a BackgroundService. TrialRow is a class of the host with a row version (§15.4).
 var now = clock.GetUtcNow();
-foreach (var row in await db.Trials.Where(row => row.ExpiresAt <= now).ToListAsync())
+foreach (var id in await db.Trials.Where(row => row.ExpiresAt <= now).Select(row => row.Id).ToListAsync())
 {
-    var expired = TrialTransitions.Expire(row.Restore().Value, now);
-    if (expired.IsOk) row.Update(expired.Value);
+    try
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var trials = scope.ServiceProvider.GetRequiredService<TrialDb>();
+        var row = await trials.Trials.SingleAsync(each => each.Id == id);
+        var expired = TrialTransitions.Expire(row.Restore().Value, now);
+        if (!expired.IsOk) continue;
+        row.Update(expired.Value);
+        await trials.SaveChangesAsync();
+    }
+    catch (Exception error)
+    {
+        log.LogError(error, "Could not expire the trial {Id}. The next round tries again.", id);
+    }
 }
-await db.SaveChangesAsync();
 ```
 
-- **The query only selects candidates.** A customer can cancel after the query, and a queue can deliver a message twice. The transition checks the state and the time again and refuses both.
+- **The query only selects candidates.** A customer can cancel after the query, and a queue can deliver a message twice. The loop loads each row again, so the transition sees the saved state and refuses both. When the cancellation comes between that load and the save, the row version stops the save.
+- **Each row has its own context.** A row that fails a check or a save does not stop the others.
 - **The host owns the cadence, the query and the retries.** None of them is a rule, so none of them needs Trulic.
 - **An entity can have more than one scheduled action.** Let one function return the next action and its time, as [`NextStepOf`](../samples/subscription-billing/Billing/Subscriptions.trulic) does for a renewal, a new payment attempt and a final cancellation. One column and one query then serve all of them.
 

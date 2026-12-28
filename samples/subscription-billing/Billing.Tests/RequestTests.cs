@@ -22,6 +22,15 @@ public sealed class RequestTests : IAsyncDisposable
         Assert.Equal(0, await _host.InDbAsync(db => db.Customers.CountAsync()));
     }
 
+    [Theory]
+    [InlineData("Ada@Example.com")]
+    [InlineData(" ada@example.com ")]
+    public async Task AnotherFormOfAnAddress_OpensNoSecondAccount(string email)
+    {
+        Assert.Equal(201, (await _host.SendAsync("POST", "/customers", RegistrationExamples.Ada)).Status);
+        Assert.Equal(400, (await _host.SendAsync("POST", "/customers", new { name = "Ada", email, paymentToken = "tok_ada" })).Status);
+    }
+
     [Fact]
     public async Task AFactThatOnlyTheHostKnows_CanRefuseARequest()
     {

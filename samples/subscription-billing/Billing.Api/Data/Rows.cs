@@ -115,10 +115,14 @@ public sealed class SubscriptionRow
 public sealed class EventRow
 {
     public long Id { get; private init; }
+    public required Guid SubscriptionId { get; init; }
     public required string Event { get; init; }
     public DateTimeOffset? SentAt { get; init; }
 
-    public static EventRow From(BillingEvent value) => new() { Event = JsonSerializer.Serialize(value) };
+    /// <summary>When the event can go out again after a failure.</summary>
+    public DateTimeOffset? RetryAt { get; init; }
+
+    public static EventRow From(SubscriptionId subscription, BillingEvent value) => new() { SubscriptionId = subscription, Event = JsonSerializer.Serialize(value) };
 
     public BillingEvent Restore() => JsonSerializer.Deserialize<BillingEvent>(Event)!;
 }

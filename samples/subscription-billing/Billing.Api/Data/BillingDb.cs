@@ -39,8 +39,9 @@ public sealed class BillingDb(DbContextOptions<BillingDb> options) : DbContext(o
 
         model.Entity<EventRow>(row =>
         {
+            row.HasOne<SubscriptionRow>().WithMany().HasForeignKey(each => each.SubscriptionId).OnDelete(DeleteBehavior.Restrict);
             row.Property(each => each.Event).HasColumnType("jsonb");
-            row.HasIndex(each => each.Id).HasFilter("\"SentAt\" IS NULL").HasDatabaseName("IX_Events_Unsent");
+            row.HasIndex(each => new { each.SubscriptionId, each.Id }).HasFilter("\"SentAt\" IS NULL").HasDatabaseName("IX_Events_Unsent");
         });
     }
 

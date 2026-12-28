@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Billing.Api;
@@ -73,10 +74,10 @@ public sealed class BillingHost : WebApplicationFactory<Program>
         return ((int)response.StatusCode, text.Length == 0 ? null : JsonNode.Parse(text));
     }
 
-    /// <summary>Registers Ada and starts a subscription.</summary>
-    public async Task<SubscriptionId> SubscribeAsync(string plan = "solo")
+    /// <summary>Registers a customer with the card <c>tok_{name}</c> and starts a subscription.</summary>
+    public async Task<SubscriptionId> SubscribeAsync(string plan = "solo", string name = "ada")
     {
-        var customer = await SendAsync("POST", "/customers", RegistrationExamples.Ada);
+        var customer = await SendAsync("POST", "/customers", new { name, email = $"{name}@example.com", paymentToken = $"tok_{name}" });
         var subscription = await SendAsync("POST", "/subscriptions", new { customerId = customer.Body!["id"], planId = plan });
         return SubscriptionId.Parse(subscription.Body!["id"]!.GetValue<string>()).Value;
     }
@@ -88,26 +89,38 @@ public sealed class TestClock : TimeProvider
 
     public override DateTimeOffset GetUtcNow() => _now;
 
-    public void Pass(int days) => _now += TimeSpan.FromDays(days);
+    public void Pass(int days = 0, int minutes = 0) => _now += new TimeSpan(days, 0, minutes, 0);
 }
 
 public sealed class TestProvider : IPaymentProvider
 {
     public bool Approves { get; set; } = true;
-    public List<(PaymentId Payment, Money Amount)> Charges { get; } = [];
+
+    /// <summary>The provider does not answer for this card, as an <c>HttpClient</c> reports it.</summary>
+    public string? SilentCard { get; set; }
+
+    public ConcurrentQueue<(PaymentId Payment, Money Amount)> Charges { get; } = [];
 
     public Task<bool> AcceptsAsync(PaymentToken token) => Task.FromResult(token.Value != "tok_unknown");
 
-    public Task<bool> ChargeAsync(PaymentId payment, PaymentToken token, Money amount)
+    public async Task<bool> ChargeAsync(PaymentId payment, PaymentToken token, Money amount)
     {
-        Charges.Add((payment, amount));
-        return Task.FromResult(Approves);
+        if (token.Value == SilentCard) throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout.");
+        Charges.Enqueue((payment, amount));
+        await Task.Delay(50);
+        return Approves;
     }
 }
 
 public sealed class TestPublisher : IEventPublisher
 {
     public bool IsDown { get; set; }
+    public ConcurrentQueue<BillingEvent> Published { get; } = [];
 
-    public Task PublishAsync(long id, BillingEvent value) => IsDown ? throw new IOException("The broker is down.") : Task.CompletedTask;
+    public Task PublishAsync(long id, BillingEvent value)
+    {
+        if (IsDown) throw new IOException("The broker is down.");
+        Published.Enqueue(value);
+        return Task.CompletedTask;
+    }
 }
