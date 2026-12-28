@@ -70,7 +70,7 @@ Keep an eye on performance throughout the plan.
 Review the whole plan from a Trulic author's perspective, even when each PR has its own documentation.
 
 - Check the README, setup and usage guides, language reference, examples, and relevant decision records against the final behavior.
-- Check the [language guide](../../../docs/guide/README.md), which `trulic guide` prints from the CLI. Read each topic that the change can affect, and try its statements and forms with the final build. Correct what no longer holds, and add what an author now needs to write the language. Keep the Trulic source that tests each statement in step with the text, and each topic within its 5 KB.
+- Check the [language guide](../../../docs/guide/README.md), which `trulic guide` prints from the CLI. Read each topic that the change can affect, and try its statements and forms with the final build. Correct what no longer holds, and add what an author now needs to write the language. Include each question that the guide did not answer [while you wrote Trulic](../../../docs/agents/compiler.md#dogfooding) for this plan. Keep the Trulic source that tests each statement in step with the text, and each topic within its 5 KB.
 - Check the homepage, installation steps and examples. Does the combined change deserve a new explanation or a better example? Follow the [website release rules](../../../CONTRIBUTING.md#website).
 - Fix gaps in the final PR before review. If the code has already merged, use a documentation PR within the agreed scope. Leave accurate material alone outside the highlights below.
 - Verify affected examples and both website builds for site changes. Repeat the affected checks if review changes the behavior.

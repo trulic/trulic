@@ -83,6 +83,8 @@ Reference: [`PORTING.md`](PORTING.md) — the host seam, absence, sentinels, tri
 
 Start with [the original rule and its evidence](PORTING.md#account-for-the-rule). The host keeps its public signatures. The adapter translates representations and nothing else. The rule lives in the `.trulic` module.
 
+Take the syntax of the module and its adapter from `trulic guide`, printed by the toolchain that the wave uses. The rule and its expected results still come from the host's evidence. An adopter starts with the guide, so a wave is the best test of it. Go to the language reference when the guide does not answer, and note the question: it is a [surprise](#surprises) even when the reference answers it.
+
 ### 3. Prove it
 
 ```
@@ -152,6 +154,8 @@ Generate and inspect the [HTML report](REPORT.md). Apply the [disclosure rules](
 Reference: [`SURPRISES.md`](SURPRISES.md) — shrink, measure, prior art in the tracker and outside it, the persona panel for a language change, and what makes an issue land.
 
 A **surprise** is any moment of "why didn't that work?" or "why is Trulic doing it like this?". Chase every one: they are the wave's most valuable output, worth more than the ported rule. Treat a defensible-but-unexplained behaviour as a surprise too — those become the language-design findings.
+
+A question that `trulic guide` does not answer, or answers wrongly, is a gap in Trulic. [Correct the topic](../../../docs/agents/compiler.md#dogfooding) in general terms, without the host's rule.
 
 ## The bar
 

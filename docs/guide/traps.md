@@ -64,6 +64,7 @@ Two more rows of this kind:
 | `xs[0]` | `xs.get(0)` or `xs.FirstOrNone`. Both give an `Option` |
 | `xs.length()` | `xs.Length` |
 | `null` | `None` in an `Option<T>` |
+| `day ?? today` | `match day { Some(d) => d, None => today }` |
 | `double`, `int`, `DateTime` | `Decimal` or `Rational`, `Integer`, `Instant` |
 | `"Items: " + count` | `"Items: " + count.Text` |
 | `n / 2` as an `Integer` | `(n / 2 rounded Floor to 0).toIntegerExact()` |

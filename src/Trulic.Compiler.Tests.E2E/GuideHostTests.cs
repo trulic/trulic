@@ -14,6 +14,13 @@ public class GuideHostTests
             Prices: List<Decimal>
             Coupon: Option<String>
         }
+        shape Period {
+            From: Integer
+            Until: Integer
+
+            check From <= Until rejects PeriodError.EndsFirst
+        }
+        error PeriodError { EndsFirst }
 
         private pure Hidden(n: Integer): Integer {
             return n
@@ -43,6 +50,7 @@ public class GuideHostTests
         """;
 
     private const string Program = """
+        using System.Text.Json;
         using Shop.Billing;
         using Shop.Offers;
         using Shop.Orders;
@@ -65,6 +73,12 @@ public class GuideHostTests
         bool can = OrderTransitions.CanPay(draft, 20.00m, noon);
         var paid = OrderTransitions.Pay(draft, 20.00m, noon);
         Console.WriteLine($"{can} {paid.Value.Status == OrderStatus.Paid} {paid.Value.PaidAt == Option.Some(noon)}");
+
+        string json = JsonSerializer.Serialize(paid.Value);
+        Console.WriteLine(JsonSerializer.Deserialize<Order>(json, new DomainRestorer().CreateJsonOptions())!.Status == OrderStatus.Paid);
+        using var input = JsonDocument.Parse(json);
+        Console.WriteLine(Order.Parse(input.RootElement).Errors[0]);
+        Console.WriteLine($"{Period.Create(1, 2).IsOk} {Period.Create(2, 1).IsOk}");
 
         Result<decimal, OfferError> accepted = OffersFunctions.Accept(new Offer(9.00m, noon), clock.GetUtcNow());
         Console.WriteLine(accepted.Value);
@@ -99,6 +113,9 @@ public class GuideHostTests
             2 True 3
             the cast throws: True
             True True True
+            True
+            InvalidInitialState at "Status": Expected initial state 'Draft'
+            True False
             9.00
             True 2 a,b 22222222-2222-2222-2222-222222222222
             True

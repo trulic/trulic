@@ -132,6 +132,22 @@ public sealed partial class GuideStatementTests
                     (-1.0) rejects Money.Negative
                 }
             }
+            error PeriodError { EndsFirst }
+            shape Period {
+                From: Integer
+                Until: Integer
+                «check From <= Until rejects PeriodError.EndsFirst»
+            }
+            pure Between(from: Integer, until: Integer): Period
+                rejects PeriodError
+            {
+                return Period { From: from, Until: until }
+
+                verify "a check over two fields" {
+                    (from: 1, until: 1) is { From: 1, Until: 1 }
+                    (from: 2, until: 1) rejects PeriodError.EndsFirst
+                }
+            }
             pure Boxed(a: Decimal): Box
                 rejects Money.Negative
             {
@@ -436,7 +452,7 @@ public sealed partial class GuideStatementTests
                     init { Id: "11111111-1111-1111-1111-111111111111", Total: 1.00, PaidAt: None, Status: Draft }
 
                     OrderEvent {
-                        Paid(at): Draft => Paid with { PaidAt: Some(at) }
+                        «Paid(at): Draft => Paid with { PaidAt: Some(at) }»
                         Paid(_): _ => unchanged
                     }
 
@@ -648,6 +664,14 @@ public sealed partial class GuideStatementTests
                     ([4]) == false
                 }
             }
+            pure Due(day: Option<Date>, today: Date): Date {
+                return «match day { Some(d) => d, None => today }»
+
+                verify "a value for none" {
+                    (Some("2026-03-01"), "2026-03-02") == "2026-03-01"
+                    (None, "2026-03-02") == "2026-03-02"
+                }
+            }
             pure Label(count: Integer): String {
                 return «"Items: " + count.Text»
 
@@ -778,6 +802,7 @@ public sealed partial class GuideStatementTests
         ("traps", "analysis", "ERR TRULIC2213", "pure F(xs: List<Integer>): Integer { return «xs[0]» }"),
         ("traps", "analysis", "ERR TRULIC2175", "pure F(xs: List<Integer>): Integer { return «xs.length()» }"),
         ("traps", "analysis", "ERR TRULIC2002", "pure F(): Option<Integer> { return «null» }"),
+        ("traps", "syntax", "ERR TRULIC1001", "pure F(day: Option<Date>, today: Date): Date { return «day ?? today» }"),
         ("traps", "analysis", "ERR TRULIC2159", "pure F(a: «double»): Integer { return 1 }"),
         ("traps", "analysis", "ERR TRULIC2159", "pure F(a: «int»): Integer { return 1 }"),
         ("traps", "analysis", "ERR TRULIC2159", "pure F(a: «DateTime»): Integer { return 1 }"),

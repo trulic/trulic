@@ -61,6 +61,10 @@ When the build cannot prove that the check holds there, it reports `TRULIC3020`.
 function that can pass the refusal on declares it: `rejects Money.Negative`. Run
 `trulic explain TRULIC3020` for the other corrections.
 
+A `shape` or an `entity` can check its fields together. In a `shape Period`, write
+`check From <= Until rejects PeriodError.EndsFirst` after the fields. Test it with the
+rows of a function that builds a `Period`.
+
 `Money` and `type Weight: Decimal` do not mix, although both hold a `Decimal`.
 
 ## Equality
