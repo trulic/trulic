@@ -363,7 +363,7 @@ public static partial class DocSystemBuilder
                 return null;
             if (redacted is { Count: > 0 } && redacted.Contains(Synthesis.NoSyntax))
                 return null;
-            return Formatter.FormatNode(target.Syntax, kind, redacted: redacted);
+            return Formatter.FormatQuote(target.Syntax, kind, redacted: redacted);
         }
 
         public Dictionary<BoundDecl, List<Diagnostic>> Diagnostics { get; } = new(SameSyntax.Instance);

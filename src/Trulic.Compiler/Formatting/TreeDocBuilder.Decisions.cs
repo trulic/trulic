@@ -6,7 +6,7 @@ namespace Trulic.Compiler.Formatting;
 
 internal sealed partial class TreeDocBuilder
 {
-    // Fragments also supply public snippets. Only source formatting retains decision markers.
+    // A public excerpt can quote a rule whose decision belongs to a protected target elsewhere.
     private bool _includeDecisions;
 
     private Doc WithDecisions(SyntaxNode owner, Doc content)

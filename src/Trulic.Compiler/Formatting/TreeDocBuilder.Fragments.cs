@@ -98,8 +98,9 @@ internal sealed partial class TreeDocBuilder
 
     /// <summary>The doc of <paramref name="node"/> laid out alone as a fragment of <paramref name="kind"/>,
     /// with the comments inside it and none outside it.</summary>
-    public Doc BuildFragment(SyntaxNode node, FragmentKind kind)
+    public Doc BuildFragment(SyntaxNode node, FragmentKind kind, bool includeDecisions = true)
     {
+        _includeDecisions = includeDecisions;
         _within = node.Span;
         _isFragment = true;
         _leadingCursor = IndexOf(First(node));
