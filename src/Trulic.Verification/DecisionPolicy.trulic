@@ -23,3 +23,34 @@ pure Status(changed: Boolean, unavailable: Boolean): ReviewStatus {
     (changed: false, unavailable: false) == ReviewStatus.Current
   }
 }
+
+/// Approval needs a unique target and all its evidence, even when CI suppresses a warning.
+pure CanReview(complete: Boolean, ambiguous: Boolean, failed: Boolean): Boolean {
+  return complete && !ambiguous && !failed
+
+  verify "Review one target" {
+    (complete: true, ambiguous: false, failed: false) == true
+    (complete: true, ambiguous: true, failed: false) == false
+    (complete: true, ambiguous: false, failed: true) == false
+    (complete: true, ambiguous: true, failed: true) == false
+    (complete: false, ambiguous: false, failed: false) == false
+    (complete: false, ambiguous: true, failed: false) == false
+    (complete: false, ambiguous: false, failed: true) == false
+    (complete: false, ambiguous: true, failed: true) == false
+  }
+}
+
+/// A review stays on file until the reviewer acknowledges the change.
+pure PendingChange(exists: Boolean, settled: Boolean): String {
+  if (!exists) {
+    return "Removal"
+  }
+  return settled ? "Detachment" : "Reopening"
+
+  verify "The decision no longer covers the target" {
+    (exists: false, settled: false) == "Removal"
+    (exists: false, settled: true) == "Removal"
+    (exists: true, settled: false) == "Reopening"
+    (exists: true, settled: true) == "Detachment"
+  }
+}

@@ -40,6 +40,32 @@ public sealed class DecisionReviewTests : IDisposable
     }
 
     [Fact]
+    public void ADecisionCheckRunsOnlyMarkedExamplesAndClaims()
+    {
+        var path = Path.Combine(_root, "Orders.trulic");
+        var source = Refund.Replace("(15) == false", """
+            (15) == true
+                }
+                verify "rule" forall (days) [#Window] {
+                    (days) == (days <= 14)
+                }
+                verify "unrelated" forall (days) {
+                    (days) == true
+            """);
+        VerifyRun Check(string text) => VerifyRunner.RunParsed([ParsedSource.Parse(path, text)], _root,
+            null, _root, null, default, decisionsOnly: true);
+        var run = Check(source);
+        Assert.Equal([5, 8], run.Results.Select(r => r.Line).Order());
+        Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
+        Assert.All(run.DecisionReviews, r => Assert.True(r.Eligible));
+        Assert.Equal(1, Check(source).ReusedRows);
+        var edited = Check(source.Replace("(14) == true", "(14) == false"));
+        Assert.Equal(0, edited.ReusedRows);
+        Assert.Equal(5, Assert.Single(edited.Results.Where(r => r.State == VerificationState.Failed)).Line);
+        Assert.Equal(5, Assert.Single(edited.DecisionReviews.Where(r => !r.Eligible)).Target.Marker.Location.Line);
+    }
+
+    [Fact]
     public void ReassigningATargetBetweenExistingDecisionsRequiresReview()
     {
         var source = Refund.Replace("(15) == false", "(15) == false [#Other]") + Settlement.Replace("Window", "Other");

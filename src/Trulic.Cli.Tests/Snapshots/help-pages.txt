@@ -16,6 +16,7 @@ OPTIONS:
 COMMANDS:
     init                   Scaffold a Trulic project: csproj + source generator, tool manifest, trulic.json, starter module
     compile                Build the system the root trulic.json holds: verify every claim and render its docs
+    decisions              Inspect business decisions and review individual targets
     check                  Check source errors and run only the examples affected by an edit or matching a named declaration
     compare <OLD> <NEW>    Report the evidence that a new build lost against an old one, from the docs.json of each
     release <PACKAGE>      Write a record that binds a package of a domain library to the evidence for its exact rules
@@ -126,6 +127,97 @@ ARGUMENTS:
 
 OPTIONS:
     -h, --help    Prints help information
+
+=== trulic decisions --help (exit 0) ===
+DESCRIPTION:
+Inspect business decisions and review individual targets
+
+USAGE:
+    trulic decisions [OPTIONS] <COMMAND>
+
+OPTIONS:
+    -h, --help    Prints help information
+
+COMMANDS:
+    list                       List decisions and their targets
+    show <ID>                  Show one decision and its evidence
+    check                      Check decision diagnostics for CI
+    review <SELECTION>         Preview or confirm selected targets
+    acknowledge <SELECTION>    Acknowledge a removal, detachment or reopening
+
+=== trulic decisions acknowledge --help (exit 0) ===
+DESCRIPTION:
+Acknowledge a removal, detachment or reopening
+
+USAGE:
+    trulic decisions acknowledge <SELECTION> [OPTIONS]
+
+ARGUMENTS:
+    <SELECTION>    Target selectors or pending changes from the list
+
+OPTIONS:
+    -h, --help               Prints help information
+        --json               Print the result as JSON
+        --reviewer <NAME>    Identify the reviewer
+        --reason <TEXT>      Supply a comment or the required acknowledgement reason
+        --confirm <TOKEN>    Record the change shown in this preview
+
+=== trulic decisions check --help (exit 0) ===
+DESCRIPTION:
+Check decision diagnostics for CI
+
+USAGE:
+    trulic decisions check [OPTIONS]
+
+OPTIONS:
+    -h, --help    Prints help information
+        --json    Print the result as JSON
+
+=== trulic decisions list --help (exit 0) ===
+DESCRIPTION:
+List decisions and their targets
+
+USAGE:
+    trulic decisions list [OPTIONS]
+
+OPTIONS:
+    -h, --help            Prints help information
+        --json            Print the result as JSON
+        --open            Include open questions
+        --needs-review    Include changed or unreviewed targets
+        --unconfirmed     Include decisions with missing evidence
+
+=== trulic decisions review --help (exit 0) ===
+DESCRIPTION:
+Preview or confirm selected targets
+
+USAGE:
+    trulic decisions review <SELECTION> [OPTIONS]
+
+ARGUMENTS:
+    <SELECTION>    Target selectors or pending changes from the list
+
+OPTIONS:
+    -h, --help               Prints help information
+        --json               Print the result as JSON
+        --reviewer <NAME>    Identify the reviewer
+        --reason <TEXT>      Supply a comment or the required acknowledgement reason
+        --confirm <TOKEN>    Record the change shown in this preview
+        --accept-sampled     Accept successful sampled evidence on confirmation
+
+=== trulic decisions show --help (exit 0) ===
+DESCRIPTION:
+Show one decision and its evidence
+
+USAGE:
+    trulic decisions show <ID> [OPTIONS]
+
+ARGUMENTS:
+    <ID>    The decision ID from the list
+
+OPTIONS:
+    -h, --help    Prints help information
+        --json    Print the result as JSON
 
 === trulic explain --help (exit 0) ===
 DESCRIPTION:

@@ -51,6 +51,7 @@ public static class TrulicSources
         var root = Path.GetFullPath(rootDirectory);
         var sources = new List<(string Relative, string Full)>();
         var nestedConfigs = new List<string>();
+        var reviewFiles = new List<string>();
         var matched = new HashSet<SourceGlob>();
 
         var pending = new Stack<(string Directory, string Relative)>();
@@ -84,6 +85,9 @@ public static class TrulicSources
                 var isConfig = relative.Length > 0
                     && entry.Name.Equals(TrulicProjectConfigLoader.FileName, StringComparison.OrdinalIgnoreCase);
                 var isSource = entry.Name.EndsWith(".trulic", StringComparison.OrdinalIgnoreCase);
+                if (entry.Name.EndsWith(".decisions.json", StringComparison.OrdinalIgnoreCase)
+                    && !exclude.Any(glob => glob.IsMatch(path) || glob.IsMatch(path.Substring(0, path.Length - ".decisions.json".Length) + ".trulic")))
+                    reviewFiles.Add(entry.FullName);
                 if (!isConfig && !isSource)
                     continue;
 
@@ -126,7 +130,7 @@ public static class TrulicSources
         }
 
         sources.Sort((a, b) => StringComparer.Ordinal.Compare(a.Relative, b.Relative));
-        return new SourceScan(sources.Select(s => s.Full).ToList(), diagnostics);
+        return new SourceScan(sources.Select(s => s.Full).ToList(), diagnostics) { ReviewFiles = reviewFiles };
     }
 
     /// <summary>Every <c>.cs</c> file under a project root, leaving out build/tool folders (<see cref="SkippedDirectories"/>
@@ -182,4 +186,7 @@ public static class TrulicSources
     }
 }
 
-public sealed record SourceScan(IReadOnlyList<string> Sources, IReadOnlyList<Diagnostic> Diagnostics);
+public sealed record SourceScan(IReadOnlyList<string> Sources, IReadOnlyList<Diagnostic> Diagnostics)
+{
+    internal IReadOnlyList<string> ReviewFiles { get; init; } = [];
+}

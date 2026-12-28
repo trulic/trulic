@@ -56,7 +56,7 @@ pure Discounted(price: Money, off: Percent): Money {
 | Row | Checks |
 |---|---|
 | `(80.00, 25) == 60.00` | the result. `!=`, `<`, `<=`, `>` and `>=` work too |
-| `(price: 80.00, off: 25) == 60.00` | the same, with names. Use them when two inputs have one type |
+| `(price: 80.00, off: 25) == 60.00` | the same, with names. Name inputs of the same type, even in examples. Run `trulic compile fix` to add the names (`TRULIC6006`) |
 | `(order) is { Status: Paid, Total: > 0.0 }` | the named fields of a record |
 | `(0) rejects OrderError.Empty` | the refusal, and any content that you add in parentheses |
 | `() == 5` | a function without inputs |
@@ -87,6 +87,9 @@ wrong policy, it passes. Work out each expected result from the policy, before y
 the rule. When the policy does not decide a case, ask its owner.
 Put a question such as `[#"Does the last day count?"]` after the example row.
 The decision log keeps that question open even when the row passes.
+Run `trulic decisions list --open` to find these questions. After settlement,
+`trulic decisions list --needs-review` shows which targets need a review.
+Use `trulic decisions check` to check the decisions without a guide or a Git checkout.
 
 Prefer a proof for a statement about all inputs. When the build reports a sample, the
 message says what the prover could not read. A limit with `where` or `check` often

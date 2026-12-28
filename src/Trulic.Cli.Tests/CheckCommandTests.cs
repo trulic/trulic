@@ -23,7 +23,7 @@ public sealed class CheckCommandTests : IDisposable
         catch (UnauthorizedAccessException) { }
     }
 
-    private static (int Exit, string Output) RunIn(string directory, params string[] args)
+    internal static (int Exit, string Output) RunIn(string directory, params string[] args)
     {
         using var test = new TestConsole();
         test.Profile.Width = 200;

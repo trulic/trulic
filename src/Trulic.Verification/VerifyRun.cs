@@ -25,6 +25,8 @@ public sealed record VerifyRun(
     public AnalysisResult? Analysis { get; init; }
 
     internal IReadOnlyList<DecisionComparison> DecisionReviews { get; init; } = [];
+    internal int ReusedRows { get; init; }
+    internal DecisionLedger Ledger { get; init; } = new();
 
     /// <summary>The parsed text of each module of <see cref="Modules"/>, by module name. The mutation step writes its
     /// variants as edits of this text (ADR 0051).</summary>

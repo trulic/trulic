@@ -26,3 +26,9 @@ See [Review a settled decision](../language-reference.md#review-a-settled-decisi
 
 A location alone cannot identify a target after a move. Match unchanged content within a module only when the pairing is unambiguous.
 A false match can hide the need for review. A missed match costs another review.
+
+The editor and CLI use the same preview. A reviewer can spend time on a decision while the source changes.
+Confirmation must still describe the reviewed target and evidence. A yes or no prompt alone cannot establish that.
+A missing target needs a separate acknowledgement because its disappearance can remove a safeguard.
+Keep the previous review until that action. Use an opaque selector because the old source may have been protected.
+When both files disappear, only the repository can show that deletion.

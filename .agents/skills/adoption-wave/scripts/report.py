@@ -5,6 +5,7 @@
 """Render the host's adoption log as a standalone HTML report."""
 
 import argparse
+import json
 import re
 from html import escape
 from pathlib import Path
@@ -20,7 +21,43 @@ DECISION_SECTIONS = {"open questions", "settled decisions"}
 FINDING_PREFIX = r"(?:Q|SA|C|R)-"
 
 
-def report(source: str) -> str:
+def decision_summary(snapshot):
+    if snapshot is None:
+        return {}, ""
+    records = snapshot.get("decisions")
+    if (snapshot.get("incomplete") is not False or not isinstance(records, list)
+            or snapshot.get("total", {}).get("decisions") != len(records)
+            or snapshot.get("total") != snapshot.get("filtered")):
+        raise ValueError("Use a complete, unfiltered 'trulic decisions list --json' result.")
+    links = {}
+    parts = ['<h2 id="decision-log">Business decisions</h2>']
+    states = {"Open": "Open", "Current": "Current", "NeedsReview": "Needs review", "Unconfirmed": "Unconfirmed"}
+    for record in records:
+        status = states[record["status"]]
+        if record.get("restricted") is not False:
+            parts.append(f"<p>Restricted decision · {status}</p>")
+            continue
+        name = record["id"]
+        if not name or name in links:
+            raise ValueError("Each public decision needs a unique ID.")
+        key = f"decision-{len(links) + 1}"
+        links[name] = key
+        parts.append(f'<h3 id="{key}">{escape(record["question"])}</h3>')
+        parts.append(f"<p>{escape(name)} · {status}</p>")
+        for field in record.get("fields", []):
+            if field["kind"] in ("decision", "because", "team", "date"):
+                parts.append(f'<p><strong>{field["kind"].capitalize()}</strong> {escape(field["text"])}</p>')
+        for target in record["targets"]:
+            label = escape(target["selector"])
+            reasons = escape(" ".join(target["reasons"]))
+            strength = " · Sampled" if target["sampled"] else ""
+            parts.append(f'<p><code>{label}</code> · {states[target["status"]]}{strength} {reasons}</p>')
+    if snapshot["pending"]:
+        parts.append("<p>Some changes await acknowledgement.</p>")
+    return links, "\n".join(parts)
+
+
+def report(source: str, snapshot=None) -> str:
     md = MarkdownIt("commonmark", {"html": False}).enable("table").disable("image")
     env = {}
     tokens = md.parse(source, env)
@@ -79,9 +116,18 @@ def report(source: str) -> str:
 
     if not waves:
         raise ValueError("Add a wave under ## Waves. See REPORT.md.")
+    decisions, summary = decision_summary(snapshot)
+    if summary:
+        sections["decision-log"] = "Business decisions"
+        anchors.update(["decision-log", *decisions.values()])
     for token in tokens:
         for child in token.children or ():
             href = child.attrGet("href") or ""
+            if href.lower().startswith("decision:"):
+                name = unquote(href[len("decision:"):])
+                if name not in decisions:
+                    raise ValueError("A decision link lacks a public record. Check the snapshot and redact every affected wave.")
+                child.attrSet("href", "#" + decisions[name])
             if href.startswith("#") and unquote(href[1:]) not in anchors:
                 raise ValueError(f"Missing destination for report link {href}.")
 
@@ -102,18 +148,27 @@ def report(source: str) -> str:
         navigation=links(overview.items()),
         history=links(reversed(waves.items())),
         latest=next(reversed(waves)),
-        body=md.renderer.render(tokens[3:], md.options, env),
+        body=md.renderer.render(tokens[3:], md.options, env) + summary,
     )
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", type=Path, help="Host folder with ADOPTION-FINDINGS.md")
-    root = parser.parse_args().root
+    parser.add_argument("--decisions", type=Path, help="Complete output from trulic decisions list --json")
+    args = parser.parse_args()
+    root = args.root
     output = root / "ADOPTION-REPORT.html"
     try:
-        page = report((root / "ADOPTION-FINDINGS.md").read_text(encoding="utf-8-sig"))
+        snapshot = None
+        if args.decisions:
+            snapshot = json.loads(args.decisions.read_text(encoding="utf-8-sig"))
+            if not isinstance(snapshot, dict):
+                raise ValueError("Expected a decision report.")
+        page = report((root / "ADOPTION-FINDINGS.md").read_text(encoding="utf-8-sig"), snapshot)
         output.write_text(page, encoding="utf-8", newline="\n")
+    except (KeyError, TypeError, AttributeError):
+        parser.error("Use an unmodified decision report.")
     except (OSError, ValueError) as error:
         parser.error(str(error))
     print(output.resolve())

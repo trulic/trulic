@@ -938,6 +938,47 @@ When the evidence returns, a match restores **Current** automatically.
 - Formatting and comments in Trulic source do not affect review. An unambiguous rename or move within a module can retain a review.
   A move to another module needs a new review.
 
+### Record a review
+
+Settlement records the business answer. A review confirms one implementation or specification against that answer.
+Run `trulic decisions list` for the selectors. Select one target or supply several explicit selectors.
+A decision ID alone selects its only target. A shared decision requires a selector for each target you choose.
+
+```sh
+trulic decisions review Orders.Window@Orders:4:5 --reviewer "River"
+```
+
+Check the current passage and each reason. Repeat the command with the returned `--confirm` token.
+For a successful sample, add `--accept-sampled` on confirmation. The token must still match the selection, evidence and review file.
+An ambiguous match, failed verification or missing evidence blocks approval of that target, even if you suppress a diagnostic.
+A failure in a separate example does not block the review. The command needs a project that parses and binds.
+
+The review file holds the latest review per target, with the reviewer, UTC date and optional `--reason`.
+Keep sensitive data out of comments. Commit the file with the source. Repository permissions control who can approve.
+Git retains prior reviews. Public reports omit reviewer details. For a protected decision, supply the selector directly from source.
+
+Removing a reviewed decision, removing one of its targets or reopening it gives `TRULIC4028`.
+The warning persists while the change remains unacknowledged, even if only the review file remains.
+Use the opaque selector from the pending changes in `trulic decisions list`.
+Preview `trulic decisions acknowledge <selector> --reviewer "River" --reason "Contract ended"`.
+Repeat with `--confirm` and the token to retire the selected review and record the acknowledgement.
+Git records deletion of both the source and its review file.
+
+### Check decisions
+
+`trulic decisions list` accepts `--open`, `--needs-review` and `--unconfirmed`. Filters combine by union.
+`trulic decisions show Orders.Window` selects one public record. In a workspace, use the project prefix from the list.
+Each command accepts `--json`. The list gives totals before and after the filter. Target totals exclude protected decisions.
+
+`trulic decisions check` reports decision diagnostics. It reuses current evidence and runs only relevant examples and claims.
+It never writes a review. An incomplete analysis or an error gives a nonzero exit code.
+To require review in CI, add this property to the project configuration.
+Set `TRULIC4026` to `error` too if open questions must block CI.
+
+```json
+{ "diagnostics": { "TRULIC4028": "error", "TRULIC4029": "error" } }
+```
+
 See [ADR-0119](adr/0119-review-business-decisions.md).
 
 ## 2.3 Names and Identifiers

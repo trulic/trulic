@@ -30,6 +30,7 @@ public sealed class TrulicRoot
     public TrulicProjectConfig Config { get; }
 
     public IReadOnlyList<string> Sources { get; }
+    internal IReadOnlyList<string> ReviewFiles { get; private init; } = [];
 
     public IReadOnlyList<Diagnostic> Diagnostics { get; }
 
@@ -38,6 +39,7 @@ public sealed class TrulicRoot
         {
             WorkspaceConfigPath = WorkspaceConfigPath,
             Members = Members,
+            ReviewFiles = ReviewFiles,
             References = References,
             ClaimedSubdirectories = ClaimedSubdirectories,
         };
@@ -199,6 +201,7 @@ public sealed class TrulicRoot
                 WorkspaceConfigPath = workspace?.Path,
                 References = references,
                 ClaimedSubdirectories = claimed ?? [],
+                ReviewFiles = scan.ReviewFiles,
             };
             _opened[files.Canonical(configPath)] = root;
             return root;

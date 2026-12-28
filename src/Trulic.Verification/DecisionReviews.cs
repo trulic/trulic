@@ -15,6 +15,8 @@ namespace Trulic.Verification;
 internal sealed record ReviewedTarget(DecisionFingerprint Fingerprint, string Reviewer, DateOnly Date, string? Comment = null);
 internal sealed record ReviewFile(int Version, ReviewedTarget[] Reviews)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Acknowledgement? LastAcknowledgement { get; init; }
     internal static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
     {
         WriteIndented = true,
@@ -42,6 +44,7 @@ internal sealed record ReviewFile(int Version, ReviewedTarget[] Reviews)
 internal sealed record DecisionComparison(BusinessDecision Decision, DecisionTarget Target, DecisionFingerprint Current,
     DecisionEvidence? Evidence, bool Available)
 {
+    internal bool Eligible => DecisionPolicyFunctions.CanReview(Current.Complete && Available, Ambiguous, Evidence?.Failed == true);
     internal ReviewedTarget? Previous { get; set; }
     internal bool Ambiguous { get; set; }
 }
@@ -50,7 +53,7 @@ internal static class DecisionReviews
 {
     internal static IReadOnlyList<DecisionComparison> Compare(AnalysisResult analysis,
         IReadOnlyDictionary<string, string> files, string? root, IReadOnlyList<VerificationResult> results,
-        Action<ModuleDiagnostic> report, IReadOnlySet<string>? landingFailures = null, IReadOnlyList<ImplFile>? implementations = null)
+        Action<ModuleDiagnostic> report, IReadOnlySet<string>? landingFailures = null, IReadOnlyList<ImplFile>? implementations = null, DecisionLedger? ledger = null)
     {
         var builder = new DecisionFingerprintBuilder(analysis, root, implementations ?? []);
         var redaction = new Lazy<DocDiagnosticRedaction>(() => DocDiagnosticRedaction.ForBoundModules(analysis.Hir));
@@ -72,10 +75,12 @@ internal static class DecisionReviews
             }
             try
             {
-                Match(current, ReviewFile.Read(path).Reviews, analysis);
+                var file = ReviewFile.Read(path);
+                Match(current, file.Reviews, analysis);
                 if (current.Any(item => item.Previous is { Fingerprint: var saved } &&
                     saved.Content == item.Current.Content && saved.Evidence?.Length != item.Current.Evidence?.Length))
                     throw new InvalidDataException("The decision review file has an incorrect number of observations.");
+                ledger?.Record(path, file, current);
             }
             catch (InvalidDataException ex)
             {

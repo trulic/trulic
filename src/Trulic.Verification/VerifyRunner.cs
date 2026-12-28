@@ -96,12 +96,13 @@ public static class VerifyRunner
         CancellationToken cancellationToken,
         bool execute = true,
         ProjectBoundaries? projects = null,
-        IReadOnlyList<string>? claimedSubdirectories = null, bool collectInputs = false)
+        IReadOnlyList<string>? claimedSubdirectories = null, bool collectInputs = false,
+        IReadOnlyList<string>? reviewFiles = null, bool decisionsOnly = false)
     {
         ArgumentNullException.ThrowIfNull(sources);
         return RunParsedCore(
             sources, cacheRoot,
-            config, configDirectory, proofClaimSink, cancellationToken, execute, projects, claimedSubdirectories, collectInputs);
+            config, configDirectory, proofClaimSink, cancellationToken, execute, projects, claimedSubdirectories, collectInputs, reviewFiles, decisionsOnly);
     }
 
     private static VerifyRun RunParsedCore(
@@ -113,7 +114,8 @@ public static class VerifyRunner
         CancellationToken cancellationToken,
         bool execute = true,
         ProjectBoundaries? projects = null,
-        IReadOnlyList<string>? claimedSubdirectories = null, bool collectInputs = false)
+        IReadOnlyList<string>? claimedSubdirectories = null, bool collectInputs = false,
+        IReadOnlyList<string>? reviewFiles = null, bool decisionsOnly = false)
     {
         using var project = VerificationWork.Current.Value?.Scope("project");
         var diagnostics = new List<CompilerDiagnostic>();
@@ -166,6 +168,7 @@ public static class VerifyRunner
         IReadOnlyDictionary<string, string>? implStamps = null;
         HashSet<string>? landingFailedKeys = null;
         var executed = false;
+        DecisionSelection? selected = null;
 
         VerifyRun MakeRun(IReadOnlyList<VerificationResult> results) =>
             new(diagnostics, referenceModules.Count == 0 ? results : [.. results.Where(r => IsOwnResult(r.SourceFile))])
@@ -196,12 +199,14 @@ public static class VerifyRunner
         VerifyRun Complete(IReadOnlyList<VerificationResult> results)
         {
             var run = MakeRun(results);
-            if (analysisResult is null || analysisResult.Decisions == DecisionIndex.Empty) return run;
+            if (analysisResult is null || analysisResult.Decisions == DecisionIndex.Empty && reviewFiles is not { Count: > 0 }) return run;
             var reviews = DecisionReviews.Compare(analysisResult, moduleFiles, configDirectory, run.Results,
                 diagnostic => AddAttributedDiagnostics([diagnostic]), run.LandingFailedKeys,
                 ExternImplPaths.FilesOf(parsedModules, modulePaths, (_, _, path) =>
-                    run.ImplTexts?.GetValueOrDefault(path) is { } text ? Digest.OfText(text) : null));
-            return run with { DecisionReviews = reviews };
+                    run.ImplTexts?.GetValueOrDefault(path) is { } text ? Digest.OfText(text) : null), run.Ledger);
+            if (sources.All(s => s.Module is not null))
+                run.Ledger.FindPending(reviewFiles ?? [], analysisResult.Decisions, diagnostic => AddAttributedDiagnostics([diagnostic]));
+            return run with { DecisionReviews = reviews, ReusedRows = selected?.Reused ?? 0 };
         }
 
         foreach (var (path, source, fileDiagnostics) in sources)
@@ -264,10 +269,16 @@ public static class VerifyRunner
         Action<VerificationResult, CapturingRunContext>? observe = inputs is null ? null : inputs.Trace;
         if (analysisResult?.Decisions.Entries.Any(d => d.Settled &&
             d.Targets.Any(t => DecisionFingerprintBuilder.IsSpecification(t.Owner))) == true)
+        {
             observe += DecisionEvidence.Observe;
+            selected = new DecisionSelection(analysisResult, cacheRoot);
+        }
+        if (decisionsOnly && selected is null && !parsedModules.Any(m => m.IsExtern))
+            return Complete([]);
         var fragment = ExecutionStage.Run(
             parsedModules, modulePaths, config, references,
-            entryFilter: referencePaths.Count == 0 ? null : entry => !referencePaths.Contains(entry.SourceFile),
+            entryFilter: referencePaths.Count == 0 && selected is null && !decisionsOnly ? null :
+                entry => !referencePaths.Contains(entry.SourceFile) && (selected?.Execute(entry, decisionsOnly) ?? !decisionsOnly),
             cancellationToken,
             loadContextObserver: alc => LoadContextObserver.Value?.Invoke(alc),
             observe: observe);
@@ -301,9 +312,19 @@ public static class VerifyRunner
             .ToDictionary(impl => ProjectFolders.CanonicalOrParent(impl.Path), impl => impl.Text, StringComparer.Ordinal);
         implStamps = fragment.ImplStamps;
 
-        IReadOnlyList<VerificationResult> results = fragment.Results;
+        IReadOnlyList<VerificationResult> results = selected?.Combine(fragment.Results) ?? fragment.Results;
 
         var maxParallelSmt = SmtParallelism.Resolve(config?.Verify?.MaxParallelSmt);
+        if (decisionsOnly)
+        {
+            if (selected is null) return Complete(results);
+            var proofs = cacheRoot is null ? null : ProofCache.ForRoot(cacheRoot);
+            var claims = ProofConjectureDispatcher.RunSelected(parsedModules, modulePaths, proofs, ownModules,
+                maxParallelSmt, selected, cancellationToken);
+            proofs?.Flush();
+            AddAttributedDiagnostics(claims.ModuleDiagnostics);
+            return Complete([.. results, .. claims.Results]);
+        }
         var deadOutput = DeadOutcomeRule.Run(
             parsedModules, OutcomesTakenByRows(results, branchTables), maxParallelSmt,
             cancellationToken: cancellationToken, limitToModules: ownModules);
