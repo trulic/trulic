@@ -195,7 +195,8 @@ internal static class FieldNameAnalyzer
             ? type
             : null;
 
-    private static BoundType? PayloadCaseOf(BoundRecord construct, ModuleAnalysis analysis)
+    /// <summary>The union case <paramref name="construct"/> builds, or null when it builds a record.</summary>
+    internal static BoundType? PayloadCaseOf(BoundRecord construct, ModuleAnalysis analysis)
     {
         if (HirBinder.CaseOwner(construct, construct.Written.Type, analysis) is not { } owner)
             return null;

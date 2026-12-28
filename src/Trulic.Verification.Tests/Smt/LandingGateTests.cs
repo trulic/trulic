@@ -789,6 +789,54 @@ public class LandingGateTests
             UnprovenAt(365, 18).Message, StringComparison.Ordinal);
     }
 
+    /// <summary>Z3 does not read <c>contains</c>. The build computes the field the check reads, so the call in the other
+    /// field leaves the seed no proof to owe.</summary>
+    [Fact]
+    public void AGenericSeed_OwesNoProofOfAnOwnCheckTheBuildDecides()
+    {
+        static bool OwesAProof(string name)
+        {
+            var root = Path.Combine(Path.GetTempPath(), "trulic-landing-seed-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            try
+            {
+                File.WriteAllText(Path.Combine(root, "Slot.trulic"), $$"""
+                    module Slot
+                    pure Five(): Integer {
+                      return 5
+                      verify "five" { () == 5 }
+                    }
+                    pure Named(): String {
+                      return "a@b"
+                      verify "named" { () == "a@b" }
+                    }
+                    shape Slot<T> {
+                      Held: Option<T>
+                      Name: String
+                      Count: Integer
+                      check Name.contains("@") rejects NoAt
+                      transitions {
+                        init { Held: None, Name: {{name}}, Count: Five() }
+                        Keep: _ => unchanged
+                        verify "keep" { Keep(Slot<Integer> { Held: None, Name: "a@b", Count: 3 }) is { Count: 3 } }
+                      }
+                    }
+                    """);
+                return VerifyRunner.Run(root).Diagnostics
+                    .Any(d => (d.Code, d.Location.Line) == (Unproven, 16));
+            }
+            finally
+            {
+                try { Directory.Delete(root, recursive: true); }
+                catch (IOException) { /* best-effort */ }
+                catch (UnauthorizedAccessException) { /* best-effort */ }
+            }
+        }
+
+        Assert.False(OwesAProof("\"a@b\""));
+        Assert.True(OwesAProof("Named()"));
+    }
+
     [Fact]
     public void NoGateMessage_CarriesTheFormattersPlaceholder()
     {

@@ -30,7 +30,13 @@ internal static class ManifestSurface
 
     internal static bool EmitsManifest(ParsedModule module, Func<ModuleAnalysis?> analysis) =>
         module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax
-        && (HasVerifyRows(syntax) || HasExamples(syntax) || ClaimOwners(syntax).Any() || ValueJudgements(syntax, module, analysis).Any());
+        && (HasVerifyRows(syntax) || HasExamples(syntax) || ClaimOwners(syntax).Any()
+            || (HasRunnableSeed(syntax) && (analysis() is not { } typed || ValueJudgements(Hir.HirBinder.BindOver(module, typed)).Any())));
+
+    /// <summary>Whether a record seeds an <c>Initial</c> the run can read. A generic owner's seed has none.</summary>
+    private static bool HasRunnableSeed(ModuleSyntax module) =>
+        module.Declarations.OfType<RecordDeclarationSyntax>()
+            .Any(record => record.TypeParams.Count == 0 && record.Transitions?.InitRecord is { Count: > 0 });
 
     internal static IEnumerable<(string Owner, IReadOnlyList<ForallBlockSyntax> Blocks)> ClaimOwners(ModuleSyntax module)
     {
@@ -105,140 +111,6 @@ internal static class ManifestSurface
             if (transitions is { Verify.Length: > 0 })
                 yield return (declaration, transitions);
         }
-    }
-
-    internal static IEnumerable<ValueJudgement> ValueJudgements(ParsedModule module, Func<ModuleAnalysis?> analysis) =>
-        module.SyntaxTree is { } tree && ModuleSyntax.Of(tree) is { } syntax
-            ? ValueJudgements(syntax, module, analysis)
-            : [];
-
-    internal static IEnumerable<ValueJudgement> ValueJudgements(
-        ModuleSyntax syntax, ParsedModule module, Func<ModuleAnalysis?> analysis)
-    {
-        ModuleAnalysis? built = null;
-        var asked = false;
-        Hir.BoundModule? hir = null;
-        ModuleAnalysis? Analysis()
-        {
-            if (!asked)
-            {
-                built = analysis();
-                asked = true;
-            }
-            return built;
-        }
-        Hir.BoundModule? HirModule() =>
-            hir ??= Analysis() is { } resolved ? Hir.HirBinder.BindOver(module, resolved) : null;
-
-        foreach (var record in syntax.Declarations.OfType<RecordDeclarationSyntax>())
-        {
-            if (record.Name is not { } name)
-                continue;
-            var examples = record.Examples;
-            var seed = record.TypeParams.Count == 0 ? record.Transitions?.InitRecord : null;
-            if (examples.Count == 0 && seed is not { Count: > 0 })
-                continue;
-
-            var hasChecks = record.Checks.Count > 0;
-            Hir.BoundRecordDecl? boundRecord = null;
-            bool ResolveBoundRecord(out Hir.BoundModule? boundModule, out Hir.BoundRecordDecl? found)
-            {
-                boundModule = HirModule();
-                if (boundModule is null)
-                {
-                    found = null;
-                    return false;
-                }
-                found = boundRecord ??= boundModule.DeclarationsOf<Hir.BoundRecordDecl>()
-                    .FirstOrDefault(candidate =>
-                        string.Equals(candidate.Name, name, StringComparison.Ordinal)
-                        && candidate.Location == record.Location);
-                return found is not null;
-            }
-
-            foreach (var example in examples)
-            {
-                if (example.Name is not { } exampleName)
-                    continue;
-                if (NeedsRunJudgement(hasChecks, example.Assignments, out var needsAnalysis))
-                {
-                    yield return new ValueJudgement(name, exampleName, example.Location);
-                }
-                else if (needsAnalysis)
-                {
-                    if (!ResolveBoundRecord(out var boundModule, out var found))
-                    {
-                        if (hasChecks)
-                            yield return new ValueJudgement(name, exampleName, example.Location);
-                        continue;
-                    }
-                    var boundExample = found!.Examples.FirstOrDefault(candidate =>
-                        string.Equals(candidate.Name, exampleName, StringComparison.Ordinal)
-                        && candidate.Location == example.Location);
-                    if (boundExample is not null
-                        && SureLandingAnalyzer.NeedsRunJudgement(found, boundModule!, boundExample.Fields))
-                        yield return new ValueJudgement(name, exampleName, example.Location);
-                }
-            }
-
-            if (seed is { Count: > 0 })
-            {
-                if (NeedsRunJudgement(hasChecks, seed, out var needsAnalysis))
-                {
-                    yield return new ValueJudgement(name, null, seed[0].Location);
-                }
-                else if (needsAnalysis)
-                {
-                    if (!ResolveBoundRecord(out var boundModule, out var found))
-                    {
-                        if (hasChecks)
-                            yield return new ValueJudgement(name, null, seed[0].Location);
-                        continue;
-                    }
-                    if (found!.Transitions?.InitRecord is { IsDefaultOrEmpty: false } boundSeed
-                        && SureLandingAnalyzer.NeedsRunJudgement(found, boundModule!, boundSeed))
-                        yield return new ValueJudgement(name, null, seed[0].Location);
-                }
-            }
-        }
-    }
-
-    private static bool NeedsRunJudgement(
-        bool hasChecks, IReadOnlyList<FieldAssignmentSyntax> fields, out bool needsAnalysis)
-    {
-        if (HasWithExpression(fields))
-        {
-            needsAnalysis = false;
-            return true;
-        }
-        needsAnalysis = hasChecks || HasConstructExpression(fields);
-        return false;
-    }
-
-    private static bool HasWithExpression(IReadOnlyList<FieldAssignmentSyntax> fields)
-    {
-        for (var i = 0; i < fields.Count; i++)
-        {
-            if (fields[i].Value is not { } value)
-                continue;
-            foreach (var node in value.Node.DescendantNodesAndSelf())
-                if (node.Kind == SyntaxKind.WithExpression)
-                    return true;
-        }
-        return false;
-    }
-
-    private static bool HasConstructExpression(IReadOnlyList<FieldAssignmentSyntax> fields)
-    {
-        for (var i = 0; i < fields.Count; i++)
-        {
-            if (fields[i].Value is not { } value)
-                continue;
-            foreach (var node in value.Node.DescendantNodesAndSelf())
-                if (node.Kind is SyntaxKind.ConstructExpression or SyntaxKind.BareConstructExpression)
-                    return true;
-        }
-        return false;
     }
 
     internal static IEnumerable<(string Name, TransitionsBlockSyntax Transitions)> TransitionDeclsWithVerify(

@@ -83,7 +83,9 @@ internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
             var module = names[row.SourceFile].FirstOrDefault();
             var hide = redaction.ProtectsImplementation(row.TargetFunction)
                 || redaction.ProtectsResult(module, new SourceLocation(row.Line, row.Column), row.Message, row.Actual, row.Expected,
-                    DocClaimStatusMap.SubjectRejected(row, bound), generated: VerificationStatePolicy.ClaimKindOf(row) != ClaimKind.Verify);
+                    DocClaimStatusMap.SubjectRejected(row, bound),
+                    // A claim's text and what an unfinished row threw are generated; the author wrote neither.
+                    generated: row.State == VerificationState.Unverified || VerificationStatePolicy.ClaimKindOf(row) != ClaimKind.Verify);
             var message = hide ? DocRedaction.Placeholder : row.Message;
             if (row.State is VerificationState.Failed or VerificationState.Unverified
                 && VerificationStatePolicy.ClaimKindOf(row) != ClaimKind.Verify)

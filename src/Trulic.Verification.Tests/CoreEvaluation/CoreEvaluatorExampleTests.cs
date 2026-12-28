@@ -66,6 +66,51 @@ public sealed class CoreEvaluatorExampleTests(ITestOutputHelper output)
         }
         """;
 
+    /// <summary>A mutation run falls back to compiled C# when the evaluator refuses one row, so it reads a computed
+    /// seed as it reads a computed example.</summary>
+    [Fact]
+    public void AComputedSeed_IsReadAsTheGeneratedCodeReadsIt()
+    {
+        var (modules, paths) = CoreEvaluatorDifferentialTests.Analyze([("probe-seed.trulic", """
+            module Probe.Seed
+
+            pure Start(): Integer
+            {
+              return 5
+
+              verify "starts" { () == 5 }
+            }
+
+            shape Tally {
+              Seen: Integer
+
+              example Computed { Seen: Start() }
+              example Constant { Seen: 5 }
+
+              transitions {
+                init { Seen: Start() }
+
+                Bump: _ => with { Seen: Seen + 1 }
+
+                verify "bumps" { Bump(Tally { Seen: 1 }) == Tally { Seen: 2 } }
+              }
+            }
+            """)]);
+
+        var comparison = CoreEvaluatorParity.Compare(modules, paths, config: null);
+
+        output.WriteLine(comparison.Report);
+        Assert.True(comparison.Ran, comparison.Report);
+        Assert.Empty(comparison.Refusals);
+        Assert.Empty(comparison.Mismatches);
+        var evaluator = CoreEvaluator.Build(modules, paths, config: null);
+        Assert.Equal(
+            ["Start_starts", "Tally_bumps", "example_Tally_Computed", "init_Tally"],
+            CoreEvaluatorParity.Run(evaluator, filter: null, default)
+                .Where(row => row.Result!.State == VerificationState.Verified).Select(row => row.Result!.EntryName));
+        Assert.Equal(4, comparison.Compared);
+    }
+
     [Fact]
     public void EachRowRecordsTheFirstReadOfEachExample()
     {

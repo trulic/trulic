@@ -291,21 +291,29 @@ internal sealed partial class CoreInterpreter
     private void JudgeValue(IVerificationRunContext ctx, CoreProgramModule module, ManifestSurface.ValueJudgement judged)
     {
         BeginRun(ctx.CancellationToken);
-        if (judged.ExampleName is not { } example)
-            throw Refuse("the initial state of transitions");
-        var owner = module.Analysis.BindTypeNamed(judged.OwnerName)
-            ?? throw Refuse($"the example {judged.OwnerName}.{example} has no owner type");
         VerificationContext.SetCurrent(ctx);
         try
         {
+            var read = judged.ExampleName is { } example
+                ? $"the example {judged.OwnerName}.{example}"
+                : $"the initial state of {judged.OwnerName}";
             try
             {
-                var at = _program.Declaration(module.Name, judged.OwnerName)?.Decl ?? throw Refuse($"the example owner {judged.OwnerName} has no core IR");
-                _ = ExampleValue(owner, example, at, new Frame(module, 1));
+                if (judged.ExampleName is { } name)
+                {
+                    var owner = module.Analysis.BindTypeNamed(judged.OwnerName) ?? throw Refuse($"{read} has no owner type");
+                    var at = _program.Declaration(module.Name, judged.OwnerName)?.Decl ?? throw Refuse($"the owner of {read} has no core IR");
+                    _ = ExampleValue(owner, name, at, new Frame(module, 1));
+                }
+                else
+                {
+                    var machine = MachineOf(module, judged.OwnerName, at: null);
+                    _ = Seed(machine, machine.Core);
+                }
             }
             catch (Exception thrown) when (thrown is not CoreEvaluationRefusal && !VerificationContext.IsOperationalFailure(thrown))
             {
-                throw Refuse($"the example {judged.OwnerName}.{example} throws when first read");
+                throw Refuse($"{read} throws when first read");
             }
             ctx.Pass();
         }

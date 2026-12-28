@@ -24,5 +24,13 @@ A reachable construction that always fails deserves a diagnostic even if the con
 An explicit rejection states that intent directly.
 Keep the runtime check after a proof so a disagreement can expose a verification defect.
 
+## Why an example runs instead
+
+An example or a seed takes no input, so one run decides it. A proof could only say less.
+The build computes the value or runs it, whatever the record declares: a call can break a check or throw where no field shows it.
+A generic seed has no type to run with, so it needs the proof.
+
+## Where the proof runs
+
 The editor and `trulic compile` can ask for proof. The .NET build runs no solver ([ADR-0016](0016-verification-channels-not-dotnet-build.md)).
 For a mutation, a failed obligation and a lost opportunity to prove it have different consequences ([ADR-0019](0019-mutation-analysis-native-model.md)).
