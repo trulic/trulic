@@ -55,15 +55,21 @@ internal static class DecisionReviews
 {
     internal static IReadOnlyList<DecisionComparison> Compare(AnalysisResult analysis,
         IReadOnlyDictionary<string, string> files, string? root, IReadOnlyList<VerificationResult> results,
-        Action<ModuleDiagnostic> report, IReadOnlySet<string>? landingFailures = null, IReadOnlyList<ImplFile>? implementations = null, DecisionLedger? ledger = null)
+        Action<ModuleDiagnostic> report, IReadOnlySet<string>? landingFailures = null, IReadOnlyList<ImplFile>? implementations = null, DecisionLedger? ledger = null,
+        IReadOnlyList<string>? reviewFiles = null)
     {
         var builder = new DecisionFingerprintBuilder(analysis, root, implementations ?? []);
         var redaction = new Lazy<DocDiagnosticRedaction>(() => DocDiagnosticRedaction.ForBoundModules(analysis.Hir));
         var all = new List<DecisionComparison>();
-        foreach (var group in analysis.Decisions.Entries.Where(d => d.Settled && files.ContainsKey(d.Module))
-            .GroupBy(d => d.Module))
+        var groups = analysis.Decisions.Entries.Where(d => d.Settled && files.ContainsKey(d.Module))
+            .GroupBy(d => d.Module).ToDictionary(g => Path.ChangeExtension(files[g.Key], ".decisions.json"), ProjectFolders.Comparer);
+        ledger ??= new DecisionLedger();
+        var complete = ledger.Load(groups.Keys.Concat(reviewFiles ?? []), report, groups);
+        // A different definition file can establish that a subject already existed before a rename.
+        var savedSubjects = ledger.Files.Values.SelectMany(file => file.Reviews)
+            .Select(r => (r.Fingerprint.Module, r.Fingerprint.Declaration)).ToHashSet();
+        foreach (var (path, group) in groups)
         {
-            var path = Path.ChangeExtension(files[group.Key], ".decisions.json");
             var current = new List<DecisionComparison>();
             foreach (var decision in group)
             {
@@ -75,21 +81,17 @@ internal static class DecisionReviews
                     current.Add(new(decision, target, fingerprint, evidence, record.Available));
                 }
             }
-            try
+            if (ledger.Files.TryGetValue(path, out var file))
             {
-                var file = ReviewFile.Read(path);
-                Match(current, file.Reviews, analysis);
+                Match(current, file.Reviews, analysis, complete ? savedSubjects : null);
                 if (current.Any(item => item.Previous is { Fingerprint: var saved } &&
                     saved.Content == item.Current.Content && saved.Evidence?.Length != item.Current.Evidence?.Length))
-                    throw new InvalidDataException("The decision review file has an incorrect number of observations.");
-                ledger?.Record(path, file, current);
-            }
-            catch (InvalidDataException ex)
-            {
-                ledger?.Invalid.Add(path);
-                foreach (var item in current) item.Previous = null;
-                report(new(group.Key, new Diagnostic(DiagnosticCodes.InvalidDecisionReview, ex.Message,
-                    DiagnosticSeverity.Error, group.First().Marker.Location) { RestrictedDecision = group.Any(d => d.Restricted) }));
+                {
+                    ledger.Files.Remove(path);
+                    foreach (var item in current) item.Previous = null;
+                    report(DecisionLedger.InvalidReview("The decision review file has an incorrect number of observations.", group));
+                }
+                else ledger.Record(current);
             }
             foreach (var decision in group)
             {
@@ -164,13 +166,13 @@ internal static class DecisionReviews
             yield return evidence.Counterexample ?? (evidence.Failed ? "Verification failed." : "Verification evidence is unavailable.");
     }
 
-    private static void Match(List<DecisionComparison> current, ReviewedTarget[] previous, AnalysisResult analysis)
+    private static void Match(List<DecisionComparison> current, ReviewedTarget[] previous, AnalysisResult analysis,
+        HashSet<(string Module, string Declaration)>? savedSubjects)
     {
         var remaining = previous.ToList();
         var liveNames = analysis.Decisions.Entries.Select(d =>
             (DecisionFingerprintBuilder.Digest(d.Module), DecisionFingerprintBuilder.Digest(d.Marker.Name))).ToHashSet();
         var savedNames = previous.Select(r => (r.Fingerprint.Definition, r.Fingerprint.Decision)).ToHashSet();
-        var savedSubjects = previous.Select(r => (r.Fingerprint.Module, r.Fingerprint.Declaration)).ToHashSet();
         var removed = previous.Where(r => !liveNames.Contains((r.Fingerprint.Definition, r.Fingerprint.Decision)))
             .ToLookup(r => RenameKey(r.Fingerprint));
         var renames = (from item in current
@@ -192,13 +194,20 @@ internal static class DecisionReviews
         Pair(f => (f.Answer, f.Declaration, f.Content), rename: true);
         Pair(f => (f.Answer, f.Content), rename: true);
 
+        // A matched target establishes the rename for a sibling whose rule also changed.
+        var renamed = current.Where(c => c.Previous is { } p && p.Fingerprint.Decision != c.Current.Decision)
+            .Select(c => (From: c.Previous!.Fingerprint.Decision, To: c.Current.Decision)).Distinct()
+            .ToDictionary(pair => pair.From, pair => pair.To);
+        if (renamed.Count != 0)
+            Pair(f => (renamed.GetValueOrDefault(f.Decision, f.Decision), f.Declaration, f.Section));
+
         foreach (var group in current.GroupBy(c => (c.Current.Decision, c.Current.Module, c.Current.Kind,
             c.Current.Declaration, c.Current.Section, c.Current.Content)).Where(g => g.Count() > 1))
             foreach (var duplicate in group) duplicate.Ambiguous = true;
 
         bool CanMove(DecisionComparison item, ReviewedTarget match) =>
             item.Evidence is null || match.Fingerprint.Declaration == item.Current.Declaration ||
-            !savedSubjects.Contains((item.Current.Module, item.Current.Declaration)) &&
+            savedSubjects is not null && !savedSubjects.Contains((item.Current.Module, item.Current.Declaration)) &&
             !analysis.Hir.First(m => m.Name == item.Target.Module).Declarations.Any(d =>
                 DecisionFingerprintBuilder.Digest(d.Name) == match.Fingerprint.Declaration);
 

@@ -81,7 +81,7 @@ public static class DecisionCommands
     private sealed record Finding(string Code, string Severity, string Message,
         DocDecisionLocation? Location = null, string? File = null);
     private sealed record Change(string Selector, string ChangeKind);
-    private sealed record Choice(string Id, string Selector, string Path, ReviewFile File, DecisionComparison Item);
+    private sealed record Choice(string Id, string Selector, string Path, ReviewFile File, DecisionComparison Item, DecisionLedger Project);
     private sealed record Removal(Change Summary, PendingReview Pending, ReviewFile File);
 
     private sealed class Report
@@ -108,7 +108,9 @@ public static class DecisionCommands
             if (sources.Length == 0)
             {
                 var orphaned = new DecisionLedger();
-                orphaned.FindPending(project.ReviewFiles, DecisionIndex.Empty, md => AddFinding(md, project.Config, hidden));
+                void ReportOrphan(ModuleDiagnostic md) => AddFinding(md, project.Config, hidden);
+                orphaned.Load(project.ReviewFiles, ReportOrphan);
+                orphaned.FindPending(DecisionIndex.Empty, ReportOrphan);
                 AddRemovals(orphaned, prefix);
                 return;
             }
@@ -146,7 +148,7 @@ public static class DecisionCommands
                     var selector = $"{id}@{target.Module}:{at.Line}:{at.Column}";
                     var item = run.DecisionReviews.SingleOrDefault(r => r.Target == target);
                     if (item is not null && run.Ledger.Files.TryGetValue(path, out var file))
-                        Choices.Add(new(id, selector, path, file, item));
+                        Choices.Add(new(id, selector, path, file, item, run.Ledger));
                     targets.Add(new(selector, new(target.Module, at.Line, at.Column), target.Owner.Kind.ToString(),
                         target.Declaration, target.Review?.Status.ToString() ?? status, target.Review?.Reasons ?? [],
                         item?.Evidence?.Sampled == true, item?.Eligible == true));
@@ -316,7 +318,27 @@ public static class DecisionCommands
                 c.Item.Decision.Definition!.Details.First(f => f.Key == "decision").Text + " · " +
                 Passage(c.Item.Target) + " · " + c.Item.Target.Review!.Status + " " + string.Join(" ", c.Item.Target.Review.Reasons))
             .Concat(removals.Select(r => r.Summary.Selector + " · " + r.Summary.ChangeKind)).ToArray();
-        var peers = new Dictionary<ReviewedTarget, int>(ReferenceEqualityComparer.Instance);
+        var files = new Dictionary<string, ReviewFile>(ProjectFolders.Comparer);
+        var retained = new Dictionary<ReviewedTarget, DecisionFingerprint>(ReferenceEqualityComparer.Instance);
+        foreach (var choice in choices) files[choice.Path] = choice.File;
+        foreach (var removal in removals) files[removal.Pending.Path] = removal.File;
+        // A new name on just one approval would make the other matches look like detachments.
+        foreach (var other in report.Choices)
+        {
+            if (other.Item.Previous is not { } prior || choices.Contains(other)) continue;
+            var old = prior.Fingerprint;
+            var now = other.Item.Current;
+            var decision = old.Decision != now.Decision && choices.Any(c => c.Item.Decision == other.Item.Decision);
+            var declaration = old.Declaration != now.Declaration && choices.Any(c => c.Project == other.Project &&
+                c.Item.Current.Module == now.Module && c.Item.Current.Declaration == now.Declaration);
+            if (!decision && !declaration) continue;
+            files[other.Path] = other.File;
+            retained[prior] = old with
+            {
+                Decision = decision ? now.Decision : old.Decision,
+                Declaration = declaration ? now.Declaration : old.Declaration,
+            };
+        }
         foreach (var removal in removals)
         {
             var old = removal.Pending.Previous.Fingerprint;
@@ -327,15 +349,16 @@ public static class DecisionCommands
                 if (kept.Decision == old.Decision && kept.Module == old.Module && kept.Kind == old.Kind &&
                     (choice.Item.Evidence is null || kept.Declaration == old.Declaration) &&
                     kept.PeerCount > choice.Item.Current.PeerCount)
-                    peers[prior] = choice.Item.Current.PeerCount;
+                    retained[prior] = kept with { PeerCount = choice.Item.Current.PeerCount };
             }
         }
         var confirmation = Digest(new
         {
             action, ids, settings.Reviewer, settings.Reason, changes, sampled,
-            targets = choices.Select(c => new { c.Item.Current, c.File }),
-            peers = peers.Select(p => new { p.Key, p.Value }),
-            pending = removals.Select(r => new { r.Pending.Previous, r.File }),
+            files = files.Values,
+            targets = choices.Select(c => c.Item.Current),
+            retained = retained.Select(p => new { p.Key, p.Value }),
+            pending = removals.Select(r => r.Pending.Previous),
         });
         var confirmed = settings.Confirm is not null;
         if (confirmed)
@@ -344,15 +367,13 @@ public static class DecisionCommands
             if (sampled && settings is not ReviewSettings { AcceptSampled: true }) throw new InvalidDataException("Sampled evidence requires --accept-sampled.");
             cancellationToken.ThrowIfCancellationRequested();
             var today = DateOnly.FromDateTime(DateTime.UtcNow);
-            foreach (var path in choices.Select(c => c.Path).Concat(removals.Select(r => r.Pending.Path)).Distinct(ProjectFolders.Comparer))
+            foreach (var (path, file) in files)
             {
                 var selected = choices.Where(c => c.Path == path).ToArray();
                 var removed = removals.Where(r => r.Pending.Path == path).ToArray();
-                var file = selected.FirstOrDefault()?.File ?? removed[0].File;
                 var keep = file.Reviews.Where(p => !selected.Any(c => ReferenceEquals(c.Item.Previous, p))
                     && !removed.Any(r => ReferenceEquals(r.Pending.Previous, p)))
-                    .Select(p => peers.TryGetValue(p, out var count)
-                        ? p with { Fingerprint = p.Fingerprint with { PeerCount = count } } : p);
+                    .Select(p => retained.TryGetValue(p, out var identity) ? p with { Fingerprint = identity } : p);
                 var added = selected.Select(c => new ReviewedTarget(c.Item.Current, settings.Reviewer!, today, settings.Reason));
                 var updated = file with { Reviews = [.. keep, .. added] };
                 if (removed.Length > 0) updated = updated with

@@ -954,6 +954,8 @@ An ambiguous match, failed verification or missing evidence blocks approval of t
 A failure in a separate example does not block the review. The command needs a project that parses and binds.
 
 The review file holds the latest review per target, with the reviewer, UTC date and optional `--reason`.
+When you approve a renamed decision or function, Trulic also updates its name in other matching reviews, even across files.
+Those reviews keep their evidence, reviewers and dates.
 Keep sensitive data out of comments. Commit the file with the source. Repository permissions control who can approve.
 Git retains prior reviews. Public reports omit reviewer details. For a protected decision, supply the selector directly from source.
 

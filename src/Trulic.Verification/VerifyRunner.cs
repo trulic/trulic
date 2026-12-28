@@ -200,12 +200,13 @@ public static class VerifyRunner
         {
             var run = MakeRun(results);
             if (analysisResult is null || analysisResult.Decisions == DecisionIndex.Empty && reviewFiles is not { Count: > 0 }) return run;
+            var parsed = sources.All(s => s.Module is not null);
             var reviews = DecisionReviews.Compare(analysisResult, moduleFiles, configDirectory, run.Results,
                 diagnostic => AddAttributedDiagnostics([diagnostic]), run.LandingFailedKeys,
                 ExternImplPaths.FilesOf(parsedModules, modulePaths, (_, _, path) =>
-                    run.ImplTexts?.GetValueOrDefault(path) is { } text ? Digest.OfText(text) : null), run.Ledger);
-            if (sources.All(s => s.Module is not null))
-                run.Ledger.FindPending(reviewFiles ?? [], analysisResult.Decisions, diagnostic => AddAttributedDiagnostics([diagnostic]));
+                    run.ImplTexts?.GetValueOrDefault(path) is { } text ? Digest.OfText(text) : null), run.Ledger, parsed ? reviewFiles : null);
+            if (parsed)
+                run.Ledger.FindPending(analysisResult.Decisions, diagnostic => AddAttributedDiagnostics([diagnostic]));
             return run with { DecisionReviews = reviews, ReusedRows = selected?.Reused ?? 0 };
         }
 

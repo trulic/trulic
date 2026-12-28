@@ -146,9 +146,11 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
                 references.UnionWith(LogicHasher.ExecutableReferences(host, module.Analysis));
             }
         }
-        if (owner.Kind == SyntaxKind.ExampleBlock) references.Add(module.Name + "." + target.Declaration);
-        else if (evidence is not null) references.Remove(module.Name + "." + target.Declaration);
-        // An example can call the subject to compute an independent expectation.
+        var subject = module.Name + "." + target.Declaration;
+        if (owner.Kind == SyntaxKind.ExampleBlock) references.Add(subject);
+        else if (evidence is not null) references.Remove(subject);
+        // A named example can call the subject independently. A read of the host type does not invoke its transitions.
+        if (owner.FirstAncestor(SyntaxKind.TransitionsBlock) is not null) exampleReferences.Remove(subject);
         references.UnionWith(exampleReferences);
         var dependencies = references.Order(StringComparer.Ordinal).Where(r => _graph.Value.Hashes.ContainsKey(r))
             .Select(r => new { Name = r, Hash = _graph.Value.Hashes[r] })

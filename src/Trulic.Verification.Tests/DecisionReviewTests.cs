@@ -77,6 +77,34 @@ public sealed class DecisionReviewTests : IDisposable
     }
 
     [Fact]
+    public void AnExampleOfTheTransitionHostDoesNotDependOnItsArrows()
+    {
+        const string source = """
+            module Orders
+            error E { Bad }
+            union Light { Off, On }
+            shape Lamp {
+                State: Light
+                Level: Integer
+                example Dark { State: Light.Off, Level: 10 }
+                example Dim { State: Light.Off, Level: Lamp.Dark.Level }
+                transitions on State {
+                    Go(x: Integer): Off => On check x > 0 rejects E.Bad
+                    verify "states" {
+                        Go(Lamp.Dark, 1) is { State: Light.On } [#Window]
+                        Go(Lamp.Dim, 2) is { State: Light.On } [#Window]
+                        Go(Lamp.Dark, 0) rejects E.Bad
+                        Go(Lamp { State: Light.On, Level: 10 }, 1) rejects NotAllowed
+                    }
+                }
+            }
+            """ + Settlement;
+        Reviewed(source);
+        Assert.Equal([Current, Current], Reviews(Run(source.Replace("x > 0", "0 < x"))).Select(r => r.Status));
+        Assert.Equal([NeedsReview, NeedsReview], Reviews(Run(source.Replace("Level: 10", "Level: 20"))).Select(r => r.Status));
+    }
+
+    [Fact]
     public void AReviewedSubjectCanAlsoSupplyAnExpectationThroughAnExample()
     {
         const string source = """

@@ -154,6 +154,49 @@ public sealed class DecisionCommandTests : IDisposable
         Assert.Equal("""{"module":"Orders","line":3,"column":24}""", diagnostic.GetProperty("location").GetRawText());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AReviewInAnotherFileIdentifiesAnExistingSubject(bool keepPolicy)
+    {
+        const string refund = """
+            pure Refund(days: Integer): Boolean {
+                return days <= 14 [#Rule]
+                verify "refund" { (15) == false [#Window] }
+            }
+
+            """;
+        const string exchange = """
+            pure Exchange(days: Integer): Boolean {
+                return days <= 14
+                verify "exchange" {
+                    (14) == true [#Policy.Keep]
+                    (15) == false
+                }
+            }
+
+            """;
+        var policy = Path.Combine(_root, "Policy.trulic");
+        File.WriteAllText(policy, "module Policy\n" + Settlement.Replace("Window", "Keep"));
+        File.WriteAllText(FileName, "module Orders\n" + refund + exchange + Settlement + "\n" + Settlement.Replace("Window", "Rule"));
+        Approve("Orders.Window");
+        Approve("Orders.Rule");
+        Approve("Policy.Keep");
+
+        var changed = exchange.Replace("(15) == false", "(15) == false [#New]");
+        if (!keepPolicy)
+        {
+            File.Delete(policy);
+            changed = changed.Replace(" [#Policy.Keep]", "");
+        }
+        File.WriteAllText(FileName, "module Orders\n" + changed + Settlement.Replace("Window", "New"));
+        var result = Run(0, "check");
+        var added = result.GetProperty("decisions").EnumerateArray().Single(d => d.GetProperty("id").GetString() == "Orders.New");
+        Assert.Equal("NeedsReview", added.GetProperty("status").GetString());
+        Assert.Equal(Enumerable.Repeat("Removal", keepPolicy ? 2 : 3),
+            result.GetProperty("pending").EnumerateArray().Select(p => p.GetProperty("changeKind").GetString()));
+    }
+
     [Fact]
     public void RemovingOneOfTwoReturnsPreservesItsReviewUntilAcknowledgement()
     {
@@ -443,6 +486,36 @@ public sealed class DecisionCommandTests : IDisposable
         Assert.False(File.Exists(Reviews));
         Run(0, [.. confirmed, "--accept-sampled"]);
         Assert.Equal(1, Run(0, "list").GetProperty("total").GetProperty("current").GetInt32());
+    }
+
+    [Theory]
+    [InlineData("Refund", "Accept", false)]
+    [InlineData("Refund", "Accept", true)]
+    [InlineData("Window", "Limit", false)]
+    public void ReviewingOneTargetAfterARenamePreservesTheOtherReview(string from, string to, bool separate)
+    {
+        var source = Source;
+        if (separate)
+        {
+            source = source.Replace("true [#Window]", "true [#Policy.Keep]");
+            File.WriteAllText(Path.Combine(_root, "Policy.trulic"), "module Policy\n" + Settlement.Replace("Window", "Keep"));
+            File.WriteAllText(FileName, source);
+        }
+        Approve("Orders.Window@Orders:3:5");
+        Approve(separate ? "Policy.Keep" : "Orders.Window@Orders:5:9");
+        File.WriteAllText(FileName, source.Replace(from, to).Replace("days <= 14", "days < 15"));
+        var id = "Orders.Window".Replace(from, to);
+        var selector = id + "@Orders:3:5";
+        string[] command = ["review", selector, "--reviewer", "Brook"];
+        var token = Run(0, command).GetProperty("confirmation").GetString()!;
+        Run(0, [.. command, "--confirm", token]);
+        var result = Run(0, "check");
+        Assert.Empty(result.GetProperty("pending").EnumerateArray());
+        Assert.Equal(["Current", "Current"], result.GetProperty("decisions").EnumerateArray()
+            .SelectMany(d => d.GetProperty("targets").EnumerateArray()).Select(t => t.GetProperty("status").GetString()));
+        var path = separate ? Path.Combine(_root, "Policy.decisions.json") : Reviews;
+        var entries = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(path)).GetProperty("reviews");
+        Assert.Single(entries.EnumerateArray(), r => r.GetProperty("reviewer").GetString() == "River");
     }
 
     [Fact]

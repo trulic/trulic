@@ -18,14 +18,12 @@ internal sealed record PendingReview(string Path, ReviewedTarget Previous, strin
 internal sealed class DecisionLedger
 {
     internal Dictionary<string, ReviewFile> Files { get; } = new(ProjectFolders.Comparer);
-    internal HashSet<string> Invalid { get; } = new(ProjectFolders.Comparer);
     private readonly HashSet<ReviewedTarget> _ambiguous = new(ReferenceEqualityComparer.Instance);
     internal List<PendingReview> Pending { get; } = [];
     private readonly HashSet<ReviewedTarget> _matched = new(ReferenceEqualityComparer.Instance);
 
-    internal void Record(string path, ReviewFile file, List<DecisionComparison> current)
+    internal void Record(List<DecisionComparison> current)
     {
-        Files.Add(path, file);
         foreach (var item in current)
         {
             if (item.Previous is not null) _matched.Add(item.Previous);
@@ -33,21 +31,31 @@ internal sealed class DecisionLedger
         }
     }
 
-    internal void FindPending(IEnumerable<string> paths, DecisionIndex index, Action<ModuleDiagnostic> report)
+    internal bool Load(IEnumerable<string> paths, Action<ModuleDiagnostic> report,
+        Dictionary<string, IGrouping<string, BusinessDecision>>? groups = null)
     {
-        foreach (var path in paths.Concat(Files.Keys).Distinct(ProjectFolders.Comparer).Order(StringComparer.Ordinal).ToArray())
+        var complete = true;
+        foreach (var path in paths.Distinct(ProjectFolders.Comparer).Order(StringComparer.Ordinal))
         {
-            if (Invalid.Contains(path)) continue;
-            if (!Files.TryGetValue(path, out var file))
+            try { Files.Add(path, ReviewFile.Read(path)); }
+            catch (InvalidDataException ex)
             {
-                try { Files.Add(path, file = ReviewFile.Read(path)); }
-                catch (InvalidDataException ex)
-                {
-                    report(new(null, new Diagnostic(DiagnosticCodes.InvalidDecisionReview, ex.Message,
-                        DiagnosticSeverity.Error, new SourceLocation(1, 1)) { RestrictedDecision = true }));
-                    continue;
-                }
+                complete = false;
+                report(InvalidReview(ex.Message, groups?.GetValueOrDefault(path)));
             }
+        }
+        return complete;
+    }
+
+    internal static ModuleDiagnostic InvalidReview(string message, IGrouping<string, BusinessDecision>? group) =>
+        new(group?.Key, new Diagnostic(DiagnosticCodes.InvalidDecisionReview, message,
+            DiagnosticSeverity.Error, group?.First().Marker.Location ?? new SourceLocation(1, 1))
+        { RestrictedDecision = group is null || group.Any(d => d.Restricted) });
+
+    internal void FindPending(DecisionIndex index, Action<ModuleDiagnostic> report)
+    {
+        foreach (var (path, file) in Files)
+        {
             for (var i = 0; i < file.Reviews.Length; i++)
             {
                 var prior = file.Reviews[i];
