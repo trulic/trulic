@@ -40,10 +40,15 @@ public sealed record TrulicProjectConfig(
     /// wire forms and collision checks honor each module's declaring project settings (#1669). Never read from a file.</summary>
     public IReadOnlyDictionary<string, BoundaryConfig>? ReferenceBoundaries { get; init; }
 
-    internal IReadOnlyDictionary<string, string>? ReferenceProjects { get; init; }
+    internal IReadOnlyDictionary<string, ReferenceProject>? ReferenceProjects { get; init; }
 
     internal string? ProjectOf(string module) =>
-        ReferenceProjects is not null && ReferenceProjects.TryGetValue(module, out var project) ? project : null;
+        ReferenceProjects is not null && ReferenceProjects.TryGetValue(module, out var project) ? project.Directory : null;
+
+    /// <summary>Whether a compile of the project of <paramref name="module"/> reads <paramref name="other"/>.</summary>
+    internal bool Reads(string module, string other) =>
+        ReferenceProjects is null || !ReferenceProjects.TryGetValue(module, out var project)
+        || ProjectOf(other) is { } directory && project.Reads.Contains(directory);
 
     public BoundaryConfig BoundaryFor(string? moduleName) =>
         moduleName is not null && ReferenceBoundaries is { } refs && refs.TryGetValue(moduleName, out var own)
@@ -54,6 +59,9 @@ public sealed record TrulicProjectConfig(
         new Dictionary<string, string>(),
         new Dictionary<string, ConfigSeverityOverride>());
 }
+
+/// <summary>A referenced project: its folder, and the folder of each project that its own compile reads.</summary>
+internal sealed record ReferenceProject(string Directory, IReadOnlyCollection<string> Reads);
 
 public enum ProjectLayout
 {
@@ -108,8 +116,9 @@ public sealed record DocsConfig(IReadOnlyList<string> Formats)
     public const string Markdown = "markdown";
     public const string Html = "html";
     public const string Json = "json";
+    public const string OpenApi = "openapi";
 
-    public static readonly IReadOnlyList<string> AllFormats = [Markdown, Html, Json];
+    public static readonly IReadOnlyList<string> AllFormats = [Markdown, Html, Json, OpenApi];
 
     public static readonly DocsConfig Default = new([Markdown]);
 

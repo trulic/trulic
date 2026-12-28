@@ -156,7 +156,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             return 1;
         }
         if (settings.DocsSource is { } source)
-            system = system.WithDocsSource(source);
+            system = system.WithDocs(system.Config.Docs.Formats, source);
         if (proofs is not null)
         {
             var root = ProjectFolders.Canonical(proofs.Root);
@@ -232,7 +232,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
                     && (settings.Rule is not null || !member.Config.WrittenKeys.Contains("verify")));
             var source = CliPolicy.CliPolicyFunctions.MemberSource(workspace.Config.Docs.Source ?? DocsConfig.None,
                 member.Config.Docs.MemberSource ?? DocsConfig.Embedded);
-            outcomes.Add(await BuildProjectAsync(member.WithDocsSource(source), settings, reports, proofs, build, cancellationToken).ConfigureAwait(false));
+            outcomes.Add(await BuildProjectAsync(member.WithDocs(workspace.Config.Docs.Formats, source), settings, reports, proofs, build, cancellationToken).ConfigureAwait(false));
         }
 
         reports.Results?.Diagnostics?.Enter(workspace.Directory, workspace.ConfigPath);

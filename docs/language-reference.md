@@ -786,6 +786,9 @@ pure CalculateDiscount(amount: Money): Money
 
 ### 2.2.5 What the Rendered Pages Add
 
+The **Glossary** page (`GLOSSARY.md` and the offline guide) lists each type alias, enum, union, error, trait, shape and entity that a module exports, sorted by name.
+A row gives the kind, the module, the first paragraph of the `///` comment, the tags of the declaration and the modules that use it. A declaration without a comment says “No description”. When a module is itself named `Glossary`, the page is `GLOSSARY-VIEW.md`; the other derived pages do the same.
+
 The **Event flow** page (`EVENT-FLOW.md` and the offline guide) lists each case of a union that a function, command or fact arrow emits or a machine takes as facts.
 Follow the links from an event to its functions and machines, or from either declaration to the other.
 The table and diagram include callers (§7.4). A dotted arrow marks a possible case when the build knows only the union.

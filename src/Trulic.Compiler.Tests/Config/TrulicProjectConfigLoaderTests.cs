@@ -1098,6 +1098,7 @@ public class TrulicProjectConfigLoaderTests
     [InlineData("""{ "docs": { "formats": ["json", "markdown", "json"] } }""", new[] { "json", "markdown" })]
     [InlineData("""{ "docs": { "formats": ["html"] } }""", new[] { "html" })]
     [InlineData("""{ "docs": { "formats": ["markdown", "html", "json"] } }""", new[] { "markdown", "html", "json" })]
+    [InlineData("""{ "docs": { "formats": ["markdown", "openapi"] } }""", new[] { "markdown", "openapi" })]
     public void Load_DocsFormats_ParsesTheList(string json, string[] expected)
     {
         using var tmp = TempJson(json);
@@ -1110,9 +1111,9 @@ public class TrulicProjectConfigLoaderTests
 
     [Theory]
     [InlineData("""{ "docs": { "formats": ["xml"] } }""",
-        "'docs.formats' in '{0}' holds \"xml\", which is not a format. Valid: \"markdown\", \"html\", \"json\".")]
+        "'docs.formats' in '{0}' holds \"xml\", which is not a format. Valid: \"markdown\", \"html\", \"json\", \"openapi\".")]
     [InlineData("""{ "docs": { "formats": "markdown" } }""",
-        "'docs.formats' in '{0}' must be an array of formats: \"markdown\", \"html\", \"json\".")]
+        "'docs.formats' in '{0}' must be an array of formats: \"markdown\", \"html\", \"json\", \"openapi\".")]
     [InlineData("""{ "docs": [] }""", "'docs' in '{0}' must be an object.")]
     public void Load_DocsFormats_RejectsAnythingButAnArrayOfFormats(string json, string message)
     {

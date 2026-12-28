@@ -1203,6 +1203,35 @@ foreach (var (path, messages) in OrderForm.Parse(raw).ToErrorMap())
 
 Pass a selector when you want the stable code rather than the rendered message — `ToErrorMap(e => e.Code)` keeps API responses contract-stable across versions.
 
+#### Describe the errors in OpenAPI
+
+A client of the endpoint sees a validation problem but cannot see which errors to expect. Add `"openapi"` to the documentation formats, and the build writes them to `docs/generated/openapi.json`:
+
+```json
+{ "docs": { "formats": ["markdown", "openapi"] } }
+```
+
+The file has a response for each type that a host can parse. Refer to it from the OpenAPI document of the API:
+
+```json
+"responses": {
+  "400": { "$ref": "docs/generated/openapi.json#/components/responses/Shop.OrderForm" }
+}
+```
+
+The response lists each path that an error of `OrderForm` can have, beside the codes it can carry:
+
+```json
+"Lines": { "type": "array", "minItems": 1, "items": { "enum": ["InvalidFormat", "MissingRequired"] } }
+```
+
+- It describes the codes, so return `ToErrorMap(e => e.Code)`. A message can change between versions.
+- A path through a list or a map is a pattern, such as `^Lines\[[0-9]+\]\.Count$`. A type that leads back to itself has one pattern for every path below that place.
+- A generic type has no response of its own. Its errors are part of each type that uses it.
+- A failed build writes no `openapi.json`, because it can lack a module.
+
+[ADR-0110](adr/0110-parse-errors-in-openapi.md) gives the reasons.
+
 The core stays framework-agnostic by design: `Trulic.Runtime` targets netstandard2.0 and never references a web framework, and the parsers are emitted without one. A ready-made `IModelBinder` / minimal-API binder is a host-side adapter (an opt-in satellite package or the few lines above), not generated code — keeping the language a domain kernel rather than coupling it to any one framework.
 
 #### Related

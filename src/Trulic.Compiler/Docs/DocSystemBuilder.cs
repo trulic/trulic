@@ -254,6 +254,7 @@ public static partial class DocSystemBuilder
             Run = ProtectImplementations(run, Redaction.Implementations);
             RejectionErrors = inferred.RejectionErrors(Hir);
             ModuleLookup = ModuleVisibility.BuildModuleLookup(modules);
+            ParseErrors = config.Docs.Renders(DocsConfig.OpenApi) ? new ParseErrorSurface(Hir, config) : null;
         }
 
         /// <summary>The typed IR of each module of the build, in its order, which every page, trust entry and
@@ -274,6 +275,8 @@ public static partial class DocSystemBuilder
         public Func<BoundExpr, string?> RejectionErrors { get; }
 
         public IReadOnlyDictionary<string, ParsedModule> ModuleLookup { get; }
+
+        public ParseErrorSurface? ParseErrors { get; }
 
         /// <summary>The typed IR of the module that declares <paramref name="declaration"/>, bound over this build's
         /// modules when the build holds no such module.</summary>
@@ -437,6 +440,7 @@ public static partial class DocSystemBuilder
         {
             Work = run.Work?.TryGetValue(module.Name, out var work) == true ? work : null,
             WeakRules = run.WeakRules.TryGetValue(module.Name, out var weak) ? weak : DocWeakEvidence.None,
+            ParseErrors = context.ParseErrors?.Of(module) ?? [],
             SourceFile = context.Config.Docs.Source is DocsConfig.Links or DocsConfig.Embedded
                 && !context.Withheld.Contains(module.Name) && run.SourceFiles is { } files && files.TryGetValue(module.Name, out var file) && DocModule.IsSourceFile(file) ? file : null,
         };

@@ -33,8 +33,8 @@ public sealed class TrulicRoot
 
     public IReadOnlyList<Diagnostic> Diagnostics { get; }
 
-    public TrulicRoot WithDocsSource(string source) =>
-        new(Directory, ConfigPath, Config with { Docs = Config.Docs with { Source = source } }, Sources, Diagnostics)
+    public TrulicRoot WithDocs(IReadOnlyList<string> formats, string source) =>
+        new(Directory, ConfigPath, Config with { Docs = Config.Docs with { Formats = formats, Source = source } }, Sources, Diagnostics)
         {
             WorkspaceConfigPath = WorkspaceConfigPath,
             Members = Members,

@@ -300,6 +300,27 @@ public sealed class DocsIndexTests : IDisposable
             File.ReadAllLines(Path.Combine(output, "Links.Use.md")).Single(line => line.StartsWith("**Imports:**", StringComparison.Ordinal)));
     }
 
+    /// <summary>A file system that ignores case has one file for <c>Glossary.md</c> and <c>GLOSSARY.md</c>.</summary>
+    [Theory]
+    [InlineData("GLOSSARY")]
+    [InlineData("Glossary")]
+    public void AModuleNamedAsTheGlossary_KeepsItsPage(string name)
+    {
+        var (input, output) = WorkspaceWith("""{ "docs": { "formats": ["markdown", "html"] } }""",
+            $"module {name}\nshape Thing {{ V: Integer\nexample One {{ V: 1 }} }}");
+
+        Assert.Equal(0, Build(input));
+
+        Assert.Equal(["GLOSSARY-VIEW.md", $"{name}.md", "README.md", "index.html"],
+            Directory.GetFiles(output).Select(p => Path.GetFileName(p)!).Order(StringComparer.Ordinal));
+        Assert.StartsWith($"# Module: {name}\n", File.ReadAllText(Path.Combine(output, $"{name}.md")), StringComparison.Ordinal);
+        Assert.Contains($"[Thing]({name}.md#", File.ReadAllText(Path.Combine(output, "GLOSSARY-VIEW.md")), StringComparison.Ordinal);
+        Assert.Contains("- [Glossary](GLOSSARY-VIEW.md)\n", File.ReadAllText(Path.Combine(output, "README.md")), StringComparison.Ordinal);
+        var html = File.ReadAllText(Path.Combine(output, "index.html"));
+        Assert.Contains($"<a href=\"#m-{name}/declarations/shape/", html, StringComparison.Ordinal);
+        Assert.Contains("<a href=\"#glossary\">", html, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void AmbiguousTypes_RefreshFailedDocs_RenderValidModules_AndMarkInvalidUnavailable()
     {
@@ -314,7 +335,7 @@ public sealed class DocsIndexTests : IDisposable
         Assert.Equal(1, Build(input));
 
         var files = Directory.GetFiles(output).Select(p => Path.GetFileName(p)!).Order(StringComparer.Ordinal).ToArray();
-        Assert.Equal(["Links.Left.md", "Links.Right.md", "README.md", "docs.json", "index.html"], files);
+        Assert.Equal(["GLOSSARY.md", "Links.Left.md", "Links.Right.md", "README.md", "docs.json", "index.html"], files);
 
         using var json = JsonDocument.Parse(File.ReadAllText(Path.Combine(output, "docs.json")));
         var build = json.RootElement.GetProperty("build");
@@ -365,9 +386,9 @@ public sealed class DocsIndexTests : IDisposable
             .Select(f => f!)
             .ToHashSet(StringComparer.Ordinal);
 
-        // Two module pages, GOVERNANCE.md, and the index itself.
-        Assert.Equal(4, pages.Count);
-        Assert.Equal(3, targets.Count);
+        // Two module pages, GLOSSARY.md, GOVERNANCE.md, and the index itself.
+        Assert.Equal(5, pages.Count);
+        Assert.Equal(4, targets.Count);
 
         foreach (var target in targets)
             Assert.True(File.Exists(Path.Combine(output, target)), $"Index links '{target}', which no file matches.");
@@ -417,6 +438,10 @@ public sealed class DocsIndexTests : IDisposable
 
             - [`Alpha`](Test.Index.Alpha.md) _[verified]_ — Alpha's stated reason.
             - [`Refused`](Test.Index.Refused.md) _[refused]_
+
+            ## Derived views
+
+            - [Glossary](GLOSSARY.md)
 
             ## System evidence
 

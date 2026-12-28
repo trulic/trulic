@@ -356,7 +356,7 @@ internal static class DocsOutput
         var build = DocSystemBuilder.Build(
             run.Modules,
             run.Analysis ?? throw new InvalidOperationException("a build that renders docs has an analysis"),
-            config,
+            config with { ReferenceBoundaries = run.Config?.ReferenceBoundaries, ReferenceProjects = run.Config?.ReferenceProjects },
             new DocRunFacts
             {
                 SourceFiles = SourceFiles(project, run),
@@ -453,6 +453,9 @@ internal static class DocsOutput
             var json = formats.Renders(DocsConfig.Json);
             if (json)
                 WriteArtifact("docs.json", DocumentationJsonEmitter.Emit(docs));
+            // A failed build can lack a module, and the document has no place to say so.
+            if (formats.Renders(DocsConfig.OpenApi) && docs.Build is not { Outcome: DocBuildOutcome.Failed })
+                WriteArtifact(DocumentationOpenApiEmitter.FileName, DocumentationOpenApiEmitter.Emit(docs));
 
             var markdown = formats.Renders(DocsConfig.Markdown);
             var html = formats.Renders(DocsConfig.Html);
@@ -467,6 +470,7 @@ internal static class DocsOutput
                         WriteArtifact(page.Module + ".md", page.Markdown);
                 }
 
+                var glossary = DocumentationMarkdownEmitter.EmitGlossary(docs);
                 var requirements = DocumentationMarkdownEmitter.EmitRequirements(docs);
                 var events = DocumentationMarkdownEmitter.EmitEvents(docs);
                 var flows = DocumentationMarkdownEmitter.EmitFlows(docs);
@@ -476,20 +480,24 @@ internal static class DocsOutput
 
                 if (markdown)
                 {
+                    if (glossary is not null)
+                        WriteArtifact(DocumentationMarkdownEmitter.ViewFile(docs, DocumentationMarkdownEmitter.Glossary), glossary);
                     if (requirements is not null)
-                        WriteArtifact("REQUIREMENTS.md", requirements);
+                        WriteArtifact(DocumentationMarkdownEmitter.ViewFile(docs, DocumentationMarkdownEmitter.Requirements), requirements);
                     if (events is not null)
                         WriteArtifact("EVENT-FLOW.md", events);
                     if (flows is not null)
-                        WriteArtifact("FLOWS.md", flows);
+                        WriteArtifact(DocumentationMarkdownEmitter.ViewFile(docs, DocumentationMarkdownEmitter.Flows), flows);
                     if (governance is not null)
-                        WriteArtifact("GOVERNANCE.md", governance);
+                        WriteArtifact(DocumentationMarkdownEmitter.ViewFile(docs, DocumentationMarkdownEmitter.Governance), governance);
                     WriteArtifact("README.md", Unmarked(index));
                 }
 
                 if (html)
                 {
                     List<HtmlDocPage> pages = [new("index", "Modules", index, null), .. DocumentationMarkdownEmitter.ModulePages(docs, badgeMark, cancellationToken)];
+                    if (glossary is not null)
+                        pages.Add(new HtmlDocPage("glossary", "Glossary", glossary, null));
                     if (requirements is not null)
                         pages.Add(new HtmlDocPage("requirements", "Requirements", requirements, null));
                     if (events is not null)

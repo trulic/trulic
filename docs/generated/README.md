@@ -118,6 +118,7 @@ The build checked these rules least. Start with the first.
 
 ## Derived views
 
+- [Glossary](GLOSSARY.md)
 - [Requirements Coverage](REQUIREMENTS.md)
 - [Event flow](EVENT-FLOW.md)
 - [Flows](FLOWS.md)

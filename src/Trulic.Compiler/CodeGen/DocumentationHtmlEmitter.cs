@@ -39,17 +39,22 @@ public static class DocumentationHtmlEmitter
         var usedIds = new HashSet<string>(StringComparer.Ordinal);
         var pageIds = pages.Where(p => p.Module is not null).ToDictionary(p => p.Module + ".md", p => p.Id, StringComparer.Ordinal);
 
+        var views = new[]
+        {
+            DocumentationMarkdownEmitter.Glossary, DocumentationMarkdownEmitter.Requirements,
+            DocumentationMarkdownEmitter.Flows, DocumentationMarkdownEmitter.Governance,
+        }.ToDictionary(name => DocumentationMarkdownEmitter.ViewFile(docs, name), name => name.ToLowerInvariant(), StringComparer.Ordinal);
+
         string? LinkTarget(string url)
         {
             var hash = url.IndexOf('#');
             var path = hash < 0 ? url : url.Substring(0, hash);
+            if (views.TryGetValue(path, out var viewId))
+                return pages.Any(p => p.Id == viewId) ? "#" + viewId : null;
             return path switch
             {
                 "README.md" => "#index",
-                "REQUIREMENTS.md" => "#requirements",
-                "FLOWS.md" => pages.Any(p => p.Id == "flows") ? "#flows" : null,
                 "EVENT-FLOW.md" => pages.Any(p => p.Id == "event-flow") ? "#event-flow" : null,
-                "GOVERNANCE.md" => "#governance",
                 // A check anchor's fragment starts with `/` (#210); its id on this page carries the page's id.
                 _ when pageIds.TryGetValue(path, out var id) =>
                     hash >= 0 && url.Length > hash + 1 && url[hash + 1] == '/' ? "#" + id + url.Substring(hash + 1) : "#" + id,

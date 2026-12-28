@@ -524,7 +524,7 @@ public sealed class FailedBuildDocsTests : IDisposable
         // First: clean passing build creates all 4 files.
         var (passExit, passOutput) = CliCommandHarness.RunIn<CompileCommand>(root, "compile");
         Assert.True(passExit == 0, passOutput);
-        Assert.Equal(["Commerce.Orders.md", "README.md", "docs.json", "index.html"], GeneratedEntries(root));
+        Assert.Equal(["Commerce.Orders.md", "GLOSSARY.md", "README.md", "docs.json", "index.html"], GeneratedEntries(root));
         using (var passJson = JsonDocument.Parse(ReadGenerated(root, "docs.json")))
             Assert.Equal("passed", passJson.RootElement.GetProperty("build").GetProperty("outcome").GetString());
 
@@ -589,7 +589,7 @@ public sealed class FailedBuildDocsTests : IDisposable
         Assert.Contains("TRULIC3005", output, StringComparison.Ordinal);
         Assert.Contains("TRULIC3017", output, StringComparison.Ordinal);
 
-        Assert.Equal(["Commerce.Orders.md", "README.md", "docs.json", "index.html"], GeneratedEntries(root));
+        Assert.Equal(["Commerce.Orders.md", "GLOSSARY.md", "README.md", "docs.json", "index.html"], GeneratedEntries(root));
 
         var jsonText = ReadGenerated(root, "docs.json");
         AssertConformsToSchema(jsonText);

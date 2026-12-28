@@ -155,6 +155,10 @@ public sealed record DocModule(
 
     [JsonIgnore] internal DocWeakEvidence WeakRules { get; init; } = DocWeakEvidence.None;
 
+    /// <summary>The errors that each parser of the module gives. Filled for the <c>openapi</c> format alone, which writes
+    /// them to a file of their own.</summary>
+    [JsonIgnore] internal IReadOnlyList<Lowering.ParseErrors> ParseErrors { get; init; } = [];
+
     [DocOptional]
     [Description("The workspace member that declares the module: its folder relative to the workspace, with `/` between segments. Present only in the docs a workspace compile writes.")]
     public string? Project { get; init; }

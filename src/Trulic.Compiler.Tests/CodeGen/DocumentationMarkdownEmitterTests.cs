@@ -1411,6 +1411,93 @@ public class DocumentationMarkdownEmitterTests
         Assert.Contains("'REQ-7'", warning.Message);
     }
 
+    [Fact]
+    public void EmitGlossary_ListsEachExportedTermWithItsDefinitionAndUsers()
+    {
+        var docs = DocSystemBuilder.Build(ParseModules(
+            """
+            module Sales.Orders
+
+            tag Reviewed
+
+            /// A request to buy goods that a client
+            /// has confirmed.
+            ///
+            /// The second paragraph stays on the module page.
+            @Reviewed
+            shape Order { Id: OrderId, Status: Status }
+
+            /// The number of an order.
+            type OrderId: String
+
+            enum Status { Open, Paid }
+
+            /// Internal.
+            private shape Draft { Id: OrderId }
+
+            pure Same(id: OrderId): OrderId { return id }
+            """,
+            """
+            module Billing.Invoices
+            import Sales.Orders { Order }
+
+            /// A demand for payment | one confirmed order.
+            entity Invoice(Id) {
+              Id: String
+              Order: Order
+            }
+
+            /// The state of an invoice.
+            union Status { Sent, Settled(At: Instant) }
+
+            error BillingError { NotDue }
+
+            trait Dated { At: Instant }
+            """)).System;
+
+        var glossary = DocumentationMarkdownEmitter.EmitGlossary(docs);
+
+        Assert.Equal("""
+            # Glossary
+
+            The terms that the modules of this system declare for others to use. Each definition is the first paragraph of the description in the source.
+
+            | Term | Kind | Module | Definition | Tags | Used by |
+            |----|----|------|----------|----|-------|
+            | [BillingError](Billing.Invoices.md#/declarations/error/42696c6c696e674572726f72) | error | [Billing.Invoices](Billing.Invoices.md) | _No description_ | — | — |
+            | [Dated](Billing.Invoices.md#/declarations/trait/4461746564) | trait | [Billing.Invoices](Billing.Invoices.md) | _No description_ | — | — |
+            | [Invoice](Billing.Invoices.md#/declarations/entity/496e766f696365) | entity | [Billing.Invoices](Billing.Invoices.md) | A demand for payment \| one confirmed order. | — | — |
+            | [Order](Sales.Orders.md#/declarations/shape/4f72646572) | shape | [Sales.Orders](Sales.Orders.md) | A request to buy goods that a client has confirmed. | `@Reviewed` | [Billing.Invoices](Billing.Invoices.md) |
+            | [OrderId](Sales.Orders.md#/declarations/alias/4f726465724964) | type alias | [Sales.Orders](Sales.Orders.md) | The number of an order. | — | — |
+            | [Status](Billing.Invoices.md#/declarations/union/537461747573) | union | [Billing.Invoices](Billing.Invoices.md) | The state of an invoice. | — | — |
+            | [Status](Sales.Orders.md#/declarations/enum/537461747573) | enum | [Sales.Orders](Sales.Orders.md) | _No description_ | — | — |
+
+
+            """, glossary);
+
+        // The offline page shows the same rows, and each link opens a section of the page.
+        var pages = docs.Modules.Select(m => new HtmlDocPage("m-" + m.Name, m.Name, DocumentationMarkdownEmitter.Emit(docs, m), m.Name))
+            .Append(new HtmlDocPage("glossary", "Glossary", glossary!, null)).ToList();
+        var html = DocumentationHtmlEmitter.Emit(docs, pages, "");
+        var section = html[html.IndexOf("<section id=\"glossary\"", StringComparison.Ordinal)..];
+        section = section[..section.IndexOf("</section>", StringComparison.Ordinal)];
+        var terms = Regex.Matches(glossary!, @"^\| \[(\w+)\]\(([\w.]+)\.md#(\S+)\)", RegexOptions.Multiline)
+            .Select(m => $"#m-{m.Groups[2]}{m.Groups[3]} {m.Groups[1]}").ToList();
+        Assert.Equal(7, terms.Count);
+        Assert.Equal(terms, Regex.Matches(section, "<tr><td><a href=\"([^\"]+)\">(\\w+)</a>").Select(m => $"{m.Groups[1]} {m.Groups[2]}"));
+        Assert.Contains("<li><a href=\"#glossary\">Glossary</a></li>", html);
+        Assert.Contains("- [Glossary](GLOSSARY.md)\n", DocumentationMarkdownEmitter.EmitIndex(docs, hasRequirements: false, hasGovernance: false));
+    }
+
+    [Fact]
+    public void EmitGlossary_ReturnsNull_WhenNoModuleExportsATerm()
+    {
+        var docs = DocSystemBuilder.Build(ParseModules("module Demo\nprivate type Id: String\npure One(): Integer { return 1 }")).System;
+
+        Assert.Null(DocumentationMarkdownEmitter.EmitGlossary(docs));
+        Assert.DoesNotContain("GLOSSARY.md", DocumentationMarkdownEmitter.EmitIndex(docs, hasRequirements: false, hasGovernance: false));
+    }
+
     // =========================================================================
     // EmitTagGovernance — repo-wide Tag Governance page
     // =========================================================================

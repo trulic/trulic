@@ -35,6 +35,8 @@ public static partial class DocSystemBuilder
         var targets = candidates.GroupBy(t => (t.Module, Value: t.Kind is "function" or "const", t.Name))
             .Where(group => group.Count() == 1 && uniqueModules.Contains(group.Key.Module)).Select(group => group.Single()).Where(t => t.Kind != "tag")
             .ToDictionary(t => (t.Module, t.Kind, t.Name));
+        var targetsOf = targets.Values.ToLookup(t => t.Module, StringComparer.Ordinal);
+        var typeTargets = targets.Values.Where(t => t.Kind is not ("function" or "const")).ToDictionary(t => (t.Module, t.Name));
         // The call graph still reads the written modules (#1651).
         var graph = CallGraph.Build(modules.Select(module => module.Syntax).ToList());
         DocDeclarationTarget? Function(string key) => graph.Modules.TryGetValue(key, out var owner)
@@ -46,7 +48,11 @@ public static partial class DocSystemBuilder
             .Where(edge => edge.From is { } from && edge.To is { } to
                 && (from.Module == to.Module || importableFunctions.Contains((to.Module, to.Name))))
             .Distinct().ToList();
-        var references = CrossModuleGraph.Build(modules, context.HirOfDeclaring);
+        var callsFrom = calls.ToLookup(edge => edge.From!, edge => edge.To!);
+        var callsTo = calls.ToLookup(edge => edge.To!, edge => edge.From!);
+        var references = CrossModuleGraph.Build(modules, context.HirOfDeclaring).ToDictionary(e => (e.Module, e.Name), e => e.ReferencedBy);
+        var importers = built.SelectMany(m => m.Imports.Select(i => (Imported: i.Module, Importer: m.Name)))
+            .ToLookup(use => use.Imported, use => use.Importer, StringComparer.Ordinal);
         var constantReaders = modules
             .SelectMany(module => module.Declarations.SelectMany(HirWalk.DescendantsAndSelf).OfType<BoundConstReference>()
                 .Select(read => (Constant: read.Symbol as BoundDeclarationSymbol, Reader: module.Name)))
@@ -59,23 +65,22 @@ public static partial class DocSystemBuilder
             var source = modules[moduleIndex];
             var analysis = source.Analysis;
             var links = new List<DocDeclarationLinks>();
-            foreach (var target in targets.Values.Where(t => t.Module == module.Name)
+            var declarations = source.Declarations.Where(d => d is not (BoundProjectionDecl or BoundUnknownDecl))
+                .ToLookup(d => (Function: d is BoundFunctionDecl, Constant: d is BoundConstDecl, d.Name));
+            foreach (var target in targetsOf[module.Name]
                          .OrderBy(t => t.Kind, StringComparer.Ordinal).ThenBy(t => t.Name, StringComparer.Ordinal))
             {
-                var declaration = source.Declarations.Single(d => d is not (BoundProjectionDecl or BoundUnknownDecl)
-                    && (d is BoundFunctionDecl) == (target.Kind == "function") && (d is BoundConstDecl) == (target.Kind == "const")
-                    && d.Name == target.Name);
+                var declaration = declarations[(target.Kind == "function", target.Kind == "const", target.Name)].Single();
                 var types = DisplayedTypes(source, declaration).GroupBy(t => t.Spelling, StringComparer.Ordinal)
                     .OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => TypeText(g.First())).ToList();
                 var users = target.Kind switch
                 {
-                    "function" => calls.Where(e => e.To == target && e.From!.Module != target.Module).Select(e => e.From!.Module),
+                    "function" => callsTo[target].Where(caller => caller.Module != target.Module).Select(caller => caller.Module),
                     "const" => constantReaders[(target.Module, target.Name)],
-                    _ => references.Where(e => e.Module == target.Module && e.Name == target.Name).SelectMany(e => e.ReferencedBy),
+                    _ => references.TryGetValue((target.Module, target.Name), out var referencedBy) ? referencedBy : [],
                 };
                 links.Add(new(target, users.Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.Ordinal).ToList(),
-                    Ordered(calls.Where(e => e.From == target).Select(e => e.To!)),
-                    Ordered(calls.Where(e => e.To == target).Select(e => e.From!)), types)
+                    Ordered(callsFrom[target]), Ordered(callsTo[target]), types)
                 {
                     ListingWithheld = context.Config.Docs.Source == DocsConfig.Embedded && context.Withheld.Contains(module.Name),
                     Listing = !context.Embeds(module.Name) || documented?.Contains(module.Name) == false
@@ -88,8 +93,7 @@ public static partial class DocSystemBuilder
             }
             results.Add(module with
             {
-                UsedBy = built.Where(m => m.Imports.Any(i => i.Module == module.Name)).Select(m => m.Name)
-                    .Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.Ordinal).ToList(),
+                UsedBy = importers[module.Name].Distinct(StringComparer.Ordinal).OrderBy(n => n, StringComparer.Ordinal).ToList(),
                 DeclarationLinks = links,
             });
 
@@ -100,8 +104,7 @@ public static partial class DocSystemBuilder
                 {
                     DocDeclarationTarget? destination = null;
                     if (analysis.VisibleTypeIdentity(current) is { } identity)
-                        destination = targets.Values.SingleOrDefault(t => t.Module == identity.ModuleName
-                            && t.Name == identity.Name && t.Kind is not ("function" or "const"));
+                        typeTargets.TryGetValue((identity.ModuleName, identity.Name), out destination);
                     parts.Add(new(current.Head, destination));
                     if (current.Arity == 0) return;
                     parts.Add(new("<", null));
