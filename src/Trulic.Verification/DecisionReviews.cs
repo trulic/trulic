@@ -59,7 +59,6 @@ internal static class DecisionReviews
     {
         var builder = new DecisionFingerprintBuilder(analysis, root, implementations ?? []);
         var redaction = new Lazy<DocDiagnosticRedaction>(() => DocDiagnosticRedaction.ForBoundModules(analysis.Hir));
-        var hashes = new Lazy<IReadOnlyDictionary<string, ulong>>(() => LogicHasher.ComputeBoundTargetHashes(analysis.Hir));
         var all = new List<DecisionComparison>();
         foreach (var group in analysis.Decisions.Entries.Where(d => d.Settled && files.ContainsKey(d.Module))
             .GroupBy(d => d.Module))
@@ -71,7 +70,7 @@ internal static class DecisionReviews
                 var record = builder.Record(decision);
                 foreach (var target in decision.Targets)
                 {
-                    var evidence = DecisionEvidence.For(target, decision.Restricted, results, landingFailures, redaction, analysis, hashes);
+                    var evidence = DecisionEvidence.For(target, decision.Restricted, results, landingFailures, redaction, analysis);
                     var fingerprint = builder.Target(decision, target, record, evidence);
                     current.Add(new(decision, target, fingerprint, evidence, record.Available));
                 }
@@ -201,20 +200,17 @@ internal static class DecisionReviews
             var unpaired = current.Where(c => c.Previous is null &&
                 (!rename || !savedNames.Contains((c.Current.Definition, c.Current.Decision))));
             foreach (var group in unpaired.GroupBy(c => Key(c.Current)))
+            foreach (var item in group)
             {
-                var matches = candidates[group.Key];
-                if (!matches.Any()) continue;
-                if (group.Count() != 1 || matches.Count() != 1)
+                var matches = candidates[group.Key].Where(match => CanMove(item, match)).ToArray();
+                if (matches.Length == 0) continue;
+                if (matches.Length != 1 || group.Any(other => !ReferenceEquals(other, item) && CanMove(other, matches[0])))
                 {
-                    foreach (var candidate in group)
-                    {
-                        candidate.AmbiguousMatches.UnionWith(matches.Where(match => CanMove(candidate, match)));
-                        candidate.Ambiguous = candidate.AmbiguousMatches.Count != 0;
-                    }
+                    item.AmbiguousMatches.UnionWith(matches);
+                    item.Ambiguous = true;
                     continue;
                 }
-                var match = matches.Single();
-                var item = group.Single();
+                var match = matches[0];
                 // A missing peer may be the reviewed target. A weaker match must not consume its acknowledgement.
                 if (match.Fingerprint.PeerCount > item.Current.PeerCount &&
                     (match.Fingerprint.Content != item.Current.Content || match.Fingerprint.Section != item.Current.Section ||
@@ -231,7 +227,6 @@ internal static class DecisionReviews
                         continue;
                     }
                 }
-                if (!CanMove(item, match)) continue;
                 item.Ambiguous = false;
                 item.Previous = match;
                 remaining.Remove(match);

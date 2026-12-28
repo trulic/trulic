@@ -39,25 +39,36 @@ public sealed class DecisionReviewTests : IDisposable
         return run;
     }
 
-    [Fact]
-    public void AReviewedExampleTracksTheNamedValuesItReads()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void OnlyTheNamedExampleInTheSpecificationAffectsTheReview(bool copy)
     {
-        const string source = """
+        const string account = """
             module Orders
             shape Account {
                 Balance: Integer
-                example Seeded { Balance: 100 }
+                example Seeded { Balance: 10 }
             }
+
+            """;
+        var source = account + (copy ? """
             shape Order {
                 Holder: Account
                 example Copied [#Window] { Holder: Account.Seeded }
             }
-            """ + Settlement;
+            """ : """
+            pure Double(n: Integer): Integer {
+                return n * 2
+                verify "minimum" { (50) >= Account.Seeded.Balance [#Window] }
+            }
+            """) + Settlement;
         Reviewed(source);
-        Assert.Equal(Current, Assert.Single(Reviews(Run(source))).Status);
-        var changed = Assert.Single(Reviews(Run(source.Replace("Balance: 100", "Balance: 200"))));
+        var sibling = source.Replace("example Seeded", "example Other { Balance: 5 }\n    example Seeded");
+        Assert.Equal(Current, Assert.Single(Reviews(Run(sibling))).Status);
+        var changed = Assert.Single(Reviews(Run(source.Replace("Balance: 10", "Balance: 90"))));
         Assert.Equal(NeedsReview, changed.Status);
-        Assert.Equal(["The result changed."], changed.Reasons);
+        Assert.Equal(["A dependency changed."], changed.Reasons);
     }
 
     [Fact]
@@ -804,6 +815,51 @@ public sealed class DecisionReviewTests : IDisposable
         var changed = source.ReplaceLineEndings("\n").Replace("if (a) { return false }\n    if (b) { return false }",
             "if (b) { if (a) { return false } }").Replace("(a: false, b: true) == false", "(a: false, b: true) == true");
         Assert.Equal(["The rule changed."], Assert.Single(Reviews(Run(changed))).Reasons);
+    }
+
+    [Fact]
+    public void DetachingAnExampleOnAnotherLiveSubjectDoesNotMakeAnEditAmbiguous()
+    {
+        const string source = """
+            module Orders
+            pure Refund(days: Integer): Boolean {
+                return days <= 14
+                verify "refund" { (14) == true [#Window] }
+            }
+            pure Exchange(days: Integer): Boolean {
+                return days <= 30
+                verify "exchange" { (30) == true [#Window] }
+            }
+            """ + Settlement;
+        Reviewed(source);
+        var run = Run(source.Replace("(14) == true [#Window]", "(14) == true").Replace("(30)", "(29)"));
+        Assert.Equal(["Detachment"], run.Ledger.Pending.Select(p => p.Change));
+        Assert.Equal(["The specification changed.", "The inputs changed."], Assert.Single(Reviews(run)).Reasons);
+    }
+
+    [Fact]
+    public void ANewDecisionOnAnotherFunctionCannotHideARemoval()
+    {
+        const string rules = """
+            module Orders
+            pure Refund(days: Integer): Boolean {
+                return days <= 14
+                verify "boundary" {
+                    (14) == true [#Window]
+                    (15) == false [#Other]
+                }
+            }
+            pure Exchange(days: Integer): Boolean {
+                return days <= 14
+                verify "exchange" { (14) == true }
+            }
+            """;
+        Reviewed(rules + Settlement + Settlement.Replace("Window", "Other"));
+        var changed = rules.Replace(" [#Window]", "").Replace(" [#Other]", "")
+            .Replace("(14) == true }", "(14) == true [#New] }") + Settlement.Replace("Window", "New");
+        var run = Run(changed);
+        Assert.Equal(["Removal", "Removal"], run.Ledger.Pending.Select(p => p.Change));
+        Assert.Equal(["No review for this target."], Assert.Single(Reviews(run)).Reasons);
     }
 
     [Fact]

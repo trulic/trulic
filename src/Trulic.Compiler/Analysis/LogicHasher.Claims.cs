@@ -106,8 +106,7 @@ public static partial class LogicHasher
         IReadOnlyDictionary<string, ulong> targetHashes,
         out ulong ownHash,
         out HashSet<string> references,
-        out HashSet<string> exampleOwners,
-        bool includeNestedReferences = false)
+        out HashSet<string> exampleOwners)
     {
         if (example is null) throw new ArgumentNullException(nameof(example));
         var hashes = targetHashes as SourceHashes
@@ -122,7 +121,7 @@ public static partial class LogicHasher
         if (exampleOwners.Count == 0)
             return combined;
         var pendingExamples = new HashSet<string>(exampleOwners, StringComparer.Ordinal);
-        var expandedRefs = includeNestedReferences ? references : new HashSet<string>(references, StringComparer.Ordinal);
+        var expandedRefs = new HashSet<string>(references, StringComparer.Ordinal);
         return WithExamples(combined, new StringBuilder(), expandedRefs, pendingExamples, ownerFqn, hashes);
     }
 

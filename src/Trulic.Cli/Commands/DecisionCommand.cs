@@ -325,6 +325,7 @@ public static class DecisionCommands
                 if (choice.Item.Previous is not { } prior) continue;
                 var kept = prior.Fingerprint;
                 if (kept.Decision == old.Decision && kept.Module == old.Module && kept.Kind == old.Kind &&
+                    (choice.Item.Evidence is null || kept.Declaration == old.Declaration) &&
                     kept.PeerCount > choice.Item.Current.PeerCount)
                     peers[prior] = choice.Item.Current.PeerCount;
             }
