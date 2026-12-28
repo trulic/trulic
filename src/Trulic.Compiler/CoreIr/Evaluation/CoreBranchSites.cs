@@ -43,34 +43,40 @@ internal sealed class CoreBranchSites
     /// <summary>The index of the guard leaf <paramref name="leaf"/> among its guard's leaves.</summary>
     public int LeafOf(CoreNode leaf) => _leaves.TryGetValue(leaf, out var index) ? index : 0;
 
+    /// <summary>An empty branch-site table that indexes each module as a lazy <see cref="CoreProgram"/> lowers it.</summary>
+    public static CoreBranchSites CreateLazy() => new();
+
     public static CoreBranchSites Of(CoreProgram program)
     {
         var sites = new CoreBranchSites();
         foreach (var module in program.Modules)
+            sites.IndexModule(module);
+        return sites;
+    }
+
+    internal void IndexModule(CoreProgramModule module)
+    {
+        foreach (var declaration in module.Core.Declarations)
         {
-            foreach (var declaration in module.Core.Declarations)
+            switch (declaration)
             {
-                switch (declaration)
-                {
-                    case CoreTypeAlias { Checks.Length: > 0 } alias:
-                        sites.Owner(CheckOwners.CheckTarget(module.Name, alias.Name), alias.Checks);
-                        break;
-                    case CoreRecordDecl record:
-                        if (record.Checks.Length > 0)
-                            sites.Owner(CheckOwners.CheckTarget(module.Name, record.Name), record.Checks);
-                        if (record.Transitions is { } recordMachine)
-                            sites.Machine(recordMachine);
-                        break;
-                    case CoreUnion { Transitions: { } unionMachine }:
-                        sites.Machine(unionMachine);
-                        break;
-                    case CoreFunction function:
-                        sites.Function($"{module.Name}.{function.Name}", function);
-                        break;
-                }
+                case CoreTypeAlias { Checks.Length: > 0 } alias:
+                    Owner(CheckOwners.CheckTarget(module.Name, alias.Name), alias.Checks);
+                    break;
+                case CoreRecordDecl record:
+                    if (record.Checks.Length > 0)
+                        Owner(CheckOwners.CheckTarget(module.Name, record.Name), record.Checks);
+                    if (record.Transitions is { } recordMachine)
+                        Machine(recordMachine);
+                    break;
+                case CoreUnion { Transitions: { } unionMachine }:
+                    Machine(unionMachine);
+                    break;
+                case CoreFunction function:
+                    Function($"{module.Name}.{function.Name}", function);
+                    break;
             }
         }
-        return sites;
     }
 
     private void Owner(string target, IEnumerable<CoreCheck> checks)

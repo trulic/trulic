@@ -67,17 +67,91 @@ public static partial class LogicHasher
 
     /// <summary>The hash of <paramref name="row"/> on top of <paramref name="seed"/>: the row, the declarations it refers
     /// to, and the examples it names.</summary>
-    internal static ulong RowHash(ulong seed, BoundVerifyRow row, string self, IReadOnlyDictionary<string, ulong> targetHashes)
+    internal static ulong RowHash(ulong seed, BoundVerifyRow row, string self, IReadOnlyDictionary<string, ulong> targetHashes) =>
+        RowHashWithDependencies(seed, row, self, targetHashes, out _, out _, out _);
+
+    /// <summary>The hash of <paramref name="row"/> on top of <paramref name="seed"/>, along with the row's own
+    /// structural hash, direct declaration references, and named-example owner types.</summary>
+    internal static ulong RowHashWithDependencies(
+        ulong seed,
+        BoundVerifyRow row,
+        string self,
+        IReadOnlyDictionary<string, ulong> targetHashes,
+        out ulong rowOwnHash,
+        out HashSet<string> references,
+        out HashSet<string> exampleOwners)
     {
         if (row is null) throw new ArgumentNullException(nameof(row));
         var hashes = targetHashes as SourceHashes
             ?? throw new ArgumentException("Dependency folding requires source-bound hashes from ComputeTargetHashes.", nameof(targetHashes));
-        var references = new HashSet<string>(StringComparer.Ordinal);
-        var examples = new HashSet<string>(StringComparer.Ordinal);
+        references = new HashSet<string>(StringComparer.Ordinal);
+        exampleOwners = new HashSet<string>(StringComparer.Ordinal);
         if (BoundFor(self, hashes) is { } bound)
-            CollectBoundReferences(row, bound.Analysis, references, examples: examples);
-        seed = Combine(FoldQualified(seed, references, self, hashes), HirNodeHash(row));
-        return examples.Count == 0 ? seed : WithExamples(seed, new StringBuilder(), [], examples, self, hashes);
+            CollectBoundReferences(row, bound.Analysis, references, examples: exampleOwners);
+        rowOwnHash = HirNodeHash(row);
+        var combined = Combine(FoldQualified(seed, references, self, hashes), rowOwnHash);
+        if (exampleOwners.Count == 0)
+            return combined;
+        var pendingExamples = new HashSet<string>(exampleOwners, StringComparer.Ordinal);
+        var expandedRefs = new HashSet<string>(references, StringComparer.Ordinal);
+        return WithExamples(combined, new StringBuilder(), expandedRefs, pendingExamples, self, hashes);
+    }
+
+    /// <summary>The hash of an attached record <c>example</c> value judgement, folding its own body, referenced
+    /// declarations, nested examples, and owner type hash.</summary>
+    internal static ulong ExampleJudgementHash(
+        BoundExample example,
+        string ownerFqn,
+        ModuleAnalysis analysis,
+        IReadOnlyDictionary<string, ulong> targetHashes,
+        out ulong ownHash,
+        out HashSet<string> references,
+        out HashSet<string> exampleOwners)
+    {
+        if (example is null) throw new ArgumentNullException(nameof(example));
+        var hashes = targetHashes as SourceHashes
+            ?? throw new ArgumentException("Dependency folding requires source-bound hashes from ComputeTargetHashes.", nameof(targetHashes));
+        references = new HashSet<string>(StringComparer.Ordinal);
+        exampleOwners = new HashSet<string>(StringComparer.Ordinal);
+        var text = new StringBuilder(128);
+        new HirForm(analysis, text, references) { ExampleOwners = exampleOwners }.Node(example);
+        ownHash = HashText(text.ToString());
+        hashes.TryGetValue(ownerFqn, out var ownerHash);
+        var combined = Combine(FoldQualified(ownerHash, references, ownerFqn, hashes), ownHash);
+        if (exampleOwners.Count == 0)
+            return combined;
+        var pendingExamples = new HashSet<string>(exampleOwners, StringComparer.Ordinal);
+        var expandedRefs = new HashSet<string>(references, StringComparer.Ordinal);
+        return WithExamples(combined, new StringBuilder(), expandedRefs, pendingExamples, ownerFqn, hashes);
+    }
+
+    /// <summary>The hash of a transitions <c>init</c> seed value judgement, folding its field initializers, referenced
+    /// declarations, nested examples, and owner type hash.</summary>
+    internal static ulong InitSeedJudgementHash(
+        ImmutableArray<BoundFieldInit> initRecord,
+        string ownerFqn,
+        ModuleAnalysis analysis,
+        IReadOnlyDictionary<string, ulong> targetHashes,
+        out ulong ownHash,
+        out HashSet<string> references,
+        out HashSet<string> exampleOwners)
+    {
+        var hashes = targetHashes as SourceHashes
+            ?? throw new ArgumentException("Dependency folding requires source-bound hashes from ComputeTargetHashes.", nameof(targetHashes));
+        references = new HashSet<string>(StringComparer.Ordinal);
+        exampleOwners = new HashSet<string>(StringComparer.Ordinal);
+        var text = new StringBuilder(128);
+        var form = new HirForm(analysis, text, references) { ExampleOwners = exampleOwners };
+        foreach (var field in initRecord)
+            form.Node(field);
+        ownHash = HashText(text.ToString());
+        hashes.TryGetValue(ownerFqn, out var ownerHash);
+        var combined = Combine(FoldQualified(ownerHash, references, ownerFqn, hashes), ownHash);
+        if (exampleOwners.Count == 0)
+            return combined;
+        var pendingExamples = new HashSet<string>(exampleOwners, StringComparer.Ordinal);
+        var expandedRefs = new HashSet<string>(references, StringComparer.Ordinal);
+        return WithExamples(combined, new StringBuilder(), expandedRefs, pendingExamples, ownerFqn, hashes);
     }
 
     /// <summary><paramref name="seed"/> with <paramref name="text"/> and the examples of the records

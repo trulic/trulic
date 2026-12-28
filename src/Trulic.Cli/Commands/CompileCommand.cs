@@ -438,10 +438,13 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         var formatting = config.Formatting ?? FormattingOptions.Default;
         var sources = new List<ParsedSource>(system.Sources.Count);
         var formatDiagnostics = new List<(Diagnostic Diagnostic, string? SourceFile)>();
+        var compiledFileHashes = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var path in system.Sources)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var text = File.ReadAllText(path);
+            var bytes = File.ReadAllBytes(path);
+            compiledFileHashes[ProjectFolders.Canonical(path)] = Trulic.Verification.Mutation.HostSourceStamps.HashBytes(bytes);
+            var text = DecodeSourceBytes(bytes);
             var (module, parseDiagnostics, tree) = SourceModule.TryParseWithTree(text, path);
             sources.Add(new ParsedSource(path, module, parseDiagnostics) { Tree = tree });
             if (module is null)
@@ -471,7 +474,9 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
         foreach (var path in projects?.ReferenceFiles ?? [])
         {
             cancellationToken.ThrowIfCancellationRequested();
-            sources.Add(ParsedSource.Parse(path, File.ReadAllText(path)));
+            var bytes = File.ReadAllBytes(path);
+            compiledFileHashes[ProjectFolders.Canonical(path)] = Trulic.Verification.Mutation.HostSourceStamps.HashBytes(bytes);
+            sources.Add(ParsedSource.Parse(path, DecodeSourceBytes(bytes)));
         }
 
         var run = VerifyRunner.RunParsed(
@@ -505,6 +510,11 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             })
             .ToList();
         var failures = FailedExample.Describe(run.Modules, run.Results, run.BranchTables);
+        if (verifies && !run.StoppedBeforeRunning)
+        {
+            CheckSnapshotStore.SeedFromCompile(
+                system.Directory, run, compiledFileHashes, projects, system.ClaimedSubdirectories, failures, withheld);
+        }
         foreach (var failure in failures.Values)
             ResultOutput.RenderResult(failure.Display, displayRoot, failure.Title);
         foreach (var item in attributed)
@@ -813,6 +823,15 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             AnsiConsole.MarkupLine($"[red]Proof artifact failed:[/] {Markup.Escape(ex.Message)}");
             return 1;
         }
+    }
+
+    private static string DecodeSourceBytes(byte[] bytes)
+    {
+        using var reader = new StreamReader(
+            new MemoryStream(bytes, writable: false),
+            System.Text.Encoding.UTF8,
+            detectEncodingFromByteOrderMarks: true);
+        return reader.ReadToEnd();
     }
 
     private static bool IsProofOutputError(Exception ex) =>

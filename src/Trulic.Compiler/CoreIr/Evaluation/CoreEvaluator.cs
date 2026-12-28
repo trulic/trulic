@@ -53,6 +53,20 @@ internal sealed partial class CoreEvaluator
         IReadOnlyDictionary<string, ulong>? targetHashes = null) =>
         new(CoreProgram.Build(modules, extraFunctions, modulePaths, config), budget ?? new CoreEvaluationBudget(), targetHashes);
 
+    /// <summary>Builds a lazy evaluator over pre-bound <paramref name="modules"/> that lowers and indexes only the
+    /// modules whose rows are requested or called during execution.</summary>
+    public static CoreEvaluator BuildLazy(
+        IReadOnlyList<Hir.BoundModule> modules,
+        IReadOnlyList<string> modulePaths,
+        TrulicProjectConfig? config = null,
+        CoreEvaluationBudget? budget = null,
+        IReadOnlyDictionary<string, ulong>? targetHashes = null)
+    {
+        var sites = CoreBranchSites.CreateLazy();
+        var program = CoreProgram.BuildLazy(modules, modulePaths, config, sites.IndexModule);
+        return new(program, budget ?? new CoreEvaluationBudget(), targetHashes, sites);
+    }
+
     /// <summary>The lowered program the evaluator runs.</summary>
     public CoreProgram Program { get; }
 
@@ -70,10 +84,11 @@ internal sealed partial class CoreEvaluator
     /// names and places it. Run them with the verification executor; read each entry's refusal after its run.</summary>
     public IReadOnlyList<CoreRowEntry> Rows => _rows ??= _interpreter.RowEntries(_targetHashes);
 
-    /// <summary>Only the entries matching <paramref name="selectEntry"/>, avoiding building unselected entries.</summary>
+    /// <summary>Only the entries matching <paramref name="selectEntry"/>, avoiding building unselected entries
+    /// and (when <paramref name="moduleFilter"/> is given) avoiding lowering untouched modules.</summary>
     public IReadOnlyList<CoreRowEntry> RowsFor(
-        Func<string, string, bool> selectEntry, ISet<string>? targetFilter = null) =>
-        _interpreter.RowEntries(_targetHashes, selectEntry, targetFilter);
+        Func<string, string, bool> selectEntry, ISet<string>? targetFilter = null, ISet<string>? moduleFilter = null) =>
+        _interpreter.RowEntries(_targetHashes, selectEntry, targetFilter, moduleFilter);
 
     /// <summary>Calls <c>module.function</c> through its public entry with <paramref name="arguments"/>, as values of
     /// the evaluator's value model (runtime scalars and containers, and evaluated declared values). The call records

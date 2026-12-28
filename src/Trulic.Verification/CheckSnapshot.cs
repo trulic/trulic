@@ -1,0 +1,611 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Config;
+using Trulic.Compiler.Docs;
+using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
+using Trulic.Verification.Internal;
+using Trulic.Verification.Mutation;
+
+namespace Trulic.Verification;
+
+internal enum SnapshotLoadStatus
+{
+    Ok,
+    Missing,
+    Corrupt,
+}
+
+internal readonly record struct SnapshotLoadResult
+{
+    public SnapshotLoadStatus Status { get; }
+
+    public CheckSnapshot? Snapshot { get; }
+
+    private SnapshotLoadResult(SnapshotLoadStatus status, CheckSnapshot? snapshot)
+    {
+        Status = status;
+        Snapshot = snapshot;
+    }
+
+    public static SnapshotLoadResult Loaded(CheckSnapshot snapshot) => new(SnapshotLoadStatus.Ok, snapshot);
+
+    public static SnapshotLoadResult Missing { get; } = new(SnapshotLoadStatus.Missing, null);
+
+    public static SnapshotLoadResult Corrupt { get; } = new(SnapshotLoadStatus.Corrupt, null);
+}
+
+internal enum SnapshotTrustKind
+{
+    Trusted,
+    Missing,
+    Corrupt,
+    PartialCoverage,
+    ToolchainChanged,
+    GlobalizationChanged,
+    ConfigChanged,
+    ExternImplChanged,
+    StructureUncertain,
+}
+
+internal sealed record CheckTrustPolicy(
+    Func<SnapshotTrustKind, bool> MustWiden,
+    Func<SnapshotTrustKind, string> WideningReason);
+
+internal sealed record CachedCheckEntry(
+    [property: JsonRequired] string EntryName,
+    [property: JsonRequired] string TargetFunction,
+    [property: JsonRequired] string OwnerDecl,
+    [property: JsonRequired] string BlockName,
+    [property: JsonRequired] string SourceFile,
+    [property: JsonRequired] int Line,
+    [property: JsonRequired] int Column,
+    [property: JsonRequired] ulong RowHash,
+    [property: JsonRequired] ulong RowOwnHash,
+    [property: JsonRequired] VerificationState State,
+    string? DisplayTitle = null,
+    string? Message = null,
+    string? Actual = null,
+    string? Expected = null,
+    string? Help = null,
+    [property: JsonRequired] bool HasLandingDiagnostic = false);
+
+internal sealed class CheckSnapshot
+{
+    public const int CurrentVersion = 4;
+
+    [JsonRequired]
+    public int Version { get; init; } = CurrentVersion;
+
+    [JsonRequired]
+    public string IntegrityDigest { get; set; } = "";
+
+    [JsonRequired]
+    public bool Complete { get; init; }
+
+    [JsonRequired]
+    public bool HasOwnDiagnostics { get; init; }
+
+    [JsonRequired]
+    public bool HasFlowParticipations { get; init; }
+
+    [JsonRequired]
+    public string ToolchainKey { get; init; } = "";
+
+    [JsonRequired]
+    public string Globalization { get; init; } = "";
+
+    [JsonRequired]
+    public string ConfigFingerprint { get; init; } = "";
+
+    [JsonRequired]
+    public string LibraryCsFingerprint { get; init; } = "";
+
+    [JsonRequired]
+    public Dictionary<string, string> ImplStamps { get; init; } = new(StringComparer.Ordinal);
+
+    [JsonRequired]
+    public Dictionary<string, string> FileHashes { get; init; } = new(StringComparer.Ordinal);
+
+    [JsonRequired]
+    public Dictionary<string, string> FileToModule { get; init; } = new(StringComparer.Ordinal);
+
+    [JsonRequired]
+    public Dictionary<string, List<string>> ModuleImports { get; init; } = new(StringComparer.Ordinal);
+
+    [JsonRequired]
+    public Dictionary<string, List<string>> OwnModuleDeclarations { get; init; } = new(StringComparer.Ordinal);
+
+    [JsonRequired]
+    public Dictionary<string, List<string>> AllModuleDeclarations { get; init; } = new(StringComparer.Ordinal);
+
+    [JsonRequired]
+    public Dictionary<string, List<string>> ReferenceEdges { get; init; } = new(StringComparer.Ordinal);
+
+    [JsonRequired]
+    public Dictionary<string, ulong> OwnHashes { get; init; } = new(StringComparer.Ordinal);
+
+    [JsonRequired]
+    public Dictionary<string, ulong> TargetHashes { get; init; } = new(StringComparer.Ordinal);
+
+    [JsonRequired]
+    public Dictionary<string, ulong> ExampleHashes { get; init; } = new(StringComparer.Ordinal);
+
+    [JsonRequired]
+    public Dictionary<string, CachedCheckEntry> Entries { get; init; } = new(StringComparer.Ordinal);
+}
+
+internal static class CheckSnapshotStore
+{
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        WriteIndented = false,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    private static readonly Lazy<string> CachedGlobalization = new(MutationOutcomeCache.GlobalizationIdentity);
+
+    internal static string CurrentGlobalization => CachedGlobalization.Value;
+
+    public static string SnapshotPath(string rootDir)
+    {
+        ArgumentNullException.ThrowIfNull(rootDir);
+        return Path.Combine(rootDir, ".trulic", "check-cache", "snapshot.json");
+    }
+
+    public static string ComputeConfigFingerprint(TrulicProjectConfig? config, ProjectBoundaries? projects = null)
+    {
+        var sb = new StringBuilder(256);
+        AppendConfig(sb, config, includeReferenceDerivedMaps: projects is null);
+        if (projects is not null)
+        {
+            foreach (var refProj in projects.Projects
+                         .Skip(1)
+                         .OrderBy(p => ProjectFolders.Canonical(p.Directory), StringComparer.Ordinal))
+            {
+                sb.Append("refproj:").Append(ProjectFolders.Canonical(refProj.Directory)).Append('\0');
+                AppendConfig(sb, refProj.Config, includeReferenceDerivedMaps: false);
+                foreach (var directRef in refProj.DirectReferences
+                             .Select(ProjectFolders.Canonical)
+                             .OrderBy(d => d, StringComparer.Ordinal))
+                {
+                    sb.Append("refedge:").Append(directRef).Append('\0');
+                }
+            }
+        }
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())));
+    }
+
+    private static void AppendConfig(StringBuilder sb, TrulicProjectConfig? config, bool includeReferenceDerivedMaps)
+    {
+        if (config is null)
+        {
+            sb.Append("null\0");
+            return;
+        }
+
+        sb.Append("layout=").Append((int)config.Layout).Append('\0');
+        sb.Append("ns=").Append(config.NamespacePrefix ?? "").Append('\0');
+        sb.Append("lang=").Append(config.TrulicLang ?? "").Append('\0');
+        sb.Append("casing=").Append((int)config.Boundary.Casing).Append('\0');
+        if (config.ModuleNames is { } mn)
+            sb.Append("mn=").Append((int)mn.Mode).Append('|').Append(mn.Root ?? "").Append('|').Append(mn.Prefix ?? "").Append('\0');
+        if (config.Complexity?.Max is { } maxCc)
+            sb.Append("cc=").Append(maxCc.ToString(CultureInfo.InvariantCulture)).Append('\0');
+        foreach (var kv in config.Trackers.OrderBy(k => k.Key, StringComparer.Ordinal))
+            sb.Append("t:").Append(kv.Key).Append('=').Append(kv.Value).Append('\0');
+        foreach (var kv in config.Diagnostics.OrderBy(k => k.Key, StringComparer.Ordinal))
+            sb.Append("d:").Append(kv.Key).Append('=').Append((int)kv.Value).Append('\0');
+        var failOn = config.Verify?.FailOn ?? VerifyConfig.DefaultFailOn;
+        foreach (var state in failOn.OrderBy(s => s, StringComparer.Ordinal))
+            sb.Append("f:").Append(state).Append('\0');
+        foreach (var r in config.References.OrderBy(s => s, StringComparer.Ordinal))
+            sb.Append("ref:").Append(r).Append('\0');
+        foreach (var ex in config.Exclude.Select(e => e.Pattern).OrderBy(s => s, StringComparer.Ordinal))
+            sb.Append("ex:").Append(ex).Append('\0');
+        if (includeReferenceDerivedMaps)
+        {
+            if (config.ReferencePrefixes is { } refPrefixes)
+                foreach (var kv in refPrefixes.OrderBy(k => k.Key, StringComparer.Ordinal))
+                    sb.Append("rp:").Append(kv.Key).Append('=').Append(kv.Value ?? "").Append('\0');
+            if (config.ReferenceBoundaries is { } refBounds)
+                foreach (var kv in refBounds.OrderBy(k => k.Key, StringComparer.Ordinal))
+                    sb.Append("rb:").Append(kv.Key).Append('=').Append((int)kv.Value.Casing).Append('\0');
+        }
+    }
+
+    public static string? ComputeLibraryCsFingerprint(
+        string projectDirectory, TrulicProjectConfig? config, IReadOnlyList<string>? claimedSubdirectories)
+    {
+        if (config is not { Layout: ProjectLayout.Library })
+            return "";
+        try
+        {
+            if (Directory.EnumerateFiles(projectDirectory, "*.csproj", SearchOption.TopDirectoryOnly).Any())
+                return "csproj";
+            var csFiles = TrulicSources.ScanCSharpFiles(projectDirectory, config.Exclude, claimedSubdirectories)
+                .Select(ProjectFolders.CanonicalOrParent)
+                .OrderBy(p => p, StringComparer.Ordinal)
+                .ToList();
+            if (csFiles.Count == 0)
+                return "none";
+            return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join('\0', csFiles))));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // Returning null prevents two unreadable states from comparing equal as trusted.
+            return null;
+        }
+    }
+
+    public static SnapshotLoadResult Load(string rootDir)
+    {
+        var path = SnapshotPath(rootDir);
+        if (!File.Exists(path))
+            return SnapshotLoadResult.Missing;
+        try
+        {
+            var bytes = File.ReadAllBytes(path);
+            var snapshot = JsonSerializer.Deserialize<CheckSnapshot>(bytes, JsonOptions);
+            if (snapshot is null
+                || snapshot.Entries is null
+                || snapshot.OwnHashes is null
+                || snapshot.TargetHashes is null
+                || snapshot.ImplStamps is null
+                || snapshot.ExampleHashes is null
+                || snapshot.FileHashes is null
+                || snapshot.FileToModule is null
+                || snapshot.ModuleImports is null
+                || snapshot.OwnModuleDeclarations is null
+                || snapshot.AllModuleDeclarations is null
+                || snapshot.ReferenceEdges is null)
+            {
+                return SnapshotLoadResult.Corrupt;
+            }
+            foreach (var entry in snapshot.Entries.Values)
+            {
+                if (entry is null || !Enum.IsDefined(entry.State))
+                    return SnapshotLoadResult.Corrupt;
+            }
+            if (!string.Equals(snapshot.IntegrityDigest, ComputeIntegrityDigest(snapshot), StringComparison.Ordinal))
+                return SnapshotLoadResult.Corrupt;
+            return SnapshotLoadResult.Loaded(snapshot);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            return SnapshotLoadResult.Corrupt;
+        }
+    }
+
+    public static string ComputeIntegrityDigest(CheckSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(snapshot);
+        var sb = new StringBuilder(1024);
+        sb.Append("v=").Append(snapshot.Version.ToString(CultureInfo.InvariantCulture)).Append('\0');
+        sb.Append("c=").Append(snapshot.Complete ? '1' : '0').Append('\0');
+        sb.Append("d=").Append(snapshot.HasOwnDiagnostics ? '1' : '0').Append('\0');
+        sb.Append("f=").Append(snapshot.HasFlowParticipations ? '1' : '0').Append('\0');
+        sb.Append("g=").Append(snapshot.Globalization).Append('\0');
+        sb.Append("cfg=").Append(snapshot.ConfigFingerprint).Append('\0');
+        sb.Append("lib=").Append(snapshot.LibraryCsFingerprint).Append('\0');
+        foreach (var kv in snapshot.ImplStamps.OrderBy(k => k.Key, StringComparer.Ordinal))
+            sb.Append("i:").Append(kv.Key).Append('=').Append(kv.Value).Append('\0');
+        foreach (var kv in snapshot.FileHashes.OrderBy(k => k.Key, StringComparer.Ordinal))
+            sb.Append("h:").Append(kv.Key).Append('=').Append(kv.Value).Append('\0');
+        foreach (var (key, e) in snapshot.Entries.OrderBy(k => k.Key, StringComparer.Ordinal))
+        {
+            sb.Append("e:").Append(key)
+                .Append('|').Append(e.EntryName)
+                .Append('|').Append(e.TargetFunction)
+                .Append('|').Append(e.OwnerDecl)
+                .Append('|').Append(e.BlockName)
+                .Append('|').Append(e.SourceFile)
+                .Append('|').Append(e.Line.ToString(CultureInfo.InvariantCulture))
+                .Append('|').Append(e.Column.ToString(CultureInfo.InvariantCulture))
+                .Append('|').Append(e.RowHash.ToString(CultureInfo.InvariantCulture))
+                .Append('|').Append(e.RowOwnHash.ToString(CultureInfo.InvariantCulture))
+                .Append('|').Append((int)e.State)
+                .Append('|').Append(e.HasLandingDiagnostic ? '1' : '0')
+                .Append('|').Append(e.DisplayTitle ?? "")
+                .Append('|').Append(e.Message ?? "")
+                .Append('|').Append(e.Actual ?? "")
+                .Append('|').Append(e.Expected ?? "")
+                .Append('|').Append(e.Help ?? "")
+                .Append('\0');
+        }
+        return Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(sb.ToString())));
+    }
+
+    public static void Save(string rootDir, CheckSnapshot snapshot)
+    {
+        ArgumentNullException.ThrowIfNull(rootDir);
+        ArgumentNullException.ThrowIfNull(snapshot);
+        snapshot.IntegrityDigest = ComputeIntegrityDigest(snapshot);
+        var path = SnapshotPath(rootDir);
+        var dir = Path.GetDirectoryName(path)!;
+        var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            Directory.CreateDirectory(dir);
+            var bytes = JsonSerializer.SerializeToUtf8Bytes(snapshot, JsonOptions);
+            File.WriteAllBytes(temp, bytes);
+            File.Move(temp, path, overwrite: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        {
+            // A snapshot that cannot write costs only warm speed on the next call, never this run's verdict.
+        }
+        finally
+        {
+            try
+            {
+                if (File.Exists(temp)) File.Delete(temp);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+            }
+        }
+    }
+
+    public static SnapshotTrustKind EvaluateTrust(
+        SnapshotLoadResult loaded,
+        bool requireComplete,
+        string configFingerprint,
+        string? libraryCsFingerprint,
+        IReadOnlyDictionary<string, string> implStamps,
+        bool structureUncertain)
+    {
+        if (loaded.Status == SnapshotLoadStatus.Missing)
+            return SnapshotTrustKind.Missing;
+        if (loaded.Status == SnapshotLoadStatus.Corrupt || loaded.Snapshot is not { } snapshot)
+            return SnapshotTrustKind.Corrupt;
+        if (snapshot.Version != CheckSnapshot.CurrentVersion
+            || !string.Equals(snapshot.ToolchainKey, TrulicVersion.ProofCacheKey, StringComparison.Ordinal))
+            return SnapshotTrustKind.ToolchainChanged;
+        if (!string.Equals(snapshot.Globalization, CurrentGlobalization, StringComparison.Ordinal))
+            return SnapshotTrustKind.GlobalizationChanged;
+        if (!string.Equals(snapshot.ConfigFingerprint, configFingerprint, StringComparison.Ordinal))
+            return SnapshotTrustKind.ConfigChanged;
+        if (libraryCsFingerprint is null
+            || !string.Equals(snapshot.LibraryCsFingerprint, libraryCsFingerprint, StringComparison.Ordinal))
+            return SnapshotTrustKind.ExternImplChanged;
+        if (!HostSourceStamps.Matches(snapshot.ImplStamps, implStamps))
+            return SnapshotTrustKind.ExternImplChanged;
+        if (structureUncertain)
+            return SnapshotTrustKind.StructureUncertain;
+        if (requireComplete && !snapshot.Complete)
+            return SnapshotTrustKind.PartialCoverage;
+        return SnapshotTrustKind.Trusted;
+    }
+
+    /// <summary>Seeds the warm check snapshot from a completed <c>trulic compile</c> run using the exact source and host
+    /// implementation inputs that the compile consumed. <c>trulic compile</c> never reads this snapshot.</summary>
+    public static void SeedFromCompile(
+        string rootDir,
+        VerifyRun run,
+        IReadOnlyDictionary<string, string> compiledFileHashes,
+        ProjectBoundaries? projects = null,
+        IReadOnlyList<string>? claimedSubdirectories = null,
+        IReadOnlyDictionary<VerificationResult, FailedExample>? precomputedFailures = null,
+        IReadOnlyDictionary<VerificationResult, VerificationResult>? precomputedWithheld = null)
+    {
+        ArgumentNullException.ThrowIfNull(rootDir);
+        ArgumentNullException.ThrowIfNull(run);
+        ArgumentNullException.ThrowIfNull(compiledFileHashes);
+        if (run.StoppedBeforeRunning || run.Analysis is null || run.Modules.Count == 0)
+            return;
+        if (run.Modules.Count != run.ModulePaths.Count)
+            return;
+
+        // Require exact compiled impl stamps whenever any module declares an impl so mid-compile edits cannot poison the seed.
+        var hasAnyImpl = run.Modules.Any(m => m.ImplPaths.Count > 0);
+        if (hasAnyImpl && run.ImplStamps is null)
+            return;
+        var libraryCs = ComputeLibraryCsFingerprint(rootDir, run.Config, claimedSubdirectories);
+        if (libraryCs is null)
+            return;
+
+        var boundModules = run.Analysis.Hir;
+        var graph = LogicHasher.BuildBoundDeclarationGraph(boundModules);
+        var inventory = FocusedCheck.CollectOwnExamples(
+            boundModules, run.Modules, run.ModulePaths, run.ReferenceModules, graph.TargetHashes, out var exampleHashes);
+
+        var concreteResults = new Dictionary<string, VerificationResult>(StringComparer.Ordinal);
+        foreach (var r in run.Results)
+        {
+            if (VerificationStatePolicy.ClaimKindOf(r) != VerificationPolicy.ClaimKind.Verify)
+                continue;
+            concreteResults[VerifyRun.ClaimKey(r.TargetFunction, r.EntryName)] = r;
+        }
+
+        var landingFailedKeys = run.LandingFailedKeys;
+
+        var failures = precomputedFailures ?? FailedExample.Describe(run.Modules, run.Results, run.BranchTables);
+        var withheld = precomputedWithheld ?? FailedExample.WithheldClaims(run.Modules, run.Results);
+        var redaction = DocDiagnosticRedaction.ForBoundModules(boundModules);
+
+        var entries = new Dictionary<string, CachedCheckEntry>(inventory.Count, StringComparer.Ordinal);
+        foreach (var item in inventory)
+        {
+            if (!concreteResults.TryGetValue(item.EntryKey, out var result))
+                continue;
+            if (result.Reason == VerificationFailureReason.OperationalResourceFailure)
+                continue;
+            entries[item.EntryKey] = BuildCachedEntry(
+                item, result, failures, withheld, redaction,
+                landingFailedKeys is not null && landingFailedKeys.Contains(item.EntryKey));
+        }
+
+        var fileHashes = new Dictionary<string, string>(run.ModulePaths.Count, StringComparer.Ordinal);
+        var fileToModule = new Dictionary<string, string>(run.ModulePaths.Count, StringComparer.Ordinal);
+        var moduleImports = new Dictionary<string, List<string>>(run.Modules.Count, StringComparer.Ordinal);
+        var ownModuleDecls = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var allModuleDecls = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+
+        for (var i = 0; i < run.Modules.Count; i++)
+        {
+            var canonical = ProjectFolders.Canonical(run.ModulePaths[i]);
+            if (!compiledFileHashes.TryGetValue(canonical, out var hash))
+                return; // Never re-read disk after compile; abort seeding if input hash is unavailable.
+            fileHashes[canonical] = hash;
+            fileToModule[canonical] = run.Modules[i].Name;
+            moduleImports[run.Modules[i].Name] = ExtractImports(run.Modules[i]);
+        }
+
+        foreach (var bound in boundModules)
+        {
+            var isOwn = !run.ReferenceModules.Contains(bound.Name);
+            var decls = new List<string>();
+            foreach (var d in bound.Declarations)
+                if (LogicHasher.DeclName(d) is { } name)
+                    decls.Add($"{bound.Name}.{name}");
+            allModuleDecls[bound.Name] = decls;
+            if (isOwn)
+                ownModuleDecls[bound.Name] = decls;
+        }
+
+        var refEdges = new Dictionary<string, List<string>>(graph.References.Count, StringComparer.Ordinal);
+        foreach (var (caller, callees) in graph.References)
+            if (callees.Count > 0)
+                refEdges[caller] = callees.OrderBy(c => c, StringComparer.Ordinal).ToList();
+
+        var implStamps = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (run.ImplStamps is { } exactImplStamps)
+        {
+            foreach (var (path, stamp) in exactImplStamps)
+                implStamps[VerificationPipeline.ResolveSourcePath(path)] = stamp;
+        }
+
+        var effectiveDiags = TrulicProjectConfigLoader.ApplyOverrides(run.ModuleDiagnostics, run.Config ?? TrulicProjectConfig.Empty).ToList();
+        var hasFlowParticipations = run.Modules.Any(m =>
+            m.SyntaxTree is { } tree && TransitionFacts.Participates(ModuleSyntax.Of(tree)));
+        var snapshot = new CheckSnapshot
+        {
+            Version = CheckSnapshot.CurrentVersion,
+            Complete = entries.Count == inventory.Count,
+            HasOwnDiagnostics = effectiveDiags.Count > 0,
+            HasFlowParticipations = hasFlowParticipations,
+            ToolchainKey = TrulicVersion.ProofCacheKey,
+            Globalization = CurrentGlobalization,
+            ConfigFingerprint = ComputeConfigFingerprint(run.Config, projects),
+            LibraryCsFingerprint = libraryCs,
+            ImplStamps = implStamps,
+            FileHashes = fileHashes,
+            FileToModule = fileToModule,
+            ModuleImports = moduleImports,
+            OwnModuleDeclarations = ownModuleDecls,
+            AllModuleDeclarations = allModuleDecls,
+            ReferenceEdges = refEdges,
+            OwnHashes = new Dictionary<string, ulong>(graph.OwnHashes, StringComparer.Ordinal),
+            TargetHashes = new Dictionary<string, ulong>(graph.TargetHashes, StringComparer.Ordinal),
+            ExampleHashes = exampleHashes,
+            Entries = entries,
+        };
+        Save(rootDir, snapshot);
+    }
+
+    internal static List<string> ExtractImports(ParsedModule module)
+    {
+        if (module.SyntaxTree is not { } tree || ModuleSyntax.Of(tree) is not { } syntax)
+            return [];
+        return syntax.Imports
+            .Select(i => i.ModulePath)
+            .Where(p => p is not null)
+            .Select(p => p!)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(p => p, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    internal static CachedCheckEntry BuildCachedEntry(
+        CheckExampleDescriptor descriptor,
+        VerificationResult result,
+        IReadOnlyDictionary<VerificationResult, FailedExample> failures,
+        IReadOnlyDictionary<VerificationResult, VerificationResult> withheld,
+        DocDiagnosticRedaction redaction,
+        bool hasLandingDiagnostic = false)
+    {
+        var protectsImpl = redaction.ProtectsImplementation(result.TargetFunction);
+        if (result.State == VerificationState.Verified)
+        {
+            return new CachedCheckEntry(
+                descriptor.EntryName,
+                descriptor.TargetFunction,
+                descriptor.OwnerDecl,
+                descriptor.BlockName,
+                descriptor.SourceFile,
+                descriptor.Line,
+                descriptor.Column,
+                descriptor.RowHash,
+                descriptor.RowOwnHash,
+                result.State,
+                DisplayTitle: protectsImpl ? result.TargetFunction : null,
+                HasLandingDiagnostic: hasLandingDiagnostic);
+        }
+
+        if (failures.TryGetValue(result, out var failed))
+        {
+            return new CachedCheckEntry(
+                descriptor.EntryName,
+                descriptor.TargetFunction,
+                descriptor.OwnerDecl,
+                descriptor.BlockName,
+                descriptor.SourceFile,
+                descriptor.Line,
+                descriptor.Column,
+                descriptor.RowHash,
+                descriptor.RowOwnHash,
+                result.State,
+                DisplayTitle: failed.Title,
+                Message: failed.Display.Message,
+                Actual: failed.Display.Actual,
+                Expected: failed.Display.Expected,
+                Help: failed.Display.Help,
+                HasLandingDiagnostic: hasLandingDiagnostic);
+        }
+
+        if (protectsImpl)
+        {
+            return new CachedCheckEntry(
+                descriptor.EntryName,
+                descriptor.TargetFunction,
+                descriptor.OwnerDecl,
+                descriptor.BlockName,
+                descriptor.SourceFile,
+                descriptor.Line,
+                descriptor.Column,
+                descriptor.RowHash,
+                descriptor.RowOwnHash,
+                result.State,
+                DisplayTitle: result.TargetFunction,
+                HasLandingDiagnostic: hasLandingDiagnostic);
+        }
+
+        var safe = withheld.GetValueOrDefault(result, result);
+        return new CachedCheckEntry(
+            descriptor.EntryName,
+            descriptor.TargetFunction,
+            descriptor.OwnerDecl,
+            descriptor.BlockName,
+            descriptor.SourceFile,
+            descriptor.Line,
+            descriptor.Column,
+            descriptor.RowHash,
+            descriptor.RowOwnHash,
+            result.State,
+            Message: safe.Message,
+            Actual: safe.Actual,
+            Expected: safe.Expected,
+            Help: safe.Help,
+            HasLandingDiagnostic: hasLandingDiagnostic);
+    }
+}

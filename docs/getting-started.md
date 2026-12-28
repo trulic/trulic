@@ -145,7 +145,7 @@ To list the files yourself, set `<EnableDefaultTrulicItems>false</EnableDefaultT
    - **Domain code** — C# classes implementing your types, shapes, and functions
    - **Verification manifest** — the per-module metadata the verification runtime executes for your `verify` blocks, with and without `forall`. A Release build omits it by default (see [Verify rows in a Release build](#verify-rows-in-a-release-build))
 
-`dotnet build` does **not** run your verifications (ADR-0016). Verification reaches you through three verification surfaces: the LSP as you edit (see [IDE Integration](#ide-integration)), `dotnet test` and Test Explorer (see [Verify rows as tests](#verify-rows-as-tests)), and `trulic compile` in CI (see [Standalone CLI](#standalone-cli)). Only `trulic compile` runs every claim, so only it is the gate.
+`dotnet build` does **not** run your verifications (ADR-0016). Verification reaches you through four verification surfaces: the LSP as you edit (see [IDE Integration](#ide-integration)), `trulic check` for quick CLI feedback on affected examples (see [Standalone CLI](#standalone-cli)), `dotnet test` and Test Explorer (see [Verify rows as tests](#verify-rows-as-tests)), and `trulic compile` in CI (see [Standalone CLI](#standalone-cli)). Only `trulic compile` runs every claim, so only it is the gate.
 
 Compiler errors and warnings from `.trulic` files appear as standard build diagnostics in your IDE and build output.
 
@@ -252,6 +252,13 @@ dotnet tool install --global Trulic.Cli --add-source trulic/artifacts/packages -
 Every command acts on one **system**: the folder of the first `trulic.json` at or above the folder you run it in (the search stops at a folder that holds `.git`), and every `.trulic` file under that folder. Files inside `bin/`, `obj/`, `.git/` and `node_modules/` are not sources, and neither are the files an `exclude` glob in `trulic.json` matches (see [Where `trulic.json` fits](#where-trulicjson-fits)). With no `trulic.json`, a command exits 1 and asks you to run `trulic init`. No command takes a path to narrow the system. `trulic guide` and `trulic explain` need no `trulic.json`.
 
 ```bash
+# Quick feedback during an edit: check source errors and run only the examples
+# affected by your edit (or a named rule/module), without modifying docs or baselines
+trulic check
+trulic check Commerce.Shipping.ShippingFee
+trulic check Commerce.Shipping.FreeShippingFrom --callers
+trulic check --errors-only
+
 # Build the system: analyze it, run every claim through the unified runtime
 # (ADR-0002), render its docs into docs/generated and check mutations
 # even when the system has no mutation baseline
@@ -287,6 +294,10 @@ trulic guide traps
 ```
 
 **`compile fix --check` runs no verify row.** It checks the canonical format and the automatic fixes, and fails when either would change a file. A row `trulic compile fix` would add for an untaken outcome is the exception: `trulic compile` reports that outcome as `TRULIC3005` and names the row, so a CI that runs `compile fix --check` and then `compile` runs the rows once.
+
+<a id="focused-checks"></a>
+
+**`trulic check` gives fast edit-loop feedback without replacing the build.** It checks parse and semantic errors (`--errors-only`) and runs concrete `verify` examples through the shared verification runtime, using the Core-IR evaluator for pure rules with compiled fallback when needed ([ADR-0118](adr/0118-focused-cli-checks.md)). With no arguments, `trulic check` diffs Logic Hashes against `.trulic/check-cache/` (seeded by both `trulic check` and `trulic compile`), runs only the affected examples, prints one dependency path per affected rule, and widens to all own examples whenever the affected set is uncertain. Pass one or more rule, type, or module names to narrow manually, `--callers` to include transitive callers, `--example` or `--line` to select a specific block or row, `--all` or `--fresh` to run without narrowing or reuse, and `--explain` to list every dependency path and unselected rule. It reports fresh results, reused results, unselected rules, and omitted checks separately, and leaves source files, `docs/generated`, and `mutation-baseline.json` untouched. Run `trulic compile` for the full build.
 
 **There is one build.** `trulic compile` always runs every claim — `verify` rows, `verify … forall` claims and module checks — and the proof cache under `.trulic/` is the one the language server reads, so a claim the editor discharged is not discharged again. A failed build — whether from a parse error, analysis error, failed claim, or unmet obligation — still refreshes `docs/generated` as a unit with the build failure, diagnostics, valid independent modules, and unavailable modules before exiting 1, so the pages never lag behind the current attempt (#939).
 

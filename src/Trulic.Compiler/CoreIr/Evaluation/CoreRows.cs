@@ -61,9 +61,20 @@ internal sealed partial class CoreInterpreter
     internal IReadOnlyList<CoreRowEntry> RowEntries(
         IReadOnlyDictionary<string, ulong>? targetHashes = null,
         Func<string, string, bool>? selectEntry = null,
-        ISet<string>? targetFilter = null)
+        ISet<string>? targetFilter = null,
+        ISet<string>? moduleFilter = null)
     {
         var entries = new List<CoreRowEntry>();
+        if (moduleFilter is not null)
+        {
+            foreach (var syntax in _program.Syntax)
+            {
+                if (!moduleFilter.Contains(syntax.Name)) continue;
+                if (_program.Module(syntax.Name) is { } module)
+                    AddRowEntries(module, targetHashes, selectEntry, targetFilter, entries);
+            }
+            return entries;
+        }
         foreach (var module in _program.Modules)
             AddRowEntries(module, targetHashes, selectEntry, targetFilter, entries);
         return entries;
@@ -267,11 +278,14 @@ internal sealed partial class CoreInterpreter
 
     private string ModuleOf(CoreVerifyRow row)
     {
-        if (_rowModules.Count == 0)
-            foreach (var module in _program.Modules)
+        if (!_rowModules.TryGetValue(row, out var name))
+        {
+            foreach (var module in _program.LoweredModules)
                 foreach (var each in CoreWalk.DescendantsAndSelf(module.Core).OfType<CoreVerifyRow>())
                     _rowModules[each] = module.Name;
-        return _rowModules.TryGetValue(row, out var name) ? name : string.Empty;
+            _rowModules.TryGetValue(row, out name);
+        }
+        return name ?? string.Empty;
     }
 
     private void JudgeValue(IVerificationRunContext ctx, CoreProgramModule module, ManifestSurface.ValueJudgement judged)

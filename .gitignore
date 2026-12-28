@@ -94,3 +94,5 @@ StrykerOutput/
 
 # Trulic advisory caller context cache - never committed.
 **/.trulic/caller-context.json
+# Trulic focused check snapshot cache (ADR-0115) — never committed.
+**/.trulic/check-cache/

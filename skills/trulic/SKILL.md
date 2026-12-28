@@ -56,10 +56,14 @@ first module.
    step, choose an input where the modes disagree, such as an amount with an odd
    last cent. Where two readings of the rule give different results, a row at
    that input is the question for the author.
-5. **Run `dotnet trulic compile`.** It runs every row and claim, checks the
-   verification obligations, runs mutation analysis and writes the docs.
-   `dotnet build` only generates code. `dotnet trulic compile fix` applies the
-   automatic fixes and formats each file.
+5. **Run `dotnet trulic check` during edits, and `dotnet trulic compile` to finish.**
+   `dotnet trulic check` runs parse/semantic checks (`--errors-only`) and only
+   the `verify` examples affected by your edit or matching a named declaration,
+   without modifying files or docs. `dotnet trulic compile` is the full build
+   and gate: it runs every row and claim, checks the verification obligations,
+   runs mutation analysis and writes the docs. `dotnet build` only generates
+   code. `dotnet trulic compile fix` applies the automatic fixes and formats
+   each file.
 6. **When a row fails, find the wrong side.** Correct a wrong expectation from
    the rule, and a wrong body in the body. Change an expectation only for a
    reason from the rule. When the rule does not decide, ask.

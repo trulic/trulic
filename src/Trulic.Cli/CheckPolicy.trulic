@@ -1,0 +1,160 @@
+module Trulic.Cli.CheckPolicy
+
+rationale {
+  Pure decision rules for `trulic check`: option validation, snapshot trust
+  and widening reasons, and exit-code calculation. The command calls these
+  generated functions instead of duplicating the rules in C#.
+}
+
+/// Validation result for `trulic check` command-line options.
+union CheckOptionsIssue {
+  Valid
+  ErrorsOnlyWithExecutionOptions
+  CallersWithoutTarget
+  AllWithTargets
+  InvalidLine
+  BlankTarget
+  BlankExample
+}
+
+/// Validate `trulic check` flag combinations before loading the project.
+pure ValidateCheckOptions(
+  errorsOnly: Boolean,
+  hasTargets: Boolean,
+  hasBlankTarget: Boolean,
+  includeCallers: Boolean,
+  hasExample: Boolean,
+  hasBlankExample: Boolean,
+  hasLine: Boolean,
+  validLine: Boolean,
+  selectAll: Boolean,
+  forceFresh: Boolean
+): CheckOptionsIssue {
+  if (hasBlankTarget) {
+    return CheckOptionsIssue.BlankTarget
+  }
+  if (hasBlankExample) {
+    return CheckOptionsIssue.BlankExample
+  }
+  if (hasLine && !validLine) {
+    return CheckOptionsIssue.InvalidLine
+  }
+  if (errorsOnly && (hasTargets || includeCallers || hasExample || hasLine || selectAll || forceFresh)) {
+    return CheckOptionsIssue.ErrorsOnlyWithExecutionOptions
+  }
+  if (includeCallers && !hasTargets) {
+    return CheckOptionsIssue.CallersWithoutTarget
+  }
+  if (selectAll && hasTargets) {
+    return CheckOptionsIssue.AllWithTargets
+  }
+  return CheckOptionsIssue.Valid
+
+  verify "option combinations" {
+    (errorsOnly: false, hasTargets: false, hasBlankTarget: false, includeCallers: false, hasExample: false, hasBlankExample: false, hasLine: false, validLine: true, selectAll: false, forceFresh: false) == CheckOptionsIssue.Valid
+    (errorsOnly: true, hasTargets: false, hasBlankTarget: false, includeCallers: false, hasExample: false, hasBlankExample: false, hasLine: false, validLine: true, selectAll: false, forceFresh: false) == CheckOptionsIssue.Valid
+    (errorsOnly: false, hasTargets: true, hasBlankTarget: false, includeCallers: true, hasExample: true, hasBlankExample: false, hasLine: true, validLine: true, selectAll: false, forceFresh: true) == CheckOptionsIssue.Valid
+    (errorsOnly: false, hasTargets: false, hasBlankTarget: false, includeCallers: false, hasExample: false, hasBlankExample: false, hasLine: false, validLine: true, selectAll: true, forceFresh: false) == CheckOptionsIssue.Valid
+    (errorsOnly: false, hasTargets: true, hasBlankTarget: true, includeCallers: false, hasExample: false, hasBlankExample: false, hasLine: false, validLine: true, selectAll: false, forceFresh: false) == CheckOptionsIssue.BlankTarget
+    (errorsOnly: false, hasTargets: false, hasBlankTarget: false, includeCallers: false, hasExample: true, hasBlankExample: true, hasLine: false, validLine: true, selectAll: false, forceFresh: false) == CheckOptionsIssue.BlankExample
+    (errorsOnly: false, hasTargets: false, hasBlankTarget: false, includeCallers: false, hasExample: false, hasBlankExample: false, hasLine: true, validLine: false, selectAll: false, forceFresh: false) == CheckOptionsIssue.InvalidLine
+    (errorsOnly: true, hasTargets: true, hasBlankTarget: false, includeCallers: false, hasExample: false, hasBlankExample: false, hasLine: false, validLine: true, selectAll: false, forceFresh: false) == CheckOptionsIssue.ErrorsOnlyWithExecutionOptions
+    (errorsOnly: true, hasTargets: false, hasBlankTarget: false, includeCallers: true, hasExample: false, hasBlankExample: false, hasLine: false, validLine: true, selectAll: false, forceFresh: false) == CheckOptionsIssue.ErrorsOnlyWithExecutionOptions
+    (errorsOnly: true, hasTargets: false, hasBlankTarget: false, includeCallers: false, hasExample: true, hasBlankExample: false, hasLine: false, validLine: true, selectAll: false, forceFresh: false) == CheckOptionsIssue.ErrorsOnlyWithExecutionOptions
+    (errorsOnly: true, hasTargets: false, hasBlankTarget: false, includeCallers: false, hasExample: false, hasBlankExample: false, hasLine: true, validLine: true, selectAll: false, forceFresh: false) == CheckOptionsIssue.ErrorsOnlyWithExecutionOptions
+    (errorsOnly: true, hasTargets: false, hasBlankTarget: false, includeCallers: false, hasExample: false, hasBlankExample: false, hasLine: false, validLine: true, selectAll: true, forceFresh: false) == CheckOptionsIssue.ErrorsOnlyWithExecutionOptions
+    (errorsOnly: true, hasTargets: false, hasBlankTarget: false, includeCallers: false, hasExample: false, hasBlankExample: false, hasLine: false, validLine: true, selectAll: false, forceFresh: true) == CheckOptionsIssue.ErrorsOnlyWithExecutionOptions
+    (errorsOnly: false, hasTargets: false, hasBlankTarget: false, includeCallers: true, hasExample: false, hasBlankExample: false, hasLine: false, validLine: true, selectAll: false, forceFresh: false) == CheckOptionsIssue.CallersWithoutTarget
+    (errorsOnly: false, hasTargets: true, hasBlankTarget: false, includeCallers: false, hasExample: false, hasBlankExample: false, hasLine: false, validLine: true, selectAll: true, forceFresh: false) == CheckOptionsIssue.AllWithTargets
+  }
+}
+
+/// Trust state of the warm check snapshot on disk.
+union SnapshotTrust {
+  Trusted
+  Missing
+  Corrupt
+  PartialCoverage
+  ToolchainChanged
+  GlobalizationChanged
+  ConfigChanged
+  ExternImplChanged
+  StructureUncertain
+}
+
+/// Whether uncertainty in the warm snapshot requires widening an affected run to all own examples.
+pure MustWiden(trust: SnapshotTrust): Boolean {
+  return match trust {
+    Trusted => false
+    _ => true
+  }
+
+  verify "trust widening" {
+    (SnapshotTrust.Trusted) == false
+    (SnapshotTrust.Missing) == true
+    (SnapshotTrust.Corrupt) == true
+    (SnapshotTrust.PartialCoverage) == true
+    (SnapshotTrust.ToolchainChanged) == true
+    (SnapshotTrust.GlobalizationChanged) == true
+    (SnapshotTrust.ConfigChanged) == true
+    (SnapshotTrust.ExternImplChanged) == true
+    (SnapshotTrust.StructureUncertain) == true
+  }
+}
+
+/// Concise explanation of why an affected check widened to all own examples.
+pure WideningReason(trust: SnapshotTrust): String {
+  return match trust {
+    Trusted => ""
+    Missing => "no prior check snapshot (cold run)"
+    Corrupt => "prior check snapshot could not be read"
+    PartialCoverage => "prior snapshot only covered a partial selection"
+    ToolchainChanged => "toolchain version changed since last snapshot"
+    GlobalizationChanged => "runtime globalization changed since last snapshot"
+    ConfigChanged => "project configuration changed since last snapshot"
+    ExternImplChanged => "host extern implementation changed since last snapshot"
+    StructureUncertain => "module or declaration structure is uncertain"
+  }
+
+  verify "every widening reason" {
+    (SnapshotTrust.Trusted) == ""
+    (SnapshotTrust.Missing) == "no prior check snapshot (cold run)"
+    (SnapshotTrust.Corrupt) == "prior check snapshot could not be read"
+    (SnapshotTrust.PartialCoverage) == "prior snapshot only covered a partial selection"
+    (SnapshotTrust.ToolchainChanged) == "toolchain version changed since last snapshot"
+    (SnapshotTrust.GlobalizationChanged) == "runtime globalization changed since last snapshot"
+    (SnapshotTrust.ConfigChanged) == "project configuration changed since last snapshot"
+    (SnapshotTrust.ExternImplChanged) == "host extern implementation changed since last snapshot"
+    (SnapshotTrust.StructureUncertain) == "module or declaration structure is uncertain"
+  }
+}
+
+/// Exit code for `trulic check` given source errors, selection errors, and verification state counts.
+/// Failed and unverified concrete examples always fail the check (ADR-0067); only refused rows follow verify.failOn.
+pure CheckExitCode(
+  hasSourceErrors: Boolean,
+  hasSelectionError: Boolean,
+  failed: Integer,
+  unverified: Integer,
+  refused: Integer,
+  failOnRefused: Boolean
+): Integer {
+  if (hasSourceErrors || hasSelectionError || failed > 0 || unverified > 0) {
+    return 1
+  }
+  if (refused > 0 && failOnRefused) {
+    return 1
+  }
+  return 0
+
+  verify "exit codes" {
+    (hasSourceErrors: false, hasSelectionError: false, failed: 0, unverified: 0, refused: 0, failOnRefused: false) == 0
+    (hasSourceErrors: false, hasSelectionError: false, failed: 0, unverified: 0, refused: 0, failOnRefused: true) == 0
+    (hasSourceErrors: true, hasSelectionError: false, failed: 0, unverified: 0, refused: 0, failOnRefused: false) == 1
+    (hasSourceErrors: false, hasSelectionError: true, failed: 0, unverified: 0, refused: 0, failOnRefused: false) == 1
+    (hasSourceErrors: false, hasSelectionError: false, failed: 1, unverified: 0, refused: 0, failOnRefused: false) == 1
+    (hasSourceErrors: false, hasSelectionError: false, failed: 0, unverified: 1, refused: 0, failOnRefused: false) == 1
+    (hasSourceErrors: false, hasSelectionError: false, failed: 0, unverified: 0, refused: 1, failOnRefused: true) == 1
+    (hasSourceErrors: false, hasSelectionError: false, failed: 0, unverified: 0, refused: 1, failOnRefused: false) == 0
+  }
+}

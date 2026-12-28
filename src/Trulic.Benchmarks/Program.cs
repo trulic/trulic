@@ -27,5 +27,8 @@ if (args.Length > 0 && args[0] == "--editor-report")
 if (args is ["--verification-work"])
     return await VerificationWorkBenchmarks.MeasureAsync().ConfigureAwait(false);
 
+if (args is ["--focused-check"])
+    return await FocusedCheckBenchmarks.MeasureAsync().ConfigureAwait(false);
+
 BenchmarkSwitcher.FromAssembly(typeof(LexerBenchmarks).Assembly).Run(args);
 return 0;
