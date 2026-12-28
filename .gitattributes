@@ -1,5 +1,6 @@
-.github/ci/*.sh text eol=lf
-eng/ci-performance/*.sh text eol=lf
+# Every text file has LF line endings in each checkout. A C# raw string takes the
+# line endings of its file, so a test that holds a module depends on them.
+* text=auto eol=lf
 
 # Generated artifacts.
 #
