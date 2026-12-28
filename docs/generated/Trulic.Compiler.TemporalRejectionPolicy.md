@@ -9,23 +9,14 @@ _Project: `src/Trulic.Compiler`_
 - Constructors that rule out rejection · `RulesOutRejection` · verified
 - Arguments that keep the declared channel · `RulesOutRejection` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `c58e51669020`
 
 - **Build:** passed
 - **Examples:** 10 passed ([RulesOutRejection](Trulic.Compiler.TemporalRejectionPolicy.md#/declarations/function/52756c65734f757452656a656374696f6e) 10)
-- **Forall claims:** none
+- **Claims about all inputs:** none
 - **Outcomes:** 5 of 5 with passing evidence (5 by examples: [RulesOutRejection](Trulic.Compiler.TemporalRejectionPolicy.md#/declarations/function/52756c65734f757452656a656374696f6e) 5)
-- **Mutations:** [6 variants](Trulic.Compiler.TemporalRejectionPolicy.md#/evidence) · 6 detected
-- **Trust:** none
-
-## Verification work
-
-- `Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 10, Boundary 5, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 1, failures 0, unresolved 1.
-- Inputs from the budget 16. Evaluator calls 16, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [6 changes](Trulic.Compiler.TemporalRejectionPolicy.md#/evidence) · 6 detected
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -62,7 +53,7 @@ Whether a built-in constructor rules out all kinds of a temporal rejection.
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
-**Mutation:** 6 variants · 6 by rows
+**Mutation:** 6 changes · 6 caught by examples
 
 - `(channel: String, constructor: String) -> (constructor: String, channel: String)` (occurrence 1) caught by `Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection` ["Constructors that rule out rejection", row 1](Trulic.Compiler.TemporalRejectionPolicy.md#/functions/RulesOutRejection/verify/1/row/1), `Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection` ["Constructors that rule out rejection", row 2](Trulic.Compiler.TemporalRejectionPolicy.md#/functions/RulesOutRejection/verify/1/row/2), `Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection` ["Constructors that rule out rejection", row 3](Trulic.Compiler.TemporalRejectionPolicy.md#/functions/RulesOutRejection/verify/1/row/3), `Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection` ["Constructors that rule out rejection", row 4](Trulic.Compiler.TemporalRejectionPolicy.md#/functions/RulesOutRejection/verify/1/row/4)
 - `true -> false` (occurrence 1) caught by `Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection` ["Constructors that rule out rejection", row 1](Trulic.Compiler.TemporalRejectionPolicy.md#/functions/RulesOutRejection/verify/1/row/1)
@@ -71,13 +62,22 @@ Whether a built-in constructor rules out all kinds of a temporal rejection.
 - `true -> false` (occurrence 4) caught by `Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection` ["Constructors that rule out rejection", row 4](Trulic.Compiler.TemporalRejectionPolicy.md#/functions/RulesOutRejection/verify/1/row/4)
 - `false -> true` (occurrence 1) caught by `Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection` ["Arguments that keep the declared channel", row 1](Trulic.Compiler.TemporalRejectionPolicy.md#/functions/RulesOutRejection/verify/2/row/1), `Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection` ["Arguments that keep the declared channel", row 2](Trulic.Compiler.TemporalRejectionPolicy.md#/functions/RulesOutRejection/verify/2/row/2), `Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection` ["Arguments that keep the declared channel", row 3](Trulic.Compiler.TemporalRejectionPolicy.md#/functions/RulesOutRejection/verify/2/row/3), `Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection` ["Arguments that keep the declared channel", row 4](Trulic.Compiler.TemporalRejectionPolicy.md#/functions/RulesOutRejection/verify/2/row/4), `Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection` ["Arguments that keep the declared channel", row 5](Trulic.Compiler.TemporalRejectionPolicy.md#/functions/RulesOutRejection/verify/2/row/5), `Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection` ["Arguments that keep the declared channel", row 6](Trulic.Compiler.TemporalRejectionPolicy.md#/functions/RulesOutRejection/verify/2/row/6)
 
+## Verification work
+
+- `Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 10, Boundary 5, Draw 1. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 1, failures 0, unresolved 1.
+- Inputs from the budget 16. Evaluator calls 16, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
-**Mutation:** 6 variants · 6 by rows
+**Mutation:** 6 changes · 6 caught by examples
 
 ## Trust
 

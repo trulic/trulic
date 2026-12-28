@@ -252,9 +252,14 @@ public sealed class ExplorationCommandTests : IDisposable
             {summary}
 
             Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
-            """, Artifact("Test.Fees.md").Split("## Verification work\n\n")[1].Split("\n## ")[0].TrimEnd());
+            """, Artifact("Test.Fees.md").Split("## Verification work\n\n")[1].Split("<a id=\"/evidence\"")[0].TrimEnd());
         Assert.Contains("- Results from 1 of 1 modules.\n" + summary + "\n", Artifact("README.md"));
-        Assert.Contains("<li><code>Test.Fees.Either</code>" + line.Split('`')[2] + "</li>", Artifact("index.html"));
+        var html = Artifact("index.html");
+        var parts = html.Split("<details class=\"fold evidence\"><summary>How Trulic checked the inputs</summary>");
+        Assert.Equal(2, parts.Length);
+        var search = line.Split('`')[2].Split(" Evaluator calls");
+        Assert.Contains("<li><code>Test.Fees.Either</code>" + search[0] + "</li>", parts[0]);
+        Assert.Contains("<li><code>Test.Fees.Either</code> arguments. Evaluator calls" + search[1] + "</li>", parts[1].Split("</details>")[0]);
         Compile(0, "--no-explore");
         Assert.False(JsonSerializer.Deserialize<JsonElement>(Artifact("docs.json")).TryGetProperty("work", out _));
         Assert.DoesNotContain("Verification work", Artifact("Test.Fees.md"));

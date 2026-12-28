@@ -144,8 +144,8 @@ public sealed class EvidencePersistenceTests : IDisposable
         const string cause = "Z3 did not prove it: call to `Floor` reaches a function whose body is not visible in this module; "
             + "no difference found on 1000 of 1000 sampled inputs (seed 1285); equivalence remains unresolved";
         Assert.True(moved.ExitCode == 1, moved.Output);
-        Assert.Contains("ERR TRULIC3017 Rule.trulic(5,10): Indistinguishable mutation variant of 'Pay.Rules.Payout': `>` -> `>=` — "
-            + $"2 oracle row(s) ran and passed. The equivalence check refused: TRULIC3006 — {cause}. "
+        Assert.Contains("ERR TRULIC3017 Rule.trulic(5,10): The checks missed a change to 'Pay.Rules.Payout': `>` -> `>=` — "
+            + $"Examples that passed: 2. The equivalence check refused: TRULIC3006 — {cause}. "
             + "Add a verify row that pins the intended outcome.",
             string.Join(' ', moved.Output.Split('\n', StringSplitOptions.TrimEntries)), StringComparison.Ordinal);
         var measured = Variant(Path.Combine(".trulic", "mutation-results.json"));
@@ -338,7 +338,7 @@ public sealed class EvidencePersistenceTests : IDisposable
         }, variants.Select(v => (v.GetProperty("edit").GetString()!, v.GetProperty("verdict").GetString()!,
             string.Join(",", v.GetProperty("owners").EnumerateArray().Select(owner => owner.GetString())))));
         var page = File.ReadAllLines(Path.Combine(_root, "docs/generated/Shop.Cmd.md"));
-        Assert.Equal(new[] { "**Mutation:** 1 variants · 1 by rows", "**Mutation:** 4 variants · 3 by rows · 1 survivors" },
+        Assert.Equal(new[] { "**Mutation:** 1 change · 1 caught by examples", "**Mutation:** 4 changes · 3 caught by examples · 1 missed" },
             page.Where(line => line.StartsWith("**Mutation:**", StringComparison.Ordinal)));
         Assert.Equal(1, Compile().ExitCode);
         Assert.Equal(first, File.ReadAllText(path));
@@ -380,13 +380,13 @@ public sealed class EvidencePersistenceTests : IDisposable
         var shape = Array.IndexOf(page, "### `Ledger`");
         Assert.True(shape > 0);
         Assert.Equal("""- `- -> +` (occurrence 1) caught by `Shop.Facts.Ledger` ["fee", row 1](Shop.Facts.md#/functions/Ledger/verify/1/row/1)""",
-            Assert.Single(page.Take(shape), line => line.Contains("caught by", StringComparison.Ordinal)));
+            Assert.Single(page.Take(shape), line => line.Contains("caught by `", StringComparison.Ordinal)));
         Assert.Equal(new[]
         {
             """- `false -> true` (occurrence 1) caught by `Shop.Facts.Ledger` ["receipts", row 1](Shop.Facts.md#/shapes/Ledger/verify/1/row/1)""",
             """- `Paid: true -> (removed)` (occurrence 1) caught by `Shop.Facts.Ledger` ["receipts", row 2](Shop.Facts.md#/shapes/Ledger/verify/1/row/2)""",
             """- `true -> false` (occurrence 1) caught by `Shop.Facts.Ledger` ["receipts", row 2](Shop.Facts.md#/shapes/Ledger/verify/1/row/2)""",
-        }, page.Skip(shape).Where(line => line.Contains("caught by", StringComparison.Ordinal)));
+        }, page.Skip(shape).Where(line => line.Contains("caught by `", StringComparison.Ordinal)));
         using var docs = JsonDocument.Parse(File.ReadAllText(Path.Combine(_root, "docs/generated/docs.json")));
         var owners = docs.RootElement.GetProperty("modules")[0].GetProperty("outcomeOwners").EnumerateArray();
         Assert.Equal(new[] { "Shop.Facts.Ledger", "Shop.Facts.Ledger.handles:Notice" },
@@ -602,7 +602,7 @@ public sealed class EvidencePersistenceTests : IDisposable
 
             **Evidence:**
 
-            - checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
+            - checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 changes · 2 caught by examples
 
             - `value > 0 -> true` (occurrence 1) caught by `check:Probe.EvidencePersistence.Pick` ["boundary", row 1](Probe.EvidencePersistence.md#/types/Pick/verify/1/row/1)
             - `> -> >=` (occurrence 1) caught by `check:Probe.EvidencePersistence.Pick` ["boundary", row 1](Probe.EvidencePersistence.md#/types/Pick/verify/1/row/1)
@@ -617,7 +617,7 @@ public sealed class EvidencePersistenceTests : IDisposable
                 System.Text.RegularExpressions.Regex.Replace(match.Groups[1].Value, "<[^>]+>", "")).Trim());
         // The function's and the module's figures are paragraphs; the checked type's two variants close its list.
         Assert.Equal(new[] { one, three }, renderedMutations);
-        Assert.Equal(1, System.Text.RegularExpressions.Regex.Count(html, "<li>checks: 2 outcomes · 2 by rows · CC 2 · " + two + "</li>"));
+        Assert.Equal(1, System.Text.RegularExpressions.Regex.Count(html, "<li>checks: 2 outcomes · 2 by rows · CC 2; mutation: " + two + "</li>"));
         var before = File.ReadAllText(Path.Combine(_root, "docs/generated/docs.json"));
         var repeat = Compile();
         Assert.True(repeat.ExitCode == 0, repeat.Output);
@@ -673,7 +673,7 @@ public sealed class EvidencePersistenceTests : IDisposable
         Assert.True(schema.Evaluate(JsonNode.Parse(docs)).IsValid);
         var markdown = File.ReadAllText(Path.Combine(_root, "docs/generated/Probe.EvidencePersistence.md"));
         Assert.DoesNotContain("**Obligations:**", markdown, StringComparison.Ordinal);
-        Assert.Contains("**Mutation:** 2 variants · 1 by rows · 1 survivors", markdown, StringComparison.Ordinal);
+        Assert.Contains("**Mutation:** 2 changes · 1 caught by examples · 1 missed", markdown, StringComparison.Ordinal);
         Assert.Contains(sample.GetProperty("InputDigest").GetString()!, markdown, StringComparison.Ordinal);
         var html = File.ReadAllText(Path.Combine(_root, "docs/generated/index.html"));
         Assert.Contains(sample.GetProperty("InputDigest").GetString()!, html, StringComparison.Ordinal);

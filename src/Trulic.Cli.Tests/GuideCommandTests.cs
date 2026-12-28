@@ -32,7 +32,7 @@ public sealed class GuideCommandTests : IDisposable
         - `trulic guide transitions`: which state changes are allowed?
         - `trulic guide capabilities`: how does a rule read the clock?
         - `trulic guide verification`: what does a passing build establish?
-        - `trulic guide mutation`: why does the build ask for another example?
+        - `trulic guide mutation`: would the checks notice a change?
         - `trulic guide host`: how does C# call a rule?
         - `trulic guide traps`: which mistakes are common?
         """;

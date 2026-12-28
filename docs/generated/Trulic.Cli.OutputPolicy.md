@@ -17,25 +17,14 @@ _Project: `src/Trulic.Cli`_
 - tenths, the 30-second limit and the quiet start · `HeartbeatDue` · verified
 - every severity · `AnnotationCommandOf` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `c58e51669020`
 
 - **Build:** passed
 - **Examples:** 13 passed ([ProgressStyleOf](Trulic.Cli.OutputPolicy.md#/declarations/function/50726f67726573735374796c654f66) 4, [HeartbeatDue](Trulic.Cli.OutputPolicy.md#/declarations/function/486561727462656174447565) 6, [AnnotationCommandOf](Trulic.Cli.OutputPolicy.md#/declarations/function/416e6e6f746174696f6e436f6d6d616e644f66) 3)
-- **Forall claims:** none
+- **Claims about all inputs:** none
 - **Outcomes:** 9 of 9 with passing evidence (9 by examples: [ProgressStyleOf](Trulic.Cli.OutputPolicy.md#/declarations/function/50726f67726573735374796c654f66) 6, [AnnotationCommandOf](Trulic.Cli.OutputPolicy.md#/declarations/function/416e6e6f746174696f6e436f6d6d616e644f66) 3)
-- **Mutations:** [13 variants](Trulic.Cli.OutputPolicy.md#/evidence) · 13 detected
-- **Trust:** none
-
-## Verification work
-
-- `Trulic.Cli.OutputPolicy.HeartbeatDue` arguments · routine check · reached the input budget. Distinct inputs 86 of 86, checked 86, excluded 0, lost 0. Evaluator calls 86. Evaluator only. Sources Example 6, Boundary 73, Draw 8. Independent draws 8. Generator 4, seed 42.
-- `Trulic.Cli.OutputPolicy.ProgressStyleOf` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Cli.OutputPolicy.AnnotationCommandOf` arguments · routine check · checked the full admitted domain. Population 3 before admission. Distinct inputs 3 of 3, checked 3, excluded 0, lost 0. Evaluator calls 3. Evaluator only. Sources Example 3, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 3, failures 0, unresolved 1.
-- Inputs from the budget 93. Evaluator calls 93, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [13 changes](Trulic.Cli.OutputPolicy.md#/evidence) · 13 detected
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -63,7 +52,7 @@ frame a live display draws.
 
 **Evidence:** 6 outcomes · 6 by rows · CC 3
 
-**Mutation:** 5 variants · 5 by rows
+**Mutation:** 5 changes · 5 caught by examples
 
 - `(outputRedirected: Boolean, consoleInteractive: Boolean) -> (consoleInteractive: Boolean, outputRedirected: Boolean)` (occurrence 1) caught by `Trulic.Cli.OutputPolicy.ProgressStyleOf` ["every console", row 1](Trulic.Cli.OutputPolicy.md#/functions/ProgressStyleOf/verify/1/row/1), `Trulic.Cli.OutputPolicy.ProgressStyleOf` ["every console", row 4](Trulic.Cli.OutputPolicy.md#/functions/ProgressStyleOf/verify/1/row/4)
 - `&& -> ||` (occurrence 1) caught by `Trulic.Cli.OutputPolicy.ProgressStyleOf` ["every console", row 2](Trulic.Cli.OutputPolicy.md#/functions/ProgressStyleOf/verify/1/row/2), `Trulic.Cli.OutputPolicy.ProgressStyleOf` ["every console", row 3](Trulic.Cli.OutputPolicy.md#/functions/ProgressStyleOf/verify/1/row/3)
@@ -91,9 +80,9 @@ The first 5 seconds get none, so a fast build prints no progress.
   - <a id="/functions/HeartbeatDue/verify/1/row/5"></a>`(secondsSinceStart: 40, tenthsDone: 3, tenthsAtLastLine: 3, secondsSinceLastLine: 30)` == true _[verified]_ — returned a value
   - <a id="/functions/HeartbeatDue/verify/1/row/6"></a>`(secondsSinceStart: 40, tenthsDone: 4, tenthsAtLastLine: 3, secondsSinceLastLine: 0)` == true _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 8 variants · 8 by rows
+**Mutation:** 8 changes · 8 caught by examples
 
 - `(secondsSinceStart: Integer, tenthsDone: Integer) -> (tenthsDone: Integer, secondsSinceStart: Integer)` (occurrence 1) caught by `Trulic.Cli.OutputPolicy.HeartbeatDue` ["tenths, the 30-second limit and the quiet start", row 1](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/1), `Trulic.Cli.OutputPolicy.HeartbeatDue` ["tenths, the 30-second limit and the quiet start", row 3](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/3), `Trulic.Cli.OutputPolicy.HeartbeatDue` ["tenths, the 30-second limit and the quiet start", row 5](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/5), `Trulic.Cli.OutputPolicy.HeartbeatDue` ["tenths, the 30-second limit and the quiet start", row 6](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/6)
 - `(tenthsDone: Integer, tenthsAtLastLine: Integer) -> (tenthsAtLastLine: Integer, tenthsDone: Integer)` (occurrence 1) caught by `Trulic.Cli.OutputPolicy.HeartbeatDue` ["tenths, the 30-second limit and the quiet start", row 3](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/3), `Trulic.Cli.OutputPolicy.HeartbeatDue` ["tenths, the 30-second limit and the quiet start", row 6](Trulic.Cli.OutputPolicy.md#/functions/HeartbeatDue/verify/1/row/6)
@@ -128,7 +117,7 @@ source line. GitHub has no info level, so info is a notice.
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 ## Unions
 
@@ -151,13 +140,24 @@ The severity of a diagnostic the build prints.
 - **`Warning`**
 - **`Info`**
 
+## Verification work
+
+- `Trulic.Cli.OutputPolicy.HeartbeatDue` arguments · routine check · reached the input budget. Distinct inputs 86 of 86, checked 86, excluded 0, lost 0. Evaluator calls 86. Evaluator only. Sources Example 6, Boundary 73, Draw 8. Independent draws 8. Generator 4, seed 42.
+- `Trulic.Cli.OutputPolicy.ProgressStyleOf` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Cli.OutputPolicy.AnnotationCommandOf` arguments · routine check · checked the full admitted domain. Population 3 before admission. Distinct inputs 3 of 3, checked 3, excluded 0, lost 0. Evaluator calls 3. Evaluator only. Sources Example 3, Draw 1. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 3, failures 0, unresolved 1.
+- Inputs from the budget 93. Evaluator calls 93, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
 **Evidence:** 9 outcomes · 9 by rows · CC 7
 
-**Mutation:** 13 variants · 13 by rows
+**Mutation:** 13 changes · 13 caught by examples
 
 ## Trust
 

@@ -1006,7 +1006,7 @@ public class DocumentationMarkdownEmitterTests
             }
             """);
 
-        Assert.Single(md.Split('\n'), line => line == "**Forall claims:**");
+        Assert.Single(md.Split('\n'), line => line == "**Claims about all inputs:**");
         Assert.DoesNotContain("**Proofs:**", md);
         Assert.DoesNotContain("**Conjectures:**", md);
         Assert.Contains("**discount never exceeds the input**", md);

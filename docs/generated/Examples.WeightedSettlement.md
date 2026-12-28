@@ -25,33 +25,14 @@ _Project: `examples`_
 - storage boundary · `AllocateStored` · verified
 - money · `Money` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `c58e51669020`
 
 - **Build:** passed
 - **Examples:** 26 passed ([Entitlement](Examples.WeightedSettlement.md#/declarations/function/456e7469746c656d656e74) 6, [Allocate](Examples.WeightedSettlement.md#/declarations/function/416c6c6f63617465) 9, [ToStorage](Examples.WeightedSettlement.md#/declarations/function/546f53746f72616765) 1, [AllocateStored](Examples.WeightedSettlement.md#/declarations/function/416c6c6f6361746553746f726564) 3, [Money](Examples.WeightedSettlement.md#/declarations/alias/4d6f6e6579) 7)
-- **Forall claims:** 3 proven: [Entitlement “variable divisor”](Examples.WeightedSettlement.md#/functions/Entitlement/forall/1) `forall (total, weight, totalWeight)`, [Allocate “conservation”](Examples.WeightedSettlement.md#/functions/Allocate/forall/1) `forall (total, firstWeight, secondWeight)`, [ToStorage “storage preserves value”](Examples.WeightedSettlement.md#/functions/ToStorage/forall/1) `forall (amount)`
+- **Claims about all inputs:** 3 proven: [Entitlement “variable divisor”](Examples.WeightedSettlement.md#/functions/Entitlement/forall/1) `forall (total, weight, totalWeight)`, [Allocate “conservation”](Examples.WeightedSettlement.md#/functions/Allocate/forall/1) `forall (total, firstWeight, secondWeight)`, [ToStorage “storage preserves value”](Examples.WeightedSettlement.md#/functions/ToStorage/forall/1) `forall (amount)`
 - **Outcomes:** 14 of 14 with passing evidence (14 by examples: [Money](Examples.WeightedSettlement.md#/declarations/alias/4d6f6e6579) 6, [Entitlement](Examples.WeightedSettlement.md#/declarations/function/456e7469746c656d656e74) 4, [Allocate](Examples.WeightedSettlement.md#/declarations/function/416c6c6f63617465) 4)
-- **Mutations:** [33 variants](Examples.WeightedSettlement.md#/evidence) · 32 detected · 1 equivalent
-- **Trust:** none
-
-## Verification work
-
-- `Examples.WeightedSettlement.Entitlement` at 50:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 134, lost 0. Completed checks per assertion #1 = 66. Evaluator calls 200, reused observations 0.
-- `Examples.WeightedSettlement.Allocate` at 82:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 132, lost 0. Completed checks per assertion #1 = 68. Evaluator calls 200, reused observations 0.
-- `Examples.WeightedSettlement.ToStorage` at 92:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 0, lost 0. Completed checks per assertion #1 = 200. Evaluator calls 200, reused observations 0.
-- `Examples.WeightedSettlement.Entitlement` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 6, Trace 1, Boundary 10, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Examples.WeightedSettlement.Allocate` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 9, Trace 1, Boundary 6, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Examples.WeightedSettlement.ToStorage` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 1, Trace 1, Boundary 7, Draw 14. Independent draws 1. Generator 4, seed 42.
-- `Examples.WeightedSettlement.AllocateStored` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 3, Boundary 13, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Examples.WeightedSettlement.Entitlement` claim at 50:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 17 of 17, checked 4, excluded 13, lost 0. Evaluator calls 17. Evaluator only. Sources Example 6, Trace 1, Boundary 10, Draw 1. Independent draws 0. Generator 4, seed 42.
-- `Examples.WeightedSettlement.Allocate` claim at 82:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 17 of 17, checked 8, excluded 9, lost 0. Evaluator calls 17. Evaluator only. Sources Example 9, Trace 1, Boundary 6, Draw 1. Independent draws 0. Generator 4, seed 42.
-- `Examples.WeightedSettlement.ToStorage` claim at 92:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 1, Trace 1, Boundary 7, Draw 14. Independent draws 0. Generator 4, seed 42.
-- Exploration · questions 7, failures 0, unresolved 4.
-- Inputs from the budget 68. Evaluator calls 119, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-- Claim samples 3 · evaluator calls 600, reused observations 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [33 changes](Examples.WeightedSettlement.md#/evidence) · 32 detected · 1 equivalent
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -84,7 +65,7 @@ The exact entitlement remains available for accounting and audit.
   - <a id="/functions/Entitlement/verify/1/row/6"></a>`(10.0, weight: -1.0, totalWeight: 0.0)` rejects AllocationError.NegativeWeight("weight") _[verified]_ — rejected
     - checks `rejection` (member), `rejection.Message`
 
-**Forall claims:**
+**Claims about all inputs:**
 
 - <a id="/functions/Entitlement/forall/1"></a>**variable divisor** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (total, weight, totalWeight)`
   - Row 1 excludes inputs that `Examples.WeightedSettlement.Entitlement` rejects (line 51, column 12).
@@ -92,7 +73,7 @@ The exact entitlement remains available for accounting and audit.
 
 **Evidence:** 4 outcomes · 4 by rows · CC 3
 
-**Mutation:** 8 variants · 4 by rows · 4 by analysis
+**Mutation:** 8 changes · 4 caught by examples · 4 rejected by the compiler
 
 - `check weight >= 0.0; check totalWeight > 0.0 -> check totalWeight > 0.0; check weight >= 0.0` (occurrence 1) caught by `Examples.WeightedSettlement.Entitlement` ["exact variable divisor", row 6](Examples.WeightedSettlement.md#/functions/Entitlement/verify/1/row/6)
 - `weight >= 0.0 -> true` (occurrence 1) caught by `Examples.WeightedSettlement.Entitlement` ["exact variable divisor", row 4](Examples.WeightedSettlement.md#/functions/Entitlement/verify/1/row/4), `Examples.WeightedSettlement.Entitlement` ["exact variable divisor", row 6](Examples.WeightedSettlement.md#/functions/Entitlement/verify/1/row/6)
@@ -153,7 +134,7 @@ Recipient order decides who receives the remainder; domain checks run on both ou
     - checks `rejection` (member), `rejection.Message`
   - <a id="/functions/Allocate/verify/1/row/9"></a>`(10.0, firstWeight: 0.0, secondWeight: 0.0)` rejects AllocationError.ZeroWeight _[verified]_ — rejected
 
-**Forall claims:**
+**Claims about all inputs:**
 
 - <a id="/functions/Allocate/forall/1"></a>**conservation** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (total, firstWeight, secondWeight)`
   - Row 1 excludes inputs that `Examples.WeightedSettlement.Allocate` rejects (line 83, column 5).
@@ -161,7 +142,7 @@ Recipient order decides who receives the remainder; domain checks run on both ou
 
 **Evidence:** 4 outcomes · 4 by rows · CC 3
 
-**Mutation:** 12 variants · 7 by rows · 5 by analysis
+**Mutation:** 12 changes · 7 caught by examples · 5 rejected by the compiler
 
 - `(firstWeight: Rational, secondWeight: Rational) -> (secondWeight: Rational, firstWeight: Rational)` (occurrence 1) caught by `Examples.WeightedSettlement.Allocate` ["weighted settlement and final balance", row 1](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/1), `Examples.WeightedSettlement.Allocate` ["weighted settlement and final balance", row 4](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/4), `Examples.WeightedSettlement.Allocate` ["weighted settlement and final balance", row 5](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/5), `Examples.WeightedSettlement.AllocateStored` ["storage boundary", row 1](Examples.WeightedSettlement.md#/functions/AllocateStored/verify/1/row/1)
 - `check firstWeight >= 0.0; check secondWeight >= 0.0 -> check secondWeight >= 0.0; check firstWeight >= 0.0` (occurrence 1) caught by `Examples.WeightedSettlement.Allocate` ["weighted settlement and final balance", row 8](Examples.WeightedSettlement.md#/functions/Allocate/verify/1/row/8)
@@ -186,14 +167,14 @@ Storage conversion checks the representation after the domain has settled its am
 - **exact stored cents** _[verified]_ — listed examples checked
   - `0.33` == 0.33 _[verified]_ — returned a value
 
-**Forall claims:**
+**Claims about all inputs:**
 
 - <a id="/functions/ToStorage/forall/1"></a>**storage preserves value** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (amount)`
   - `amount` == amount.Value — inferred: `amount: Money`, `amount.Value: Rational`
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 1 variants · 1 by analysis
+**Mutation:** 1 change · 1 rejected by the compiler
 
 <a id="/declarations/function/416c6c6f6361746553746f726564"></a>
 
@@ -229,9 +210,9 @@ Storage conversion checks the representation after the domain has settled its am
     - checks `rejection` (member), `rejection.Message`
   - <a id="/functions/AllocateStored/verify/1/row/3"></a>`AllocationRequest { Total: 10.0, FirstWeight: 0.0, SecondWeight: 0.0 }` rejects AllocationError.ZeroWeight _[verified]_ — rejected
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 1 variants · 1 by rows
+**Mutation:** 1 change · 1 caught by examples
 
 - `Allocate(request.Total, request.FirstWeight, request.SecondWeight) -> Allocate(request.Total, request.SecondWeight, request.FirstWeight)` (occurrence 1) caught by `Examples.WeightedSettlement.AllocateStored` ["storage boundary", row 1](Examples.WeightedSettlement.md#/functions/AllocateStored/verify/1/row/1), `Examples.WeightedSettlement.AllocateStored` ["storage boundary", row 2](Examples.WeightedSettlement.md#/functions/AllocateStored/verify/1/row/2)
 
@@ -261,7 +242,7 @@ Storage conversion checks the representation after the domain has settled its am
 
 **Evidence:**
 
-- checks: 6 outcomes · 6 by rows · CC 4; mutation: 10 variants · 5 by rows · 1 by defect · 3 by analysis · 1 equivalent (Z3)
+- checks: 6 outcomes · 6 by rows · CC 4; mutation: 10 changes · 5 caught by examples · 1 caused runtime errors · 3 rejected by the compiler · 1 proved equivalent
 
 - `&& -> ||` (occurrence 1) caught by `check:Examples.WeightedSettlement.Money` ["money", row 4](Examples.WeightedSettlement.md#/types/Money/verify/1/row/4), `check:Examples.WeightedSettlement.Money` ["money", row 5](Examples.WeightedSettlement.md#/types/Money/verify/1/row/5), `check:Examples.WeightedSettlement.Money` ["money", row 7](Examples.WeightedSettlement.md#/types/Money/verify/1/row/7)
 - `value >= 0.0 && value <= 1000000.0 -> value <= 1000000.0` (occurrence 1) caught by `check:Examples.WeightedSettlement.Money` ["money", row 4](Examples.WeightedSettlement.md#/types/Money/verify/1/row/4), `check:Examples.WeightedSettlement.Money` ["money", row 7](Examples.WeightedSettlement.md#/types/Money/verify/1/row/7)
@@ -310,13 +291,32 @@ Storage conversion checks the representation after the domain has settled its am
 | `Second` | `Decimal` |
 | `ExactFirst` | `Rational` |
 
+## Verification work
+
+- `Examples.WeightedSettlement.Entitlement` at 50:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 134, lost 0. Completed checks per assertion #1 = 66. Evaluator calls 200, reused observations 0.
+- `Examples.WeightedSettlement.Allocate` at 82:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 132, lost 0. Completed checks per assertion #1 = 68. Evaluator calls 200, reused observations 0.
+- `Examples.WeightedSettlement.ToStorage` at 92:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 0, lost 0. Completed checks per assertion #1 = 200. Evaluator calls 200, reused observations 0.
+- `Examples.WeightedSettlement.Entitlement` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 6, Trace 1, Boundary 10, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.WeightedSettlement.Allocate` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 9, Trace 1, Boundary 6, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.WeightedSettlement.ToStorage` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 1, Trace 1, Boundary 7, Draw 14. Independent draws 1. Generator 4, seed 42.
+- `Examples.WeightedSettlement.AllocateStored` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 3, Boundary 13, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.WeightedSettlement.Entitlement` claim at 50:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 17 of 17, checked 4, excluded 13, lost 0. Evaluator calls 17. Evaluator only. Sources Example 6, Trace 1, Boundary 10, Draw 1. Independent draws 0. Generator 4, seed 42.
+- `Examples.WeightedSettlement.Allocate` claim at 82:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 17 of 17, checked 8, excluded 9, lost 0. Evaluator calls 17. Evaluator only. Sources Example 9, Trace 1, Boundary 6, Draw 1. Independent draws 0. Generator 4, seed 42.
+- `Examples.WeightedSettlement.ToStorage` claim at 92:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 1, Trace 1, Boundary 7, Draw 14. Independent draws 0. Generator 4, seed 42.
+- Exploration · questions 7, failures 0, unresolved 4.
+- Inputs from the budget 68. Evaluator calls 119, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+- Claim samples 3 · evaluator calls 600, reused observations 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
 **Evidence:** 14 outcomes · 14 by rows · CC 12
 
-**Mutation:** 33 variants · 18 by rows · 1 by defect · 13 by analysis · 1 equivalent (Z3)
+**Mutation:** 33 changes · 18 caught by examples · 1 caused runtime errors · 13 rejected by the compiler · 1 proved equivalent
 
 ## Trust
 

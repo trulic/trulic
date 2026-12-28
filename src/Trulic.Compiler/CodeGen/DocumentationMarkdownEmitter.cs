@@ -535,8 +535,6 @@ public static partial class DocumentationMarkdownEmitter
         else if (module.Badge is { } badge)
             sb.Append("**Claims:** ").Append(BadgeText(badge)).Append("\n\n");
 
-        if (module.Work is { } work) WriteWork(page, work);
-
         var publicFunctions = module.Functions.Where(d => DeclarationHeadings.Public.Shows(d.Visibility)).ToList();
         if (publicFunctions.Count > 0)
             WriteFunctionsSection(page, DeclarationHeadings.Public, publicFunctions);
@@ -592,6 +590,7 @@ public static partial class DocumentationMarkdownEmitter
         }
 
         page.Decisions?.Remaining(page);
+        if (module.Work is { } work) WriteWork(page, work);
 
         // The module's figure, once (#1382): the trust report does not repeat it.
         if (module.Evidence is { } total)
@@ -599,7 +598,7 @@ public static partial class DocumentationMarkdownEmitter
             if (module.Summary is not null) sb.Append(page.Anchor(EvidenceAnchor)).Append("\n\n");
             sb.Append("## Module evidence\n\n");
             var figure = sb.Length;
-            WriteFigure(sb, total, page.Reader is not null);
+            WriteFigure(sb, total);
             page.Reader?.Fold(figure, sb.Length, "Coverage and mutations", "evidence");
         }
         if (module.Trust.Count > 0 || page.Reader is null)
@@ -883,7 +882,7 @@ public static partial class DocumentationMarkdownEmitter
         if (function is not null)
         {
             foreach (var owner in owners)
-                WriteFigure(sb, owner.Evidence!, page.Reader is not null);
+                WriteFigure(sb, owner.Evidence!);
         }
         else
         {
@@ -894,8 +893,7 @@ public static partial class DocumentationMarkdownEmitter
                     { Name: null } => "checks",
                     { Kind: DocOutcomeOwnerKind.Facts } => $"`{owner.Name}` facts",
                     _ => $"`{owner.Name}`",
-                }).Append(": ").Append(page.Reader is null ? owner.Evidence!.Summary :
-                    owner.Evidence!.CoverageSummary + " · " + ReaderPage.ChangeCounts(owner.Evidence.Mutation)).Append('\n');
+                }).Append(": ").Append(owner.Evidence!.Summary).Append('\n');
             sb.Append('\n');
         }
         if (page.Reader is { } reader)
@@ -911,8 +909,17 @@ public static partial class DocumentationMarkdownEmitter
     {
         var wrote = false;
         foreach (var variant in owners.SelectMany(owner => owner.Evidence!.Variants ?? [])
-            .Where(variant => variant.CaughtBy is { Count: > 0 }).Distinct())
+            .Where(variant => variant.CaughtBy is { Count: > 0 } || variant.Verdict == DocMutationVerdict.Indistinguishable).Distinct())
         {
+            if (variant.Verdict == DocMutationVerdict.Indistinguishable)
+            {
+                page.Builder.Append("- The checks missed a change · ").Append(InlineCode(variant.Edit));
+                if (variant.Draft is { } draft)
+                    page.Builder.Append(" · What result does the policy require? ").Append(InlineCode(draft));
+                page.Builder.Append('\n');
+                wrote = true;
+                continue;
+            }
             var links = variant.CaughtBy!.Where(row => page.Links.Find(row) is not null)
                 .Select(row => $"{InlineCode(row.Target)} {EvidenceReference(page, row)}").ToList();
             if (links.Count == 0) continue;
@@ -923,9 +930,9 @@ public static partial class DocumentationMarkdownEmitter
         if (wrote) page.Builder.Append('\n');
     }
 
-    private static void WriteFigure(StringBuilder sb, DocOwnerEvidence evidence, bool reader) =>
+    private static void WriteFigure(StringBuilder sb, DocOwnerEvidence evidence) =>
         sb.Append("**Evidence:** ").Append(evidence.CoverageSummary)
-          .Append("\n\n**Mutation:** ").Append(reader ? ReaderPage.ChangeCounts(evidence.Mutation) : evidence.Mutation?.Summary ?? "not measured").Append("\n\n");
+          .Append("\n\n**Mutation:** ").Append(DocMutationCounts.Describe(evidence.Mutation)).Append("\n\n");
 
     private static void WriteUnionsSection(Page page, DeclarationHeadings headings, List<DocUnion> unions)
     {
@@ -1149,7 +1156,7 @@ public static partial class DocumentationMarkdownEmitter
                 else
                 {
                     WriteCounts("Examples", hidden.Examples);
-                    WriteCounts("Forall claims", hidden.ForallClaims);
+                    WriteCounts("Claims about all inputs", hidden.ForallClaims);
                 }
 
                 void WriteCounts(string label, IReadOnlyList<DocResultCount> counts)
@@ -1494,7 +1501,7 @@ public static partial class DocumentationMarkdownEmitter
     {
         var sb = page.Builder;
         var start = sb.Length;
-        sb.Append("**Forall claims:**\n\n");
+        sb.Append("**Claims about all inputs:**\n\n");
         for (var index = 0; index < claims.Count; index++)
         {
             var claim = claims[index];

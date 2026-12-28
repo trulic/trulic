@@ -8,14 +8,14 @@ _Project: `examples`_
 
 - boundary · `RadiusKm` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `c58e51669020`
 
 - **Build:** passed
 - **Examples:** 2 passed ([RadiusKm](Examples.AliasVerification.md#/declarations/alias/5261646975734b6d) 2)
-- **Forall claims:** none
+- **Claims about all inputs:** none
 - **Outcomes:** 2 of 2 with passing evidence (2 by examples: [RadiusKm](Examples.AliasVerification.md#/declarations/alias/5261646975734b6d) 2)
-- **Mutations:** [2 variants](Examples.AliasVerification.md#/evidence) · 2 detected
-- **Trust:** none
+- **Would we notice a change?** [2 changes](Examples.AliasVerification.md#/evidence) · 2 detected
+- **Assumptions and limits:** none listed in the trust report
 
 ## Types
 
@@ -37,7 +37,7 @@ _Project: `examples`_
 
 **Evidence:**
 
-- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
+- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 changes · 2 caught by examples
 
 - `value > 0 -> true` (occurrence 1) caught by `check:Examples.AliasVerification.RadiusKm` ["boundary", row 1](Examples.AliasVerification.md#/types/RadiusKm/verify/1/row/1)
 - `> -> >=` (occurrence 1) caught by `check:Examples.AliasVerification.RadiusKm` ["boundary", row 1](Examples.AliasVerification.md#/types/RadiusKm/verify/1/row/1)
@@ -56,7 +56,7 @@ _Project: `examples`_
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 2 variants · 2 by rows
+**Mutation:** 2 changes · 2 caught by examples
 
 ## Trust
 

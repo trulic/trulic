@@ -37,33 +37,14 @@ _Project: `examples`_
 - retries · `DeletionStatus` · verified
 - lifecycle transitions · `Order` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `c58e51669020`
 
 - **Build:** passed
 - **Examples:** 37 passed ([ChannelLabel](Examples.Core.md#/declarations/function/4368616e6e656c4c6162656c) 3, [ApplyDiscount](Examples.Core.md#/declarations/function/4170706c79446973636f756e74) 1, [SplitEvenly](Examples.Core.md#/declarations/function/53706c69744576656e6c79) 2, [CompletionRatio](Examples.Core.md#/declarations/function/436f6d706c6574696f6e526174696f) 2, [PageCount](Examples.Core.md#/declarations/function/50616765436f756e74) 3, [SplitBill](Examples.Core.md#/declarations/function/53706c697442696c6c) 2, [ShippingFee](Examples.Core.md#/declarations/function/5368697070696e67466565) 5, [DeletionStatus](Examples.Core.md#/declarations/union/44656c6574696f6e537461747573) 10, [Order](Examples.Core.md#/declarations/entity/4f72646572) 9)
-- **Forall claims:** 2 proven: [DeletionStatus “a permanent failure needs a person”](Examples.Core.md#/unions/DeletionStatus/forall/1) `forall (state, attempts)`, [DeletionStatus “a retry returns to review”](Examples.Core.md#/unions/DeletionStatus/forall/2) `forall (state, attempts)`
+- **Claims about all inputs:** 2 proven: [DeletionStatus “a permanent failure needs a person”](Examples.Core.md#/unions/DeletionStatus/forall/1) `forall (state, attempts)`, [DeletionStatus “a retry returns to review”](Examples.Core.md#/unions/DeletionStatus/forall/2) `forall (state, attempts)`
 - **Outcomes:** 33 of 33 with passing evidence (33 by examples: [ChannelLabel](Examples.Core.md#/declarations/function/4368616e6e656c4c6162656c) 3, [CompletionRatio](Examples.Core.md#/declarations/function/436f6d706c6574696f6e526174696f) 2, [PageCount](Examples.Core.md#/declarations/function/50616765436f756e74) 2, [ShippingFee](Examples.Core.md#/declarations/function/5368697070696e67466565) 4, [Order](Examples.Core.md#/declarations/entity/4f72646572) 10, [DeletionStatus](Examples.Core.md#/declarations/union/44656c6574696f6e537461747573) 12)
-- **Mutations:** [44 variants](Examples.Core.md#/evidence) · 44 detected
-- **Trust:** none
-
-## Verification work
-
-- `Examples.Core.DeletionStatus` at 277:5 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.
-- `Examples.Core.DeletionStatus` at 280:5 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.
-- `Examples.Core.Order` arguments · search unavailable. Reason · unsupported capabilities. Distinct inputs 0 of 16, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 4, seed 42.
-- `Examples.Core.DeletionStatus` arguments · multi-step history · reached the input budget. Reason · depth 4 of 4, 49 steps, 17 rejections, 6 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 49. Evaluator only. Sources Boundary 17. Independent draws 0. Generator 4, seed 42.
-- `Examples.Core.ApplyDiscount` arguments · search unavailable. Reason · no generator for Billable. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 4, seed 42.
-- `Examples.Core.SplitEvenly` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Boundary 8, Draw 8. Independent draws 1. Generator 4, seed 42.
-- `Examples.Core.CompletionRatio` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Boundary 9, Draw 7. Independent draws 1. Generator 4, seed 42.
-- `Examples.Core.PageCount` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 3, Boundary 9, Draw 5. Independent draws 1. Generator 4, seed 42.
-- `Examples.Core.SplitBill` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Boundary 8, Draw 8. Independent draws 1. Generator 4, seed 42.
-- `Examples.Core.ShippingFee` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 5, Boundary 11, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Examples.Core.ChannelLabel` arguments · routine check · checked the full admitted domain. Population 3 before admission. Distinct inputs 3 of 3, checked 3, excluded 0, lost 0. Evaluator calls 3. Evaluator only. Sources Example 3, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 9, failures 0, unresolved 8, of which 2 checked no input.
-- Inputs from the budget 105. Evaluator calls 137, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [44 changes](Examples.Core.md#/evidence) · 44 detected
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -90,7 +71,7 @@ A label per channel. `.Text` renders the alias where one is declared.
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 <a id="/declarations/function/4170706c79446973636f756e74"></a>
 
@@ -107,9 +88,9 @@ A label per channel. `.Text` renders the alias where one is declared.
 - **10% off an Order** _[verified]_ — listed examples checked
   - <a id="/functions/ApplyDiscount/verify/1/row/1"></a>`(Order.Draft, 0.10)` == 18.00 _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 2 variants · 1 by rows · 1 by analysis
+**Mutation:** 2 changes · 1 caught by examples · 1 rejected by the compiler
 
 - `- -> +` (occurrence 1) caught by `Examples.Core.ApplyDiscount` ["10% off an Order", row 1](Examples.Core.md#/functions/ApplyDiscount/verify/1/row/1), `Examples.EventsAndProjections.DiscountedTotal` ["10% off a draft order", row 1](Examples.EventsAndProjections.md#/functions/DiscountedTotal/verify/1/row/1)
 
@@ -129,9 +110,9 @@ and a positive count is never negative, and Z3 proves that it lands as
   - <a id="/functions/SplitEvenly/verify/1/row/1"></a>`(20.00, 2)` == 10.00 _[verified]_ — returned a value
   - <a id="/functions/SplitEvenly/verify/1/row/2"></a>`(20.00, 4)` == 5.00 _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 1 variants · 1 by rows
+**Mutation:** 1 change · 1 caught by examples
 
 - `/ -> *` (occurrence 1) caught by `Examples.Core.SplitEvenly` ["Exact division", row 1](Examples.Core.md#/functions/SplitEvenly/verify/1/row/1), `Examples.Core.SplitEvenly` ["Exact division", row 2](Examples.Core.md#/functions/SplitEvenly/verify/1/row/2)
 
@@ -160,7 +141,7 @@ carries the author's chosen error.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 2 variants · 2 by analysis
+**Mutation:** 2 changes · 2 rejected by the compiler
 
 <a id="/declarations/function/50616765436f756e74"></a>
 
@@ -183,7 +164,7 @@ carries the author's chosen error.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 5 variants · 1 by rows · 1 by defect · 3 by analysis
+**Mutation:** 5 changes · 1 caught by examples · 1 caused runtime errors · 3 rejected by the compiler
 
 - `Ceiling -> Floor` (occurrence 1) caught by `Examples.Core.PageCount` ["Decorated division with Ceiling", row 1](Examples.Core.md#/functions/PageCount/verify/1/row/1)
 
@@ -199,9 +180,9 @@ carries the author's chosen error.
   - <a id="/functions/SplitBill/verify/1/row/1"></a>`(10.00, 3)` == 3.33 _[verified]_ — returned a value
   - <a id="/functions/SplitBill/verify/1/row/2"></a>`(0.05, 2)` == 0.03 _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 4 variants · 4 by rows
+**Mutation:** 4 changes · 4 caught by examples
 
 - `HalfUp -> HalfDown` (occurrence 1) caught by `Examples.Core.SplitBill` ["Decorated division with HalfUp", row 2](Examples.Core.md#/functions/SplitBill/verify/1/row/2)
 - `to 2 -> to 1` (occurrence 1) caught by `Examples.Core.SplitBill` ["Decorated division with HalfUp", row 1](Examples.Core.md#/functions/SplitBill/verify/1/row/1), `Examples.Core.SplitBill` ["Decorated division with HalfUp", row 2](Examples.Core.md#/functions/SplitBill/verify/1/row/2)
@@ -232,7 +213,7 @@ carries the author's chosen error.
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
-**Mutation:** 1 variants · 1 by rows
+**Mutation:** 1 change · 1 caught by examples
 
 - `>= -> >` (occurrence 1) caught by `Examples.Core.ShippingFee` ["Shipping Fee Grid", row 3](Examples.Core.md#/functions/ShippingFee/verify/1/row/3)
 
@@ -359,7 +340,7 @@ flowchart LR
   - <a id="/unions/DeletionStatus/verify/3/row/2"></a>`Retry(Failed, 3)` rejects DeletionError.GaveUp — inferred: `Retry(Failed, 3): DeletionStatus` _(assumed start)_ _[verified]_ — rejected
   - `Retry(DeletionCandidate, 1)` is not allowed while `DeletionCandidate` _(assumed start)_ _[verified]_ — rejected
 
-**Forall claims:**
+**Claims about all inputs:**
 
 - <a id="/unions/DeletionStatus/forall/1"></a>**a permanent failure needs a person** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (state, attempts)`
   - Row 1 excludes inputs that `Examples.Core.DeletionStatus.Fail` rejects (line 278, column 7).
@@ -370,10 +351,10 @@ flowchart LR
 
 **Evidence:**
 
-- `MarkForReview`: 1 outcomes · 1 by rows · CC 1; mutation: no variants
-- `Succeed`: 1 outcomes · 1 by rows · CC 1; mutation: no variants
-- `Fail`: 6 outcomes · 6 by rows · CC 4; mutation: 9 variants · 9 by rows
-- `Retry`: 4 outcomes · 4 by rows · CC 2; mutation: 4 variants · 4 by rows
+- `MarkForReview`: 1 outcome · 1 by rows · CC 1; mutation: No changes tested
+- `Succeed`: 1 outcome · 1 by rows · CC 1; mutation: No changes tested
+- `Fail`: 6 outcomes · 6 by rows · CC 4; mutation: 9 changes · 9 caught by examples
+- `Retry`: 4 outcomes · 4 by rows · CC 2; mutation: 4 changes · 4 caught by examples
 
 - `DeletionCandidate => NeedsManualDeletion when reason == Permanent || attempts >= 3; DeletionCandidate => Failed -> DeletionCandidate => Failed; DeletionCandidate => NeedsManualDeletion when reason == Permanent || attempts >= 3` (occurrence 1) caught by `Examples.Core.DeletionStatus` ["failures", row 1](Examples.Core.md#/unions/DeletionStatus/verify/2/row/1), `Examples.Core.DeletionStatus` ["failures", row 2](Examples.Core.md#/unions/DeletionStatus/verify/2/row/2)
 - `DeletionCandidate => NeedsManualDeletion when reason == Permanent || attempts >= 3 -> DeletionCandidate => NotAttempted when reason == Permanent || attempts >= 3` (occurrence 1) caught by `Examples.Core.DeletionStatus` ["failures", row 1](Examples.Core.md#/unions/DeletionStatus/verify/2/row/1), `Examples.Core.DeletionStatus` ["failures", row 2](Examples.Core.md#/unions/DeletionStatus/verify/2/row/2)
@@ -639,12 +620,12 @@ flowchart LR
 
 **Evidence:**
 
-- `AddItem`: 3 outcomes · 3 by rows · CC 2; mutation: 7 variants · 5 by rows · 2 by analysis
-- `MarkPriority`: 1 outcomes · 1 by rows · CC 1; mutation: 2 variants · 2 by rows
-- `Confirm`: 1 outcomes · 1 by rows · CC 1; mutation: no variants
-- `Pay`: 3 outcomes · 3 by rows · CC 2; mutation: 4 variants · 4 by rows
-- `Ship`: 1 outcomes · 1 by rows · CC 1; mutation: 2 variants · 2 by rows
-- `Cancel`: 1 outcomes · 1 by rows · CC 1; mutation: 1 variants · 1 by rows
+- `AddItem`: 3 outcomes · 3 by rows · CC 2; mutation: 7 changes · 5 caught by examples · 2 rejected by the compiler
+- `MarkPriority`: 1 outcome · 1 by rows · CC 1; mutation: 2 changes · 2 caught by examples
+- `Confirm`: 1 outcome · 1 by rows · CC 1; mutation: No changes tested
+- `Pay`: 3 outcomes · 3 by rows · CC 2; mutation: 4 changes · 4 caught by examples
+- `Ship`: 1 outcome · 1 by rows · CC 1; mutation: 2 changes · 2 caught by examples
+- `Cancel`: 1 outcome · 1 by rows · CC 1; mutation: 1 change · 1 caught by examples
 
 - `Items.Length < 10 -> true` (occurrence 1) caught by `Examples.Core.Order` ["lifecycle transitions", row 2](Examples.Core.md#/entities/Order/verify/1/row/2)
 - `< -> <=` (occurrence 1) caught by `Examples.Core.Order` ["lifecycle transitions", row 2](Examples.Core.md#/entities/Order/verify/1/row/2)
@@ -661,13 +642,32 @@ flowchart LR
 - `Audit.UpdatedAt: Some(Moment) -> (removed)` (occurrence 2) caught by `Examples.Core.Order` ["lifecycle transitions", row 7](Examples.Core.md#/entities/Order/verify/1/row/7)
 - `Audit.UpdatedAt: Some(Moment) -> (removed)` (occurrence 3) caught by `Examples.Core.Order` ["lifecycle transitions", row 9](Examples.Core.md#/entities/Order/verify/1/row/9)
 
+## Verification work
+
+- `Examples.Core.DeletionStatus` at 277:5 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.
+- `Examples.Core.DeletionStatus` at 280:5 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.
+- `Examples.Core.Order` arguments · search unavailable. Reason · unsupported capabilities. Distinct inputs 0 of 16, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 4, seed 42.
+- `Examples.Core.DeletionStatus` arguments · multi-step history · reached the input budget. Reason · depth 4 of 4, 49 steps, 17 rejections, 6 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 49. Evaluator only. Sources Boundary 17. Independent draws 0. Generator 4, seed 42.
+- `Examples.Core.ApplyDiscount` arguments · search unavailable. Reason · no generator for Billable. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 4, seed 42.
+- `Examples.Core.SplitEvenly` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Boundary 8, Draw 8. Independent draws 1. Generator 4, seed 42.
+- `Examples.Core.CompletionRatio` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Boundary 9, Draw 7. Independent draws 1. Generator 4, seed 42.
+- `Examples.Core.PageCount` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 3, Boundary 9, Draw 5. Independent draws 1. Generator 4, seed 42.
+- `Examples.Core.SplitBill` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Boundary 8, Draw 8. Independent draws 1. Generator 4, seed 42.
+- `Examples.Core.ShippingFee` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 5, Boundary 11, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.Core.ChannelLabel` arguments · routine check · checked the full admitted domain. Population 3 before admission. Distinct inputs 3 of 3, checked 3, excluded 0, lost 0. Evaluator calls 3. Evaluator only. Sources Example 3, Draw 1. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 9, failures 0, unresolved 8, of which 2 checked no input.
+- Inputs from the budget 105. Evaluator calls 137, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
 **Evidence:** 33 outcomes · 33 by rows · CC 30
 
-**Mutation:** 44 variants · 35 by rows · 1 by defect · 8 by analysis
+**Mutation:** 44 changes · 35 caught by examples · 1 caused runtime errors · 8 rejected by the compiler
 
 ## Trust
 

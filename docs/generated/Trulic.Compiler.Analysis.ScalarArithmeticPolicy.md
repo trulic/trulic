@@ -32,36 +32,14 @@ _Project: `src/Trulic.Compiler`_
 - comparison signs · `GuardExcludesZero` · verified
 - mirrored comparisons · `MirrorComparison` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `c58e51669020`
 
 - **Build:** passed
 - **Examples:** 96 passed ([WidthOf](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/57696474684f66) 5, [IsNumeric](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/49734e756d65726963) 3, [IsOrderingOperator](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/49734f72646572696e674f70657261746f72) 6, [NumericResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4e756d65726963526573756c74) 10, [SumResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/53756d526573756c74) 3, [OrderingResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4f72646572696e67526573756c74) 2, [TextResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54657874526573756c74) 5, [OrdersOnTimeline](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4f72646572734f6e54696d656c696e65) 7, [TemporalResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54656d706f72616c526573756c74) 19, [TimelineOrderResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54696d656c696e654f72646572526573756c74) 4, [ScaledDuration](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/5363616c65644475726174696f6e) 3, [IntegerMethod](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/496e74656765724d6574686f64) 4, [GuardExcludesZero](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/47756172644578636c756465735a65726f) 19, [MirrorComparison](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4d6972726f72436f6d70617269736f6e) 6)
-- **Forall claims:** none
+- **Claims about all inputs:** none
 - **Outcomes:** 64 of 64 with passing evidence (64 by examples: [WidthOf](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/57696474684f66) 4, [IsNumeric](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/49734e756d65726963) 2, [IsOrderingOperator](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/49734f72646572696e674f70657261746f72) 5, [NumericResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4e756d65726963526573756c74) 5, [SumResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/53756d526573756c74) 6, [OrderingResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4f72646572696e67526573756c74) 2, [TextResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54657874526573756c74) 2, [OrdersOnTimeline](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4f72646572734f6e54696d656c696e65) 6, [TemporalResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54656d706f72616c526573756c74) 8, [TimelineOrderResult](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/54696d656c696e654f72646572526573756c74) 6, [ScaledDuration](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/5363616c65644475726174696f6e) 2, [IntegerMethod](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/496e74656765724d6574686f64) 4, [GuardExcludesZero](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/47756172644578636c756465735a65726f) 7, [MirrorComparison](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/declarations/function/4d6972726f72436f6d70617269736f6e) 5)
-- **Mutations:** [49 variants](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/evidence) · 41 detected · 8 equivalent
-- **Trust:** none
-
-## Verification work
-
-- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.WidthOf` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Trace 1, Boundary 5, Draw 14. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsNumeric` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 3, Boundary 5, Draw 15. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 6, Trace 1, Boundary 6, Draw 13. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 10, Boundary 9, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 2, Trace 1, Boundary 7, Draw 13. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Boundary 9, Draw 9. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrdersOnTimeline` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 7, Trace 1, Boundary 7, Draw 12. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 4, Trace 1, Boundary 11, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScaledDuration` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 3, Trace 1, Boundary 6, Draw 16. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IntegerMethod` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 4, Boundary 8, Draw 12. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.GuardExcludesZero` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.MirrorComparison` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 6, Boundary 6, Draw 13. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 3, Trace 1, Enumeration 4, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 14, failures 0, unresolved 13.
-- Inputs from the budget 212. Evaluator calls 212, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [49 changes](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/evidence) · 41 detected · 8 equivalent
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -94,7 +72,7 @@ are numbers.
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
-**Mutation:** 4 variants · 4 by rows
+**Mutation:** 4 changes · 4 caught by examples
 
 - `NumericWidth.Whole -> NumericWidth.Real` (occurrence 1) caught by `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScaledDuration` ["duration factor", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/ScaledDuration/verify/1/row/1), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult` ["temporal arithmetic", row 6](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/6), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult` ["temporal arithmetic", row 7](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/7), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.WidthOf` ["numeric widths", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/WidthOf/verify/1/row/1)
 - `NumericWidth.Real -> NumericWidth.NotNumeric` (occurrence 1) caught by `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsNumeric` ["numeric names", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsNumeric/verify/1/row/2), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.WidthOf` ["numeric widths", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/WidthOf/verify/1/row/2)
@@ -125,7 +103,7 @@ Whether the name is one of the numeric scalars.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 2 variants · 2 by rows
+**Mutation:** 2 changes · 2 caught by examples
 
 - `false -> true` (occurrence 1) caught by `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsNumeric` ["numeric names", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsNumeric/verify/1/row/3)
 - `true -> false` (occurrence 1) caught by `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsNumeric` ["numeric names", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsNumeric/verify/1/row/1), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsNumeric` ["numeric names", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsNumeric/verify/1/row/2)
@@ -161,7 +139,7 @@ analyzers that read them and the row rule ask one set (#908).
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
-**Mutation:** 5 variants · 5 by rows
+**Mutation:** 5 changes · 5 caught by examples
 
 - `true -> false` (occurrence 1) caught by `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator` ["ordering operators", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsOrderingOperator/verify/1/row/1), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult` ["numeric arithmetic", row 8](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/8), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult` ["ordering result", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/OrderingResult/verify/1/row/1), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult` ["temporal arithmetic", row 8](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/8), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult` ["text arithmetic", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TextResult/verify/1/row/2), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult` ["timeline order result", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TimelineOrderResult/verify/1/row/1)
 - `true -> false` (occurrence 2) caught by `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator` ["ordering operators", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/IsOrderingOperator/verify/1/row/2)
@@ -205,7 +183,7 @@ fractional operand denote Rational; Integer-only +, -, * stay checked.
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
-**Mutation:** 4 variants · 4 equivalent (exhaustive)
+**Mutation:** 4 changes · 4 equivalent on all inputs
 
 <a id="/declarations/function/53756d526573756c74"></a>
 
@@ -231,7 +209,7 @@ The type a sum, difference or product over two numbers denotes.
 
 **Evidence:** 6 outcomes · 6 by rows · CC 3
 
-**Mutation:** 7 variants · 6 by rows · 1 equivalent (exhaustive)
+**Mutation:** 7 changes · 6 caught by examples · 1 equivalent on all inputs
 
 - `if (left == NumericKind.Decimal || right == NumericKind.Decimal) { … } -> (removed)` (occurrence 1) caught by `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult` ["numeric arithmetic", row 5](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/5), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult` ["numeric arithmetic", row 6](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/6), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult` ["numeric arithmetic", row 7](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/7), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult` ["sum result", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/SumResult/verify/1/row/1), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult` ["sum result", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/SumResult/verify/1/row/2)
 - `|| -> &&` (occurrence 1) caught by `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult` ["numeric arithmetic", row 5](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/5), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult` ["numeric arithmetic", row 6](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/6), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult` ["numeric arithmetic", row 7](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/7), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult` ["sum result", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/SumResult/verify/1/row/1), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult` ["sum result", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/SumResult/verify/1/row/2)
@@ -265,7 +243,7 @@ Boolean for an ordering, refused for every other operator.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 1 variants · 1 by rows
+**Mutation:** 1 change · 1 caught by examples
 
 - `if (IsOrderingOperator(op)) { … } -> (removed)` (occurrence 1) caught by `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult` ["numeric arithmetic", row 8](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/8), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult` ["numeric arithmetic", row 9](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/NumericResult/verify/1/row/9), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult` ["ordering result", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/OrderingResult/verify/1/row/1), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult` ["text arithmetic", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TextResult/verify/1/row/2), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult` ["text arithmetic", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TextResult/verify/1/row/3)
 
@@ -296,7 +274,7 @@ by code point (section 3.1.2, ADR-0032). There is no String - String.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 2 variants · 2 by rows
+**Mutation:** 2 changes · 2 caught by examples
 
 - `if (op == "+") { … } -> (removed)` (occurrence 1) caught by `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult` ["text arithmetic", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TextResult/verify/1/row/1)
 - `== -> !=` (occurrence 1) caught by `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult` ["text arithmetic", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TextResult/verify/1/row/1), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult` ["text arithmetic", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TextResult/verify/1/row/2), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult` ["text arithmetic", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TextResult/verify/1/row/3), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult` ["text arithmetic", row 4](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TextResult/verify/1/row/4), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult` ["text arithmetic", row 5](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TextResult/verify/1/row/5)
@@ -336,7 +314,7 @@ no date (#798).
 
 **Evidence:** 6 outcomes · 6 by rows · CC 6
 
-**Mutation:** 6 variants · 6 by rows
+**Mutation:** 6 changes · 6 caught by examples
 
 - `true -> false` (occurrence 1) caught by `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrdersOnTimeline` ["timeline order", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/OrdersOnTimeline/verify/1/row/1), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult` ["temporal arithmetic", row 8](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/8), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult` ["timeline order result", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TimelineOrderResult/verify/1/row/1)
 - `true -> false` (occurrence 2) caught by `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrdersOnTimeline` ["timeline order", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/OrdersOnTimeline/verify/1/row/2)
@@ -396,7 +374,7 @@ Duration / Integer would round with no rounding mode named.
 
 **Evidence:** 8 outcomes · 8 by rows · CC 8
 
-**Mutation:** 5 variants · 3 by rows · 2 equivalent (exhaustive)
+**Mutation:** 5 changes · 3 caught by examples · 2 equivalent on all inputs
 
 - `(op: String, left: String) -> (left: String, op: String)` (occurrence 1) caught by `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult` ["temporal arithmetic", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/1), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult` ["temporal arithmetic", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/2), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult` ["temporal arithmetic", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/3), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult` ["temporal arithmetic", row 4](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/4), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult` ["temporal arithmetic", row 5](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/5), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult` ["temporal arithmetic", row 6](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/6), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult` ["temporal arithmetic", row 7](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/7), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult` ["temporal arithmetic", row 8](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/8), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult` ["temporal arithmetic", row 9](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/9)
 - `(left: String, right: String) -> (right: String, left: String)` (occurrence 1) caught by `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult` ["temporal arithmetic", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/1), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult` ["temporal arithmetic", row 12](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/12), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult` ["temporal arithmetic", row 14](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/14), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult` ["temporal arithmetic", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/2)
@@ -445,7 +423,7 @@ decision-table encoder cannot read refuses its reachability claims (#751).
 
 **Evidence:** 6 outcomes · 6 by rows · CC 4
 
-**Mutation:** 6 variants · 5 by rows · 1 equivalent (exhaustive)
+**Mutation:** 6 changes · 5 caught by examples · 1 equivalent on all inputs
 
 - `(op: String, left: String) -> (left: String, op: String)` (occurrence 1) caught by `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult` ["temporal arithmetic", row 8](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/8), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult` ["temporal arithmetic", row 9](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/9), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult` ["timeline order result", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TimelineOrderResult/verify/1/row/1)
 - `if (IsOrderingOperator(op)) { … } -> (removed)` (occurrence 1) caught by `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult` ["temporal arithmetic", row 8](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/8), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult` ["temporal arithmetic", row 9](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TemporalResult/verify/1/row/9), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult` ["timeline order result", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/TimelineOrderResult/verify/1/row/1)
@@ -480,7 +458,7 @@ round, and the language names no rounding mode there.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 <a id="/declarations/function/496e74656765724d6574686f64"></a>
 
@@ -507,7 +485,7 @@ The checked runtime operation for Integer arithmetic.
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 <a id="/declarations/function/47756172644578636c756465735a65726f"></a>
 
@@ -552,7 +530,7 @@ Whether a comparison against the bound's exact sign excludes zero.
 
 **Evidence:** 7 outcomes · 7 by rows · CC 7
 
-**Mutation:** 7 variants · 7 by rows
+**Mutation:** 7 changes · 7 caught by examples
 
 - `== -> !=` (occurrence 1) caught by `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.GuardExcludesZero` ["comparison signs", row 4](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/GuardExcludesZero/verify/1/row/4), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.GuardExcludesZero` ["comparison signs", row 5](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/GuardExcludesZero/verify/1/row/5), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.GuardExcludesZero` ["comparison signs", row 6](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/GuardExcludesZero/verify/1/row/6)
 - `!= -> ==` (occurrence 1) caught by `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.GuardExcludesZero` ["comparison signs", row 1](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/GuardExcludesZero/verify/1/row/1), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.GuardExcludesZero` ["comparison signs", row 2](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/GuardExcludesZero/verify/1/row/2), `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.GuardExcludesZero` ["comparison signs", row 3](Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md#/functions/GuardExcludesZero/verify/1/row/3)
@@ -590,7 +568,7 @@ The comparison with its operands exchanged.
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 ## Unions
 
@@ -626,13 +604,35 @@ statement that no value of any type is denoted, not "unknown".
 - **`Denotes`(TypeName: `String`)**
 - **`Refused`**
 
+## Verification work
+
+- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.WidthOf` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Trace 1, Boundary 5, Draw 14. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsNumeric` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 3, Boundary 5, Draw 15. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsOrderingOperator` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 6, Trace 1, Boundary 6, Draw 13. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.NumericResult` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 10, Boundary 9, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrderingResult` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 2, Trace 1, Boundary 7, Draw 13. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TextResult` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Boundary 9, Draw 9. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.OrdersOnTimeline` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 7, Trace 1, Boundary 7, Draw 12. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TemporalResult` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.TimelineOrderResult` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 4, Trace 1, Boundary 11, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.ScaledDuration` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 3, Trace 1, Boundary 6, Draw 16. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IntegerMethod` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 4, Boundary 8, Draw 12. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.GuardExcludesZero` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.MirrorComparison` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 6, Boundary 6, Draw 13. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.ScalarArithmeticPolicy.SumResult` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 3, Trace 1, Enumeration 4, Draw 1. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 14, failures 0, unresolved 13.
+- Inputs from the budget 212. Evaluator calls 212, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
 **Evidence:** 64 outcomes · 64 by rows · CC 59
 
-**Mutation:** 49 variants · 41 by rows · 8 equivalent (exhaustive)
+**Mutation:** 49 changes · 41 caught by examples · 8 equivalent on all inputs
 
 ## Trust
 

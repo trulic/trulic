@@ -38,30 +38,14 @@ _Project: `patterns`_
 - unusable weights reject · `AllocationDrift` · verified
 - off-grid total rejects · `AllocationDrift` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `c58e51669020`
 
 - **Build:** passed
 - **Examples:** 35 passed ([Add](Patterns.Money.md#/declarations/function/416464) 2, [Subtract](Patterns.Money.md#/declarations/function/5375627472616374) 2, [Multiply](Patterns.Money.md#/declarations/function/4d756c7469706c79) 1, [LessThan](Patterns.Money.md#/declarations/function/4c6573735468616e) 3, [GreaterThan](Patterns.Money.md#/declarations/function/477265617465725468616e) 3, [Allocate](Patterns.Money.md#/declarations/function/416c6c6f63617465) 10, [AllocateEvenly](Patterns.Money.md#/declarations/function/416c6c6f636174654576656e6c79) 5, [AllocationDrift](Patterns.Money.md#/declarations/function/416c6c6f636174696f6e4472696674) 9)
-- **Forall claims:** none
+- **Claims about all inputs:** none
 - **Outcomes:** 22 of 22 with passing evidence (22 by examples: [Add](Patterns.Money.md#/declarations/function/416464) 2, [Subtract](Patterns.Money.md#/declarations/function/5375627472616374) 2, [LessThan](Patterns.Money.md#/declarations/function/4c6573735468616e) 2, [GreaterThan](Patterns.Money.md#/declarations/function/477265617465725468616e) 2, [Allocate](Patterns.Money.md#/declarations/function/416c6c6f63617465) 8, [AllocateEvenly](Patterns.Money.md#/declarations/function/416c6c6f636174654576656e6c79) 4, [AllocationDrift](Patterns.Money.md#/declarations/function/416c6c6f636174696f6e4472696674) 2)
-- **Mutations:** [57 variants](Patterns.Money.md#/evidence) · 55 detected · 2 equivalent
-- **Trust:** none
-
-## Verification work
-
-- `Patterns.Money.Add` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 2, Boundary 23, Draw 102. Independent draws 12. Generator 4, seed 42.
-- `Patterns.Money.Subtract` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 2, Boundary 23, Draw 103. Independent draws 12. Generator 4, seed 42.
-- `Patterns.Money.Multiply` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 1, Boundary 22, Draw 103. Independent draws 12. Generator 4, seed 42.
-- `Patterns.Money.LessThan` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 3, Boundary 23, Draw 102. Independent draws 12. Generator 4, seed 42.
-- `Patterns.Money.GreaterThan` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 3, Boundary 23, Draw 101. Independent draws 12. Generator 4, seed 42.
-- `Patterns.Money.Allocate` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 10, Trace 8, Boundary 99, Draw 12. Independent draws 12. Generator 4, seed 42.
-- `Patterns.Money.AllocateEvenly` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 5, Boundary 46, Draw 75. Independent draws 12. Generator 4, seed 42.
-- `Patterns.Money.AllocationDrift` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 9, Boundary 105, Draw 12. Independent draws 12. Generator 4, seed 42.
-- Exploration · questions 8, failures 0, unresolved 8.
-- Inputs from the budget 1000. Evaluator calls 1000, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [57 changes](Patterns.Money.md#/evidence) · 55 detected · 2 equivalent
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -95,7 +79,7 @@ MoneyValue {
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 4 variants · 3 by rows · 1 equivalent (Z3)
+**Mutation:** 4 changes · 3 caught by examples · 1 proved equivalent
 
 - `a.Currency == b.Currency -> true` (occurrence 1) caught by `Patterns.Money.Add` ["different currency rejects", row 1](Patterns.Money.md#/functions/Add/verify/2/row/1)
 - `== -> !=` (occurrence 1) caught by `Patterns.Money.Add` ["different currency rejects", row 1](Patterns.Money.md#/functions/Add/verify/2/row/1), `Patterns.Money.Add` ["same currency adds", row 1](Patterns.Money.md#/functions/Add/verify/1/row/1)
@@ -131,7 +115,7 @@ MoneyValue {
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 4 variants · 4 by rows
+**Mutation:** 4 changes · 4 caught by examples
 
 - `(a: MoneyValue, b: MoneyValue) -> (b: MoneyValue, a: MoneyValue)` (occurrence 1) caught by `Patterns.Money.Subtract` ["subtraction may go negative (signed amounts)", row 1](Patterns.Money.md#/functions/Subtract/verify/1/row/1)
 - `a.Currency == b.Currency -> true` (occurrence 1) caught by `Patterns.Money.Subtract` ["different currency rejects", row 1](Patterns.Money.md#/functions/Subtract/verify/2/row/1)
@@ -157,9 +141,9 @@ MoneyValue {
   - `(MoneyValue.TenUsd, -2.0)` is { Amount: -20.00, Currency: "USD" } _[verified]_ — returned a value
     - checks `result.Amount`, `result.Currency`
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 1 variants · 1 by analysis
+**Mutation:** 1 change · 1 rejected by the compiler
 
 <a id="/declarations/function/4c6573735468616e"></a>
 
@@ -184,7 +168,7 @@ MoneyValue {
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 4 variants · 4 by rows
+**Mutation:** 4 changes · 4 caught by examples
 
 - `(a: MoneyValue, b: MoneyValue) -> (b: MoneyValue, a: MoneyValue)` (occurrence 1) caught by `Patterns.Money.LessThan` ["orders by amount", row 1](Patterns.Money.md#/functions/LessThan/verify/1/row/1)
 - `a.Currency == b.Currency -> true` (occurrence 1) caught by `Patterns.Money.LessThan` ["different currency rejects", row 1](Patterns.Money.md#/functions/LessThan/verify/2/row/1)
@@ -214,7 +198,7 @@ MoneyValue {
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 4 variants · 4 by rows
+**Mutation:** 4 changes · 4 caught by examples
 
 - `(a: MoneyValue, b: MoneyValue) -> (b: MoneyValue, a: MoneyValue)` (occurrence 1) caught by `Patterns.Money.GreaterThan` ["orders by amount", row 1](Patterns.Money.md#/functions/GreaterThan/verify/1/row/1)
 - `a.Currency == b.Currency -> true` (occurrence 1) caught by `Patterns.Money.GreaterThan` ["different currency rejects", row 1](Patterns.Money.md#/functions/GreaterThan/verify/2/row/1)
@@ -315,7 +299,7 @@ DECISION (minor unit): cents — `unitsPerMajor` 100.0 and `minorUnit`
 
 **Evidence:** 8 outcomes · 8 by rows · CC 5
 
-**Mutation:** 32 variants · 24 by rows · 7 by analysis · 1 equivalent (Z3)
+**Mutation:** 32 changes · 24 caught by examples · 7 rejected by the compiler · 1 proved equivalent
 
 - `check total.Amount == total.Amount rounded Floor by 0.01; check weights.all(x => x >= 0.0) -> check weights.all(x => x >= 0.0); check total.Amount == total.Amount rounded Floor by 0.01` (occurrence 1) caught by `Patterns.Money.Allocate` ["off-grid total rejects", row 3](Patterns.Money.md#/functions/Allocate/verify/6/row/3)
 - `total.Amount == total.Amount rounded Floor by 0.01 -> true` (occurrence 1) caught by `Patterns.Money.Allocate` ["off-grid total rejects", row 1](Patterns.Money.md#/functions/Allocate/verify/6/row/1), `Patterns.Money.Allocate` ["off-grid total rejects", row 2](Patterns.Money.md#/functions/Allocate/verify/6/row/2), `Patterns.Money.Allocate` ["off-grid total rejects", row 3](Patterns.Money.md#/functions/Allocate/verify/6/row/3), `Patterns.Money.AllocateEvenly` ["off-grid total rejects", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/4/row/1), `Patterns.Money.AllocationDrift` ["off-grid total rejects", row 1](Patterns.Money.md#/functions/AllocationDrift/verify/3/row/1)
@@ -379,7 +363,7 @@ if your domain splits an amount more than a hundred ways.
 
 **Evidence:** 4 outcomes · 4 by rows · CC 3
 
-**Mutation:** 4 variants · 4 by rows
+**Mutation:** 4 changes · 4 caught by examples
 
 - `parts > 0 -> true` (occurrence 1) caught by `Patterns.Money.AllocateEvenly` ["zero parts reject", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/2/row/1)
 - `> -> >=` (occurrence 1) caught by `Patterns.Money.AllocateEvenly` ["zero parts reject", row 1](Patterns.Money.md#/functions/AllocateEvenly/verify/2/row/1)
@@ -435,7 +419,7 @@ Kept in the template so the property survives every local edit.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 4 variants · 4 by rows
+**Mutation:** 4 changes · 4 caught by examples
 
 - `weights.all(x => x >= 0.0) -> true` (occurrence 1) caught by `Patterns.Money.AllocationDrift` ["off-grid total rejects", row 2](Patterns.Money.md#/functions/AllocationDrift/verify/3/row/2)
 - `>= -> >` (occurrence 1) caught by `Patterns.Money.AllocationDrift` ["parts always sum to the whole", row 6](Patterns.Money.md#/functions/AllocationDrift/verify/1/row/6)
@@ -499,13 +483,29 @@ Currency: "USD"
 | `Weight` | `Decimal` |
 | `BaseMinor` | `Rational` |
 
+## Verification work
+
+- `Patterns.Money.Add` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 2, Boundary 23, Draw 102. Independent draws 12. Generator 4, seed 42.
+- `Patterns.Money.Subtract` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 2, Boundary 23, Draw 103. Independent draws 12. Generator 4, seed 42.
+- `Patterns.Money.Multiply` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 1, Boundary 22, Draw 103. Independent draws 12. Generator 4, seed 42.
+- `Patterns.Money.LessThan` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 3, Boundary 23, Draw 102. Independent draws 12. Generator 4, seed 42.
+- `Patterns.Money.GreaterThan` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 3, Boundary 23, Draw 101. Independent draws 12. Generator 4, seed 42.
+- `Patterns.Money.Allocate` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 10, Trace 8, Boundary 99, Draw 12. Independent draws 12. Generator 4, seed 42.
+- `Patterns.Money.AllocateEvenly` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 5, Boundary 46, Draw 75. Independent draws 12. Generator 4, seed 42.
+- `Patterns.Money.AllocationDrift` arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0. Evaluator calls 125. Evaluator only. Sources Example 9, Boundary 105, Draw 12. Independent draws 12. Generator 4, seed 42.
+- Exploration · questions 8, failures 0, unresolved 8.
+- Inputs from the budget 1000. Evaluator calls 1000, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
 **Evidence:** 22 outcomes · 22 by rows · CC 19
 
-**Mutation:** 57 variants · 47 by rows · 8 by analysis · 2 equivalent (Z3)
+**Mutation:** 57 changes · 47 caught by examples · 8 rejected by the compiler · 2 proved equivalent
 
 ## Trust
 

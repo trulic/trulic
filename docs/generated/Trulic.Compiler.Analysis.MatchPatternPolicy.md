@@ -28,30 +28,14 @@ _Project: `src/Trulic.Compiler`_
 - A near case is one edit away, or one edit for each three letters · `IsNearCase` · verified
 - One noun for each owner · `CaseNoun` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `c58e51669020`
 
 - **Build:** passed
 - **Examples:** 93 passed ([ClassOfType](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/436c6173734f6654797065) 22, [ClassOfLiteral](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/436c6173734f664c69746572616c) 6, [ClassifyLiteralPattern](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/436c6173736966794c69746572616c5061747465726e) 36, [ClosableByWildcard](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/436c6f7361626c65427957696c6463617264) 6, [RemediesFor](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/52656d6564696573466f72) 6, [SpellsCase](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/5370656c6c7343617365) 5, [IsNearCase](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/49734e65617243617365) 8, [CaseNoun](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/436173654e6f756e) 4)
-- **Forall claims:** none
+- **Claims about all inputs:** none
 - **Outcomes:** 45 of 45 with passing evidence (45 by examples: [ClassOfType](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/436c6173734f6654797065) 15, [ClassOfLiteral](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/436c6173734f664c69746572616c) 6, [ClassifyLiteralPattern](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/436c6173736966794c69746572616c5061747465726e) 8, [ClosableByWildcard](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/436c6f7361626c65427957696c6463617264) 6, [RemediesFor](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/52656d6564696573466f72) 6, [CaseNoun](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/declarations/function/436173654e6f756e) 4)
-- **Mutations:** [49 variants](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/evidence) · 49 detected
-- **Trust:** none
-
-## Verification work
-
-- `Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfLiteral` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 6, Boundary 7, Draw 13. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern` arguments · routine check · reached the input budget. Population 36 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Boundary 3, Draw 10. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 8, Boundary 7, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard` arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor` arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 8, failures 0, unresolved 5.
-- Inputs from the budget 96. Evaluator calls 96, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [49 changes](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/evidence) · 49 detected
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -127,7 +111,7 @@ Time, and CalendarDuration and Zone join them for the same reason.
 
 **Evidence:** 15 outcomes · 15 by rows · CC 15
 
-**Mutation:** 15 variants · 15 by rows
+**Mutation:** 15 changes · 15 caught by examples
 
 - `ScalarClass.Bool -> ScalarClass.Integral` (occurrence 1) caught by `Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType` ["Scalar classes of type names", row 1](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfType/verify/1/row/1)
 - `ScalarClass.Integral -> ScalarClass.Fractional` (occurrence 1) caught by `Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType` ["Scalar classes of type names", row 2](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfType/verify/1/row/2)
@@ -177,7 +161,7 @@ Integer literal does. None declines because the parser never builds one:
 
 **Evidence:** 6 outcomes · 6 by rows · CC 6
 
-**Mutation:** 6 variants · 6 by rows
+**Mutation:** 6 changes · 6 caught by examples
 
 - `ScalarClass.Bool -> ScalarClass.Integral` (occurrence 1) caught by `Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfLiteral` ["Scalar classes of literal kinds", row 1](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfLiteral/verify/1/row/1)
 - `ScalarClass.Integral -> ScalarClass.Fractional` (occurrence 1) caught by `Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfLiteral` ["Scalar classes of literal kinds", row 2](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassOfLiteral/verify/1/row/2)
@@ -262,7 +246,7 @@ second answer, rather than per-width classes squaring this table.
 
 **Evidence:** 8 outcomes · 8 by rows · CC 8
 
-**Mutation:** 9 variants · 9 by rows
+**Mutation:** 9 changes · 9 caught by examples
 
 - `(literal: ScalarClass, subject: ScalarClass) -> (subject: ScalarClass, literal: ScalarClass)` (occurrence 1) caught by `Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern` ["Literal pattern fit, all 36 pairs", row 14](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/14), `Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern` ["Literal pattern fit, all 36 pairs", row 9](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/9)
 - `LiteralPatternFit.Undetermined -> LiteralPatternFit.Compatible` (occurrence 1) caught by `Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern` ["Literal pattern fit, all 36 pairs", row 31](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/31), `Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern` ["Literal pattern fit, all 36 pairs", row 32](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/32), `Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern` ["Literal pattern fit, all 36 pairs", row 33](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/33), `Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern` ["Literal pattern fit, all 36 pairs", row 34](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/34), `Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern` ["Literal pattern fit, all 36 pairs", row 35](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/35), `Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern` ["Literal pattern fit, all 36 pairs", row 36](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClassifyLiteralPattern/verify/1/row/36)
@@ -314,7 +298,7 @@ destructuring arm over the subject's own members, for every Opaque name.
 
 **Evidence:** 6 outcomes · 6 by rows · CC 6
 
-**Mutation:** 6 variants · 6 by rows
+**Mutation:** 6 changes · 6 caught by examples
 
 - `true -> false` (occurrence 1) caught by `Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard` ["Which domains the value-match rule owns", row 1](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClosableByWildcard/verify/1/row/1)
 - `true -> false` (occurrence 2) caught by `Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard` ["Which domains the value-match rule owns", row 2](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/ClosableByWildcard/verify/1/row/2)
@@ -355,7 +339,7 @@ subject in each covered class.
 
 **Evidence:** 6 outcomes · 6 by rows · CC 6
 
-**Mutation:** 6 variants · 6 by rows
+**Mutation:** 6 changes · 6 caught by examples
 
 - `LiteralRemedy.LiteralOrComparison -> LiteralRemedy.LiteralOnly` (occurrence 1) caught by `Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor` ["Which remedies compile, per subject class", row 3](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/RemediesFor/verify/1/row/3)
 - `LiteralRemedy.LiteralOrComparison -> LiteralRemedy.LiteralOnly` (occurrence 2) caught by `Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor` ["Which remedies compile, per subject class", row 4](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/RemediesFor/verify/1/row/4)
@@ -384,9 +368,9 @@ two spellings differ only in case.
   - `(binder: "drafts", caseName: "Draft")` == false _[verified]_ — returned a value
   - `(binder: "in_review", caseName: "InReview")` == false _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 1 variants · 1 by rows
+**Mutation:** 1 change · 1 caught by examples
 
 - `binder.equalsIgnoringCase(caseName) -> binder == caseName` (occurrence 1) caught by `Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase` ["A binder spells a case when only the case of a letter differs", row 1](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/SpellsCase/verify/1/row/1), `Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase` ["A binder spells a case when only the case of a letter differs", row 2](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/SpellsCase/verify/1/row/2), `Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase` ["A binder spells a case when only the case of a letter differs", row 3](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/SpellsCase/verify/1/row/3)
 
@@ -413,9 +397,9 @@ name. Zero edits is SpellsCase, which has its own diagnostic.
   - <a id="/functions/IsNearCase/verify/1/row/7"></a>`(distance: 3074457345618258602, length: 9223372036854775807)` == true _[verified]_ — returned a value
   - <a id="/functions/IsNearCase/verify/1/row/8"></a>`(distance: 3074457345618258603, length: 9223372036854775807)` == false _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 6 variants · 6 by rows
+**Mutation:** 6 changes · 6 caught by examples
 
 - `(distance: Integer, length: Integer) -> (length: Integer, distance: Integer)` (occurrence 1) caught by `Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase` ["A near case is one edit away, or one edit for each three letters", row 2](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/IsNearCase/verify/1/row/2), `Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase` ["A near case is one edit away, or one edit for each three letters", row 3](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/IsNearCase/verify/1/row/3), `Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase` ["A near case is one edit away, or one edit for each three letters", row 5](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/IsNearCase/verify/1/row/5), `Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase` ["A near case is one edit away, or one edit for each three letters", row 7](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/IsNearCase/verify/1/row/7)
 - `&& -> ||` (occurrence 1) caught by `Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase` ["A near case is one edit away, or one edit for each three letters", row 1](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/IsNearCase/verify/1/row/1), `Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase` ["A near case is one edit away, or one edit for each three letters", row 4](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/IsNearCase/verify/1/row/4), `Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase` ["A near case is one edit away, or one edit for each three letters", row 6](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/IsNearCase/verify/1/row/6), `Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase` ["A near case is one edit away, or one edit for each three letters", row 8](Trulic.Compiler.Analysis.MatchPatternPolicy.md#/functions/IsNearCase/verify/1/row/8)
@@ -449,7 +433,7 @@ The word a message uses for a case of each owner.
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 ## Unions
 
@@ -512,13 +496,29 @@ error.
 - **`TypeCase`**
 - **`Kind`**
 
+## Verification work
+
+- `Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfLiteral` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 6, Boundary 7, Draw 13. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern` arguments · routine check · reached the input budget. Population 36 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.MatchPatternPolicy.SpellsCase` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Boundary 3, Draw 10. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.MatchPatternPolicy.IsNearCase` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 8, Boundary 7, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.MatchPatternPolicy.ClosableByWildcard` arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.MatchPatternPolicy.RemediesFor` arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.MatchPatternPolicy.CaseNoun` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 8, failures 0, unresolved 5.
+- Inputs from the budget 96. Evaluator calls 96, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
 **Evidence:** 45 outcomes · 45 by rows · CC 47
 
-**Mutation:** 49 variants · 49 by rows
+**Mutation:** 49 changes · 49 caught by examples
 
 ## Trust
 

@@ -17,23 +17,14 @@ _Project: `examples`_
 - against the run's clock · `IsPastDeadline` · verified
 - the deadline itself is not past · `IsPastDeadline` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `c58e51669020`
 
 - **Build:** passed
 - **Examples:** 2 passed ([IsPastDeadline](Examples.TrustEntries.md#/declarations/function/497350617374446561646c696e65) 2)
-- **Forall claims:** none
-- **Outcomes:** no decision
-- **Mutations:** [1 variant](Examples.TrustEntries.md#/evidence) · 1 detected
-- **Trust:** [1 contextual default](Examples.TrustEntries.md#/trust)
-
-## Verification work
-
-- `Examples.TrustEntries.IsPastDeadline` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Boundary 11, Draw 4. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 1, failures 0, unresolved 1.
-- Inputs from the budget 17. Evaluator calls 17, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Claims about all inputs:** none
+- **Outcomes:** no branch outcomes to cover
+- **Would we notice a change?** [1 change](Examples.TrustEntries.md#/evidence) · 1 detected
+- **Assumptions and limits:** [1 contextual default](Examples.TrustEntries.md#/trust)
 
 ## Functions
 
@@ -56,19 +47,28 @@ Trust section names; the second states it.
 - **the deadline itself is not past** _[verified]_ — listed examples checked
   - <a id="/functions/IsPastDeadline/verify/2/row/1"></a>`("2026-03-01T00:00:00Z", Moment: "2026-03-01T00:00:00Z")` == false _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 1 variants · 1 by rows
+**Mutation:** 1 change · 1 caught by examples
 
 - `> -> >=` (occurrence 1) caught by `Examples.TrustEntries.IsPastDeadline` ["the deadline itself is not past", row 1](Examples.TrustEntries.md#/functions/IsPastDeadline/verify/2/row/1)
+
+## Verification work
+
+- `Examples.TrustEntries.IsPastDeadline` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Boundary 11, Draw 4. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 1, failures 0, unresolved 1.
+- Inputs from the budget 17. Evaluator calls 17, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
 
 <a id="/evidence"></a>
 
 ## Module evidence
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 1 variants · 1 by rows
+**Mutation:** 1 change · 1 caught by examples
 
 <a id="/trust"></a>
 

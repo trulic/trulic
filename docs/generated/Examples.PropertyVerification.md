@@ -39,39 +39,14 @@ _Project: `examples`_
 - 10% off 100 · `ApplyDiscount` · verified
 - both bounds belong to the range · `Amount` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `c58e51669020`
 
 - **Build:** passed
 - **Examples:** 14 passed ([Double](Examples.PropertyVerification.md#/declarations/function/446f75626c65) 5, [Sum](Examples.PropertyVerification.md#/declarations/function/53756d) 1, [Abs](Examples.PropertyVerification.md#/declarations/function/416273) 3, [ApplyDiscount](Examples.PropertyVerification.md#/declarations/function/4170706c79446973636f756e74) 1, [Amount](Examples.PropertyVerification.md#/declarations/alias/416d6f756e74) 4)
-- **Forall claims:** 6 proven: [Double “doubling equals self addition”](Examples.PropertyVerification.md#/functions/Double/forall/1) `forall (n) where n >= DoubleMin && n <= DoubleMax`, [Sum “addition commutes”](Examples.PropertyVerification.md#/functions/Sum/forall/1) `forall (a, b)`, [Sum “adding zero reaches no defect”](Examples.PropertyVerification.md#/functions/Sum/forall/2) `forall (a)`, [Abs “non-negative input passes through unchanged”](Examples.PropertyVerification.md#/functions/Abs/forall/1) `forall (n: Integer) where n >= 0`, [ApplyDiscount “zero rate is the identity”](Examples.PropertyVerification.md#/functions/ApplyDiscount/forall/1) `forall (amount)`, [ApplyDiscount “non-negative rate never inflates a non-negative amount”](Examples.PropertyVerification.md#/functions/ApplyDiscount/forall/2) `forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0`
+- **Claims about all inputs:** 6 proven: [Double “doubling equals self addition”](Examples.PropertyVerification.md#/functions/Double/forall/1) `forall (n) where n >= DoubleMin && n <= DoubleMax`, [Sum “addition commutes”](Examples.PropertyVerification.md#/functions/Sum/forall/1) `forall (a, b)`, [Sum “adding zero reaches no defect”](Examples.PropertyVerification.md#/functions/Sum/forall/2) `forall (a)`, [Abs “non-negative input passes through unchanged”](Examples.PropertyVerification.md#/functions/Abs/forall/1) `forall (n: Integer) where n >= 0`, [ApplyDiscount “zero rate is the identity”](Examples.PropertyVerification.md#/functions/ApplyDiscount/forall/1) `forall (amount)`, [ApplyDiscount “non-negative rate never inflates a non-negative amount”](Examples.PropertyVerification.md#/functions/ApplyDiscount/forall/2) `forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0`
 - **Outcomes:** 12 of 12 with passing evidence (11 by examples: [Double](Examples.PropertyVerification.md#/declarations/function/446f75626c65) 4, [Amount](Examples.PropertyVerification.md#/declarations/alias/416d6f756e74) 4, [Abs](Examples.PropertyVerification.md#/declarations/function/416273) 3 · 1 by proof: [Abs](Examples.PropertyVerification.md#/declarations/function/416273) 1)
-- **Mutations:** [19 variants](Examples.PropertyVerification.md#/evidence) · 18 detected · 1 equivalent
-- **Trust:** none
-
-## Verification work
-
-- `Examples.PropertyVerification.Double` at 44:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 4, lost 0. Completed checks per assertion #1 = 196. Evaluator calls 196, reused observations 0.
-- `Examples.PropertyVerification.Sum` at 71:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 0, lost 0. Completed checks per assertion #1 = 200. Evaluator calls 400, reused observations 0.
-- `Examples.PropertyVerification.Sum` at 74:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 0, lost 0. Completed checks per assertion #1 = 200. Evaluator calls 200, reused observations 0.
-- `Examples.PropertyVerification.Abs` at 98:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 105, lost 0. Completed checks per assertion #1 = 95. Evaluator calls 95, reused observations 0.
-- `Examples.PropertyVerification.ApplyDiscount` at 112:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 0, lost 0. Completed checks per assertion #1 = 200. Evaluator calls 200, reused observations 0.
-- `Examples.PropertyVerification.ApplyDiscount` at 115:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 164, lost 0. Completed checks per assertion #1 = 36. Evaluator calls 36, reused observations 0.
-- `Examples.PropertyVerification.Double` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 5, Boundary 16, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Examples.PropertyVerification.Sum` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 1, Boundary 15, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Examples.PropertyVerification.Abs` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 3, Boundary 8, Draw 11. Independent draws 1. Generator 4, seed 42.
-- `Examples.PropertyVerification.ApplyDiscount` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 1, Boundary 15, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Examples.PropertyVerification.Double` claim at 44:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 17 of 17, checked 12, excluded 5, lost 0. Evaluator calls 12. Evaluator only. Sources Example 5, Boundary 16, Draw 1. Independent draws 0. Generator 4, seed 42.
-- `Examples.PropertyVerification.Sum` claim at 71:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 34. Evaluator only. Sources Example 1, Boundary 15, Draw 1. Independent draws 0. Generator 4, seed 42.
-- `Examples.PropertyVerification.Sum` claim at 74:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 10 of 17, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 1, Boundary 8, Draw 1. Independent draws 0. Generator 4, seed 42.
-- `Examples.PropertyVerification.Abs` claim at 98:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 17 of 17, checked 6, excluded 11, lost 0. Evaluator calls 6. Evaluator only. Sources Example 3, Boundary 8, Draw 11. Independent draws 0. Generator 4, seed 42.
-- `Examples.PropertyVerification.ApplyDiscount` claim at 112:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 10 of 17, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 1, Boundary 8, Draw 1. Independent draws 0. Generator 4, seed 42.
-- `Examples.PropertyVerification.ApplyDiscount` claim at 115:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 17 of 17, checked 8, excluded 9, lost 0. Evaluator calls 8. Evaluator only. Sources Example 1, Boundary 15, Draw 1. Independent draws 0. Generator 4, seed 42.
-- Exploration · questions 10, failures 0, unresolved 4.
-- Inputs from the budget 68. Evaluator calls 148, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-- Claim samples 6 · evaluator calls 1127, reused observations 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [19 changes](Examples.PropertyVerification.md#/evidence) · 18 detected · 1 equivalent
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -101,7 +76,7 @@ every call. The claim compares multiplication and addition on that range.
   - <a id="/functions/Double/verify/1/row/4"></a>`4611686018427387903` == 9223372036854775806 _[verified]_ — returned a value
   - `4611686018427387904` rejects IntegerError.ResultOutOfRange _[verified]_ — rejected
 
-**Forall claims:**
+**Claims about all inputs:**
 
 - <a id="/functions/Double/forall/1"></a>**doubling equals self addition** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (n) where n >= DoubleMin && n <= DoubleMax`
   - Row 1 excludes inputs that `Examples.PropertyVerification.Double` rejects (line 45, column 5).
@@ -109,7 +84,7 @@ every call. The claim compares multiplication and addition on that range.
 
 **Evidence:** 4 outcomes · 4 by rows · CC 3
 
-**Mutation:** 6 variants · 3 by rows · 3 by defect
+**Mutation:** 6 changes · 3 caught by examples · 3 caused runtime errors
 
 - `>= -> >` (occurrence 1) caught by `Examples.PropertyVerification.Double` ["limits of a doubled integer", row 2](Examples.PropertyVerification.md#/functions/Double/verify/1/row/2)
 - `<= -> <` (occurrence 1) caught by `Examples.PropertyVerification.Double` ["limits of a doubled integer", row 4](Examples.PropertyVerification.md#/functions/Double/verify/1/row/4)
@@ -129,16 +104,16 @@ The result remains Rational until an explicit representation conversion.
 - **concrete case** _[verified]_ — listed examples checked
   - <a id="/functions/Sum/verify/1/row/1"></a>`(a: 1.50, b: 2.50)` == 4.00 _[verified]_ — returned a value
 
-**Forall claims:**
+**Claims about all inputs:**
 
 - <a id="/functions/Sum/forall/1"></a>**addition commutes** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (a, b)`
   - `(a, b)` == it(b, a) — inferred: `a: Amount`, `b: Amount`, `it(b, a): Rational`
 - <a id="/functions/Sum/forall/2"></a>**adding zero reaches no defect** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (a)`
   - `(a, 0.0)` == a + 0.0 — inferred: `a: Amount`, `a + 0.0: Rational`
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 1 variants · 1 by rows
+**Mutation:** 1 change · 1 caught by examples
 
 - `+ -> -` (occurrence 1) caught by `Examples.PropertyVerification.Sum` ["concrete case", row 1](Examples.PropertyVerification.md#/functions/Sum/verify/1/row/1)
 
@@ -171,7 +146,7 @@ quantify over a type that isn't a parameter of the function.
   - <a id="/functions/Abs/verify/1/row/2"></a>`-9223372036854775807` == 9223372036854775807 _[verified]_ — returned a value
   - <a id="/functions/Abs/verify/1/row/3"></a>`-5` == 5 _[verified]_ — returned a value
 
-**Forall claims:**
+**Claims about all inputs:**
 
 - <a id="/functions/Abs/forall/1"></a>**non-negative input passes through unchanged** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (n: Integer) where n >= 0`
   - Row 1 excludes inputs that `Examples.PropertyVerification.Abs` rejects (line 99, column 5).
@@ -179,7 +154,7 @@ quantify over a type that isn't a parameter of the function.
 
 **Evidence:** 4 outcomes · 3 by rows · 1 by proof · CC 3
 
-**Mutation:** 4 variants · 1 by rows · 2 by defect · 1 equivalent (Z3)
+**Mutation:** 4 changes · 1 caught by examples · 2 caused runtime errors · 1 proved equivalent
 
 - `!= -> ==` (occurrence 1) caught by `Examples.PropertyVerification.Abs` ["only the smallest integer has no positive counterpart", row 2](Examples.PropertyVerification.md#/functions/Abs/verify/1/row/2), `Examples.PropertyVerification.Abs` ["only the smallest integer has no positive counterpart", row 3](Examples.PropertyVerification.md#/functions/Abs/verify/1/row/3)
 - `- -> +` (occurrence 1) caught by `Examples.PropertyVerification.Abs` ["only the smallest integer has no positive counterpart", row 2](Examples.PropertyVerification.md#/functions/Abs/verify/1/row/2), `Examples.PropertyVerification.Abs` ["only the smallest integer has no positive counterpart", row 3](Examples.PropertyVerification.md#/functions/Abs/verify/1/row/3)
@@ -201,16 +176,16 @@ surfaces on reruns.
 - **10% off 100** _[verified]_ — listed examples checked
   - <a id="/functions/ApplyDiscount/verify/1/row/1"></a>`(amount: 100.00, rate: 0.10)` == 90.00 _[verified]_ — returned a value
 
-**Forall claims:**
+**Claims about all inputs:**
 
 - <a id="/functions/ApplyDiscount/forall/1"></a>**zero rate is the identity** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (amount)`
   - `(amount, 0.0)` == amount — inferred: `amount: Decimal`
 - <a id="/functions/ApplyDiscount/forall/2"></a>**non-negative rate never inflates a non-negative amount** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0`
   - `(amount, rate)` <= amount — inferred: `amount: Decimal`, `rate: Decimal`
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 3 variants · 2 by rows · 1 by analysis
+**Mutation:** 3 changes · 2 caught by examples · 1 rejected by the compiler
 
 - `(amount: Decimal, rate: Decimal) -> (rate: Decimal, amount: Decimal)` (occurrence 1) caught by `Examples.PropertyVerification.ApplyDiscount` ["10% off 100", row 1](Examples.PropertyVerification.md#/functions/ApplyDiscount/verify/1/row/1)
 - `- -> +` (occurrence 1) caught by `Examples.PropertyVerification.ApplyDiscount` ["10% off 100", row 1](Examples.PropertyVerification.md#/functions/ApplyDiscount/verify/1/row/1)
@@ -259,7 +234,7 @@ domain check before it can become another Amount.
 
 **Evidence:**
 
-- checks: 4 outcomes · 4 by rows · CC 3; mutation: 5 variants · 3 by rows · 2 by defect
+- checks: 4 outcomes · 4 by rows · CC 3; mutation: 5 changes · 3 caught by examples · 2 caused runtime errors
 
 - `&& -> ||` (occurrence 1) caught by `check:Examples.PropertyVerification.Amount` ["both bounds belong to the range", row 1](Examples.PropertyVerification.md#/types/Amount/verify/1/row/1), `check:Examples.PropertyVerification.Amount` ["both bounds belong to the range", row 4](Examples.PropertyVerification.md#/types/Amount/verify/1/row/4)
 - `value >= -1000000.0 && value <= 1000000.0 -> value <= 1000000.0` (occurrence 1) caught by `check:Examples.PropertyVerification.Amount` ["both bounds belong to the range", row 1](Examples.PropertyVerification.md#/types/Amount/verify/1/row/1)
@@ -279,13 +254,38 @@ domain check before it can become another Amount.
 
 - **`OutOfRange`**
 
+## Verification work
+
+- `Examples.PropertyVerification.Double` at 44:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 4, lost 0. Completed checks per assertion #1 = 196. Evaluator calls 196, reused observations 0.
+- `Examples.PropertyVerification.Sum` at 71:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 0, lost 0. Completed checks per assertion #1 = 200. Evaluator calls 400, reused observations 0.
+- `Examples.PropertyVerification.Sum` at 74:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 0, lost 0. Completed checks per assertion #1 = 200. Evaluator calls 200, reused observations 0.
+- `Examples.PropertyVerification.Abs` at 98:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 105, lost 0. Completed checks per assertion #1 = 95. Evaluator calls 95, reused observations 0.
+- `Examples.PropertyVerification.ApplyDiscount` at 112:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 0, lost 0. Completed checks per assertion #1 = 200. Evaluator calls 200, reused observations 0.
+- `Examples.PropertyVerification.ApplyDiscount` at 115:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 164, lost 0. Completed checks per assertion #1 = 36. Evaluator calls 36, reused observations 0.
+- `Examples.PropertyVerification.Double` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 5, Boundary 16, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.PropertyVerification.Sum` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 1, Boundary 15, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.PropertyVerification.Abs` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 3, Boundary 8, Draw 11. Independent draws 1. Generator 4, seed 42.
+- `Examples.PropertyVerification.ApplyDiscount` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 1, Boundary 15, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.PropertyVerification.Double` claim at 44:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 17 of 17, checked 12, excluded 5, lost 0. Evaluator calls 12. Evaluator only. Sources Example 5, Boundary 16, Draw 1. Independent draws 0. Generator 4, seed 42.
+- `Examples.PropertyVerification.Sum` claim at 71:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 34. Evaluator only. Sources Example 1, Boundary 15, Draw 1. Independent draws 0. Generator 4, seed 42.
+- `Examples.PropertyVerification.Sum` claim at 74:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 10 of 17, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 1, Boundary 8, Draw 1. Independent draws 0. Generator 4, seed 42.
+- `Examples.PropertyVerification.Abs` claim at 98:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 17 of 17, checked 6, excluded 11, lost 0. Evaluator calls 6. Evaluator only. Sources Example 3, Boundary 8, Draw 11. Independent draws 0. Generator 4, seed 42.
+- `Examples.PropertyVerification.ApplyDiscount` claim at 112:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 10 of 17, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 1, Boundary 8, Draw 1. Independent draws 0. Generator 4, seed 42.
+- `Examples.PropertyVerification.ApplyDiscount` claim at 115:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 17 of 17, checked 8, excluded 9, lost 0. Evaluator calls 8. Evaluator only. Sources Example 1, Boundary 15, Draw 1. Independent draws 0. Generator 4, seed 42.
+- Exploration · questions 10, failures 0, unresolved 4.
+- Inputs from the budget 68. Evaluator calls 148, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+- Claim samples 6 · evaluator calls 1127, reused observations 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
 **Evidence:** 12 outcomes · 11 by rows · 1 by proof · CC 11
 
-**Mutation:** 19 variants · 10 by rows · 7 by defect · 1 by analysis · 1 equivalent (Z3)
+**Mutation:** 19 changes · 10 caught by examples · 7 caused runtime errors · 1 rejected by the compiler · 1 proved equivalent
 
 ## Trust
 

@@ -22,14 +22,14 @@ _Implemented by: `Encoding.impl.cs`_
 - UTF-8 encoding · `ToUtf8` · verified
 - decodes valid UTF-8, rejects invalid bytes · `FromUtf8` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `c58e51669020`
 
 - **Build:** passed
 - **Examples:** 16 passed ([ToHex](Standard.Encoding.md#/declarations/function/546f486578) 2, [FromHex](Standard.Encoding.md#/declarations/function/46726f6d486578) 2, [ToBase64](Standard.Encoding.md#/declarations/function/546f426173653634) 2, [FromBase64](Standard.Encoding.md#/declarations/function/46726f6d426173653634) 5, [ToUtf8](Standard.Encoding.md#/declarations/function/546f55746638) 3, [FromUtf8](Standard.Encoding.md#/declarations/function/46726f6d55746638) 2)
-- **Forall claims:** none
-- **Outcomes:** no decision
-- **Mutations:** no variants
-- **Trust:** none
+- **Claims about all inputs:** none
+- **Outcomes:** no branch outcomes to cover
+- **Would we notice a change?** no changes tested
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -162,9 +162,9 @@ Errors that can occur during encoding/decoding operations.
 
 ## Module evidence
 
-**Evidence:** no decision · CC 0
+**Evidence:** no branch outcomes to cover · CC 0
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 ## Trust
 

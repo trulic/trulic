@@ -18,14 +18,15 @@ public sealed class ExplainCommandTests
     [Theory]
     [InlineData("TRULIC3020")]
     [InlineData("trulic3020")]
+    [InlineData("TRULIC3017")]
     public void ACodeWithAnExplanation_PrintsTheWholeText(string code)
     {
         var (exit, output) = CliCommandHarness.Run<ExplainCommand>("explain", code);
 
         Assert.Equal(0, exit);
         Assert.Equal(
-            Doc("explanations", "TRULIC3020.md")
-                .Replace("```trulic fails TRULIC3020\n", "```trulic\n", StringComparison.Ordinal)
+            Doc("explanations", code.ToUpperInvariant() + ".md")
+                .Replace($"```trulic fails {code.ToUpperInvariant()}\n", "```trulic\n", StringComparison.Ordinal)
                 .Replace("```trulic emit\n", "```trulic\n", StringComparison.Ordinal),
             output.ReplaceLineEndings("\n"));
     }

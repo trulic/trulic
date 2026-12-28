@@ -83,8 +83,8 @@ public sealed partial class GuideStatementTests : IDisposable
         (string Module, string Rule, string Gap, string Rows)[] table =
         [
             ("Limit", "pure Fee(kg: Integer): Integer {\n return «kg > 20» ? 12 : 5",
-                "(5) == 5\n (30) == 12",
-                "(20) == 5\n (21) == 12"),
+                "(10) == 5\n (30) == 12",
+                "(10) == 5\n (20) == 5\n (30) == 12"),
             ("Both", "pure May(a: Boolean, b: Boolean): Boolean {\n return «a && b»",
                 "(a: true, b: true) == true\n (a: false, b: false) == false",
                 "(a: true, b: true) == true\n (a: false, b: true) == false\n (a: true, b: false) == false"),

@@ -21,27 +21,14 @@ _Project: `examples`_
 - a rate is a share of the whole · `Rate` · verified
 - lifecycle · `Order` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `c58e51669020`
 
 - **Build:** passed
 - **Examples:** 19 passed ([AmountDue](Commerce.Orders.md#/declarations/function/416d6f756e74447565) 2, [IsOverdue](Commerce.Orders.md#/declarations/function/49734f766572647565) 4, [Money](Commerce.Orders.md#/declarations/alias/4d6f6e6579) 2, [Rate](Commerce.Orders.md#/declarations/alias/52617465) 3, [Order](Commerce.Orders.md#/declarations/entity/4f72646572) 8)
-- **Forall claims:** 1 proven: [AmountDue “no discount leaves the total unchanged”](Commerce.Orders.md#/functions/AmountDue/forall/1) `forall (order)`
+- **Claims about all inputs:** 1 proven: [AmountDue “no discount leaves the total unchanged”](Commerce.Orders.md#/functions/AmountDue/forall/1) `forall (order)`
 - **Outcomes:** 11 of 11 with passing evidence (11 by examples: [Money](Commerce.Orders.md#/declarations/alias/4d6f6e6579) 2, [Rate](Commerce.Orders.md#/declarations/alias/52617465) 4, [Order](Commerce.Orders.md#/declarations/entity/4f72646572) 5)
-- **Mutations:** [18 variants](Commerce.Orders.md#/evidence) · 18 detected
-- **Trust:** none
-
-## Verification work
-
-- `Commerce.Orders.AmountDue` at 82:3 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.
-- `Commerce.Orders.Order` arguments · multi-step history · reached the input budget. Reason · depth 3 of 4, 30 steps, 12 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 30. Evaluator only. Sources Boundary 16. Independent draws 0. Generator 4, seed 42.
-- `Commerce.Orders.AmountDue` arguments · multi-step history · reached the input budget. Distinct inputs 29 of 29, checked 29, excluded 0, lost 0. Evaluator calls 29. Evaluator only. Sources Example 2, Boundary 23, Draw 5. Independent draws 2. Generator 4, seed 42.
-- `Commerce.Orders.IsOverdue` arguments · multi-step history · reached the input budget. Distinct inputs 29 of 29, checked 29, excluded 0, lost 0. Evaluator calls 29. Evaluator only. Sources Example 4, Boundary 23, Draw 2. Independent draws 2. Generator 4, seed 42.
-- `Commerce.Orders.AmountDue` claim at 82:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 22 of 29, checked 22, excluded 0, lost 0. Evaluator calls 22. Evaluator only. Sources Example 1, Boundary 19, Draw 5. Independent draws 0. Generator 4, seed 42.
-- Exploration · questions 4, failures 0, unresolved 3.
-- Inputs from the budget 74. Evaluator calls 110, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [18 changes](Commerce.Orders.md#/evidence) · 18 detected
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -57,14 +44,14 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
   - <a id="/functions/AmountDue/verify/1/row/1"></a>`(Order.Draft, 0.10)` == 18.00 _[verified]_ — returned a value
   - `(Order.Draft, 0.00)` == 20.00 _[verified]_ — returned a value
 
-**Forall claims:**
+**Claims about all inputs:**
 
 - <a id="/functions/AmountDue/forall/1"></a>**no discount leaves the total unchanged** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (order)`
   - `(order, 0.0)` == order.Total — inferred: `order: Order`, `order.Total: Money`
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 2 variants · 1 by rows · 1 by analysis
+**Mutation:** 2 changes · 1 caught by examples · 1 rejected by the compiler
 
 - `- -> +` (occurrence 1) caught by `Commerce.Orders.AmountDue` ["discount applies to the total", row 1](Commerce.Orders.md#/functions/AmountDue/verify/1/row/1), `Commerce.Orders.Order` ["lifecycle", row 5](Commerce.Orders.md#/entities/Order/verify/1/row/5)
 
@@ -84,9 +71,9 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
   - <a id="/functions/IsOverdue/verify/1/row/3"></a>`(Order.Draft, Moment: "2026-02-01T00:00:00Z")` == false _[verified]_ — returned a value
   - <a id="/functions/IsOverdue/verify/1/row/4"></a>`(Order.Draft with { Status: OrderStatus.Paid }, Moment: "2026-03-02T00:00:00Z")` == false _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 4 variants · 4 by rows
+**Mutation:** 4 changes · 4 caught by examples
 
 - `&& -> ||` (occurrence 1) caught by `Commerce.Orders.IsOverdue` ["overdue is judged against the supplied clock", row 2](Commerce.Orders.md#/functions/IsOverdue/verify/1/row/2), `Commerce.Orders.IsOverdue` ["overdue is judged against the supplied clock", row 3](Commerce.Orders.md#/functions/IsOverdue/verify/1/row/3), `Commerce.Orders.IsOverdue` ["overdue is judged against the supplied clock", row 4](Commerce.Orders.md#/functions/IsOverdue/verify/1/row/4), `Commerce.Orders.Order` ["lifecycle", row 4](Commerce.Orders.md#/entities/Order/verify/1/row/4)
 - `== -> !=` (occurrence 1) caught by `Commerce.Orders.IsOverdue` ["overdue is judged against the supplied clock", row 1](Commerce.Orders.md#/functions/IsOverdue/verify/1/row/1), `Commerce.Orders.IsOverdue` ["overdue is judged against the supplied clock", row 4](Commerce.Orders.md#/functions/IsOverdue/verify/1/row/4), `Commerce.Orders.Order` ["lifecycle", row 4](Commerce.Orders.md#/entities/Order/verify/1/row/4)
@@ -113,7 +100,7 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 **Evidence:**
 
-- checks: 2 outcomes · 2 by rows · CC 2; mutation: 3 variants · 1 by rows · 2 by analysis
+- checks: 2 outcomes · 2 by rows · CC 2; mutation: 3 changes · 1 caught by examples · 2 rejected by the compiler
 
 - `value >= 0.0 -> true` (occurrence 1) caught by `check:Commerce.Orders.Money` ["zero is money", row 1](Commerce.Orders.md#/types/Money/verify/1/row/1)
 
@@ -136,7 +123,7 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 **Evidence:**
 
-- checks: 4 outcomes · 4 by rows · CC 3; mutation: 6 variants · 1 by rows · 1 by defect · 4 by analysis
+- checks: 4 outcomes · 4 by rows · CC 3; mutation: 6 changes · 1 caught by examples · 1 caused runtime errors · 4 rejected by the compiler
 
 - `value >= 0.0 && value <= 1.0 -> value <= 1.0` (occurrence 1) caught by `check:Commerce.Orders.Rate` ["a rate is a share of the whole", row 1](Commerce.Orders.md#/types/Rate/verify/1/row/1)
 
@@ -263,13 +250,26 @@ flowchart LR
 
 **Evidence:**
 
-- `Pay`: 3 outcomes · 3 by rows · CC 2; mutation: 3 variants · 3 by rows
-- `Ship`: 1 outcomes · 1 by rows · CC 1; mutation: no variants
-- `Cancel`: 1 outcomes · 1 by rows · CC 1; mutation: no variants
+- `Pay`: 3 outcomes · 3 by rows · CC 2; mutation: 3 changes · 3 caught by examples
+- `Ship`: 1 outcome · 1 by rows · CC 1; mutation: No changes tested
+- `Cancel`: 1 outcome · 1 by rows · CC 1; mutation: No changes tested
 
 - `Draft => Paid -> Draft => Shipped` (occurrence 1) caught by `Commerce.Orders.Order` ["lifecycle", row 1](Commerce.Orders.md#/entities/Order/verify/1/row/1), `Commerce.Orders.Order` ["lifecycle", row 3](Commerce.Orders.md#/entities/Order/verify/1/row/3), `Commerce.Orders.Order` ["lifecycle", row 6](Commerce.Orders.md#/entities/Order/verify/1/row/6)
 - `amount == Total -> true` (occurrence 1) caught by `Commerce.Orders.Order` ["lifecycle", row 2](Commerce.Orders.md#/entities/Order/verify/1/row/2)
 - `== -> !=` (occurrence 1) caught by `Commerce.Orders.Order` ["lifecycle", row 1](Commerce.Orders.md#/entities/Order/verify/1/row/1), `Commerce.Orders.Order` ["lifecycle", row 2](Commerce.Orders.md#/entities/Order/verify/1/row/2)
+
+## Verification work
+
+- `Commerce.Orders.AmountDue` at 82:3 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.
+- `Commerce.Orders.Order` arguments · multi-step history · reached the input budget. Reason · depth 3 of 4, 30 steps, 12 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 30. Evaluator only. Sources Boundary 16. Independent draws 0. Generator 4, seed 42.
+- `Commerce.Orders.AmountDue` arguments · multi-step history · reached the input budget. Distinct inputs 29 of 29, checked 29, excluded 0, lost 0. Evaluator calls 29. Evaluator only. Sources Example 2, Boundary 23, Draw 5. Independent draws 2. Generator 4, seed 42.
+- `Commerce.Orders.IsOverdue` arguments · multi-step history · reached the input budget. Distinct inputs 29 of 29, checked 29, excluded 0, lost 0. Evaluator calls 29. Evaluator only. Sources Example 4, Boundary 23, Draw 2. Independent draws 2. Generator 4, seed 42.
+- `Commerce.Orders.AmountDue` claim at 82:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 22 of 29, checked 22, excluded 0, lost 0. Evaluator calls 22. Evaluator only. Sources Example 1, Boundary 19, Draw 5. Independent draws 0. Generator 4, seed 42.
+- Exploration · questions 4, failures 0, unresolved 3.
+- Inputs from the budget 74. Evaluator calls 110, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
 
 <a id="/evidence"></a>
 
@@ -277,7 +277,7 @@ flowchart LR
 
 **Evidence:** 11 outcomes · 11 by rows · CC 11
 
-**Mutation:** 18 variants · 10 by rows · 1 by defect · 7 by analysis
+**Mutation:** 18 changes · 10 caught by examples · 1 caused runtime errors · 7 rejected by the compiler
 
 ## Trust
 

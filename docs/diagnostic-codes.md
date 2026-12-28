@@ -270,7 +270,7 @@
 | <a id="trulic3014"></a>TRULIC3014 | ExternMissingTestVectors |
 | <a id="trulic3015"></a>TRULIC3015 | ProofDischargeTimedOut |
 | <a id="trulic3016"></a>TRULIC3016 | ProofRefusedDefectReachable |
-| <a id="trulic3017"></a>TRULIC3017 | IndistinguishableMutationVariant |
+| <a id="trulic3017"></a>[TRULIC3017](explanations/TRULIC3017.md) | IndistinguishableMutationVariant |
 | <a id="trulic3018"></a>TRULIC3018 | ProofAssumptionEvidence |
 | <a id="trulic3019"></a>TRULIC3019 | ExternMissingJustification |
 | <a id="trulic3020"></a>[TRULIC3020](explanations/TRULIC3020.md) | UnprovenLanding |

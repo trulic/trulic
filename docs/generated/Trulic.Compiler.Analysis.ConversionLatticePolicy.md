@@ -29,34 +29,14 @@ _Project: `src/Trulic.Compiler`_
 - equality domains · `EqualityAccepts` · verified
 - stored carriers · `StoredCarrier` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `c58e51669020`
 
 - **Build:** passed
 - **Examples:** 86 passed ([RankOf](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/52616e6b4f66) 4, [ScalarStep](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/5363616c617253746570) 8, [StepOf](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/537465704f66) 8, [Fills](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/46696c6c73) 7, [NumericJoin](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/4e756d657269634a6f696e) 6, [JoinOf](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/4a6f696e4f66) 4, [CaseFitOf](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/436173654669744f66) 5, [EntersACaseAsAnElement](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/456e7465727341436173654173416e456c656d656e74) 7, [WidensAsATypeArgument](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/576964656e7341734154797065417267756d656e74) 7, [ComparisonCarrier](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/436f6d70617269736f6e43617272696572) 9, [EqualityAccepts](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/457175616c69747941636365707473) 11, [StoredCarrier](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/53746f72656443617272696572) 10)
-- **Forall claims:** none
+- **Claims about all inputs:** none
 - **Outcomes:** 51 of 51 with passing evidence (51 by examples: [RankOf](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/52616e6b4f66) 4, [ScalarStep](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/5363616c617253746570) 10, [StepOf](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/537465704f66) 7, [Fills](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/46696c6c73) 2, [NumericJoin](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/4e756d657269634a6f696e) 10, [JoinOf](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/4a6f696e4f66) 4, [CaseFitOf](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/436173654669744f66) 6, [EntersACaseAsAnElement](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/456e7465727341436173654173416e456c656d656e74) 3, [WidensAsATypeArgument](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/declarations/function/576964656e7341734154797065417267756d656e74) 5)
-- **Mutations:** [78 variants](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/evidence) · 74 detected · 4 equivalent
-- **Trust:** none
-
-## Verification work
-
-- `Trulic.Compiler.Analysis.ConversionLatticePolicy.RankOf` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 4, Trace 1, Boundary 5, Draw 15. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 8, Trace 1, Boundary 7, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.ConversionLatticePolicy.StepOf` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 8, Boundary 9, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 6, Boundary 9, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOf` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 4, Boundary 9, Draw 7. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Boundary 13, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 9, Boundary 6, Draw 9. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 11, Boundary 6, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 10, Boundary 7, Draw 7. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.ConversionLatticePolicy.Fills` arguments · routine check · checked the full admitted domain. Population 7 before admission. Distinct inputs 7 of 7, checked 7, excluded 0, lost 0. Evaluator calls 7. Evaluator only. Sources Example 7, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.ConversionLatticePolicy.EntersACaseAsAnElement` arguments · routine check · checked the full admitted domain. Population 7 before admission. Distinct inputs 7 of 7, checked 7, excluded 0, lost 0. Evaluator calls 7. Evaluator only. Sources Example 7, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument` arguments · routine check · checked the full admitted domain. Population 7 before admission. Distinct inputs 7 of 7, checked 7, excluded 0, lost 0. Evaluator calls 7. Evaluator only. Sources Example 7, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 12, failures 0, unresolved 9.
-- Inputs from the budget 165. Evaluator calls 165, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [78 changes](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/evidence) · 74 detected · 4 equivalent
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -88,7 +68,7 @@ for a name that is not a number.
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 <a id="/declarations/function/5363616c617253746570"></a>
 
@@ -138,7 +118,7 @@ widens to Decimal or Rational; Decimal widens to Rational. Other distinct pairs 
 
 **Evidence:** 10 outcomes · 10 by rows · CC 5
 
-**Mutation:** 13 variants · 12 by rows · 1 equivalent (exhaustive)
+**Mutation:** 13 changes · 12 caught by examples · 1 equivalent on all inputs
 
 - `(value: String, slot: String) -> (slot: String, value: String)` (occurrence 1) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep` ["scalar steps", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/ScalarStep/verify/1/row/3), `Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep` ["scalar steps", row 4](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/ScalarStep/verify/1/row/4), `Trulic.Compiler.Analysis.ConversionLatticePolicy.StepOf` ["steps", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StepOf/verify/1/row/2), `Trulic.Compiler.Analysis.ConversionLatticePolicy.StepOf` ["steps", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StepOf/verify/1/row/3)
 - `if (value == slot) { … } -> (removed)` (occurrence 1) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep` ["scalar steps", row 1](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/ScalarStep/verify/1/row/1), `Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep` ["scalar steps", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/ScalarStep/verify/1/row/2)
@@ -187,7 +167,7 @@ The step a value takes to fill a slot, by how the two relate.
 
 **Evidence:** 7 outcomes · 7 by rows · CC 7
 
-**Mutation:** 7 variants · 7 by rows
+**Mutation:** 7 changes · 7 caught by examples
 
 - `Step.Identity -> Step.Widen` (occurrence 1) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.StepOf` ["steps", row 1](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StepOf/verify/1/row/1)
 - `ScalarStep(value, slot) -> ScalarStep(slot, value)` (occurrence 1) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.StepOf` ["steps", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StepOf/verify/1/row/2), `Trulic.Compiler.Analysis.ConversionLatticePolicy.StepOf` ["steps", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StepOf/verify/1/row/3)
@@ -223,7 +203,7 @@ Whether a step lets the value fill the slot.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 2 variants · 2 by rows
+**Mutation:** 2 changes · 2 caught by examples
 
 - `false -> true` (occurrence 1) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.Fills` ["filling steps", row 7](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/Fills/verify/1/row/7)
 - `true -> false` (occurrence 1) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.Fills` ["filling steps", row 1](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/Fills/verify/1/row/1), `Trulic.Compiler.Analysis.ConversionLatticePolicy.Fills` ["filling steps", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/Fills/verify/1/row/2), `Trulic.Compiler.Analysis.ConversionLatticePolicy.Fills` ["filling steps", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/Fills/verify/1/row/3), `Trulic.Compiler.Analysis.ConversionLatticePolicy.Fills` ["filling steps", row 4](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/Fills/verify/1/row/4), `Trulic.Compiler.Analysis.ConversionLatticePolicy.Fills` ["filling steps", row 5](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/Fills/verify/1/row/5), `Trulic.Compiler.Analysis.ConversionLatticePolicy.Fills` ["filling steps", row 6](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/Fills/verify/1/row/6)
@@ -272,7 +252,7 @@ it is on (#1120). An empty name is no join.
 
 **Evidence:** 10 outcomes · 10 by rows · CC 5
 
-**Mutation:** 9 variants · 7 by rows · 2 equivalent (exhaustive)
+**Mutation:** 9 changes · 7 caught by examples · 2 equivalent on all inputs
 
 - `if (left == right) { … } -> (removed)` (occurrence 1) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin` ["numeric joins", row 6](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/NumericJoin/verify/1/row/6)
 - `== -> !=` (occurrence 1) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin` ["numeric joins", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/NumericJoin/verify/1/row/2), `Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin` ["numeric joins", row 4](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/NumericJoin/verify/1/row/4), `Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin` ["numeric joins", row 5](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/NumericJoin/verify/1/row/5), `Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin` ["numeric joins", row 6](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/NumericJoin/verify/1/row/6)
@@ -318,7 +298,7 @@ that names each candidate.
 
 **Evidence:** 4 outcomes · 4 by rows · CC 3
 
-**Mutation:** 7 variants · 7 by rows
+**Mutation:** 7 changes · 7 caught by examples
 
 - `if (candidates == 0) { … } -> (removed)` (occurrence 1) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOf` ["join outcomes", row 1](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/JoinOf/verify/1/row/1)
 - `== -> !=` (occurrence 1) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOf` ["join outcomes", row 1](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/JoinOf/verify/1/row/1), `Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOf` ["join outcomes", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/JoinOf/verify/1/row/2), `Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOf` ["join outcomes", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/JoinOf/verify/1/row/3), `Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOf` ["join outcomes", row 4](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/JoinOf/verify/1/row/4)
@@ -371,7 +351,7 @@ case is the value's own type.
 
 **Evidence:** 6 outcomes · 6 by rows · CC 4
 
-**Mutation:** 11 variants · 11 by rows
+**Mutation:** 11 changes · 11 caught by examples
 
 - `(ownType: Integer, converting: Integer) -> (converting: Integer, ownType: Integer)` (occurrence 1) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf` ["case fits", row 1](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/CaseFitOf/verify/1/row/1), `Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf` ["case fits", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/CaseFitOf/verify/1/row/3), `Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf` ["case fits", row 4](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/CaseFitOf/verify/1/row/4)
 - `if (ownType > 0) { … } -> (removed)` (occurrence 1) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf` ["case fits", row 1](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/CaseFitOf/verify/1/row/1), `Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf` ["case fits", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/CaseFitOf/verify/1/row/2)
@@ -416,7 +396,7 @@ trait is no landing inside a container.
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
-**Mutation:** 3 variants · 3 by rows
+**Mutation:** 3 changes · 3 caught by examples
 
 - `true -> false` (occurrence 1) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.EntersACaseAsAnElement` ["case entries of an element", row 1](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EntersACaseAsAnElement/verify/1/row/1)
 - `true -> false` (occurrence 2) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.EntersACaseAsAnElement` ["case entries of an element", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EntersACaseAsAnElement/verify/1/row/2)
@@ -454,7 +434,7 @@ narrows, so it enters no alias and no trait.
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
-**Mutation:** 5 variants · 5 by rows
+**Mutation:** 5 changes · 5 caught by examples
 
 - `true -> false` (occurrence 1) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument` ["type argument steps", row 1](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/WidensAsATypeArgument/verify/1/row/1)
 - `true -> false` (occurrence 2) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument` ["type argument steps", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/WidensAsATypeArgument/verify/1/row/2)
@@ -484,9 +464,9 @@ converts in: a list, an option, a map and either arm of a result.
   - <a id="/functions/ComparisonCarrier/verify/1/row/8"></a>`"String"` == false _[verified]_ — returned a value
   - <a id="/functions/ComparisonCarrier/verify/1/row/9"></a>`"Scalar"` == false _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 7 variants · 7 by rows
+**Mutation:** 7 changes · 7 caught by examples
 
 - `|| -> &&` (occurrence 1) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier` ["comparison carriers", row 1](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/ComparisonCarrier/verify/1/row/1), `Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier` ["comparison carriers", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/ComparisonCarrier/verify/1/row/2), `Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier` ["comparison carriers", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/ComparisonCarrier/verify/1/row/3), `Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier` ["comparison carriers", row 4](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/ComparisonCarrier/verify/1/row/4)
 - `|| -> &&` (occurrence 2) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier` ["comparison carriers", row 1](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/ComparisonCarrier/verify/1/row/1), `Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier` ["comparison carriers", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/ComparisonCarrier/verify/1/row/2), `Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier` ["comparison carriers", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/ComparisonCarrier/verify/1/row/3)
@@ -521,9 +501,9 @@ Numeric equality compares exact values at their common numeric representation.
   - <a id="/functions/EqualityAccepts/verify/1/row/10"></a>`(left: "Integer", right: "String")` == false _[verified]_ — returned a value
   - <a id="/functions/EqualityAccepts/verify/1/row/11"></a>`(left: "String", right: "Boolean")` == false _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 6 variants · 5 by rows · 1 equivalent (exhaustive)
+**Mutation:** 6 changes · 5 caught by examples · 1 equivalent on all inputs
 
 - `|| -> &&` (occurrence 1) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts` ["equality domains", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/2), `Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts` ["equality domains", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/3), `Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts` ["equality domains", row 4](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/4), `Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts` ["equality domains", row 6](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/6)
 - `== -> !=` (occurrence 1) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts` ["equality domains", row 10](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/10), `Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts` ["equality domains", row 11](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/11), `Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts` ["equality domains", row 5](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/5), `Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts` ["equality domains", row 6](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/6), `Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts` ["equality domains", row 7](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/7), `Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts` ["equality domains", row 8](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/8), `Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts` ["equality domains", row 9](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/EqualityAccepts/verify/1/row/9)
@@ -554,9 +534,9 @@ the List/Option/Map boundary; existing consumers also walk Result arms.
   - <a id="/functions/StoredCarrier/verify/1/row/9"></a>`(name: "Result", resultArms: true)` == true _[verified]_ — returned a value
   - <a id="/functions/StoredCarrier/verify/1/row/10"></a>`(name: "String", resultArms: true)` == false _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 8 variants · 8 by rows
+**Mutation:** 8 changes · 8 caught by examples
 
 - `|| -> &&` (occurrence 1) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier` ["stored carriers", row 1](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StoredCarrier/verify/1/row/1), `Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier` ["stored carriers", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StoredCarrier/verify/1/row/2), `Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier` ["stored carriers", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StoredCarrier/verify/1/row/3), `Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier` ["stored carriers", row 6](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StoredCarrier/verify/1/row/6), `Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier` ["stored carriers", row 7](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StoredCarrier/verify/1/row/7), `Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier` ["stored carriers", row 8](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StoredCarrier/verify/1/row/8), `Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier` ["stored carriers", row 9](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StoredCarrier/verify/1/row/9)
 - `|| -> &&` (occurrence 2) caught by `Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier` ["stored carriers", row 1](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StoredCarrier/verify/1/row/1), `Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier` ["stored carriers", row 2](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StoredCarrier/verify/1/row/2), `Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier` ["stored carriers", row 3](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StoredCarrier/verify/1/row/3), `Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier` ["stored carriers", row 6](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StoredCarrier/verify/1/row/6), `Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier` ["stored carriers", row 7](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StoredCarrier/verify/1/row/7), `Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier` ["stored carriers", row 8](Trulic.Compiler.Analysis.ConversionLatticePolicy.md#/functions/StoredCarrier/verify/1/row/8)
@@ -619,13 +599,33 @@ Which case of a union a value fills (#1241, D8b).
 - **`Ambiguous`** — Two or more cases the value converts to, and none is its own type: an error at the use that names each.
 - **`NoCase`** — No case holds the value.
 
+## Verification work
+
+- `Trulic.Compiler.Analysis.ConversionLatticePolicy.RankOf` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 4, Trace 1, Boundary 5, Draw 15. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 8, Trace 1, Boundary 7, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.ConversionLatticePolicy.StepOf` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 8, Boundary 9, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.ConversionLatticePolicy.NumericJoin` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 6, Boundary 9, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.ConversionLatticePolicy.JoinOf` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 4, Boundary 9, Draw 7. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.ConversionLatticePolicy.CaseFitOf` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Boundary 13, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.ConversionLatticePolicy.ComparisonCarrier` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 9, Boundary 6, Draw 9. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.ConversionLatticePolicy.EqualityAccepts` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 11, Boundary 6, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.ConversionLatticePolicy.StoredCarrier` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 10, Boundary 7, Draw 7. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.ConversionLatticePolicy.Fills` arguments · routine check · checked the full admitted domain. Population 7 before admission. Distinct inputs 7 of 7, checked 7, excluded 0, lost 0. Evaluator calls 7. Evaluator only. Sources Example 7, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.ConversionLatticePolicy.EntersACaseAsAnElement` arguments · routine check · checked the full admitted domain. Population 7 before admission. Distinct inputs 7 of 7, checked 7, excluded 0, lost 0. Evaluator calls 7. Evaluator only. Sources Example 7, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.ConversionLatticePolicy.WidensAsATypeArgument` arguments · routine check · checked the full admitted domain. Population 7 before admission. Distinct inputs 7 of 7, checked 7, excluded 0, lost 0. Evaluator calls 7. Evaluator only. Sources Example 7, Draw 1. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 12, failures 0, unresolved 9.
+- Inputs from the budget 165. Evaluator calls 165, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
 **Evidence:** 51 outcomes · 51 by rows · CC 41
 
-**Mutation:** 78 variants · 74 by rows · 4 equivalent (exhaustive)
+**Mutation:** 78 changes · 74 caught by examples · 4 equivalent on all inputs
 
 ## Trust
 

@@ -11,26 +11,14 @@ _Project: `src/Trulic.Compiler`_
 - emitted accessibility · `CSharpAccessibility` · verified
 - documented visibility · `DocName` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `c58e51669020`
 
 - **Build:** passed
 - **Examples:** 12 passed ([IsImportable](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/function/4973496d706f727461626c65) 3, [EmitsPublic](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/function/456d6974735075626c6963) 3, [CSharpAccessibility](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/function/4353686172704163636573736962696c697479) 3, [DocName](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/function/446f634e616d65) 3)
-- **Forall claims:** none
+- **Claims about all inputs:** none
 - **Outcomes:** 5 of 5 with passing evidence (5 by examples: [CSharpAccessibility](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/function/4353686172704163636573736962696c697479) 2, [DocName](Trulic.Compiler.Analysis.VisibilityPolicy.md#/declarations/function/446f634e616d65) 3)
-- **Mutations:** [5 variants](Trulic.Compiler.Analysis.VisibilityPolicy.md#/evidence) · 5 detected
-- **Trust:** none
-
-## Verification work
-
-- `Trulic.Compiler.Analysis.VisibilityPolicy.IsImportable` arguments · routine check · checked the full admitted domain. Population 3 before admission. Distinct inputs 3 of 3, checked 3, excluded 0, lost 0. Evaluator calls 3. Evaluator only. Sources Example 3, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.VisibilityPolicy.EmitsPublic` arguments · routine check · checked the full admitted domain. Population 3 before admission. Distinct inputs 3 of 3, checked 3, excluded 0, lost 0. Evaluator calls 3. Evaluator only. Sources Example 3, Trace 1, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility` arguments · routine check · checked the full admitted domain. Population 3 before admission. Distinct inputs 3 of 3, checked 3, excluded 0, lost 0. Evaluator calls 3. Evaluator only. Sources Example 3, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.VisibilityPolicy.DocName` arguments · routine check · checked the full admitted domain. Population 3 before admission. Distinct inputs 3 of 3, checked 3, excluded 0, lost 0. Evaluator calls 3. Evaluator only. Sources Example 3, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 4, failures 0, unresolved 0.
-- Inputs from the budget 12. Evaluator calls 12, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [5 changes](Trulic.Compiler.Analysis.VisibilityPolicy.md#/evidence) · 5 detected
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -49,9 +37,9 @@ Whether another Trulic module can import the declaration.
   - <a id="/functions/IsImportable/verify/1/row/2"></a>`DeclarationVisibility.Internal` == true _[verified]_ — returned a value
   - <a id="/functions/IsImportable/verify/1/row/3"></a>`DeclarationVisibility.Private` == false _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 2 variants · 2 by rows
+**Mutation:** 2 changes · 2 caught by examples
 
 - `!= -> ==` (occurrence 1) caught by `Trulic.Compiler.Analysis.VisibilityPolicy.IsImportable` ["import visibility", row 1](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/IsImportable/verify/1/row/1), `Trulic.Compiler.Analysis.VisibilityPolicy.IsImportable` ["import visibility", row 2](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/IsImportable/verify/1/row/2), `Trulic.Compiler.Analysis.VisibilityPolicy.IsImportable` ["import visibility", row 3](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/IsImportable/verify/1/row/3)
 - `DeclarationVisibility.Private -> DeclarationVisibility.Public` (occurrence 1) caught by `Trulic.Compiler.Analysis.VisibilityPolicy.IsImportable` ["import visibility", row 1](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/IsImportable/verify/1/row/1), `Trulic.Compiler.Analysis.VisibilityPolicy.IsImportable` ["import visibility", row 3](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/IsImportable/verify/1/row/3)
@@ -73,9 +61,9 @@ Whether the host can name the emitted declaration.
   - <a id="/functions/EmitsPublic/verify/1/row/2"></a>`DeclarationVisibility.Internal` == false _[verified]_ — returned a value
   - <a id="/functions/EmitsPublic/verify/1/row/3"></a>`DeclarationVisibility.Private` == false _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 2 variants · 2 by rows
+**Mutation:** 2 changes · 2 caught by examples
 
 - `== -> !=` (occurrence 1) caught by `Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility` ["emitted accessibility", row 1](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/CSharpAccessibility/verify/1/row/1), `Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility` ["emitted accessibility", row 2](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/CSharpAccessibility/verify/1/row/2), `Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility` ["emitted accessibility", row 3](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/CSharpAccessibility/verify/1/row/3), `Trulic.Compiler.Analysis.VisibilityPolicy.EmitsPublic` ["host visibility", row 1](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/EmitsPublic/verify/1/row/1), `Trulic.Compiler.Analysis.VisibilityPolicy.EmitsPublic` ["host visibility", row 2](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/EmitsPublic/verify/1/row/2), `Trulic.Compiler.Analysis.VisibilityPolicy.EmitsPublic` ["host visibility", row 3](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/EmitsPublic/verify/1/row/3)
 - `DeclarationVisibility.Public -> DeclarationVisibility.Internal` (occurrence 1) caught by `Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility` ["emitted accessibility", row 1](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/CSharpAccessibility/verify/1/row/1), `Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility` ["emitted accessibility", row 2](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/CSharpAccessibility/verify/1/row/2), `Trulic.Compiler.Analysis.VisibilityPolicy.EmitsPublic` ["host visibility", row 1](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/EmitsPublic/verify/1/row/1), `Trulic.Compiler.Analysis.VisibilityPolicy.EmitsPublic` ["host visibility", row 2](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/EmitsPublic/verify/1/row/2)
@@ -104,7 +92,7 @@ The accessibility keyword of the emitted declaration.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 1 variants · 1 by rows
+**Mutation:** 1 change · 1 caught by examples
 
 - `EmitsPublic(value) ? … -> !EmitsPublic(value) ? …` (occurrence 1) caught by `Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility` ["emitted accessibility", row 1](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/CSharpAccessibility/verify/1/row/1), `Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility` ["emitted accessibility", row 2](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/CSharpAccessibility/verify/1/row/2), `Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility` ["emitted accessibility", row 3](Trulic.Compiler.Analysis.VisibilityPolicy.md#/functions/CSharpAccessibility/verify/1/row/3)
 
@@ -131,7 +119,7 @@ The visibility recorded in documentation.
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 ## Enums
 
@@ -147,13 +135,25 @@ Who can reach a declaration.
 | `Internal` | 1 | `Internal` |
 | `Private` | 2 | `Private` |
 
+## Verification work
+
+- `Trulic.Compiler.Analysis.VisibilityPolicy.IsImportable` arguments · routine check · checked the full admitted domain. Population 3 before admission. Distinct inputs 3 of 3, checked 3, excluded 0, lost 0. Evaluator calls 3. Evaluator only. Sources Example 3, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.VisibilityPolicy.EmitsPublic` arguments · routine check · checked the full admitted domain. Population 3 before admission. Distinct inputs 3 of 3, checked 3, excluded 0, lost 0. Evaluator calls 3. Evaluator only. Sources Example 3, Trace 1, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.VisibilityPolicy.CSharpAccessibility` arguments · routine check · checked the full admitted domain. Population 3 before admission. Distinct inputs 3 of 3, checked 3, excluded 0, lost 0. Evaluator calls 3. Evaluator only. Sources Example 3, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.VisibilityPolicy.DocName` arguments · routine check · checked the full admitted domain. Population 3 before admission. Distinct inputs 3 of 3, checked 3, excluded 0, lost 0. Evaluator calls 3. Evaluator only. Sources Example 3, Draw 1. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 4, failures 0, unresolved 0.
+- Inputs from the budget 12. Evaluator calls 12, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
 **Evidence:** 5 outcomes · 5 by rows · CC 7
 
-**Mutation:** 5 variants · 5 by rows
+**Mutation:** 5 changes · 5 caught by examples
 
 ## Trust
 

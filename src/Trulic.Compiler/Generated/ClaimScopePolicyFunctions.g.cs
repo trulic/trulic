@@ -37,6 +37,10 @@ public static class ClaimScopePolicyFunctions
                 return "proved for every input in the stated scope; value comparisons assume applicable preconditions";
         }
         {
+            if (@__trulic_match_subject0 is "refused")
+                return "Trulic could not decide the claim. This check gives no result for the business rule.";
+        }
+        {
             if (@__trulic_match_subject0 is "sampled")
                 return "each assertion held on at least this many samples";
         }
@@ -57,7 +61,7 @@ public static class ClaimScopePolicyFunctions
     internal static string BadgeClass__Body(string result)
     {
         #line default
-        #line 33 "src/Trulic.Compiler/Docs/ClaimScopePolicy.trulic"
+        #line 34 "src/Trulic.Compiler/Docs/ClaimScopePolicy.trulic"
         string @__trulic_match_subject1 = result;
         {
             if (@__trulic_match_subject1 is "verified")

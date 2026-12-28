@@ -13,23 +13,14 @@ _Project: `examples`_
 
 - the fee follows the amount due · `ShippingFee` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `c58e51669020`
 
 - **Build:** passed
 - **Examples:** 4 passed ([ShippingFee](Commerce.Shipping.md#/declarations/function/5368697070696e67466565) 4)
-- **Forall claims:** none
+- **Claims about all inputs:** none
 - **Outcomes:** 3 of 3 with passing evidence (3 by examples: [ShippingFee](Commerce.Shipping.md#/declarations/function/5368697070696e67466565) 3)
-- **Mutations:** [4 variants](Commerce.Shipping.md#/evidence) · 4 detected
-- **Trust:** none
-
-## Verification work
-
-- `Commerce.Shipping.ShippingFee` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 4, Boundary 13, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 1, failures 0, unresolved 1.
-- Inputs from the budget 18. Evaluator calls 18, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [4 changes](Commerce.Shipping.md#/evidence) · 4 detected
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -66,7 +57,7 @@ The fee to ship a parcel: a cancelled parcel does not ship, and an amount due at
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
-**Mutation:** 4 variants · 3 by rows · 1 by analysis
+**Mutation:** 4 changes · 3 caught by examples · 1 rejected by the compiler
 
 - `- -> +` (occurrence 1) caught by `Commerce.Shipping.ShippingFee` ["the fee follows the amount due", row 1](Commerce.Shipping.md#/functions/ShippingFee/verify/1/row/1)
 - `>= -> >` (occurrence 1) caught by `Commerce.Shipping.ShippingFee` ["the fee follows the amount due", row 2](Commerce.Shipping.md#/functions/ShippingFee/verify/1/row/2)
@@ -114,13 +105,22 @@ The amount due from which shipping is free.
 | `Status` | [ShipmentStatus](Commerce.Shipping.md#/declarations/union/536869706d656e74537461747573) |
 | `Total` | `Decimal` |
 
+## Verification work
+
+- `Commerce.Shipping.ShippingFee` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 4, Boundary 13, Draw 1. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 1, failures 0, unresolved 1.
+- Inputs from the budget 18. Evaluator calls 18, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
-**Mutation:** 4 variants · 3 by rows · 1 by analysis
+**Mutation:** 4 changes · 3 caught by examples · 1 rejected by the compiler
 
 ## Trust
 

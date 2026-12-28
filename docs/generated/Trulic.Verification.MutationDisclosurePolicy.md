@@ -21,24 +21,14 @@ _Project: `src/Trulic.Verification`_
 - Text per operator · `TextOf` · verified
 - Shown unless it can state a protected result · `ShowsEdit` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `c58e51669020`
 
 - **Build:** passed
 - **Examples:** 33 passed ([TextOf](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/546578744f66) 27, [ShowsEdit](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/53686f777345646974) 6)
-- **Forall claims:** none
+- **Claims about all inputs:** none
 - **Outcomes:** 13 of 13 with passing evidence (13 by examples: [TextOf](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/546578744f66) 11, [ShowsEdit](Trulic.Verification.MutationDisclosurePolicy.md#/declarations/function/53686f777345646974) 2)
-- **Mutations:** [13 variants](Trulic.Verification.MutationDisclosurePolicy.md#/evidence) · 13 detected
-- **Trust:** none
-
-## Verification work
-
-- `Trulic.Verification.MutationDisclosurePolicy.TextOf` arguments · routine check · checked the full admitted domain. Population 52 before admission. Distinct inputs 52 of 52, checked 52, excluded 0, lost 0. Evaluator calls 52. Evaluator only. Sources Example 27, Enumeration 50, Draw 5. Independent draws 5. Generator 4, seed 42.
-- `Trulic.Verification.MutationDisclosurePolicy.ShowsEdit` arguments · routine check · checked the full admitted domain. Population 18 before admission. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 6, Enumeration 18, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 2, failures 0, unresolved 0.
-- Inputs from the budget 70. Evaluator calls 70, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [13 changes](Trulic.Verification.MutationDisclosurePolicy.md#/evidence) · 13 detected
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -98,7 +88,7 @@ increment literal of a rounding `by` one.
 
 **Evidence:** 11 outcomes · 11 by rows · CC 11
 
-**Mutation:** 11 variants · 11 by rows
+**Mutation:** 11 changes · 11 caught by examples
 
 - `EditText.Operator -> EditText.Expression` (occurrence 1) caught by `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 1](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/1)
 - `EditText.Operator -> EditText.Expression` (occurrence 2) caught by `Trulic.Verification.MutationDisclosurePolicy.TextOf` ["Text per operator", row 2](Trulic.Verification.MutationDisclosurePolicy.md#/functions/TextOf/verify/1/row/2)
@@ -139,7 +129,7 @@ placeholder; a value at a tagged field is masked apart from this.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 2 variants · 2 by rows
+**Mutation:** 2 changes · 2 caught by examples
 
 - `false -> true` (occurrence 1) caught by `Trulic.Verification.MutationDisclosurePolicy.ShowsEdit` ["Shown unless it can state a protected result", row 1](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsEdit/verify/1/row/1)
 - `true -> false` (occurrence 1) caught by `Trulic.Verification.MutationDisclosurePolicy.ShowsEdit` ["Shown unless it can state a protected result", row 2](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsEdit/verify/1/row/2), `Trulic.Verification.MutationDisclosurePolicy.ShowsEdit` ["Shown unless it can state a protected result", row 3](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsEdit/verify/1/row/3), `Trulic.Verification.MutationDisclosurePolicy.ShowsEdit` ["Shown unless it can state a protected result", row 4](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsEdit/verify/1/row/4), `Trulic.Verification.MutationDisclosurePolicy.ShowsEdit` ["Shown unless it can state a protected result", row 5](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsEdit/verify/1/row/5), `Trulic.Verification.MutationDisclosurePolicy.ShowsEdit` ["Shown unless it can state a protected result", row 6](Trulic.Verification.MutationDisclosurePolicy.md#/functions/ShowsEdit/verify/1/row/6)
@@ -199,13 +189,23 @@ Where the edited source stands in its declaration.
 - **`Condition`** — An `if` or `check` condition, an arm's pattern or guard, a table key.
 - **`Rejection`** — A rejection and its payload: no returned value.
 
+## Verification work
+
+- `Trulic.Verification.MutationDisclosurePolicy.TextOf` arguments · routine check · checked the full admitted domain. Population 52 before admission. Distinct inputs 52 of 52, checked 52, excluded 0, lost 0. Evaluator calls 52. Evaluator only. Sources Example 27, Enumeration 50, Draw 5. Independent draws 5. Generator 4, seed 42.
+- `Trulic.Verification.MutationDisclosurePolicy.ShowsEdit` arguments · routine check · checked the full admitted domain. Population 18 before admission. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 6, Enumeration 18, Draw 1. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 2, failures 0, unresolved 0.
+- Inputs from the budget 70. Evaluator calls 70, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
 **Evidence:** 13 outcomes · 13 by rows · CC 13
 
-**Mutation:** 13 variants · 13 by rows
+**Mutation:** 13 changes · 13 caught by examples
 
 ## Trust
 

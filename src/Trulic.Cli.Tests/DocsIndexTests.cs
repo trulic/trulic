@@ -445,7 +445,7 @@ public sealed class DocsIndexTests : IDisposable
 
             ## System evidence
 
-            **Evidence:** no decision · CC 2; mutation: 5 variants · 5 by rows
+            **Evidence:** no branch outcomes to cover · CC 2; mutation: 5 changes · 5 caught by examples
 
             """.ReplaceLineEndings("\n"),
             normalized);

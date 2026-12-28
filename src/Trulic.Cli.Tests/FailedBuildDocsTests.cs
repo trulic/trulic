@@ -669,10 +669,10 @@ public sealed class FailedBuildDocsTests : IDisposable
         {
             "- **Build:** failed in this module (`TRULIC3005`, `TRULIC3017`)",
             "- **Examples:** 17 passed ([AmountDue] 2, [IsOverdue] 4, [Money] 2, [Rate] 3, [Order] 6)",
-            "- **Forall claims:** 1 proven: [AmountDue “no discount leaves the total unchanged”] `forall (order)`",
+            "- **Claims about all inputs:** 1 proven: [AmountDue “no discount leaves the total unchanged”] `forall (order)`",
             "- **Outcomes:** 10 of 11 with passing evidence (10 by examples: [Money] 2, [Rate] 4, [Order] 4) · 1 reached by no example: [Order] line 46",
-            "- **Mutations:** [18 variants] · 17 detected · 1 unresolved (1 survivor): [Order]",
-            "- **Trust:** none",
+            "- **Would we notice a change?** [18 changes] · 17 detected · 1 unresolved (1 missed change): [Order]",
+            "- **Assumptions and limits:** none listed in the trust report",
         }, summary);
 
         var html = ReadGenerated(root, "index.html");

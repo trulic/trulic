@@ -1,13 +1,13 @@
 module Examples.MutationUnderConstrained
 
 rationale {
-  The under-constrained half of the mutation-analysis worked pair
-  (ADR-0019). Both verify rows pass — the corpus stays green — but
-  neither pins the boundary at exactly 20 kg, so mutation analysis
-  reports the relational variant `>` -> `>=` as indistinguishable:
-  every oracle row computes the same fee under either operator.
-  Examples.MutationStrengthened is the same declaration with the
-  boundary pinned and that variant distinguished.
+  A parcel costs $5 up to and including 20 kg.
+  Only parcels over 20 kg cost $12.
+
+  The examples at 10 and 30 kg check both rates.
+  Both still pass if the bulk rate starts at 20 kg.
+
+  Which fee should the example at 20 kg require?
 }
 
 /// Flat shipping fee: parcels over 20 kg pay the bulk rate.

@@ -14,23 +14,14 @@ _Project: `src/Trulic.Compiler`_
 
 - Range outcomes · `Judge` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `c58e51669020`
 
 - **Build:** passed
 - **Examples:** 4 passed ([Judge](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/declarations/function/4a75646765) 4)
-- **Forall claims:** none
+- **Claims about all inputs:** none
 - **Outcomes:** 3 of 3 with passing evidence (3 by examples: [Judge](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/declarations/function/4a75646765) 3)
-- **Mutations:** [4 variants](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/evidence) · 4 detected
-- **Trust:** none
-
-## Verification work
-
-- `Trulic.Compiler.Analysis.IntegerRangePolicy.Judge` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 1, failures 0, unresolved 0.
-- Inputs from the budget 4. Evaluator calls 4, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [4 changes](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/evidence) · 4 detected
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -60,7 +51,7 @@ representable literal can only make a boundary comparison dead.
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
-**Mutation:** 4 variants · 4 by rows
+**Mutation:** 4 changes · 4 caught by examples
 
 - `(outsideHostRange: Boolean, deadBoundary: Boolean) -> (deadBoundary: Boolean, outsideHostRange: Boolean)` (occurrence 1) caught by `Trulic.Compiler.Analysis.IntegerRangePolicy.Judge` ["Range outcomes", row 2](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/functions/Judge/verify/1/row/2), `Trulic.Compiler.Analysis.IntegerRangePolicy.Judge` ["Range outcomes", row 3](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/functions/Judge/verify/1/row/3)
 - `RangeJudgment.Unrepresentable -> RangeJudgment.DeadBoundary` (occurrence 1) caught by `Trulic.Compiler.Analysis.IntegerRangePolicy.Judge` ["Range outcomes", row 3](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/functions/Judge/verify/1/row/3), `Trulic.Compiler.Analysis.IntegerRangePolicy.Judge` ["Range outcomes", row 4](Trulic.Compiler.Analysis.IntegerRangePolicy.md#/functions/Judge/verify/1/row/4)
@@ -77,13 +68,22 @@ representable literal can only make a boundary comparison dead.
 - **`Unrepresentable`**
 - **`DeadBoundary`**
 
+## Verification work
+
+- `Trulic.Compiler.Analysis.IntegerRangePolicy.Judge` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 1, failures 0, unresolved 0.
+- Inputs from the budget 4. Evaluator calls 4, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
-**Mutation:** 4 variants · 4 by rows
+**Mutation:** 4 changes · 4 caught by examples
 
 ## Trust
 

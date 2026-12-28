@@ -1,28 +1,26 @@
-# Mutation: why does the build ask for another example?
+# Rule changes: would the checks notice a change?
 
-All examples can pass while the rule has a gap. Here nothing says what a parcel of
-exactly 20 kg costs:
+A parcel costs 5 up to 20 kg and 12 above it. Both examples pass.
+Which example checks the fee at exactly 20 kg?
 
 ```trulic ignore
 pure ParcelFee(kg: Integer): Integer {
     return kg > 20 ? 12 : 5
 
     verify "light and heavy" {
-        (5) == 5
+        (10) == 5
         (30) == 12
     }
 }
 ```
 
-The build makes one small change to the rule, such as `>=` for `>`, and runs the
-examples again. When all of them still pass, nothing pins that part of the rule, and
-the build fails:
+Mutation analysis tries one small change on a copy of the rule. If the bulk
+rate starts at 20 kg, both examples still pass. The build fails.
 
 ```text
-ERR TRULIC3017 Parcels.trulic(4,12): Indistinguishable mutation variant of
-'Shop.Parcels.ParcelFee': `>` -> `>=` — 2 oracle row(s) ran and passed. An input tells it
-apart (kg = 20): add the row `(20) == ___` to a verify block of `ParcelFee`, and state
-the result the rule requires.
+ERR TRULIC3017 Parcels.trulic(4,12): The checks missed a change to 'Shop.Parcels.ParcelFee':
+`>` -> `>=` — Examples that passed: 2. The versions differ (kg = 20): ask the policy owner
+for the expected result. Add `(20) == ___` to a verify block of `ParcelFee`.
 ```
 
 ## Correct it
@@ -41,13 +39,14 @@ pure ParcelFee(kg: Integer): Integer {
     return kg > 20 ? 12 : 5
 
     verify "light and heavy" {
+        (10) == 5
         (20) == 5
-        (21) == 12
+        (30) == 12
     }
 }
 ```
 
-The two rows at the limit do more than the two rows far from it.
+Only the new example detects the change. Run `trulic explain TRULIC3017` for other cases.
 
 ## Which rows notice a change
 

@@ -67,10 +67,12 @@ public sealed record DocOwnerEvidence(int Cc, DocCoverageCounts Coverage, DocMut
 
     [JsonIgnore] public int PlainWithoutEvidence => Outcomes.Count(outcome => !outcome.RequiresEvidence && outcome.Evidence == DocCoverageKind.None);
 
-    [JsonIgnore] public string CoverageSummary => (Outcomes.Count == 0 ? "no decision"
-        : $"{Outcomes.Count} outcomes · {Coverage.Summary}" + (PlainWithoutEvidence == 0 ? "" : $" ({PlainWithoutEvidence} plain; no row owed)"))
+    internal const string NoOutcomes = "no branch outcomes to cover";
+
+    [JsonIgnore] public string CoverageSummary => (Outcomes.Count == 0 ? NoOutcomes
+        : $"{Outcomes.Count} {(Outcomes.Count == 1 ? "outcome" : "outcomes")} · {Coverage.Summary}" + (PlainWithoutEvidence == 0 ? "" : $" ({PlainWithoutEvidence} plain; no row owed)"))
         + $" · CC {Cc}";
-    [JsonIgnore] public string Summary => $"{CoverageSummary}; mutation: {Mutation?.Summary ?? "not measured"}";
+    [JsonIgnore] public string Summary => $"{CoverageSummary}; mutation: {DocMutationCounts.Describe(Mutation)}";
 }
 public sealed record DocEvidenceReport(IReadOnlyDictionary<string, DocOwnerEvidence> Owners,
     IReadOnlyDictionary<string, DocOwnerEvidence> Modules)

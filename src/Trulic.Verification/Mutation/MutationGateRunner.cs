@@ -275,9 +275,9 @@ internal static class MutationGateRunner
                     + (variant.Equivalence == DocEquivalenceVerdict.Disproved ? Guidance(shown, site) : ""),
                     DiagnosticSeverity.Error, site.Location)
                 : new Diagnostic(DiagnosticCodes.IndistinguishableMutationVariant,
-                    $"Indistinguishable mutation variant of '{variant.Subject}': {Edit(site)} — "
-                    + (variant.ExecutedRows > 0 ? $"{variant.ExecutedRows} oracle row(s) ran and passed."
-                        : $"no oracle row reaches the edited site ({variant.OracleRows} row(s) in its oracle).")
+                    $"The checks missed a change to '{variant.Subject}': {Edit(site)} — "
+                    + (variant.ExecutedRows > 0 ? $"Examples that passed: {variant.ExecutedRows}."
+                        : $"None of the {variant.OracleRows} examples reached the change.")
                     + Guidance(shown, site), DiagnosticSeverity.Error, site.Location)
                 {
                     SuggestedRow = shown.Row is null || Hidden(shown.Row) ? null
@@ -503,28 +503,28 @@ internal static class MutationGateRunner
     /// the author states.</summary>
     private static string DraftAdvice(string row, string function, MutationVariant variant) =>
         RowDraft.Of(row) is { } draft
-            ? $"add the row `{draft}` to a verify block of `{function}`, and state the result the rule requires."
+            ? $"ask the policy owner for the expected result. Add `{draft}` to a verify block of `{function}`."
             : "no row could be drafted at that input." + NeutralActions(variant);
 
     private static string Disproof(EquivalenceAssessment assessment, MutationVariant variant)
     {
         var function = variant.TargetFqn[(variant.TargetFqn.LastIndexOf('.') + 1)..];
         if (Hidden(assessment.Witness) || Hidden(assessment.Row))
-            return (assessment.Sampling is null ? " An input tells it apart" : " Sampling found an input that tells it apart")
-                + ", but the hint leaves it out, because a protected value decides it." + NeutralActions(variant);
+            return (assessment.Sampling is null ? " The versions differ" : " Sampling found a difference")
+                + ". Trulic hides the input to protect a value." + NeutralActions(variant);
         if (assessment.Sampling is not null)
             return assessment.Row is null
-                ? $" Sampling found an input that tells it apart ({assessment.Witness}), but no row could be written at that input."
+                ? $" Sampling found a difference ({assessment.Witness}), but no row could be written at that input."
                     + NeutralActions(variant)
-                : $" Sampling found an input that tells it apart ({assessment.Witness}): {DraftAdvice(assessment.Row, function, variant)}";
+                : $" Sampling found a difference ({assessment.Witness}): {DraftAdvice(assessment.Row, function, variant)}";
         return (assessment.Witness, assessment.Row) switch
         {
             (not null, not null) =>
-                $" An input tells it apart ({assessment.Witness}): {DraftAdvice(assessment.Row, function, variant)}",
+                $" The versions differ ({assessment.Witness}): {DraftAdvice(assessment.Row, function, variant)}",
             (not null, null) =>
-                $" An input tells it apart ({assessment.Witness}), but no row could be written at that input."
+                $" The versions differ ({assessment.Witness}), but no row could be written at that input."
                 + NeutralActions(variant),
-            _ => " An input tells it apart, but no row could be written at that input." + NeutralActions(variant),
+            _ => " The versions differ, but no row could be written at that input." + NeutralActions(variant),
         };
     }
 }

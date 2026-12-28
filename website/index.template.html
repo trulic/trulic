@@ -81,15 +81,15 @@
       <div class="wrap">
         <div class="intro">
           <p class="eyebrow">Guided example · Recorded compiler results</p>
-          <h2>Both examples pass. Both branches are covered.<br><em>What did the examples miss?</em></h2>
+          <h2>The examples cover both rates.<br><em>What did the examples miss?</em></h2>
           <p>A parcel costs $5 to ship. Over 20 kg, it costs $12. Can you spot the missing case?</p>
         </div>
         <div class="walk card">
           <div class="steps" role="tablist" aria-label="Shipping walkthrough">
             <button role="tab" id="rule-tab" aria-controls="rule" aria-selected="true"><span>1</span>Rule</button>
-            <button role="tab" id="tests-tab" aria-controls="tests" aria-selected="false"><span>2</span>Tests</button>
+            <button role="tab" id="tests-tab" aria-controls="tests" aria-selected="false"><span>2</span>Examples</button>
             <button role="tab" id="coverage-tab" aria-controls="coverage" aria-selected="false"><span>3</span>Coverage</button>
-            <button role="tab" id="mutation-tab" aria-controls="mutation" aria-selected="false"><span>4</span>Mutation</button>
+            <button role="tab" id="mutation-tab" aria-controls="mutation" aria-selected="false"><span>4</span>Missed case</button>
             <button role="tab" id="fix-tab" aria-controls="fix" aria-selected="false"><span>5</span>Fix</button>
           </div>
           <div class="walk-body">
@@ -110,17 +110,17 @@
                 <p>Neither parcel weighs exactly 20 kg.</p>
               </div>
               <div role="tabpanel" id="coverage" aria-labelledby="coverage-tab">
-                <h3>Both branches ran</h3>
+                <h3>Both rates ran</h3>
                 <p>The 10 kg parcel took the standard rate and the 30 kg parcel took the bulk rate. Here is the line from <code>coverage.xml</code>.</p>
                 <pre><code>{{coverage}}</code></pre>
-                <p>Would those examples catch a change from <code>&gt;</code> to <code>&gt;=</code>?</p>
+                <p>Would we notice if the bulk rate started at 20 kg?</p>
               </div>
               <div role="tabpanel" id="mutation" aria-labelledby="mutation-tab">
-                <h3>The change slips through</h3>
-                <p>Both examples still pass. Trulic reports a surviving mutation.</p>
+                <h3>Which fee applies at exactly 20 kg?</h3>
+                <p>Both examples still pass if the higher fee starts at 20 kg. Trulic tries that change on a copy of the rule. This check is called mutation analysis.</p>
                 <pre><code>{{diagnostic}}
 {{message}}</code></pre>
-                <p><strong>{{failure}}</strong> Trulic suggests the missing weight and leaves the fee blank. What does the policy say about exactly 20 kg?</p>
+                <p><strong>{{failure}}</strong> Ask the policy owner which fee the example should require.</p>
               </div>
               <div role="tabpanel" id="fix" aria-labelledby="fix-tab">
                 <h3>The new example catches it</h3>
@@ -149,7 +149,7 @@
       </div>
       <div class="questions">
         <details open>
-          <summary>Coverage and mutation analysis</summary>
+          <summary>Which prices did the examples check?</summary>
           <p>Public functions with bodies need a successful example. Trulic checks for evidence of reachable decisions and required rejections. Plain transitions without logic can appear in coverage without needing a test.</p>
           <p>Run <code>trulic compile</code> in CI. It runs verifications and tests small changes to your rules. A standard <code>dotnet build</code> skips verification.</p>
         </details>
@@ -167,8 +167,8 @@
           <p><strong>Enforced</strong> rules constrain what you can write. For example, an undeclared rejection stops compilation.</p>
           <p><strong>Verified</strong> The listed examples passed.</p>
           <p><strong>Proven</strong> The claim holds for every input within its scope and assumptions.</p>
-          <p><strong>Sampled</strong> The check covers only the inputs the sampler tried.</p>
-          <p>A refused check gives no verdict on the claim. A build can pass with a refusal. Read the report for the checks Trulic could not complete.</p>
+          <p><strong>Sampled</strong> The claim held for the inputs Trulic tried. Other inputs could give a different result.</p>
+          <p>A refused check gives no verdict on the claim. For a payment, it tells you neither that the rule accepted the payment nor that it rejected it. A build can pass with a refusal. Read the report for the checks Trulic could not complete.</p>
         </details>
         <details>
           <summary>What Trulic cannot guarantee</summary>
@@ -356,7 +356,7 @@ Change into Shipping.Domain. Replace only the generated domain/Sample.trulic wit
 Run this command from Shipping.Domain.
 trulic compile --verbose --report cobertura=coverage.xml
 
-Show me the branch coverage and explain why mutation analysis fails. Ask me to confirm the expected fee at the missing weight. Wait for my answer. Then add the confirmed example, rerun the command and show me the generated documentation and any remaining diagnostics.</code></pre>
+Show me which prices the examples check and which change they miss. Ask me to confirm the expected fee at the missing weight. Wait for my answer. Then add the confirmed example, rerun the command and show me the generated documentation and any remaining diagnostics.</code></pre>
             </details>
           </div>
         </div>

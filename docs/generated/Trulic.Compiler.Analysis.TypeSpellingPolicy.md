@@ -25,26 +25,14 @@ _Project: `src/Trulic.Compiler`_
 - closed vocabulary · `ExactRepresentationMember` · verified
 - literal kinds · `DefaultLiteralType` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `c58e51669020`
 
 - **Build:** passed
 - **Examples:** 46 passed ([ForeignSpellingAdvice](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/declarations/function/466f726569676e5370656c6c696e67416476696365) 20, [ArticleOf](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/declarations/function/41727469636c654f66) 16, [ExactRepresentationMember](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/declarations/function/4578616374526570726573656e746174696f6e4d656d626572) 3, [DefaultLiteralType](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/declarations/function/44656661756c744c69746572616c54797065) 7)
-- **Forall claims:** none
+- **Claims about all inputs:** none
 - **Outcomes:** 42 of 42 with passing evidence (42 by examples: [ForeignSpellingAdvice](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/declarations/function/466f726569676e5370656c6c696e67416476696365) 16, [ArticleOf](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/declarations/function/41727469636c654f66) 16, [ExactRepresentationMember](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/declarations/function/4578616374526570726573656e746174696f6e4d656d626572) 3, [DefaultLiteralType](Trulic.Compiler.Analysis.TypeSpellingPolicy.md#/declarations/function/44656661756c744c69746572616c54797065) 7)
-- **Mutations:** no variants
-- **Trust:** none
-
-## Verification work
-
-- `Trulic.Compiler.Analysis.TypeSpellingPolicy.ForeignSpellingAdvice` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.TypeSpellingPolicy.ExactRepresentationMember` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 3, Boundary 6, Draw 15. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 7, Boundary 9, Draw 10. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 4, failures 0, unresolved 4.
-- Inputs from the budget 64. Evaluator calls 64, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** no changes tested
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -104,7 +92,7 @@ built-in. Empty for a name that is no known foreign spelling.
 
 **Evidence:** 16 outcomes · 16 by rows · CC 16
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 <a id="/declarations/function/41727469636c654f66"></a>
 
@@ -153,7 +141,7 @@ built-in. Empty for a name that is no known foreign spelling.
 
 **Evidence:** 16 outcomes · 16 by rows · CC 16
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 <a id="/declarations/function/4578616374526570726573656e746174696f6e4d656d626572"></a>
 
@@ -176,7 +164,7 @@ built-in. Empty for a name that is no known foreign spelling.
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 <a id="/declarations/function/44656661756c744c69746572616c54797065"></a>
 
@@ -209,7 +197,19 @@ The type of an uncaptured literal. Empty means the literal needs a slot.
 
 **Evidence:** 7 outcomes · 7 by rows · CC 7
 
-**Mutation:** no variants
+**Mutation:** No changes tested
+
+## Verification work
+
+- `Trulic.Compiler.Analysis.TypeSpellingPolicy.ForeignSpellingAdvice` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.TypeSpellingPolicy.ExactRepresentationMember` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 3, Boundary 6, Draw 15. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.TypeSpellingPolicy.DefaultLiteralType` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 7, Boundary 9, Draw 10. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 4, failures 0, unresolved 4.
+- Inputs from the budget 64. Evaluator calls 64, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
 
 <a id="/evidence"></a>
 
@@ -217,7 +217,7 @@ The type of an uncaptured literal. Empty means the literal needs a slot.
 
 **Evidence:** 42 outcomes · 42 by rows · CC 42
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 ## Trust
 

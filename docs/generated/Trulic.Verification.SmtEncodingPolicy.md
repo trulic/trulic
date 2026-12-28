@@ -39,30 +39,14 @@ _Project: `src/Trulic.Verification`_
 - representation bounds · `HasDecimalDomain` · verified
 - size projection ownership · `SizeHasHostWidth` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `c58e51669020`
 
 - **Build:** passed
 - **Examples:** 86 passed ([SortFamily](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/536f727446616d696c79) 17, [EqualityEncodingFor](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/457175616c697479456e636f64696e67466f72) 7, [UndeclaredEquality](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/556e6465636c61726564457175616c697479) 21, [PrimitiveEquality](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/5072696d6974697665457175616c697479) 5, [CanCarrySlotObligation](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/43616e4361727279536c6f744f626c69676174696f6e) 10, [RefusalOwnershipOf](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/5265667573616c4f776e6572736869704f66) 15, [HasDecimalDomain](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/486173446563696d616c446f6d61696e) 3, [SizeHasHostWidth](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/53697a65486173486f73745769647468) 8)
-- **Forall claims:** none
+- **Claims about all inputs:** none
 - **Outcomes:** 52 of 52 with passing evidence (52 by examples: [SortFamily](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/536f727446616d696c79) 10, [EqualityEncodingFor](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/457175616c697479456e636f64696e67466f72) 6, [UndeclaredEquality](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/556e6465636c61726564457175616c697479) 11, [PrimitiveEquality](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/5072696d6974697665457175616c697479) 5, [CanCarrySlotObligation](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/43616e4361727279536c6f744f626c69676174696f6e) 5, [RefusalOwnershipOf](Trulic.Verification.SmtEncodingPolicy.md#/declarations/function/5265667573616c4f776e6572736869704f66) 15)
-- **Mutations:** [62 variants](Trulic.Verification.SmtEncodingPolicy.md#/evidence) · 62 detected
-- **Trust:** none
-
-## Verification work
-
-- `Trulic.Verification.SmtEncodingPolicy.SortFamily` arguments · routine check · reached the input budget. Distinct inputs 54 of 54, checked 54, excluded 0, lost 0. Evaluator calls 54. Evaluator only. Sources Example 17, Trace 5, Boundary 11, Draw 45. Independent draws 5. Generator 4, seed 42.
-- `Trulic.Verification.SmtEncodingPolicy.EqualityEncodingFor` arguments · routine check · reached the input budget. Distinct inputs 54 of 54, checked 54, excluded 0, lost 0. Evaluator calls 54. Evaluator only. Sources Example 7, Boundary 22, Draw 32. Independent draws 5. Generator 4, seed 42.
-- `Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality` arguments · routine check · reached the input budget. Distinct inputs 53 of 53, checked 53, excluded 0, lost 0. Evaluator calls 53. Evaluator only. Sources Example 21, Trace 2, Boundary 17, Draw 39. Independent draws 5. Generator 4, seed 42.
-- `Trulic.Verification.SmtEncodingPolicy.HasDecimalDomain` arguments · routine check · reached the input budget. Distinct inputs 53 of 53, checked 53, excluded 0, lost 0. Evaluator calls 53. Evaluator only. Sources Example 3, Boundary 3, Draw 51. Independent draws 5. Generator 4, seed 42.
-- `Trulic.Verification.SmtEncodingPolicy.SizeHasHostWidth` arguments · routine check · reached the input budget. Distinct inputs 53 of 53, checked 53, excluded 0, lost 0. Evaluator calls 53. Evaluator only. Sources Example 8, Boundary 15, Draw 35. Independent draws 5. Generator 4, seed 42.
-- `Trulic.Verification.SmtEncodingPolicy.PrimitiveEquality` arguments · routine check · checked the full admitted domain. Population 5 before admission. Distinct inputs 5 of 5, checked 5, excluded 0, lost 0. Evaluator calls 5. Evaluator only. Sources Example 5, Trace 1, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Verification.SmtEncodingPolicy.CanCarrySlotObligation` arguments · routine check · checked the full admitted domain. Population 10 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 10, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf` arguments · routine check · checked the full admitted domain. Population 15 before admission. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0. Evaluator calls 15. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 8, failures 0, unresolved 5.
-- Inputs from the budget 297. Evaluator calls 297, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [62 changes](Trulic.Verification.SmtEncodingPolicy.md#/evidence) · 62 detected
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -136,7 +120,7 @@ encoder has arithmetic for it. `Zone` holds an ABI row and no arithmetic.
 
 **Evidence:** 10 outcomes · 10 by rows · CC 10
 
-**Mutation:** 10 variants · 10 by rows
+**Mutation:** 10 changes · 10 caught by examples
 
 - `SmtSort.IntSort -> SmtSort.RealSort` (occurrence 1) caught by `Trulic.Verification.SmtEncodingPolicy.SortFamily` ["Sort classification", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/SortFamily/verify/1/row/1)
 - `SmtSort.BoolSort -> SmtSort.SeqSort` (occurrence 1) caught by `Trulic.Verification.SmtEncodingPolicy.SortFamily` ["Sort classification", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/SortFamily/verify/1/row/2), `Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality` ["Numeric and boolean names reach a primitive sort", row 3](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/2/row/3)
@@ -187,7 +171,7 @@ same-named built-in.
 
 **Evidence:** 6 outcomes · 6 by rows · CC 6
 
-**Mutation:** 5 variants · 5 by rows
+**Mutation:** 5 changes · 5 caught by examples
 
 - `EqualityEncoding.ByFields -> EqualityEncoding.ByIdentity` (occurrence 1) caught by `Trulic.Verification.SmtEncodingPolicy.EqualityEncodingFor` ["Declared equality by declaration kind", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/EqualityEncodingFor/verify/1/row/1)
 - `EqualityEncoding.ByIdentity -> EqualityEncoding.Inexpressible` (occurrence 1) caught by `Trulic.Verification.SmtEncodingPolicy.EqualityEncodingFor` ["Declared equality by declaration kind", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/EqualityEncodingFor/verify/1/row/2)
@@ -252,7 +236,7 @@ else falls to its sort family.
 
 **Evidence:** 11 outcomes · 11 by rows · CC 11
 
-**Mutation:** 10 variants · 10 by rows
+**Mutation:** 10 changes · 10 caught by examples
 
 - `EqualityEncoding.ByValue -> EqualityEncoding.ByFields` (occurrence 1) caught by `Trulic.Verification.SmtEncodingPolicy.EqualityEncodingFor` ["Declared equality by declaration kind", row 4](Trulic.Verification.SmtEncodingPolicy.md#/functions/EqualityEncodingFor/verify/1/row/4), `Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality` ["Opaque scalars compare by value", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/1/row/1)
 - `EqualityEncoding.ByValue -> EqualityEncoding.ByFields` (occurrence 2) caught by `Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality` ["Opaque scalars compare by value", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/1/row/2)
@@ -303,7 +287,7 @@ was made for (#729, ADR-0028).
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
-**Mutation:** 5 variants · 5 by rows
+**Mutation:** 5 changes · 5 caught by examples
 
 - `EqualityEncoding.ByValue -> EqualityEncoding.ByFields` (occurrence 1) caught by `Trulic.Verification.SmtEncodingPolicy.PrimitiveEquality` ["Primitive sorts compare by value", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/PrimitiveEquality/verify/1/row/1), `Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality` ["Numeric and boolean names reach a primitive sort", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/2/row/1)
 - `EqualityEncoding.ByValue -> EqualityEncoding.ByFields` (occurrence 2) caught by `Trulic.Verification.SmtEncodingPolicy.PrimitiveEquality` ["Primitive sorts compare by value", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/PrimitiveEquality/verify/1/row/2), `Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality` ["Numeric and boolean names reach a primitive sort", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/UndeclaredEquality/verify/2/row/2)
@@ -353,7 +337,7 @@ from the RESULT's sort without asking here (#910).
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
-**Mutation:** 4 variants · 4 by rows
+**Mutation:** 4 changes · 4 caught by examples
 
 - `true -> false` (occurrence 1) caught by `Trulic.Verification.SmtEncodingPolicy.CanCarrySlotObligation` ["Every other slot family carries no width obligation to lose", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/CanCarrySlotObligation/verify/2/row/1), `Trulic.Verification.SmtEncodingPolicy.CanCarrySlotObligation` ["Every other slot family carries no width obligation to lose", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/CanCarrySlotObligation/verify/2/row/2)
 - `true -> false` (occurrence 2) caught by `Trulic.Verification.SmtEncodingPolicy.CanCarrySlotObligation` ["Every other slot family carries no width obligation to lose", row 3](Trulic.Verification.SmtEncodingPolicy.md#/functions/CanCarrySlotObligation/verify/2/row/3), `Trulic.Verification.SmtEncodingPolicy.CanCarrySlotObligation` ["Every other slot family carries no width obligation to lose", row 4](Trulic.Verification.SmtEncodingPolicy.md#/functions/CanCarrySlotObligation/verify/2/row/4)
@@ -415,7 +399,7 @@ refusal; explicit conversions retain their representability obligations.
 
 **Evidence:** 15 outcomes · 15 by rows · CC 15
 
-**Mutation:** 15 variants · 15 by rows
+**Mutation:** 15 changes · 15 caught by examples
 
 - `RefusalOwnership.LanguageIntended -> RefusalOwnership.EncoderOwned` (occurrence 1) caught by `Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf` ["The language intends an answer a wider encoder would make wrong", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/RefusalOwnershipOf/verify/3/row/1)
 - `RefusalOwnership.LanguageIntended -> RefusalOwnership.EncoderOwned` (occurrence 2) caught by `Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf` ["The language intends an answer a wider encoder would make wrong", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/RefusalOwnershipOf/verify/3/row/2)
@@ -448,9 +432,9 @@ A runtime Decimal representation carries bounds; Rational arithmetic does not.
   - <a id="/functions/HasDecimalDomain/verify/1/row/2"></a>`"Rational"` == false _[verified]_ — returned a value
   - <a id="/functions/HasDecimalDomain/verify/1/row/3"></a>`"Integer"` == false _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 1 variants · 1 by rows
+**Mutation:** 1 change · 1 caught by examples
 
 - `== -> !=` (occurrence 1) caught by `Trulic.Verification.SmtEncodingPolicy.HasDecimalDomain` ["representation bounds", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/HasDecimalDomain/verify/1/row/1), `Trulic.Verification.SmtEncodingPolicy.HasDecimalDomain` ["representation bounds", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/HasDecimalDomain/verify/1/row/2), `Trulic.Verification.SmtEncodingPolicy.HasDecimalDomain` ["representation bounds", row 3](Trulic.Verification.SmtEncodingPolicy.md#/functions/HasDecimalDomain/verify/1/row/3)
 
@@ -474,9 +458,9 @@ Supplied host collections and text expose a signed 32-bit length.
   - <a id="/functions/SizeHasHostWidth/verify/1/row/7"></a>`(receiver: "Rational", member: "Length")` == false _[verified]_ — returned a value
   - <a id="/functions/SizeHasHostWidth/verify/1/row/8"></a>`(receiver: "String", member: "Value")` == false _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 12 variants · 12 by rows
+**Mutation:** 12 changes · 12 caught by examples
 
 - `(receiver: String, member: String) -> (member: String, receiver: String)` (occurrence 1) caught by `Trulic.Verification.SmtEncodingPolicy.SizeHasHostWidth` ["size projection ownership", row 1](Trulic.Verification.SmtEncodingPolicy.md#/functions/SizeHasHostWidth/verify/1/row/1), `Trulic.Verification.SmtEncodingPolicy.SizeHasHostWidth` ["size projection ownership", row 2](Trulic.Verification.SmtEncodingPolicy.md#/functions/SizeHasHostWidth/verify/1/row/2), `Trulic.Verification.SmtEncodingPolicy.SizeHasHostWidth` ["size projection ownership", row 3](Trulic.Verification.SmtEncodingPolicy.md#/functions/SizeHasHostWidth/verify/1/row/3), `Trulic.Verification.SmtEncodingPolicy.SizeHasHostWidth` ["size projection ownership", row 4](Trulic.Verification.SmtEncodingPolicy.md#/functions/SizeHasHostWidth/verify/1/row/4), `Trulic.Verification.SmtEncodingPolicy.SizeHasHostWidth` ["size projection ownership", row 5](Trulic.Verification.SmtEncodingPolicy.md#/functions/SizeHasHostWidth/verify/1/row/5)
 - `&& -> ||` (occurrence 1) caught by `Trulic.Verification.SmtEncodingPolicy.SizeHasHostWidth` ["size projection ownership", row 6](Trulic.Verification.SmtEncodingPolicy.md#/functions/SizeHasHostWidth/verify/1/row/6), `Trulic.Verification.SmtEncodingPolicy.SizeHasHostWidth` ["size projection ownership", row 7](Trulic.Verification.SmtEncodingPolicy.md#/functions/SizeHasHostWidth/verify/1/row/7), `Trulic.Verification.SmtEncodingPolicy.SizeHasHostWidth` ["size projection ownership", row 8](Trulic.Verification.SmtEncodingPolicy.md#/functions/SizeHasHostWidth/verify/1/row/8)
@@ -577,13 +561,29 @@ nothing of that kind rather than that the census cannot see it.
 - **`CivilConversion`** — Reading a civil component off a temporal value. Civil conversion reads a table of calendar and zone rules, which is not linear integer arithmetic, so no term over the count the value encodes as gives the component (ADR-0029).
 - **`DefectFreedomUnproven`** — An arithmetic intermediate can leave its runtime width over the quantified domain, so `Verified` cannot promise defect-freedom (ADR-0009). The author bounds the domain with a `where` clause or a `check`.
 
+## Verification work
+
+- `Trulic.Verification.SmtEncodingPolicy.SortFamily` arguments · routine check · reached the input budget. Distinct inputs 54 of 54, checked 54, excluded 0, lost 0. Evaluator calls 54. Evaluator only. Sources Example 17, Trace 5, Boundary 11, Draw 45. Independent draws 5. Generator 4, seed 42.
+- `Trulic.Verification.SmtEncodingPolicy.EqualityEncodingFor` arguments · routine check · reached the input budget. Distinct inputs 54 of 54, checked 54, excluded 0, lost 0. Evaluator calls 54. Evaluator only. Sources Example 7, Boundary 22, Draw 32. Independent draws 5. Generator 4, seed 42.
+- `Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality` arguments · routine check · reached the input budget. Distinct inputs 54 of 54, checked 54, excluded 0, lost 0. Evaluator calls 54. Evaluator only. Sources Example 21, Trace 2, Boundary 17, Draw 40. Independent draws 5. Generator 4, seed 42.
+- `Trulic.Verification.SmtEncodingPolicy.HasDecimalDomain` arguments · routine check · reached the input budget. Distinct inputs 54 of 54, checked 54, excluded 0, lost 0. Evaluator calls 54. Evaluator only. Sources Example 3, Boundary 3, Draw 52. Independent draws 5. Generator 4, seed 42.
+- `Trulic.Verification.SmtEncodingPolicy.SizeHasHostWidth` arguments · routine check · reached the input budget. Distinct inputs 54 of 54, checked 54, excluded 0, lost 0. Evaluator calls 54. Evaluator only. Sources Example 8, Boundary 15, Draw 37. Independent draws 5. Generator 4, seed 42.
+- `Trulic.Verification.SmtEncodingPolicy.PrimitiveEquality` arguments · routine check · checked the full admitted domain. Population 5 before admission. Distinct inputs 5 of 5, checked 5, excluded 0, lost 0. Evaluator calls 5. Evaluator only. Sources Example 5, Trace 1, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Verification.SmtEncodingPolicy.CanCarrySlotObligation` arguments · routine check · checked the full admitted domain. Population 10 before admission. Distinct inputs 10 of 10, checked 10, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Example 10, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Verification.SmtEncodingPolicy.RefusalOwnershipOf` arguments · routine check · checked the full admitted domain. Population 15 before admission. Distinct inputs 15 of 15, checked 15, excluded 0, lost 0. Evaluator calls 15. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 8, failures 0, unresolved 5.
+- Inputs from the budget 300. Evaluator calls 300, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
 **Evidence:** 52 outcomes · 52 by rows · CC 54
 
-**Mutation:** 62 variants · 62 by rows
+**Mutation:** 62 changes · 62 caught by examples
 
 ## Trust
 

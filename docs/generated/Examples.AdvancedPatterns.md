@@ -19,26 +19,14 @@ _Project: `examples`_
 - First page envelope · `FirstPage` · verified
 - not empty · `UserId` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `c58e51669020`
 
 - **Build:** passed
 - **Examples:** 8 passed ([AttachmentSize](Examples.AdvancedPatterns.md#/declarations/function/4174746163686d656e7453697a65) 1, [DiscountTier](Examples.AdvancedPatterns.md#/declarations/function/446973636f756e7454696572) 3, [CreateAuditStamp](Examples.AdvancedPatterns.md#/declarations/function/43726561746541756469745374616d70) 1, [FirstPage](Examples.AdvancedPatterns.md#/declarations/function/466972737450616765) 1, [UserId](Examples.AdvancedPatterns.md#/declarations/alias/557365724964) 2)
-- **Forall claims:** none
+- **Claims about all inputs:** none
 - **Outcomes:** 5 of 5 with passing evidence (5 by examples: [DiscountTier](Examples.AdvancedPatterns.md#/declarations/function/446973636f756e7454696572) 3, [UserId](Examples.AdvancedPatterns.md#/declarations/alias/557365724964) 2)
-- **Mutations:** [4 variants](Examples.AdvancedPatterns.md#/evidence) · 4 detected
-- **Trust:** none
-
-## Verification work
-
-- `Examples.AdvancedPatterns.AttachmentSize` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 1, Boundary 6, Draw 16. Independent draws 1. Generator 4, seed 42.
-- `Examples.AdvancedPatterns.DiscountTier` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 3, Boundary 11, Draw 10. Independent draws 1. Generator 4, seed 42.
-- `Examples.AdvancedPatterns.CreateAuditStamp` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 1, Boundary 15, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Examples.AdvancedPatterns.FirstPage` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 1, Boundary 16, Draw 5. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 4, failures 0, unresolved 4.
-- Inputs from the budget 70. Evaluator calls 70, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [4 changes](Examples.AdvancedPatterns.md#/evidence) · 4 detected
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -53,9 +41,9 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 - **Attachment size** _[verified]_ — listed examples checked
   - `Attachment.Tiny` == 2 _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 <a id="/declarations/function/446973636f756e7454696572"></a>
 
@@ -78,7 +66,7 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
-**Mutation:** 2 variants · 2 by rows
+**Mutation:** 2 changes · 2 caught by examples
 
 - `>= -> >` (occurrence 1) caught by `Examples.AdvancedPatterns.DiscountTier` ["Discount tiers", row 1](Examples.AdvancedPatterns.md#/functions/DiscountTier/verify/1/row/1)
 - `>= -> >` (occurrence 2) caught by `Examples.AdvancedPatterns.DiscountTier` ["Discount tiers", row 2](Examples.AdvancedPatterns.md#/functions/DiscountTier/verify/1/row/2)
@@ -96,9 +84,9 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 - **Audit stamp** _[verified]_ — listed examples checked
   - `("user-1", Moment: "2026-02-01T10:00:00Z", CauseId: "10000000-0000-0000-0000-000000000001")` == "user-1" _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 <a id="/declarations/function/466972737450616765"></a>
 
@@ -121,9 +109,9 @@ Page<Product> {
   - `[Product.Widget]` is { PageNumber: 1, PageSize: 50, TotalCount: 1 } _[verified]_ — returned a value
     - checks `result.PageNumber`, `result.PageSize`, `result.TotalCount`
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 ## Types
 
@@ -145,7 +133,7 @@ Page<Product> {
 
 **Evidence:**
 
-- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
+- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 changes · 2 caught by examples
 
 - `value.Length > 0 -> true` (occurrence 1) caught by `check:Examples.AdvancedPatterns.UserId` ["not empty", row 1](Examples.AdvancedPatterns.md#/types/UserId/verify/1/row/1)
 - `> -> >=` (occurrence 1) caught by `check:Examples.AdvancedPatterns.UserId` ["not empty", row 1](Examples.AdvancedPatterns.md#/types/UserId/verify/1/row/1)
@@ -231,13 +219,25 @@ Name: "Widget"
 | `CourseId` | `Uuid` |
 | `Grade` | `Option<String>` |
 
+## Verification work
+
+- `Examples.AdvancedPatterns.AttachmentSize` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 1, Boundary 6, Draw 16. Independent draws 1. Generator 4, seed 42.
+- `Examples.AdvancedPatterns.DiscountTier` arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0. Evaluator calls 18. Evaluator only. Sources Example 3, Boundary 11, Draw 10. Independent draws 1. Generator 4, seed 42.
+- `Examples.AdvancedPatterns.CreateAuditStamp` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 1, Boundary 15, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.AdvancedPatterns.FirstPage` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 1, Boundary 16, Draw 5. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 4, failures 0, unresolved 4.
+- Inputs from the budget 70. Evaluator calls 70, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
 **Evidence:** 5 outcomes · 5 by rows · CC 8
 
-**Mutation:** 4 variants · 4 by rows
+**Mutation:** 4 changes · 4 caught by examples
 
 ## Trust
 

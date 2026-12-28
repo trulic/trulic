@@ -83,10 +83,10 @@ pure Submit(order: Order, actor: User): Order rejects OrderError
 - **`type Email`** — a constrained alias that validates at construction
 - **`union OrderStatus`** — a closed set of mutually exclusive states
 - **`shape Order`** — a domain record with an attached `example` for test data
-- **`pure Submit`** — a pure function with an inline `verify` block proving both the success path and error path
+- **`pure Submit`** — a pure function with an inline `verify` block that checks one success and one rejection
 - **`with { Status: OrderStatus.Submitted }`** — immutable update syntax
 
-Beyond the row-by-row `verify` shown here, a `verify` block with `forall` states a claim over a whole input domain. Z3 proves it, or samples it when Z3 refuses, and the badge — `proven` or `sampled(N)` — says which, so Trulic never reports a proof it did not establish. See [Beyond `verify`: `verify … forall`](usage-guide.md#7a-beyond-verify-verify--forall) in the usage guide.
+Each example checks the result for its own inputs. A `verify` block with `forall` asks whether a claim holds for every input in scope. A proof (`proven`) covers that scope under the stated assumptions. A sample (`sampled(N)`) covers only the inputs Trulic tried. See [Beyond `verify`: `verify … forall`](usage-guide.md#7a-beyond-verify-verify--forall) in the usage guide.
 
 ## Standalone Domain Library (Recommended)
 
@@ -97,6 +97,11 @@ Run `trulic init` in a new library folder:
 ```bash
 trulic init src/Orders.Domain --name Orders.Domain
 ```
+
+Run `trulic compile` in the project folder. Open the generated guide and compare the examples with your policy.
+[Mutation analysis](guide/mutation.md) tries a change to the rule. Would the checks notice it?
+[Exploration](language-reference.md#6101-explore-extra-inputs) tries extra inputs with the original rule. Run `trulic compile --explore` for details.
+Only a [proof](guide/verification.md) covers every input in the claim’s scope.
 
 Then reference `Orders.Domain.csproj` from each host application:
 

@@ -7,18 +7,6 @@ namespace Trulic.Compiler.CodeGen;
 
 internal sealed partial class ReaderPage
 {
-    internal static string ChangeCounts(DocMutationCounts? counts)
-    {
-        if (counts is null) return "Not measured";
-        if (counts.Variants == 0) return "No changes tested";
-        return (counts.Variants == 1 ? "1 change" : $"{counts.Variants} changes") + " · " +
-            DocBuckets.Nonzero((counts.ByRow, "caught by examples"), (counts.ByDefect, "caused runtime errors"),
-                (counts.ByAnalysis, "rejected by the compiler"), (counts.ByProof, "affected verified claims"),
-                (counts.EquivalentZ3, "proved equivalent"), (counts.EquivalentExhaustive, "equivalent on all inputs"),
-                (counts.Survivors, "missed"), (counts.NoIndependentOracle, "without independent examples"),
-                (counts.Unassessed, "incomplete"));
-    }
-
     private static string ResultOfChange(DocMutationVerdict verdict) => verdict switch
     {
         DocMutationVerdict.DistinguishedByRowFailure => "An example passed on the original rule and caught this change.",
@@ -107,14 +95,14 @@ internal sealed partial class ReaderPage
         foreach (var missed in variants.Where(v => v.Verdict == DocMutationVerdict.Indistinguishable))
         {
             Block(at, at, $"<p class=\"gap missed\"><strong>The checks missed a deliberate change</strong> · {BoundaryEffect(function, missed) ?? Edit(missed)}</p>");
-            if (missed.Row is { } proposal && !proposal.Contains(DocRedaction.Placeholder))
-                Block(at, at, $"<p class=\"suggestion\">Proposed example · <code>{Text(proposal)}</code><br>This check would catch the change.</p>");
+            if (missed.Draft is { } proposal)
+                Block(at, at, $"<p class=\"suggestion\">What result does the policy require? · <code>{Text(proposal)}</code></p>");
         }
 
         var html = new StringBuilder("<section class=\"catches\"><h4>Which changes did the checks catch?</h4>")
             .Append("<p class=\"summary\">Trulic tests one deliberate change at a time on a copy of the rule.</p>");
         if (variants.Count > 1)
-            html.Append("<p>").Append(ChangeCounts(DocMutationCounts.Of(variants))).Append("</p>");
+            html.Append("<p>").Append(DocMutationCounts.Describe(DocMutationCounts.Of(variants))).Append("</p>");
         for (var i = 0; i < variants.Count; i++)
         {
             if (i == 1 && variants.Count > 2)

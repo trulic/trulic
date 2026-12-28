@@ -17,24 +17,14 @@ _Project: `src/Trulic.Compiler`_
 - One class for each claim result and module badge · `BadgeClass` · verified
 - Other bracketed text is not a badge · `BadgeClass` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `c58e51669020`
 
 - **Build:** passed
 - **Examples:** 22 passed ([Describe](Trulic.Compiler.Docs.ClaimScopePolicy.md#/declarations/function/4465736372696265) 10, [BadgeClass](Trulic.Compiler.Docs.ClaimScopePolicy.md#/declarations/function/4261646765436c617373) 12)
-- **Forall claims:** none
-- **Outcomes:** 15 of 15 with passing evidence (15 by examples: [Describe](Trulic.Compiler.Docs.ClaimScopePolicy.md#/declarations/function/4465736372696265) 4, [BadgeClass](Trulic.Compiler.Docs.ClaimScopePolicy.md#/declarations/function/4261646765436c617373) 11)
-- **Mutations:** no variants
-- **Trust:** none
-
-## Verification work
-
-- `Trulic.Compiler.Docs.ClaimScopePolicy.Describe` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 10, Boundary 8, Draw 3. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 12, Boundary 8, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 2, failures 0, unresolved 2.
-- Inputs from the budget 32. Evaluator calls 32, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Claims about all inputs:** none
+- **Outcomes:** 16 of 16 with passing evidence (16 by examples: [Describe](Trulic.Compiler.Docs.ClaimScopePolicy.md#/declarations/function/4465736372696265) 5, [BadgeClass](Trulic.Compiler.Docs.ClaimScopePolicy.md#/declarations/function/4261646765436c617373) 11)
+- **Would we notice a change?** no changes tested
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -48,8 +38,9 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 |---|---|---|
 | `"verified"` | `"listed examples checked"` | ["Recorded evidence", row 1](Trulic.Compiler.Docs.ClaimScopePolicy.md#/functions/Describe/verify/1/row/1) |
 | `"proven"` | `"proved for every input in the stated scope; value comparisons assume applicable preconditions"` | ["Recorded evidence", row 2](Trulic.Compiler.Docs.ClaimScopePolicy.md#/functions/Describe/verify/1/row/2) |
+| `"refused"` | `"Trulic could not decide the claim. This check gives no result for the business rule."` | ["Recorded evidence", row 6](Trulic.Compiler.Docs.ClaimScopePolicy.md#/functions/Describe/verify/1/row/6) |
 | `"sampled"` | `"each assertion held on at least this many samples"` | ["Recorded evidence", row 3](Trulic.Compiler.Docs.ClaimScopePolicy.md#/functions/Describe/verify/1/row/3) |
-| `_` | `""` | ["Recorded evidence", row 10](Trulic.Compiler.Docs.ClaimScopePolicy.md#/functions/Describe/verify/1/row/10), ["Recorded evidence", row 4](Trulic.Compiler.Docs.ClaimScopePolicy.md#/functions/Describe/verify/1/row/4), ["Recorded evidence", row 5](Trulic.Compiler.Docs.ClaimScopePolicy.md#/functions/Describe/verify/1/row/5), ["Recorded evidence", row 6](Trulic.Compiler.Docs.ClaimScopePolicy.md#/functions/Describe/verify/1/row/6), ["Recorded evidence", row 7](Trulic.Compiler.Docs.ClaimScopePolicy.md#/functions/Describe/verify/1/row/7), ["Recorded evidence", row 8](Trulic.Compiler.Docs.ClaimScopePolicy.md#/functions/Describe/verify/1/row/8), ["Recorded evidence", row 9](Trulic.Compiler.Docs.ClaimScopePolicy.md#/functions/Describe/verify/1/row/9) |
+| `_` | `""` | ["Recorded evidence", row 10](Trulic.Compiler.Docs.ClaimScopePolicy.md#/functions/Describe/verify/1/row/10), ["Recorded evidence", row 4](Trulic.Compiler.Docs.ClaimScopePolicy.md#/functions/Describe/verify/1/row/4), ["Recorded evidence", row 5](Trulic.Compiler.Docs.ClaimScopePolicy.md#/functions/Describe/verify/1/row/5), ["Recorded evidence", row 7](Trulic.Compiler.Docs.ClaimScopePolicy.md#/functions/Describe/verify/1/row/7), ["Recorded evidence", row 8](Trulic.Compiler.Docs.ClaimScopePolicy.md#/functions/Describe/verify/1/row/8), ["Recorded evidence", row 9](Trulic.Compiler.Docs.ClaimScopePolicy.md#/functions/Describe/verify/1/row/9) |
 
 **Verified behaviors:**
 
@@ -59,15 +50,15 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
   - <a id="/functions/Describe/verify/1/row/3"></a>`"sampled"` == "each assertion held on at least this many samples" _[verified]_ — returned `"each assertion held on at least this many samples"`
   - <a id="/functions/Describe/verify/1/row/4"></a>`"not run"` == "" _[verified]_ — returned `""`
   - <a id="/functions/Describe/verify/1/row/5"></a>`"no result"` == "" _[verified]_ — returned `""`
-  - <a id="/functions/Describe/verify/1/row/6"></a>`"refused"` == "" _[verified]_ — returned `""`
+  - <a id="/functions/Describe/verify/1/row/6"></a>`"refused"` == "Trulic could not decide the claim. This check gives no result for the business rule." _[verified]_ — returned `"Trulic could not decide the claim. This check gives no result for the business rule."`
   - <a id="/functions/Describe/verify/1/row/7"></a>`"unverified"` == "" _[verified]_ — returned `""`
   - <a id="/functions/Describe/verify/1/row/8"></a>`"failed"` == "" _[verified]_ — returned `""`
   - <a id="/functions/Describe/verify/1/row/9"></a>`"skipped: rows failed"` == "" _[verified]_ — returned `""`
   - <a id="/functions/Describe/verify/1/row/10"></a>`"unknown"` == "" _[verified]_ — returned `""`
 
-**Evidence:** 4 outcomes · 4 by rows · CC 4
+**Evidence:** 5 outcomes · 5 by rows · CC 5
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 <a id="/declarations/function/4261646765436c617373"></a>
 
@@ -108,15 +99,25 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 **Evidence:** 11 outcomes · 11 by rows · CC 11
 
-**Mutation:** no variants
+**Mutation:** No changes tested
+
+## Verification work
+
+- `Trulic.Compiler.Docs.ClaimScopePolicy.Describe` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 10, Boundary 5, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 12, Boundary 8, Draw 1. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 2, failures 0, unresolved 2.
+- Inputs from the budget 32. Evaluator calls 32, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
 
 <a id="/evidence"></a>
 
 ## Module evidence
 
-**Evidence:** 15 outcomes · 15 by rows · CC 15
+**Evidence:** 16 outcomes · 16 by rows · CC 16
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 ## Trust
 

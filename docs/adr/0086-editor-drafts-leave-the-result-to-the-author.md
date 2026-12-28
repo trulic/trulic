@@ -9,7 +9,7 @@ A change to a fee threshold can expose a useful input of 20.
 If the editor also copies the current fee into the expected result, the implementation supplies its own specification.
 The new row could detect a later change yet preserve today's mistake.
 
-Offer the input with a blank result, such as `(20) == ___`.
+A reader can copy a draft from the guide as easily as from the editor. In both places, offer the input with a blank result, such as `(20) == ___`.
 For a surviving mutation, first establish that a completed row can distinguish the variant ([ADR-0019](0019-mutation-analysis-native-model.md)).
 A blank remains an error in the editor and CLI. It earns no evidence until the author supplies the answer.
 A client-specific placeholder with an accepted default would reintroduce the guess.

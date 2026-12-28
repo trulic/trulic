@@ -202,9 +202,9 @@ public class DocPagePresentationTests
             - **doubles** _[not run]_
               - `2` == 4
 
-            **Evidence:** no decision · CC 1
+            **Evidence:** no branch outcomes to cover · CC 1
 
-            **Mutation:** 2 variants · 1 by rows · 1 by analysis
+            **Mutation:** 2 changes · 1 caught by examples · 1 rejected by the compiler
 
             ## Types
 
@@ -226,7 +226,7 @@ public class DocPagePresentationTests
 
             **Evidence:**
 
-            - checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 1 by defect · 1 by analysis
+            - checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 changes · 1 caused runtime errors · 1 rejected by the compiler
 
             ## Unions
 
@@ -296,7 +296,9 @@ public class DocPagePresentationTests
 
             **Evidence:**
 
-            - `Event` facts: no decision · CC 1; mutation: 1 variants · 1 survivors
+            - `Event` facts: no branch outcomes to cover · CC 1; mutation: 1 change · 1 missed
+
+            - The checks missed a change · `+ -> -`
 
             ## Entities
 
@@ -374,15 +376,15 @@ public class DocPagePresentationTests
 
             **Evidence:**
 
-            - checks: 1 outcomes · 1 dead · CC 2; mutation: not measured
-            - `Pay()`: 1 outcomes · 1 by rows · CC 1; mutation: no variants
-            - `Pay(note: String)`: 1 outcomes · 1 without evidence (1 plain; no row owed) · CC 1; mutation: no variants
+            - checks: 1 outcome · 1 dead · CC 2; mutation: Not measured
+            - `Pay()`: 1 outcome · 1 by rows · CC 1; mutation: No changes tested
+            - `Pay(note: String)`: 1 outcome · 1 without evidence (1 plain; no row owed) · CC 1; mutation: No changes tested
 
             ## Module evidence
 
             **Evidence:** 5 outcomes · 3 by rows · 1 dead · 1 without evidence (1 plain; no row owed) · CC 8
 
-            **Mutation:** not measured
+            **Mutation:** Not measured
 
             ## Trust
 
@@ -556,7 +558,7 @@ public class DocPagePresentationTests
             .ToDictionary(pair => pair.Target, pair => pair.Evidence, StringComparer.Ordinal));
         var build = DocSystemBuilder.Build([module], analysis: null, run: new DocRunFacts { Evidence = evidence, EvidenceRevision = DocSystemBuilder.SourceDigest([module]) }).System;
         var page = DocumentationMarkdownEmitter.Emit(build, build.Modules.Single());
-        static string Line(int cc) => $"1 outcomes · 1 by rows · CC {cc}; mutation: no variants";
+        static string Line(int cc) => $"1 outcome · 1 by rows · CC {cc}; mutation: No changes tested";
 
         // Each declaration section, by its heading, and the evidence lines in it.
         var sections = Regex.Split(page, "\n(?=#{2,3} )").Where(section => section.StartsWith("### ", StringComparison.Ordinal))
@@ -574,7 +576,7 @@ public class DocPagePresentationTests
             ["### `Door`"] = ["- checks: " + Line(1), "- `Go`: " + Line(8)],
             ["### `Profile`"] = ["- `Reset`: " + Line(9), "- `Rename`: " + Line(10), "- `Ev` facts: " + Line(11), "- `Ping` facts: " + Line(12)],
             ["### `private type Code`"] = ["- checks: " + Line(2)],
-            ["### `private pure Code`(n: `Integer`): `Integer`"] = ["**Evidence:** 1 outcomes · 1 by rows · CC 3", "**Mutation:** no variants"],
+            ["### `private pure Code`(n: `Integer`): `Integer`"] = ["**Evidence:** 1 outcome · 1 by rows · CC 3", "**Mutation:** No changes tested"],
         }, sections);
         foreach (var internalName in new[] { "check:", "handles:", "Dim@1", "Dim@2", "Outcome owner" })
             Assert.DoesNotContain(internalName, page, StringComparison.Ordinal);
@@ -595,7 +597,7 @@ public class DocPagePresentationTests
             ["d-Probe.Owners.Door"] = ["checks: " + Line(1), "`Go`: " + Line(8)],
             ["d-Probe.Owners.Profile"] = ["`Reset`: " + Line(9), "`Rename`: " + Line(10), "`Ev` facts: " + Line(11), "`Ping` facts: " + Line(12)],
             ["d-Probe.Owners.Code"] = ["checks: " + Line(2)],
-            ["d-Probe.Owners.Code-function"] = ["1 outcomes · 1 by rows · CC 3", "no variants"],
+            ["d-Probe.Owners.Code-function"] = ["1 outcome · 1 by rows · CC 3", "No changes tested"],
         }, blocks);
     }
 

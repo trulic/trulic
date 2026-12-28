@@ -22,26 +22,14 @@ _Project: `src/Trulic.Compiler`_
 - Override effect · `ApplyOverride` · verified
 - Override bands · `IsOverridable` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `c58e51669020`
 
 - **Build:** passed
 - **Examples:** 53 passed ([ParseSeverityToken](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/50617273655365766572697479546f6b656e) 5, [RenderSeverity](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/52656e6465725365766572697479) 4, [ApplyOverride](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/4170706c794f76657272696465) 4, [IsOverridable](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/49734f76657272696461626c65) 40)
-- **Forall claims:** none
+- **Claims about all inputs:** none
 - **Outcomes:** 35 of 35 with passing evidence (35 by examples: [ParseSeverityToken](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/50617273655365766572697479546f6b656e) 5, [RenderSeverity](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/52656e6465725365766572697479) 3, [ApplyOverride](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/4170706c794f76657272696465) 2, [IsOverridable](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/function/49734f76657272696461626c65) 25)
-- **Mutations:** [32 variants](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/evidence) · 32 detected
-- **Trust:** none
-
-## Verification work
-
-- `Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Boundary 6, Draw 15. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Trace 1, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 4, failures 0, unresolved 2.
-- Inputs from the budget 40. Evaluator calls 40, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [32 changes](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/evidence) · 32 detected
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -72,7 +60,7 @@ Parse a lowercased trulic.json severity token.
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
-**Mutation:** 4 variants · 4 by rows
+**Mutation:** 4 changes · 4 caught by examples
 
 - `ConfigSeverity.Error -> ConfigSeverity.Warning` (occurrence 1) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken` ["Recognized tokens", row 1](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/ParseSeverityToken/verify/1/row/1)
 - `ConfigSeverity.Warning -> ConfigSeverity.Info` (occurrence 1) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken` ["Recognized tokens", row 2](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/ParseSeverityToken/verify/1/row/2)
@@ -107,7 +95,7 @@ maps to the weakest severity to keep the function total.
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
-**Mutation:** 3 variants · 3 by rows
+**Mutation:** 3 changes · 3 caught by examples
 
 - `RenderedSeverity.Error -> RenderedSeverity.Warning` (occurrence 1) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride` ["Override effect", row 2](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/ApplyOverride/verify/1/row/2), `Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity` ["Severity rendering", row 1](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/RenderSeverity/verify/1/row/1)
 - `RenderedSeverity.Warning -> RenderedSeverity.Info` (occurrence 1) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride` ["Override effect", row 3](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/ApplyOverride/verify/1/row/3), `Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity` ["Severity rendering", row 2](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/RenderSeverity/verify/1/row/2)
@@ -138,7 +126,7 @@ What applying a configured override does to a diagnostic.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 <a id="/declarations/function/49734f76657272696461626c65"></a>
 
@@ -225,7 +213,7 @@ evidence, a failed proof gate or a failure to build the program.
 
 **Evidence:** 25 outcomes · 25 by rows · CC 25
 
-**Mutation:** 25 variants · 25 by rows
+**Mutation:** 25 changes · 25 caught by examples
 
 - `false -> true` (occurrence 1) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 1](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/1)
 - `true -> false` (occurrence 1) caught by `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` ["Override bands", row 2](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/functions/IsOverridable/verify/1/row/2)
@@ -296,13 +284,25 @@ anything else adjusts its severity.
 - **`Dropped`**
 - **`Adjusted`(Severity: [RenderedSeverity](Trulic.Compiler.Config.ConfigSeverityPolicy.md#/declarations/union/52656e64657265645365766572697479))**
 
+## Verification work
+
+- `Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Boundary 6, Draw 15. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Trace 1, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 4, failures 0, unresolved 2.
+- Inputs from the budget 40. Evaluator calls 40, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
 **Evidence:** 35 outcomes · 35 by rows · CC 35
 
-**Mutation:** 32 variants · 32 by rows
+**Mutation:** 32 changes · 32 caught by examples
 
 ## Trust
 
