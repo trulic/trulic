@@ -69,9 +69,16 @@ internal static class DecisionReviews
                     current.Add(new(decision, target, fingerprint, evidence, record.Available));
                 }
             }
-            try { Match(current, ReviewFile.Read(path).Reviews, analysis); }
+            try
+            {
+                Match(current, ReviewFile.Read(path).Reviews, analysis);
+                if (current.Any(item => item.Previous is { Fingerprint: var saved } &&
+                    saved.Content == item.Current.Content && saved.Evidence?.Length != item.Current.Evidence?.Length))
+                    throw new InvalidDataException("The decision review file has an incorrect number of observations.");
+            }
             catch (InvalidDataException ex)
             {
+                foreach (var item in current) item.Previous = null;
                 report(new(group.Key, new Diagnostic(DiagnosticCodes.InvalidDecisionReview, ex.Message,
                     DiagnosticSeverity.Error, group.First().Marker.Location) { RestrictedDecision = group.Any(d => d.Restricted) }));
             }

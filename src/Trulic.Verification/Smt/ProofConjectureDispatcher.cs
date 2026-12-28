@@ -538,6 +538,9 @@ public static class ProofConjectureDispatcher
                     // Z3 found a counterexample that no run confirmed or refuted.
                     || refusal.UnreadCheck is not null)
             .StateAfterResourceLoss(sampleResult.Reason == VerificationFailureReason.OperationalResourceFailure));
+        var measurement = sampleResult.Measurement;
+        if (state == VerificationState.Verified && measurement is not null && DecisionEvidence.Marked(block))
+            measurement = measurement with { Observations = ConjectureSampler.ReviewSample(block, fn, hir) };
         var (message, reason, solverRefusal) = state switch
         {
             VerificationState.Failed when refusal.Reason == VerificationFailureReason.DefectFreedomUnproven => (
@@ -570,7 +573,7 @@ public static class ProofConjectureDispatcher
             ClaimKind: Trulic.Runtime.Internal.Verification.ClaimKind.Forall,
             SolverRefusal: solverRefusal,
             Defect: ClaimCrossCheck.DefectAt(block, sampleResult.Defect, sampleResult.InFilter),
-            ThrownValidation: sampleResult.ThrownValidation) { Sample = sampleResult.Measurement }, state == VerificationState.Verified ? sampleResult.Taken : null);
+            ThrownValidation: sampleResult.ThrownValidation) { Sample = measurement }, state == VerificationState.Verified ? sampleResult.Taken : null);
     }
 
     internal static VerificationState MapProofOutcome(ProofDischargeEngine.Outcome outcome) =>

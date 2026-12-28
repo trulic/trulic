@@ -18,6 +18,9 @@ A whole function hash would force review after an edit to an unrelated branch.
 The review of a rule covers the construct, what controls its execution and its executable dependencies.
 The review of an example covers what it asks and what the run observes.
 A different implementation can give the same evidence. A successful verdict alone can hide a change to an output field.
+The verifier draws samples from a seed that depends on the implementation.
+An equivalent rewrite can change the cases it draws. A separate sample with a seed from the claim keeps the comparison repeatable.
+This costs another sample for a marked claim when the cache lacks the evidence. It leaves the verifier’s verdict and coverage intact.
 For a shared decision the guide shows the most urgent status and keeps each reason.
 See [Review a settled decision](../language-reference.md#review-a-settled-decision).
 

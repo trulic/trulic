@@ -117,8 +117,16 @@ public sealed class DecisionReviewTests : IDisposable
                 }
             }
             """ + Settlement;
+        var original = Run(source[..^Settlement.Length].Replace(" [#Window]", ""));
+        var baseline = Assert.Single(original.Results, VerificationStatePolicy.IsForall);
         Reviewed(source);
-        Assert.Equal(Current, Assert.Single(Reviews(Run(source))).Status);
+        var cached = Run(source);
+        var marked = Assert.Single(cached.Results, VerificationStatePolicy.IsForall);
+        Assert.Equal((baseline.State, baseline.SampledCases, baseline.Message), (marked.State, marked.SampledCases, marked.Message));
+        Assert.Equal(original.ClaimOutcomes.SelectMany(c => c.Value), cached.ClaimOutcomes.SelectMany(c => c.Value));
+        Assert.Equal(Current, Assert.Single(Reviews(cached)).Status);
+        var rewritten = Run(source.Replace("return n * 2", "return 2 * n"));
+        Assert.Equal(Current, Assert.Single(Reviews(rewritten)).Status);
         var run = Run(source.Replace("(2) == 4", "(3) == 6"));
         Assert.True(Assert.Single(run.Results, VerificationStatePolicy.IsForall).SampledCases > 0);
         Assert.Equal(["The inputs changed.", "The result changed."], Assert.Single(Reviews(run)).Reasons);
@@ -158,6 +166,8 @@ public sealed class DecisionReviewTests : IDisposable
             }
             """ + Settlement;
         Reviewed(source);
+        Assert.Equal(Current, Assert.Single(Reviews(Run(source))).Status);
+        File.WriteAllText(path, implementation.ReplaceLineEndings(implementation.Contains('\r') ? "\n" : "\r\n"));
         Assert.Equal(Current, Assert.Single(Reviews(Run(source))).Status);
         File.WriteAllText(path, implementation.Replace("+ 1", "+ 2"));
         Assert.Equal(["A dependency changed."], Assert.Single(Reviews(Run(source))).Reasons);
@@ -231,6 +241,155 @@ public sealed class DecisionReviewTests : IDisposable
         var reviews = Reviews(Run(renamed));
         Assert.Equal([NeedsReview, NeedsReview], reviews.Select(r => r.Status));
         Assert.All(reviews, r => Assert.Equal(["Several targets match the review."], r.Reasons));
+    }
+
+    [Fact]
+    public void ATwoRowReviewRequiresBothObservations()
+    {
+        var source = Refund.Replace("Boolean", "Integer").Replace("days <= 14 [#Window]", "days")
+            .Replace("\"boundary\" {", "\"boundary\" [#Window] {").Replace("== true [#Window]", "> 0").Replace("== false", "> 0");
+        var data = System.Text.Json.Nodes.JsonNode.Parse(Reviewed(source))!;
+        data["reviews"]![0]!["fingerprint"]!["evidence"]!.AsArray().RemoveAt(1);
+        File.WriteAllText(PathOfReview, data.ToJsonString(ReviewFile.Options));
+        File.WriteAllText(Path.Combine(_root, "Orders.trulic"), source.Replace("return days", "return 14"));
+        var run = VerifyRunner.RunFiles(Directory.GetFiles(_root, "*.trulic"), configDirectory: _root);
+        Assert.Equal([VerificationState.Verified, VerificationState.Verified], run.Results.Select(r => r.State));
+        Assert.Equal(["TRULIC4030"], run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code));
+        Assert.Equal(NeedsReview, Assert.Single(Reviews(run)).Status);
+    }
+
+    [Fact]
+    public void InferredBinderTypesBelongToTheClaimAndItsRows()
+    {
+        const string source = """
+            module Orders
+            pure Identity(n: Integer): Integer {
+                return n
+                verify "one" { (1) == 1 }
+                verify "identity" forall (n) [#Window] {
+                    (n) == n [#Window]
+                }
+            }
+            """ + Settlement;
+        Reviewed(source);
+        var run = Run(source.Replace("Integer", "Boolean").Replace("(1) == 1", "(true) == true"));
+        Assert.True(VerificationStatePolicy.IsProven(Assert.Single(run.Results, VerificationStatePolicy.IsForall)));
+        Assert.Equal([NeedsReview, NeedsReview], Reviews(run).Select(r => r.Status));
+        Assert.All(Reviews(run), r => Assert.Equal(["The specification changed."], r.Reasons));
+    }
+
+    [Fact]
+    public void ABindingCanRejectBeforeTheReviewedReturn()
+    {
+        const string source = """
+            module Orders
+            error E { Bad }
+            pure Risky(n: Integer): Integer rejects E {
+                if (n < 0) { reject E.Bad }
+                return n
+                verify "valid" { (1) == 1 }
+                verify "invalid" { (-1) rejects E.Bad }
+            }
+            pure Refund(n: Integer, active: Boolean, early: Boolean): Integer rejects E {
+                if (active) {
+                    let x = Risky(n)
+                    if (early) { return x }
+                }
+                return 0 [#Window]
+                verify "one" { (1, true, true) == 1 }
+                verify "fallback" {
+                    (0, true, false) == 0
+                    (1, true, false) == 0
+                    (0, false, true) == 0
+                    (-1, true, true) rejects E.Bad
+                }
+            }
+            """ + Settlement;
+        Reviewed(source);
+        var run = Run(source.Replace("n < 0", "n <= 0").Replace("(0, true, false) == 0", "(0, true, false) rejects E.Bad"));
+        Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
+        Assert.Equal(["A dependency changed."], Assert.Single(Reviews(run)).Reasons);
+    }
+
+    [Theory]
+    [InlineData("let _valid = Risky(n)")]
+    [InlineData("if (n >= 0) { let _valid = Risky(n) }")]
+    [InlineData("emit Notice.Accepted(Risky(n))")]
+    public void EarlierEffectsCanPreventTheReviewedReturn(string statement)
+    {
+        var source = $$"""
+            module Orders
+            union Notice { Accepted(Value: Integer) }
+            error E { Bad }
+            pure Risky(n: Integer): Integer rejects E {
+                if (n < 0) { reject E.Bad }
+                return n
+                verify "valid" { (1) == 1 }
+                verify "invalid" { (-1) rejects E.Bad }
+            }
+            pure Refund(n: Integer): Integer rejects E {
+                {{statement}}
+                return 0 [#Window]
+                verify "positive" { (1) == 0 }
+                verify "zero" { (0) == 0 }
+                verify "negative" { (-1) rejects E.Bad }
+            }
+            """ + Settlement;
+        if (statement.StartsWith("if", StringComparison.Ordinal))
+            source = source.Replace("negative\" { (-1) rejects E.Bad", "negative\" { (-1) == 0");
+        Reviewed(source);
+        var run = Run(source.Replace("n < 0", "n <= 0").Replace("(0) == 0", "(0) rejects E.Bad"));
+        Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
+        Assert.Equal(["A dependency changed."], Assert.Single(Reviews(run)).Reasons);
+    }
+
+    [Fact]
+    public void RejectedTransitionsKeepProtectedErrorValuesInTheObservation()
+    {
+        const string source = """
+            module Orders
+            tag Secret redacts
+            error E { Bad(@Secret Code: Integer) }
+            union Light { Off, On }
+            shape Lamp {
+                State: Light
+                transitions on State {
+                    Go(x: Integer): Off => On check x > 0 rejects E.Bad(1)
+                    verify "checks" {
+                        Go(Lamp { State: Light.Off }, 1) is { State: Light.On }
+                        Go(Lamp { State: Light.Off }, 0) rejects E.Bad [#Window]
+                        Go(Lamp { State: Light.On }, 1) rejects NotAllowed
+                    }
+                }
+            }
+            """ + Settlement;
+        Reviewed(source);
+        Assert.Equal(Current, Assert.Single(Reviews(Run(source))).Status);
+        Assert.Equal(Current, Assert.Single(Reviews(Run(source.Replace("x > 0", "0 < x")))).Status);
+        var run = Run(source.Replace("Bad(1)", "Bad(2)"));
+        Assert.All(run.Results, row => Assert.Equal(VerificationState.Verified, row.State));
+        Assert.Equal(["The result changed."], Assert.Single(Reviews(run)).Reasons);
+    }
+
+    [Fact]
+    public void AGuardInsideALetDependsOnTheEarlierBinding()
+    {
+        const string source = """
+            module Orders
+            error E { Bad }
+            pure Refund(days: Integer): Boolean rejects E {
+                let limit = 10
+                let _guard = match days < limit {
+                    true => reject E.Bad
+                    false => 0
+                }
+                return true [#Window]
+                verify "invalid" { (1) rejects E.Bad }
+                verify "valid" { (30) == true }
+            }
+            """ + Settlement;
+        Reviewed(source);
+        Assert.Equal(["The rule changed."], Assert.Single(Reviews(Run(source.Replace("limit = 10", "limit = 20")))).Reasons);
     }
 
     [Fact]

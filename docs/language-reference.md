@@ -925,7 +925,9 @@ When the evidence returns, a match restores **Current** automatically.
   A separate verification edit does not change the rule.
   If the rule calls an extern function, Trulic also compares the implementation files of that extern module.
 - A verification row includes its specification, effective inputs and observed result. A block includes every row.
-  A proof and a successful sample give different evidence. For a sample, Trulic compares the inputs and results of accepted cases.
+  A proof and a successful sample give different evidence.
+  After a successful sample, Trulic runs a separate sample for review. It draws cases from the claim with a repeatable seed.
+  Trulic compares the inputs and results of accepted cases. The review sample gives no coverage credit.
   A refusal cannot confirm a claim. A failed row leaves the changes to other rows visible.
 - The question, answer, team, date, reason, method and external references apply to every target.
   Trulic compares local file contents and paths. It compares tracker IDs and URLs without a network request.

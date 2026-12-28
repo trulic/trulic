@@ -199,7 +199,8 @@ public static class VerifyRunner
             if (analysisResult is null || analysisResult.Decisions == DecisionIndex.Empty) return run;
             var reviews = DecisionReviews.Compare(analysisResult, moduleFiles, configDirectory, run.Results,
                 diagnostic => AddAttributedDiagnostics([diagnostic]), run.LandingFailedKeys,
-                ExternImplPaths.FilesOf(parsedModules, modulePaths, (_, _, path) => run.ImplStamps?.GetValueOrDefault(path)));
+                ExternImplPaths.FilesOf(parsedModules, modulePaths, (_, _, path) =>
+                    run.ImplTexts?.GetValueOrDefault(path) is { } text ? Digest.OfText(text) : null));
             return run with { DecisionReviews = reviews };
         }
 

@@ -93,7 +93,8 @@ internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool 
                 Intents = ((IEnumerable)type.GetProperty("Intents")!.GetValue(value)!).Cast<object?>().Select(Nested),
             });
         if (type.Assembly.IsCollectible || generic == typeof(Option<>) || generic == typeof(Result<,>) ||
-            generic == typeof(KeyValuePair<,>))
+            generic == typeof(KeyValuePair<,>) || generic == typeof(TransitionRejection<,>.NotAllowed) ||
+            generic == typeof(TransitionRejection<,>.Rejected))
         {
             const BindingFlags flags = BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public;
             var fields = type.GetFields(flags).OrderBy(f => f.Name, StringComparer.Ordinal)

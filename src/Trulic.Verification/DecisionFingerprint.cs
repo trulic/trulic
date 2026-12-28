@@ -37,6 +37,28 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
             return (LogicHasher.TransitiveHashes(own, edges), edges);
         });
 
+    private readonly Lazy<HashSet<(string Module, string Name)>> _rejecting = new(() =>
+        analysis.Hir.SelectMany(module => module.Declarations.OfType<BoundFunctionDecl>()
+            .Where(f => f.ReturnsResult).Select(f => (module.Name, f.Name))).ToHashSet());
+
+    private readonly Dictionary<string, HashSet<SyntaxNode>> _exits = new(StringComparer.Ordinal);
+
+    private HashSet<SyntaxNode> PossibleExits(BoundModule module)
+    {
+        if (_exits.TryGetValue(module.Name, out var cached)) return cached;
+        var exits = new HashSet<SyntaxNode>();
+        foreach (var node in module.Declarations.SelectMany(HirWalk.DescendantsAndSelf))
+        {
+            if (node.Synthesized) continue;
+            if (node is BoundLanding or BoundReturn or BoundReject ||
+                node is BoundCall { Target: BoundDeclarationSymbol target } &&
+                _rejecting.Value.Contains((target.Module, target.Name)))
+                exits.Add(node.Syntax);
+        }
+        _exits.Add(module.Name, exits);
+        return exits;
+    }
+
     private string? HostDependencies(HashSet<string> references, DecisionTarget target)
     {
         if (implementations.Count == 0) return "";
@@ -98,18 +120,22 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
         var module = analysis.Hir.First(m => m.Name == target.Module);
         var owner = target.Owner;
         var ignored = new HashSet<SyntaxNode>();
-        var parts = evidence is null ? Slice(owner, ignored).ToArray() : Specification(owner).ToArray();
+        var parts = evidence is null ? Slice(owner, ignored, PossibleExits(module)).ToArray() : Specification(owner).ToArray();
+        var claim = owner.Kind == SyntaxKind.VerifyForallBlock ? owner : owner.FirstAncestor(SyntaxKind.VerifyForallBlock);
+        ulong[]? domain = null;
         var references = new HashSet<string>(StringComparer.Ordinal);
         if (owner.Kind == SyntaxKind.IfStatement && owner.ChildNode(SyntaxKind.ElseClause) is { } alternative)
             ignored.Add(alternative);
         var declaredName = (SyntaxView.Of(owner) as DeclarationSyntax)?.NameToken;
         foreach (var node in module.Declarations.Where(d => !d.Synthesized))
             Collect(node);
+        // A transition row constructs the host it tests. Its own implementation is not part of the oracle.
+        if (evidence is not null) references.Remove(module.Name + "." + target.Declaration);
         var dependencies = references.Order(StringComparer.Ordinal).Where(r => _graph.Value.Hashes.ContainsKey(r))
             .Select(r => new { Name = r, Hash = _graph.Value.Hashes[r] });
         return new(Digest(decision.Module), Digest(decision.Marker.Name), record.Answer, record.References,
             Digest(target.Module), owner.Kind.ToString(), Digest(target.Declaration),
-            Digest(new { Path = Branches(owner), Parts = parts.Select(part => LogicHasher.DecisionForm(part, Omit)) }),
+            Digest(new { Path = Branches(owner), Domain = domain, Parts = parts.Select(part => LogicHasher.DecisionForm(part, Omit)) }),
             Digest(dependencies), HostDependencies(references, target), evidence?.Rows);
 
         bool Omit(SyntaxElement element) =>
@@ -121,6 +147,8 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
         {
             if (node.Synthesized || evidence is null && IsSpecification(node.Syntax) ||
                 ignored.Any(skip => Includes(skip, node.Syntax))) return;
+            if (node is BoundForall block && node.Syntax == claim)
+                domain = block.Bindings.Select(LogicHasher.HirNodeHash).ToArray();
             if (parts.Any(p => Includes(p, node.Syntax)) && !ignored.Any(skip => Includes(node.Syntax, skip)))
             {
                 references.UnionWith(LogicHasher.ExecutableReferences(node, module.Analysis));
@@ -173,7 +201,7 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
         if (arm.ChildNode(SyntaxKind.GuardClause) is { } guard) yield return guard;
     }
 
-    private static IEnumerable<SyntaxNode> Slice(SyntaxNode owner, HashSet<SyntaxNode> ignored)
+    private static IEnumerable<SyntaxNode> Slice(SyntaxNode owner, HashSet<SyntaxNode> ignored, HashSet<SyntaxNode> exits)
     {
         if (owner.Kind == SyntaxKind.ModuleHeader)
             owner = owner.Parent!;
@@ -184,7 +212,7 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
             foreach (var name in node.DescendantNodesAndSelf().Where(n => n.Kind == SyntaxKind.NameExpression))
                 foreach (var token in name.ChildTokens(TokenKind.Identifier)) names.Add(token.Value);
         }
-        static bool Exits(SyntaxNode node) => node.Kind is SyntaxKind.ReturnStatement or SyntaxKind.RejectStatement;
+        bool CanExit(SyntaxNode node) => node.DescendantNodesAndSelf().Any(exits.Contains);
         Read(owner);
         for (var child = owner; child.Parent is { } parent; child = parent)
         {
@@ -216,19 +244,20 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
                     Read(previous);
                     yield return previous;
                 }
-                else if (parent.Kind == SyntaxKind.Block && previous.DescendantNodesAndSelf().Any(Exits))
+                else if (parent.Kind == SyntaxKind.Block && CanExit(previous))
                 {
                     // Preserve nesting and which paths exit, but not the values those paths return.
-                    foreach (var exit in previous.DescendantNodesAndSelf().Where(Exits))
+                    foreach (var exit in previous.DescendantNodesAndSelf().Where(n => n.Kind is SyntaxKind.ReturnStatement or SyntaxKind.RejectStatement))
                         ignored.UnionWith(exit.ChildNodes());
                     foreach (var node in previous.DescendantNodesAndSelf().Reverse())
                     {
                         if (ignored.Any(skip => Includes(skip, node))) continue;
-                        if (node.Kind == SyntaxKind.NameExpression && node.FirstAncestor(SyntaxKind.LetStatement) is null)
+                        if (node.Kind == SyntaxKind.NameExpression &&
+                            (node.FirstAncestor(SyntaxKind.LetStatement) is not { } enclosing || !Includes(previous, enclosing)))
                             Read(node);
                         if (SyntaxView.Of(node) is LetStatementSyntax { Name: { } binding })
                         {
-                            if (names.Contains(binding)) Read(node);
+                            if (names.Contains(binding) || CanExit(node)) Read(node);
                             else ignored.Add(node);
                         }
                     }
