@@ -9,6 +9,7 @@ import re
 from html import escape
 from pathlib import Path
 from string import Template
+from urllib.parse import unquote
 
 from markdown_it import MarkdownIt
 
@@ -75,7 +76,7 @@ def report(source: str) -> str:
     for token in tokens:
         for child in token.children or ():
             href = child.attrGet("href") or ""
-            if href.startswith(("#q-", "#wave-")) and href[1:] not in anchors:
+            if href.startswith("#") and unquote(href[1:]) not in anchors:
                 raise ValueError(f"Missing destination for report link {href}.")
 
     def links(entries):
