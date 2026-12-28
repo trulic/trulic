@@ -26,7 +26,7 @@ internal static class SureLandingAnalyzer
         var judged = new HashSet<BoundNode>(SameSyntax.Instance);
         var rebuiltJudged = new HashSet<BoundNode>(SameSyntax.Instance);
         var rowInputs = RowInputs(hir);
-        var protectedInputs = ProtectedRowInputs(hir);
+        var protectedInputs = ProtectedInputs(hir);
         var hidesValue = false;
         Func<BoundExpr, bool>? flows = null;
         string? subject = null;
@@ -86,10 +86,12 @@ internal static class SureLandingAnalyzer
             if (judge.Record(type, fields, hir) is not { Failed: { } failed })
                 return;
             judged.Add(key);
-            diagnostics.Add(RecordFailure(at, hidesValue ? "This input" : what, failed));
+            diagnostics.Add(RecordFailure(at, hidesValue ? Unnamed() : what, failed));
         }
 
-        // A value hides when it binds a parameter whose tag redacts, or when a protected value flows into it.
+        string Unnamed() => subject is null ? "This value" : "This input";
+
+        // A value hides when it binds a parameter or a field whose tag redacts, or when a protected value flows into it.
         bool Protects(BoundExpr value)
         {
             if (hidesValue)
@@ -183,7 +185,7 @@ internal static class SureLandingAnalyzer
                 if (judged.Contains(leaf) || judge.Alias(boundAlias, leaf, hir, declaringBound) is not { Failed: { } failed } judgement)
                     continue;
                 judged.Add(leaf);
-                var spelled = !Protects(leaf) ? null : subject is null ? "This value" : "This input";
+                var spelled = Protects(leaf) ? Unnamed() : null;
                 diagnostics.Add(Failure(leaf, spelled, judgement.Constant, failed, subject));
             }
         }
@@ -515,15 +517,18 @@ internal static class SureLandingAnalyzer
         return inputs;
     }
 
-    /// <summary>The row inputs that bind a parameter whose tag hides its value: a function row's input, or an argument
-    /// of a transition row's call.</summary>
-    private static HashSet<BoundNode> ProtectedRowInputs(BoundModule hir)
+    /// <summary>The values a tag hides because of where they go: a function row's input or an argument of a transition
+    /// row's call that binds a tagged parameter, and a value an example or a seed gives a tagged field.</summary>
+    private static HashSet<BoundNode> ProtectedInputs(BoundModule hir)
     {
         var redacting = hir.Analysis.RedactingTags;
-        bool Hides(BoundParameter? parameter) => parameter is not null && parameter.Tags.Any(tag => redacting.Contains(tag.Name));
+        bool Redacts(IEnumerable<BoundTag> tags) => tags.Any(tag => redacting.Contains(tag.Name));
+        bool Hides(BoundParameter? parameter) => parameter is not null && Redacts(parameter.Tags);
         var inputs = new HashSet<BoundNode>(SameSyntax.Instance);
         foreach (var declaration in hir.TargetDeclarations)
         {
+            if (declaration is BoundRecordDecl record)
+                AddFields(record);
             switch (declaration)
             {
                 case BoundFunctionDecl function:
@@ -542,6 +547,18 @@ internal static class SureLandingAnalyzer
             }
         }
         return inputs;
+
+        void AddFields(BoundRecordDecl record)
+        {
+            var hidden = new HashSet<string>(
+                record.ProtectedFields().Where(field => Redacts(field.Tags)).Select(field => field.Name), StringComparer.Ordinal);
+            if (hidden.Count == 0)
+                return;
+            foreach (var field in record.Examples.SelectMany(example => example.Fields)
+                         .Concat(record.Transitions?.InitRecord ?? []))
+                if (hidden.Contains(field.Path[0]))
+                    inputs.Add(field.Value);
+        }
 
         void AddTransitionArguments(BoundTransitions transitions)
         {
@@ -604,29 +621,11 @@ internal static class SureLandingAnalyzer
     }
 
     /// <summary>Whether an example or an <c>init { … }</c> seed of <paramref name="owner"/> is read in the build's row
-    /// run: the build does not decide the checks of its record from <paramref name="fields"/>, or a field builds a
-    /// checked record.</summary>
+    /// run: the build does not compute each of its <paramref name="fields"/>, or does not decide a check of its
+    /// record. A value the build does not compute can fail a check, or throw, wherever it builds something.</summary>
     internal static bool NeedsRunJudgement(
-        BoundRecordDecl owner, BoundModule hir, ImmutableArray<BoundFieldInit> fields)
-    {
-        var analysis = hir.Analysis;
-        if (owner.Checked is { Checks.Count: > 0 }
-            && CoreJudge.For(analysis).Record(CoreJudge.TypeOf(owner, hir), fields, hir) is null)
-            return true;
-        return fields.Any(field => BuildsCheckedRecord(field.Value, analysis));
-    }
-
-    private static bool BuildsCheckedRecord(BoundNode node, ModuleAnalysis? analysis)
-    {
-        var inner = node is BoundExpr expr ? HirBinder.Unwrap(expr) : node;
-        return inner switch
-        {
-            BoundRecord construct when (construct.Written.Type ?? analysis?.ConstructType(construct.Written.WrittenType)) is { } bound
-                && analysis?.RecordOf(bound) is not null => true,
-            BoundWith => true,
-            _ => HirWalk.Children(inner).Any(child => BuildsCheckedRecord(child, analysis)),
-        };
-    }
+        BoundRecordDecl owner, BoundModule hir, ImmutableArray<BoundFieldInit> fields) =>
+        CoreJudge.For(hir.Analysis).Record(CoreJudge.TypeOf(owner, hir), fields, hir) is not { Whole: true };
 
     /// <summary>A constant as a diagnostic writes it, or null for a value it writes as its source.</summary>
     private static string? Render(object? value) => value switch

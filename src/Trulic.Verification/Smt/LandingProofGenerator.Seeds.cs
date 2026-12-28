@@ -7,6 +7,7 @@ using Status = Microsoft.Z3.Status;
 using Z3Exception = Microsoft.Z3.Z3Exception;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax.Views;
@@ -26,7 +27,7 @@ internal static partial class LandingProofGenerator
                     Transitions.InitRecord: { Length: > 0 } seed,
                 } record
                 || record.Checked is null
-                || !SureLandingAnalyzer.NeedsRunJudgement(record, hir, seed))
+                || CoreJudge.For(hir.Analysis).Record(CoreJudge.TypeOf(record, hir), seed, hir) is not null)
                 continue;
             var at = seed[0].Location;
             var target = $"{hir.Name}.{record.Name}";

@@ -110,7 +110,7 @@ internal sealed class CoreJudge
                         known[field.Path[0]] = constant.Value;
                 var at = fields.Count > 0 ? Placeholder(fields[0]) : Placeholder(module);
                 var programModule = _program.Module(module.Name) ?? throw CoreInterpreter.Refuse("the module has no core IR");
-                return new CoreRecordJudgement(_interpreter.FirstFailedRecordCheck(type, known, programModule, at));
+                return new CoreRecordJudgement(_interpreter.FirstFailedRecordCheck(type, known, programModule, at), known.Count == fields.Count);
             }, out var result) ? result : null;
         }
     }
@@ -226,5 +226,6 @@ internal sealed class CoreJudge
 /// <summary>A constant judged against an alias: the constant, and the first check it fails, if any.</summary>
 internal sealed record CoreAliasJudgement(object? Constant, CoreFailedCheck? Failed);
 
-/// <summary>A record judged over its constant fields: the first check they fail, if any.</summary>
-internal sealed record CoreRecordJudgement(CoreFailedCheck? Failed);
+/// <summary>A record judged over its constant fields: the first check they fail, if any, and whether every field the
+/// judge was given is a constant that lands in its field's type.</summary>
+internal sealed record CoreRecordJudgement(CoreFailedCheck? Failed, bool Whole);

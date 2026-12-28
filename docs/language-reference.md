@@ -2636,16 +2636,22 @@ the build does not read, or calls a function, leaves the record to the gate.
 A row's expectation is not judged, because the emitted row guards it. The `where`
 and the rows of a `forall` claim are judged like a body.
 
-**An example or a seed the build cannot decide is read when it runs.** An
-`example` or an `init { … }` seed whose checks read a value the build does
-not decide (a call, such as `Balance: Neg(5)`), or
-one that builds a record with checks inside it, is read in the build's row
-run: the host builds it, and the record's guard runs its checks. One that
-fails a check is **`TRULIC2173`** at the example or the seed
-(`` example `ByCall` is not a valid Account: Not a valid Account: a balance is
-not negative. ``), whether or not a row reads it. One that throws anything
-else, such as an overflow, is `TRULIC3020` there, since nothing shows it is
-valid. A generic owner's seed has no `Initial` to read, since its type
+**An example or a seed the build cannot compute is read when it runs.** The
+build computes an `example` or an `init { … }` seed made of constants. One it
+cannot compute, most often because it calls a function (`Balance: Neg(5)`), is
+read in the build's row run instead: the host builds it, and every check on the
+way runs. That holds for a record without checks too, because the call can feed
+an alias with a check (`Count: Zero()` where `Count: Positive`), an item of a
+list, a payload, a nested record or the parameter of another call. One that
+fails a check is
+**`TRULIC2173`** at the example or the seed (`` example `ByCall` is not a valid
+Account: Not a valid Account: a balance is not negative. ``, or `` example `Bad`
+holds no valid Positive ``), whether or not a row reads it. One that throws
+anything else, such as an overflow, is `TRULIC3020` there, since nothing shows it
+is valid. An alias or a nested record in a seed is a landing too, so where the
+gate finds a value that fails, its `TRULIC3020` at the field is the one error.
+The diagnostic leaves out the value of a field whose tag redacts.
+A generic owner's seed has no `Initial` to read, since its type
 arguments are the host's to name. Its fields cannot involve the type
 parameters, so the gate models the seed as it does any landing and proves
 each check over the values the seed sets: `init { Total: Start(2) }` holds

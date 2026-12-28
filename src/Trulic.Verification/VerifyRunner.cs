@@ -11,6 +11,7 @@ using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Internal;
 using Trulic.Verification.Smt;
@@ -536,7 +537,7 @@ public static class VerifyRunner
             if (result.Claim == ModuleVcClaim.None
                 && VerifyEntryNaming.IsValueJudgement(result.EntryName))
             {
-                if (ValueJudgementFailure(result, modules, paths) is { } judged)
+                if (ValueJudgementFailure(result, landings, modules, paths) is { } judged)
                     yield return (judged, result);
                 continue;
             }
@@ -595,7 +596,8 @@ public static class VerifyRunner
     }
 
     private static ModuleDiagnostic? ValueJudgementFailure(
-        VerificationResult result, IReadOnlyList<ParsedModule> modules, List<string> paths)
+        VerificationResult result, IReadOnlyList<VerificationResult> landings,
+        IReadOnlyList<ParsedModule> modules, List<string> paths)
     {
         if (result.State == VerificationState.Verified)
             return null;
@@ -606,17 +608,25 @@ public static class VerifyRunner
         var owner = result.TargetFunction.StartsWith(module.Name + ".", StringComparison.Ordinal)
             ? result.TargetFunction[(module.Name.Length + 1)..]
             : result.TargetFunction;
-        var what = result.EntryName.StartsWith(VerifyEntryNaming.SeedEntryPrefix, StringComparison.Ordinal)
+        var isSeed = result.EntryName.StartsWith(VerifyEntryNaming.SeedEntryPrefix, StringComparison.Ordinal);
+        var what = isSeed
             ? "the `init { … }` seed"
             : $"example `{result.EntryName[(VerifyEntryNaming.ExampleEntryPrefix.Length + owner.Length + 1)..]}`";
         var at = new SourceLocation(result.Line, result.Column);
         var message = result.Message ?? "";
+        var bound = HirBinder.Bind([module, .. modules.Where(other => !ReferenceEquals(other, module))]);
+        // The row that shows this result hides its message by the same rule.
+        var hidden = DocDiagnosticRedaction.ForBoundModules(bound)
+            .ProtectsResult(module.Name, at, message, null, null, generated: true);
         if (result.ThrownValidation is { OwnerName: { Length: > 0 } type })
         {
+            if (isSeed && GateFailed(landings, result.TargetFunction, type, bound[0], owner))
+                return null;
             return new ModuleDiagnostic(module.Name, new CompilerDiagnostic(
                 DiagnosticCodes.SureLandingFailure,
-                $"{what} is not a valid {type}: {WhyNotValid(message, type, module, modules)}. The build read it, "
-                + "and it fails on every read, so a declared rejection does not make it valid.",
+                $"{what} {(type == owner ? "is not a valid" : "holds no valid")} {type}"
+                + (hidden ? "" : $": {WhyNotValid(message, type, bound)}")
+                + ". The build read it, and it fails on every read, so a declared rejection does not make it valid.",
                 DiagnosticSeverity.Error, at)
             {
                 Help = $"build a {type} its checks accept.",
@@ -624,14 +634,32 @@ public static class VerifyRunner
         }
         return new ModuleDiagnostic(module.Name, new CompilerDiagnostic(
             DiagnosticCodes.UnprovenLanding,
-            $"{what} could not be evaluated when the build ran: {message}",
+            $"{what} could not be evaluated when the build ran" + (hidden ? "." : $": {message}"),
             DiagnosticSeverity.Error, at)
         {
             Help = $"build the {owner} from values the build can read, such as constants and calls that do not throw.",
         });
     }
 
-    private static string WhyNotValid(string thrown, string type, ParsedModule module, IReadOnlyList<ParsedModule> modules)
+    /// <summary>Whether the gate found a value of <paramref name="type"/> in the seed of <paramref name="owner"/> that
+    /// fails a check. Its <c>TRULIC3020</c> names the field, so the run does not report the same mistake again.</summary>
+    private static bool GateFailed(
+        IReadOnlyList<VerificationResult> landings, string target, string type, BoundModule module, string owner)
+    {
+        if (module.DeclarationsOf<BoundRecordDecl>().FirstOrDefault(record => record.Name == owner)
+                ?.Transitions?.InitRecord is not { Length: > 0 } seed
+            || seed[^1].End is not { } end)
+            return false;
+        var start = seed[0].Location;
+        return landings.Any(landing => landing.Claim == ModuleVcClaim.AliasLanding
+            && landing.State == VerificationState.Failed
+            && string.Equals(landing.TargetFunction, target, StringComparison.Ordinal)
+            && landing.EntryName.Contains($".{type}.", StringComparison.Ordinal)
+            && (landing.Line, landing.Column).CompareTo((start.Line, start.Column)) >= 0
+            && (landing.Line, landing.Column).CompareTo((end.Line, end.Column)) <= 0);
+    }
+
+    private static string WhyNotValid(string thrown, string type, IReadOnlyList<BoundModule> bound)
     {
         var prefix = $"Not a valid {type}";
         if (!thrown.StartsWith(prefix, StringComparison.Ordinal))
@@ -639,7 +667,6 @@ public static class VerifyRunner
         var said = thrown[prefix.Length..].TrimEnd('.');
         if (said.StartsWith(": ", StringComparison.Ordinal) && said.Length > 2)
             return said[2..];
-        var bound = HirBinder.Bind([module, .. modules.Where(other => !ReferenceEquals(other, module))]);
         var named = bound
             .SelectMany(m => m.DeclarationsOf<BoundRecordDecl>())
             .Where(record => record.Name == type)
