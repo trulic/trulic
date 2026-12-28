@@ -939,7 +939,7 @@ pure Keep(xs: List<Decimal>, n: Integer): List<Decimal> {
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
         Assert.Equal(VerificationState.Failed, matchVc.State);
         Assert.Equal(VerificationFailureReason.MatchInputUncovered, matchVc.Reason);
-        Assert.Equal("match in `Keep` has uncovered input under guards (subject: Decimal)", matchVc.Message);
+        Assert.Equal("match in `Keep` is not exhaustive: no arm matches n = 0.1", matchVc.Message);
     }
 
     [Fact]

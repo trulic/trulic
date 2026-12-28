@@ -100,24 +100,25 @@ internal static class MatchExhaustivenessGenerator
 
             encoder.NoteInput(subjectConst, subjectType);
             var env = new Dictionary<string, Expr> { [subjectName] = subjectConst };
-            var otherConsts = new List<(Expr Const, string DeclaredTypeName)>();
+            var otherConsts = new List<(string Name, Expr Const, string DeclaredTypeName)>();
             foreach (var (name, otherDeclared) in otherNames)
             {
                 var otherConst = ctx.MkConst(
                     $"__guard_{name}", SmtTypeMapping.SortFor(ctx, hir.Analysis.BaseTypeName(otherDeclared)));
                 encoder.NoteInput(otherConst, hir.Analysis.BaseTypeName(otherDeclared));
                 env[name] = otherConst;
-                otherConsts.Add((otherConst, otherDeclared));
+                otherConsts.Add((name, otherConst, otherDeclared));
             }
 
             var coverage = encoder.ArmCoverage(
                 match, subjectConst, env,
                 subjectVariants is null ? null : subjectType,
                 subjectVariants);
+            var cases = subjectVariants is null ? [] : SmtEncoder.CasesOf(ctx, encoder, subjectConst, subjectType, subjectVariants);
 
             using var solver = SolverBounds.NewSolver(ctx);
             var legalInputs = new List<BoolExpr>();
-            foreach (var (term, typeName) in otherConsts.Prepend((subjectConst, declaredTypeName)))
+            foreach (var (_, term, typeName) in otherConsts.Prepend((subjectName, subjectConst, declaredTypeName)))
             {
                 var valueEnv = new Dictionary<string, Expr> { ["value"] = term };
                 foreach (var check in hir.Checks(hir.Analysis.CollectInheritedChecks(typeName)))
@@ -131,12 +132,8 @@ internal static class MatchExhaustivenessGenerator
             }
             solver.Assert(legalInputs.ToArray());
             solver.Assert(ctx.MkNot(coverage));
-            var recognisers = subjectVariants is null
-                ? Array.Empty<Expr>()
-                : subjectVariants.Select(variant =>
-                    (Expr)ctx.MkApp(encoder.RecogniserFor(subjectConst, subjectType, variant.Name), subjectConst))
-                    .ToArray();
-            var status = encoder.CheckWitness(solver, legalInputs.Concat(encoder.DomainAxioms), [.. recognisers, .. env.Values]);
+            var status = encoder.CheckWitness(solver, legalInputs.Concat(encoder.DomainAxioms),
+                [.. cases.SelectMany(option => option.Terms), .. env.Values]);
 
             switch (status)
             {
@@ -152,24 +149,30 @@ internal static class MatchExhaustivenessGenerator
                         Tier: VcTier.Fast);
                     break;
                 case Status.SATISFIABLE:
-                    var uncovered = subjectVariants is not null
-                        ? encoder.VariantInModel(solver.Model, subjectConst, subjectType, subjectVariants)
-                        : null;
+                    (string Text, WitnessModel Witness) Shown(string name, Expr term)
+                    {
+                        var (text, witness) = name == subjectName && cases.FirstOrDefault(option => option.HeldIn(solver.Model)) is { } held
+                            ? SmtEncoder.ShowCase(encoder, solver.Model, held.Variant, held.Readings)
+                            : (encoder.Show(solver.Model, term), null);
+                        if (name == subjectName && subjectVariants is not null)
+                            text = $"{MatchVariantModel.WitnessOwner(hir.Analysis, subjectType, declaredTypeName)}.{text}";
+                        return (text, witness ?? new WitnessModel(WitnessKind.Primitive, PrimitiveValue: text));
+                    }
+                    var inputs = otherConsts.Select(other => (other.Name, other.Const)).Prepend((Name: subjectName, Const: subjectConst))
+                        .Select(input => (input.Name, Shown: Shown(input.Name, input.Const))).ToList();
                     result = new VerificationResult(
                         EntryName: entryName,
                         SourceFile: sourceFile,
                         Line: subject.Line,
                         Column: subject.Column,
                         State: VerificationState.Failed,
-                        Message: uncovered is null
-                            ? $"match in `{contextName}` has uncovered input under guards (subject: {subjectType})"
-                            : $"match in `{contextName}` has uncovered input under guards: no arm covers "
-                              + $"`{subjectType}.{uncovered}`",
+                        Message: $"match in `{contextName}` is not exhaustive: no arm matches "
+                            + string.Join(", ", inputs.Select(input => $"{input.Name} = {input.Shown.Text}")),
                         TargetFunction: target,
                         Claim: ModuleVcClaim.MatchExhaustivenessUnderGuards,
                         Reason: VerificationFailureReason.MatchInputUncovered,
-                        Witness: new WitnessModel(WitnessKind.Shape, Fields: env.ToDictionary(pair => pair.Key,
-                            pair => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: encoder.Show(solver.Model, pair.Value)))),
+                        Witness: new WitnessModel(WitnessKind.Shape, Fields: inputs.ToDictionary(
+                            input => input.Name, input => input.Shown.Witness)),
                         Tier: VcTier.Fast);
                     break;
                 default:

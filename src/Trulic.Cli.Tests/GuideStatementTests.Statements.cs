@@ -769,7 +769,8 @@ public sealed partial class GuideStatementTests
         ("decisions", "proof", "ERR TRULIC3027", "pure F(n: Integer): Integer {\n return match n {\n n when n > 0 => 1\n }\n verify \"x\" { (1) == 1 }\n}"),
         ("decisions", "proof", "ERR TRULIC3027: match in `F` is not exhaustive: no arm matches n = 3", "pure F(n: Integer): Integer {\n return match n {\n > 3 => 1\n < 3 => 0\n }\n verify \"x\" {\n (4) == 1\n (2) == 0\n }\n}"),
         ("decisions", "proof", "ERR TRULIC3027: decision table in `F` is not exhaustive: no row matches s = Status.Paid", "pure F(s: Status, n: Integer): Integer {\n return match (s, n) {\n (Draft, _) => 1\n (Paid, > 3) => 2\n }\n verify \"x\" {\n (Status.Draft, 1) == 1\n (Status.Paid, 4) == 2\n }\n}"),
-        ("decisions", "proof", "ERR TRULIC3027: match in `F` has uncovered input under guards: no arm covers `Status.Paid`", "pure F(s: Status): Integer {\n return match s {\n Draft when true => 1\n }\n verify \"x\" { (Status.Draft) == 1 }\n}"),
+        ("decisions", "proof", "ERR TRULIC3027: match in `F` is not exhaustive: no arm matches s = Status.Paid", "pure F(s: Status): Integer {\n return match s {\n Draft when true => 1\n }\n verify \"x\" { (Status.Draft) == 1 }\n}"),
+        ("decisions", "proof", "ERR TRULIC3027: match in `F` is not exhaustive: no arm matches n = 3", "pure F(n: Integer): Integer {\n return match n {\n k when k > 3 => 1\n k when k < 3 => 0\n }\n verify \"x\" {\n (4) == 1\n (2) == 0\n }\n}"),
         // No input reaches the row. The build fails, whether the diagnostic is a warning or an error.
         ("decisions", "proof", "FAIL vc.table.reach", "pure F(s: Status): Integer {\n return match s {\n _ => 1\n Paid => 0\n }\n verify \"x\" {\n (Status.Draft) == 1\n (Status.Paid) == 1\n }\n}"),
         ("decisions", "proof", "FAIL vc.table.reach", "pure F(n: Integer): Integer {\n return match n {\n > 3 => 1\n > 5 => 2\n _ => 0\n }\n verify \"x\" {\n (4) == 1\n (3) == 0\n }\n}"),

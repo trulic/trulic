@@ -282,7 +282,7 @@ public class LiveVerificationEndToEndTests
     [InlineData("match (k, k) { (< 20, _) => 5, (> 20, _) => 12 }", ModuleVcClaim.DecisionTableCoverage,
         "decision table in `Fee` is not exhaustive: no row matches k = 20, k = 20")]
     [InlineData("match k { _ when k < 20 => 5, _ when k > 20 => 12 }", ModuleVcClaim.MatchExhaustivenessUnderGuards,
-        "match in `Fee` has uncovered input under guards (subject: Integer)")]
+        "match in `Fee` is not exhaustive: no arm matches k = 20")]
     [InlineData("match k { < 20 => 5, > 20 => 12 }", ModuleVcClaim.DecisionTableCoverage, null)]
     [InlineData("match (k, k) { (< 20, _) => 5, (> 20, _) => 12 }", ModuleVcClaim.DecisionTableCoverage, null)]
     public async Task DecisionCoverageReachesProblemsUntilRepaired(string decision, ModuleVcClaim kind, string? gap)

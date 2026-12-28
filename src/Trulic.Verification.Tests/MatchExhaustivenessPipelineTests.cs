@@ -245,6 +245,41 @@ public class MatchExhaustivenessPipelineTests : IDisposable
         Assert.Equal(VerificationState.Verified, matchVc.State);
     }
 
+    /// <summary>The error shows an input that no arm takes, with each value the arms and their guards read.</summary>
+    [Theory]
+    [InlineData("kg: Integer", "match kg { n when n > 20 => 12, n when n < 20 => 5 }", "(21) == 12", "kg = 20")]
+    [InlineData("region: Region", "match region { Domestic => 5, Abroad when false => 12 }", "(Region.Domestic) == 5", "region = Region.Abroad")]
+    [InlineData("region: Region, kg: Weight", "match region { Domestic => 5, Abroad when kg > 1 => 12 }",
+        "(Region.Domestic, 1) == 5", "region = Region.Abroad, kg = 1")]
+    [InlineData("payment: Payment, fast: Boolean",
+        "match payment { Free => 0, Paid(a) when a > 5 => 1, Paid(a) when a < 5 || fast => 2 }",
+        "(Payment.Free, true) == 0", "payment = Payment.Paid { Amount: 5 }, fast = false")]
+    public void AnUncoveredInput_IsShownWithEachValueTheGuardsRead(string parameters, string decision, string row, string input)
+    {
+        WriteSource("gap.trulic", $$"""
+            module Test.Gap
+
+            union Region { Domestic, Abroad }
+
+            union Payment { Free, Paid(Amount: Integer) }
+
+            type Weight: Integer
+                check value > 0 rejects NotPositive
+
+            pure Fee({{parameters}}): Integer {
+                return {{decision}}
+
+                verify "a row" { {{row}} }
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var claim = run.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal((VerificationState.Failed, $"match in `Fee` is not exhaustive: no arm matches {input}"), (claim.State, claim.Message));
+        Assert.Equal(claim.Message, Assert.Single(run.Diagnostics, d => d.Code == DiagnosticCodes.IncompleteDecision).Message);
+    }
+
     [Fact]
     public void ShadowingCollectionLambdaParameter_UsesTheElementTypeInProof()
     {
@@ -279,7 +314,7 @@ public class MatchExhaustivenessPipelineTests : IDisposable
         Assert.Equal(VerificationState.Failed, matchVc.State);
         Assert.Equal(VerificationFailureReason.MatchInputUncovered, matchVc.Reason);
         Assert.Equal(
-            "match in `Keep` has uncovered input under guards (subject: Decimal)",
+            "match in `Keep` is not exhaustive: no arm matches n = 0.1",
             matchVc.Message);
 
         var row = run.Results.Single(r => r.EntryName.Contains("fractional", StringComparison.Ordinal));
