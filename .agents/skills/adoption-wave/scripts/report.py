@@ -17,6 +17,7 @@ from markdown_it import MarkdownIt
 SKILL = Path(__file__).resolve().parents[1]
 REPO = SKILL.parents[2]
 DECISION_SECTIONS = {"open questions", "settled decisions"}
+FINDING_PREFIX = r"(?:Q|SA|C|R)-"
 
 
 def report(source: str) -> str:
@@ -64,8 +65,8 @@ def report(source: str) -> str:
                 waves[key] = escape(text)
             else:
                 questions[key] = escape(text)
-        elif token.tag == "h4" and section == "waves" and text.startswith(("Q-", "SA-", "C-", "R-")):
-            match = re.fullmatch(r"((?:Q|SA|C|R)-(?:0|[1-9][0-9]*)) — .+", text)
+        elif token.tag == "h4" and section == "waves" and re.match(FINDING_PREFIX + r"[0-9]", text):
+            match = re.fullmatch(rf"({FINDING_PREFIX}(?:0|[1-9][0-9]*)) — .+", text)
             if not match or not waves:
                 raise ValueError("Put findings under their wave with a heading such as '#### SA-1 — Title'.")
             key = match[1].lower()
