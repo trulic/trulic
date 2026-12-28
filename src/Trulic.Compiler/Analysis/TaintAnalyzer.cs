@@ -1558,7 +1558,7 @@ public static partial class TaintAnalyzer
                 return [];
             switch (node)
             {
-                case BoundRecord { Type: { } built } construct:
+                case BoundRecord construct when (FieldNameAnalyzer.PayloadCaseOf(construct, module.Analysis) ?? construct.Type) is { } built:
                     return GivenToProtected(module, built, construct.Fields);
                 case BoundWith with when (HirBinder.Unwrap(with.Base).Type ?? with.Type) is { } copied:
                     return GivenToProtected(module, copied, with.Updates);

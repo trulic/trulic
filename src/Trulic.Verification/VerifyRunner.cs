@@ -641,8 +641,9 @@ public static class VerifyRunner
         });
     }
 
-    /// <summary>Whether the gate found a value of <paramref name="type"/> in the seed of <paramref name="owner"/> that
-    /// fails a check. Its <c>TRULIC3020</c> names the field, so the run does not report the same mistake again.</summary>
+    /// <summary>Whether the gate already reports the value of <paramref name="type"/> that failed in the seed of
+    /// <paramref name="owner"/>: it found one that fails a check, and it proved every other one. The run names no field,
+    /// so where the gate left one open, that one can be the value that failed.</summary>
     private static bool GateFailed(
         IReadOnlyList<VerificationResult> landings, string target, string type, BoundModule module, string owner)
     {
@@ -651,12 +652,13 @@ public static class VerifyRunner
             || seed[^1].End is not { } end)
             return false;
         var start = seed[0].Location;
-        return landings.Any(landing => landing.Claim == ModuleVcClaim.AliasLanding
-            && landing.State == VerificationState.Failed
+        var open = landings.Where(landing => landing.Claim == ModuleVcClaim.AliasLanding
+            && landing.State != VerificationState.Verified
             && string.Equals(landing.TargetFunction, target, StringComparison.Ordinal)
             && landing.EntryName.Contains($".{type}.", StringComparison.Ordinal)
             && (landing.Line, landing.Column).CompareTo((start.Line, start.Column)) >= 0
-            && (landing.Line, landing.Column).CompareTo((end.Line, end.Column)) <= 0);
+            && (landing.Line, landing.Column).CompareTo((end.Line, end.Column)) <= 0).ToList();
+        return open.Count > 0 && open.All(landing => landing.State == VerificationState.Failed);
     }
 
     private static string WhyNotValid(string thrown, string type, IReadOnlyList<BoundModule> bound)

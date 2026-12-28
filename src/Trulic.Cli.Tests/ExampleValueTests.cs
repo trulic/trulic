@@ -145,6 +145,46 @@ public sealed class ExampleValueTests : IDisposable
             CliCommandHarness.DiagnosticsAndVerdict(output));
     }
 
+    /// <summary>The run names no field. Where the gate left another value of the type open, the one that failed can be
+    /// that value, so the run's error stays.</summary>
+    [Fact]
+    public void ASeedWithAValueTheGateCannotRead_KeepsTheErrorOfTheRun()
+    {
+        File.WriteAllText(Path.Combine(_root, "Lines.trulic"), Common + """
+            pure Size(s: String): Integer {
+                return s.contains("x") ? 1 : 0
+
+                verify "size" {
+                    ("x") == 1
+                    ("a") == 0
+                }
+            }
+
+            shape Line {
+                First: Positive
+                Second: Positive
+
+                transitions {
+                    init { First: Size("a"), Second: Less(1) }
+
+                    Bump: _ => with { Second: 2 }
+
+                    verify "bump" { Bump(Line { First: 1, Second: 1 }) is { Second: 2 } }
+                }
+            }
+            """);
+
+        var (exit, output) = Compile();
+
+        Assert.Equal(1, exit);
+        Assert.Collection(
+            CliCommandHarness.DiagnosticsAndVerdict(output),
+            unread => Assert.StartsWith("  ERR TRULIC3020 Lines.trulic(52,23): cannot prove that `Size(\"a\")` is a valid Positive: ", unread, StringComparison.Ordinal),
+            invalid => Assert.StartsWith("  ERR TRULIC3020 Lines.trulic(52,42): `Less(1)` may not be a valid Positive: ", invalid, StringComparison.Ordinal),
+            run => Assert.StartsWith("  ERR TRULIC2173 Lines.trulic(52,16): the `init { … }` seed holds no valid Positive: Value '0' is not", run, StringComparison.Ordinal),
+            verdict => Assert.StartsWith("Build failed", verdict, StringComparison.Ordinal));
+    }
+
     [Theory]
     [InlineData(false, "Positive", "Less(7234570)")]
     [InlineData(false, "List<Positive>", "[1, Less(7234570)]")]
@@ -195,13 +235,7 @@ public sealed class ExampleValueTests : IDisposable
         Assert.StartsWith("  ERR TRULIC", lines[0], StringComparison.Ordinal);
         Assert.EndsWith("): " + message, lines[0], StringComparison.Ordinal);
         Assert.Equal(verdict, lines[1]);
-        Assert.All(
-            Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories)
-                // The proof cache is local to the machine and in no report.
-                .Where(file => !file.EndsWith(".trulic", StringComparison.Ordinal) && !file.Contains("proof-cache", StringComparison.Ordinal))
-                .Select(file => (Name: Path.GetFileName(file), Text: File.ReadAllText(file)))
-                .Append((Name: "output", Text: output)),
-            surface => Assert.False(surface.Text.Contains("-7234567", StringComparison.Ordinal), $"{surface.Name} shows it"));
+        AssertHidden("-7234567", output);
     }
 
     /// <summary>A tag hides a constant wherever it goes into the tagged field or parameter, also inside a record the
@@ -253,7 +287,9 @@ public sealed class ExampleValueTests : IDisposable
                 let quoted = Card { Code: 1, Sum: -706, Tries: 1 }
                 let shown = Card { Code: 1, Sum: n, Tries: -3 }
                 let key = Key.Coded(-707)
-                return Open(-708)
+                let named = Key.Coded { Code: -708 }
+                let bare = Coded { Code: -709 }
+                return Open(-710)
             }
             """);
 
@@ -274,14 +310,69 @@ public sealed class ExampleValueTests : IDisposable
                 $"(41,18): This value {Record}",
                 $"(42,48): -3 {Alias}",
                 $"(43,25): This value {Alias}",
-                $"(44,17): This value {Alias}",
+                $"(44,35): This value {Alias}",
+                $"(45,30): This value {Alias}",
+                $"(46,17): This value {Alias}",
             ],
             CliCommandHarness.DiagnosticsAndVerdict(output)
                 .Where(line => line.Contains("TRULIC2173", StringComparison.Ordinal))
                 .Select(line => line[line.IndexOf('(', StringComparison.Ordinal)..].Replace(" on every path, so a declared rejection does not make it valid.", "", StringComparison.Ordinal))
                 .OrderBy(line => int.Parse(line[1..line.IndexOf(',', StringComparison.Ordinal)], System.Globalization.CultureInfo.InvariantCulture)));
-        Assert.DoesNotContain("-70", output, StringComparison.Ordinal);
+        Assert.DoesNotMatch("-7[01][0-9]", output);
     }
+
+    /// <summary>The tag is on what the function returns, so the untagged field and the row name of the example show no
+    /// sign of it.</summary>
+    [Fact]
+    public void AComputedProtectedValue_StaysOutOfEverySurface()
+    {
+        File.WriteAllText(Path.Combine(_root, "Tokens.trulic"), """
+            module Shop.Tokens
+
+            tag Secret
+
+            type Positive: Integer
+                check value > 0 rejects NotPositive
+
+                verify "positive" {
+                    (1) == 1
+                    (0) rejects NotPositive
+                }
+
+            pure Token(n: Integer): @Secret Integer {
+                return n - 7234568
+
+                verify "token" { (7234569) == 1 }
+            }
+
+            shape Line {
+                Item: Positive
+
+                example Sample { Item: Token(1) }
+            }
+            """);
+
+        var (exit, output) = Compile("--report", "junit=cases.xml", "--report", "trx=cases.trx");
+
+        Assert.Equal(1, exit);
+        Assert.Equal(
+            [
+                "  ERR TRULIC2173 Tokens.trulic(22,5): example `Sample` holds no valid Positive. "
+                    + "The build read it, and it fails on every read, so a declared rejection does not make it valid.",
+                "Build failed.",
+            ],
+            CliCommandHarness.DiagnosticsAndVerdict(output));
+        AssertHidden("-7234567", output);
+    }
+
+    private void AssertHidden(string value, string output) =>
+        Assert.All(
+            Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories)
+                // The proof cache is local to the machine and in no report.
+                .Where(file => !file.EndsWith(".trulic", StringComparison.Ordinal) && !file.Contains("proof-cache", StringComparison.Ordinal))
+                .Select(file => (Name: Path.GetFileName(file), Text: File.ReadAllText(file)))
+                .Append((Name: "output", Text: output)),
+            surface => Assert.False(surface.Text.Contains(value, StringComparison.Ordinal), $"{surface.Name} shows it"));
 
     private (int ExitCode, string Output) Compile(params string[] args) =>
         CliCommandHarness.RunIn<CompileCommand>(_root, "compile", ["--no-explore", .. args]);

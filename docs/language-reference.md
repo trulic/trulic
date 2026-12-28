@@ -2649,7 +2649,7 @@ fails a check is **`TRULIC2173`** at the example or the seed (`` example
 negative. ``, or `` example `Bad` holds no valid Positive ``), whether or not a
 row reads it. One that throws anything else, such as an overflow, is
 `TRULIC3020` there, since nothing shows it is valid. A value in a seed is a
-landing too, so where the gate finds one that fails, its `TRULIC3020` at the
+landing too, so where the gate shows which one fails, its `TRULIC3020` at the
 field is the one error.
 A generic owner's seed has no `Initial` to read, since its type
 arguments are the host's to name. Its fields cannot involve the type
