@@ -107,6 +107,8 @@ public class BusinessDecisionTests
         Assert.Equal([(4, true), (5, true), (11, true)],
             errors.OrderBy(d => d.Location.Line).Select(d => (d.Location.Line, d.RestrictedDecision)));
         Assert.Equal([true, true, true], result.Decisions.Entries.Select(e => e.Restricted));
+        Assert.Equal([7], result.Diagnostics.Where(d => d.Code == DiagnosticCodes.RestrictedDecision)
+            .Select(d => d.Location.Line));
     }
 
     [Fact]

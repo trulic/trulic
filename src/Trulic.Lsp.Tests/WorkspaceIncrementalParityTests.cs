@@ -250,6 +250,21 @@ public sealed class WorkspaceIncrementalParityTests
     }
 
     [Fact]
+    public void DeletingTheBrokenFileRestoresDecisionDiagnostics()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.LoadDiskDocument(RootUri, "module Rates\nconst Wrong: Integer =");
+        workspace.LoadDiskDocument(LeafUri, "module Billing\nconst Fee: Integer = 2 [#Rates.Terms]");
+        IEnumerable<string> Errors() => workspace.GetDiagnostics(LeafUri)
+            .Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code);
+        Assert.Empty(Errors());
+        workspace.DeleteDocument(RootUri);
+        Assert.Equal([DiagnosticCodes.InvalidDecisionReference], Errors());
+        workspace.LoadDiskDocument(RootUri, "module Rates\nconst Wrong: Integer =");
+        Assert.Empty(Errors());
+    }
+
+    [Fact]
     public void DecisionDiagnosticsWaitUntilTheWorkspaceMemberParses()
     {
         var root = Directory.CreateTempSubdirectory("trulic-decisions-");

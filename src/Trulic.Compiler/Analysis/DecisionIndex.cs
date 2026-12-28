@@ -133,7 +133,7 @@ internal sealed class DecisionIndex
                     Error(entry.Module, definition, "A settled decision needs a decision, a date and a reason with `because`.", entry.Restricted);
             }
 
-            if (entry.Restricted && entry.Definition is { Secret: false } && entry.Targets.Any(t => !t.Restricted))
+            if (entry.Definition is { Secret: false } && entry.Targets.Any(t => t.Restricted) && entry.Targets.Any(t => !t.Restricted))
                 Report(entry.Module, entry.Marker, DiagnosticCodes.RestrictedDecision, DiagnosticSeverity.Warning,
                     "A protected target restricts a shared decision.", restricted: true);
             if (!entry.Settled)
