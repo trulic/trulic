@@ -224,7 +224,7 @@ public static partial class DocumentationMarkdownEmitter
             sb.Append("\n## Engine measurements\n\n");
             var start = sb.Length;
             sb.Append(details);
-            reader?.Fold(start, sb.Length, "Engine measurements for all modules", "evidence");
+            reader?.Fold(start, sb.Length, "Show engine measurements", "evidence");
         }
         return new HtmlDocPage("index", "Modules", sb.ToString(), null) { Reader = reader };
     }

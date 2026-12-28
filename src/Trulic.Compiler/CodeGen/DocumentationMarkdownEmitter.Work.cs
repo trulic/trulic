@@ -45,14 +45,12 @@ public static partial class DocumentationMarkdownEmitter
             sb.Append($"- Exploration · questions {work.Searches}, failures {work.Failures}, unresolved {work.Unresolved}"
                 + (work.Unchecked == 0 ? "." : $", of which {work.Unchecked} checked no input."));
             if (work.HiddenSearches > 0)
-            {
                 sb.Append($" Protected questions {work.HiddenSearches}.");
-                if (work.Searches > work.HiddenSearches)
-                    sb.Append(" The counts below cover disclosed questions only.");
-            }
             sb.Append('\n');
             if (work.Searches > work.HiddenSearches)
             {
+                if (work.HiddenSearches > 0)
+                    details.Append("- These exploration counts cover disclosed questions only.\n");
                 details.Append($"- Inputs from the budget {work.Spent}. Evaluator calls {work.Evaluations}, emitted calls {work.Emitted}, reused observations {work.Reused}.\n");
                 details.Append($"- Engine agreements {work.Agreements}, shared defects {work.SharedDefects}, disagreements {work.Disagreements}. Lost inputs {work.Lost}.\n");
             }
