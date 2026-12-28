@@ -4,6 +4,30 @@ The port step of [`adoption-wave`](SKILL.md): moving one rule out of the host an
 
 Everything here is a modelling move, not a capability claim. Trulic is early and its surfaces move — where a construct below is refused, check whether that is still true before designing around it, and prefer the shape you actually want over the one that happens to compile today.
 
+## Account for the rule
+
+Before the port, identify the host revision, the rule's callers and the source of each promised outcome. Exercise the original public entry point. Include boundary inputs, stored values and paths that bypass the usual caller.
+
+When Trulic refuses a rule, capture the exact diagnostic and any counterexample before you edit. Check whether the input can reach the original rule. A failed proof alone establishes neither a reachable bug nor the intended policy. Classify each finding separately, even when several concern the same rule.
+
+| Evidence | Action |
+| --- | --- |
+| The original host violates a documented requirement or test on a reachable input. | Record a host defect (`SA-n`). Keep the correction out of the port. If you have authority to fix it, use a separate change with a regression test that fails first. Repeat the comparison against the corrected host. |
+| A caller, schema or existing rule guarantees a fact. | Cite the guarantee and its scope. Express it as a type, `check` or explicit branch. Verify both sides and show how other callers and stored records behave. |
+| The policy omits a case, or sources disagree. | Record the gap and propose a precise check, rejection or result. State which inputs change. Preserve observable behaviour where possible. If the port needs a new policy, mark that rule blocked and ask the decision owner. Continue independent work. |
+| The difference appears only after the SDK upgrade or the port. | Correct it in the step that introduced it. Repeat the original case. |
+| Trulic cannot express or verify the established rule. | Follow [Surprises](SURPRISES.md). Keep the original constraint intact. |
+
+Use the same process for bugs found without a diagnostic. Check other consumers of the same assumption. Keep unrelated defects in the host log with their disposition. Send reports to the original maintainers only with authorization.
+
+Give each finding and each addition needed to make the rule compile a stable ID in `ADOPTION-FINDINGS.md`. Link related entries. Record rejected attempts that exposed a change in meaning, even if the final port removes them.
+
+- **Evidence.** Give the revision, minimal input, caller, expected outcome and source, actual outcome, diagnostic and affected paths. Label unknown intent explicitly.
+- **Decision.** State the exact predicate, rejection, default, conversion, rounding rule or extra code. Link its location. Explain why it is necessary and whether it preserves, restricts or extends behaviour. Identify the source or mark it as a proposal.
+- **Disposition.** Give the outcome on the same input after the change, the boundary cases, test or `verify` rows, and any open decision, approval or separate fix.
+
+Keep the business reason in the specification with `because` or `rationale`. Check the generated page. Keep investigation history in the log. Never insert an undocumented guard, clamp, fallback or C# decision to make a build pass.
+
 ## The seam
 
 The host keeps its public signatures, so no caller changes. Between them sits an adapter that **translates representations and nothing else** — enums to unions, nullables to the domain's absence model, sentinels to their meaning. Every decision lives in the module.

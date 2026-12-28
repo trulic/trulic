@@ -1,6 +1,6 @@
 ---
 name: adoption-wave
-description: Run one wave of adopting Trulic into a host codebase to find and fix what Trulic lacks — port a rule as a probe, prove it, mutate it, render its docs, and turn every surprise into a Trulic change or a filed defect. The goal is a better Trulic, not a migrated host. Use when the user asks for the next adoption wave, asks to port a rule module to Trulic, asks to start adopting Trulic in a new codebase, or when the toolchain behaves unexpectedly mid-adoption.
+description: Adopt Trulic one rule at a time in a host or reference fork. Use for initial setup, the next adoption wave, a rule port, or unexpected behaviour during adoption. Verify the port and report host defects, missing business rules and toolchain limits.
 ---
 
 # Adoption wave
@@ -9,9 +9,11 @@ Adoption proceeds in **waves**. One wave moves one thing into Trulic — a rule 
 
 ## What a wave is for
 
-**While Trulic is early, a wave exists to improve Trulic, not to migrate the host.** The host is a test bed: real rules, real tests and a real build that the curated examples cannot supply. The ported rule is the probe. The host does not have to keep it, and no wave is judged by how much of the host has moved.
+By default, use a private adoption branch to test Trulic against real rules, tests and build constraints. The host need not keep the port.
 
-So expect every wave to change Trulic. A wave usually ends with a fix in the toolchain, a reshaped construct, a better diagnostic, or a filed design question. A wave that changes nothing in Trulic either met a rule the language already handles well — record which rule, and why it went well — or did not look hard enough.
+For a maintained sample on an existing fork, use **`reference-fork`** mode. Read [Reference forks](REFERENCE-FORK.md) before wave 0 and on each subsequent wave. Keep the application runnable at every commit. Record the mode in the findings file so the next wave resumes it.
+
+Record what each wave teaches about Trulic. A wave can expose a missing business decision even when the toolchain works as designed.
 
 Three consequences:
 
@@ -19,7 +21,7 @@ Three consequences:
 - **A blocker is a candidate wave, not a reason to skip.** A limit that gates many rules is often the most valuable wave in the queue.
 - **Host progress never outranks a finding.** Do not trade a surprise for momentum on the port, and do not reshape a module to avoid a defect you have not yet shrunk.
 
-Migrating the host for real is a later decision. It needs a released toolchain, and it is not a goal of any wave in this skill.
+Production adoption by the original host remains a separate decision.
 
 Repo conventions — issue types, probe capture, "fix what the change breaks; file what `main` already has", regression-test rules — live in [`AGENTS.md`](../../../AGENTS.md) and apply unchanged. This skill covers what is specific to adopting into a host codebase.
 
@@ -41,10 +43,7 @@ The **adoption root** is the host folder that holds the root `trulic.json`: ever
 
 **The adoption root must be under version control, with the host's access rules.** A wave produces a specification, a mutation baseline, a requirement register and a findings log, and every one of them is the durable artifact `AGENTS.md` requires a spike to leave behind. An adoption tree sitting in an ignored directory is one `clean` away from losing all of it, and nothing in the exercise will warn you — the first adoption lost its whole tree in this repository's ignored `artifacts/`. Keep the root in the host repository, never in this one.
 
-Findings have two destinations, kept apart:
-
-- **Host defects** — bugs the port exposes in the codebase being adopted. Numbered `SA-n`, recorded with a measured reproduction, and left **unfixed**: fixing one changes behaviour and earns its own wave.
-- **Trulic defects** — filed or fixed upstream per `AGENTS.md`.
+Keep [host defects and rule decisions](PORTING.md#account-for-the-rule) in the host log. Record them even if the wave stops before it compiles. Fix or file Trulic defects under [Surprises](SURPRISES.md). Follow [Report each wave](REPORT.md) to refresh the host's HTML report whenever the log changes, including blocked waves.
 
 **Host code never crosses into this repository.** A host's rules are usually proprietary, and this repository is headed for a public release. A Trulic defect goes upstream as a shrunk reproducer with the domain renamed — never a host module, a host type name, or a host figure. Shrinking first, as [`SURPRISES.md`](SURPRISES.md#shrink-first) requires, usually removes the host on its own; check what is left before you file.
 
@@ -82,7 +81,7 @@ When every queued port is blocked, audit which language constructs the port has 
 
 Reference: [`PORTING.md`](PORTING.md) — the host seam, absence, sentinels, tri-state, and the modelling moves that survive contact.
 
-The host keeps its public signatures. The adapter translates representations and nothing else; the rule lives in the `.trulic` module.
+Start with [the original rule and its evidence](PORTING.md#account-for-the-rule). The host keeps its public signatures. The adapter translates representations and nothing else. The rule lives in the `.trulic` module.
 
 ### 3. Prove it
 
@@ -144,6 +143,8 @@ Always-current documentation derived from the source is the claim the adoption i
 
 Write the wave's section in the findings file: scope, counts, what the toolchain found that review would not have, every defect with its destination, and what the wave changed in Trulic — or why it changed nothing. Then update the blocker table and the next-waves queue.
 
+Generate and inspect the [HTML report](REPORT.md). In the handoff and any host PR, link the wave and list each host finding and each check or code addition required by the port. State the observable effect, decision status and finding ID. Link the evidence. Report blocked work the same way, even if the rest of the suite passes.
+
 **Send each generalizable lesson to its home.** A finding that would change how the *next* wave is run belongs in [`PORTING.md`](PORTING.md), [`SURPRISES.md`](SURPRISES.md) or, for setup, [`BOOTSTRAP.md`](BOOTSTRAP.md), not only in the log. Those files are public: write the lesson in general terms, with no host names or figures. The log is a dated record and nobody re-reads it before starting; these two files are what the next wave loads. A lesson left only in the log gets rediscovered several waves later, at full cost.
 
 ## Surprises
@@ -157,10 +158,11 @@ A **surprise** is any moment of "why didn't that work?" or "why is Trulic doing 
 A wave is done when all of these hold:
 
 - The wave moved one rule class or adopted one construct, and the findings file names it.
+- The [rule record](PORTING.md#account-for-the-rule) accounts for every added constraint and observed difference. No new policy awaits approval. Questions about unchanged behaviour can remain open in the report. In `reference-fork` mode, complete the [fork checks](REFERENCE-FORK.md#each-specification) too.
 - The findings file says what the wave changed in Trulic, or which rule went well and why. Each toolchain fix is proven on the port with its workaround removed.
 - `trulic compile` is green, and its count is recorded with the revision it was measured at.
 - The host builds with the configuration its CI uses, and the host suite is green, with its count recorded.
 - The mutation step has run over the wave's declarations, and every survivor has a pinning row or a Trulic issue that the findings file names.
 - The docs are regenerated and committed, every declaration the wave added renders with its prose, and every claim's rendered status matches the wave's own result.
 - Every surprise is shrunk to a minimal reproducer, measured for scale, checked against the tracker and the work in flight, and then filed or fixed — and nothing filed upstream carries host code. Every language change, as [`SURPRISES.md`](SURPRISES.md#look-outside-before-a-language-change) defines it, went through outside prior art and the persona panel first.
-- The findings file names this wave's scope, defects, and the updated queue, and it is committed in the host repository. Every lesson that outlives the wave has been carried into `PORTING.md`, `SURPRISES.md` or `BOOTSTRAP.md`.
+- The host commit includes the updated findings log and its [HTML report](REPORT.md). Both show the wave's scope, defects, open questions and updated queue. Every lesson that outlives the wave has been carried into `PORTING.md`, `SURPRISES.md` or `BOOTSTRAP.md`.

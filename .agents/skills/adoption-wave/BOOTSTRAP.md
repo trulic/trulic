@@ -17,7 +17,7 @@ Put the root at the smallest folder that holds the host's rules and their tests.
 
 Extracting the rules into a separate copy costs the two strongest checks a wave has: the host suite running unchanged against the host's signatures, and the host's build rules running over the generated code. It also starts a fork that falls behind the host. Extract only when wave 0 shows that the host build blocks Trulic completely, and record that as a finding.
 
-## Keep it versioned and private
+## Keep the host's access rules
 
 The adoption root, the findings file, the mutation baseline and the generated docs are the durable output of every wave. Keep them under version control, in a place with the host's own access rules. Normally that is a branch of the host repository.
 
@@ -29,7 +29,7 @@ That boundary holds for everything you send upstream. An issue, a probe or a rep
 
 The adoption exists to improve Trulic ([`SKILL.md`](SKILL.md#what-a-wave-is-for)), so the port does not merge into the host. It lives on a long-lived branch that gives the waves a real host to run against. Rebase that branch when the host's suite or build rules change enough to matter, so the waves keep testing against the current host.
 
-Write this decision in the findings file. Merging later, for real, is a separate decision that needs a released toolchain; no wave works toward it.
+Record the branch and adoption mode in the findings file. For a maintained sample, follow the [reference fork sequence](REFERENCE-FORK.md) before you add Trulic.
 
 ## Pin the toolchain
 
@@ -73,11 +73,11 @@ Make wave 1 the smallest fully covered leaf, even when a larger rule matters mor
 
 Create `ADOPTION-FINDINGS.md` at the adoption root, with:
 
-- **Setup.** The root, the toolchain revision, the decision on where the work lands, and every wave-0 finding.
+- **Setup.** The root, the toolchain revision and the decision on where the work lands.
 - **Blocker table.** Each limit that the census measured, its shape, and the date.
 - **Next-waves queue.** The census order.
 - **Toolchain changes made here.** Every change to Trulic that a wave caused, as [`SURPRISES.md`](SURPRISES.md#then-file-or-fix) describes. This section, not the count of ported rules, measures the adoption.
 - **Standing rules.** Start with the bar in [`SKILL.md`](SKILL.md#the-bar).
-- **Waves.** One section per wave, newest last.
+- **Waves.** One section per wave, newest last. Start with the setup results and every wave-0 finding.
 
-Commit it before wave 1 starts.
+Follow [Report each wave](REPORT.md) for the headings and current questions. Generate and commit the first HTML report with the log before wave 1 starts.
