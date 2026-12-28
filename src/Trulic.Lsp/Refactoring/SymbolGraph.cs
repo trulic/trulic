@@ -111,7 +111,7 @@ public sealed class SymbolGraph
             var hir = boundByIndex[index];
             var subjectUnions = ForeignVariantPatternAnalyzer.SubjectUnions(hir.Syntax, table, modules, hir.Analysis);
             var walker = new DocumentSymbolWalker(
-                document.Uri, table, tokens, hir,
+                workspace, document.Uri, table, tokens, hir,
                 subject => subjectUnions.TryGetValue(subject.Syntax, out var union) ? union : null,
                 boundModules);
             walker.Walk(definitions, references, parameterScopes, linkedFields);
@@ -130,7 +130,7 @@ public sealed class SymbolGraph
         {
             if (node.Kind != SyntaxKind.DecisionMarker || index.Resolve(node) is not { Definition: not null } decision)
                 continue;
-            var key = new SymbolKey(SymbolKind.Decision, decision.Module, "", decision.Marker.Name!) { DecisionProject = project };
+            var key = new SymbolKey(SymbolKind.Decision, decision.Module, "", decision.Marker.Name!) { Project = project };
             var citation = node.Parent?.Kind == SyntaxKind.DecisionField;
             var hidden = decision.Restricted || citation &&
                 (node.FirstAncestor(SyntaxKind.DecisionDefinition)?.ChildNode(SyntaxKind.DecisionMarker) is not { } owner ||
@@ -142,8 +142,8 @@ public sealed class SymbolGraph
             {
                 // A folder prefix belongs to the path. Only the name in the module header changes on rename.
                 var declared = ModuleSyntax.Of(decision.Marker.Node.Tree)!.Name!;
-                var qualifier = new SymbolKey(SymbolKind.Module, "", "", declared);
-                var skip = decision.Module.Count(c => c == '.') - declared.Count(c => c == '.');
+                var qualifier = SymbolKey.ForModule(decision.Module, declared, project);
+                var skip = qualifier.Module.Count(c => c == '.');
                 var first = node.ChildTokens().Skip(1 + 2 * skip).First();
                 var last = node.ChildTokens(TokenKind.Dot).Last().PreviousToken()!;
                 if (hidden || first.Location.Line != last.Location.Line)
@@ -257,7 +257,10 @@ internal sealed class DocumentSymbolWalker
     // The typed IR of the module; every declaration, expression, pattern and resolution comes from it.
     private readonly BoundModule _hir;
 
+    private readonly TrulicWorkspace _workspace;
+
     public DocumentSymbolWalker(
+        TrulicWorkspace workspace,
         string uri,
         SymbolTable table,
         IReadOnlyList<Token> tokens,
@@ -265,6 +268,7 @@ internal sealed class DocumentSymbolWalker
         Func<BoundExpr, VariantDomain?> subjectUnionOf,
         IReadOnlyDictionary<string, BoundModule> boundModules)
     {
+        _workspace = workspace;
         _hir = hir;
         _uri = uri;
         _table = table;
@@ -296,7 +300,7 @@ internal sealed class DocumentSymbolWalker
     {
         var span = FindNameSpan(_hir.Syntax.Location, _hir.Name);
         if (span is not null)
-            _definitions.Add(new SymbolDefinition(ModuleKey(_hir.Name), span));
+            _definitions.Add(new SymbolDefinition(_workspace.ModuleSymbol(_uri), span));
     }
 
     private void WalkImports()
@@ -304,9 +308,11 @@ internal sealed class DocumentSymbolWalker
         foreach (var import in _hir.Imports)
         {
             // The module path references the imported module
-            var moduleSpan = FindNameSpan(import.Location, import.Module);
+            var importedModule = _workspace.ModuleSymbol(_uri, import.Module);
+            var moduleSpan = importedModule.Module.Length == 0 ? FindNameSpan(import.Location, import.Module)
+                : FindDottedNameSpan(import.Location, import.Module, importedModule.Module.Count(c => c == '.'));
             if (moduleSpan is not null)
-                _references.Add(new SymbolReference(ModuleKey(import.Module), moduleSpan, UsageKind.Import));
+                _references.Add(new SymbolReference(importedModule, moduleSpan, UsageKind.Import));
 
             // Selective-import names reference the imported types/functions. A segment of the module path can spell one too.
             var searchFrom = import.Syntax.ChildNode(SyntaxKind.ImportList)?.Location ?? import.Location;
@@ -2715,8 +2721,6 @@ internal sealed class DocumentSymbolWalker
             : null;
     }
 
-    private static SymbolKey ModuleKey(string name) => new(SymbolKind.Module, "", "", name);
-
     private static SymbolKey FulfillsKey(string id) => new(SymbolKind.FulfillsId, "", "", id);
 
     private SymbolKey TypeKeyOf(SymbolEntry entry) =>
@@ -2835,7 +2839,7 @@ internal sealed class DocumentSymbolWalker
     {
         var key = kind switch
         {
-            SymbolKind.Module => ModuleKey(name),
+            SymbolKind.Module => _workspace.ModuleSymbol(_uri),
             SymbolKind.Local => new SymbolKey(SymbolKind.Local, _hir.Name, container.Length > 0 ? container : _containerFunction, name),
             _ => new SymbolKey(kind, _hir.Name, container, name),
         };
@@ -2939,7 +2943,7 @@ internal sealed class DocumentSymbolWalker
         return last;
     }
 
-    private SymbolSpan? FindDottedNameSpan(SourceLocation from, string dottedName)
+    private SymbolSpan? FindDottedNameSpan(SourceLocation from, string dottedName, int skip = 0)
     {
         var parts = dottedName.Split('.');
 
@@ -2966,7 +2970,7 @@ internal sealed class DocumentSymbolWalker
 
             if (matched)
             {
-                var first = _tokens[i];
+                var first = _tokens[i + 2 * skip];
                 var last = _tokens[j];
                 var length = last.Column + RawSpanLength(last) - first.Column;
                 return new SymbolSpan(_uri, first.Line, first.Column, length);

@@ -7,13 +7,14 @@ namespace Trulic.Lsp.Refactoring;
 
 internal static class DecisionEdits
 {
-    public const string NameRule = "use a name that starts with an uppercase letter or a positive number without leading zeros";
+    public const string NameRule = "use a nonreserved name that starts with an uppercase letter or a positive number without leading zeros";
 
     public static bool IsNumber(string name) =>
         name.Length > 0 && name[0] != '0' && name.All(char.IsAsciiDigit);
 
     public static bool ValidName(string name) =>
-        IsNumber(name) || TrulicIdentifier.IsValid(name) && char.IsUpper(name[0]);
+        IsNumber(name) || TrulicIdentifier.IsValid(name) &&
+            Lexer.Tokenize(name) is { Diagnostics.Count: 0, Tokens: [{ Kind: TokenKind.TypeIdentifier }, ..] };
 
     public static SyntaxToken? InlineAt(DocumentSnapshot snapshot, int line, int column)
     {
@@ -48,7 +49,7 @@ internal static class DecisionEdits
         if (!ValidName(name))
             return ExtractOutcome.Refused(new RenameRefusal(DiagnosticCodes.RenameInvalidName,
                 $"Cannot extract this decision. Please {NameRule}.", uri, line, column));
-        if (LocalNames(snapshot).Contains(name, StringComparer.Ordinal))
+        if (snapshot.Decisions.NameInUse(snapshot.Hir!.Name, name))
             return ExtractOutcome.Refused(new RenameRefusal(DiagnosticCodes.RenameConflict,
                 "The module already uses that decision name.", uri, line, column));
 

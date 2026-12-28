@@ -54,7 +54,10 @@ public enum UsageKind
 
 public sealed record SymbolKey(SymbolKind Kind, string Module, string Container, string Name)
 {
-    internal string? DecisionProject { get; init; }
+    internal string? Project { get; init; }
+
+    internal static SymbolKey ForModule(string full, string declared, string? project) =>
+        new(SymbolKind.Module, full[..^declared.Length], "", declared) { Project = project };
 }
 
 public sealed record SymbolSpan(string Uri, int Line, int Column, int Length);

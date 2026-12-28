@@ -32,7 +32,7 @@ describe("extract to decision record", () => {
 
   it("accepts a number or a local name", () => {
     expect(["1", "Rate", "År"].map(validateDecisionName)).toEqual([undefined, undefined, undefined]);
-    for (const name of ["", "0", "03", "lower", "Other.Rate"]) expect(validateDecisionName(name)).toBeDefined();
+    for (const name of ["", "0", "03", "lower", "Other.Rate", "Some", "None", "Option", "Result", "List", "Map", "Fee__Body", "Fee__Impl"]) expect(validateDecisionName(name)).toBeDefined();
   });
 });
 

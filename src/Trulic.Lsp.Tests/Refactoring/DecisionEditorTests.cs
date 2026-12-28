@@ -115,6 +115,62 @@ public class DecisionEditorTests
     }
 
     [Fact]
+    public void ModuleRenameWaitsUntilAllFilesParse()
+    {
+        var workspace = Shared();
+        workspace.UpdateDocument(Other, "module Other\nconst Broken: Integer =");
+        var rename = RenameEngine.Rename(workspace, Policy, 1, 9, "Prices");
+        Assert.Null(rename.Edits);
+        Assert.Equal(DiagnosticCodes.RenameConflict, rename.Refusal?.Code);
+    }
+
+    [Fact]
+    public void NeitherRenameNorExtractionCanCaptureAnUnresolvedReference()
+    {
+        var workspace = Shared();
+        workspace.UpdateDocument(Policy, Terms + "\nconst Fee: Integer = 2 [#\"Which rate?\", #Missing]");
+        workspace.UpdateDocument(Other, "module Other\nconst Fee: Integer = 3 [#pricing.Policy.Other]");
+        Assert.Equal(DiagnosticCodes.RenameConflict, RenameEngine.Rename(workspace, Policy, 2, 3, "Missing").Refusal?.Code);
+        var extract = DecisionEdits.Extract(workspace, Policy, 3, 29, workspace.GetDocumentVersion(Policy), "Other");
+        Assert.Equal(DiagnosticCodes.RenameConflict, extract.Refusal?.Code);
+    }
+
+    [Fact]
+    public void ANumberRequiresExactlyOneTarget()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Policy, Terms);
+        Assert.Equal(DiagnosticCodes.RenameInvalidName, RenameEngine.Rename(workspace, Policy, 2, 3, "7").Refusal?.Code);
+    }
+
+    [Fact]
+    public void ReservedNamesStayInvalidWhenAnUnrelatedErrorAlreadyExists()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Orders, "module Orders\nconst Broken: Integer = missing\n"
+            + "const Fee: Integer = 2 [#\"Ask?\", #Terms]\n[#Terms]: \"When?\"", 4);
+        foreach (var name in Token.Keywords.Keys.Where(n => char.IsUpper(n[0])).Concat(["Fee__Body", "Fee__Impl"]))
+        {
+            var extract = DecisionEdits.Extract(workspace, Orders, 3, 28, 4, name);
+            Assert.Equal(DiagnosticCodes.RenameInvalidName, extract.Refusal?.Code);
+            Assert.Equal(DiagnosticCodes.RenameInvalidName, RenameEngine.Rename(workspace, Orders, 4, 3, name).Refusal?.Code);
+        }
+    }
+
+    [Fact]
+    public void DuplicateDefinitionsRefuseAPartialRename()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(Orders, "module Orders\nconst Fee: Integer = 2 [#Terms]\n[#Terms]: \"A?\"\n[#Terms]: \"B?\"");
+        foreach (var line in new[] { 3, 4 })
+        {
+            var rename = RenameEngine.Rename(workspace, Orders, line, 3, "Window");
+            Assert.Null(rename.Edits);
+            Assert.Equal(DiagnosticCodes.RenameAmbiguousSymbol, rename.Refusal?.Code);
+        }
+    }
+
+    [Fact]
     public void ModuleRenameRewritesQualifiersOnTargetsAndCitations()
     {
         var workspace = Shared();

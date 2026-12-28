@@ -1632,7 +1632,9 @@ References also work on types, functions, constants, fields, union variants, tag
 Renaming rewrites the definition and every reference across all modules in the workspace, including imports, patterns, and with-expressions. Renaming a module also renames its `.trulic` file (when the file follows the last-segment naming convention and the client supports file operations). Applied renames append to `.trulic/renames.json` (see `docs/spec/rename-manifest.schema.json`) so external tooling can follow.
 
 **Rename** on a decision changes the definition, every target and each citation in the project, even in a module without an import.
-A module rename updates the qualifiers in these references. A number can replace a name only for one target with no qualified references.
+A module rename updates the qualifiers in these references and keeps any prefix that comes from folders.
+Fix syntax errors in the project before you rename a module. A number can replace a name only for one target with no qualified references.
+Rename and extraction refuse a name that an unresolved decision reference already uses.
 
 Rename refuses, with the offending name and location:
 

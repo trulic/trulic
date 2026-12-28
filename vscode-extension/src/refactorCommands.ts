@@ -22,6 +22,9 @@ export const EXTRACT_TYPE_PROMPT_COMMAND = "trulic.extractType.prompt";
 export const EXTRACT_FUNCTION_PROMPT_COMMAND = "trulic.extractFunction.prompt";
 
 export function validateDecisionName(name: string): string | undefined {
+  if (/^(?:Some|None|Option|Result|List|Map)$|__(?:Body|Impl)$/.test(name)) {
+    return "This name is reserved by Trulic";
+  }
   if (/^(?:[1-9][0-9]*|\p{Lu}[\p{L}\p{Nd}\p{Mn}\p{Mc}_]*)$/u.test(name)) return undefined;
   return "Use a name that starts with an uppercase letter or a positive number without leading zeros";
 }

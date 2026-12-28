@@ -99,19 +99,27 @@ public sealed class ProjectReferenceTests : IDisposable
         var rename = Trulic.Lsp.Refactoring.RenameEngine.Rename(workspace, east, 2, 3, "Window");
         Assert.Null(rename.Refusal);
         Assert.Equal(new[] { east, orders }.Order(), rename.Edits!.Select(e => e.Uri).Order());
+        Assert.Equal(new DefinitionResult(east, 1, 8), DefinitionResolver.Resolve(workspace, orders, 2, 37));
+        Assert.Equal(new DefinitionResult(west, 1, 8), DefinitionResolver.Resolve(workspace, orders, 2, 61));
+        var module = Trulic.Lsp.Refactoring.RenameEngine.Rename(workspace, east, 1, 8, "Prices");
+        Assert.Null(module.Refusal);
+        Assert.Equal(new[] { east, orders }.Order(), module.Edits!.Select(e => e.Uri).Order());
     }
 
     [Fact]
     public void ModuleRenameKeepsTheFolderPrefixOfADecision()
     {
         Write("trulic.json", """{"module_names":{"mode":"folders","prefix":"Shop"}}""");
-        Write("east/Rates.trulic", "module Rates\n[#Terms]: \"When?\"");
-        Write("Orders.trulic", "module Orders\nconst Fee: Integer = 2 [#Shop.east.Rates.Terms]");
+        Write("east/Rates.trulic", "module Rates\ntype Money: Integer\n[#Terms]: \"When?\"");
+        Write("Orders.trulic", "module Orders\nimport Shop.east.Rates { Money }\nconst Fee: Integer = 2 [#Shop.east.Rates.Terms]");
         var (workspace, _) = Open("");
         var rename = Trulic.Lsp.Refactoring.RenameEngine.Rename(workspace, Uri("east/Rates.trulic"), 1, 8, "Prices");
         Assert.Null(rename.Refusal);
-        Assert.Equal(new Trulic.Lsp.Refactoring.RenameEdit(Uri("Orders.trulic"), 2, 36, 5, "Prices"),
-            Assert.Single(rename.Edits!.Where(e => e.Uri == Uri("Orders.trulic"))));
+        Assert.Equal(new[]
+        {
+            new Trulic.Lsp.Refactoring.RenameEdit(Uri("Orders.trulic"), 2, 18, 5, "Prices"),
+            new Trulic.Lsp.Refactoring.RenameEdit(Uri("Orders.trulic"), 3, 36, 5, "Prices"),
+        }, rename.Edits!.Where(e => e.Uri == Uri("Orders.trulic")));
     }
 
     private void LibAndApp(string money = Money, string appConfig = """{ "references": ["../Lib"] }""")
@@ -652,8 +660,9 @@ public sealed class ProjectReferenceTests : IDisposable
 
     private void AssertSameFindings(TrulicWorkspace workspace, string project, string? except = null)
     {
-        static string Render(IEnumerable<Finding> findings) => string.Join("\n  ", findings
-            .Select(f => $"{f.Code} {f.Severity} {f.File}({f.Line},{f.Column}) {f.Message}")
+        string? Relative(string? value) => value?.Replace(_root, ".", ProjectFolders.Comparison);
+        string Render(IEnumerable<Finding> findings) => string.Join("\n  ", findings
+            .Select(f => $"{f.Code} {f.Severity} {Relative(f.File)}({f.Line},{f.Column}) {Relative(f.Message)}")
             .Order(StringComparer.Ordinal));
 
         var cli = Render(CliFindings(project));

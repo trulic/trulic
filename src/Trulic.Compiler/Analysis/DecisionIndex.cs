@@ -32,6 +32,10 @@ internal sealed class DecisionIndex
     private readonly List<BusinessDecision> _entries = [];
     private readonly Dictionary<SyntaxNode, BusinessDecision> _bindings = [];
     private readonly Dictionary<SyntaxNode, string> _destinations = [];
+    private readonly HashSet<(string Module, string Name)> _unresolved = [];
+
+    public bool NameInUse(string module, string name) =>
+        _unresolved.Contains((module, name)) || _entries.Any(e => e.Module == module && e.Marker.Name == name);
 
     public IReadOnlyList<BusinessDecision> Entries => _entries;
     public BusinessDecision? Resolve(SyntaxNode marker) => _bindings.TryGetValue(marker, out var item) ? item : null;
@@ -70,6 +74,7 @@ internal sealed class DecisionIndex
                 var key = (module.Name, id);
                 if (names.TryGetValue(key, out var previous))
                 {
+                    index._bindings.Add(marker.Node, previous);
                     previous.RestrictedDuplicate |= definition.Secret;
                     duplicates.Add((previous, module.Name, marker, "Define each decision only once in the module."));
                     continue;
@@ -169,6 +174,8 @@ internal sealed class DecisionIndex
                 index._bindings[marker.Node] = decision;
                 return decision;
             }
+            if (marker.Name is { } missing && Project(module) == Project(target))
+                index._unresolved.Add((target, missing));
             Report(module, marker, DiagnosticCodes.InvalidDecisionReference, DiagnosticSeverity.Error,
                 "No such decision in this project. Use the full module name for a decision in another module.", restricted);
             return null;

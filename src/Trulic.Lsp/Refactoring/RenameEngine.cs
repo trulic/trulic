@@ -308,6 +308,10 @@ public static class RenameEngine
                 span.Uri, span.Line, span.Column);
         }
 
+        if (key.Kind == SymbolKind.Module && definition is not null && !workspace.ProjectParses(definition.NameSpan.Uri))
+            return new RenameRefusal(DiagnosticCodes.RenameConflict,
+                "Fix the syntax errors in this project before you rename a module.", span.Uri, span.Line, span.Column);
+
         if (graph.HasAmbiguousDefinitions(key))
         {
             return new RenameRefusal(
@@ -345,7 +349,7 @@ public static class RenameEngine
             {
                 var uses = graph.GetReferences(key);
                 if (uses.Any(r => r.QualifiedDecision) ||
-                    uses.Count(r => r.Usage == UsageKind.DecisionTarget) > 1)
+                    uses.Count(r => r.Usage == UsageKind.DecisionTarget) != 1)
                     problem = "a numbered decision must have one target and only unqualified references";
             }
         }
@@ -378,7 +382,7 @@ public static class RenameEngine
         switch (key.Kind)
         {
             case SymbolKind.Decision:
-                if (graph.GetDefinition(key with { Name = newName }) is not null || graph.HasHiddenUses(key with { Name = newName }))
+                if (workspace.DecisionsFor(span.Uri).Index.NameInUse(key.Module, newName))
                     return new RenameRefusal(DiagnosticCodes.RenameConflict,
                         "The module already uses that decision name.", span.Uri, span.Line, span.Column);
                 break;
@@ -486,7 +490,7 @@ public static class RenameEngine
             case SymbolKind.Module:
             {
                 var existing = graph.AllDefinitions.FirstOrDefault(d =>
-                    d.Key.Kind == SymbolKind.Module && d.Key.Name == newName);
+                    d.Key.Kind == SymbolKind.Module && d.Key.Project == key.Project && d.Key.Module + d.Key.Name == key.Module + newName);
 
                 if (existing is not null)
                 {

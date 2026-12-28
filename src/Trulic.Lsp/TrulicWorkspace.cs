@@ -600,6 +600,33 @@ public sealed class TrulicWorkspace
             return (_documents[uri].Decisions, _projects is null ? null : _scopeByUri.GetValueOrDefault(uri)?.Key);
     }
 
+    internal bool ProjectParses(string uri)
+    {
+        lock (_gate)
+            return _projects is null ? _documents.Values.All(s => s.Module is not null)
+                : _scopeByUri.TryGetValue(uri, out var scope) && _projectRunCache.TryGetValue(scope.Key, out var run)
+                    && run.Complete;
+    }
+
+    internal SymbolKey ModuleSymbol(string uri, string? import = null)
+    {
+        lock (_gate)
+        {
+            var state = _documents[uri];
+            if (_projects is not null && state.Hir is { } hir)
+            {
+                for (var i = 0; i < state.Run.Count && i < hir.Modules.Count; i++)
+                {
+                    if (import is null ? i != hir.Index : hir.Modules[i].Name != import)
+                        continue;
+                    var item = state.Run[i];
+                    return SymbolKey.ForModule(hir.Modules[i].Name, item.Source.Name, _scopeByUri.GetValueOrDefault(item.Uri)?.Key);
+                }
+            }
+            return new SymbolKey(SymbolKind.Module, "", "", import ?? state.Module!.Name);
+        }
+    }
+
     private SymbolGraph? _symbolGraph;
 
     public IReadOnlyList<ParsedModule> GetAnalyzedModules()
