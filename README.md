@@ -157,7 +157,7 @@ Console.WriteLine(paid.Match(
 Console.WriteLine(OrderTransitions.Ship(order).Match(ok: o => "shipped", error: e => $"refused: {e}"));
 
 // Pure functions are extension methods over the generated types.
-Console.WriteLine(order.AmountDue(0.10m));
+Console.WriteLine(order.AmountDue((Rate)0.10m));
 
 // A contextual function takes its capability as a parameter. The shell chooses the
 // instant; in production that is the real clock.
@@ -178,16 +178,16 @@ True
 `dotnet build` runs the source generator and emits one C# file per declaration into your project. Abridged, the surface for the module above is:
 
 ```csharp
-public readonly record struct Money                     // implicit from Rational; each construction but default runs the check
+public readonly record struct Money                     // reads as a Rational; each construction but default runs the check
 {
-    public Money(Rational Value);
-    public static Money Create(Rational value);
+    public Money(Rational Value);                       // throws for a failed check, as the cast (Money)value does
+    public static Result<Money, OrderError> Create(Rational value);
 }
 
 public readonly record struct Rate                      // the same shape as Money
 {
     public Rate(decimal Value);
-    public static Rate Create(decimal value);
+    public static Result<Rate, OrderError> Create(decimal value);
 }
 
 public closed record OrderStatus                         // one sealed record per variant under Variants

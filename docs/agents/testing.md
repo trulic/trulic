@@ -21,6 +21,7 @@ Read the relevant sections before adding tests, diagnostics, output surfaces, or
   - All errors are reported, not just the first one
 - A **new diagnostic needs explicit fire and silence coverage**. Existing tests count when they demonstrably exercise the rule; a clean corpus run alone does not establish coverage. Silence cases assert zero diagnostics and a clean emit-compile; prefer emit → Roslyn → execute over analyzer-only assertions.
 - For permanent coverage, use `examples/` for legal programs and `samples/bad/` with expected diagnostics for must-fail programs. Keep reusable performance harnesses in `Trulic.Benchmarks`, covered by the smoke gate, and record measurements in the consuming ADR or PR.
+- Keep a probe that has its own `trulic.json` outside the checkout, in the OS temp folder. Under `artifacts/` it makes the root build and each test that loads the root `trulic.json` fail with `TRULIC4013`, and `git status` does not show it.
 
 ## Pipeline tests
 

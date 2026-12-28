@@ -125,7 +125,7 @@ public readonly record struct Code : global::System.IComparable<Code>, global::T
             "MissingRequired", null, "value", "Null value is not a valid Code", rejection: null);
 
     public static implicit operator string(Code self) => self.Value;
-    public static implicit operator Code(string value) => Checked(value);
+    public static explicit operator Code(string value) => Checked(value);
 
     public bool Equals(Code other) => global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(this.Value, other.Value);
 

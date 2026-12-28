@@ -134,7 +134,7 @@ public readonly record struct Quantity : global::System.IComparable<Quantity>, g
             "InvalidFormat", null, "value", "Default value is not a valid Quantity", rejection: null);
 
     public static implicit operator long(Quantity self) => self.Value;
-    public static implicit operator Quantity(long value) => Checked(value);
+    public static explicit operator Quantity(long value) => Checked(value);
 
     public bool Equals(Quantity other) => global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<long>(this.Value, other.Value);
 

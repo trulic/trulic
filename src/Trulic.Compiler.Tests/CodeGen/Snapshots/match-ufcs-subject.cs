@@ -40,7 +40,7 @@ public readonly record struct Flag : global::System.IComparable<Flag>
     }
 
     public static implicit operator bool(Flag self) => self.Value;
-    public static implicit operator Flag(bool value) => Create(value);
+    public static explicit operator Flag(bool value) => Create(value);
 
     public bool Equals(Flag other) => global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<bool>(this.Value, other.Value);
 

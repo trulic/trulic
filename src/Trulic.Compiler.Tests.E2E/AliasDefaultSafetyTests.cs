@@ -184,7 +184,7 @@ public sealed class AliasDefaultSafetyTests
                     if (exCtorCode.Error.Code != "MissingRequired" || exCtorCode.Rejection is not null)
                         throw new Exception($"new Code(null) wrong failure: {exCtorCode}");
 
-                    var exCastCode = AssertThrowsAlias(() => { Code _ = (string)null!; });
+                    var exCastCode = AssertThrowsAlias(() => { var _ = (Code)(string)null!; });
                     if (exCastCode.Error.Code != "MissingRequired" || exCastCode.Rejection is not null)
                         throw new Exception($"(Code)null wrong failure: {exCastCode}");
 
@@ -200,7 +200,7 @@ public sealed class AliasDefaultSafetyTests
                     if (!realFail.IsError || !Equals(realFail.Error, Code.InvalidCode))
                         throw new Exception($"Expected InvalidCode rejection for 'ab', got {realFail}");
 
-                    var realFailCast = AssertThrowsAlias(() => { Code _ = "ab"; });
+                    var realFailCast = AssertThrowsAlias(() => { var _ = (Code)"ab"; });
                     if (!Equals(realFailCast.Rejection, Code.InvalidCode))
                         throw new Exception($"Expected InvalidCode on cast, got {realFailCast.Rejection}");
 

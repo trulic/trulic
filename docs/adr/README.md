@@ -106,6 +106,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0052. Check host inputs before a domain predicate can read them](0052-alias-default-guards-input-wire-casing-and-json-alignment.md)
 - [0054. Preserve closed cases for C# callers](0054-net11-csharp15-closed-hierarchies.md)
 - [0074. Check that a .NET caller supplied a value](0074-dotnet-caller-contract.md)
+- [0109. Require a cast where C# puts a base value into an alias](0109-an-alias-is-entered-by-a-cast-in-csharp.md)
 
 ## Compiler and verification runtime
 

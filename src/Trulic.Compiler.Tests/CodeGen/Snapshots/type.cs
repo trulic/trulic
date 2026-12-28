@@ -45,7 +45,7 @@ public readonly record struct Currency : global::System.IComparable<Currency>, g
     }
 
     public static implicit operator string(Currency self) => self.Value;
-    public static implicit operator Currency(string value) => Create(value);
+    public static explicit operator Currency(string value) => Create(value);
 
     public bool Equals(Currency other) => global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<string>(this.Value, other.Value);
 
@@ -187,7 +187,7 @@ public readonly record struct Money : global::System.IComparable<Money>, global:
     }
 
     public static implicit operator decimal(Money self) => self.Value;
-    public static implicit operator Money(decimal value) => Checked(value);
+    public static explicit operator Money(decimal value) => Checked(value);
 
     public bool Equals(Money other) => global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<decimal>(this.Value, other.Value);
 

@@ -3700,7 +3700,7 @@ internal sealed class ModuleAnalysis
         return bound;
     }
 
-    private BoundType SubstituteTypeParameters(
+    internal BoundType SubstituteTypeParameters(
         BoundType type,
         string moduleName,
         string declarationName,

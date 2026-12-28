@@ -111,7 +111,7 @@ public readonly record struct Fahrenheit : global::System.IComparable<Fahrenheit
     }
 
     public static implicit operator decimal(Fahrenheit self) => self.Value;
-    public static implicit operator Fahrenheit(decimal value) => Checked(value);
+    public static explicit operator Fahrenheit(decimal value) => Checked(value);
 
     public bool Equals(Fahrenheit other) => global::Trulic.Runtime.Internal.TrulicEquality.AreEqual<decimal>(this.Value, other.Value);
 

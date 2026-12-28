@@ -23,8 +23,8 @@ internal sealed partial class ExpressionEmitSession
             && ContainerLiteralAt(conversion.Operand, slot) is { } literal)
             return literal;
         if (conversion.Conversion is BoundConversionKind.Contents && conversion.Type is { } listSlot
-            && BuildsTheSlot(conversion.Operand, listSlot))
-            return Value(conversion.Operand);
+            && BuiltAt(conversion.Operand, listSlot) is { } built)
+            return built;
         return Converted(conversion.Operand, conversion.Operand.Type, conversion.Conversion, conversion.Type);
     }
 
@@ -89,9 +89,10 @@ internal sealed partial class ExpressionEmitSession
                     ? WidenedValue(operand, widen.To, BuiltIn(widen.To, operand))
                     : ToCaseValue(WidenedValue(operand, widen.To, BuiltIn(widen.To, operand)), toCase.Union, toCase.Case);
             case (BoundConversionKind.ToAlias toAlias, BoundConversionKind.ToCase toCase):
+                var held = _typeAnalysis?.CaseTypeOf(BaseOf(toCase.Union) ?? toCase.Union, toCase.Case, _typeAnalysis.VariantInjectionScope());
                 return TypeCaseHolding(toCase.Union, toCase.Case) is null
-                    ? ToAliasValue(operand, toAlias.Hops, null)
-                    : ToCaseValue(ToAliasValue(operand, toAlias.Hops, null), toCase.Union, toCase.Case);
+                    ? ToAliasValue(operand, toAlias.Hops, held)
+                    : ToCaseValue(ToAliasValue(operand, toAlias.Hops, held), toCase.Union, toCase.Case);
             case (BoundConversionKind.ToTrait, BoundConversionKind.ToCase toCase):
                 return ToCaseValue(operand, toCase);
             case (BoundConversionKind.ToBase toBase, var then):
@@ -214,22 +215,7 @@ internal sealed partial class ExpressionEmitSession
     private string ToCaseValue(CoreExpr operand, BoundConversionKind.ToCase toCase) =>
         TypeCaseHolding(toCase.Union, toCase.Case) is null || IsValueOf(operand.Type, toCase.Union)
             ? Value(operand)
-            : ToCaseValue(TypeCaseOperand(operand, toCase.Union), toCase.Union, toCase.Case);
-
-    /// <summary>The value a type case of <paramref name="union"/> holds. A built-in value is cast to its own type where
-    /// another case is an alias of a built-in type: C# types a whole number as <c>int</c>, which converts to both.</summary>
-    private string TypeCaseOperand(CoreExpr operand, BoundType union)
-    {
-        var value = Value(operand);
-        return operand.Type is { Identity: BoundTypeIdentity.BuiltIn } own
-            && _typeAnalysis is { } analysis
-            && ConversionLattice.TypeCaseFit(own, union, analysis) is { } fit
-            && fit.Cases.Any(candidate => !ModuleAnalysis.SameType(candidate.Type, own)
-                && candidate.Type.Identity is BoundTypeIdentity.Declared
-                && analysis.ResolveBaseType(candidate.Type)?.Base.Identity is BoundTypeIdentity.BuiltIn)
-                ? $"({Common.ResolveType(own)})({value})"
-                : value;
-    }
+            : ToCaseValue(Value(operand), toCase.Union, toCase.Case);
 
     /// <summary>A stored container, rebuilt with each value it holds at the type the slot gives it.</summary>
     private string ContentsValue(string value, BoundType? from, BoundType? to) =>
@@ -242,8 +228,8 @@ internal sealed partial class ExpressionEmitSession
     private string LandingValue(CoreLanding landing)
     {
         if (landing.ContainerElements)
-            return landing.Type is { } slot && BuildsTheSlot(landing.Operand, slot)
-                ? Value(landing.Operand)
+            return landing.Type is { } slot && BuiltAt(landing.Operand, slot) is { } built
+                ? built
                 : ContentsValue(Value(landing.Operand), landing.Operand.Type, landing.Type);
         if (landing.Operand is CoreConversion conversion
             && landing.Type is { } alias && _typeAnalysis?.ResolveBaseType(alias) is { } resolved
@@ -396,6 +382,11 @@ internal sealed partial class ExpressionEmitSession
         return string.Join(", ", parts);
     }
 
+    /// <summary>The list an operation builds at the element type of <paramref name="slot"/>, entered into the aliases of
+    /// the slot. Null when the operation does not build the list the slot holds.</summary>
+    private string? BuiltAt(CoreExpr operand, BoundType slot) =>
+        BuildsTheSlot(operand, slot) ? AliasedFrom(Value(operand), AliasHopsOf(slot), slot) : null;
+
     /// <summary>Whether <paramref name="operand"/> is an operation that already gives each element at the element type of
     /// <paramref name="slot"/>, by its callback, its repeated value or the list it adds to, so the list it builds is the
     /// slot's.</summary>
@@ -415,14 +406,15 @@ internal sealed partial class ExpressionEmitSession
     /// <summary>The type a callback's result converts to, when its body converts the value it gives.</summary>
     private static BoundType? ConvertedResult(CoreExpr callback) => (callback as CoreLambda)?.ConvertedResult;
 
-    /// <summary>The seed of a <c>fold</c>, at the fold's accumulator: a container converts to it, and a whole-number
-    /// literal takes its host width.</summary>
+    /// <summary>The seed of a <c>fold</c>, at the fold's accumulator: a seed that already has its type stays as it is, a
+    /// container converts to it, and a whole-number literal takes its host width.</summary>
     private string FoldSeed(CoreExpr seed, BoundType accumulator)
     {
-        if (seed is CoreConversion { Conversion: BoundConversionKind.Contents, Operand: var operand } && operand.Type is { } own)
-            return ModuleAnalysis.SameType(own, accumulator) || BuildsTheSlot(operand, accumulator)
-                ? Value(operand)
-                : ContainerLiteralAt(operand, accumulator) ?? ContentsValue(Value(operand), own, accumulator);
+        seed = AtAccumulator(seed, accumulator);
+        if (seed is CoreConversion { Conversion: BoundConversionKind.Contents, Operand: { Type: { } own } operand })
+            return BuiltAt(operand, accumulator)
+                ?? ContainerLiteralAt(operand, accumulator)
+                ?? ContentsValue(Value(operand), own, accumulator);
         if (seed is CoreLiteral { Kind: LiteralKind.Integer } or CoreUnary { Operand: CoreLiteral { Kind: LiteralKind.Integer } }
             && BuiltInNameOf(accumulator) is "Integer" or "Decimal" && BuiltInNameOf(seed.Type) is "Integer" or null)
             return $"({Common.MapType(BuiltInNameOf(accumulator)!)})({Value(seed)})";
@@ -431,6 +423,43 @@ internal sealed partial class ExpressionEmitSession
             && !whole.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
             return EmitIntegerLiteral(whole);
         return Value(seed);
+    }
+
+    /// <summary>A <c>fold</c> types its seed at a slot without aliases, so a value of the alias that the accumulator holds
+    /// converts to its base there. This drops that conversion, and enters any other value of the base into the alias.</summary>
+    private CoreExpr AtAccumulator(CoreExpr seed, BoundType accumulator)
+    {
+        switch (seed)
+        {
+            case CoreConversion { Operand: var operand }
+                when AtAccumulator(operand, accumulator) is { Type: { } held } entered && ModuleAnalysis.SameType(held, accumulator):
+                return entered;
+            case CoreConditional conditional:
+                return conditional with
+                {
+                    Type = accumulator,
+                    Then = AtAccumulator(conditional.Then, accumulator),
+                    Else = AtAccumulator(conditional.Else, accumulator),
+                };
+            case CoreDecision decision:
+                return decision with
+                {
+                    Type = accumulator,
+                    Branches = [.. decision.Branches.Select(branch => branch with { Body = AtAccumulator(branch.Body, accumulator) })],
+                };
+            case CoreBlock { Statements.Length: 0, Result: { } result } block:
+                return block with { Type = accumulator, Result = AtAccumulator(result, accumulator) };
+            case CoreSome some when BaseOf(accumulator) is { Identity: BoundTypeIdentity.BuiltIn { Name: "Option" }, TypeArguments: [var payload] }:
+                return some with { Type = accumulator, Value = AtAccumulator(some.Value, payload) };
+            case CoreListLiteral list when ListElementOf(accumulator) is { } element && BuiltInNameOf(accumulator) == "List":
+                return list with { Type = accumulator, Elements = [.. list.Elements.Select(item => AtAccumulator(item, element))] };
+        }
+        if (seed.Type is not { } given || ModuleAnalysis.SameType(given, accumulator)) return seed;
+        var path = _typeAnalysis?.ResolveBaseType(accumulator)?.AliasPath;
+        for (var hops = 1; hops < path?.Count; hops++)
+            if (ModuleAnalysis.SameType(path[hops], given))
+                return new CoreConversion(seed.Origin, accumulator, seed, new BoundConversionKind.ToAlias(hops));
+        return seed;
     }
 
     /// <summary>The C# types an operation of a collection names: its receiver's elements, its result, and the key a

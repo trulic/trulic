@@ -188,7 +188,7 @@ public sealed class StringSemanticsE2ETests
         Assert.NotNull(codeType);
         var fromString = codeType!
             .GetMethods(BindingFlags.Public | BindingFlags.Static)
-            .Single(m => m.Name == "op_Implicit"
+            .Single(m => m.Name == "op_Explicit"
                 && m.ReturnType == codeType
                 && m.GetParameters() is [{ ParameterType: var p }] && p == typeof(string));
         var b = fromString.Invoke(null, new object[] { "B" })!;
@@ -277,7 +277,7 @@ public sealed class StringSemanticsE2ETests
     }
 
     [Fact]
-    public void AstralAlias_ImplicitConversion_AcceptsSingleCodePoint()
+    public void AstralAlias_CastFromText_AcceptsSingleCodePoint()
     {
         var assembly = LoadAssembly("""
             module Test.StrEmoji
@@ -289,7 +289,7 @@ public sealed class StringSemanticsE2ETests
         var reactionType = assembly.GetType("Test.StrEmoji.Reaction")!;
         var fromString = reactionType
             .GetMethods(BindingFlags.Public | BindingFlags.Static)
-            .Single(m => m.Name == "op_Implicit"
+            .Single(m => m.Name == "op_Explicit"
                 && m.ReturnType == reactionType
                 && m.GetParameters() is [{ ParameterType: var p }] && p == typeof(string));
 
@@ -443,7 +443,7 @@ public sealed class StringSemanticsE2ETests
         var codeType = function.DeclaringType!.Assembly.GetType("Test.StrSliceChain.Code")!;
         var fromString = codeType
             .GetMethods(BindingFlags.Public | BindingFlags.Static)
-            .Single(method => method.Name == "op_Implicit"
+            .Single(method => method.Name == "op_Explicit"
                 && method.ReturnType == codeType
                 && method.GetParameters() is [{ ParameterType: var parameter }]
                 && parameter == typeof(string));
@@ -560,7 +560,7 @@ public sealed class StringSemanticsE2ETests
         var codeType = assembly.GetType("Test.AliasSort.Code")!;
         var fromString = codeType
             .GetMethods(BindingFlags.Public | BindingFlags.Static)
-            .Single(m => m.Name == "op_Implicit"
+            .Single(m => m.Name == "op_Explicit"
                 && m.ReturnType == codeType
                 && m.GetParameters() is [{ ParameterType: var p }] && p == typeof(string));
         var items = TrulicListOf(codeType,

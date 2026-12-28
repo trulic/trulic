@@ -94,7 +94,7 @@ public static class TypeEmitter
                 WriteInvalidDefaultHelper(writer, name);
 
             writer.WriteLine($"public static implicit operator {baseType}({name} self) => self.Value;");
-            writer.WriteLine($"public static implicit operator {name}({baseType} value) => {FactoryOf(decl)}(value);");
+            writer.WriteLine($"public static explicit operator {name}({baseType} value) => {FactoryOf(decl)}(value);");
 
             if (chainConversionTypes is not null)
             {
@@ -104,7 +104,7 @@ public static class TypeEmitter
                     if (!seen.Add(chainType))
                         continue;
                     writer.WriteLine(
-                        $"public static implicit operator {name}({chainType} value) => "
+                        $"public static explicit operator {name}({chainType} value) => "
                         + $"({name})({baseType})value;");
                     writer.WriteLine(
                         $"public static implicit operator {chainType}({name} self) => "

@@ -42,14 +42,17 @@ internal static partial class ConversionLattice
             all?.Add(pair);
             return pair;
         }
-        if (analysis.ResolveBaseType(value)?.Base is not
-                { Identity: BoundTypeIdentity.BuiltIn { Name: "List" or "Option" or "Map" or "Result" } } left
+        if (analysis.ResolveBaseType(value)?.Base is not { } left
             || analysis.ResolveBaseType(slot)?.Base is not { } right
-            || left.Identity != right.Identity || left.TypeArguments.Count != right.TypeArguments.Count)
+            || !IsStoredContainerPair(left, right) && !IsGenericInstancePair(left, right, analysis))
             return null;
         for (var i = 0; i < left.TypeArguments.Count; i++)
             if (Siblings(left.TypeArguments[i], right.TypeArguments[i], analysis, seen, all) is { } pair && all is null)
                 return pair;
         return null;
     }
+
+    private static bool IsStoredContainerPair(BoundType left, BoundType right) =>
+        left.Identity is BoundTypeIdentity.BuiltIn { Name: "List" or "Option" or "Map" or "Result" }
+        && left.Identity == right.Identity && left.TypeArguments.Count == right.TypeArguments.Count;
 }
