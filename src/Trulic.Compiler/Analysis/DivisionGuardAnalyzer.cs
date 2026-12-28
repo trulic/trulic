@@ -690,15 +690,15 @@ public static class DivisionGuardAnalyzer
         {
             if (!byName)
                 return Formatter.FormatExpressionNode(syntax);
-            var prefixes = new List<(int Start, int End)>();
-            CollectSelfPrefixes(syntax, prefixes);
-            if (prefixes.Count == 0)
+            var omissions = new List<(int Start, int End)>();
+            CollectDivisorOmissions(syntax, omissions);
+            if (omissions.Count == 0)
                 return Formatter.FormatExpressionNode(syntax);
             var text = syntax.Tree.Text;
             var span = syntax.Span;
             var sb = new StringBuilder(span.Length);
             var cursor = span.Start;
-            foreach (var (start, end) in prefixes)
+            foreach (var (start, end) in omissions)
             {
                 sb.Append(text, cursor, start - cursor);
                 cursor = end;
@@ -782,10 +782,13 @@ public static class DivisionGuardAnalyzer
         };
     }
 
-    private static void CollectSelfPrefixes(SyntaxNode node, List<(int Start, int End)> prefixes)
+    private static void CollectDivisorOmissions(SyntaxNode node, List<(int Start, int End)> omissions)
     {
         switch (node.Kind)
         {
+            case SyntaxKind.DecisionGroup:
+                omissions.Add((node.Span.Start, node.Span.End));
+                return;
             case SyntaxKind.QualifiedNameExpression:
             {
                 SyntaxToken? first = null;
@@ -805,7 +808,7 @@ public static class DivisionGuardAnalyzer
                     }
                 }
                 if (dot is not null)
-                    prefixes.Add((node.Span.Start, dot.Span.End));
+                    omissions.Add((node.Span.Start, dot.Span.End));
                 return;
             }
             case SyntaxKind.MemberAccessExpression:
@@ -824,7 +827,7 @@ public static class DivisionGuardAnalyzer
                         && unwrapped.FirstToken() is { Kind: TokenKind.Identifier, Value: "self" }
                         && node.ChildToken(TokenKind.Dot) is { } dot)
                     {
-                        prefixes.Add((node.Span.Start, dot.Span.End));
+                        omissions.Add((node.Span.Start, dot.Span.End));
                         return;
                     }
                 }
@@ -832,7 +835,7 @@ public static class DivisionGuardAnalyzer
             }
         }
         foreach (var child in node.ChildNodes())
-            CollectSelfPrefixes(child, prefixes);
+            CollectDivisorOmissions(child, omissions);
     }
 
     private static bool ProvesNonZero(

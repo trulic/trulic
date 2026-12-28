@@ -56,6 +56,27 @@ public class IfRejectRewriterTests
             """, result.Output);
     }
 
+    [Theory]
+    [InlineData("if (n == 7) [#Policy] { reject E.Bad }")]
+    [InlineData("if (n == 7) { reject E.Bad [#Policy] }")]
+    public void APreconditionCannotReplaceADecisionTarget(string guard)
+    {
+        var source = $$"""
+            module M
+            error E { Bad }
+            pure F(n: Integer): Integer rejects E {
+                {{guard}}
+                return n
+                verify "f" { (1) == 1 }
+            }
+            @Secret
+            [#Policy]: "Internal"
+            """;
+        var module = TrulicParser.Parse(source);
+        Assert.Empty(IfRejectPreconditionAnalyzer.Collect(module));
+        Assert.Equal(0, IfRejectRewriter.Rewrite(source).Applied);
+    }
+
     [Fact]
     public void ACommentInsideTheGuard_StopsTheRewrite()
     {

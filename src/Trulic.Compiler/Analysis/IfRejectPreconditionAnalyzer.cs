@@ -155,6 +155,9 @@ public static class IfRejectPreconditionAnalyzer
                 return null; // a let that does real body work — not a precondition.
         }
         var toRemove = lets.Select(let => let.Syntax).Append(ifs.Syntax).ToList();
+        // A precondition cannot preserve the target of a decision on a guard, rejection or local binding.
+        if (toRemove.Any(node => node.DescendantNodes().Any(child => child.Kind == SyntaxKind.DecisionGroup)))
+            return null;
         if (ifs.Else is not null)
         {
             if (Refused(errors, toRemove, null) || !AllBranchesReject(ifs))
