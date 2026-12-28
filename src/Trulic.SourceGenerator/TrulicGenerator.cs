@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using Microsoft.CodeAnalysis;
 using Trulic.Boundary;
 using Trulic.Compiler.Analysis;
@@ -105,9 +106,7 @@ public sealed class TrulicGenerator : IIncrementalGenerator
 
         parsed = parsed.WithTrackingName("TrulicParse");
 
-        var collected = parsed.Collect();
-
-        var configs = context.AdditionalTextsProvider
+        var parsedConfigs = context.AdditionalTextsProvider
             .Where(static file => System.IO.Path.GetFileName(file.Path)
                 .Equals(Trulic.Compiler.Config.TrulicProjectConfigLoader.FileName, System.StringComparison.OrdinalIgnoreCase))
             .Select(static (file, ct) => AdditionalFileSnapshot.Read(file, ct))
@@ -128,8 +127,7 @@ public sealed class TrulicGenerator : IIncrementalGenerator
                         Path: file.Path,
                         Text: (Microsoft.CodeAnalysis.Text.SourceText?)text);
             })
-            .WithTrackingName("TrulicConfigParse")
-            .Collect();
+            .WithTrackingName("TrulicConfigParse");
 
         var sentinelPaths = context.AdditionalTextsProvider
             .Where(static file => System.IO.Path.GetFileName(file.Path)
@@ -190,6 +188,18 @@ public sealed class TrulicGenerator : IIncrementalGenerator
                     ctx.Analyzers,
                     ctx.Examples);
             });
+
+        var projectDirectory = buildOptions.Select(static (options, _) => options.ProjectDir);
+        var collected = parsed.Collect().Combine(projectDirectory).Select(static (pair, _) =>
+        {
+            var spelling = new FolderSpelling(pair.Right);
+            return pair.Left.Select(entry => entry with { Path = spelling.Of(entry.Path) }).ToImmutableArray();
+        });
+        var configs = parsedConfigs.Collect().Combine(projectDirectory).Select(static (pair, _) =>
+        {
+            var spelling = new FolderSpelling(pair.Right);
+            return pair.Left.Select(entry => entry with { Path = spelling.Of(entry.Path) }).ToImmutableArray();
+        });
 
         var needsCSharpInspection = collected.Combine(configs).Combine(buildOptions).Select(static (triple, _) =>
         {
