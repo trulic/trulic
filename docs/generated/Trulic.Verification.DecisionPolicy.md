@@ -7,14 +7,16 @@ _Project: `src/Trulic.Verification`_
 ## Scenarios
 
 - Review precedence · `Status` · verified
+- Review one target · `CanReview` · verified
+- The decision no longer covers the target · `PendingChange` · verified
 
-**Evidence in this build** · source `f650773ded99`
+**Evidence in this build** · source `ee373490272a`
 
 - **Build:** passed
-- **Examples:** 4 passed ([Status](Trulic.Verification.DecisionPolicy.md#/declarations/function/537461747573) 4)
+- **Examples:** 16 passed ([Status](Trulic.Verification.DecisionPolicy.md#/declarations/function/537461747573) 4, [CanReview](Trulic.Verification.DecisionPolicy.md#/declarations/function/43616e526576696577) 8, [PendingChange](Trulic.Verification.DecisionPolicy.md#/declarations/function/50656e64696e674368616e6765) 4)
 - **Claims about all inputs:** none
-- **Outcomes:** 4 of 4 with passing evidence (4 by examples: [Status](Trulic.Verification.DecisionPolicy.md#/declarations/function/537461747573) 4)
-- **Would we notice a change?** [6 changes](Trulic.Verification.DecisionPolicy.md#/evidence) · 6 detected
+- **Outcomes:** 8 of 8 with passing evidence (8 by examples: [Status](Trulic.Verification.DecisionPolicy.md#/declarations/function/537461747573) 4, [PendingChange](Trulic.Verification.DecisionPolicy.md#/declarations/function/50656e64696e674368616e6765) 4)
+- **Would we notice a change?** [16 changes](Trulic.Verification.DecisionPolicy.md#/evidence) · 15 detected · 1 equivalent
 - **Assumptions and limits:** none listed in the trust report
 
 ## Functions
@@ -62,6 +64,66 @@ A known difference still needs review when another target lacks evidence.
 - `ReviewStatus.Unconfirmed -> ReviewStatus.NeedsReview` (occurrence 1) caught by `Trulic.Verification.DecisionPolicy.Status` ["Review precedence", row 3](Trulic.Verification.DecisionPolicy.md#/functions/Status/verify/1/row/3)
 - `ReviewStatus.Current -> ReviewStatus.Unconfirmed` (occurrence 1) caught by `Trulic.Verification.DecisionPolicy.Status` ["Review precedence", row 4](Trulic.Verification.DecisionPolicy.md#/functions/Status/verify/1/row/4)
 
+<a id="/declarations/function/43616e526576696577"></a>
+
+### `pure CanReview`(complete: `Boolean`, ambiguous: `Boolean`, failed: `Boolean`): `Boolean`
+
+Approval needs a unique target and all its evidence, even when CI suppresses a warning.
+
+**Rule:** `complete && !ambiguous && !failed`
+
+**Verified behaviors:**
+
+- **Review one target** _[verified]_ — listed examples checked
+  - <a id="/functions/CanReview/verify/1/row/1"></a>`(complete: true, ambiguous: false, failed: false)` == true _[verified]_ — returned a value
+  - <a id="/functions/CanReview/verify/1/row/2"></a>`(complete: true, ambiguous: true, failed: false)` == false _[verified]_ — returned a value
+  - <a id="/functions/CanReview/verify/1/row/3"></a>`(complete: true, ambiguous: false, failed: true)` == false _[verified]_ — returned a value
+  - `(complete: true, ambiguous: true, failed: true)` == false _[verified]_ — returned a value
+  - <a id="/functions/CanReview/verify/1/row/5"></a>`(complete: false, ambiguous: false, failed: false)` == false _[verified]_ — returned a value
+  - <a id="/functions/CanReview/verify/1/row/6"></a>`(complete: false, ambiguous: true, failed: false)` == false _[verified]_ — returned a value
+  - `(complete: false, ambiguous: false, failed: true)` == false _[verified]_ — returned a value
+  - `(complete: false, ambiguous: true, failed: true)` == false _[verified]_ — returned a value
+
+**Evidence:** no branch outcomes to cover · CC 1
+
+**Mutation:** 6 changes · 5 caught by examples · 1 proved equivalent
+
+- `(complete: Boolean, ambiguous: Boolean) -> (ambiguous: Boolean, complete: Boolean)` (occurrence 1) caught by `Trulic.Verification.DecisionPolicy.CanReview` ["Review one target", row 1](Trulic.Verification.DecisionPolicy.md#/functions/CanReview/verify/1/row/1), `Trulic.Verification.DecisionPolicy.CanReview` ["Review one target", row 6](Trulic.Verification.DecisionPolicy.md#/functions/CanReview/verify/1/row/6)
+- `&& -> ||` (occurrence 1) caught by `Trulic.Verification.DecisionPolicy.CanReview` ["Review one target", row 2](Trulic.Verification.DecisionPolicy.md#/functions/CanReview/verify/1/row/2), `Trulic.Verification.DecisionPolicy.CanReview` ["Review one target", row 3](Trulic.Verification.DecisionPolicy.md#/functions/CanReview/verify/1/row/3), `Trulic.Verification.DecisionPolicy.CanReview` ["Review one target", row 5](Trulic.Verification.DecisionPolicy.md#/functions/CanReview/verify/1/row/5), `Trulic.Verification.DecisionPolicy.CanReview` ["Review one target", row 6](Trulic.Verification.DecisionPolicy.md#/functions/CanReview/verify/1/row/6)
+- `&& -> ||` (occurrence 2) caught by `Trulic.Verification.DecisionPolicy.CanReview` ["Review one target", row 2](Trulic.Verification.DecisionPolicy.md#/functions/CanReview/verify/1/row/2), `Trulic.Verification.DecisionPolicy.CanReview` ["Review one target", row 5](Trulic.Verification.DecisionPolicy.md#/functions/CanReview/verify/1/row/5)
+- `!ambiguous -> ambiguous` (occurrence 1) caught by `Trulic.Verification.DecisionPolicy.CanReview` ["Review one target", row 1](Trulic.Verification.DecisionPolicy.md#/functions/CanReview/verify/1/row/1), `Trulic.Verification.DecisionPolicy.CanReview` ["Review one target", row 2](Trulic.Verification.DecisionPolicy.md#/functions/CanReview/verify/1/row/2)
+- `!failed -> failed` (occurrence 1) caught by `Trulic.Verification.DecisionPolicy.CanReview` ["Review one target", row 1](Trulic.Verification.DecisionPolicy.md#/functions/CanReview/verify/1/row/1), `Trulic.Verification.DecisionPolicy.CanReview` ["Review one target", row 3](Trulic.Verification.DecisionPolicy.md#/functions/CanReview/verify/1/row/3)
+
+<a id="/declarations/function/50656e64696e674368616e6765"></a>
+
+### `pure PendingChange`(exists: `Boolean`, settled: `Boolean`): `String`
+
+A review stays on file until the reviewer acknowledges the change.
+
+**Rule:** conditional
+
+| when | result | shown by |
+|---|---|---|
+| exists is false (`!exists`) | `"Removal"` | ["The decision no longer covers the target", row 1](Trulic.Verification.DecisionPolicy.md#/functions/PendingChange/verify/1/row/1), ["The decision no longer covers the target", row 2](Trulic.Verification.DecisionPolicy.md#/functions/PendingChange/verify/1/row/2) |
+| exists is true | `settled ? "Detachment" : "Reopening"` | ["The decision no longer covers the target", row 3](Trulic.Verification.DecisionPolicy.md#/functions/PendingChange/verify/1/row/3), ["The decision no longer covers the target", row 4](Trulic.Verification.DecisionPolicy.md#/functions/PendingChange/verify/1/row/4) |
+
+**Verified behaviors:**
+
+- **The decision no longer covers the target** _[verified]_ — listed examples checked
+  - <a id="/functions/PendingChange/verify/1/row/1"></a>`(exists: false, settled: false)` == "Removal" _[verified]_ — returned `"Removal"`
+  - <a id="/functions/PendingChange/verify/1/row/2"></a>`(exists: false, settled: true)` == "Removal" _[verified]_ — returned `"Removal"`
+  - <a id="/functions/PendingChange/verify/1/row/3"></a>`(exists: true, settled: false)` == "Reopening" _[verified]_ — returned a value
+  - <a id="/functions/PendingChange/verify/1/row/4"></a>`(exists: true, settled: true)` == "Detachment" _[verified]_ — returned a value
+
+**Evidence:** 4 outcomes · 4 by rows · CC 3
+
+**Mutation:** 4 changes · 4 caught by examples
+
+- `(exists: Boolean, settled: Boolean) -> (settled: Boolean, exists: Boolean)` (occurrence 1) caught by `Trulic.Verification.DecisionPolicy.PendingChange` ["The decision no longer covers the target", row 2](Trulic.Verification.DecisionPolicy.md#/functions/PendingChange/verify/1/row/2), `Trulic.Verification.DecisionPolicy.PendingChange` ["The decision no longer covers the target", row 3](Trulic.Verification.DecisionPolicy.md#/functions/PendingChange/verify/1/row/3)
+- `if (!exists) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.DecisionPolicy.PendingChange` ["The decision no longer covers the target", row 1](Trulic.Verification.DecisionPolicy.md#/functions/PendingChange/verify/1/row/1), `Trulic.Verification.DecisionPolicy.PendingChange` ["The decision no longer covers the target", row 2](Trulic.Verification.DecisionPolicy.md#/functions/PendingChange/verify/1/row/2)
+- `!exists -> exists` (occurrence 1) caught by `Trulic.Verification.DecisionPolicy.PendingChange` ["The decision no longer covers the target", row 1](Trulic.Verification.DecisionPolicy.md#/functions/PendingChange/verify/1/row/1), `Trulic.Verification.DecisionPolicy.PendingChange` ["The decision no longer covers the target", row 2](Trulic.Verification.DecisionPolicy.md#/functions/PendingChange/verify/1/row/2), `Trulic.Verification.DecisionPolicy.PendingChange` ["The decision no longer covers the target", row 3](Trulic.Verification.DecisionPolicy.md#/functions/PendingChange/verify/1/row/3), `Trulic.Verification.DecisionPolicy.PendingChange` ["The decision no longer covers the target", row 4](Trulic.Verification.DecisionPolicy.md#/functions/PendingChange/verify/1/row/4)
+- `settled ? … -> !settled ? …` (occurrence 1) caught by `Trulic.Verification.DecisionPolicy.PendingChange` ["The decision no longer covers the target", row 3](Trulic.Verification.DecisionPolicy.md#/functions/PendingChange/verify/1/row/3), `Trulic.Verification.DecisionPolicy.PendingChange` ["The decision no longer covers the target", row 4](Trulic.Verification.DecisionPolicy.md#/functions/PendingChange/verify/1/row/4)
+
 ## Unions
 
 <a id="/declarations/union/526576696577537461747573"></a>
@@ -75,8 +137,10 @@ A known difference still needs review when another target lacks evidence.
 ## Verification work
 
 - `Trulic.Verification.DecisionPolicy.Status` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 1, failures 0, unresolved 0.
-- Inputs from the budget 4. Evaluator calls 4, emitted calls 0, reused observations 0.
+- `Trulic.Verification.DecisionPolicy.CanReview` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Verification.DecisionPolicy.PendingChange` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 3, failures 0, unresolved 0.
+- Inputs from the budget 16. Evaluator calls 16, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
@@ -85,9 +149,9 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 ## Module evidence
 
-**Evidence:** 4 outcomes · 4 by rows · CC 3
+**Evidence:** 8 outcomes · 8 by rows · CC 7
 
-**Mutation:** 6 changes · 6 caught by examples
+**Mutation:** 16 changes · 15 caught by examples · 1 proved equivalent
 
 ## Trust
 

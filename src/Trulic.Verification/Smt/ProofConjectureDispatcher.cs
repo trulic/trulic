@@ -84,6 +84,12 @@ public static class ProofConjectureDispatcher
             modules, modulePaths, cache, targetHashes, limitToModules,
             collectProofEvidence, proofClaimSink, maxParallelSmt, skipTargets, cancellationToken);
 
+    internal static Output RunSelected(IReadOnlyList<ParsedModule> modules, IReadOnlyList<string> modulePaths,
+        ProofCache? cache, IReadOnlySet<string>? limitToModules, int maxParallelSmt, DecisionSelection selection,
+        CancellationToken cancellationToken) =>
+        RunCore(modules, modulePaths, cache, null, limitToModules, false, null, maxParallelSmt, null,
+            cancellationToken, selection: selection);
+
     internal static Output RunForVariant(
         IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths,
@@ -110,7 +116,7 @@ public static class ProofConjectureDispatcher
         IReadOnlySet<string>? skipTargets,
         CancellationToken cancellationToken,
         string? variantTarget = null,
-        IReadOnlySet<string>? verified = null)
+        IReadOnlySet<string>? verified = null, DecisionSelection? selection = null)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(maxParallelSmt, 1);
         var boundModules = HirBinder.Bind(modules);
@@ -209,6 +215,7 @@ public static class ProofConjectureDispatcher
                     if (verified is not null && !verified.Contains(entryName)) continue;
                     var (claimKey, claimSeed) = ClaimKey(hir.Name, decl, owner, source);
                     moduleClaimKeys.Add(claimKey);
+                    if (selection is not null && !selection.Includes(targetFunction, source.Location.Line, source.Location.Column)) continue;
                     if (skipTargets?.Contains(targetFunction) == true)
                     {
                         proofClaimSink?.Invoke(new ProofExportClaim(

@@ -1,0 +1,652 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using Xunit;
+
+namespace Trulic.Cli.Tests;
+
+[Collection("CliConsole")]
+public sealed class DecisionCommandTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory().FullName;
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+
+    private const string Source = """
+        module Orders
+        pure Refund(days: Integer): Boolean {
+            return days <= 14 [#Window]
+            verify "boundary" {
+                (14) == true [#Window]
+                (15) == false
+            }
+        }
+        [#Window]: "How long?" {
+            decision "Fourteen days."
+            date "2026-10-12"
+            because "Contract"
+        }
+        """;
+    private string FileName => Path.Combine(_root, "Orders.trulic");
+    private string Reviews => Path.ChangeExtension(FileName, ".decisions.json");
+
+    public DecisionCommandTests()
+    {
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), "{}");
+        File.WriteAllText(FileName, Source);
+    }
+
+    private JsonElement Run(int exit, params string[] args)
+    {
+        var result = CheckCommandTests.RunIn(_root, ["decisions", .. args, "--json"]);
+        Assert.True(exit == result.Exit, result.Output);
+        return JsonSerializer.Deserialize<JsonElement>(result.Output);
+    }
+
+    private void Approve(string id)
+    {
+        string[] command = ["review", id, "--reviewer", "River"];
+        var token = Run(0, command).GetProperty("confirmation").GetString()!;
+        Run(0, [.. command, "--confirm", token]);
+    }
+
+    [Fact]
+    public void CheckReusesOnlyFreshObservationsAndCannotApproveAFailedRow()
+    {
+        File.WriteAllText(FileName, Source.Replace("(15) == false", "(15) == true"));
+        var first = Run(0, "check");
+        Assert.Equal(0, first.GetProperty("reused").GetInt32());
+        var target = first.GetProperty("decisions")[0].GetProperty("targets")[1];
+        Assert.True(target.GetProperty("eligible").GetBoolean());
+        var row = target.GetProperty("selector").GetString()!;
+        Approve(row);
+        var saved = File.ReadAllText(Reviews);
+        Assert.Equal(1, Run(0, "check").GetProperty("reused").GetInt32());
+        File.WriteAllText(FileName, Source.Replace("<= 14", "< 14"));
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"diagnostics":{"TRULIC4028":"error","TRULIC4029":"none"}}""");
+        var failed = Run(1, "check");
+        Assert.Equal(0, failed.GetProperty("reused").GetInt32());
+        Assert.Equal("TRULIC4028", Assert.Single(failed.GetProperty("diagnostics").EnumerateArray()).GetProperty("code").GetString());
+        var preview = Run(1, "review", row, "--reviewer", "River");
+        Assert.False(preview.GetProperty("eligible").GetBoolean());
+        Assert.Contains("Verification failed.", preview.GetProperty("changes")[0].GetString(), StringComparison.Ordinal);
+        Run(1, "review", row, "--reviewer", "River", "--confirm", preview.GetProperty("confirmation").GetString()!);
+        Assert.Equal(saved, File.ReadAllText(Reviews));
+    }
+
+    [Fact]
+    public void AFaultInAMarkedNamedExampleBlocksApproval()
+    {
+        const string example = """
+            module Orders
+            pure Huge(n: Integer): Integer {
+                return n * 9223372036854775807
+                verify "huge" { (1) == 9223372036854775807 }
+            }
+            shape Line {
+                Item: Integer
+                example Sample [#Window] { Item: Huge(2) }
+            }
+
+            """;
+        File.WriteAllText(FileName, example + Settlement);
+        var preview = Run(1, "review", "Orders.Window", "--reviewer", "River");
+        Assert.Contains("Verification failed.", preview.GetProperty("changes")[0].GetString(), StringComparison.Ordinal);
+        File.WriteAllText(FileName, example.Replace("Huge(2)", "Huge(1)") + Settlement);
+        Approve("Orders.Window");
+        Assert.Equal(1, Run(0, "list").GetProperty("total").GetProperty("current").GetInt32());
+    }
+
+    private static string Settlement => Source[Source.IndexOf("[#Window]:", StringComparison.Ordinal)..];
+
+    [Fact]
+    public void AnUnrelatedExampleDoesNotInvalidateCurrentEvidence()
+    {
+        var list = Run(0, "list");
+        Assert.Equal(0, list.GetProperty("reused").GetInt32());
+        File.WriteAllText(FileName, Source.Replace("(15)", "(16)"));
+        Assert.Equal(1, Run(0, "check").GetProperty("reused").GetInt32());
+    }
+
+    [Fact]
+    public void NamespaceChangesRequireFreshObservations()
+    {
+        Run(0, "list");
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"namespace_prefix":"Shop.V2"}""");
+        Assert.Equal(0, Run(0, "check").GetProperty("reused").GetInt32());
+    }
+
+    [Fact]
+    public void AnUnreviewedRestrictedFailureAppearsUnderBothFilters()
+    {
+        File.WriteAllText(FileName, Source.Replace("[#Window]:", "@Secret\n[#Window]:").Replace("(14) == true", "(14) == false"));
+        foreach (var filter in new[] { "--unconfirmed", "--needs-review" })
+        {
+            var list = Run(0, "list", filter);
+            Assert.Equal(1, list.GetProperty("filtered").GetProperty("unconfirmed").GetInt32());
+            Assert.Equal(1, list.GetProperty("filtered").GetProperty("needsReview").GetInt32());
+            Assert.Equal("""{"status":"NeedsReview","restricted":true}""", list.GetProperty("decisions")[0].GetRawText());
+        }
+    }
+
+    [Fact]
+    public void PrivateRowsDiscloseNeitherDiagnosticMultiplicityNorReuse()
+    {
+        File.WriteAllText(FileName, Source.Replace("[#Window]:", "@Secret\n[#Window]:").Replace("(15) == false", "(15) == false [#Window]"));
+        Run(0, "list");
+        var warm = Run(0, "check");
+        Assert.Equal(0, warm.GetProperty("reused").GetInt32());
+        var diagnostic = Assert.Single(warm.GetProperty("diagnostics").EnumerateArray());
+        Assert.False(diagnostic.TryGetProperty("location", out _));
+        Approve("Orders.Window@Orders:5:9");
+        Approve("Orders.Window@Orders:6:9");
+        File.Delete(FileName);
+        var removed = Assert.Single(Run(0, "check").GetProperty("diagnostics").EnumerateArray());
+        Assert.False(removed.TryGetProperty("location", out _));
+    }
+
+    [Fact]
+    public void PublicDiagnosticsIdentifyTheExactMarker()
+    {
+        File.WriteAllText(FileName, Source.Replace("14 [#Window]", "14 [#Missing]"));
+        var diagnostic = Run(1, "check").GetProperty("diagnostics")[0];
+        Assert.Equal("TRULIC2234", diagnostic.GetProperty("code").GetString());
+        Assert.Equal("""{"module":"Orders","line":3,"column":24}""", diagnostic.GetProperty("location").GetRawText());
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AReviewInAnotherFileIdentifiesAnExistingSubject(bool keepPolicy)
+    {
+        const string refund = """
+            pure Refund(days: Integer): Boolean {
+                return days <= 14 [#Rule]
+                verify "refund" { (15) == false [#Window] }
+            }
+
+            """;
+        const string exchange = """
+            pure Exchange(days: Integer): Boolean {
+                return days <= 14
+                verify "exchange" {
+                    (14) == true [#Policy.Keep]
+                    (15) == false
+                }
+            }
+
+            """;
+        var policy = Path.Combine(_root, "Policy.trulic");
+        File.WriteAllText(policy, "module Policy\n" + Settlement.Replace("Window", "Keep"));
+        File.WriteAllText(FileName, "module Orders\n" + refund + exchange + Settlement + "\n" + Settlement.Replace("Window", "Rule"));
+        Approve("Orders.Window");
+        Approve("Orders.Rule");
+        Approve("Policy.Keep");
+
+        var changed = exchange.Replace("(15) == false", "(15) == false [#New]");
+        if (!keepPolicy)
+        {
+            File.Delete(policy);
+            changed = changed.Replace(" [#Policy.Keep]", "");
+        }
+        File.WriteAllText(FileName, "module Orders\n" + changed + Settlement.Replace("Window", "New"));
+        var result = Run(0, "check");
+        var added = result.GetProperty("decisions").EnumerateArray().Single(d => d.GetProperty("id").GetString() == "Orders.New");
+        Assert.Equal("NeedsReview", added.GetProperty("status").GetString());
+        Assert.Equal(Enumerable.Repeat("Removal", keepPolicy ? 2 : 3),
+            result.GetProperty("pending").EnumerateArray().Select(p => p.GetProperty("changeKind").GetString()));
+        if (keepPolicy) return;
+
+        var library = Directory.CreateDirectory(Path.Combine(_root, "Lib")).FullName;
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"exclude":["Lib/**"],"references":["./Lib"]}""");
+        File.WriteAllText(Path.Combine(library, "trulic.json"), "{}");
+        var dependency = Path.Combine(library, "Broken.trulic");
+        File.WriteAllText(dependency, "module Broken\nconst Wrong: Integer =");
+        var incomplete = Run(1, "check");
+        Assert.True(incomplete.GetProperty("incomplete").GetBoolean());
+        Assert.Equal(["TRULIC4028", "TRULIC4029"], incomplete.GetProperty("diagnostics").EnumerateArray()
+            .Select(d => d.GetProperty("code").GetString()).Order());
+        File.WriteAllText(dependency, "module Broken\nconst Value: Integer = 1");
+
+        var policyRemoval = result.GetProperty("pending")[2].GetProperty("selector").GetString()!;
+        string[] command = ["acknowledge", policyRemoval, "--reviewer", "Brook", "--reason", "Policy retired"];
+        Run(0, [.. command, "--confirm", Run(0, command).GetProperty("confirmation").GetString()!]);
+        Assert.Empty(JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Path.ChangeExtension(policy, ".decisions.json")))
+            .GetProperty("reviews").EnumerateArray());
+        var after = Run(0, "check");
+        Assert.Equal("NeedsReview", after.GetProperty("decisions")[0].GetProperty("status").GetString());
+        Assert.Equal(["Removal", "Removal"], after.GetProperty("pending").EnumerateArray().Select(p => p.GetProperty("changeKind").GetString()));
+    }
+
+    [Fact]
+    public void MovingARuleDoesNotGiveItsPreviousFunctionAnotherReview()
+    {
+        const string rule = """
+            pure Exchange(days: Integer): Boolean {
+                return days <= 14 [#Keep]
+                verify "exchange" { (15) == false }
+            }
+
+            """;
+        var definitions = Settlement + "\n" + Settlement.Replace("Window", "Keep");
+        File.WriteAllText(FileName, "module Orders\n" + rule +
+            rule.Replace("Exchange", "Refund").Replace(" [#Keep]", "").Replace("false", "false [#Window]") + definitions);
+        Approve("Orders.Window");
+        Approve("Orders.Keep");
+        File.WriteAllText(FileName, "module Orders\n" +
+            rule.Replace(" [#Keep]", "").Replace("false", "false [#Window]") +
+            rule.Replace("Exchange", "Accept").Replace("false", "false [#New]") +
+            definitions + "\n" + Settlement.Replace("Window", "New"));
+        Assert.Equal("NeedsReview", Run(0, "show", "Orders.Window").GetProperty("decisions")[0].GetProperty("status").GetString());
+        Approve("Orders.New");
+        var result = Run(0, "check");
+        Assert.Equal("NeedsReview", result.GetProperty("decisions").EnumerateArray().Single(d =>
+            d.GetProperty("id").GetString() == "Orders.Window").GetProperty("status").GetString());
+        Assert.Equal("Detachment", Assert.Single(result.GetProperty("pending").EnumerateArray()).GetProperty("changeKind").GetString());
+    }
+
+    [Fact]
+    public void RemovingOneOfTwoReturnsPreservesItsReviewUntilAcknowledgement()
+    {
+        const string source = """
+            module Orders
+            pure Refund(days: Integer): Boolean {
+                if (days < 14) { return true [#Window] }
+                return false [#Window]
+                verify "boundary" { (14) == false }
+            }
+
+            """;
+        File.WriteAllText(FileName, source + Settlement);
+        var first = Run(0, "list").GetProperty("decisions")[0].GetProperty("targets")[0];
+        Approve(first.GetProperty("selector").GetString()!);
+        File.WriteAllText(FileName, source.Replace("true [#Window]", "true") + Settlement);
+        var pending = Assert.Single(Run(0, "list").GetProperty("pending").EnumerateArray());
+        Assert.Equal("Detachment", pending.GetProperty("changeKind").GetString());
+    }
+
+    [Fact]
+    public void RemovingAMarkedRowCannotTransferItsReviewToAnIdenticalPeer()
+    {
+        var source = Source.Replace("14 [#Window]", "14").Replace("(15) == false",
+            "}\n    verify \"second\" {\n        (14) == true [#Window]");
+        File.WriteAllText(FileName, source);
+        var targets = Run(0, "list").GetProperty("decisions")[0].GetProperty("targets");
+        Approve(targets[0].GetProperty("selector").GetString()!);
+        File.WriteAllText(FileName, source.Remove(source.IndexOf(" [#Window]", StringComparison.Ordinal), " [#Window]".Length));
+        var list = Run(0, "list");
+        Assert.Equal(0, list.GetProperty("total").GetProperty("current").GetInt32());
+        Assert.Equal("Detachment", Assert.Single(list.GetProperty("pending").EnumerateArray()).GetProperty("changeKind").GetString());
+    }
+
+    [Fact]
+    public void IdenticalRowsInSeparateBlocksCanBeReviewedAndRetiredIndividually()
+    {
+        File.WriteAllText(FileName, Source.Replace("14 [#Window]", "14").Replace("(15) == false",
+            "}\n    verify \"second\" {\n        (14) == true [#Window]"));
+        var targets = Run(0, "list").GetProperty("decisions")[0].GetProperty("targets");
+        foreach (var target in targets.EnumerateArray()) Approve(target.GetProperty("selector").GetString()!);
+        Assert.Equal(1, Run(0, "check").GetProperty("total").GetProperty("current").GetInt32());
+        File.Delete(FileName);
+        var pending = Run(0, "list").GetProperty("pending");
+        Assert.Equal(2, pending.EnumerateArray().Select(p => p.GetProperty("selector").GetString()).Distinct().Count());
+    }
+
+    [Fact]
+    public void AnAmbiguousPairIsNotADetachment()
+    {
+        var source = Source.Replace("14 [#Window]", "14").Replace("(15) == false", "(15) == false [#Window]");
+        File.WriteAllText(FileName, source);
+        var targets = Run(0, "list").GetProperty("decisions")[0].GetProperty("targets");
+        foreach (var target in targets.EnumerateArray()) Approve(target.GetProperty("selector").GetString()!);
+        File.WriteAllText(FileName, source.Replace("(14)", "(13)").Replace("(15)", "(16)"));
+        Assert.Empty(Run(0, "list", "--unconfirmed").GetProperty("decisions").EnumerateArray());
+        Assert.Equal(["Ambiguous match", "Ambiguous match"], Run(0, "list").GetProperty("pending")
+            .EnumerateArray().Select(p => p.GetProperty("changeKind").GetString()));
+    }
+
+    [Fact]
+    public void DuplicateModulesReturnAnIncompleteReportWithoutDecisionDetails()
+    {
+        const string example = "module Orders\nconst Limit: Integer = 50 [#\"Open?\"]";
+        File.WriteAllText(FileName, example);
+        File.WriteAllText(Path.Combine(_root, "Copy.trulic"), example);
+        var report = Run(1, "list");
+        Assert.True(report.GetProperty("incomplete").GetBoolean());
+        Assert.Empty(report.GetProperty("decisions").EnumerateArray());
+    }
+
+    [Fact]
+    public void PublicPreviewsOmitOtherDecisionsAndUnrelatedDeclarations()
+    {
+        var source = Source.Replace("14 [#Window]", "14 [#Window, #Internal]") + """
+
+            @Secret
+            [#Internal]: "Restricted text"
+            const Other: Integer = 1
+
+            """;
+        File.WriteAllText(FileName, source);
+        var preview = Run(0, "review", "Orders.Window@Orders:3:5", "--reviewer", "River");
+        var changes = preview.GetProperty("changes")[0].GetString()!;
+        Assert.DoesNotContain("Internal", changes, StringComparison.Ordinal);
+        Assert.DoesNotContain("Other", changes, StringComparison.Ordinal);
+        Assert.DoesNotContain("Restricted text", changes, StringComparison.Ordinal);
+        Assert.Contains("days <= 14", changes, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void APreviewIncludesTheDomainOfAClaimRow()
+    {
+        File.WriteAllText(FileName, Source.Replace(" [#Window]", "").Replace("    verify \"boundary\"", """
+                verify "all" forall (days) where days >= 100 {
+                    (days) == false [#Window]
+                }
+                verify "boundary"
+            """));
+        var preview = Run(0, "review", "Orders.Window", "--reviewer", "River");
+        Assert.Contains("where days >= 100", preview.GetProperty("changes")[0].GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AcknowledgingOneDetachmentPreservesLaterComparisonsForTheSurvivor()
+    {
+        const string example = """
+            module Orders
+            pure Refund(days: Integer): Boolean {
+                return days <= 14 [#Window]
+                verify "boundary" { (14) == true }
+            }
+            pure Exchange(days: Integer): Boolean {
+                return days <= 30 [#Window]
+                verify "boundary" { (30) == true }
+            }
+
+            """;
+        File.WriteAllText(FileName, example + Settlement);
+        var targets = Run(0, "list").GetProperty("decisions")[0].GetProperty("targets");
+        foreach (var target in targets.EnumerateArray()) Approve(target.GetProperty("selector").GetString()!);
+        var reduced = example.Replace("30 [#Window]", "30") + Settlement;
+        File.WriteAllText(FileName, reduced);
+        var pending = Assert.Single(Run(0, "list").GetProperty("pending").EnumerateArray());
+        string[] command = ["acknowledge", pending.GetProperty("selector").GetString()!, "--reviewer", "River", "--reason", "Separate policy"];
+        var token = Run(0, command).GetProperty("confirmation").GetString()!;
+        Run(0, [.. command, "--confirm", token]);
+        File.WriteAllText(FileName, reduced.Replace("<= 14", "<= 15"));
+        var result = Run(0, "list");
+        Assert.Empty(result.GetProperty("pending").EnumerateArray());
+        Assert.Equal("The rule changed.", Assert.Single(result.GetProperty("decisions")[0].GetProperty("reasons").EnumerateArray()).GetString());
+    }
+
+    [Fact]
+    public void AddingAnEventHandlerInvalidatesACachedHistory()
+    {
+        File.WriteAllText(FileName, """
+            module Orders
+            union PaymentEvent { Captured(OrderId: Integer) }
+            union PayState { Authorized, Captured }
+            union OrderState { Draft, Paid }
+            entity Payment {
+                Id: Integer
+                Status: PayState
+                transitions on Status {
+                    Capture: Authorized => Captured emits PaymentEvent.Captured(Id)
+                    verify "capture" {
+                        Capture(Payment { Id: 1, Status: PayState.Authorized }) is { Status: PayState.Captured }
+                          emits [PaymentEvent.Captured(1)]
+                          given [Order { Id: 1, Status: OrderState.Draft }]
+                          expect [Order { Id: 1, Status: OrderState.Paid }] [#Window]
+                    }
+                }
+            }
+            entity Order {
+                Id: Integer
+                Status: OrderState
+                transitions on Status {
+                    PaymentEvent by OrderId {
+                        Captured: Draft => Paid
+                        Captured: _ => unchanged
+                    }
+                }
+            }
+
+            """ + Settlement);
+        Approve("Orders.Window");
+        Assert.Equal(1, Run(0, "check").GetProperty("reused").GetInt32());
+        File.WriteAllText(Path.Combine(_root, "Audits.trulic"), """
+            module Audits
+            import Orders { PaymentEvent }
+            union AuditState { Logged }
+            entity Audit(OrderId) {
+                OrderId: Integer
+                Status: AuditState
+                transitions on Status {
+                    PaymentEvent by OrderId {
+                        Captured: init => Logged
+                        Captured: _ => unchanged
+                    }
+                }
+            }
+            """);
+        var result = Run(0, "check");
+        Assert.Equal(0, result.GetProperty("reused").GetInt32());
+        Assert.Equal(1, result.GetProperty("total").GetProperty("unconfirmed").GetInt32());
+        Assert.False(result.GetProperty("decisions")[0].GetProperty("targets")[0].GetProperty("eligible").GetBoolean());
+    }
+
+    [Fact]
+    public void ACorruptReviewFileHasOneFindingAndCannotBeOverwritten()
+    {
+        File.WriteAllText(Reviews, "broken");
+        var check = Run(1, "check");
+        Assert.Equal(["TRULIC4030", "TRULIC4028", "TRULIC4028"], check.GetProperty("diagnostics")
+            .EnumerateArray().Select(d => d.GetProperty("code").GetString()));
+        Run(1, "review", "Orders.Window@Orders:3:5", "--reviewer", "River");
+        Assert.Equal("broken", File.ReadAllText(Reviews));
+    }
+
+    [Fact]
+    public void TheChangedRefundBoundaryNeedsANewPreviewForBothTargets()
+    {
+        var targets = Run(0, "list").GetProperty("decisions")[0].GetProperty("targets");
+        string[] command = ["review", .. targets.EnumerateArray().Select(t => t.GetProperty("selector").GetString()!), "--reviewer", "River"];
+        var token = Run(0, command).GetProperty("confirmation").GetString()!;
+        Run(0, [.. command, "--confirm", token]);
+        var old = Run(0, command).GetProperty("confirmation").GetString()!;
+        var saved = File.ReadAllText(Reviews);
+        File.WriteAllText(FileName, Source.Replace("<= 14", "< 14").Replace("(14) == true", "(14) == false"));
+        Run(1, [.. command, "--confirm", old]);
+        var preview = Run(0, command);
+        var changes = preview.GetProperty("changes");
+        Assert.Contains("The rule changed.", changes[0].GetString(), StringComparison.Ordinal);
+        Assert.Contains("The specification changed. The result changed.", changes[1].GetString(), StringComparison.Ordinal);
+        Assert.Equal(saved, File.ReadAllText(Reviews));
+    }
+
+    [Theory]
+    [InlineData("Reopening")]
+    [InlineData("Detachment")]
+    [InlineData("Removal")]
+    public void AcknowledgementRequiresAReasonAndRetainsOtherReviews(string change)
+    {
+        var targets = Run(0, "list").GetProperty("decisions")[0].GetProperty("targets");
+        foreach (var target in targets.EnumerateArray()) Approve(target.GetProperty("selector").GetString()!);
+        var saved = File.ReadAllText(Reviews);
+        if (change == "Removal") File.Delete(FileName);
+        else File.WriteAllText(FileName, change == "Reopening" ? Source[..Source.IndexOf(" {", Source.IndexOf("How long?", StringComparison.Ordinal), StringComparison.Ordinal)]
+            : Source.Replace("<= 14 [#Window]", "<= 14"));
+        var pending = Run(0, "check").GetProperty("pending");
+        Assert.Equal(change == "Detachment" ? 1 : 2, pending.GetArrayLength());
+        Assert.Equal(change, pending[0].GetProperty("changeKind").GetString());
+        string[] select = ["acknowledge", pending[0].GetProperty("selector").GetString()!, "--reviewer", "River"];
+        Run(1, select);
+        string[] command = [.. select, "--reason", "Policy retired"];
+        var token = Run(0, command).GetProperty("confirmation").GetString()!;
+        Assert.Equal(saved, File.ReadAllText(Reviews));
+        Run(0, [.. command, "--confirm", token]);
+        Assert.Equal(pending.GetArrayLength() - 1, Run(0, "check").GetProperty("pending").GetArrayLength());
+        var updated = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(Reviews));
+        Assert.Single(updated.GetProperty("reviews").EnumerateArray());
+        Assert.Equal("Policy retired", updated.GetProperty("lastAcknowledgement").GetProperty("reason").GetString());
+    }
+
+    [Fact]
+    public void TheListSeparatesRestrictedRecordsFromPublicTargetCounts()
+    {
+        File.WriteAllText(FileName, Source.Replace("[#Window]:", "@Secret\n[#Window]:") + "\nconst Price: Integer = 4 [#\"Price?\"]");
+        var list = Run(0, "list", "--open");
+        Assert.Equal(2, list.GetProperty("total").GetProperty("decisions").GetInt32());
+        Assert.Equal(1, list.GetProperty("filtered").GetProperty("decisions").GetInt32());
+        Assert.Equal(1, list.GetProperty("total").GetProperty("publicTargets").GetInt32());
+        var restricted = Run(0, "list", "--needs-review");
+        Assert.Equal("""{"status":"NeedsReview","restricted":true}""", restricted.GetProperty("decisions")[0].GetRawText());
+        Assert.DoesNotContain("Window", restricted.GetRawText(), StringComparison.Ordinal);
+        Assert.DoesNotContain("Fourteen", restricted.GetRawText(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SamplesRequireExplicitConsent()
+    {
+        File.WriteAllText(Path.Combine(_root, "Lib.trulic"), """
+            module Probe.Lib
+            pure Twice(n: Integer): Integer {
+                return n + n
+                verify "one case" { (2) == 4 }
+            }
+            """);
+        File.WriteAllText(FileName, """
+            module Orders
+            import Probe.Lib
+            pure Double(n: Integer): Integer {
+                return n * 2
+                verify "one case" { (2) == 4 }
+                verify "matches" forall (n) where n >= 0 && n <= 100 [#Window] {
+                    (n) == Probe.Lib.Twice(n)
+                }
+            }
+
+            """ + Source[Source.IndexOf("[#Window]:", StringComparison.Ordinal)..]);
+        string[] command = ["review", "Orders.Window", "--reviewer", "River"];
+        var preview = Run(0, command);
+        Assert.True(preview.GetProperty("sampled").GetBoolean());
+        string[] confirmed = [.. command, "--confirm", preview.GetProperty("confirmation").GetString()!];
+        Run(1, confirmed);
+        Assert.False(File.Exists(Reviews));
+        Run(0, [.. confirmed, "--accept-sampled"]);
+        Assert.Equal(1, Run(0, "list").GetProperty("total").GetProperty("current").GetInt32());
+    }
+
+    [Theory]
+    [InlineData("Refund", "Accept", false)]
+    [InlineData("Refund", "Accept", true)]
+    [InlineData("Window", "Limit", false)]
+    public void ReviewingOneTargetAfterARenamePreservesTheOtherReview(string from, string to, bool separate)
+    {
+        var source = Source;
+        if (separate)
+        {
+            source = source.Replace("true [#Window]", "true [#Policy.Keep]");
+            File.WriteAllText(Path.Combine(_root, "Policy.trulic"), "module Policy\n" + Settlement.Replace("Window", "Keep"));
+            File.WriteAllText(FileName, source);
+        }
+        Approve("Orders.Window@Orders:3:5");
+        Approve(separate ? "Policy.Keep" : "Orders.Window@Orders:5:9");
+        File.WriteAllText(FileName, source.Replace(from, to).Replace("days <= 14", "days < 15"));
+        var id = "Orders.Window".Replace(from, to);
+        var selector = id + "@Orders:3:5";
+        string[] command = ["review", selector, "--reviewer", "Brook"];
+        var token = Run(0, command).GetProperty("confirmation").GetString()!;
+        Run(0, [.. command, "--confirm", token]);
+        var result = Run(0, "check");
+        Assert.Empty(result.GetProperty("pending").EnumerateArray());
+        Assert.Equal(["Current", "Current"], result.GetProperty("decisions").EnumerateArray()
+            .SelectMany(d => d.GetProperty("targets").EnumerateArray()).Select(t => t.GetProperty("status").GetString()));
+        var path = separate ? Path.Combine(_root, "Policy.decisions.json") : Reviews;
+        var entries = JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(path)).GetProperty("reviews");
+        Assert.Single(entries.EnumerateArray(), r => r.GetProperty("reviewer").GetString() == "River");
+    }
+
+    [Fact]
+    public void RenamingADecisionLeavesAnotherModulesRemovalAlone()
+    {
+        var original = Source.Replace("true [#Window]", "true");
+        File.WriteAllText(FileName, original);
+        Approve("Orders.Window");
+        var billing = original.Replace("module Orders", "module Billing");
+        File.WriteAllText(FileName, billing);
+        Approve("Billing.Window");
+        var pending = Assert.Single(Run(0, "check").GetProperty("pending").EnumerateArray());
+        Assert.Equal("Removal", pending.GetProperty("changeKind").GetString());
+        File.WriteAllText(FileName, billing.Replace("Window", "Limit"));
+        Approve("Billing.Limit");
+        Assert.Equal(pending.GetRawText(), Assert.Single(Run(0, "check").GetProperty("pending").EnumerateArray()).GetRawText());
+    }
+
+    [Fact]
+    public void ADetachedPeerFollowsTheRenamedDecisionUntilAcknowledgement()
+    {
+        var source = Source.Replace("(15) == false", "(15) == false [#Window]");
+        File.WriteAllText(FileName, source);
+        foreach (var target in Run(0, "list").GetProperty("decisions")[0].GetProperty("targets").EnumerateArray())
+            Approve(target.GetProperty("selector").GetString()!);
+        var reduced = Source.Replace("Window", "Limit").Replace("days <= 14", "days < 15");
+        File.WriteAllText(FileName, reduced);
+        Approve("Orders.Limit@Orders:3:5");
+        var pending = Assert.Single(Run(0, "check").GetProperty("pending").EnumerateArray());
+        Assert.Equal("Detachment", pending.GetProperty("changeKind").GetString());
+        string[] command = ["acknowledge", pending.GetProperty("selector").GetString()!, "--reviewer", "Brook", "--reason", "Separate policy"];
+        Run(0, [.. command, "--confirm", Run(0, command).GetProperty("confirmation").GetString()!]);
+        File.WriteAllText(FileName, reduced.Replace("(14)", "(13)"));
+        var result = Run(0, "check");
+        Assert.Empty(result.GetProperty("pending").EnumerateArray());
+        Assert.Equal(["The specification changed.", "The inputs changed."], result.GetProperty("decisions")[0]
+            .GetProperty("targets")[1].GetProperty("reasons").EnumerateArray().Select(r => r.GetString()));
+    }
+
+    [Fact]
+    public void AReadOnlyReviewFileLeavesBothFilesUnchanged()
+    {
+        var policy = Path.Combine(_root, "Policy.trulic");
+        var source = Source.Replace("true [#Window]", "true [#Policy.Keep]");
+        File.WriteAllText(policy, "module Policy\n" + Settlement.Replace("Window", "Keep"));
+        File.WriteAllText(FileName, source);
+        Approve("Orders.Window");
+        Approve("Policy.Keep");
+        File.WriteAllText(FileName, source.Replace("Refund", "Accept").Replace("days <= 14", "days < 15"));
+        var second = Path.ChangeExtension(policy, ".decisions.json");
+        var firstBytes = File.ReadAllBytes(Reviews);
+        var secondBytes = File.ReadAllBytes(second);
+        string[] command = ["review", "Orders.Window", "--reviewer", "Brook"];
+        var token = Run(0, command).GetProperty("confirmation").GetString()!;
+        File.SetAttributes(second, FileAttributes.ReadOnly);
+        try
+        {
+            var result = Run(1, [.. command, "--confirm", token]);
+            Assert.Equal("Could not read or write the project files.", result.GetProperty("error").GetString());
+            Assert.Equal(firstBytes, File.ReadAllBytes(Reviews));
+            Assert.Equal(secondBytes, File.ReadAllBytes(second));
+        }
+        finally { File.SetAttributes(second, FileAttributes.Normal); }
+        Run(0, [.. command, "--confirm", token]);
+        Assert.Equal(2, Run(0, "check").GetProperty("total").GetProperty("current").GetInt32());
+    }
+
+    [Fact]
+    public void OnlyTheSelectedTargetAdvances()
+    {
+        var list = Run(0, "list");
+        var entry = Assert.Single(list.GetProperty("decisions").EnumerateArray());
+        var targets = entry.GetProperty("targets");
+        Assert.Equal(2, targets.GetArrayLength());
+        Assert.False(File.Exists(Reviews));
+        Approve(targets[0].GetProperty("selector").GetString()!);
+        var saved = File.ReadAllText(Reviews);
+        Assert.DoesNotContain("Fourteen", saved, StringComparison.Ordinal);
+        Assert.DoesNotContain("Window", saved, StringComparison.Ordinal);
+        var show = Run(0, "show", "Orders.Window").GetProperty("decisions")[0];
+        Assert.Equal(["Current", "NeedsReview"], show.GetProperty("targets").EnumerateArray()
+            .Select(t => t.GetProperty("status").GetString()));
+        Assert.Equal(saved, File.ReadAllText(Reviews));
+        Assert.Equal(Source, File.ReadAllText(FileName));
+    }
+}

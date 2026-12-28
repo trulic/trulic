@@ -4,6 +4,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Lowering;
+using Trulic.Compiler.Naming;
 using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax.Tree;
@@ -147,9 +149,20 @@ internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool 
     }
 
     internal static DecisionEvidence? For(DecisionTarget target, bool restricted, IReadOnlyList<VerificationResult> results,
-        IReadOnlySet<string>? landingFailures, Lazy<Trulic.Compiler.Docs.DocDiagnosticRedaction> redaction)
+        IReadOnlySet<string>? landingFailures, Lazy<Trulic.Compiler.Docs.DocDiagnosticRedaction> redaction, AnalysisResult analysis)
     {
         if (!IsSpecification(target.Owner)) return null;
+        if (target.Owner.Kind == SyntaxKind.ExampleBlock)
+        {
+            var module = analysis.Hir.First(m => m.Name == target.Module);
+            var at = SyntaxView.Of(target.Owner)?.Location ?? target.Owner.Location;
+            var dynamicValue = ManifestSurface.ValueJudgements(module).Any(j => j.ExampleName is not null && j.At == at);
+            var evaluated = results.SingleOrDefault(r => r.TargetFunction == target.Module + "." + target.Declaration &&
+                r.Line == at.Line && r.Column == at.Column && VerifyEntryNaming.IsValueJudgement(r.EntryName));
+            var success = !dynamicValue || evaluated?.State == VerificationState.Verified;
+            return new([success ? new RowEvidence(Digest("example"), Digest("valid"), "example") : null],
+                false, evaluated is { State: not VerificationState.Verified }, null);
+        }
         var rows = target.Owner.Kind == SyntaxKind.VerifyBlock
             ? target.Owner.ChildNodes(SyntaxKind.VerifyRow).ToArray() : History(target.Owner).ToArray();
         var evidence = new RowEvidence?[rows.Length];

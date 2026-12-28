@@ -17,7 +17,7 @@ _Project: `src/Trulic.Cli`_
 - every widening reason · `WideningReason` · verified
 - exit codes · `CheckExitCode` · verified
 
-**Evidence in this build** · source `f650773ded99`
+**Evidence in this build** · source `ee373490272a`
 
 - **Build:** passed
 - **Examples:** 41 passed ([ValidateCheckOptions](Trulic.Cli.CheckPolicy.md#/declarations/function/56616c6964617465436865636b4f7074696f6e73) 15, [MustWiden](Trulic.Cli.CheckPolicy.md#/declarations/function/4d757374576964656e) 9, [WideningReason](Trulic.Cli.CheckPolicy.md#/declarations/function/576964656e696e67526561736f6e) 9, [CheckExitCode](Trulic.Cli.CheckPolicy.md#/declarations/function/436865636b45786974436f6465) 8)

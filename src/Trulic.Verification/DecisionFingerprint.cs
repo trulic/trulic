@@ -20,6 +20,9 @@ internal sealed record DecisionFingerprint(string Definition, string Decision, s
     string Module, string Kind, string Declaration, string Content, string Dependencies, string? Implementations,
     RowEvidence?[]? Evidence)
 {
+    public int PeerCount { get; init; }
+    public string? Section { get; init; }
+
     internal bool Complete =>
         Implementations is not null && References.All(reference => reference?.Contents is not null) &&
         Enum.TryParse<SyntaxKind>(Kind, out var kind) && Enum.IsDefined(kind) &&
@@ -120,6 +123,8 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
         var claim = owner.Kind == SyntaxKind.VerifyForallBlock ? owner : owner.FirstAncestor(SyntaxKind.VerifyForallBlock);
         ulong[]? domain = null;
         var references = new HashSet<string>(StringComparer.Ordinal);
+        var examples = new SortedDictionary<string, ulong>(StringComparer.Ordinal);
+        var exampleReferences = new HashSet<string>(StringComparer.Ordinal);
         if (owner.Kind == SyntaxKind.IfStatement && owner.ChildNode(SyntaxKind.ElseClause) is { } alternative)
             ignored.Add(alternative);
         var declaredName = (SyntaxView.Of(owner) as DeclarationSyntax)?.NameToken;
@@ -141,18 +146,48 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
                 references.UnionWith(LogicHasher.ExecutableReferences(host, module.Analysis));
             }
         }
-        if (evidence is not null) references.Remove(module.Name + "." + target.Declaration);
+        var subject = module.Name + "." + target.Declaration;
+        if (owner.Kind == SyntaxKind.ExampleBlock) references.Add(subject);
+        else if (evidence is not null) references.Remove(subject);
+        // A named example can call the subject independently. A read of the host type does not invoke its transitions.
+        if (owner.FirstAncestor(SyntaxKind.TransitionsBlock) is not null) exampleReferences.Remove(subject);
+        references.UnionWith(exampleReferences);
         var dependencies = references.Order(StringComparer.Ordinal).Where(r => _graph.Value.Hashes.ContainsKey(r))
-            .Select(r => new { Name = r, Hash = _graph.Value.Hashes[r] });
+            .Select(r => new { Name = r, Hash = _graph.Value.Hashes[r] })
+            .Concat(examples.Select(e => new { Name = e.Key, Hash = e.Value }));
         return new(Digest(decision.Module), Digest(decision.Marker.Name), record.Answer, record.References,
             Digest(target.Module), owner.Kind.ToString(), Digest(target.Declaration),
             Digest(new { Path = Branches(owner), Domain = domain, Parts = parts.Select(part => LogicHasher.DecisionForm(part, Omit)) }),
-            Digest(new { Host = hostDomain, Dependencies = dependencies }), HostDependencies(references, target), evidence?.Rows);
+            Digest(new { Host = hostDomain, Dependencies = dependencies }), HostDependencies(references, target), evidence?.Rows)
+        {
+            PeerCount = decision.Targets.Count(t => t.Module == target.Module && t.Owner.Kind == owner.Kind &&
+                (evidence is null || t.Declaration == target.Declaration)),
+            Section = owner.Kind == SyntaxKind.VerifyRow && owner.Parent is { } parent
+                ? Digest(parent.ChildToken(TokenKind.StringLiteral)?.Value) : null,
+        };
 
         bool Omit(SyntaxElement element) =>
             element == declaredName ||
             element is SyntaxNode child && (evidence is null && (IsSpecification(child) || child.Kind == SyntaxKind.ExampleBlock) ||
                 ignored.Contains(child));
+
+        void IncludeExamples(BoundNode root, BoundModule context)
+        {
+            foreach (var node in HirWalk.DescendantsAndSelf(root))
+            {
+                if (ExampleIsolationAnalyzer.ExampleReadBy(node, context) is not ({ } type, var name) ||
+                    context.Analysis.ResolvedDeclarationOf(type) is not { } ownerType) continue;
+                var key = ownerType.ModuleName + "." + ownerType.Name + "." + name;
+                if (examples.ContainsKey(key)) continue;
+                var source = analysis.Hir.First(m => m.Name == ownerType.ModuleName);
+                var example = source.DeclarationsOf<BoundRecordDecl>().FirstOrDefault(d => d.Name == ownerType.Name)?
+                    .Examples.FirstOrDefault(e => e.Name == name);
+                if (example is null) continue;
+                examples.Add(key, LogicHasher.HirNodeHash(example));
+                exampleReferences.UnionWith(LogicHasher.ExecutableReferences(example, source.Analysis));
+                IncludeExamples(example, source);
+            }
+        }
 
         void Collect(BoundNode node)
         {
@@ -163,6 +198,7 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
             if (parts.Any(p => Includes(p, node.Syntax)) && !ignored.Any(skip => Includes(node.Syntax, skip)))
             {
                 references.UnionWith(LogicHasher.ExecutableReferences(node, module.Analysis));
+                if (evidence is not null) IncludeExamples(node, module);
                 return;
             }
             foreach (var child in HirWalk.Children(node)) Collect(child);
@@ -195,7 +231,7 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
     internal static bool IsSpecification(SyntaxNode node) => IsSpecification(node.Kind);
 
     internal static bool IsSpecification(SyntaxKind kind) =>
-        kind is SyntaxKind.VerifyRow or SyntaxKind.VerifyBlock or SyntaxKind.VerifyForallBlock;
+        kind is SyntaxKind.VerifyRow or SyntaxKind.VerifyBlock or SyntaxKind.VerifyForallBlock or SyntaxKind.ExampleBlock;
 
     private static IEnumerable<SyntaxNode> Specification(SyntaxNode owner)
     {

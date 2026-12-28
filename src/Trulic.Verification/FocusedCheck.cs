@@ -2145,7 +2145,7 @@ internal static class FocusedCheck
         return combined;
     }
 
-    private static ulong ComputeFlowHandlersHash(
+    internal static ulong ComputeFlowHandlersHash(
         IReadOnlyList<BoundModule> boundModules,
         IReadOnlyList<ParsedModule> parsedModules,
         IReadOnlyDictionary<string, ulong> targetHashes)

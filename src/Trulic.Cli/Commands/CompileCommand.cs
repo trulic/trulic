@@ -489,7 +489,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             execute: verifies,
             projects,
             system.ClaimedSubdirectories,
-            collectInputs: explore);
+            collectInputs: explore, reviewFiles: system.ReviewFiles);
         sw.Stop();
         proofs?.AddProject(run);
         reports.Results?.Diagnostics?.Analyzed(run, sources, projects);

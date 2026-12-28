@@ -93,6 +93,14 @@
     ],
     "commands": [
       {
+        "command": "trulic.reviewDecision",
+        "title": "Trulic: Review Decision Target"
+      },
+      {
+        "command": "trulic.acknowledgeDecision",
+        "title": "Trulic: Acknowledge Decision Change"
+      },
+      {
         "command": "trulic.restartLsp",
         "title": "Trulic: Restart Language Server"
       },

@@ -1,4 +1,6 @@
 import * as path from "path";
+import { execFile } from "child_process";
+import { reviewDecision, Action } from "./decisionReview";
 import * as vscode from "vscode";
 import { createMarkdownPlugin } from "./markdown";
 import {
@@ -698,11 +700,51 @@ async function promptMove(uri: string, line: number, character: number): Promise
   );
 }
 
+async function decisionCommand(action: Action) {
+  const uri = vscode.window.activeTextEditor?.document.uri ?? vscode.workspace.workspaceFolders?.[0]?.uri;
+  if (!uri || uri.scheme !== "file" || !vscode.workspace.isTrusted) {
+    await vscode.window.showErrorMessage("Open a trusted local Trulic project.");
+    return;
+  }
+  const cwd = vscode.window.activeTextEditor ? path.dirname(uri.fsPath) : uri.fsPath;
+  const cli = vscode.workspace.getConfiguration("trulic", uri).get<string>("lspPath", "trulic");
+  try {
+    const recorded = await reviewDecision(action, {
+      run(args) {
+        if (vscode.workspace.textDocuments.some(doc => doc.isDirty && doc.uri.scheme === "file"))
+          throw new Error("Save changes before you review a decision.");
+        return new Promise((resolve, reject) => {
+          execFile(cli, ["decisions", ...args, "--json"], {cwd, windowsHide: true, maxBuffer: 16 * 1024 * 1024},
+            (error, stdout) => {
+              try {
+                const result = JSON.parse(stdout);
+                if (result.error || error && !result.changes) reject(new Error(result.error ?? "Check project diagnostics."));
+                else resolve(result);
+              } catch {
+                reject(new Error("Cannot read the decision report. Check the Trulic CLI path and version."));
+              }
+            });
+        });
+      },
+      choose: items => vscode.window.showQuickPick(items, {matchOnDetail: true, title: "Select one decision target or change"}),
+      ask: prompt => vscode.window.showInputBox({prompt, ignoreFocusOut: true}),
+      confirm: async (detail, button) => await vscode.window.showWarningMessage(
+        "Record this decision review?", {modal: true, detail}, button) === button,
+    });
+    if (recorded) await vscode.window.showInformationMessage("Trulic recorded the decision change.");
+  } catch (error) {
+    await vscode.window.showErrorMessage(error instanceof Error ? error.message : "Decision review failed.");
+  }
+}
+
 export async function activate(
   context: vscode.ExtensionContext,
 ) {
   const markdown = await createMarkdownPlugin(context.extensionPath);
-  context.subscriptions.push(markdown);
+  context.subscriptions.push(markdown,
+    vscode.commands.registerCommand("trulic.reviewDecision", () => decisionCommand("review")),
+    vscode.commands.registerCommand("trulic.acknowledgeDecision", () => decisionCommand("acknowledge")),
+  );
   outputChannel = vscode.window.createOutputChannel("Trulic");
   context.subscriptions.push(outputChannel);
 

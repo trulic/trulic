@@ -1,6 +1,6 @@
 # Report each wave
 
-Maintain one `ADOPTION-REPORT.html` beside `ADOPTION-FINDINGS.md` in the host. The log is the only input from the host. Each commit preserves the report as it stood at that wave. Keep both files under the host's access rules, outside `docs/generated`.
+Maintain one `ADOPTION-REPORT.html` beside `ADOPTION-FINDINGS.md` in the host. Use the log and the project's current decision list. Each commit preserves the report as it stood at that wave. Keep both files under the host's access rules, outside `docs/generated`.
 
 ## Protect sensitive decisions
 
@@ -20,10 +20,20 @@ Start the log with `# <application name>`. Use plain text in headings. Keep the 
 
 ## Generate and deliver
 
-Run this from the Trulic checkout with [uv](https://docs.astral.sh/uv/). Pass the host's adoption root.
+After setup, run the following command at the host project or workspace root. Use a private temporary path outside the log.
 
 ```sh
-uv run .agents/skills/adoption-wave/scripts/report.py "<adoption-root>"
+trulic decisions list --json > "<snapshot>"
+```
+
+Check the exit code. Use the complete list. In a wave, link a public target with `[review](decision:Orders.Window)`. Copy the exact ID from the list. Keep the wave's `Q-n` independent. Update the links in every wave after extraction or rename. If a link loses its public record, check all earlier entries for sensitive details before you publish.
+
+For example, the contract includes day 14. The rule and its example now exclude that day. Both pass verification. The report shows **Needs review** for each target under **Business decisions**. Keep the original answer in the wave. Ask the owner about the difference. The port does not authorize approval.
+
+Run this from the Trulic checkout with [uv](https://docs.astral.sh/uv/). Omit `--decisions` only before setup or if the project cannot produce a complete list. For a blocked build, record that limitation and redact stale links. Never reuse an earlier snapshot or publish an earlier report after a failed render.
+
+```sh
+uv run .agents/skills/adoption-wave/scripts/report.py "<adoption-root>" --decisions "<snapshot>"
 ```
 
 Run it for setup, each completed or blocked wave and every later change to the log. Open the result. Check the latest wave, earlier links, question list and evidence against the log. Commit the report with the log and link the report and wave fragment in the handoff. Never edit the generated HTML by hand.

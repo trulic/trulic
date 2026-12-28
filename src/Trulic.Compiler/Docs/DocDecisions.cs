@@ -38,7 +38,7 @@ public sealed record DocDecisionField(string Kind, string Text,
 
 public static partial class DocSystemBuilder
 {
-    private static string DecisionId(BusinessDecision decision) =>
+    internal static string DecisionId(BusinessDecision decision) =>
         decision.Module + "." + (decision.Marker.Name ?? $"inline-{decision.Marker.Location.Line}-{decision.Marker.Location.Column}");
 
     private static DocDecisionLocation? Attached(ModuleScope scope, SyntaxNode target)
@@ -49,7 +49,7 @@ public static partial class DocSystemBuilder
         return targets.Contains(location) ? location : null;
     }
 
-    private static List<DocDecision> Decisions(DecisionIndex index, ISet<string>? documented)
+    internal static List<DocDecision> Decisions(DecisionIndex index, ISet<string>? documented)
     {
         var entries = new List<DocDecision>();
         foreach (var decision in index.Entries)

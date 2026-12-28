@@ -84,6 +84,16 @@ public static class CliApp
                 .WithExample("compile", "fix", "--check");
         });
 
+        config.AddBranch("decisions", branch =>
+        {
+            branch.SetDescription("Inspect business decisions and review individual targets");
+            AddUnder<ListDecisionsCommand>(branch, ["decisions"], "list").WithDescription("List decisions and their targets");
+            AddUnder<ShowDecisionCommand>(branch, ["decisions"], "show").WithDescription("Show one decision and its evidence");
+            AddUnder<CheckDecisionsCommand>(branch, ["decisions"], "check").WithDescription("Check decision diagnostics for CI");
+            AddUnder<ReviewDecisionCommand>(branch, ["decisions"], "review").WithDescription("Preview or confirm selected targets");
+            AddUnder<AcknowledgeDecisionCommand>(branch, ["decisions"], "acknowledge").WithDescription("Acknowledge a removal, detachment or reopening");
+        });
+
         AddRoot<CheckCommand>("check")
             .WithDescription("Check source errors and run only the examples affected by an edit or matching a named declaration")
             .WithExample("check")
