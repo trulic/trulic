@@ -26,7 +26,7 @@ internal static class SureLandingAnalyzer
         var judged = new HashSet<BoundNode>(SameSyntax.Instance);
         var rebuiltJudged = new HashSet<BoundNode>(SameSyntax.Instance);
         var rowInputs = RowInputs(hir);
-        HashSet<BoundNode>? hidden = null;
+        var hidden = new ProtectedValues(hir);
         Func<BoundExpr, bool>? flows = null;
         string? subject = null;
         foreach (var (root, aliases) in EmittedRoots(hir))
@@ -90,18 +90,11 @@ internal static class SureLandingAnalyzer
 
         string Unnamed() => subject is null ? "This value" : "This input";
 
-        string Quoted(BoundExpr value) => Hides(value) ? Unnamed() : $"`{Excerpt(value)}`";
-
-        // The text of a value shows each constant it gives a tagged parameter or field.
-        bool Hides(BoundExpr value)
-        {
-            hidden ??= HiddenValues(hir);
-            return hidden.Count > 0 && HirWalk.DescendantsAndSelf(value).Any(hidden.Contains);
-        }
+        string Quoted(BoundExpr value) => hidden.Holds(value) ? Unnamed() : $"`{Excerpt(value)}`";
 
         bool Protects(BoundExpr value)
         {
-            if (Hides(value))
+            if (hidden.Holds(value))
                 return true;
             flows ??= TaintAnalyzer.ProtectedResults.FlowInto(hir);
             return flows(value);
@@ -190,7 +183,7 @@ internal static class SureLandingAnalyzer
         }
     }
 
-    private static IEnumerable<(BoundNode Root, bool Aliases)> EmittedRoots(BoundModule hir)
+    internal static IEnumerable<(BoundNode Root, bool Aliases)> EmittedRoots(BoundModule hir)
     {
         foreach (var root in hir.DeclarationTagArguments(emittedOnly: true))
             yield return (root, true);
@@ -312,7 +305,7 @@ internal static class SureLandingAnalyzer
         }
     }
 
-    private static IEnumerable<BoundTransitionArrow> ArrowsAndClauses(BoundTransitionEntry entry)
+    internal static IEnumerable<BoundTransitionArrow> ArrowsAndClauses(BoundTransitionEntry entry)
     {
         foreach (var arrow in entry.Arrows)
             yield return arrow;
@@ -514,61 +507,6 @@ internal static class SureLandingAnalyzer
                     inputs[input.Value] = transitions ? row.CalledTransition ?? name : name;
         }
         return inputs;
-    }
-
-    /// <summary>Each value a tag hides because of where it goes, with each part of it: what a row, a call, an example, a
-    /// seed, a record or an update gives a tagged parameter or field.</summary>
-    private static HashSet<BoundNode> HiddenValues(BoundModule hir)
-    {
-        var redacting = hir.Analysis.RedactingTags;
-        bool Tagged(BoundParameter? parameter) => parameter is not null && parameter.Tags.Any(tag => redacting.Contains(tag.Name));
-        var hidden = new HashSet<BoundNode>(SameSyntax.Instance);
-        var results = TaintAnalyzer.ProtectedResults.Reaching(hir);
-        if (results.IsEmpty)
-            return hidden;
-        foreach (var declaration in hir.TargetDeclarations)
-        {
-            if (declaration is BoundFunctionDecl function)
-                foreach (var row in function.Verify.SelectMany(block => block.Rows))
-                    foreach (var input in row.Inputs)
-                        if (input.Slot is { Kind: BoundRowSlotKind.Parameter, Name: var name }
-                            && Tagged(function.Parameters.FirstOrDefault(parameter => parameter.Name == name)))
-                            Hide(input.Value);
-            if (declaration is BoundRecordDecl record)
-                foreach (var value in results.GivenToProtected(hir, CoreJudge.TypeOf(record, hir), FieldValuesOf(record)))
-                    Hide(value);
-            if (declaration is BoundRecordDecl { Transitions: { } moves })
-                HideTransitionArguments(moves);
-            if (declaration is BoundUnionDecl { Transitions: { } states })
-                HideTransitionArguments(states);
-        }
-        foreach (var (root, _) in EmittedRoots(hir))
-            foreach (var node in HirWalk.DescendantsAndSelf(root))
-                foreach (var value in results.GivenToProtected(hir, node))
-                    Hide(value);
-        return hidden;
-
-        void Hide(BoundExpr value) => hidden.UnionWith(HirWalk.DescendantsAndSelf(value));
-
-        void HideTransitionArguments(BoundTransitions transitions)
-        {
-            foreach (var row in transitions.Verify.SelectMany(block => block.Rows))
-                if (row.Inputs.Length > 0 && HirBinder.Unwrap(row.Inputs[0].Value) is BoundCall head)
-                    for (var i = 0; i < head.Arguments.Length; i++)
-                        if (Tagged(transitions.ParameterPassedBy(row, i)))
-                            Hide(head.Arguments[i]);
-        }
-
-        static IEnumerable<BoundFieldInit> FieldValuesOf(BoundRecordDecl record)
-        {
-            var written = record.Examples.SelectMany(example => example.Fields);
-            if (record.Transitions is not { } transitions)
-                return written;
-            return written
-                .Concat(transitions.InitRecord ?? [])
-                .Concat(transitions.Entries.Concat(transitions.Handles.SelectMany(group => group.Facts))
-                    .SelectMany(ArrowsAndClauses).SelectMany(arrow => arrow.Updates));
-        }
     }
 
     private static Diagnostic Failure(BoundExpr value, string? spelled, object? constant, CoreFailedCheck failed, string? subject)

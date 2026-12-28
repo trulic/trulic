@@ -18,13 +18,18 @@ internal static partial class LandingProofGenerator
     internal sealed record ArrowObligation(
         BoundRecordDecl Host,
         BoundTransitionArrow Arrow,
+        ProtectedValues Protected,
         string Name,
         string? TargetField,
         bool IsFact,
         string? ErrorUnion,
         string? ErrorImport = null,
         string? ErrorFreeName = null,
-        string? ErrorValue = null);
+        string? ErrorValue = null)
+    {
+        public bool Hidden => Arrow.Updates.Any(update => Hides(Protected, update.Value))
+            || Arrow.Target is { } target && Hides(Protected, target);
+    }
 
     internal sealed record ArrowCheckAnswer(
         VerificationState State, VerificationFailureReason? Reason, string? Message, string? Help, WitnessModel? Witness = null);
@@ -135,6 +140,8 @@ internal static partial class LandingProofGenerator
     private static string ShownText(ArrowObligation arrow)
     {
         var updates = arrow.Arrow.Updates;
+        if (arrow.Hidden)
+            return updates.Length > 0 ? "with { … }" : "=> …";
         if (updates.Length > 0)
             return "with { " + string.Join(", ", updates.Select(u => $"{string.Join(".", u.Path)}: {Written(u.Value)}")) + " }";
         return arrow.Arrow.Target is { } target ? $"=> {Written(target)}" : "=> unchanged";
@@ -210,7 +217,8 @@ internal static partial class LandingProofGenerator
 
     internal static string ArrowRemedies(ArrowObligation arrow, BoundCheck check)
     {
-        var spelled = RestatedGuards.Spelled(check.Condition, ArrowBindings(arrow), ArrowUnbound(arrow)) is { } bound
+        var spelled = !arrow.Hidden
+            && RestatedGuards.Spelled(check.Condition, ArrowBindings(arrow), ArrowUnbound(arrow)) is { } bound
             ? Written(bound)
             : null;
         var when = spelled is null
@@ -254,7 +262,7 @@ internal static partial class LandingProofGenerator
             string Shown() => ShownText(arrow);
             ArrowCheckAnswer CannotProve(string what, VerificationState state, VerificationFailureReason reason) =>
                 Unproven(arrow, check,
-                    $"cannot prove that {Owner(arrow)} `{Shown()}` is a valid {host.Name}: Z3 does not read {Written(what)}.",
+                    $"cannot prove that {Owner(arrow)} `{Shown()}` is a valid {host.Name}: Z3 does not read {(arrow.Hidden ? "all of it" : Written(what))}.",
                     state, reason);
 
             if (HostOf(host) is not { } self)
@@ -405,7 +413,7 @@ internal static partial class LandingProofGenerator
                         .Where(read => Z3Values.IsLiteral(read.Value))
                         .Select(read => $"{read.Spelled} = {read.Value}"));
                     var rejection = RejectionForms.Spelling(check, host.Name);
-                    var found2 = shownInputs.Count > 0
+                    var found2 = !arrow.Hidden && shownInputs.Count > 0
                         ? $"Z3 found that for {string.Join(", ", shownInputs)} it fails"
                         : "Z3 found a state for which it fails";
                     var message = $"{Owner(arrow)} `{Shown()}` may not be a valid {host.Name}: "

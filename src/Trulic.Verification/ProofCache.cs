@@ -26,7 +26,8 @@ public sealed record CachedClaim(
     CrossCheck? CrossCheck = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] ConfirmedDefect? Defect = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] SampleMeasurement? Sample = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<int>? SolverInputs = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] IReadOnlyList<int>? SolverInputs = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Help = null);
 
 public sealed record CachedOutcome(int Decision, BranchSiteKind Kind, int OutcomeId);
 

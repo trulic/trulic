@@ -27,12 +27,15 @@ internal static partial class LandingProofGenerator
         IReadOnlyList<BoundCheck> Checks,
         bool InLambda,
         BoundFunctionDecl? Function,
+        ProtectedValues Protected,
         int Ordinal,
         bool Carried = false,
         bool Restated = false,
         bool Rebuilt = false)
     {
         public bool KeepsThrow => InLambda || Rebuilt;
+
+        public bool Hidden => Hides(Protected, Value);
 
         /// <summary>Where a transition's code holds the landing; null for the code of a function or a check.</summary>
         public ArrowPlace? Arrow { get; init; }
@@ -69,6 +72,7 @@ internal static partial class LandingProofGenerator
         ParsedModule? unstrippedModule = null)
     {
         var subjects = new List<ModuleVcSubject>();
+        var hidden = new ProtectedValues(hir);
         foreach (var root in hir.CodeRoots())
         {
             if (rootFilter is not null && !rootFilter(root.TargetFqn))
@@ -83,7 +87,7 @@ internal static partial class LandingProofGenerator
                             ? boundAlias.Checks
                             : hir.Checks(alias.Checks);
                     var landing = new Owed(boundSiteNode, boundSiteNode, CheckedType.Of(alias), declaring,
-                        boundChecks, false, null, 0);
+                        boundChecks, false, null, hidden, 0);
                     var entry = EntryName(root, landing) + ".container";
                     subjects.Add(new ModuleVcSubject(entry, sourceFile, boundSiteNode.Location.Line,
                         boundSiteNode.Location.Column, root.TargetFqn, ModuleVcClaim.AliasLanding, VcTier.Fast,
@@ -106,7 +110,7 @@ internal static partial class LandingProofGenerator
                 : null;
             var sites = RootSites.Collect(root, hir);
             var place = ArrowPlace.Of(root);
-            var owed = OwedIn(sites, function, hir)
+            var owed = OwedIn(sites, function, hidden, hir)
                 .Select(o => (Landing: o.Landing with { Arrow = place }, o.Site))
                 .ToList();
             if (owed.Count == 0)
@@ -178,9 +182,9 @@ internal static partial class LandingProofGenerator
         }
         // A generic owner's seed, which no row run reads (plan H).
         if (rootFilter is null)
-            subjects.AddRange(SeedSubjects(sourceFile, hir));
+            subjects.AddRange(SeedSubjects(sourceFile, hidden, hir));
         else
-            subjects.AddRange(SeedSubjects(sourceFile, hir).Where(s => rootFilter(s.TargetFunction)));
+            subjects.AddRange(SeedSubjects(sourceFile, hidden, hir).Where(s => rootFilter(s.TargetFunction)));
         return subjects;
     }
 
@@ -188,7 +192,7 @@ internal static partial class LandingProofGenerator
         $"vc.landing.{root.ContextName}.{landing.Type.Name}.{landing.Value.Location.Line}.{landing.Value.Location.Column}";
 
     private static List<(Owed Landing, LandingSite Site)> OwedIn(
-        RootSites sites, BoundFunctionDecl? function, BoundModule hir)
+        RootSites sites, BoundFunctionDecl? function, ProtectedValues hidden, BoundModule hir)
     {
         var owed = new List<(Owed Landing, LandingSite Site)>();
         var channels = function is null ? ChannelSet.Empty : function.ChannelsIn(hir.Analysis.RejectionDomains);
@@ -209,7 +213,7 @@ internal static partial class LandingProofGenerator
                     .ToList();
                 if (open.Count == 0)
                 {
-                    owed.Add((new Owed(site.Known, value, type, declaring, [], site.InLambda, function,
+                    owed.Add((new Owed(site.Known, value, type, declaring, [], site.InLambda, function, hidden,
                         owed.Count, Restated: true), site));
                     continue;
                 }
@@ -221,11 +225,11 @@ internal static partial class LandingProofGenerator
                     .ToList();
                 if (checks.Count == 0)
                 {
-                    owed.Add((new Owed(site.Known, value, type, declaring, open, site.InLambda, function,
+                    owed.Add((new Owed(site.Known, value, type, declaring, open, site.InLambda, function, hidden,
                         owed.Count, Carried: true), site));
                     continue;
                 }
-                owed.Add((new Owed(site.Known, value, type, declaring, checks, site.InLambda, function, owed.Count), site));
+                owed.Add((new Owed(site.Known, value, type, declaring, checks, site.InLambda, function, hidden, owed.Count), site));
             }
             foreach (var rebuilt in site.Rebuilt)
             {
@@ -238,7 +242,7 @@ internal static partial class LandingProofGenerator
                 var open = hir.Checks(rebuilt.Record.Checks)
                     .Where(check => !Restates(rebuilt.Record, rebuiltValue, check, holding, SameName(hir, rebuilt.Declaring)))
                     .ToList();
-                owed.Add((new Owed(site.Known, rebuiltValue, rebuilt.Record, rebuilt.Declaring, open, site.InLambda, function,
+                owed.Add((new Owed(site.Known, rebuiltValue, rebuilt.Record, rebuilt.Declaring, open, site.InLambda, function, hidden,
                     owed.Count, Restated: open.Count == 0, Rebuilt: true), site));
             }
         }
@@ -1659,6 +1663,11 @@ internal static partial class LandingProofGenerator
         "<[A-Z][A-Za-z]*(Expr|Statement|Decl|Block|Arm|Pattern|Clause|Row|Node)>",
         System.Text.RegularExpressions.RegexOptions.CultureInvariant);
 
+    /// <summary>Whether a text about <paramref name="value"/> leaves its source out. A bare name states no value.</summary>
+    private static bool Hides(ProtectedValues hidden, BoundExpr value) =>
+        !(HirBinder.Unwrap(value) is { IsWrittenName: true } name && BoundModule.SymbolOf(name) is not BoundVariantSymbol)
+        && hidden.Holds(value);
+
     private static string Unreadable(BoundNode node, Exception ex) => Unreadable(node, ex.Message);
 
     private static string Unreadable(BoundNode node, string reason) => $"`{Describe(node)}` ({reason})";
@@ -1670,8 +1679,10 @@ internal static partial class LandingProofGenerator
         Owed landing, BoundExpr shown, string sourceFile, string target, string value, IReadOnlyList<string> bindings, BoundCheck check)
     {
         var rejection = RejectionForms.Spelling(check, landing.Type.Name);
-        var spelled = Describe(shown);
-        var found = landing.Type.IsRecord && bindings.Count > 0
+        var hidden = Hides(landing.Protected, shown);
+        var found = hidden
+            ? "Z3 found that it can fail"
+            : landing.Type.IsRecord && bindings.Count > 0
             ? $"Z3 found that for {string.Join(", ", bindings)} it fails"
             : landing.Type.IsRecord || SmtEncoder.Readable(value) is null
             ? bindings.Count == 0
@@ -1681,7 +1692,7 @@ internal static partial class LandingProofGenerator
             ? $"Z3 found it can be {value}, which fails"
             : $"Z3 found that for {string.Join(", ", bindings)} it is {value}, which fails";
         var message =
-            $"`{spelled}`{RebuiltBy(landing)} may not be a valid {landing.Type.Name}: "
+            $"{(hidden ? "This value" : $"`{Describe(shown)}`")}{RebuiltBy(landing)} may not be a valid {landing.Type.Name}: "
             + $"{found} `{Describe(check.Condition)}`"
             + (rejection is null ? "." : $" ({rejection}).");
         // A record's remedies name the check Z3 found failing.
@@ -1693,9 +1704,10 @@ internal static partial class LandingProofGenerator
         Owed landing, BoundExpr shown, string sourceFile, string target, string unread,
         VerificationState state, VerificationFailureReason reason)
     {
+        var hidden = Hides(landing.Protected, shown);
         var message =
-            $"cannot prove that `{Describe(shown)}`{RebuiltBy(landing)} is a valid {landing.Type.Name}: "
-            + $"Z3 does not read {unread}.";
+            $"cannot prove that {(hidden ? "this value" : $"`{Describe(shown)}`")}{RebuiltBy(landing)} is a valid {landing.Type.Name}: "
+            + $"Z3 does not read {(hidden ? "all of it" : unread)}.";
         return Report(landing, sourceFile, target, state, reason, message);
     }
 
@@ -1706,7 +1718,7 @@ internal static partial class LandingProofGenerator
     {
         var rejection = RejectionForms.Spelling(check, landing.Type.Name);
         var message =
-            $"`{Describe(shown)}` is never a valid {landing.Type.Name}: it fails "
+            $"{(Hides(landing.Protected, shown) ? "This value" : $"`{Describe(shown)}`")} is never a valid {landing.Type.Name}: it fails "
             + $"`{Describe(check.Condition)}`"
             + (rejection is null ? "" : $" ({rejection})")
             + " wherever the code reaches it. "
@@ -1735,7 +1747,8 @@ internal static partial class LandingProofGenerator
         if (cached.State == VerificationState.Verified || cached.Message is null)
             return new Outcome(row, null);
         var reason = cached.Reason ?? VerificationFailureReason.RefusedOperator;
-        return new Outcome(row, Error(landing, reason, cached.Message, cached.Help ?? Help(landing, reason)));
+        var help = cached.Help ?? Help(landing, reason);
+        return new Outcome(row with { Help = help }, Error(landing, reason, cached.Message, help));
     }
 
     private static VerificationResult Result(
@@ -1777,7 +1790,7 @@ internal static partial class LandingProofGenerator
         if (landing.Type.IsRecord)
             return RecordRemedies(landing);
         var alias = landing.Type.Name;
-        var value = Describe(landing.Value);
+        var value = landing.Hidden ? "…" : Describe(landing.Value);
         var check = landing.Checks[0];
         var rejection = RejectionForms.Spelling(check, alias);
         if (landing.Arrow is { } arrow)
@@ -1814,7 +1827,7 @@ internal static partial class LandingProofGenerator
                     : ""));
             remedies.Add($"check it on the arrow: `check {holds} rejects <Error>.<Member>`");
         }
-        var landed = Written(landing.Value);
+        var landed = landing.Hidden ? "…" : Written(landing.Value);
         if (!landing.Type.IsRecord)
             remedies.Add(rejection is null
                 ? $"handle it with `match {type}({landed}) {{ … }}`"
@@ -1829,7 +1842,9 @@ internal static partial class LandingProofGenerator
         var rejection = RejectionForms.Spelling(check, record);
         var remedies = new List<string>();
         var bindings = CheckBindings(landing.Type, landing.Value);
-        var spelled = RestatedGuards.Spelled(check.Condition, bindings, UnboundFields(landing.Type, bindings));
+        var spelled = landing.Hidden
+            ? null
+            : RestatedGuards.Spelled(check.Condition, bindings, UnboundFields(landing.Type, bindings));
         if (landing.Rebuilt && (landing.BoundNode is not BoundExpr be || HirBinder.Unwrap(be) is not BoundWith))
         {
             var condition = spelled ?? $"<a condition under which `{Describe(check.Condition)}` holds of the rebuilt {record}>";

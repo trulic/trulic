@@ -17,7 +17,7 @@ namespace Trulic.Verification.Smt;
 internal static partial class LandingProofGenerator
 {
     private static IEnumerable<ModuleVcSubject> SeedSubjects(
-        string sourceFile, BoundModule hir)
+        string sourceFile, ProtectedValues hidden, BoundModule hir)
     {
         foreach (var declaration in hir.Declarations)
         {
@@ -52,6 +52,9 @@ internal static partial class LandingProofGenerator
                         unproven = "the mandatory landing proof could not complete: " + exception.Message;
                         reason = VerificationFailureReason.OperationalResourceFailure;
                     }
+                    if (unproven is not null && reason != VerificationFailureReason.OperationalResourceFailure
+                        && seed.Any(field => Hides(hidden, field.Value)))
+                        unproven = "Z3 does not prove that its checks accept it";
                     if (unproven is not null)
                         ctx.Diagnostics.Add(new Diagnostic(
                             DiagnosticCodes.UnprovenLanding,
