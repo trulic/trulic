@@ -16,6 +16,7 @@ from markdown_it import MarkdownIt
 
 SKILL = Path(__file__).resolve().parents[1]
 REPO = SKILL.parents[2]
+DECISION_SECTIONS = {"open questions", "settled decisions"}
 
 
 def report(source: str) -> str:
@@ -29,39 +30,47 @@ def report(source: str) -> str:
     sections, waves, questions = {}, {}, {}
     anchors = set()
     section = None
-    has_restricted_question = False
+    restricted = set()
     for i, token in enumerate(tokens):
         if token.type != "heading_open" or token.level != 0:
             continue
         text = tokens[i + 1].content.strip()
-        if token.tag == "h2":
-            section = text
-            key = "section-" + str(len(sections) + 1)
-            if text in ("Waves", "Open questions"):
-                key = text.lower().replace(" ", "-")
-            sections[key] = escape(text)
-        elif section == "Open questions" and token.tag == "h3" and text == "Restricted decision":
+        normalized = " ".join(text.casefold().split())
+        if normalized == "restricted decision":
+            if token.tag != "h3" or section not in DECISION_SECTIONS:
+                raise ValueError("Put '### Restricted decision' under Open questions or Settled decisions.")
             if i + 3 < len(tokens):
                 following = tokens[i + 3]
                 if following.type != "heading_open" or following.tag not in ("h2", "h3"):
                     raise ValueError("Remove all details under '### Restricted decision' before rendering.")
-            has_restricted_question = True
+            restricted.add(section)
             continue
-        elif (token.tag == "h3" and section in ("Waves", "Open questions")) or (
-            token.tag == "h4" and section == "Waves" and text.startswith("Q-")
-        ):
-            wave = section == "Waves" and token.tag == "h3"
-            prefix = "Wave " if wave else "Q-"
+        if token.tag == "h2":
+            section = normalized
+            key = "section-" + str(len(sections) + 1)
+            if section == "waves" or section in DECISION_SECTIONS:
+                key = section.replace(" ", "-")
+            sections[key] = escape(text)
+            if section == "settled decisions":
+                if i + 3 >= len(tokens) or tokens[i + 3].type != "heading_open" or tokens[i + 3].tag != "h3":
+                    raise ValueError("Use only '### Restricted decision' under Settled decisions.")
+        elif section == "settled decisions":
+            raise ValueError("Move public decisions to their wave. Keep protected decisions anonymous.")
+        elif token.tag == "h3" and section in ("waves", "open questions"):
+            prefix = "Wave " if section == "waves" else "Q-"
             match = re.fullmatch(rf"{prefix}(0|[1-9][0-9]*) — (.+)", text)
             if not match:
                 raise ValueError(f"Expected '{token.markup} {prefix}1 — Title', found '{text}'.")
             key = prefix.lower().replace(" ", "-") + match[1]
-            if wave:
+            if section == "waves":
                 waves[key] = escape(text)
-            elif section == "Open questions":
+            else:
                 questions[key] = escape(text)
-            elif not waves:
-                raise ValueError("Put resolved questions under their wave.")
+        elif token.tag == "h4" and section == "waves" and text.startswith(("Q-", "SA-", "C-", "R-")):
+            match = re.fullmatch(r"((?:Q|SA|C|R)-(?:0|[1-9][0-9]*)) — .+", text)
+            if not match or not waves:
+                raise ValueError("Put findings under their wave with a heading such as '#### SA-1 — Title'.")
+            key = match[1].lower()
         else:
             continue
         if key in anchors:
@@ -71,7 +80,7 @@ def report(source: str) -> str:
 
     if not waves:
         raise ValueError("Add a wave under ## Waves. See REPORT.md.")
-    if "open-questions" in sections and not (questions or has_restricted_question):
+    if "open-questions" in sections and not questions and "open questions" not in restricted:
         raise ValueError("Give open questions a Q-number or use '### Restricted decision'. Omit an empty section.")
     for token in tokens:
         for child in token.children or ():

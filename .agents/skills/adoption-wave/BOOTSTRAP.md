@@ -27,7 +27,7 @@ That boundary holds for everything you send upstream. An issue, a probe or a rep
 
 ## Keep the port off the host's main branch
 
-The adoption exists to improve Trulic ([`SKILL.md`](SKILL.md#what-a-wave-is-for)), so the port does not merge into the host. It lives on a long-lived branch that gives the waves a real host to run against. Rebase that branch when the host's suite or build rules change enough to matter, so the waves keep testing against the current host.
+For a [private adoption](SKILL.md#what-a-wave-is-for), test Trulic on a long-lived branch outside the host's main branch. Rebase that branch when changes to the host's tests or build rules affect the port.
 
 Record the branch and adoption mode in the findings file. For a maintained sample, follow the [reference fork sequence](REFERENCE-FORK.md) before you add Trulic.
 

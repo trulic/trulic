@@ -20,7 +20,7 @@ When Trulic refuses a rule, capture the exact diagnostic and any counterexample 
 
 Use the same process for bugs found without a diagnostic. Check other consumers of the same assumption. Keep unrelated defects in the host log with their disposition. Send reports to the original maintainers only with authorization.
 
-Give each finding and each addition needed to make the rule compile a stable ID in `ADOPTION-FINDINGS.md`. Link related entries. Record rejected attempts that exposed a change in meaning, even if the final port removes them.
+Apply the [disclosure rules](REPORT.md#protect-sensitive-decisions) first. Give each public finding a stable ID in `ADOPTION-FINDINGS.md`. Use `SA-n` for host defects, `R-n` for rule decisions and `C-n` for each check or code addition. Use a heading such as `#### SA-1 — Credit exceeds the charge` under the wave. Link related entries with `[SA-1](#sa-1)`. Record rejected attempts that exposed a change in meaning, even if the final port removes them.
 
 - **Evidence.** Give the revision, minimal input, caller, expected outcome and source, actual outcome, diagnostic and affected paths. Label unknown intent explicitly.
 - **Decision.** State the exact predicate, rejection, default, conversion, rounding rule or extra code. Link its location. Explain why it is necessary and whether it preserves, restricts or extends behaviour. Identify the source or mark it as a proposal.
