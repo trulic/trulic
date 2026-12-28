@@ -28,6 +28,7 @@ def report(source: str) -> str:
     sections, waves, questions = {}, {}, {}
     anchors = set()
     section = None
+    has_restricted_question = False
     for i, token in enumerate(tokens):
         if token.type != "heading_open" or token.level != 0:
             continue
@@ -38,6 +39,13 @@ def report(source: str) -> str:
             if text in ("Waves", "Open questions"):
                 key = text.lower().replace(" ", "-")
             sections[key] = escape(text)
+        elif section == "Open questions" and token.tag == "h3" and text == "Restricted decision":
+            if i + 3 < len(tokens):
+                following = tokens[i + 3]
+                if following.type != "heading_open" or following.tag not in ("h2", "h3"):
+                    raise ValueError("Remove all details under '### Restricted decision' before rendering.")
+            has_restricted_question = True
+            continue
         elif (token.tag == "h3" and section in ("Waves", "Open questions")) or (
             token.tag == "h4" and section == "Waves" and text.startswith("Q-")
         ):
@@ -62,8 +70,8 @@ def report(source: str) -> str:
 
     if not waves:
         raise ValueError("Add a wave under ## Waves. See REPORT.md.")
-    if "open-questions" in sections and not questions:
-        raise ValueError("Give each open question a Q-number or omit the empty section.")
+    if "open-questions" in sections and not (questions or has_restricted_question):
+        raise ValueError("Give open questions a Q-number or use '### Restricted decision'. Omit an empty section.")
     for token in tokens:
         for child in token.children or ():
             href = child.attrGet("href") or ""

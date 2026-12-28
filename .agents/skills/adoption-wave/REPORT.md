@@ -12,7 +12,9 @@ Start the log with `# <application name>`. Use plain text in headings. Keep the 
 - Link each question to its wave with `[Wave 1](#wave-1)`. In affected waves, link back with `[Q-1](#q-1)`. A passing example can still need business confirmation. Keep its actual evidence status.
 - On settlement, move the question under its wave as `#### Q-1 — Should a full refund include delivery?`. Record the answer, source and date. On reopening, return the heading to the open list and leave the prior answer in the wave. Omit an empty list. Never reuse an ID or depend on a module's numbering.
 
-Use Markdown prose, links, tables and fenced code. The renderer includes the entire log. Use synthetic inputs. Before each render, check earlier entries too. For protected decisions show only “Restricted decision” and status. Remove identifying links, IDs, prose and evidence from both files. Keep sensitive investigation details in the host's restricted records.
+Use Markdown prose, links, tables and fenced code. The renderer includes the entire log. Use synthetic inputs. Before each render, check earlier entries too.
+
+For each protected open question use only `### Restricted decision` under `## Open questions`. Its section gives the status. Omit links, IDs, prose and evidence, including earlier references in the log. Regenerate the report. Keep sensitive investigation details in the host's restricted records.
 
 ## Generate and deliver
 

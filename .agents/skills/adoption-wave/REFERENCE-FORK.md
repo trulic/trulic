@@ -12,7 +12,9 @@ Make the **first new commit** the .NET 11 upgrade and only the compatibility edi
 
 Follow [Bootstrap](BOOTSTRAP.md). Make one separate setup commit with both baseline results, the pinned toolchain, setup instructions, a minimal verified module and CI. A clean checkout must restore the pinned packages or build them from the recorded Trulic revision without machine-specific paths.
 
-Run the host build and unchanged suite in CI. Run `trulic compile` and check for stale generated docs and mutation evidence. Verify the setup from a clean checkout before the first port.
+Run the host build and unchanged suite in CI. After setup and each port, compare original test identities, outcomes and skips with the .NET 11 baseline. Investigate every difference, including missing tests that new tests mask in the totals. Track added tests separately.
+
+Run `trulic compile` and check for stale generated docs and mutation evidence. Verify the setup from a clean checkout before the first port.
 
 ## Each specification
 
