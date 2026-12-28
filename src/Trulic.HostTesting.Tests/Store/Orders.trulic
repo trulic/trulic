@@ -1,0 +1,86 @@
+module Store.Orders
+
+tag Secret redacts
+
+type OrderId: Integer
+
+type Money: Decimal
+  check value >= 0.0 rejects OrderError.InvalidMoney
+
+  verify "zero is money" {
+    (-0.01) rejects OrderError.InvalidMoney
+    (0.00) == 0.00
+  }
+
+union OrderStatus {
+  Draft
+  Paid(Amount: Money)
+  Shipped
+  Cancelled(Reason: String)
+}
+
+error OrderError {
+  InvalidMoney
+  InvalidPayment(Expected: Money, Received: Money)
+}
+
+union OrderEvent {
+  OrderPaid(Order: OrderId, Amount: Money)
+  OrderShipped(Order: OrderId)
+  OrderCancelled(Order: OrderId, Reason: String)
+}
+
+entity Customer {
+  Id: OrderId
+  Name: String
+  @Secret
+  Phone: String
+}
+
+shape Line {
+  Sku: String
+  Count: Integer
+}
+
+entity Order {
+  Id: OrderId
+  Total: Money
+  Customer: Customer
+  Lines: List<Line>
+  Labels: Map<String, String>
+  Note: Option<String>
+  Status: OrderStatus
+
+  transitions on Status {
+    init Draft
+
+    Pay(amount: Money): Draft => Paid(amount)
+      check amount == Total rejects OrderError.InvalidPayment { Expected: Total, Received: amount }
+      emits OrderEvent.OrderPaid { Order: Id, Amount: amount }
+
+    Ship: Paid => Shipped
+      emits OrderEvent.OrderShipped(Id)
+
+    Cancel(reason: String): [Draft, Paid] => Cancelled(reason)
+      emits OrderEvent.OrderCancelled { Order: Id, Reason: reason }
+
+    Rename(name: String): [Draft, Paid] => unchanged
+      with { Customer.Name: name }
+
+    verify "payment" {
+      Pay(Order.New, 19.99) rejects OrderError.InvalidPayment
+      then Pay(20.00) is { Status: OrderStatus.Paid(20.00) }
+      then Ship() is { Status: OrderStatus.Shipped }
+    }
+  }
+
+  example New {
+    Id: 6
+    Total: 20.00
+    Customer: Customer { Id: 1, Name: "Ada", Phone: "555-0100" }
+    Lines: [Line { Sku: "A", Count: 2 }]
+    Labels: Map { "gift": "yes" }
+    Note: None
+    Status: OrderStatus.Draft
+  }
+}

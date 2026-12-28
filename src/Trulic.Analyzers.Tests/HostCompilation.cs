@@ -176,6 +176,7 @@ internal static class HostCompilation
             .Select(p => (MetadataReference)MetadataReference.CreateFromFile(p))
             .ToList();
         references.Add(MetadataReference.CreateFromFile(typeof(Trulic.Runtime.Option<>).Assembly.Location));
+        references.Add(MetadataReference.CreateFromFile(typeof(Trulic.HostTesting.HostReport).Assembly.Location));
         return [.. references];
     }, LazyThreadSafetyMode.ExecutionAndPublication);
 

@@ -1,0 +1,275 @@
+using System.Collections.Immutable;
+
+namespace Trulic.HostTesting;
+
+internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host, Func<TState, TStep, RuleOutcome<TState>> rule)
+    where TState : notnull
+    where TStep : notnull
+{
+    private const string Events = "events";
+    private const string Answers = "answers";
+    private const string Details = "rejection details";
+
+    private readonly List<string> _lines = [];
+    private readonly Dictionary<Verdict, int> _verdicts = [];
+    private readonly Dictionary<string, (int Compared, int Seen)> _parts = [];
+    private Exception? _thrown;
+    private bool _hidesState;
+    private bool _stopped;
+
+    private enum Verdict
+    {
+        Agrees,
+        Differs,
+        None,
+        NotRun,
+    }
+
+    public async Task<HostReport> RunAsync(IReadOnlyList<HostCase<TState, TStep>> cases)
+    {
+        foreach (var @case in cases)
+        {
+            var heading = _lines.Count;
+            var verdict = _stopped ? Verdict.NotRun : await RunCaseAsync(@case);
+            _verdicts[verdict] = _verdicts.GetValueOrDefault(verdict) + 1;
+            _lines.InsertRange(heading, ["", $"{Heading(verdict)}: {@case.Name}"]);
+        }
+
+        var report = string.Join('\n', [$"Host check of {Values.NameOf(typeof(TState))}: {Summary()}.", .. _lines, "", .. Exposed()]);
+        return _verdicts.Keys.All(verdict => verdict == Verdict.Agrees)
+            ? new HostReport(report)
+            : throw new HostCheckException(report, _thrown);
+    }
+
+    private async Task<Verdict> RunCaseAsync(HostCase<TState, TStep> @case)
+    {
+        List<string> steps = [.. @case.Steps.Select((step, i) => $"{i + 1}. {Values.StepText(step)}")];
+        var at = "Start";
+        var ran = 0;
+        try
+        {
+            StartStates.Require(@case.Start);
+            _hidesState = StartStates.AreRedacted(@case.Start);
+            await HostAsync(nameof(host.ResetAsync), async () => { await host.ResetAsync(@case.Start); return true; });
+            RequireStart(@case.Start, await ObserveAsync());
+
+            var state = @case.Start;
+            var events = new List<object>();
+            while (ran < steps.Count)
+            {
+                at = steps[ran];
+                var step = @case.Steps[ran++];
+                var expected = Rule(state, step);
+                state = expected.State;
+                events.AddRange(expected.Events);
+
+                var answer = await HostAsync(nameof(host.RunStepAsync), () => host.RunStepAsync(step));
+                var observed = await ObserveAsync();
+                List<string> differences =
+                    [.. Compare(expected.Rejection, answer), .. Compare(state, observed.State), .. CompareEvents(events, observed.Events)];
+                if (answer.Kind == AnswerKind.NotExposed && observed is { Events: null, ExposesState: false })
+                    throw new GapException("The host exposes no field, event or answer, so the check compared nothing.");
+
+                at += expected.Rejection is { } rejection ? $": rejected with {RejectionText(rejection)}" : ": accepted";
+                if (differences.Count > 0)
+                {
+                    _lines.AddRange([$"  {at}. The host differs:", .. differences.Select(difference => $"     {difference}"), .. NotRun()]);
+                    return Verdict.Differs;
+                }
+                _lines.Add($"  {at}");
+            }
+            return Verdict.Agrees;
+        }
+        catch (GapException gap)
+        {
+            _thrown ??= gap.InnerException;
+            _lines.AddRange([$"  {at}: no verdict. {gap.Message}", .. NotRun()]);
+            return Verdict.None;
+        }
+
+        IEnumerable<string> NotRun() => ran < steps.Count ? [$"  Not run: {string.Join(", ", steps.Skip(ran))}"] : [];
+    }
+
+    private RuleOutcome<TState> Rule(TState state, TStep step)
+    {
+        try
+        {
+            return rule(state, step);
+        }
+        catch (Exception thrown)
+        {
+            throw new GapException($"The rule threw {thrown.GetType()}.", thrown);
+        }
+    }
+
+    private static async Task<T> HostAsync<T>(string member, Func<Task<T>> call)
+    {
+        T result;
+        try
+        {
+            result = await call();
+        }
+        catch (Exception thrown)
+        {
+            throw new GapException($"{member} threw {thrown.GetType()}.", thrown);
+        }
+        return result ?? throw new GapException($"{member} returned null.");
+    }
+
+    private async Task<HostObservation<TState>> ObserveAsync()
+    {
+        var observed = await HostAsync(nameof(host.ObserveAsync), host.ObserveAsync);
+        var paths = observed.State.Readings.Select(reading => reading.Path).ToList();
+        var missing = MissingFields(typeof(TState), [], paths).ToList();
+        if (missing.Count == 0)
+            return observed;
+
+        _stopped = true;
+        throw new GapException(
+            "The observation does not name each field. Give its value with .Field, or accept the gap:"
+            + string.Concat(missing.Select(path => $"\n     .NotExposed(state => state{string.Concat(path.Select(field => "." + field))})")));
+    }
+
+    private static IEnumerable<ImmutableArray<string>> MissingFields(
+        Type type, ImmutableArray<string> at, List<ImmutableArray<string>> named)
+    {
+        if (named.Exists(path => path.AsSpan().SequenceEqual(at.AsSpan())))
+            return [];
+        return named.Exists(path => path.Length > at.Length && path.AsSpan(0, at.Length).SequenceEqual(at.AsSpan())) || at.IsEmpty && Values.FieldsOf(type).Count > 0
+            ? Values.FieldsOf(type).SelectMany(field => MissingFields(type.GetProperty(field)!.PropertyType, at.Add(field), named))
+            : [at];
+    }
+
+    private void RequireStart(TState start, HostObservation<TState> observed)
+    {
+        var differences = Compare(start, observed.State);
+        differences.AddRange(CompareEvents([], observed.Events));
+        if (differences.Count > 0)
+            throw new GapException("ResetAsync did not put the host at the start:"
+                + string.Concat(differences.Select(difference => $"\n     {difference}")));
+    }
+
+    private List<string> Compare(object? rejection, HostAnswer answer)
+    {
+        Saw(Answers, answer.Kind != AnswerKind.NotExposed);
+        if (answer.Kind == AnswerKind.NotExposed)
+            return [];
+        if (rejection is null)
+        {
+            return answer.Kind == AnswerKind.Accepted ? []
+                : [$"answer: the rule accepts the step, the host rejects it{(answer.Rejection ?? answer.Name) switch
+                {
+                    null => "",
+                    string name => $" with {name}",
+                    var value => $" with {RejectionText(value)}",
+                }}"];
+        }
+        if (answer.Kind == AnswerKind.Accepted)
+            return ["answer: the rule rejects the step, the host accepts it"];
+
+        Saw(Details, answer.Rejection is not null);
+        var error = Values.ErrorOf(rejection, _hidesState);
+        if (answer.Rejection is { } given)
+            return [.. Values.Compare(error, Values.ErrorOf(given, _hidesState)).Select(difference => LineIn("rejection", difference))];
+        return answer.Name is { } text && text != Values.CaseOf(error)
+            ? [$"rejection: the rule has {Values.CaseOf(error)}, the host has {text}"]
+            : [];
+    }
+
+    private List<string> Compare(object? state, HostState<TState> observed)
+    {
+        var lines = new List<string>();
+        foreach (var (path, exposure, given) in observed.Readings)
+        {
+            var label = FieldReading.Label(path, typeof(TState));
+            var parts = path.IsEmpty && Values.FieldsOf(typeof(TState)) is { Count: > 0 } fields ? fields : [label];
+            var (value, redacted) = Values.At(state, path);
+            switch (exposure)
+            {
+                case Exposure.Value:
+                    foreach (var part in parts)
+                        Saw(part, compared: true);
+                    var differences = Values.Compare(value, given, string.Join('.', path));
+                    lines.AddRange(redacted && differences.Count > 0
+                        ? [Line(label, new Difference("", null, null))]
+                        : differences.Select(difference => Line(difference.Path.Length == 0 ? label : difference.Path, difference)));
+                    break;
+                case Exposure.Case:
+                    Saw($"{label} (case only)", compared: true);
+                    var name = value is null ? Values.Text(null) : Values.CaseOf(value);
+                    if (name != (string)given!)
+                        lines.Add(Line(label, redacted ? new Difference("", null, null) : new Difference("", name, (string)given!)));
+                    break;
+                default:
+                    foreach (var part in parts)
+                        Saw(part, compared: false);
+                    break;
+            }
+        }
+        return lines;
+    }
+
+    private List<string> CompareEvents(List<object> rule, IReadOnlyList<object>? observed)
+    {
+        Saw(Events, observed is not null);
+        if (observed is null)
+            return [];
+        var equal = 0;
+        while (equal < rule.Count && equal < observed.Count && Values.Compare(rule[equal], observed[equal]).Count == 0)
+            equal++;
+        if (equal == rule.Count && equal == observed.Count)
+            return [];
+        if (equal < rule.Count && equal < observed.Count && Values.CaseOf(rule[equal]) == Values.CaseOf(observed[equal]))
+            return [.. Values.Compare(rule[equal], observed[equal]).Select(difference => LineIn($"event {equal + 1}", difference))];
+        var after = equal == 0 ? "" : $" after event {equal}";
+        return [$"events: the rule has {EventsText(rule.Skip(equal))}{after}, the host has {EventsText(observed.Skip(equal))}"];
+    }
+
+    private static string EventsText(IEnumerable<object> events) =>
+        string.Join(" then ", events.Select(Values.Text)) is { Length: > 0 } text ? text : "none";
+
+    private static string LineIn(string part, Difference difference) =>
+        Line(difference.Path.Length == 0 ? part : $"{part}, {difference.Path}", difference);
+
+    private static string Line(string path, Difference difference) => difference is { Rule: { } rule, Host: { } host }
+        ? $"{path}: the rule has {rule}, the host has {host}"
+        : $"{path}: the values differ, and a tag redacts them";
+
+    private string RejectionText(object rejection) => Values.Text(Values.ErrorOf(rejection, _hidesState));
+
+    private void Saw(string part, bool compared)
+    {
+        var (before, seen) = _parts.GetValueOrDefault(part);
+        _parts[part] = (before + (compared ? 1 : 0), seen + 1);
+    }
+
+    private static string Heading(Verdict verdict) => verdict switch
+    {
+        Verdict.Agrees => "AGREES",
+        Verdict.Differs => "DIFFERS",
+        Verdict.None => "NO VERDICT",
+        _ => "NOT RUN",
+    };
+
+    private string Summary() =>
+        string.Join(", ", _verdicts.OrderBy(entry => entry.Key).Select(entry => (entry.Key, entry.Value) switch
+        {
+            (Verdict.Agrees, 1) => "1 case agrees",
+            (Verdict.Agrees, var count) => $"{count} cases agree",
+            (Verdict.Differs, 1) => "1 case differs",
+            (Verdict.Differs, var count) => $"{count} cases differ",
+            (Verdict.None, var count) => $"{count} without a verdict",
+            (_, var count) => $"{count} not run",
+        }));
+
+    private IEnumerable<string> Exposed()
+    {
+        var compared = _parts.Where(part => part.Value.Compared > 0).Select(part =>
+            part.Value.Compared == part.Value.Seen ? part.Key : $"{part.Key} ({part.Value.Compared} of {part.Value.Seen})").ToList();
+        var hidden = _parts.Where(part => part.Value.Compared == 0).Select(part => part.Key).ToList();
+        if (compared.Count > 0)
+            yield return $"Compared: {string.Join(", ", compared)}.";
+        if (hidden.Count > 0)
+            yield return $"Not exposed: {string.Join(", ", hidden)}.";
+    }
+}

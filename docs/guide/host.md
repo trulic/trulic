@@ -83,4 +83,6 @@ public static class Payments
 - **CI.** Run `trulic compile`. `dotnet build` runs no example.
 
 Keep the tests of a rule in its `verify` block, where the build checks that they notice
-a change. Test the code around the rule in C#.
+a change. Test the code around the rule in C#. The package `Trulic.HostTesting` runs the
+same commands against the rule and the application, and names the first command after
+which the answer, the saved state or the events differ.

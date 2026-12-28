@@ -153,6 +153,8 @@ Compiler errors and warnings from `.trulic` files appear as standard build diagn
 
 `Trulic.Testing` makes a project a Microsoft.Testing.Platform test application (ADR-0025). It reports each `verify` row of the domain projects it references as one test in `dotnet test`, Visual Studio Test Explorer and Rider. It runs rows only: a `verify … forall` claim shows as a skipped test.
 
+These tests run the rules and not your application. To test that your C# saves what the rules decide, [check the host](usage-guide.md#158-check-a-host-against-its-rules) in your xUnit, NUnit or MSTest project.
+
 The project holds no source file. The platform registers one test framework per application, so give the rows a project of their own, such as `YourDomain.Verify.csproj`, beside your xUnit or MSTest project:
 
 ```xml

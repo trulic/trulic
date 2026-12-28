@@ -80,7 +80,7 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         run: |
           set -euo pipefail
-          for proj in Trulic.SourceGenerator Trulic.Runtime Trulic.AspNetCore Trulic.Verification.Execution Trulic.Testing; do
+          for proj in Trulic.SourceGenerator Trulic.Runtime Trulic.AspNetCore Trulic.HostTesting Trulic.Verification.Execution Trulic.Testing; do
             dotnet pack "src/$proj/$proj.csproj" --no-build -c Release -o artifacts/pack
           done
           package=$(ls artifacts/pack/Trulic.SourceGenerator.*.nupkg | head -1)
@@ -185,6 +185,8 @@ jobs:
             ${{ matrix.shard == '2/2' && 'src/Trulic.Analyzers.Tests/Trulic.Analyzers.Tests.csproj' || '' }}
             ${{ matrix.shard == '2/2' && 'src/Trulic.AspNetCore.Tests/Shop/Shop.csproj' || '' }}
             ${{ matrix.shard == '2/2' && 'src/Trulic.AspNetCore.Tests/Trulic.AspNetCore.Tests.csproj' || '' }}
+            ${{ matrix.shard == '2/2' && 'src/Trulic.HostTesting.Tests/Store/Store.csproj' || '' }}
+            ${{ matrix.shard == '2/2' && 'src/Trulic.HostTesting.Tests/Trulic.HostTesting.Tests.csproj' || '' }}
 
       - name: Unit Tests
         run: bash .github/ci/test-suite.sh Trulic.Compiler.Tests --shard ${{ matrix.shard }}
@@ -196,6 +198,10 @@ jobs:
       - name: ASP.NET Core Tests
         if: matrix.shard == '2/2'
         run: bash .github/ci/test-suite.sh Trulic.AspNetCore.Tests
+
+      - name: Host Testing Tests
+        if: matrix.shard == '2/2'
+        run: bash .github/ci/test-suite.sh Trulic.HostTesting.Tests
 
   samples:
     needs: [build]

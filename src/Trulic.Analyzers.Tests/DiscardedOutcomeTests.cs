@@ -115,6 +115,37 @@ public sealed class DiscardedOutcomeTests
         Assert.All(diagnostics, d => Assert.Equal("TRULICA002", d.Id));
     }
 
+    /// <summary>C# warns about a missing <c>await</c> only in an async method.</summary>
+    [Fact]
+    public void A_Host_Check_Without_An_Await_Warns()
+    {
+        const string source = """
+            using System.Threading.Tasks;
+            using Trulic.HostTesting;
+            class Tests
+            {
+                static Task<HostReport> Check(IHostUnderTest<string, string> host) =>
+                    HostCheck.RunAsync(host, (state, step) => state + step, [new("a case", "", ["a"])]);
+
+                void Forgotten(IHostUnderTest<string, string> host)
+                {
+                    Check(host);
+                }
+
+                async Task Awaited(IHostUnderTest<string, string> host)
+                {
+                    await Check(host);
+                    _ = Check(host);
+                }
+            }
+            """;
+
+        var diagnostic = Assert.Single(HostCompilation.AnalyzeDiscards(source, Module, referenced: true));
+        Assert.Equal("Call 'Tests.Check' implicitly discards the task of a host check, so a difference cannot fail the test. Use the value or write '_ = ...' to discard it explicitly.",
+            diagnostic.GetMessage());
+        Assert.Equal(10, diagnostic.Location.GetLineSpan().StartLinePosition.Line + 1);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

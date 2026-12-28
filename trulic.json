@@ -27,6 +27,7 @@
     "samples/**",
     "src/Trulic.AspNetCore.Tests/**",
     "src/Trulic.Compiler.Tests/**",
+    "src/Trulic.HostTesting.Tests/**",
     "src/Trulic.Testing.Tests/**"
   ]
 }

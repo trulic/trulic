@@ -51,7 +51,7 @@ dotnet test
 ```
 
 - [`Billing.Verify`](Billing.Verify) shows each row of the rules as a test. It has no code.
-- [`Billing.Tests`](Billing.Tests) tests what the C# adds, through HTTP and a real database. The tests move the clock, so [`LifecycleTests`](Billing.Tests/LifecycleTests.cs) shows a whole year of a subscription. They start from [examples of the rules](../../docs/usage-guide.md#157-use-examples-in-c-tests), such as `SubscriptionExamples.Active`.
+- [`Billing.Tests`](Billing.Tests) tests what the C# adds, through HTTP and a real database. The tests move the clock, so [`LifecycleTests`](Billing.Tests/LifecycleTests.cs) shows a whole year of a subscription. They start from [examples of the rules](../../docs/usage-guide.md#157-use-examples-in-c-tests), such as `SubscriptionExamples.Active`. [`HostCheckTests`](Billing.Tests/HostCheckTests.cs) runs the same steps [against the rules and the application](../../docs/usage-guide.md#158-check-a-host-against-its-rules). When a trigger in the database loses a cancellation, the check names that step.
 
 In a repository of its own, the same commands are the pipeline in GitHub Actions:
 

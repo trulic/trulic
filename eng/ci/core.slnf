@@ -4,6 +4,7 @@
     "projects": [
       "Trulic.Analyzers\\Trulic.Analyzers.csproj",
       "Trulic.AspNetCore\\Trulic.AspNetCore.csproj",
+      "Trulic.HostTesting\\Trulic.HostTesting.csproj",
       "Trulic.SourceGenerator\\Trulic.SourceGenerator.csproj",
       "Trulic.Testing\\Trulic.Testing.csproj",
       "Trulic.Cli\\Trulic.Cli.csproj"

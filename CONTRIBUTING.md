@@ -19,6 +19,7 @@ The compiler lives in `src/` with these projects:
 | `Trulic.SourceGenerator` | netstandard2.0 | `IIncrementalGenerator` wrapper — the primary integration point |
 | `Trulic.Analyzers` | netstandard2.0 | Roslyn analyzers for host code that calls generated code; ships inside the `Trulic.SourceGenerator` package |
 | `Trulic.AspNetCore` | net11.0 | Binds ASP.NET Core requests to generated types (ADR-0114) |
+| `Trulic.HostTesting` | net11.0 | Compares a host with its rules in a C# test (ADR-0116) |
 | `Trulic.Cli` | net11.0 | Spectre.Console CLI (`compile`, `compile fix`, `init`, `lsp`) |
 | `Trulic.Lsp` | net11.0 | Language server (definition, hover, completion, document symbols, diagnostics) |
 | `Trulic.Verification.Execution` | net11.0 | Solver-free `verify` execution core: ManifestLoader, VerificationExecutor, the four-state model (ADR-0023) |
@@ -30,6 +31,7 @@ The compiler lives in `src/` with these projects:
 | `Trulic.Cli.Tests` | net11.0 | CLI command-surface tests |
 | `Trulic.Analyzers.Tests` | net11.0 | Analyzer tests |
 | `Trulic.AspNetCore.Tests` | net11.0 | Requests to one shop through Minimal APIs and MVC |
+| `Trulic.HostTesting.Tests` | net11.0 | Hosts of one store, each with one defect |
 | `Trulic.Testing` | net11.0 | Microsoft.Testing.Platform test framework for Trulic verify rows (ADR-0025) |
 | `Trulic.Testing.Tests` | net11.0 | Testing-harness tests |
 | `Trulic.Testing.Probe` | net11.0 | No-solver probe of ADR-0023: references only the packed `Trulic.Testing` |
@@ -58,6 +60,7 @@ By default, run one project at a time:
 ```bash
 dotnet test src/Trulic.Analyzers.Tests/Trulic.Analyzers.Tests.csproj
 dotnet test src/Trulic.AspNetCore.Tests/Trulic.AspNetCore.Tests.csproj
+dotnet test src/Trulic.HostTesting.Tests/Trulic.HostTesting.Tests.csproj
 dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj
 dotnet test src/Trulic.Compiler.Tests/Trulic.Compiler.Tests.csproj
 dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj
@@ -446,7 +449,7 @@ Leave the environment blank. Each job exchanges its GitHub identity for a short-
    For a private repository, [Marketplace requires the first exchange within 48 hours](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#publish-with-github-actions-and-trusted-publishing).
    Check the NuGet policy status before release. If activation is still pending, NuGet allows seven days and lets you restart that window.
 
-A full run requires all six packages, their symbols and the extension. A missing asset, failed sign-in or duplicate version fails the run.
+A full run requires all seven packages, their symbols and the extension. A missing asset, failed sign-in or duplicate version fails the run.
 Each NuGet package and each symbol package has its own job. Use **Re-run failed jobs** to retry failed uploads without repeating successful ones.
 If a retry reports a duplicate version, check NuGet.org. The registry may have accepted the earlier upload before the connection failed.
 To start a new full run, select **publish** and supply the tag of a published release.

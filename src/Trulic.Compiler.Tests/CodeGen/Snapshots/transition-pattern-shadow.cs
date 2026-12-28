@@ -1199,6 +1199,7 @@ internal sealed class __Trulic3BoxWireForm : global::System.Text.Json.Serializat
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
+[global::Trulic.Runtime.Internal.TrulicEntryStatesAttribute("Stage")]
 public static class BoxTransitions
 {
     public static global::Trulic.Runtime.Result<Box, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Seal(Box self)

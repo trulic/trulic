@@ -1,0 +1,31 @@
+#nullable enable
+Trulic.HostTesting.HostAnswer
+Trulic.HostTesting.HostCase<TState, TStep>
+Trulic.HostTesting.HostCase<TState, TStep>.HostCase(string! name, TState start, System.Collections.Generic.IReadOnlyList<TStep>! steps) -> void
+Trulic.HostTesting.HostCheck
+Trulic.HostTesting.HostCheckException
+Trulic.HostTesting.HostEvents
+Trulic.HostTesting.HostObservation<TState>
+Trulic.HostTesting.HostObservation<TState>.HostObservation(TState? state, System.Collections.Generic.IEnumerable<object!>! events) -> void
+Trulic.HostTesting.HostObservation<TState>.HostObservation(Trulic.HostTesting.HostState<TState>! state, System.Collections.Generic.IEnumerable<object!>! events) -> void
+Trulic.HostTesting.HostReport
+Trulic.HostTesting.HostState<TState>
+Trulic.HostTesting.HostState<TState>.Case<T>(System.Linq.Expressions.Expression<System.Func<TState, T>!>! field, string! caseName) -> Trulic.HostTesting.HostState<TState>!
+Trulic.HostTesting.HostState<TState>.Field<T>(System.Linq.Expressions.Expression<System.Func<TState, T>!>! field, T value) -> Trulic.HostTesting.HostState<TState>!
+Trulic.HostTesting.HostState<TState>.HostState() -> void
+Trulic.HostTesting.HostState<TState>.NotExposed<T>(System.Linq.Expressions.Expression<System.Func<TState, T>!>! field) -> Trulic.HostTesting.HostState<TState>!
+Trulic.HostTesting.IHostUnderTest<TState, TStep>
+Trulic.HostTesting.IHostUnderTest<TState, TStep>.ObserveAsync() -> System.Threading.Tasks.Task<Trulic.HostTesting.HostObservation<TState>!>!
+Trulic.HostTesting.IHostUnderTest<TState, TStep>.ResetAsync(TState start) -> System.Threading.Tasks.Task!
+Trulic.HostTesting.IHostUnderTest<TState, TStep>.RunStepAsync(TStep step) -> System.Threading.Tasks.Task<Trulic.HostTesting.HostAnswer!>!
+override Trulic.HostTesting.HostReport.ToString() -> string!
+static Trulic.HostTesting.HostAnswer.Accepted.get -> Trulic.HostTesting.HostAnswer!
+static Trulic.HostTesting.HostAnswer.NotExposed.get -> Trulic.HostTesting.HostAnswer!
+static Trulic.HostTesting.HostAnswer.Rejected() -> Trulic.HostTesting.HostAnswer!
+static Trulic.HostTesting.HostAnswer.Rejected(object! rejection) -> Trulic.HostTesting.HostAnswer!
+static Trulic.HostTesting.HostAnswer.Rejected(string! name) -> Trulic.HostTesting.HostAnswer!
+static Trulic.HostTesting.HostCheck.RunAsync<TState, TStep, TError>(Trulic.HostTesting.IHostUnderTest<TState, TStep>! host, System.Func<TState, TStep, Trulic.Runtime.Result<Trulic.Runtime.DomainOutcome<TState>!, TError>>! rule, System.Collections.Generic.IReadOnlyList<Trulic.HostTesting.HostCase<TState, TStep>!>! cases) -> System.Threading.Tasks.Task<Trulic.HostTesting.HostReport!>!
+static Trulic.HostTesting.HostCheck.RunAsync<TState, TStep, TError>(Trulic.HostTesting.IHostUnderTest<TState, TStep>! host, System.Func<TState, TStep, Trulic.Runtime.Result<TState, TError>>! rule, System.Collections.Generic.IReadOnlyList<Trulic.HostTesting.HostCase<TState, TStep>!>! cases) -> System.Threading.Tasks.Task<Trulic.HostTesting.HostReport!>!
+static Trulic.HostTesting.HostCheck.RunAsync<TState, TStep>(Trulic.HostTesting.IHostUnderTest<TState, TStep>! host, System.Func<TState, TStep, TState>! rule, System.Collections.Generic.IReadOnlyList<Trulic.HostTesting.HostCase<TState, TStep>!>! cases) -> System.Threading.Tasks.Task<Trulic.HostTesting.HostReport!>!
+static Trulic.HostTesting.HostCheck.RunAsync<TState, TStep>(Trulic.HostTesting.IHostUnderTest<TState, TStep>! host, System.Func<TState, TStep, Trulic.Runtime.DomainOutcome<TState>!>! rule, System.Collections.Generic.IReadOnlyList<Trulic.HostTesting.HostCase<TState, TStep>!>! cases) -> System.Threading.Tasks.Task<Trulic.HostTesting.HostReport!>!
+static Trulic.HostTesting.HostEvents.NotExposed.get -> System.Collections.Generic.IEnumerable<object!>!

@@ -62,6 +62,8 @@ An adapter can handle an invalid input separately from a rule's declared
 rejections. See [the host example](language-reference.md#46-typed-net-calls)
 and [ADR-0017](adr/0017-spec-honesty-cuts-and-rejections.md#typed-net-calls).
 
+`Trulic.HostTesting` compares the host with the rules in a C# test ([ADR-0116](adr/0116-check-a-host-in-its-own-tests.md)). It depends only on `Trulic.Runtime`.
+
 ## 5. Serialization & Persistence
 
 Generated JSON converters apply the boundary rules in [§3.9.6](language-reference.md#396-working-with-generic-types).

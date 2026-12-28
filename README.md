@@ -358,7 +358,7 @@ The shell feeds validated data into the core and reacts to the explicit domain o
 
 ## Sample applications
 
-[Subscription billing](samples/subscription-billing/README.md) is a complete project to read or to start from. An ASP.NET Core API takes requests, EF Core saves the subscriptions in PostgreSQL, a scheduler charges each period, and an outbox sends the events. The rules for prices, trials, failed payments and cancellations are in Trulic, and the tests run against a real database.
+[Subscription billing](samples/subscription-billing/README.md) is a complete project to read or to start from. An ASP.NET Core API takes requests, EF Core saves the subscriptions in PostgreSQL, a scheduler charges each period, and an outbox sends the events. The rules for prices, trials, failed payments and cancellations are in Trulic, and the tests run against a real database. One of them [runs the same steps against the rules and the application](docs/usage-guide.md#158-check-a-host-against-its-rules), and finds a cancellation that is not saved.
 
 [Message consumer](samples/message-consumer/README.md) is a small worker that reads new and saved orders from two queues.
 

@@ -44,7 +44,7 @@ runs:
     - name: Pack and install the checked CLI
       shell: bash
       run: |
-        for proj in Trulic.{Cli,Runtime,SourceGenerator,AspNetCore,Verification.Execution,Testing}; do
+        for proj in Trulic.{Cli,Runtime,SourceGenerator,AspNetCore,HostTesting,Verification.Execution,Testing}; do
           dotnet pack "src/$proj/$proj.csproj" --no-build -c Release -o artifacts/release
           test -s "artifacts/release/$proj.$RELEASE_VERSION.nupkg"
           test -s "artifacts/release/$proj.$RELEASE_VERSION.snupkg"
