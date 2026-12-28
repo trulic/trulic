@@ -7,6 +7,21 @@ namespace Trulic.Compiler.Tests.Syntax;
 public class NegativeParserTests
 {
     [Theory]
+    [InlineData("pure Cost(): Integer { return (1 [#1]) + 2 }")]
+    [InlineData("pure Cost(): Integer { return 1 [#1] [#2] }")]
+    [InlineData("const Cost: Integer = 1 [#1, Policy]")]
+    [InlineData("const Cost: Integer = 1 [#0]")]
+    [InlineData("[#1]: \"Question?\" { alternative \"Other\" }")]
+    [InlineData("[#Policy.Rate]: \"Question?\"")]
+    [InlineData("[#1]: \"Question?\" { reference [#Other.1] }")]
+    public void InvalidDecisionSyntax(string declaration)
+    {
+        var (module, diagnostics) = TrulicParser.TryParse("module Fees\n" + declaration);
+        Assert.Null(module);
+        Assert.Equal(("TRULIC1001", 2), (diagnostics[0].Code, diagnostics[0].Location.Line));
+    }
+
+    [Theory]
     [InlineData("Go(Open) is { A and B }", "Use `&&` in place of `and`.")]
     [InlineData("then Go == Open", "Start a history with a command or a list of facts.")]
     [InlineData("and Check() == true", "Start a history with a command or a list of facts.")]

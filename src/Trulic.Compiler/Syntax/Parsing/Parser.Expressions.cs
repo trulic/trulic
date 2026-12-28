@@ -1848,6 +1848,7 @@ public sealed partial class Parser
         SkipNewlines();
 
         ParseMatchArmBody(statementPosition);
+        ParseDecisions(arm: true);
     }
 
     private void ParseMatchArmBody(bool statementPosition)
@@ -1860,7 +1861,7 @@ public sealed partial class Parser
 
         if (statementPosition)
         {
-            if (TryParseKeywordStatement(matchIsStatement: true) is null)
+            if (TryParseKeywordStatement(matchIsStatement: true, inArm: true) is null)
             {
                 throw Error(
                     $"expected a block or statement (`let`, `return`, `reject`, `emit`, `if`, or `match`) in a statement `match` arm, found {DescribeActual(Current)}",
@@ -1873,7 +1874,7 @@ public sealed partial class Parser
 
         if (Kind == TokenKind.If)
             throw IfAsValueError();
-        ParseStandaloneStatement();
+        ParseStandaloneStatement(inArm: true);
     }
 
     /// <summary>Whether the <c>match</c> at the cursor lists its inputs: <c>match (a, b)</c> or <c>match ()</c>. One
@@ -1987,9 +1988,10 @@ public sealed partial class Parser
             help: "an arm over several inputs is written `(pattern, ...) => result`");
         SkipNewlines();
         if (Kind == TokenKind.Reject)
-            ParseRejectStatement();
+            ParseRejectStatement(inArm: true);
         else
             _ = ParseExpr();
+        ParseDecisions(arm: true);
     }
 
     private FieldAssignmentInfo ParseFieldAssignmentInternal() =>

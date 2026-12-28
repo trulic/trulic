@@ -39,18 +39,21 @@ public static class DocumentationHtmlEmitter
         var usedIds = new HashSet<string>(StringComparer.Ordinal);
         var pageIds = pages.Where(p => p.Module is not null).ToDictionary(p => p.Module + ".md", p => p.Id, StringComparer.Ordinal);
 
+        var decisionUrls = DocumentationMarkdownEmitter.DecisionUrls(docs);
         var views = new[]
         {
             DocumentationMarkdownEmitter.Glossary, DocumentationMarkdownEmitter.Requirements,
-            DocumentationMarkdownEmitter.Flows, DocumentationMarkdownEmitter.Governance,
+            DocumentationMarkdownEmitter.Flows, DocumentationMarkdownEmitter.Governance, DocumentationMarkdownEmitter.DecisionLog,
         }.ToDictionary(name => DocumentationMarkdownEmitter.ViewFile(docs, name), name => name.ToLowerInvariant(), StringComparer.Ordinal);
 
         string? LinkTarget(string url)
         {
+            if (decisionUrls.Contains(url)) return url;
             var hash = url.IndexOf('#');
             var path = hash < 0 ? url : url.Substring(0, hash);
             if (views.TryGetValue(path, out var viewId))
-                return pages.Any(p => p.Id == viewId) ? "#" + viewId : null;
+                return pages.Any(p => p.Id == viewId) ? "#" + viewId +
+                    (hash >= 0 && viewId == "decisions" ? url.Substring(hash + 1) : "") : null;
             return path switch
             {
                 "README.md" => "#index",

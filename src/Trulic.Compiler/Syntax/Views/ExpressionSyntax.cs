@@ -396,7 +396,7 @@ public sealed class MatchArmSyntax : SyntaxView
         {
             var children = Node.ChildrenArray;
             for (var i = children.Length - 1; i >= 0; i--)
-                if (children[i] is SyntaxNode child && child.Kind != SyntaxKind.GuardClause && !SyntaxViews.IsValue(child.Kind))
+                if (children[i] is SyntaxNode child && child.Kind is not (SyntaxKind.GuardClause or SyntaxKind.DecisionGroup) && !SyntaxViews.IsValue(child.Kind))
                     return Of(child);
             return null;
         }

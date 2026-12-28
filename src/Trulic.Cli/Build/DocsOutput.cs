@@ -481,6 +481,7 @@ internal static class DocsOutput
                         WriteArtifact(page.Module + ".md", page.Markdown);
                 }
 
+                var decisions = DocumentationMarkdownEmitter.EmitDecisions(docs);
                 var glossary = DocumentationMarkdownEmitter.EmitGlossary(docs);
                 var requirements = DocumentationMarkdownEmitter.EmitRequirements(docs);
                 var events = DocumentationMarkdownEmitter.EmitEvents(docs);
@@ -491,6 +492,8 @@ internal static class DocsOutput
 
                 if (markdown)
                 {
+                    if (decisions is not null)
+                        WriteArtifact(DocumentationMarkdownEmitter.ViewFile(docs, DocumentationMarkdownEmitter.DecisionLog), decisions);
                     if (glossary is not null)
                         WriteArtifact(DocumentationMarkdownEmitter.ViewFile(docs, DocumentationMarkdownEmitter.Glossary), glossary);
                     if (requirements is not null)
@@ -507,6 +510,8 @@ internal static class DocsOutput
                 if (html)
                 {
                     List<HtmlDocPage> pages = [new("index", "Modules", index, null), .. DocumentationMarkdownEmitter.ModulePages(docs, badgeMark, cancellationToken)];
+                    if (decisions is not null)
+                        pages.Add(new HtmlDocPage("decisions", "Decision log", decisions, null));
                     if (glossary is not null)
                         pages.Add(new HtmlDocPage("glossary", "Glossary", glossary, null));
                     if (requirements is not null)

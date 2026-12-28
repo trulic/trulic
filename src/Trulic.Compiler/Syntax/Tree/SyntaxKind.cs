@@ -21,6 +21,10 @@ public enum SyntaxKind
     ImportList,
     Rationale,
     DocComment,
+    DecisionDefinition,
+    DecisionGroup,
+    DecisionMarker,
+    DecisionField,
 
     // Declarations
     TypeAliasDeclaration,

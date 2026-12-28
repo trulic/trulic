@@ -116,7 +116,7 @@ public static partial class DocSystemBuilder
             ? new DocRunFacts { BuildStatus = rawRun.BuildStatus, EvidenceRevision = rawRun.EvidenceRevision, SourceFiles = rawRun.SourceFiles }
             : rawRun;
         var context = new Context(modules, inferred, DocOutcomeOwners.Complexities(analysed),
-            HirOver(analysed, modules), config ?? TrulicProjectConfig.Empty, effectiveRun);
+            HirOver(analysed, modules), config ?? TrulicProjectConfig.Empty, effectiveRun, analysed.Decisions);
 
         var diagnostics = new List<DocDiagnostic>();
         var built = new List<DocModule>();
@@ -165,6 +165,7 @@ public static partial class DocSystemBuilder
             context.Config.Trackers)
         {
             Build = context.Run.BuildStatus,
+            Decisions = Decisions(analysed.Decisions, documented),
             Events = events,
             Revision = revision,
             Explanations = DocExplanations.English(built),
@@ -236,8 +237,9 @@ public static partial class DocSystemBuilder
 
         public Context(
             IReadOnlyList<ParsedModule> modules, DocInferredTypes inferred, IReadOnlyDictionary<string, int> complexities,
-            IReadOnlyList<BoundModule> hir, TrulicProjectConfig config, DocRunFacts run)
+            IReadOnlyList<BoundModule> hir, TrulicProjectConfig config, DocRunFacts run, DecisionIndex decisions)
         {
+            DecisionIndex = decisions;
             _modules = modules;
             _hirOf = new Dictionary<ParsedModule, BoundModule>(ModuleIdentity.Instance);
             for (var i = 0; i < modules.Count; i++)
@@ -249,7 +251,7 @@ public static partial class DocSystemBuilder
             Inferred = inferred;
             ExternTaint = ExternTaintAnalyzer.Analyze(modules);
             Redaction = new DocRedaction(Hir);
-            Withheld = DocListing.Withheld(Hir, Redaction);
+            Withheld = DocListing.Withheld(Hir, Redaction, decisions);
             Run = ProtectImplementations(run, Redaction.Implementations);
             RejectionErrors = inferred.RejectionErrors(Hir);
             ModuleLookup = ModuleVisibility.BuildModuleLookup(modules);
@@ -267,6 +269,7 @@ public static partial class DocSystemBuilder
         private CoreEvaluator? _evaluator;
 
         public IReadOnlyDictionary<string, int> Complexities { get; }
+        public DecisionIndex DecisionIndex { get; }
         public HashSet<string> Withheld { get; }
         public bool Embeds(string module) => Config.Docs.Source == DocsConfig.Embedded && !Withheld.Contains(module);
         public TrulicProjectConfig Config { get; }

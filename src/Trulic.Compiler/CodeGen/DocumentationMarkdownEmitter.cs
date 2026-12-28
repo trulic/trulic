@@ -197,6 +197,9 @@ public static partial class DocumentationMarkdownEmitter
             WriteIndexGroup(sb, IndexNode.Build(docs.Modules), level: startLevel, docs.Trackers, badgeMark, moduleErrors);
         }
 
+        if (docs.Decisions.Count > 0)
+            sb.Append($"\n## Business decisions\n\n- [Decision log]({ViewFile(docs, DecisionLog)})\n");
+
         var hasGlossary = HasGlossary(docs);
         if (hasGlossary || hasRequirements || hasGovernance || docs.Events.Count > 0)
         {
@@ -498,6 +501,7 @@ public static partial class DocumentationMarkdownEmitter
         if (module.Project is { } project)
             sb.Append("_Project: `").Append(project).Append("`_\n\n");
 
+        WriteTargets(docs, page);
         var imports = sb.Length;
         if (module.EmitNamespace is { } emitNamespace)
             sb.Append("_Emit namespace: `").Append(emitNamespace).Append("`_\n\n");
@@ -635,6 +639,13 @@ public static partial class DocumentationMarkdownEmitter
         public DocBranchLabels? Labels(string owner) =>
             docs.Explanations is { Language: "en" } layer && layer.Items.TryGetValue(owner, out var labels)
                 ? new(EscapeInline(labels.WhenTrue), EscapeInline(labels.WhenFalse)) : null;
+
+        public void Decisions(IReadOnlyList<string> ids)
+        {
+            foreach (var id in ids)
+                if (docs.Decisions.FirstOrDefault(d => d.Id == id) is { } entry)
+                    AppendDecision(Builder, docs, entry);
+        }
 
         public string Link(string text) => TrackerLinkSubstitution.Apply(text, Trackers);
 
@@ -840,6 +851,7 @@ public static partial class DocumentationMarkdownEmitter
             sb.Append(InlineCode(check.Label)).Append(' ');
         }
         sb.Append(InlineCode(check.Condition)).Append(" rejects ").Append(InlineCode(check.Rejects));
+        page.Decisions(check.DecisionIds);
         if (check.Because is not null)
         {
             if (page.Reader is not null) sb.Append(" · Author’s reason");
@@ -1450,6 +1462,7 @@ public static partial class DocumentationMarkdownEmitter
                     };
                     sb.Append(' ').Append(execution);
                 }
+                page.Decisions(assertion.DecisionIds);
                 sb.Append('\n');
                 AppendChecks(sb, assertion);
             }
@@ -1503,7 +1516,9 @@ public static partial class DocumentationMarkdownEmitter
                 sb.Append("  - Assumption evidence: ").Append(assumptions).Append('\n');
             foreach (var assertion in claim.Assertions)
             {
-                sb.Append("  - ").Append(FormatVerifyAssertion(assertion)).Append('\n');
+                sb.Append("  - ").Append(FormatVerifyAssertion(assertion));
+                page.Decisions(assertion.DecisionIds);
+                sb.Append('\n');
                 AppendChecks(sb, assertion);
             }
         }

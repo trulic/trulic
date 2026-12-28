@@ -25,7 +25,11 @@ public sealed record DocSystem(
     [property: Description("The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier.")]
     IReadOnlyDictionary<string, string> Trackers)
 {
-    public const string ArtifactVersion = "0.75";
+    public const string ArtifactVersion = "0.76";
+
+    [DocOptional]
+    [Description("Business questions and decisions. A restricted entry discloses only its status.")]
+    public IReadOnlyList<DocDecision> Decisions { get; init; } = [];
 
     [DocOptional]
     public DocWorkTotals? Work => DocWorkTotals.Of(Modules.Select(module => module.Work));
@@ -320,6 +324,9 @@ public sealed record DocCheck(
     [property: Description("The `because \"…\"` rationale.")]
     string? Because)
 {
+    [DocOptional]
+    public IReadOnlyList<string> DecisionIds { get; init; } = [];
+
     [DocOptional]
     [Description("Qualified names of what the condition uses. Absent when it hides a protected value.")]
     public IReadOnlyList<string> Uses { get; init; } = [];
@@ -849,6 +856,9 @@ public sealed record DocAssertion(
     [property: Description("The outcomes the row's subject took when the build ran it, each with the owner whose body holds it, sorted: the outcomes coverage credits to the row. A call the row's inputs or expected value make takes none. Absent when the build did not run the row; a forall claim's rows have none, since a proof or a sample runs no row.")]
     IReadOnlyList<DocOutcomeId>? Taken)
 {
+    [DocOptional]
+    public IReadOnlyList<string> DecisionIds { get; init; } = [];
+
     [DocOptional]
     [Description("The step of a multi-step example. An independent row has no history.")]
     public DocHistory? History { get; init; }

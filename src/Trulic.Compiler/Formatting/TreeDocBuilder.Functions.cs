@@ -85,7 +85,7 @@ internal sealed partial class TreeDocBuilder
         }
 
         var body = f.ChildNode(SyntaxKind.Block);
-        var doc = header;
+        var doc = body is null ? WithDecisions(f, header) : header;
         if (spec.Count > 0 || body is null)
             doc = WithComment(doc, headerComment);
         if (spec.Count > 0)
@@ -93,8 +93,8 @@ internal sealed partial class TreeDocBuilder
         // A body opens on the signature's line, unless clauses come between them.
         if (body is not null)
             doc = spec.Count > 0
-                ? Doc.Concat(doc, Doc.Hardline, BuildBlock(body))
-                : Doc.Concat(doc, T(" "), BuildBlock(body, headerComment: headerComment));
+                ? Doc.Concat(doc, Doc.Hardline, WithDecisions(f, Doc.Nil), BuildBlock(body))
+                : Doc.Concat(WithDecisions(f, doc), T(" "), BuildBlock(body, headerComment: headerComment));
 
         return WithDocAndTags(f, doc, tags);
     }
@@ -144,7 +144,9 @@ internal sealed partial class TreeDocBuilder
     private static Doc FulfillsClause(SyntaxNode clause) =>
         T("fulfills(" + string.Join(", ", clause.ChildTokens(TokenKind.StringLiteral).Select(r => Quote(r.Value))) + ")");
 
-    private Doc BuildCheckClause(SyntaxNode c)
+    private Doc BuildCheckClause(SyntaxNode c) => WithDecisions(c, CheckText(c));
+
+    private Doc CheckText(SyntaxNode c)
     {
         var expressions = c.ChildNodes().Where(n => n.Kind != SyntaxKind.BecauseClause).ToList();
         var condition = expressions[0];
@@ -189,6 +191,7 @@ internal sealed partial class TreeDocBuilder
             header = Doc.Concat(header, T(" "), FulfillsClause(fulfills));
         if (v.ChildNode(SyntaxKind.BecauseClause) is { } reason)
             header = Doc.Concat(header, T(" because " + Quote(reason.ChildToken(TokenKind.StringLiteral)!.Value)));
+        header = WithDecisions(v, header);
         var assertions = v.ChildNodes(SyntaxKind.VerifyRow).ToList();
         // A block of one row and no comment stays on one line when it fits.
         if (assertions is [var only]
@@ -203,7 +206,9 @@ internal sealed partial class TreeDocBuilder
 
     /// <summary>The doc of a verify row; with <paramref name="bareInput"/>, a row of inputs shows its first
     /// input without the parentheses, as a type alias's row is quoted.</summary>
-    private Doc BuildAssertion(SyntaxNode row, bool bareInput = false)
+    private Doc BuildAssertion(SyntaxNode row, bool bareInput = false) => WithDecisions(row, AssertionText(row, bareInput));
+
+    private Doc AssertionText(SyntaxNode row, bool bareInput)
     {
         if (row.ChildNode(SyntaxKind.AssertExpectation) is { } law)
             return Doc.Concat(T("assert "), Expr(law.ChildNodes().Single()));
@@ -234,7 +239,7 @@ internal sealed partial class TreeDocBuilder
             var prefix = step.Kind == TokenKind.And ? "and " + row.ChildToken(TokenKind.TypeIdentifier)!.Value : "then ";
             inputs = Doc.Concat(T(prefix), inputs);
         }
-        var expectation = row.ChildNodes().Last(node => node.Kind is not (SyntaxKind.FlowGiven or SyntaxKind.FlowExpect));
+        var expectation = row.ChildNodes().Last(node => node.Kind is not (SyntaxKind.FlowGiven or SyntaxKind.FlowExpect or SyntaxKind.DecisionGroup));
         var result = Doc.Concat(inputs, T(" "), BuildExpectation(expectation));
         return WithClauses(result, row, withUpdates: false);
     }
@@ -313,7 +318,7 @@ internal sealed partial class TreeDocBuilder
             header = Doc.Concat(header, T(" where "), Expr(where.ChildNodes().Single()));
 
         var rows = block.ChildNodes(SyntaxKind.VerifyRow).Select(a => Member(a, () => BuildAssertion(a))).ToList();
-        return WithDocAndTags(block, BracedMembers(header, LineOf(block.ChildToken(TokenKind.LBrace)!), rows, Closing(block)));
+        return WithDocAndTags(block, BracedMembers(WithDecisions(block, header), LineOf(block.ChildToken(TokenKind.LBrace)!), rows, Closing(block)));
     }
 
     private Doc BuildTransitions(SyntaxNode t)
@@ -371,7 +376,7 @@ internal sealed partial class TreeDocBuilder
             }
         }
         var items = members.OrderBy(m => m.TopLine).ThenBy(m => m.Group).Select(m => m.Item).ToList();
-        return WithDocAndTags(t, BracedMembers(header, LineOf(keyword), items, Closing(t)));
+        return WithDocAndTags(t, BracedMembers(WithDecisions(t, header), LineOf(keyword), items, Closing(t)));
     }
 
     private Doc BuildTransitionEntry(SyntaxNode e)
@@ -398,12 +403,12 @@ internal sealed partial class TreeDocBuilder
         Doc body;
         if (e.ChildNode(SyntaxKind.TransitionClauses) is { } clauses)
         {
-            body = WithClauses(header, clauses, withUpdates: true);
+            body = WithDecisions(e, WithClauses(header, clauses, withUpdates: true));
         }
         else if (arrows.Count == 1 && otherwise is null && rationale is null
             && (e.ChildToken(TokenKind.LBrace) is null || LineOf(e.LastToken()!) == LineOf(self) || !HasCommentInside(e, self)))
         {
-            body = Doc.Concat(header, T(": "), BuildTransitionArrow(arrows[0]));
+            body = WithDecisions(e, Doc.Concat(header, T(": "), BuildTransitionArrow(arrows[0])));
         }
         else
         {
@@ -414,7 +419,7 @@ internal sealed partial class TreeDocBuilder
                 members.Add(new MemberItem(First(otherwise), otherwise.LastToken()!, LineOf(error), () => Doc.Concat(T("otherwise rejects "), Expr(error))));
             }
             var opening = e.ChildToken(TokenKind.LBrace) ?? self;
-            body = BracedMembers(header, LineOf(opening), members, Closing(e));
+            body = BracedMembers(WithDecisions(e, header), LineOf(opening), members, Closing(e));
         }
         return WithDocAndTags(e, body);
     }

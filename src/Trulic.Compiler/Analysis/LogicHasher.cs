@@ -191,7 +191,8 @@ public static partial class LogicHasher
             {
                 case SyntaxNode child:
                     if (child.Kind is SyntaxKind.DocComment or SyntaxKind.Rationale
-                        or SyntaxKind.BecauseClause or SyntaxKind.FulfillsClause)
+                        or SyntaxKind.BecauseClause or SyntaxKind.FulfillsClause
+                        or SyntaxKind.DecisionGroup or SyntaxKind.DecisionDefinition)
                         continue;
                     WriteSyntaxNode(child, output);
                     break;

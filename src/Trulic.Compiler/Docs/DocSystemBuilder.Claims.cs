@@ -30,6 +30,7 @@ public static partial class DocSystemBuilder
                 message,
                 check.Because)
             {
+                DecisionIds = Attached(scope.Context.DecisionIndex, check.Syntax),
                 Uses = Hides(condition) ? [] : scope.Context.Code.Uses(scope.Hir, [check.Condition]),
             });
         }
@@ -229,6 +230,7 @@ public static partial class DocSystemBuilder
             StartKind = !row.ContinuesHistory && transitionRows && transitions is not null
                 ? ClassifyStartKind(row, shown.From, transitionHost, transitions)
                 : null,
+            DecisionIds = Attached(scope.Context.DecisionIndex, row.Syntax),
             Checks = DocRowChecks.Of(row, function, scope.Hir),
             InputUses = hidesFlow || shown.Inputs.Any(input => Hides(input.Value.Spelling)) ? []
                 : scope.Context.Code.Uses(scope.Hir, [.. row.Inputs.Skip(row.Query is null ? 0 : 1), .. row.Participants.Take(given)]),

@@ -14,6 +14,8 @@ public record AnalysisResult(
     IReadOnlyList<ModuleDiagnostic> ModuleDiagnostics,
     IReadOnlyList<ParsedModule> Modules)
 {
+    internal DecisionIndex Decisions { get; init; } = DecisionIndex.Empty;
+
     internal ModuleAnalysisSet? Analyses { get; init; }
 
     internal IReadOnlyList<IReadOnlyList<PreconditionRewrite>>? PreconditionRewrites { get; init; }
@@ -869,9 +871,11 @@ public sealed class SemanticAnalyzer
             }
         }
 
+        var decisions = DecisionIndex.Bind(inputs, hir, config, configDirectory, projectOf, moduleDiagnostics);
         analysed = new AnalysisResult(primaryTable, moduleDiagnostics.Select(d => d.Diagnostic).ToList(),
             moduleDiagnostics, inputs)
         {
+            Decisions = decisions,
             Expanded = modules,
             Analyses = writtenAnalyses.AnsweringFor(inputs), PreconditionRewrites = preconditionRewrites, Inputs = inputs, Bound = hir,
             Program = change is null ? new ProgramFacts(tables, governedUnions, eventUnions, eventUnionsKnown) : null,

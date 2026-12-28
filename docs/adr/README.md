@@ -20,6 +20,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0017. The language reference describes what ships](0017-spec-honesty-cuts-and-rejections.md)
 - [0050. Give each project an explicit boundary](0050-projects-references-and-workspaces.md)
 - [0058. Keep the domain library separate from host code by default](0058-standalone-domain-library-boundary.md)
+- [0116. Keep business answers separate from verification](0116-business-decisions.md)
 
 ## Names, calls and expressions
 

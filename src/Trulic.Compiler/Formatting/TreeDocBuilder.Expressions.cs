@@ -41,12 +41,12 @@ internal sealed partial class TreeDocBuilder
         {
             case SyntaxKind.LetStatement:
                 var typeAnno = node.ChildNode(SyntaxKind.TypeReference) is { } type ? ": " + TypeText(type) : string.Empty;
-                var value = node.ChildNodes().Last();
-                return Doc.Concat(T("let " + node.ChildToken(TokenKind.Identifier)!.Value + typeAnno + " = "), Expr(value));
+                var value = WithoutDecisions(node).Last();
+                return WithDecisions(node, Doc.Concat(T("let " + node.ChildToken(TokenKind.Identifier)!.Value + typeAnno + " = "), Expr(value)));
             case SyntaxKind.ReturnStatement:
-                return Doc.Concat(T("return "), Expr(node.ChildNodes().Single()));
+                return WithDecisions(node, Doc.Concat(T("return "), Expr(WithoutDecisions(node).Single())));
             case SyntaxKind.RejectStatement:
-                return Doc.Concat(T("reject "), Expr(node.ChildNodes().Single()));
+                return WithDecisions(node, Doc.Concat(T("reject "), Expr(WithoutDecisions(node).Single())));
             case SyntaxKind.EmitStatement:
                 return Doc.Concat(T("emit "), Expr(node.ChildNodes().Single()));
             case SyntaxKind.IfStatement:
@@ -64,14 +64,14 @@ internal sealed partial class TreeDocBuilder
 
     private Doc BuildIfStatement(SyntaxNode ifs)
     {
-        var nodes = ifs.ChildNodes().ToList();
-        var doc = Doc.Concat(T("if ("), Expr(nodes[0]), T(") "), BuildBlock(nodes[1]));
+        var nodes = WithoutDecisions(ifs).ToList();
+        var doc = Doc.Concat(T("if ("), Expr(nodes[0]), WithDecisions(ifs, T(")")), T(" "), BuildBlock(nodes[1]));
         if (ifs.ChildNode(SyntaxKind.ElseClause) is { } elseClause)
         {
-            var branch = elseClause.ChildNodes().Single();
+            var branch = WithoutDecisions(elseClause).Single();
             // A comment after the closing brace keeps its line, so `else` starts the next one.
             var comment = TrailingAtLineEnd(Closing(nodes[1]));
-            doc = Doc.Concat(WithComment(doc, comment), comment is null ? T(" ") : Doc.Hardline, T("else "), branch.Kind == SyntaxKind.IfStatement
+            doc = Doc.Concat(WithComment(doc, comment), comment is null ? T(" ") : Doc.Hardline, WithDecisions(elseClause, T("else")), T(" "), branch.Kind == SyntaxKind.IfStatement
                 ? BuildIfStatement(branch)
                 : BuildBlock(branch));
         }
@@ -333,7 +333,7 @@ internal sealed partial class TreeDocBuilder
     /// <c>{ … }</c>.</summary>
     private Doc BuildMatchArm(SyntaxNode arm, bool elideBlock = false)
     {
-        var nodes = arm.ChildNodes().ToList();
+        var nodes = WithoutDecisions(arm).ToList();
         var guardClause = arm.ChildNode(SyntaxKind.GuardClause);
         var head = BuildArmPattern(nodes[0], hasGuard: guardClause is not null);
         Doc guard;
@@ -354,7 +354,7 @@ internal sealed partial class TreeDocBuilder
         var bodyDoc = body.Kind != SyntaxKind.Block ? Doc.Concat(T(" "), BuildStatement(body))
             : elideBlock ? T(" { … }")
             : Doc.Concat(T(" "), BuildBlock(body));
-        return Doc.Concat(head, guard, T(" =>"), bodyDoc);
+        return WithDecisions(arm, Doc.Concat(head, guard, T(" =>"), bodyDoc));
     }
 
     private Doc BuildArmPattern(SyntaxNode pattern, bool hasGuard)
@@ -447,8 +447,8 @@ internal sealed partial class TreeDocBuilder
     {
         var patterns = row.ChildNode(SyntaxKind.TablePatternList)!.ChildNodes().Select(BuildPattern).ToList();
         var head = Doc.Concat(T("("), Doc.Join(T(", "), patterns), T(")"));
-        var result = row.ChildNodes().Last();
-        return Doc.Concat(head, T(" => "), result.Kind == SyntaxKind.RejectStatement ? BuildStatement(result) : Expr(result));
+        var result = WithoutDecisions(row).Last();
+        return WithDecisions(row, Doc.Concat(head, T(" => "), result.Kind == SyntaxKind.RejectStatement ? BuildStatement(result) : Expr(result)));
     }
 
     private Doc BuildPattern(SyntaxNode pattern)

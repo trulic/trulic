@@ -124,6 +124,8 @@ public sealed partial class Parser
                 ExpectImplPath();
         }
 
+        ParseDecisions();
+
         void ExpectImplPath() => Expect(
             TokenKind.StringLiteral,
             "after `impl` for the host implementation file",
@@ -229,12 +231,22 @@ public sealed partial class Parser
         var start = Checkpoint();
         var hasDoc = ParseDocComments();
 
+        var tagStart = _pos;
         var hasTags = false;
         while (Kind == TokenKind.At)
         {
             ParseTagApplication();
             hasTags = true;
             SkipNewlines();
+        }
+
+        if (StartsDecisions(_pos))
+        {
+            if (hasDoc || (hasTags && (TokenAt(tagStart + 1).Value != "Secret" || NextNonNewlineIndex(tagStart + 2) != _pos)))
+                throw Error("Only `@Secret` can precede a decision definition.", Current);
+            ParseDecisionDefinition();
+            _cst.AbsorbLeading(start);
+            return;
         }
 
         var isPrivate = Kind == TokenKind.Private;
@@ -527,6 +539,7 @@ public sealed partial class Parser
         Expect(TokenKind.Colon, $"after the field name `{name.Value}`",
             help: "fields are written `Name: Type`");
         _ = ParseTypeRefInternal();
+        ParseDecisions();
     }
 
     internal void ParseParamDeclInternal()
@@ -605,6 +618,7 @@ public sealed partial class Parser
         Expect(TokenKind.Colon, $"after the type alias name `{name.Value}`",
             help: "type aliases are written `type Name: BaseType`");
         _ = ParseTypeRefInternal();
+        ParseDecisions();
 
         SkipNewlines();
         while (IsContextual("check"))
@@ -674,6 +688,7 @@ public sealed partial class Parser
         {
             Reset(saved);
         }
+        ParseDecisions();
     }
 
     internal static bool StringContinuesAsCondition(Token afterString) =>
@@ -694,6 +709,7 @@ public sealed partial class Parser
         Advance(); // trait
 
         var name = Expect(TokenKind.TypeIdentifier, "after `trait` to name it");
+        ParseDecisions(beforeBrace: true);
         Expect(TokenKind.LBrace, $"to open the body of trait `{name.Value}`");
         SkipNewlines();
 
@@ -738,8 +754,9 @@ public sealed partial class Parser
                 SkipNewlines();
                 Expect(TokenKind.RParen, $"to close the type cases of union `{name.Value}`");
             }
+            ParseDecisions();
             if (InlineCasesFollow())
-                ParseVariantBody("union", name.Value);
+                ParseVariantBody("union", name.Value, markedHeader: true);
             return;
         }
 
@@ -766,8 +783,10 @@ public sealed partial class Parser
         ParseVariantBody("error", name.Value);
     }
 
-    private void ParseVariantBody(string kind, string name)
+    private void ParseVariantBody(string kind, string name, bool markedHeader = false)
     {
+        if (!markedHeader)
+            ParseDecisions(beforeBrace: true);
         Expect(TokenKind.LBrace, $"to open the body of {kind} `{name}`",
             help: $"{kind} declarations list their variants in braces: `{kind} {name} {{ VariantA, VariantB }}`");
         SkipNewlines();
@@ -832,6 +851,7 @@ public sealed partial class Parser
             _ = ParseCommaSep(ParseVariantField, TokenKind.RParen);
             Expect(TokenKind.RParen, $"to close the fields of variant `{name.Value}`");
         }
+        ParseDecisions();
     }
 
     private void ParseEnumDecl()
@@ -841,6 +861,7 @@ public sealed partial class Parser
 
         var name = Expect(TokenKind.TypeIdentifier, "after `enum` to name it");
 
+        ParseDecisions(beforeBrace: true);
         Expect(TokenKind.LBrace, $"to open the body of enum `{name.Value}`",
             help: $"enum declarations list their members in braces: `enum {name.Value} {{ Active, Closed }}`");
         SkipNewlines();
@@ -906,6 +927,7 @@ public sealed partial class Parser
             Expect(TokenKind.StringLiteral, $"for the alias of enum member `{name.Value}`",
                 help: "an alias is a string literal: `PastDue as \"past_due\"`");
         }
+        ParseDecisions();
     }
 
     private void ParseVariantField()
@@ -918,6 +940,7 @@ public sealed partial class Parser
         Expect(TokenKind.Colon, $"after the variant field name `{name.Value}`",
             help: "variant fields are written `Name: Type`");
         _ = ParseTypeRefInternal();
+        ParseDecisions();
     }
 
     private void ParseShapeDecl()
@@ -975,6 +998,7 @@ public sealed partial class Parser
 
     private void ParseShapeBody(string kind, string name)
     {
+        ParseDecisions(beforeBrace: true);
         Expect(TokenKind.LBrace, $"to open the body of {kind} `{name}`");
         SkipNewlines();
 
@@ -1050,6 +1074,7 @@ public sealed partial class Parser
             Advance();
             _ = ParseTypeRefInternal();
         }
+        ParseDecisions(beforeBrace: true);
         Expect(TokenKind.LBrace, $"to open example `{name.Value}`");
         SkipNewlines();
 
@@ -1118,6 +1143,7 @@ public sealed partial class Parser
         if (IsContextual("blocks"))
             throw Error("tags no longer support `blocks`", Current,
                 help: "replace `blocks [...]` with `redacts` to keep values hidden. Keep `propagates` if present");
+        ParseDecisions();
         if (propagates || redacts) return;
 
         if (Kind == TokenKind.LBrace)
@@ -1151,6 +1177,7 @@ public sealed partial class Parser
                 help: "constants are written `const Name: Type = value`");
             SkipNewlines();
             _ = ParseExpr();
+            ParseDecisions();
         }
     }
 
@@ -1170,6 +1197,7 @@ public sealed partial class Parser
             _ = ParseTypeRefInternal();
         }
 
+        ParseDecisions(beforeBrace: true);
         Expect(TokenKind.LBrace, $"to open projection `{name.Value}`");
         SkipNewlines();
 
@@ -1310,6 +1338,7 @@ public sealed partial class Parser
             SkipNewlines();
         }
 
+        ParseDecisions(beforeBrace: true);
         if (Kind != TokenKind.LBrace)
         {
             throw Error(
@@ -1437,6 +1466,7 @@ public sealed partial class Parser
             help: "function signatures are written `Name(params): ReturnType`");
         ParseReturnTags();
         _ = ParseTypeRefInternal();
+        ParseDecisions();
         SkipNewlines();
 
         var hasBecause = false;
@@ -1585,6 +1615,7 @@ public sealed partial class Parser
                 "`forall` is only allowed on a function's or a `transitions` block's `verify` block",
                 Current,
                 help: "state the universal claim on the function or the transition it is about, or write example rows here: `verify \"...\" { ... }`");
+        ParseDecisions(beforeBrace: true);
         Expect(TokenKind.LBrace, "to open the verify block");
     }
 
@@ -1632,6 +1663,7 @@ public sealed partial class Parser
         }
         SkipNewlines();
         ParseVerifyExpectation(VerifyExpectationSet.Full, forall);
+        ParseDecisions();
     }
 
     private void ParseVerifyInput()
@@ -1937,6 +1969,7 @@ public sealed partial class Parser
             AdvanceContextual(TokenKind.Assert); // assert
             _ = ParseExpr();
         }
+        ParseDecisions();
     }
 
     private void ParseTransitionForallBlock()
@@ -1987,6 +2020,7 @@ public sealed partial class Parser
                 SkipNewlines();
             }
 
+            ParseDecisions(beforeBrace: true);
             Expect(TokenKind.LBrace, "to open the `forall` block");
             SkipNewlines();
 
@@ -2051,7 +2085,7 @@ public sealed partial class Parser
                     help: "write `transitions { ... }` inside the union");
             }
         }
-        else if (Kind != TokenKind.LBrace)
+        else if (Kind != TokenKind.LBrace && !StartsDecisions(_pos))
         {
             ExpectContextual("on", TokenKind.On, "after `transitions` to name the state field",
                 help: "transitions blocks are written `transitions on <FieldName> { ... }`, or `transitions { ... }` when the whole record is the state");
@@ -2075,6 +2109,7 @@ public sealed partial class Parser
 
     private void ParseTransitionsBody(TransitionsHost host)
     {
+        ParseDecisions(beforeBrace: true);
         Expect(TokenKind.LBrace, "to open the `transitions` block");
         SkipNewlines();
 
@@ -2413,6 +2448,7 @@ public sealed partial class Parser
         {
             Advance();
             _ = ParseTransitionArrow();
+            ParseDecisions();
             return;
         }
 
@@ -2420,9 +2456,11 @@ public sealed partial class Parser
             && (NextPastNewlinesIsContextual("check") || NextPastNewlinesIsContextual("with") || NextPastNewlinesIsContextual("emits") || NextPastNewlinesIsContextual("fulfills")))
         {
             ParseTransitionClauses();
+            ParseDecisions();
             return;
         }
 
+        ParseDecisions(beforeBrace: true);
         Expect(TokenKind.LBrace, $"to open the transition `{name.Value}`",
             help: !clausesOnlyAllowed
                 ? $"a transition is one arrow, `{name.Value}: From => To`, or a block of arrows, `{name.Value} {{ From => To ... }}`"
@@ -2835,6 +2873,7 @@ public sealed partial class Parser
             SkipNewlines();
         }
         ParseStepExpectation(VerifyExpectationSet.Command);
+        ParseDecisions();
     }
 
     private int? _stepExpressionDepth;
@@ -2881,6 +2920,8 @@ public sealed partial class Parser
             Participants(SyntaxKind.FlowGiven, "given");
             Participants(SyntaxKind.FlowExpect, "expect");
         }
+
+        ParseDecisions();
 
         void Participants(SyntaxKind kind, string keyword)
         {
@@ -2952,5 +2993,6 @@ public sealed partial class Parser
 
         SkipNewlines();
         ParseVerifyExpectation(VerifyExpectationSet.Transition);
+        ParseDecisions();
     }
 }

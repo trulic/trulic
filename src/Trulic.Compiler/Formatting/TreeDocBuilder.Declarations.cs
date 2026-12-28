@@ -8,6 +8,7 @@ internal sealed partial class TreeDocBuilder
 {
     private Doc BuildDeclaration(SyntaxNode node) => node.Kind switch
     {
+        SyntaxKind.DecisionDefinition => BuildDecision(node),
         SyntaxKind.TypeAliasDeclaration => BuildTypeAlias(node),
         SyntaxKind.ShapeDeclaration => BuildShape(node),
         SyntaxKind.EntityDeclaration => BuildEntity(node),
@@ -96,7 +97,7 @@ internal sealed partial class TreeDocBuilder
     {
         var baseType = t.ChildNode(SyntaxKind.TypeReference)!;
         var header = WithComment(
-            T(PrivatePrefix(t) + "type " + NameOf(t) + ": " + TypeText(baseType)), TrailingAtLineEnd(baseType.LastToken()!));
+            WithDecisions(t, T(PrivatePrefix(t) + "type " + NameOf(t) + ": " + TypeText(baseType))), TrailingAtLineEnd(baseType.LastToken()!));
         var specs = new List<Doc>();
         foreach (var spec in t.ChildNodes().Where(n => n.Kind is SyntaxKind.CheckClause or SyntaxKind.VerifyBlock))
         {
@@ -113,13 +114,13 @@ internal sealed partial class TreeDocBuilder
     {
         var tags = TagLines(c.ChildNodes(SyntaxKind.TagApplication));
         var header = T(PrivatePrefix(c) + "const " + NameOf(c) + ": " + TypeText(c.ChildNode(SyntaxKind.TypeReference)!) + " = ");
-        return WithDocAndTags(c, Doc.Concat(header, Expr(c.ChildNodes().Last())), tags);
+        return WithDocAndTags(c, WithDecisions(c, Doc.Concat(header, Expr(WithoutDecisions(c).Last()))), tags);
     }
 
     private Doc BuildShape(SyntaxNode s)
     {
         var tags = TagLines(s.ChildNodes(SyntaxKind.TagApplication));
-        var header = T(PrivatePrefix(s) + "shape " + NameOf(s) + TypeParams(s) + TraitImpls(s));
+        var header = WithDecisions(s, T(PrivatePrefix(s) + "shape " + NameOf(s) + TypeParams(s) + TraitImpls(s)));
         var body = BracedMembers(header, SelfLine(s), ShapeMembers(s), Closing(s));
         return WithDocAndTags(s, body, tags);
     }
@@ -130,7 +131,7 @@ internal sealed partial class TreeDocBuilder
         var identity = e.ChildNode(SyntaxKind.IdentityClause) is { } clause
             ? "(" + string.Join(", ", clause.ChildTokens(TokenKind.TypeIdentifier).Select(t => t.Value)) + ")"
             : string.Empty;
-        var header = T(PrivatePrefix(e) + "entity " + NameOf(e) + TypeParams(e) + identity + TraitImpls(e));
+        var header = WithDecisions(e, T(PrivatePrefix(e) + "entity " + NameOf(e) + TypeParams(e) + identity + TraitImpls(e)));
         var body = BracedMembers(header, SelfLine(e), ShapeMembers(e), Closing(e));
         return WithDocAndTags(e, body, tags);
     }
@@ -163,12 +164,12 @@ internal sealed partial class TreeDocBuilder
     }
 
     private Doc BuildField(SyntaxNode f) =>
-        WithDocAndTags(f, T(NameOf(f) + ": " + TypeText(f.ChildNode(SyntaxKind.TypeReference)!)), TagLines(f.ChildNodes(SyntaxKind.TagApplication)));
+        WithDocAndTags(f, WithDecisions(f, T(NameOf(f) + ": " + TypeText(f.ChildNode(SyntaxKind.TypeReference)!))), TagLines(f.ChildNodes(SyntaxKind.TagApplication)));
 
     private Doc BuildExample(SyntaxNode ex)
     {
         var type = ex.ChildNode(SyntaxKind.TypeReference) is { } t ? ": " + TypeText(t) : "";
-        var header = T("example " + NameOf(ex) + type);
+        var header = WithDecisions(ex, T("example " + NameOf(ex) + type));
         return WithDocAndTags(ex, BracedFieldList(header, ex));
     }
 
@@ -186,7 +187,7 @@ internal sealed partial class TreeDocBuilder
         var typeCases = cases is null
             ? ""
             : "(" + string.Join(", ", cases.ChildNodes(SyntaxKind.TypeReference).Select(TypeText)) + ")";
-        var header = T(PrivatePrefix(u) + "union " + NameOf(u) + TypeParams(u) + typeCases);
+        var header = WithDecisions(u, T(PrivatePrefix(u) + "union " + NameOf(u) + TypeParams(u) + typeCases));
         var variants = u.ChildNodes(SyntaxKind.UnionVariant).ToList();
         // A union of type cases alone has no brace (#1241, D8).
         if (cases is not null && variants.Count == 0)
@@ -199,7 +200,7 @@ internal sealed partial class TreeDocBuilder
 
     private Doc BuildEnum(SyntaxNode en)
     {
-        var header = T(PrivatePrefix(en) + "enum " + NameOf(en));
+        var header = WithDecisions(en, T(PrivatePrefix(en) + "enum " + NameOf(en)));
         var members = en.ChildNodes(SyntaxKind.EnumMember).Select(m => Member(m, () => BuildEnumMember(m))).ToList();
         return WithDocAndTags(en, BracedMembers(header, SelfLine(en), members, Closing(en)));
     }
@@ -213,12 +214,12 @@ internal sealed partial class TreeDocBuilder
                 .ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (m.ChildNode(SyntaxKind.EnumAlias) is { } alias)
             text += " as " + Quote(alias.ChildToken(TokenKind.StringLiteral)!.Value.Normalize(NormalizationForm.FormC));
-        return WithDocAndTags(m, T(text));
+        return WithDocAndTags(m, WithDecisions(m, T(text)));
     }
 
     private Doc BuildError(SyntaxNode e)
     {
-        var header = T(PrivatePrefix(e) + "error " + NameOf(e));
+        var header = WithDecisions(e, T(PrivatePrefix(e) + "error " + NameOf(e)));
         var members = e.ChildNodes(SyntaxKind.UnionVariant).Select(v => Member(v, () => BuildVariant(v))).ToList();
         return WithDocAndTags(e, BracedMembers(header, SelfLine(e), members, Closing(e)));
     }
@@ -229,21 +230,21 @@ internal sealed partial class TreeDocBuilder
         var body = fields.Count == 0
             ? T(NameOf(v))
             : Doc.Concat(T(NameOf(v) + "("), Doc.Join(T(", "), fields.Select(BuildVariantField).ToList()), T(")"));
-        return WithDocAndTags(v, body);
+        return WithDocAndTags(v, WithDecisions(v, body));
     }
 
-    private static Doc BuildVariantField(SyntaxNode f)
+    private Doc BuildVariantField(SyntaxNode f)
     {
         var sb = new StringBuilder();
         foreach (var tag in f.ChildNodes(SyntaxKind.TagApplication))
             sb.Append(SyntaxSpelling.Spell(tag)).Append(' ');
         sb.Append(NameOf(f)).Append(": ").Append(TypeText(f.ChildNode(SyntaxKind.TypeReference)!));
-        return T(sb.ToString());
+        return WithDecisions(f, T(sb.ToString()));
     }
 
     private Doc BuildTrait(SyntaxNode tr)
     {
-        var header = T(PrivatePrefix(tr) + "trait " + NameOf(tr));
+        var header = WithDecisions(tr, T(PrivatePrefix(tr) + "trait " + NameOf(tr)));
         var members = tr.ChildNodes(SyntaxKind.FieldDeclaration).Select(f => Member(f, () => BuildField(f))).ToList();
         return WithDocAndTags(tr, BracedMembers(header, SelfLine(tr), members, Closing(tr)));
     }
@@ -259,7 +260,7 @@ internal sealed partial class TreeDocBuilder
         var fields = tag.ChildNodes(SyntaxKind.FieldDeclaration)
             .Select(f => Member(f, () => BuildField(f)))
             .ToList();
-        var header = T(sb.ToString());
+        var header = WithDecisions(tag, T(sb.ToString()));
         return WithDocAndTags(tag, fields.Count == 0 ? header : BracedMembers(header, SelfLine(tag), fields, Closing(tag)));
     }
 
@@ -267,7 +268,7 @@ internal sealed partial class TreeDocBuilder
     {
         var types = p.ChildNodes(SyntaxKind.TypeReference).ToList();
         var rejects = types.Count > 1 ? " rejects " + TypeText(types[1]) : "";
-        var header = T("projection " + NameOf(p) + " handles " + TypeText(types[0]) + rejects);
+        var header = WithDecisions(p, T("projection " + NameOf(p) + " handles " + TypeText(types[0]) + rejects));
 
         var entries = new List<MemberItem>();
         foreach (var member in p.ChildNodes())

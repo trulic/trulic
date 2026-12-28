@@ -77,6 +77,7 @@ internal sealed partial class TreeDocBuilder
     /// them.</summary>
     public Doc BuildVerifyBlockAlone(SyntaxNode block)
     {
+        _includeDecisions = true;
         var keyword = block.ChildToken(TokenKind.Verify)!;
         _within = VerifyBlockSpan(block);
         _leadingCursor = IndexOf(keyword) + 1;
@@ -104,9 +105,10 @@ internal sealed partial class TreeDocBuilder
 
     public Doc BuildModule()
     {
+        _includeDecisions = true;
         var module = _tree.Root.ChildNode(SyntaxKind.Module)!;
         var header = module.ChildNode(SyntaxKind.ModuleHeader)!;
-        var entries = new List<Doc> { BuildMember(Member(header, () => BuildModuleHeader(header))) };
+        var entries = new List<Doc> { BuildMember(Member(header, () => WithDecisions(header, BuildModuleHeader(header)))) };
 
         var imports = new List<(string Path, Doc Content, List<int> Comments)>();
         foreach (var import in module.ChildNodes(SyntaxKind.Import))

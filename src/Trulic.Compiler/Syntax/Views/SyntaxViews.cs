@@ -9,6 +9,10 @@ internal static class SyntaxViews
     {
         SyntaxKind.Module => new ModuleSyntax(node),
         SyntaxKind.Import => new ImportSyntax(node),
+        SyntaxKind.DecisionDefinition => new DecisionDefinitionSyntax(node),
+        SyntaxKind.DecisionMarker => new DecisionMarkerSyntax(node),
+        SyntaxKind.DecisionField => new DecisionFieldSyntax(node),
+        SyntaxKind.DecisionGroup => new DecisionGroupSyntax(node),
         SyntaxKind.Rationale => new RationaleSyntax(node),
         SyntaxKind.DocComment => new DocCommentSyntax(node),
 

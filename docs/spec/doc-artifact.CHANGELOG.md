@@ -18,6 +18,10 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.76 — Business decisions (#1836, #1837, #1838)
+
+The optional `decisions` list connects open questions and settled answers to their targets. A public entry gives its definition, fields and citations. Checks and verification rows carry the IDs of their public decisions in `decisionIds`. A restricted entry gives only `status` and `restricted`.
+
 ## 0.75 — The state of an example (#1769)
 
 An example of a record whose state machine declares `init` has the optional `startKind`: `initial` in that state, and `assumed` in a later one. It has none when the state is protected, or when the build cannot compute it.

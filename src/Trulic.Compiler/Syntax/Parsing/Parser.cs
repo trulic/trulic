@@ -558,9 +558,10 @@ public sealed partial class Parser
     private bool TryAdvancePastNewlineToPostfix()
     {
         if (Kind is TokenKind.Dot or TokenKind.LBracket or TokenKind.LParen)
-            return true;
+            return !StartsDecisions(_pos);
         if (AllowLeadingNewlineInExpr && Kind == TokenKind.Newline
-            && PeekNonNewline().Kind is TokenKind.Dot or TokenKind.LBracket or TokenKind.LParen)
+            && PeekNonNewline().Kind is TokenKind.Dot or TokenKind.LBracket or TokenKind.LParen
+            && !StartsDecisions(NextNonNewlineIndex(_pos)))
         {
             SkipNewlines();
             return true;

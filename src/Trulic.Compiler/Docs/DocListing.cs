@@ -1,3 +1,4 @@
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
@@ -10,7 +11,7 @@ internal static class DocListing
 {
     // A whole declaration can name a protected value in another declaration, including a verify input.
     // Until every token has a disclosure decision, withhold listings across that import closure.
-    public static HashSet<string> Withheld(IReadOnlyList<BoundModule> modules, DocRedaction redaction)
+    public static HashSet<string> Withheld(IReadOnlyList<BoundModule> modules, DocRedaction redaction, DecisionIndex? decisions = null)
     {
         var available = new HashSet<string>(modules.Select(m => m.Name), StringComparer.Ordinal);
         var blocked = new HashSet<string>(StringComparer.Ordinal);
@@ -23,6 +24,7 @@ internal static class DocListing
             if (tree.Diagnostics.Count > 0 || module.Imports.Any(i => !available.Contains(i.Module)) ||
                 redaction.HasProtectedImplementation(module) ||
                 tree.Root.DescendantNodesAndSelf().Any(node =>
+                node.Kind == SyntaxKind.DecisionMarker && decisions?.Resolve(node) is not { Restricted: false } ||
                 node.Kind == SyntaxKind.TagApplication &&
                 (node.ChildToken(TokenKind.TypeIdentifier) is not { } name || redaction.Tags.Contains(name.Value))))
                 pending.Enqueue(module.Name);
@@ -45,6 +47,7 @@ internal static class DocListing
         var source = declaration.Syntax.Tree.Text;
         foreach (var token in declaration.Syntax.DescendantTokens())
         {
+            if (token.Parent?.Kind is SyntaxKind.DecisionGroup or SyntaxKind.DecisionMarker) continue;
             if (token.Kind is TokenKind.DocComment or TokenKind.Newline or TokenKind.Eof) continue;
             var lines = 0;
             var spaces = 0;
