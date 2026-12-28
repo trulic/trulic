@@ -29,10 +29,7 @@ internal sealed class DecisionLedger
         foreach (var item in current)
         {
             if (item.Previous is not null) _matched.Add(item.Previous);
-            else if (item.Ambiguous)
-                foreach (var prior in file.Reviews.Where(p => p.Fingerprint.Module == item.Current.Module &&
-                    p.Fingerprint.Kind == item.Current.Kind && (p.Fingerprint.Decision == item.Current.Decision ||
-                    p.Fingerprint.Answer == item.Current.Answer))) _ambiguous.Add(prior);
+            else if (item.Ambiguous) _ambiguous.UnionWith(item.AmbiguousMatches);
         }
     }
 

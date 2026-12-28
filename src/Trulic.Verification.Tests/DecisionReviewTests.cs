@@ -40,6 +40,54 @@ public sealed class DecisionReviewTests : IDisposable
     }
 
     [Fact]
+    public void AReviewedExampleTracksTheNamedValuesItReads()
+    {
+        const string source = """
+            module Orders
+            shape Account {
+                Balance: Integer
+                example Seeded { Balance: 100 }
+            }
+            shape Order {
+                Holder: Account
+                example Copied [#Window] { Holder: Account.Seeded }
+            }
+            """ + Settlement;
+        Reviewed(source);
+        Assert.Equal(Current, Assert.Single(Reviews(Run(source))).Status);
+        var changed = Assert.Single(Reviews(Run(source.Replace("Balance: 100", "Balance: 200"))));
+        Assert.Equal(NeedsReview, changed.Status);
+        Assert.Equal(["The result changed."], changed.Reasons);
+    }
+
+    [Fact]
+    public void AnAmbiguousReviewLeavesOtherDecisionsAlone()
+    {
+        var source = Refund.Replace("14 [#Window]", "14").Replace("(15) == false", "(15) == false [#Window]\n        (16) == false [#Other]")
+            + Settlement.Replace("Window", "Other");
+        Reviewed(source);
+        var changed = source.Replace("(14)", "(13)").Replace("(15)", "(17)");
+        var run = Run(changed[..changed.LastIndexOf("[#Other]:", StringComparison.Ordinal)] + "[#Other]: \"How long?\"");
+        Assert.Equal(["Ambiguous match", "Ambiguous match", "Reopening"], run.Ledger.Pending.Select(p => p.Change).Order());
+    }
+
+    [Fact]
+    public void AnAmbiguousMatchExcludesARowOnAnotherLiveFunction()
+    {
+        var source = Refund.Replace("14 [#Window]", "14").Replace("(15) == false", "(15) == false [#Window]")
+            .Replace("[#Window]:", """
+                pure Exchange(days: Integer): Boolean {
+                    return days <= 30
+                    verify "exchange" { (30) == true [#Window] }
+                }
+                [#Window]:
+                """);
+        Reviewed(source);
+        var changed = source.Replace("(14)", "(13)").Replace("(15)", "(17)").Replace("(30) == true [#Window]", "(30) == true");
+        Assert.Equal(["Ambiguous match", "Ambiguous match", "Detachment"], Run(changed).Ledger.Pending.Select(p => p.Change).Order());
+    }
+
+    [Fact]
     public void ADecisionCheckRunsOnlyMarkedExamplesAndClaims()
     {
         var path = Path.Combine(_root, "Orders.trulic");
@@ -163,8 +211,10 @@ public sealed class DecisionReviewTests : IDisposable
         Assert.Equal(Unconfirmed, Assert.Single(missing).Target.Review!.Status);
     }
 
-    [Fact]
-    public void RulesTrackReachableHostImplementations()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void RulesTrackReachableHostImplementations(bool throughExample)
     {
         File.WriteAllText(Path.Combine(_root, "Ext.trulic"), """
             extern module Test.Ext impl "Ext.impl.cs"
@@ -174,12 +224,31 @@ public sealed class DecisionReviewTests : IDisposable
             namespace Test.Ext;
             public static partial class ExtFunctions
             {
-                private static partial long Offset__Impl(long input) => input + 1;
+                private static partial long Offset__Impl(long input) =>
+                    input < 0 ? throw new System.ArgumentException() : input + 1;
             }
             """;
         var path = Path.Combine(_root, "Ext.impl.cs");
         File.WriteAllText(path, implementation);
-        const string source = """
+        var source = throughExample ? """
+            module Orders
+            import Test.Ext
+            pure Seed(n: Integer): Integer {
+                return match Test.Ext.Offset(n) { Unexpected => 0, v => v }
+                verify "seed" {
+                    (1) > 0
+                    (-1) == 0
+                }
+            }
+            shape Account {
+                Balance: Integer
+                example Seeded { Balance: Seed(1) }
+            }
+            shape Order {
+                Holder: Account
+                example Copied [#Window] { Holder: Account.Seeded }
+            }
+            """ + Settlement : """
             module Orders
             import Test.Ext
             pure Helper(n: Integer): Integer rejects ExternFault {

@@ -138,6 +138,11 @@ public sealed class DecisionCommandTests : IDisposable
         Assert.Equal(0, warm.GetProperty("reused").GetInt32());
         var diagnostic = Assert.Single(warm.GetProperty("diagnostics").EnumerateArray());
         Assert.False(diagnostic.TryGetProperty("location", out _));
+        Approve("Orders.Window@Orders:5:9");
+        Approve("Orders.Window@Orders:6:9");
+        File.Delete(FileName);
+        var removed = Assert.Single(Run(0, "check").GetProperty("diagnostics").EnumerateArray());
+        Assert.False(removed.TryGetProperty("location", out _));
     }
 
     [Fact]
@@ -250,6 +255,92 @@ public sealed class DecisionCommandTests : IDisposable
             """));
         var preview = Run(0, "review", "Orders.Window", "--reviewer", "River");
         Assert.Contains("where days >= 100", preview.GetProperty("changes")[0].GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AcknowledgingOneDetachmentPreservesLaterComparisonsForTheSurvivor()
+    {
+        const string example = """
+            module Orders
+            pure Refund(days: Integer): Boolean {
+                return days <= 14 [#Window]
+                verify "boundary" { (14) == true }
+            }
+            pure Exchange(days: Integer): Boolean {
+                return days <= 30 [#Window]
+                verify "boundary" { (30) == true }
+            }
+
+            """;
+        File.WriteAllText(FileName, example + Settlement);
+        var targets = Run(0, "list").GetProperty("decisions")[0].GetProperty("targets");
+        foreach (var target in targets.EnumerateArray()) Approve(target.GetProperty("selector").GetString()!);
+        var reduced = example.Replace("30 [#Window]", "30") + Settlement;
+        File.WriteAllText(FileName, reduced);
+        var pending = Assert.Single(Run(0, "list").GetProperty("pending").EnumerateArray());
+        string[] command = ["acknowledge", pending.GetProperty("selector").GetString()!, "--reviewer", "River", "--reason", "Separate policy"];
+        var token = Run(0, command).GetProperty("confirmation").GetString()!;
+        Run(0, [.. command, "--confirm", token]);
+        File.WriteAllText(FileName, reduced.Replace("<= 14", "<= 15"));
+        var result = Run(0, "list");
+        Assert.Empty(result.GetProperty("pending").EnumerateArray());
+        Assert.Equal("The rule changed.", Assert.Single(result.GetProperty("decisions")[0].GetProperty("reasons").EnumerateArray()).GetString());
+    }
+
+    [Fact]
+    public void AddingAnEventHandlerInvalidatesACachedHistory()
+    {
+        File.WriteAllText(FileName, """
+            module Orders
+            union PaymentEvent { Captured(OrderId: Integer) }
+            union PayState { Authorized, Captured }
+            union OrderState { Draft, Paid }
+            entity Payment {
+                Id: Integer
+                Status: PayState
+                transitions on Status {
+                    Capture: Authorized => Captured emits PaymentEvent.Captured(Id)
+                    verify "capture" {
+                        Capture(Payment { Id: 1, Status: PayState.Authorized }) is { Status: PayState.Captured }
+                          emits [PaymentEvent.Captured(1)]
+                          given [Order { Id: 1, Status: OrderState.Draft }]
+                          expect [Order { Id: 1, Status: OrderState.Paid }] [#Window]
+                    }
+                }
+            }
+            entity Order {
+                Id: Integer
+                Status: OrderState
+                transitions on Status {
+                    PaymentEvent by OrderId {
+                        Captured: Draft => Paid
+                        Captured: _ => unchanged
+                    }
+                }
+            }
+
+            """ + Settlement);
+        Approve("Orders.Window");
+        Assert.Equal(1, Run(0, "check").GetProperty("reused").GetInt32());
+        File.WriteAllText(Path.Combine(_root, "Audits.trulic"), """
+            module Audits
+            import Orders { PaymentEvent }
+            union AuditState { Logged }
+            entity Audit(OrderId) {
+                OrderId: Integer
+                Status: AuditState
+                transitions on Status {
+                    PaymentEvent by OrderId {
+                        Captured: init => Logged
+                        Captured: _ => unchanged
+                    }
+                }
+            }
+            """);
+        var result = Run(0, "check");
+        Assert.Equal(0, result.GetProperty("reused").GetInt32());
+        Assert.Equal(1, result.GetProperty("total").GetProperty("unconfirmed").GetInt32());
+        Assert.False(result.GetProperty("decisions")[0].GetProperty("targets")[0].GetProperty("eligible").GetBoolean());
     }
 
     [Fact]

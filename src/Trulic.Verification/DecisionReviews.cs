@@ -48,6 +48,7 @@ internal sealed record DecisionComparison(BusinessDecision Decision, DecisionTar
     internal bool Eligible => DecisionPolicyFunctions.CanReview(!Unconfirmed, Ambiguous, Evidence?.Failed == true);
     internal ReviewedTarget? Previous { get; set; }
     internal bool Ambiguous { get; set; }
+    internal HashSet<ReviewedTarget> AmbiguousMatches { get; } = new(ReferenceEqualityComparer.Instance);
 }
 
 internal static class DecisionReviews
@@ -58,6 +59,7 @@ internal static class DecisionReviews
     {
         var builder = new DecisionFingerprintBuilder(analysis, root, implementations ?? []);
         var redaction = new Lazy<DocDiagnosticRedaction>(() => DocDiagnosticRedaction.ForBoundModules(analysis.Hir));
+        var hashes = new Lazy<IReadOnlyDictionary<string, ulong>>(() => LogicHasher.ComputeBoundTargetHashes(analysis.Hir));
         var all = new List<DecisionComparison>();
         foreach (var group in analysis.Decisions.Entries.Where(d => d.Settled && files.ContainsKey(d.Module))
             .GroupBy(d => d.Module))
@@ -69,7 +71,7 @@ internal static class DecisionReviews
                 var record = builder.Record(decision);
                 foreach (var target in decision.Targets)
                 {
-                    var evidence = DecisionEvidence.For(target, decision.Restricted, results, landingFailures, redaction, analysis);
+                    var evidence = DecisionEvidence.For(target, decision.Restricted, results, landingFailures, redaction, analysis, hashes);
                     var fingerprint = builder.Target(decision, target, record, evidence);
                     current.Add(new(decision, target, fingerprint, evidence, record.Available));
                 }
@@ -186,6 +188,11 @@ internal static class DecisionReviews
             c.Current.Declaration, c.Current.Section, c.Current.Content)).Where(g => g.Count() > 1))
             foreach (var duplicate in group) duplicate.Ambiguous = true;
 
+        bool CanMove(DecisionComparison item, ReviewedTarget match) =>
+            item.Evidence is null || match.Fingerprint.Declaration == item.Current.Declaration ||
+            !analysis.Hir.First(m => m.Name == item.Target.Module).Declarations.Any(d =>
+                DecisionFingerprintBuilder.Digest(d.Name) == match.Fingerprint.Declaration);
+
         void Pair<T>(Func<DecisionFingerprint, T> identity, bool rename = false)
         {
             (string, string, string, T) Key(DecisionFingerprint f) => (f.Definition, f.Module, f.Kind, identity(f));
@@ -199,7 +206,11 @@ internal static class DecisionReviews
                 if (!matches.Any()) continue;
                 if (group.Count() != 1 || matches.Count() != 1)
                 {
-                    foreach (var candidate in group) candidate.Ambiguous = true;
+                    foreach (var candidate in group)
+                    {
+                        candidate.AmbiguousMatches.UnionWith(matches.Where(match => CanMove(candidate, match)));
+                        candidate.Ambiguous = candidate.AmbiguousMatches.Count != 0;
+                    }
                     continue;
                 }
                 var match = matches.Single();
@@ -216,13 +227,11 @@ internal static class DecisionReviews
                         !added[key].Distinct().SequenceEqual([item.Current.Decision]))
                     {
                         item.Ambiguous = true;
+                        item.AmbiguousMatches.Add(match);
                         continue;
                     }
                 }
-                if (item.Evidence is not null && match.Fingerprint.Declaration != item.Current.Declaration &&
-                    analysis.Hir.First(m => m.Name == item.Target.Module).Declarations.Any(d =>
-                        DecisionFingerprintBuilder.Digest(d.Name) == match.Fingerprint.Declaration))
-                    continue;
+                if (!CanMove(item, match)) continue;
                 item.Ambiguous = false;
                 item.Previous = match;
                 remaining.Remove(match);

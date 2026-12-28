@@ -21,6 +21,7 @@ internal sealed record RowEvidence(string Inputs, string Observations, string St
 
 internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool Failed, string? Counterexample)
 {
+    internal IReadOnlySet<string>? ExampleReferences { get; init; }
     internal bool Complete => Rows.Length != 0 && Rows.All(row => row is not null);
 
     // Only the subject's top-level calls describe the observation. Nested calls can change in an equivalent rewrite.
@@ -149,19 +150,25 @@ internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool 
     }
 
     internal static DecisionEvidence? For(DecisionTarget target, bool restricted, IReadOnlyList<VerificationResult> results,
-        IReadOnlySet<string>? landingFailures, Lazy<Trulic.Compiler.Docs.DocDiagnosticRedaction> redaction, AnalysisResult analysis)
+        IReadOnlySet<string>? landingFailures, Lazy<Trulic.Compiler.Docs.DocDiagnosticRedaction> redaction, AnalysisResult analysis,
+        Lazy<IReadOnlyDictionary<string, ulong>> hashes)
     {
         if (!IsSpecification(target.Owner)) return null;
         if (target.Owner.Kind == SyntaxKind.ExampleBlock)
         {
             var module = analysis.Hir.First(m => m.Name == target.Module);
-            var at = SyntaxView.Of(target.Owner)?.Location ?? target.Owner.Location;
+            var example = module.Declarations.OfType<BoundRecordDecl>().SelectMany(r => r.Examples)
+                .FirstOrDefault(e => e.Syntax == target.Owner);
+            if (example is null) return new([null], false, false, null);
+            var fingerprint = LogicHasher.ExampleJudgementHash(example, target.Module + "." + target.Declaration,
+                module.Analysis, hashes.Value, out _, out var references, out _, includeNestedReferences: true);
+            var at = example.Location;
             var dynamicValue = ManifestSurface.ValueJudgements(module).Any(j => j.ExampleName is not null && j.At == at);
             var evaluated = results.SingleOrDefault(r => r.TargetFunction == target.Module + "." + target.Declaration &&
                 r.Line == at.Line && r.Column == at.Column && VerifyEntryNaming.IsValueJudgement(r.EntryName));
             var success = !dynamicValue || evaluated?.State == VerificationState.Verified;
-            return new([success ? new RowEvidence(Digest("example"), Digest("valid"), "example") : null],
-                false, evaluated is { State: not VerificationState.Verified }, null);
+            return new([success ? new RowEvidence(Digest("example"), Digest(fingerprint), "example") : null],
+                false, evaluated is { State: not VerificationState.Verified }, null) { ExampleReferences = references };
         }
         var rows = target.Owner.Kind == SyntaxKind.VerifyBlock
             ? target.Owner.ChildNodes(SyntaxKind.VerifyRow).ToArray() : History(target.Owner).ToArray();

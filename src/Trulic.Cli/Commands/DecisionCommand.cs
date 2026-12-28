@@ -104,23 +104,23 @@ public static class DecisionCommands
                 cancellationToken.ThrowIfCancellationRequested();
                 return ParsedSource.Parse(path, File.ReadAllText(path));
             }).ToArray();
+            var hidden = new HashSet<Finding>();
             if (sources.Length == 0)
             {
                 var orphaned = new DecisionLedger();
-                orphaned.FindPending(project.ReviewFiles, DecisionIndex.Empty, md => AddFinding(md, project.Config));
+                orphaned.FindPending(project.ReviewFiles, DecisionIndex.Empty, md => AddFinding(md, project.Config, hidden));
                 AddRemovals(orphaned, prefix);
                 return;
             }
             var run = VerifyRunner.RunParsed(sources, project.Directory, project.Config, project.Directory, null,
                 cancellationToken, projects: projects, claimedSubdirectories: project.ClaimedSubdirectories,
                 reviewFiles: project.ReviewFiles, decisionsOnly: true);
-            var hidden = new HashSet<Finding>();
             foreach (var diagnostic in run.ModuleDiagnostics)
             {
                 string? file = null;
                 if (diagnostic.ModuleName is { } module && run.ModuleFiles.TryGetValue(module, out var source))
                     file = prefix + Path.GetRelativePath(project.Directory, source).Replace('\\', '/');
-                AddFinding(diagnostic, project.Config, file, hidden);
+                AddFinding(diagnostic, project.Config, hidden, file);
             }
             if (run.Analysis is not { } analysis || sources.Any(s => s.Module is null) ||
                 run.Diagnostics.Any(d => d.Code == DiagnosticCodes.DuplicateModule))
@@ -167,8 +167,7 @@ public static class DecisionCommands
                 Removals.Add(new(new(prefix + change.Selector, change.Change), change, ledger.Files[change.Path]));
         }
 
-        private void AddFinding(ModuleDiagnostic md, TrulicProjectConfig config, string? file = null,
-            HashSet<Finding>? hidden = null)
+        private void AddFinding(ModuleDiagnostic md, TrulicProjectConfig config, HashSet<Finding> hidden, string? file = null)
         {
             var d = md.Diagnostic;
             var decision = d.Code is DiagnosticCodes.InvalidDecision or DiagnosticCodes.InvalidDecisionReference
@@ -185,7 +184,7 @@ public static class DecisionCommands
             var finding = new Finding(d.Code, effective.Severity.ToString(), d.Message);
             if (!d.RestrictedDecision && md.ModuleName is { } module)
                 finding = finding with { File = file, Location = new(module, d.Location.Line, d.Location.Column) };
-            if (d.RestrictedDecision && hidden?.Add(finding) == false) return;
+            if (d.RestrictedDecision && !hidden.Add(finding)) return;
             Diagnostics.Add(finding);
         }
     }
@@ -317,10 +316,24 @@ public static class DecisionCommands
                 c.Item.Decision.Definition!.Details.First(f => f.Key == "decision").Text + " · " +
                 Passage(c.Item.Target) + " · " + c.Item.Target.Review!.Status + " " + string.Join(" ", c.Item.Target.Review.Reasons))
             .Concat(removals.Select(r => r.Summary.Selector + " · " + r.Summary.ChangeKind)).ToArray();
+        var peers = new Dictionary<ReviewedTarget, int>(ReferenceEqualityComparer.Instance);
+        foreach (var removal in removals)
+        {
+            var old = removal.Pending.Previous.Fingerprint;
+            foreach (var choice in report.Choices.Where(c => c.Path == removal.Pending.Path))
+            {
+                if (choice.Item.Previous is not { } prior) continue;
+                var kept = prior.Fingerprint;
+                if (kept.Decision == old.Decision && kept.Module == old.Module && kept.Kind == old.Kind &&
+                    kept.PeerCount > choice.Item.Current.PeerCount)
+                    peers[prior] = choice.Item.Current.PeerCount;
+            }
+        }
         var confirmation = Digest(new
         {
             action, ids, settings.Reviewer, settings.Reason, changes, sampled,
             targets = choices.Select(c => new { c.Item.Current, c.File }),
+            peers = peers.Select(p => new { p.Key, p.Value }),
             pending = removals.Select(r => new { r.Pending.Previous, r.File }),
         });
         var confirmed = settings.Confirm is not null;
@@ -336,7 +349,9 @@ public static class DecisionCommands
                 var removed = removals.Where(r => r.Pending.Path == path).ToArray();
                 var file = selected.FirstOrDefault()?.File ?? removed[0].File;
                 var keep = file.Reviews.Where(p => !selected.Any(c => ReferenceEquals(c.Item.Previous, p))
-                    && !removed.Any(r => ReferenceEquals(r.Pending.Previous, p)));
+                    && !removed.Any(r => ReferenceEquals(r.Pending.Previous, p)))
+                    .Select(p => peers.TryGetValue(p, out var count)
+                        ? p with { Fingerprint = p.Fingerprint with { PeerCount = count } } : p);
                 var added = selected.Select(c => new ReviewedTarget(c.Item.Current, settings.Reviewer!, today, settings.Reason));
                 var updated = file with { Reviews = [.. keep, .. added] };
                 if (removed.Length > 0) updated = updated with

@@ -26,7 +26,7 @@ internal sealed class DecisionSelection
 
     private readonly string? _namespaces;
 
-    internal DecisionSelection(AnalysisResult analysis, string? root, TrulicProjectConfig? config)
+    internal DecisionSelection(AnalysisResult analysis, IReadOnlyList<ParsedModule> modules, string? root, TrulicProjectConfig? config)
     {
         foreach (var decision in analysis.Decisions.Entries.Where(d => d.Settled))
         foreach (var target in decision.Targets.Where(t => IsSpecification(t.Owner)))
@@ -48,6 +48,9 @@ internal sealed class DecisionSelection
             References = config?.ReferencePrefixes?.OrderBy(p => p.Key, StringComparer.Ordinal) });
         var hashes = LogicHasher.ComputeBoundTargetHashes(analysis.Hir);
         var hostCalls = ExternalCallers(analysis);
+        var flowHash = new Lazy<ulong>(() => FocusedCheck.ComputeFlowHandlersHash(analysis.Hir, modules, hashes));
+        var externalHandler = hostCalls.Count != 0 && analysis.Hir.Any(m => m.DeclarationsOf<BoundEntityDecl>()
+            .Any(entity => entity.Transitions is { Handles.Length: > 0 } && hostCalls.Contains(m.Name + "." + entity.Name)));
         foreach (var module in analysis.Hir)
         foreach (var decl in module.Declarations.Where(d => !d.Synthesized))
         {
@@ -57,13 +60,19 @@ internal sealed class DecisionSelection
             {
                 var history = hash;
                 var external = false;
+                var inFlow = false;
                 foreach (var row in block.Rows)
                 {
                     var site = (owner, row.Location.Line, row.Location.Column);
                     if (!_sites.Contains(site)) continue;
-                    if (!row.ContinuesHistory) external = false;
+                    if (!row.ContinuesHistory)
+                    {
+                        inFlow = row.GivenCount is not null;
+                        external = inFlow && externalHandler;
+                    }
                     history = LogicHasher.RowHashWithDependencies(row.ContinuesHistory ? history : hash, row, owner, hashes,
                         out _, out var dependencies, out var examples);
+                    if (inFlow) history = LogicHasher.Combine(history, flowHash.Value);
                     external |= hostCalls.Overlaps(dependencies) || hostCalls.Count != 0 && examples.Count != 0;
                     if (!external) _hashes[site] = history;
                 }

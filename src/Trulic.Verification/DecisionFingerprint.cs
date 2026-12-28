@@ -144,7 +144,11 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
                 references.UnionWith(LogicHasher.ExecutableReferences(host, module.Analysis));
             }
         }
-        if (owner.Kind == SyntaxKind.ExampleBlock) references.Add(module.Name + "." + target.Declaration);
+        if (owner.Kind == SyntaxKind.ExampleBlock)
+        {
+            references.Add(module.Name + "." + target.Declaration);
+            if (evidence?.ExampleReferences is { } nested) references.UnionWith(nested);
+        }
         else if (evidence is not null) references.Remove(module.Name + "." + target.Declaration);
         var dependencies = references.Order(StringComparer.Ordinal).Where(r => _graph.Value.Hashes.ContainsKey(r))
             .Select(r => new { Name = r, Hash = _graph.Value.Hashes[r] });
