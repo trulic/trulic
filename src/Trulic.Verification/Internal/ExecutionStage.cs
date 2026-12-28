@@ -43,7 +43,8 @@ internal sealed class ExecutionStage : IDisposable
         IReadOnlyList<VerificationResult> Results,
         IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> BranchTables,
         bool Executed,
-        IReadOnlyList<(string Path, string Text)>? ImplTexts = null);
+        IReadOnlyList<(string Path, string Text)>? ImplTexts = null,
+        IReadOnlyDictionary<string, string>? ImplStamps = null);
 
     [System.Diagnostics.CodeAnalysis.SuppressMessage("Reliability", "CA2000:Dispose objects before losing scope",
         Justification = "Ownership of the stage transfers to the caller via the returned LoadResult; the caller unloads the ALC by disposing it.")]
@@ -243,7 +244,7 @@ internal sealed class ExecutionStage : IDisposable
             load.Stage.Dispose();
         }
 
-        return new RunFragment(load.Diagnostics, results, load.BranchTables, Executed: true, load.ImplTexts);
+        return new RunFragment(load.Diagnostics, results, load.BranchTables, Executed: true, load.ImplTexts, load.ImplStamps);
     }
 
     public AssemblyLoadContext LoadContext =>

@@ -162,6 +162,8 @@ public static class VerifyRunner
 
         ExplorationInputs? inputs = null;
         IReadOnlyDictionary<string, string>? implTexts = null;
+        IReadOnlyDictionary<string, string>? implStamps = null;
+        HashSet<string>? landingFailedKeys = null;
         var executed = false;
 
         VerifyRun MakeRun(IReadOnlyList<VerificationResult> results) =>
@@ -177,6 +179,8 @@ public static class VerifyRunner
                 Sources = parsedSources,
                 ModulePaths = modulePaths,
                 ImplTexts = implTexts,
+                ImplStamps = implStamps,
+                LandingFailedKeys = landingFailedKeys,
                 BranchTables = branchTables,
                 SkippedClaims = referenceModules.Count == 0 ? skippedClaims : [.. skippedClaims.Where(c => IsOwnResult(c.SourceFile))],
                 Analysis = analysisResult,
@@ -279,6 +283,7 @@ public static class VerifyRunner
         implTexts = fragment.ImplTexts?
             .DistinctBy(impl => ProjectFolders.CanonicalOrParent(impl.Path), StringComparer.Ordinal)
             .ToDictionary(impl => ProjectFolders.CanonicalOrParent(impl.Path), impl => impl.Text, StringComparer.Ordinal);
+        implStamps = fragment.ImplStamps;
 
         IReadOnlyList<VerificationResult> results = fragment.Results;
 
@@ -349,8 +354,15 @@ public static class VerifyRunner
         cache?.Flush();
         AddAttributedDiagnostics(AttributeModuleDiagnostics(
             moduleVcOutput, parsedModules, modulePaths));
-        AddAttributedDiagnostics(LandingRunFailures(
-            results, moduleVcOutput, parsedModules, modulePaths));
+        var landingFailures = LandingRunFailuresWithResults(
+            results, moduleVcOutput, parsedModules, modulePaths).ToList();
+        if (landingFailures.Count > 0)
+        {
+            landingFailedKeys = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var (_, source) in landingFailures)
+                landingFailedKeys.Add(VerifyRun.ClaimKey(source.TargetFunction, source.EntryName));
+            AddAttributedDiagnostics(landingFailures.Select(f => f.Diagnostic));
+        }
         if (moduleVcOutput.Results.Count > 0)
         {
             var merged = new List<VerificationResult>(results.Count + moduleVcOutput.Results.Count);
@@ -364,7 +376,7 @@ public static class VerifyRunner
         return MakeRun(results);
     }
 
-    private static void ValidateProjectCSharpBoundary(
+    internal static void ValidateProjectCSharpBoundary(
         IReadOnlyList<ParsedSource> sources,
         List<ParsedModule> parsedModules,
         List<string> absolutePaths,
@@ -481,9 +493,23 @@ public static class VerifyRunner
         ModuleVcGenerator.Output output,
         IReadOnlyList<ParsedModule> modules,
         IReadOnlyList<string> modulePaths) =>
-        LandingRunFailures(results, output.Results, modules, modulePaths);
+        LandingRunFailuresWithResults(results, output.Results, modules, modulePaths).Select(f => f.Diagnostic);
 
     internal static IEnumerable<ModuleDiagnostic> LandingRunFailures(
+        IReadOnlyList<VerificationResult> results,
+        IReadOnlyList<VerificationResult> landings,
+        IReadOnlyList<ParsedModule> modules,
+        IReadOnlyList<string> modulePaths) =>
+        LandingRunFailuresWithResults(results, landings, modules, modulePaths).Select(f => f.Diagnostic);
+
+    internal static IEnumerable<(ModuleDiagnostic Diagnostic, VerificationResult Source)> LandingRunFailuresWithResults(
+        IReadOnlyList<VerificationResult> results,
+        ModuleVcGenerator.Output output,
+        IReadOnlyList<ParsedModule> modules,
+        IReadOnlyList<string> modulePaths) =>
+        LandingRunFailuresWithResults(results, output.Results, modules, modulePaths);
+
+    internal static IEnumerable<(ModuleDiagnostic Diagnostic, VerificationResult Source)> LandingRunFailuresWithResults(
         IReadOnlyList<VerificationResult> results,
         IReadOnlyList<VerificationResult> landings,
         IReadOnlyList<ParsedModule> modules,
@@ -511,7 +537,7 @@ public static class VerifyRunner
                 && VerifyEntryNaming.IsValueJudgement(result.EntryName))
             {
                 if (ValueJudgementFailure(result, modules, paths) is { } judged)
-                    yield return judged;
+                    yield return (judged, result);
                 continue;
             }
             if (result.Claim != ModuleVcClaim.None
@@ -530,11 +556,11 @@ public static class VerifyRunner
                 .Any(a => string.Equals($"{hir.Name}.{a.Name}", target, StringComparison.Ordinal)))
             {
                 // An alias's own row: its input is the value that lands.
-                yield return new ModuleDiagnostic(module.Name, new CompilerDiagnostic(
+                yield return (new ModuleDiagnostic(module.Name, new CompilerDiagnostic(
                     DiagnosticCodes.SureLandingFailure,
                     $"`{result.EntryName}` lands a value that is not a valid {alias}: {result.Message}. "
                     + "The value fails on every path, so a declared rejection does not make it valid.",
-                    DiagnosticSeverity.Error, row));
+                    DiagnosticSeverity.Error, row)), result);
                 continue;
             }
             if (RowInputAt(hir, target, row, alias) is { } input)
@@ -542,7 +568,7 @@ public static class VerifyRunner
                 // A tag that hides the parameter hides the input and the message that quotes its value.
                 var passed = input.Hidden ? "an input" : $"`{AstShape.Format(input.Value)}`";
                 var why = input.Hidden ? "" : $": {result.Message}";
-                yield return new ModuleDiagnostic(module.Name, new CompilerDiagnostic(
+                yield return (new ModuleDiagnostic(module.Name, new CompilerDiagnostic(
                     DiagnosticCodes.SureLandingFailure,
                     $"`{result.EntryName}` passes {passed} as `{input.Parameter}`, "
                     + $"which is not a valid {alias}{why}. The row's own input fails on every run, "
@@ -550,7 +576,7 @@ public static class VerifyRunner
                     DiagnosticSeverity.Error, input.Value.Location)
                 {
                     Help = $"give the row an input the checks of {alias} accept.",
-                });
+                }), result);
                 continue;
             }
             var proved = landings
@@ -560,11 +586,11 @@ public static class VerifyRunner
                 .ToList();
             if (proved.Count == 0 || proved.Any(r => r.State != VerificationState.Verified))
                 continue;
-            yield return new ModuleDiagnostic(module.Name, new CompilerDiagnostic(
+            yield return (new ModuleDiagnostic(module.Name, new CompilerDiagnostic(
                 DiagnosticCodes.LandingSoundnessAlarm,
                 $"`{result.EntryName}` threw at a landing the gate proved valid: {result.Message}. "
                 + "The proof and the run disagree; report it as a soundness defect of the landing gate.",
-                DiagnosticSeverity.Error, row));
+                DiagnosticSeverity.Error, row)), result);
         }
     }
 

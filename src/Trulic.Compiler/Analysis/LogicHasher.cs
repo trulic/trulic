@@ -485,6 +485,19 @@ public static partial class LogicHasher
             new SourceHashes(TransitiveHashes(specifiedOwnHash, specifiedRefs), modules));
     }
 
+    internal sealed record DeclarationGraph(
+        IReadOnlyDictionary<string, ulong> OwnHashes,
+        IReadOnlyDictionary<string, ulong> TargetHashes,
+        IReadOnlyDictionary<string, HashSet<string>> References);
+
+    internal static DeclarationGraph BuildBoundDeclarationGraph(IReadOnlyList<BoundModule> modules)
+    {
+        if (modules is null) throw new ArgumentNullException(nameof(modules));
+        var (ownHash, refs) = BuildBoundReferenceGraphCore(modules, specified: false);
+        var transitive = TransitiveHashes(ownHash, refs);
+        return new DeclarationGraph(ownHash, new SourceHashes(transitive, modules), refs);
+    }
+
     internal static (Dictionary<string, ulong> OwnHash, Dictionary<string, HashSet<string>> Refs)
         BuildBoundReferenceGraph(IReadOnlyList<BoundModule> modules)
     {
@@ -496,8 +509,16 @@ public static partial class LogicHasher
         BuildBoundReferenceGraphCore(IReadOnlyList<BoundModule> modules, bool specified)
     {
         var perModule = new DeclContribution[modules.Count][];
-        for (var i = 0; i < modules.Count; i++)
-            perModule[i] = ComputeModuleContributions(modules[i], includeLogic: !specified, includeSpecified: specified);
+        if (modules.Count >= 4)
+        {
+            System.Threading.Tasks.Parallel.For(0, modules.Count, i =>
+                perModule[i] = ComputeModuleContributions(modules[i], includeLogic: !specified, includeSpecified: specified));
+        }
+        else
+        {
+            for (var i = 0; i < modules.Count; i++)
+                perModule[i] = ComputeModuleContributions(modules[i], includeLogic: !specified, includeSpecified: specified);
+        }
         return AssembleReferenceGraph(perModule, specified);
     }
 

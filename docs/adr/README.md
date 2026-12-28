@@ -123,6 +123,7 @@ The [contributor instructions](../../AGENTS.md#decision-records) explain when to
 - [0049. Evaluate pure rules without a new compilation for each variant](0049-core-ir-evaluator.md)
 - [0051. Preserve the author's source through a parse](0051-lossless-concrete-syntax-tree.md)
 - [0104. Limit how deep code can nest](0104-nesting-limit.md)
+- [0118. Check affected examples quickly from the CLI](0118-focused-cli-checks.md)
 
 ## Editor and formatter
 

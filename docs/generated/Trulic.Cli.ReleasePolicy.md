@@ -17,7 +17,7 @@ _Project: `src/Trulic.Cli`_
 
 - the first reason · `VerdictOf` · verified
 
-**Evidence in this build** · source `ed46dcb1a620`
+**Evidence in this build** · source `2b643e789c70`
 
 - **Build:** passed
 - **Examples:** 8 passed ([VerdictOf](Trulic.Cli.ReleasePolicy.md#/declarations/function/566572646963744f66) 8)
@@ -29,10 +29,10 @@ _Project: `src/Trulic.Cli`_
 ## Verification work
 
 - `Trulic.Cli.ReleasePolicy.VerdictOf` at 82:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 1, lost 0. Completed checks per assertion #1 = 199. Evaluator calls 199, reused observations 0.
-- `Trulic.Cli.ReleasePolicy.VerdictOf` arguments · routine check · reached the input budget. Population 128 before admission. Distinct inputs 107 of 107, checked 107, excluded 0, lost 0. Evaluator calls 107. Evaluator only. Sources Example 8, Boundary 23, Draw 102. Independent draws 10. Generator 4, seed 42.
-- `Trulic.Cli.ReleasePolicy.VerdictOf` claim at 82:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Population 128 before admission. Distinct inputs 107 of 107, checked 106, excluded 1, lost 0. Evaluator calls 106. Evaluator only. Sources Example 8, Boundary 23, Draw 102. Independent draws 0. Generator 4, seed 42.
+- `Trulic.Cli.ReleasePolicy.VerdictOf` arguments · routine check · reached the input budget. Population 128 before admission. Distinct inputs 85 of 85, checked 85, excluded 0, lost 0. Evaluator calls 85. Evaluator only. Sources Example 8, Boundary 23, Draw 74. Independent draws 8. Generator 4, seed 42.
+- `Trulic.Cli.ReleasePolicy.VerdictOf` claim at 82:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Population 128 before admission. Distinct inputs 85 of 85, checked 84, excluded 1, lost 0. Evaluator calls 84. Evaluator only. Sources Example 8, Boundary 23, Draw 74. Independent draws 0. Generator 4, seed 42.
 - Exploration · questions 2, failures 0, unresolved 1.
-- Inputs from the budget 107. Evaluator calls 213, emitted calls 0, reused observations 0.
+- Inputs from the budget 85. Evaluator calls 169, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 - Claim samples 1 · evaluator calls 199, reused observations 0.
 

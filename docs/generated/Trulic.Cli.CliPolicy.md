@@ -19,7 +19,7 @@ _Project: `src/Trulic.Cli`_
 - Artifact result mapping · `ProofArtifactIsChecked` · verified
 - each source mode and member limit · `MemberSource` · verified
 
-**Evidence in this build** · source `ed46dcb1a620`
+**Evidence in this build** · source `2b643e789c70`
 
 - **Build:** passed
 - **Examples:** 30 passed ([NeedsCompileDefault](Trulic.Cli.CliPolicy.md#/declarations/function/4e65656473436f6d70696c6544656661756c74) 8, [ReportKindOf](Trulic.Cli.CliPolicy.md#/declarations/function/5265706f72744b696e644f66) 7, [ProofArtifactIsChecked](Trulic.Cli.CliPolicy.md#/declarations/function/50726f6f6641727469666163744973436865636b6564) 6, [MemberSource](Trulic.Cli.CliPolicy.md#/declarations/function/4d656d626572536f75726365) 9)
@@ -30,12 +30,12 @@ _Project: `src/Trulic.Cli`_
 
 ## Verification work
 
-- `Trulic.Cli.CliPolicy.NeedsCompileDefault` arguments · routine check · reached the input budget. Distinct inputs 107 of 107, checked 107, excluded 0, lost 0. Evaluator calls 107. Evaluator only. Sources Example 8, Boundary 5, Draw 103. Independent draws 10. Generator 4, seed 42.
-- `Trulic.Cli.CliPolicy.ReportKindOf` arguments · routine check · reached the input budget. Distinct inputs 107 of 107, checked 107, excluded 0, lost 0. Evaluator calls 107. Evaluator only. Sources Example 7, Boundary 7, Draw 105. Independent draws 10. Generator 4, seed 42.
-- `Trulic.Cli.CliPolicy.MemberSource` arguments · routine check · reached the input budget. Distinct inputs 107 of 107, checked 107, excluded 0, lost 0. Evaluator calls 107. Evaluator only. Sources Example 9, Boundary 9, Draw 101. Independent draws 10. Generator 4, seed 42.
+- `Trulic.Cli.CliPolicy.NeedsCompileDefault` arguments · routine check · reached the input budget. Distinct inputs 86 of 86, checked 86, excluded 0, lost 0. Evaluator calls 86. Evaluator only. Sources Example 8, Boundary 5, Draw 82. Independent draws 8. Generator 4, seed 42.
+- `Trulic.Cli.CliPolicy.ReportKindOf` arguments · routine check · reached the input budget. Distinct inputs 86 of 86, checked 86, excluded 0, lost 0. Evaluator calls 86. Evaluator only. Sources Example 7, Boundary 7, Draw 84. Independent draws 8. Generator 4, seed 42.
+- `Trulic.Cli.CliPolicy.MemberSource` arguments · routine check · reached the input budget. Distinct inputs 86 of 86, checked 86, excluded 0, lost 0. Evaluator calls 86. Evaluator only. Sources Example 9, Boundary 9, Draw 78. Independent draws 8. Generator 4, seed 42.
 - `Trulic.Cli.CliPolicy.ProofArtifactIsChecked` arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 4, seed 42.
 - Exploration · questions 4, failures 0, unresolved 3.
-- Inputs from the budget 327. Evaluator calls 327, emitted calls 0, reused observations 0.
+- Inputs from the budget 264. Evaluator calls 264, emitted calls 0, reused observations 0.
 - Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
 
 Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.

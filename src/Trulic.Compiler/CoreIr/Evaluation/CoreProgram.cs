@@ -133,6 +133,8 @@ internal sealed class CoreProgram
 
     private readonly Dictionary<string, ParsedModule>? _unlowered;
     private readonly Func<ParsedModule, CoreProgramModule>? _lower;
+    private readonly Action<CoreProgramModule>? _onModuleLowered;
+    private HashSet<string>? _failedModules;
     private List<CoreProgramModule>? _modulesInOrder;
 
     private CoreProgram(CoreProgram parent, CoreProgramModule overrideModule, CoreProgramFunction overrideFunction)
@@ -166,11 +168,16 @@ internal sealed class CoreProgram
             Add(module, extrasByModule is not null && extrasByModule.TryGetValue(module.Name, out var extras) ? extras : null);
     }
 
-    private CoreProgram(IReadOnlyList<ParsedModule> syntax, Func<ParsedModule, CoreProgramModule> lower)
+    private CoreProgram(
+        IReadOnlyList<ParsedModule> syntax,
+        Func<ParsedModule, CoreProgramModule> lower,
+        HashSet<string>? eventUnions = null,
+        Action<CoreProgramModule>? onModuleLowered = null)
     {
         Syntax = syntax;
-        EventUnions = new HashSet<string>(StringComparer.Ordinal);
+        EventUnions = eventUnions ?? new HashSet<string>(StringComparer.Ordinal);
         _lower = lower;
+        _onModuleLowered = onModuleLowered;
         _unlowered = new Dictionary<string, ParsedModule>(StringComparer.Ordinal);
         foreach (var module in syntax)
             if (!_unlowered.ContainsKey(module.Name))
@@ -208,6 +215,10 @@ internal sealed class CoreProgram
             }
         }
     }
+
+    /// <summary>The modules lowered so far, without triggering lazy lowering of untouched modules.</summary>
+    internal IEnumerable<CoreProgramModule> LoweredModules =>
+        _parent is not null ? Modules : _modules.Values;
 
     /// <summary>Every module of the program; a program of declared types lowers each module it has not lowered yet.</summary>
     public IReadOnlyList<CoreProgramModule> Modules
@@ -314,6 +325,42 @@ internal sealed class CoreProgram
         return new CoreProgram(lowered, written, IntentInferrer.InferEventUnionNames(written), extrasByModule);
     }
 
+    /// <summary>Builds a program over pre-bound <paramref name="modules"/> that lowers each module lazily on first
+    /// access, avoiding Core-IR lowering for untouched modules in a focused check.</summary>
+    public static CoreProgram BuildLazy(
+        IReadOnlyList<Hir.BoundModule> modules,
+        IReadOnlyList<string> modulePaths,
+        TrulicProjectConfig? config = null,
+        Action<CoreProgramModule>? onModuleLowered = null)
+    {
+        if (modules.Count != modulePaths.Count)
+            throw new ArgumentException("Each module needs one path.", nameof(modulePaths));
+        var written = new List<ParsedModule>(modules.Count);
+        var boundByName = new Dictionary<string, (Hir.BoundModule Bound, string Path)>(modules.Count, StringComparer.Ordinal);
+        for (var i = 0; i < modules.Count; i++)
+        {
+            var bound = modules[i];
+            written.Add(bound.Syntax);
+            if (!boundByName.ContainsKey(bound.Name))
+                boundByName[bound.Name] = (bound, modulePaths[i]);
+        }
+        var lookup = ModuleVisibility.BuildModuleLookup(written);
+        var eventUnions = IntentInferrer.InferEventUnionNames(written);
+        return new CoreProgram(
+            written,
+            syntax =>
+            {
+                var (bound, path) = boundByName[syntax.Name];
+                var core = CoreLowerer.Lower(bound);
+                return new CoreProgramModule(core, bound.Analysis, EmitNamespaceResolver.Resolve(bound, config), path)
+                {
+                    Emits = IntentInferrer.InferEmits(bound.Syntax, written, lookup),
+                };
+            },
+            eventUnions,
+            onModuleLowered);
+    }
+
     /// <summary>A program of the declared types of <paramref name="modules"/>: no function has core IR, so a run that
     /// calls one refuses. Each module is lowered from the typed IR <paramref name="bind"/> gives when a run first reads
     /// it. The program is for one thread at a time.</summary>
@@ -394,10 +441,23 @@ internal sealed class CoreProgram
             return _parent.Lowered(name);
         if (_modules.TryGetValue(name, out var module))
             return module;
+        if (_failedModules is not null && _failedModules.Contains(name))
+            throw new CoreEvaluationRefusal($"lazy lowering of module '{name}' failed");
         if (_unlowered is null || !_unlowered.TryGetValue(name, out var syntax))
             return null;
         _unlowered.Remove(name);
-        module = _lower!(syntax);
+        try
+        {
+            module = _lower!(syntax);
+            _onModuleLowered?.Invoke(module);
+        }
+#pragma warning disable CA1031 // Any lowering or branch-indexing failure refuses evaluation so compiled fallback runs (ADR-0049).
+        catch (Exception ex) when (ex is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            (_failedModules ??= new HashSet<string>(StringComparer.Ordinal)).Add(name);
+            throw new CoreEvaluationRefusal($"lazy lowering of module '{name}' failed: {ex.Message}");
+        }
         Add(module);
         _modulesInOrder = null;
         return module;

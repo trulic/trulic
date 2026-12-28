@@ -7,7 +7,7 @@ EXAMPLES:
     trulic init my-domain --name Acme.Billing
     trulic compile
     trulic compile --report junit=results.xml --report cobertura=coverage.xml
-    trulic compare accepted/docs.json docs/generated/docs.json
+    trulic check
 
 OPTIONS:
     -h, --help       Prints help information
@@ -16,11 +16,37 @@ OPTIONS:
 COMMANDS:
     init                   Scaffold a Trulic project: csproj + source generator, tool manifest, trulic.json, starter module
     compile                Build the system the root trulic.json holds: verify every claim and render its docs
+    check                  Check source errors and run only the examples affected by an edit or matching a named declaration
     compare <OLD> <NEW>    Report the evidence that a new build lost against an old one, from the docs.json of each
     release <PACKAGE>      Write a record that binds a package of a domain library to the evidence for its exact rules
     explain <CODE>         Print what a diagnostic code means, with an example that raises it and how to correct it
     guide                  Print a short guide to the language, or one topic of it. It needs no project and no network
     lsp                    Start the Trulic language server over stdio
+
+=== trulic check --help (exit 0) ===
+DESCRIPTION:
+Check source errors and run only the examples affected by an edit or matching a named declaration
+
+USAGE:
+    trulic check [TARGETS] [OPTIONS]
+
+EXAMPLES:
+    trulic check
+    trulic check Commerce.Shipping.ShippingFee
+
+ARGUMENTS:
+    [TARGETS]    Optional declaration or module name(s) to check instead of affected examples
+
+OPTIONS:
+    -h, --help              Prints help information
+        --callers           Include examples of rules that transitively depend on the named target(s)
+        --example <NAME>    Run only examples whose verify block or attached example has this exact name
+        --line <LINE>       Run only the example at this source line number
+        --errors-only       Check parse and semantic errors only, omitting example execution
+        --all               Select all own examples instead of narrowing to affected edits
+        --fresh             Run selected examples fresh without reusing cached results
+        --explain           Show full selection details, dependency paths and unselected rules
+    -v, --verbose           Show every passing and reused example along with selection details
 
 === trulic compare --help (exit 0) ===
 DESCRIPTION:

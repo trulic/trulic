@@ -35,6 +35,12 @@ public sealed record VerifyRun(
     /// could run.</summary>
     internal IReadOnlyDictionary<string, string>? ImplTexts { get; init; }
 
+    /// <summary>SHA-256 stamps of the exact C# implementation file bytes compiled for the run, by resolved path.</summary>
+    internal IReadOnlyDictionary<string, string>? ImplStamps { get; init; }
+
+    /// <summary>Claim keys of verify rows that produced landing failure diagnostics (<c>TRULIC2173</c>, etc.).</summary>
+    internal IReadOnlySet<string>? LandingFailedKeys { get; init; }
+
     public IReadOnlyDictionary<string, IReadOnlyList<Trulic.Compiler.Lowering.EmittedBranchSite>> BranchTables { get; init; } =
         new Dictionary<string, IReadOnlyList<Trulic.Compiler.Lowering.EmittedBranchSite>>();
 

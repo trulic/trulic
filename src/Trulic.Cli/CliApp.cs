@@ -84,6 +84,11 @@ public static class CliApp
                 .WithExample("compile", "fix", "--check");
         });
 
+        AddRoot<CheckCommand>("check")
+            .WithDescription("Check source errors and run only the examples affected by an edit or matching a named declaration")
+            .WithExample("check")
+            .WithExample("check", "Commerce.Shipping.ShippingFee");
+
         AddRoot<CompareCommand>("compare")
             .WithDescription("Report the evidence that a new build lost against an old one, from the docs.json of each")
             .WithExample("compare", "accepted/docs.json", "docs/generated/docs.json");
