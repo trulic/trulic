@@ -74,6 +74,79 @@ public sealed class ProjectReferenceTests : IDisposable
 
     private const string Broken = "return Amount(a.Value + missing)";
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void DecisionNamesUseTheProjectAndTheFullFolderName(bool multi)
+    {
+        if (multi)
+            Write("trulic.json", """{"projects":["App","Second"]}""");
+        foreach (var project in new[] { "App", "Second" })
+        {
+            Write($"{project}/trulic.json", """{"module_names":{"mode":"folders","prefix":"Shop"}}""");
+            foreach (var folder in new[] { "east", "west" })
+                Write($"{project}/{folder}/Rates.trulic", "module Rates\n[#Terms]: \"When?\"");
+            Write($"{project}/Orders.trulic", "module Orders\nconst Fee: Integer = 2 [#Shop.east.Rates.Terms, #Shop.west.Rates.Terms]");
+        }
+
+        var (workspace, _) = Open(multi ? "" : "App");
+        var orders = Uri("App/Orders.trulic");
+        var east = Uri("App/east/Rates.trulic");
+        var west = Uri("App/west/Rates.trulic");
+        Assert.Empty(workspace.GetDiagnostics(orders).Where(d => d.Severity == DiagnosticSeverity.Error));
+        Assert.Equal(new DefinitionResult(east, 2, 3), DefinitionResolver.Resolve(workspace, orders, 2, 44));
+        Assert.Equal(new DefinitionResult(west, 2, 3), DefinitionResolver.Resolve(workspace, orders, 2, 67));
+        var rename = Trulic.Lsp.Refactoring.RenameEngine.Rename(workspace, east, 2, 3, "Window");
+        Assert.Null(rename.Refusal);
+        Assert.Equal(new[] { east, orders }.Order(), rename.Edits!.Select(e => e.Uri).Order());
+        Assert.Equal(new DefinitionResult(east, 1, 8), DefinitionResolver.Resolve(workspace, orders, 2, 37));
+        Assert.Equal(new DefinitionResult(west, 1, 8), DefinitionResolver.Resolve(workspace, orders, 2, 61));
+        var module = Trulic.Lsp.Refactoring.RenameEngine.Rename(workspace, east, 1, 8, "Prices");
+        Assert.Null(module.Refusal);
+        Assert.Equal(new[] { east, orders }.Order(), module.Edits!.Select(e => e.Uri).Order());
+    }
+
+    [Fact]
+    public void ModuleRenameKeepsTheFolderPrefixOfADecision()
+    {
+        Write("trulic.json", """{"module_names":{"mode":"folders","prefix":"Shop"}}""");
+        Write("east/Rates.trulic", "module Rates\ntype Money: Integer\n[#Terms]: \"When?\"");
+        Write("Orders.trulic", "module Orders\nimport Shop.east.Rates { Money }\nconst Fee: Integer = 2 [#Shop.east.Rates.Terms]");
+        var (workspace, _) = Open("");
+        var rename = Trulic.Lsp.Refactoring.RenameEngine.Rename(workspace, Uri("east/Rates.trulic"), 1, 8, "Prices");
+        Assert.Null(rename.Refusal);
+        Assert.Equal(new[]
+        {
+            new Trulic.Lsp.Refactoring.RenameEdit(Uri("Orders.trulic"), 2, 18, 5, "Prices"),
+            new Trulic.Lsp.Refactoring.RenameEdit(Uri("Orders.trulic"), 3, 36, 5, "Prices"),
+        }, rename.Edits!.Where(e => e.Uri == Uri("Orders.trulic")));
+
+        var references = ReferencesResolver.ResolveWithKinds(workspace, Uri("east/Rates.trulic"), 1, 8);
+        Assert.NotNull(references);
+        Assert.Equal(("Shop.east.Rates", ""), (references.Name, references.Module));
+
+        Trulic.Lsp.Refactoring.RenameManifestWriter.Append(_root, rename);
+        using var manifest = System.Text.Json.JsonDocument.Parse(File.ReadAllText(Folder(".trulic/renames.json")));
+        var entry = Assert.Single(manifest.RootElement.GetProperty("renames").EnumerateArray());
+        Assert.Equal("", entry.GetProperty("module").GetString());
+        Assert.Equal("Shop.east.Rates", entry.GetProperty("oldName").GetString());
+        Assert.Equal("Shop.east.Prices", entry.GetProperty("newName").GetString());
+    }
+
+    [Fact]
+    public void AReferenceToAnUnknownModuleReservesItsNameInTheProjectThatWroteIt()
+    {
+        Write("Lib/trulic.json", "{}");
+        Write("Lib/Shared.trulic", "module Shared\ntype Money: Integer");
+        Write("App/trulic.json", """{"references":["../Lib"]}""");
+        Write("App/Orders.trulic", "module Orders\nconst Fee: Integer = 2 [#Policy.Terms, #Prices.Terms]");
+        Write("App/Policy.trulic", "module Policy\n[#Terms]: \"When?\"");
+        var (workspace, _) = Open("App");
+        var rename = Trulic.Lsp.Refactoring.RenameEngine.Rename(workspace, Uri("App/Policy.trulic"), 1, 8, "Prices");
+        Assert.Null(rename.Edits);
+        Assert.Equal(DiagnosticCodes.RenameConflict, rename.Refusal?.Code);
+    }
+
     private void LibAndApp(string money = Money, string appConfig = """{ "references": ["../Lib"] }""")
     {
         Write("Lib/trulic.json", "{}");
@@ -612,8 +685,9 @@ public sealed class ProjectReferenceTests : IDisposable
 
     private void AssertSameFindings(TrulicWorkspace workspace, string project, string? except = null)
     {
-        static string Render(IEnumerable<Finding> findings) => string.Join("\n  ", findings
-            .Select(f => $"{f.Code} {f.Severity} {f.File}({f.Line},{f.Column}) {f.Message}")
+        string? Relative(string? value) => value?.Replace(_root, ".", ProjectFolders.Comparison);
+        string Render(IEnumerable<Finding> findings) => string.Join("\n  ", findings
+            .Select(f => $"{f.Code} {f.Severity} {Relative(f.File)}({f.Line},{f.Column}) {Relative(f.Message)}")
             .Order(StringComparer.Ordinal));
 
         var cli = Render(CliFindings(project));

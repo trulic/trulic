@@ -74,6 +74,9 @@ export const USAGE_GROUP_ORDER: readonly string[] = [
   "InWith",
   "InVerify",
   "Import",
+  "DecisionTarget",
+  "DecisionCitation",
+  "DecisionQualifier",
   "TagUse",
   "Fulfills",
 ];
@@ -86,6 +89,9 @@ const USAGE_LABELS: Record<string, string> = {
   InWith: "In with-expressions",
   InVerify: "In verify blocks",
   Import: "Imports",
+  DecisionTarget: "Decision targets",
+  DecisionCitation: "Decision citations",
+  DecisionQualifier: "Decision qualifiers",
   TagUse: "Tag applications",
   Fulfills: "Fulfilled by",
 };
@@ -143,7 +149,8 @@ export function referencesTitle(response: TrulicReferencesResponse): string {
     : response.name;
   const count = response.references.length;
   const plural = count === 1 ? "reference" : "references";
-  return `${where} (${response.kind}, ${response.module || "external"}) — ${count} ${plural}`;
+  const origin = response.kind === "Module" ? "" : `, ${response.module || "external"}`;
+  return `${where} (${response.kind}${origin}) — ${count} ${plural}`;
 }
 
 /** The 0-based range that opening a reference selects: the name it points at. */

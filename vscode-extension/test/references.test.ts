@@ -9,6 +9,8 @@ import {
   usageLabel,
 } from "../src/references";
 import {
+  promptDecision,
+  validateDecisionName,
   buildExtractFunctionArgs,
   buildExtractTypeArgs,
   buildMoveArgs,
@@ -17,6 +19,22 @@ import {
   validateModuleName,
   validateUpperIdentifier,
 } from "../src/refactorCommands";
+
+describe("extract to decision record", () => {
+  it.each([undefined, "12", "Rate"])("forwards the selected name and original version for %s", async name => {
+    const commands: unknown[][] = [];
+    await promptDecision("file:///a.trulic", 2, 8, 7, "12", async value => {
+      expect(value).toBe("12");
+      return name;
+    }, async (...args) => commands.push(args));
+    expect(commands).toEqual(name ? [["trulic.extractDecision", "file:///a.trulic", 2, 8, 7, name]] : []);
+  });
+
+  it("accepts a number or a local name", () => {
+    expect(["1", "Rate", "År"].map(validateDecisionName)).toEqual([undefined, undefined, undefined]);
+    for (const name of ["", "0", "03", "lower", "Other.Rate", "Some", "None", "Option", "Result", "List", "Map", "Fee__Body", "Fee__Impl"]) expect(validateDecisionName(name)).toBeDefined();
+  });
+});
 
 function ref(over: Partial<TrulicReference> = {}): TrulicReference {
   return {
@@ -124,6 +142,11 @@ describe("labels", () => {
 
   it("builds a title naming the symbol, kind, module, and count", () => {
     expect(referencesTitle(response())).toBe("Money (Type, Refs.Lib) — 4 references");
+  });
+
+  it("shows a module by its full name without an external label", () => {
+    const title = referencesTitle(response({ kind: "Module", name: "Shop.east.Rates", module: "" }));
+    expect(title).toBe("Shop.east.Rates (Module) — 4 references");
   });
 
   it("titles container-scoped symbols with their container", () => {

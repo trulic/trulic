@@ -80,7 +80,7 @@ public static class DefinitionResolver
         var key = graph.FindSymbolAt(uri, line, column);
         if (key is null || graph.GetDefinition(key) is not { } definition)
             return null;
-        if (key.Kind is not (SymbolKind.Module or SymbolKind.Variant or SymbolKind.Field)
+        if (key.Kind is not (SymbolKind.Module or SymbolKind.Variant or SymbolKind.Field or SymbolKind.Decision)
             && definition.BoundDeclaration is not BoundParameter)
             return null;
 

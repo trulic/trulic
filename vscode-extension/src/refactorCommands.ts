@@ -5,6 +5,7 @@
 // -------------------------------------------------------------------------
 
 /** Server executeCommand names (mirror TrulicRefactorCommandHandler). */
+export const EXTRACT_DECISION_COMMAND = "trulic.extractDecision";
 export const MOVE_COMMAND = "trulic.move";
 export const EXTRACT_TYPE_COMMAND = "trulic.extractType";
 export const EXTRACT_FUNCTION_COMMAND = "trulic.extractFunction";
@@ -15,9 +16,28 @@ export const EXTRACT_FUNCTION_COMMAND = "trulic.extractFunction";
 export const CONVERT_TO_PRECONDITION_COMMAND = "trulic.convertToPrecondition";
 
 /** Client-side prompt command names (referenced by server code actions). */
+export const EXTRACT_DECISION_PROMPT_COMMAND = "trulic.extractDecision.prompt";
 export const MOVE_PROMPT_COMMAND = "trulic.move.prompt";
 export const EXTRACT_TYPE_PROMPT_COMMAND = "trulic.extractType.prompt";
 export const EXTRACT_FUNCTION_PROMPT_COMMAND = "trulic.extractFunction.prompt";
+
+export function validateDecisionName(name: string): string | undefined {
+  if (/^(?:Some|None|Option|Result|List|Map)$|__(?:Body|Impl)$/.test(name)) {
+    return "This name is reserved by Trulic";
+  }
+  if (/^(?:[1-9][0-9]*|\p{Lu}[\p{L}\p{Nd}\p{Mn}\p{Mc}_]*)$/u.test(name)) return undefined;
+  return "Use a name that starts with an uppercase letter or a positive number without leading zeros";
+}
+
+export async function promptDecision(
+  uri: string, line: number, character: number, version: number | null, next: string,
+  prompt: (next: string) => PromiseLike<string | undefined>,
+  execute: (command: string, ...args: unknown[]) => PromiseLike<unknown>,
+): Promise<void> {
+  const name = await prompt(next);
+  if (!name) return;
+  await execute(EXTRACT_DECISION_COMMAND, uri, line, character, version, name);
+}
 
 /** Quick-pick entry that creates a brand-new module as the move target. */
 export const NEW_MODULE_PICK = "$(new-file) New module…";

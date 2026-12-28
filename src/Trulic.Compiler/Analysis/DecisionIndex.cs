@@ -26,12 +26,24 @@ internal sealed class BusinessDecision(string module, DecisionMarkerSyntax marke
 }
 
 /// <summary>Decision names have project scope. Only attachments contribute targets and sensitivity.</summary>
-internal sealed class DecisionIndex
+internal sealed class DecisionIndex(IReadOnlyDictionary<string, ProjectBoundaries.Project>? boundaries = null)
 {
     public static readonly DecisionIndex Empty = new();
     private readonly List<BusinessDecision> _entries = [];
     private readonly Dictionary<SyntaxNode, BusinessDecision> _bindings = [];
     private readonly Dictionary<SyntaxNode, string> _destinations = [];
+    private readonly List<(string? Project, string Module, string Name, bool Qualified)> _unresolved = [];
+
+    private ProjectBoundaries.Project? Project(string name) =>
+        boundaries is not null && boundaries.TryGetValue(name, out var project) ? project : null;
+
+    public bool NameInUse(string module, string name) =>
+        _unresolved.Any(use => use.Module == module && use.Name == name && use.Project == Project(module)?.Directory) ||
+        _entries.Any(e => e.Module == module && e.Marker.Name == name);
+
+    public bool HasUnresolvedQualifier(string module, string destination) =>
+        _unresolved.Any(use => use.Qualified && (use.Module == module || use.Module == destination) &&
+            use.Project == Project(module)?.Directory);
 
     public IReadOnlyList<BusinessDecision> Entries => _entries;
     public BusinessDecision? Resolve(SyntaxNode marker) => _bindings.TryGetValue(marker, out var item) ? item : null;
@@ -52,7 +64,7 @@ internal sealed class DecisionIndex
     {
         if (!modules.Any(MayHaveDecisions))
             return Empty;
-        var index = new DecisionIndex();
+        var index = new DecisionIndex(projects);
         var names = new Dictionary<(string Module, string Id), BusinessDecision>();
         var groups = new List<(int Module, DecisionGroupSyntax Group)>();
         var duplicates = new List<(BusinessDecision Entry, string Module, DecisionMarkerSyntax Marker, string Message)>();
@@ -70,6 +82,7 @@ internal sealed class DecisionIndex
                 var key = (module.Name, id);
                 if (names.TryGetValue(key, out var previous))
                 {
+                    index._bindings.Add(marker.Node, previous);
                     previous.RestrictedDuplicate |= definition.Secret;
                     duplicates.Add((previous, module.Name, marker, "Define each decision only once in the module."));
                     continue;
@@ -113,7 +126,13 @@ internal sealed class DecisionIndex
         }
 
         foreach (var (entry, module, marker, message) in duplicates)
+        {
             Error(module, marker, message, entry.Restricted);
+            if (SyntaxView.Of(marker.Node.Parent) is DecisionDefinitionSyntax duplicate)
+                foreach (var field in duplicate.Details)
+                    if (field.Reference is { } citation)
+                        Lookup(module, citation, entry.Restricted);
+        }
 
         foreach (var entry in index.Entries)
         {
@@ -149,9 +168,6 @@ internal sealed class DecisionIndex
         }
         return index;
 
-        ProjectBoundaries.Project? Project(string name) =>
-            projects is not null && projects.TryGetValue(name, out var project) ? project : null;
-
         BusinessDecision Add(string module, DecisionMarkerSyntax marker, DecisionDefinitionSyntax? definition)
         {
             var decision = new BusinessDecision(module, marker, definition);
@@ -164,11 +180,13 @@ internal sealed class DecisionIndex
         {
             var target = marker.Qualifier ?? module;
             if (marker.Name is { } name && names.TryGetValue((target, name), out var decision)
-                && Project(module) == Project(target))
+                && index.Project(module) == index.Project(target))
             {
                 index._bindings[marker.Node] = decision;
                 return decision;
             }
+            if (marker.Name is { } missing)
+                index._unresolved.Add((index.Project(module)?.Directory, target, missing, marker.Qualifier is not null));
             Report(module, marker, DiagnosticCodes.InvalidDecisionReference, DiagnosticSeverity.Error,
                 "No such decision in this project. Use the full module name for a decision in another module.", restricted);
             return null;
@@ -176,7 +194,7 @@ internal sealed class DecisionIndex
 
         void CheckReference(BusinessDecision entry, DecisionFieldSyntax field, string value)
         {
-            var project = Project(entry.Module);
+            var project = index.Project(entry.Module);
             if (TrackerLinkSubstitution.LooksLikeTrackerRef(value, out var prefix))
             {
                 var trackers = (project?.Config ?? config ?? TrulicProjectConfig.Empty).Trackers;

@@ -39,6 +39,9 @@ import {
   TRULIC_REFERENCES_METHOD,
 } from "./references";
 import {
+  promptDecision,
+  validateDecisionName,
+  EXTRACT_DECISION_PROMPT_COMMAND,
   buildExtractFunctionArgs,
   buildExtractTypeArgs,
   buildMoveArgs,
@@ -804,6 +807,18 @@ export async function activate(
 
   // Refactor prompt commands (invoked by server code actions)
   context.subscriptions.push(
+    vscode.commands.registerCommand(
+      EXTRACT_DECISION_PROMPT_COMMAND,
+      (uri: string, line: number, character: number, version: number | null, next: string) =>
+        promptDecision(uri, line, character, version, next,
+          value => vscode.window.showInputBox({
+            prompt: "Number or name for the decision record",
+            value,
+            validateInput: validateDecisionName,
+          }),
+          vscode.commands.executeCommand,
+        ).catch(err => outputChannel.appendLine(`Extract decision failed: ${err}`)),
+    ),
     vscode.commands.registerCommand(
       EXTRACT_TYPE_PROMPT_COMMAND,
       (uri: string, line: number, character: number) =>

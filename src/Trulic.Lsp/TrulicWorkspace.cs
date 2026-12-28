@@ -144,8 +144,7 @@ public sealed class TrulicWorkspace
         }
     }
 
-    /// <summary>The projects the server holds when its <c>trulic.json</c> lists projects or references, or null for
-    /// one project with neither.</summary>
+    /// <summary>Projects that need membership, reference boundaries or paths for folder-derived module names.</summary>
     private ProjectSet? _projects;
 
     /// <param name="Owned">The projects whose modules the server reports on: a workspace's members, or the one
@@ -198,7 +197,7 @@ public sealed class TrulicWorkspace
         }
     }
 
-    /// <summary>True when the server holds a workspace or a project with references.</summary>
+    /// <summary>True when the server analyzes each project with its module paths.</summary>
     public bool HoldsProjects
     {
         get
@@ -595,6 +594,39 @@ public sealed class TrulicWorkspace
         }
     }
 
+    internal (DecisionIndex Index, string? Project) DecisionsFor(string uri)
+    {
+        lock (_gate)
+            return (_documents[uri].Decisions, _projects is null ? null : _scopeByUri.GetValueOrDefault(uri)?.Key);
+    }
+
+    internal bool ProjectParses(string uri)
+    {
+        lock (_gate)
+            return _projects is null ? _documents.Values.All(s => s.Module is not null)
+                : _scopeByUri.TryGetValue(uri, out var scope) && _projectRunCache.TryGetValue(scope.Key, out var run)
+                    && run.Complete;
+    }
+
+    internal SymbolKey ModuleSymbol(string uri, string? import = null)
+    {
+        lock (_gate)
+        {
+            var state = _documents[uri];
+            if (_projects is not null && state.Hir is { } hir)
+            {
+                for (var i = 0; i < state.Run.Count && i < hir.Modules.Count; i++)
+                {
+                    if (import is null ? i != hir.Index : hir.Modules[i].Name != import)
+                        continue;
+                    var item = state.Run[i];
+                    return SymbolKey.ForModule(hir.Modules[i].Name, item.Source.Name, _scopeByUri.GetValueOrDefault(item.Uri)?.Key);
+                }
+            }
+            return new SymbolKey(SymbolKind.Module, "", "", import ?? state.Module!.Name);
+        }
+    }
+
     private SymbolGraph? _symbolGraph;
 
     public IReadOnlyList<ParsedModule> GetAnalyzedModules()
@@ -816,7 +848,7 @@ public sealed class TrulicWorkspace
             state.Diagnostics,
             IsReadOnlyLocked(uri),
             scope,
-            documents);
+            documents) { Decisions = state.Decisions };
     }
 
     /// <summary>The analysis of <paramref name="draft"/> as the text of <paramref name="uri"/>, read with the modules
@@ -955,6 +987,7 @@ public sealed class TrulicWorkspace
 
     private void ReanalyzeAllCore()
     {
+        _symbolGraph = null;
         _scopeByUri.Clear();
         if (_projects is { } set)
         {
@@ -984,6 +1017,7 @@ public sealed class TrulicWorkspace
         IReadOnlyList<BoundModule> hir;
         IReadOnlyList<IReadOnlyList<PreconditionRewrite>>? rewrites;
 
+        DecisionIndex decisions;
         if (TryAnalyzeIncrementally(modules, moduleUris, out var incTables, out var incModules,
             out var incDiagnostics, out var incHir, out var incRewrites))
         {
@@ -992,6 +1026,7 @@ public sealed class TrulicWorkspace
             moduleDiagnostics = incDiagnostics;
             hir = incHir;
             rewrites = incRewrites;
+            decisions = _incrementalBaseline!.Scope.Baseline.Decisions;
         }
         else
         {
@@ -1002,6 +1037,7 @@ public sealed class TrulicWorkspace
             moduleDiagnostics = analysisResult.ModuleDiagnostics;
             hir = analysisResult.Hir;
             rewrites = analysisResult.PreconditionRewrites;
+            decisions = analysisResult.Decisions;
             UpdateIncrementalBaseline(modules, moduleUris, tables, analysisResult, hir);
         }
 
@@ -1067,6 +1103,7 @@ public sealed class TrulicWorkspace
                 SymbolTable = symbolTable,
                 Hir = hirByUri.TryGetValue(uri, out var bound) ? bound : null,
                 Run = wholeRun,
+                Decisions = decisions,
                 PreconditionRewrites = rewritesByUri.GetValueOrDefault(uri) ?? [],
             };
         }
@@ -1253,6 +1290,7 @@ public sealed class TrulicWorkspace
         IReadOnlyList<ParsedModule> ResultModules,
         IReadOnlyList<ModuleDiagnostic> ModuleDiagnostics,
         IReadOnlyList<BoundModule> Hir,
+        DecisionIndex Decisions,
         IReadOnlyList<IReadOnlyList<PreconditionRewrite>>? PreconditionRewrites,
         Dictionary<string, SymbolTable> Tables,
         IncrementalBaseline? Incremental);
@@ -1263,6 +1301,7 @@ public sealed class TrulicWorkspace
         IReadOnlyList<ParsedModule> ResultModules,
         IReadOnlyList<ModuleDiagnostic> ModuleDiagnostics,
         IReadOnlyList<BoundModule> Hir,
+        DecisionIndex Decisions,
         IReadOnlyList<IReadOnlyList<PreconditionRewrite>>? PreconditionRewrites,
         Dictionary<string, SymbolTable> Tables);
 
@@ -1304,7 +1343,7 @@ public sealed class TrulicWorkspace
             {
                 return new AnalyzedProjectEntry(
                     planned, paths, cached.ResultModules, cached.ModuleDiagnostics,
-                    cached.Hir, cached.PreconditionRewrites, cached.Tables);
+                    cached.Hir, cached.Decisions, cached.PreconditionRewrites, cached.Tables);
             }
 
             if (cached.OwnCount == planned.OwnCount
@@ -1323,7 +1362,7 @@ public sealed class TrulicWorkspace
                     Tables = incTables,
                 };
                 return new AnalyzedProjectEntry(
-                    planned, paths, incModules, incDiagnostics, incHir, incRewrites, incTables);
+                    planned, paths, incModules, incDiagnostics, incHir, cached.Decisions, incRewrites, incTables);
             }
         }
 
@@ -1334,10 +1373,10 @@ public sealed class TrulicWorkspace
         _projectRunCache[project.Directory] = new CachedProjectRun(
             [.. run], planned.Complete, planned.OwnCount, project.Config, boundaryKey,
             resultModules, analysis.ModuleDiagnostics, analysis.Hir,
-            analysis.PreconditionRewrites, tables, incremental);
+            analysis.Decisions, analysis.PreconditionRewrites, tables, incremental);
         return new AnalyzedProjectEntry(
             planned, paths, resultModules, analysis.ModuleDiagnostics,
-            analysis.Hir, analysis.PreconditionRewrites, tables);
+            analysis.Hir, analysis.Decisions, analysis.PreconditionRewrites, tables);
     }
 
     /// <summary>Analyzes each owned project with the projects it references, as <c>trulic compile</c> in its folder
@@ -1362,7 +1401,7 @@ public sealed class TrulicWorkspace
                 // A module in no project: the server reads it alone.
                 updated[uri] = state with
                 {
-                    Diagnostics = state.ParseDiagnostics, SymbolTable = null, Hir = null, Run = [], PreconditionRewrites = [],
+                    Diagnostics = state.ParseDiagnostics, SymbolTable = null, Hir = null, Run = [], Decisions = DecisionIndex.Empty, PreconditionRewrites = [],
                 };
             }
         }
@@ -1448,11 +1487,12 @@ public sealed class TrulicWorkspace
                 updated[uri] = state with
                 {
                     Diagnostics = isOwn
-                        ? [.. state.ParseDiagnostics, .. findings[modules[i].Name].Distinct(), .. projectWide]
+                        ? [.. state.ParseDiagnostics, .. findings[NameAt(resultModules, modules, i)].Distinct(), .. projectWide]
                         : [],
                     SymbolTable = tables.GetValueOrDefault(state.Module!.Name),
                     Hir = i < hir.Count ? (hir, i) : null,
                     Run = analyzedRun,
+                    Decisions = isOwn ? entry.Decisions : DecisionIndex.Empty,
                     PreconditionRewrites = entry.PreconditionRewrites is { } rewrites && i < rewrites.Count ? rewrites[i] : [],
                 };
                 var analyzed = i < resultModules.Count ? resultModules[i] : state.Module!;
@@ -1466,7 +1506,7 @@ public sealed class TrulicWorkspace
                 _documents[uri] = next;
             else if (state.Module is not null && IsReadOnlyLocked(uri))
                 // A module of a referenced project that no owned project's analysis read.
-                _documents[uri] = state with { Diagnostics = [], SymbolTable = null, Hir = null, Run = [], PreconditionRewrites = [] };
+                _documents[uri] = state with { Diagnostics = [], SymbolTable = null, Hir = null, Run = [], Decisions = DecisionIndex.Empty, PreconditionRewrites = [] };
         }
         _analyzedModules = [.. ownModules.Select(m => m.Module), .. readModules.Select(m => m.Module)];
         _analyzedUris = [.. ownModules.Select(m => m.Uri), .. readModules.Select(m => m.Uri)];
@@ -1639,6 +1679,7 @@ public sealed class TrulicWorkspace
         /// its typed modules.</summary>
         public IReadOnlyList<(string Uri, SourceModule Source)> Run { get; init; } = [];
 
+        public DecisionIndex Decisions { get; init; } = DecisionIndex.Empty;
         public IReadOnlyList<PreconditionRewrite> PreconditionRewrites { get; init; } = [];
 
         /// <summary>The tree of a version that does not parse, which has no <see cref="Source"/> to hold it.
