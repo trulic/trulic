@@ -21,7 +21,8 @@ internal sealed class BusinessDecision(string module, DecisionMarkerSyntax marke
     public string Question => Definition?.Question ?? Marker.Question!;
     public List<DecisionTarget> Targets { get; } = [];
     public bool Settled => Definition?.Details.Any(f => f.Key == "decision") == true;
-    public bool Restricted => Definition?.Secret == true || Targets.Any(t => t.Restricted);
+    public bool Restricted => Definition?.Secret == true || RestrictedDuplicate || Targets.Any(t => t.Restricted);
+    internal bool RestrictedDuplicate { get; set; }
 }
 
 /// <summary>Decision names have project scope. Only attachments contribute targets and sensitivity.</summary>
@@ -47,6 +48,7 @@ internal sealed class DecisionIndex
         var index = new DecisionIndex();
         var names = new Dictionary<(string Module, string Id), BusinessDecision>();
         var groups = new List<(int Module, DecisionGroupSyntax Group)>();
+        var duplicates = new List<(BusinessDecision Entry, string Module, DecisionMarkerSyntax Marker, string Message)>();
         for (var i = 0; i < modules.Count; i++)
         {
             var module = modules[i];
@@ -59,9 +61,10 @@ internal sealed class DecisionIndex
                     SyntaxView.Of(node) is not DecisionDefinitionSyntax { Marker: { Name: { } id } marker } definition)
                     continue;
                 var key = (module.Name, id);
-                if (names.ContainsKey(key))
+                if (names.TryGetValue(key, out var previous))
                 {
-                    Error(module.Name, marker, "Define each decision only once in the module.");
+                    previous.RestrictedDuplicate |= definition.Secret;
+                    duplicates.Add((previous, module.Name, marker, "Define each decision only once in the module."));
                     continue;
                 }
                 names.Add(key, Add(module.Name, marker, definition));
@@ -87,7 +90,8 @@ internal sealed class DecisionIndex
                 if (decision is null) continue;
                 if (!seen.Add(decision) || (marker.Number is not null && decision.Targets.Count > 0))
                 {
-                    Error(module.Name, marker, "Use a numbered decision once and a named decision once per target.");
+                    decision.RestrictedDuplicate |= restricted;
+                    duplicates.Add((decision, module.Name, marker, "Use a numbered decision once and a named decision once per target."));
                     continue;
                 }
                 decision.Targets.Add(new DecisionTarget(module.Name, declaration?.Name, owner, marker, restricted));
@@ -100,6 +104,9 @@ internal sealed class DecisionIndex
             bool HasProtectedTag(SyntaxNode node) => node.ChildNodes(SyntaxKind.TagApplication).Any(n =>
                 n.ChildToken(TokenKind.TypeIdentifier) is { } tag && disclosure.Tags.Contains(tag.Value));
         }
+
+        foreach (var (entry, module, marker, message) in duplicates)
+            Error(module, marker, message, entry.Restricted);
 
         foreach (var entry in index.Entries)
         {

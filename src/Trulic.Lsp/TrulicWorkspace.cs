@@ -995,9 +995,8 @@ public sealed class TrulicWorkspace
         else
         {
             tables = BuildSymbolTables(modules);
-            var analysisResult = modules.Count == _documents.Count
-                ? SemanticAnalyzer.Analyze(modules, _projectConfig, configDirectory: RootPath)
-                : SemanticAnalyzer.AnalyzeComponent(modules, _projectConfig, configDirectory: RootPath);
+            var analysisResult = SemanticAnalyzer.AnalyzeProject(modules, modules.Count == _documents.Count,
+                _projectConfig, null, RootPath, null);
             resultModules = analysisResult.Modules;
             moduleDiagnostics = analysisResult.ModuleDiagnostics;
             hir = analysisResult.Hir;
@@ -1241,6 +1240,7 @@ public sealed class TrulicWorkspace
 
     private sealed record CachedProjectRun(
         ProjectFile[] RunInputs,
+        bool Complete,
         int OwnCount,
         TrulicProjectConfig Config,
         string[] BoundaryKey,
@@ -1292,7 +1292,7 @@ public sealed class TrulicWorkspace
         var uris = run.Select(f => f.Uri).ToList();
         var boundaryKey = BoundaryKeyOf(planned.Boundaries);
 
-        if (_projectRunCache.TryGetValue(project.Directory, out var cached))
+        if (_projectRunCache.TryGetValue(project.Directory, out var cached) && cached.Complete == planned.Complete)
         {
             if (MatchesCachedInputs(cached, planned, boundaryKey))
             {
@@ -1326,7 +1326,7 @@ public sealed class TrulicWorkspace
         var incremental = BuildIncrementalBaseline(
             modules, uris, project.Config, tables, analysis, analysis.Hir, paths, planned.Boundaries);
         _projectRunCache[project.Directory] = new CachedProjectRun(
-            [.. run], planned.OwnCount, project.Config, boundaryKey,
+            [.. run], planned.Complete, planned.OwnCount, project.Config, boundaryKey,
             resultModules, analysis.ModuleDiagnostics, analysis.Hir,
             analysis.PreconditionRewrites, tables, incremental);
         return new AnalyzedProjectEntry(
@@ -1479,6 +1479,7 @@ public sealed class TrulicWorkspace
     private sealed record ProjectRun(
         TrulicRoot Project, List<ProjectFile> Run, int OwnCount, List<ProjectFile> ReferenceFiles, ProjectBoundaries? Boundaries)
     {
+        public required bool Complete { get; init; }
         public List<ParsedModule> Modules { get; } = [.. Run.Select(f => f.State.Module!)];
     }
 
@@ -1487,7 +1488,8 @@ public sealed class TrulicWorkspace
     private static ProjectRun? PlanRun(ProjectSet set, TrulicRoot project, Func<TrulicRoot, List<ProjectFile>> filesOf)
     {
         var references = project.References.Select(r => set.Same(r.Project)).ToList();
-        var own = filesOf(project).Where(f => f.State.Module is not null).ToList();
+        var files = filesOf(project);
+        var own = files.Where(f => f.State.Module is not null).ToList();
         if (own.Count == 0)
             return null;
         var referenceFiles = references.SelectMany(filesOf).ToList();
@@ -1498,11 +1500,12 @@ public sealed class TrulicWorkspace
         var boundaries = references.Count == 0
             ? null
             : new ProjectBoundaries([Boundary(project), .. references.Select(Boundary)]);
-        return new ProjectRun(project, run, own.Count, referenceFiles, boundaries);
+        return new ProjectRun(project, run, own.Count, referenceFiles, boundaries) { Complete = own.Count == files.Count };
     }
 
     private static (AnalysisResult Analysis, Dictionary<string, SymbolTable> Tables) AnalyzeRun(ProjectRun run) =>
-        (SemanticAnalyzer.Analyze(run.Modules, run.Project.Config, [.. run.Run.Select(f => f.Path)], run.Project.Directory, run.Boundaries),
+        (SemanticAnalyzer.AnalyzeProject(run.Modules, run.Complete, run.Project.Config,
+            [.. run.Run.Select(f => f.Path)], run.Project.Directory, run.Boundaries),
             BuildSymbolTables(run.Modules));
 
     private bool IsReadOnlyLocked(string uri) =>

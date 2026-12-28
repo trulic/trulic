@@ -250,6 +250,36 @@ public sealed class WorkspaceIncrementalParityTests
     }
 
     [Fact]
+    public void DecisionDiagnosticsWaitUntilTheWorkspaceMemberParses()
+    {
+        var root = Directory.CreateTempSubdirectory("trulic-decisions-");
+        try
+        {
+            var app = root.CreateSubdirectory("App").FullName;
+            File.WriteAllText(Path.Combine(root.FullName, "trulic.json"), """{"projects":["App"]}""");
+            File.WriteAllText(Path.Combine(app, "trulic.json"), "{}");
+            var billing = Path.Combine(app, "Billing.trulic");
+            var rates = Path.Combine(app, "Rates.trulic");
+            File.WriteAllText(billing, "module Billing\nconst Fee: Integer = 2 [#Rates.Terms]");
+            const string terms = "module Rates\n[#Terms]: \"Charge?\"";
+            File.WriteAllText(rates, terms + "\nconst Wrong: Integer =");
+
+            var workspace = new TrulicWorkspace { WorkspaceFolder = root.FullName };
+            TrulicLanguageServer.OpenFolder(workspace, root.FullName);
+            var uri = TrulicWorkspace.PathToUri(rates);
+            IEnumerable<string> Errors() => workspace.GetDiagnostics(TrulicWorkspace.PathToUri(billing))
+                .Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code);
+            Assert.Contains(workspace.GetDiagnostics(uri), d => d.Severity == DiagnosticSeverity.Error);
+            Assert.Empty(Errors());
+            workspace.OpenDocument(uri, "module Rates\nconst Other: Integer = 1");
+            Assert.Equal([DiagnosticCodes.InvalidDecisionReference], Errors());
+            workspace.UpdateDocument(uri, terms);
+            Assert.Empty(Errors());
+        }
+        finally { root.Delete(recursive: true); }
+    }
+
+    [Fact]
     public void MultiProjectWorkspace_ReferenceErrorAndRecovery_MatchFreshWorkspace()
     {
         var tempRoot = Path.Combine(Path.GetTempPath(), "trulic-mp-parity-" + Guid.NewGuid().ToString("N"));

@@ -87,6 +87,29 @@ public class BusinessDecisionTests
     }
 
     [Fact]
+    public void DuplicatesRetainProtectionFromEveryDefinitionAndTarget()
+    {
+        var module = TrulicParser.Parse("""
+            module Policy
+            tag Secret redacts
+            shape Quote {
+                Rate: Integer [#Rate, #Rate, #Terms, #1]
+                @Secret Pin: Integer [#Rate, #1]
+            }
+            [#Rate]: "Confidential"
+            [#1]: "Local"
+            [#Terms]: "Terms"
+            @Secret
+            [#Terms]: "Private"
+            """);
+        var result = SemanticAnalyzer.Analyze([module]);
+        var errors = result.Diagnostics.Where(d => d.Code == DiagnosticCodes.InvalidDecision);
+        Assert.Equal([(4, true), (5, true), (11, true)],
+            errors.OrderBy(d => d.Location.Line).Select(d => (d.Location.Line, d.RestrictedDecision)));
+        Assert.Equal([true, true, true], result.Decisions.Entries.Select(e => e.Restricted));
+    }
+
+    [Fact]
     public void ProtectionFollowsTheMarkedField()
     {
         var module = TrulicParser.Parse("""

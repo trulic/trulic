@@ -34,11 +34,10 @@ public static partial class DocSystemBuilder
 
     private static DocDecisionLocation? Attached(ModuleScope scope, SyntaxNode target)
     {
-        var index = scope.Context.DecisionIndex;
-        if (index == DecisionIndex.Empty || target.ChildNode(SyntaxKind.DecisionGroup) is not { } group
-            || !group.ChildNodes(SyntaxKind.DecisionMarker).Any(m => index.Resolve(m) is { Restricted: false }))
+        if (scope.Context.DecisionTargets is not { } targets || target.ChildNode(SyntaxKind.DecisionGroup) is null)
             return null;
-        return new(scope.Name, target.Location.Line, target.Location.Column);
+        var location = new DocDecisionLocation(scope.Name, target.Location.Line, target.Location.Column);
+        return targets.Contains(location) ? location : null;
     }
 
     private static List<DocDecision> Decisions(DecisionIndex index, ISet<string>? documented)
@@ -75,8 +74,10 @@ public static partial class DocSystemBuilder
                 return new(field.Key!, field.Text!, field.Reason, index.Destination(field.Node), null);
             if (index.Resolve(citation.Node) is not { } other)
                 return new("reference", "Unresolved decision", null, null, null);
-            if (other.Restricted || documented is not null && !documented.Contains(other.Module))
+            if (other.Restricted)
                 return new("reference", "Restricted decision", null, null, null);
+            if (documented is not null && !documented.Contains(other.Module))
+                return new("reference", "Unavailable decision", null, null, null);
             return new("reference", other.Question, null, null, DecisionId(other));
         }
     }

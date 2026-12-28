@@ -3,7 +3,7 @@ status: accepted
 date: 2026-12-28
 ---
 
-# ADR-0116. Keep business answers separate from verification
+# ADR-0117. Keep business answers separate from verification
 
 A rule can pass every example while the team still disputes which orders qualify for a refund.
 A comment can record that doubt. It cannot reliably tell the guide which example or branch the question concerns (#1826).

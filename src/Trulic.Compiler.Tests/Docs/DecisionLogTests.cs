@@ -55,6 +55,29 @@ public class DecisionLogTests
     }
 
     [Fact]
+    public void AReferenceToAnUnavailablePageDoesNotImplyProtection()
+    {
+        var orders = TrulicParser.Parse("""
+            module Orders [#Fee]
+            pure Cost(n: Integer): Integer {
+                return n
+                verify "identity" { (1) == 1 [#Rates.Terms] }
+            }
+            [#Fee]: "Charge?" { reference [#Rates.Terms] }
+            """);
+        var rates = TrulicParser.Parse("""
+            module Rates [#Terms]
+            [#Terms]: "How much?"
+            const Wrong: Integer = "bad"
+            """);
+        var analysis = SemanticAnalyzer.Analyze([orders, rates]);
+        var system = DocSystemBuilder.Build([orders, rates], analysis, documented: new HashSet<string> { "Orders" }).System;
+        Assert.DoesNotContain("\"decisionTarget\"", DocumentationJsonEmitter.Emit(system), StringComparison.Ordinal);
+        var citation = Assert.Single(Assert.Single(system.Decisions).Fields);
+        Assert.Equal(new DocDecisionField("reference", "Unavailable decision", null, null, null), citation);
+    }
+
+    [Fact]
     public void SharedDecisionInheritsProtectionAcrossModulesWithoutImports()
     {
         var publicModule = TrulicParser.Parse("""

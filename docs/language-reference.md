@@ -876,7 +876,8 @@ The answer does not change the result of either row.
 Put the group before the opening brace of a declaration, branch, transition, example, verification block or universal claim.
 For a module header, field, case, check, single transition, `let`, `return`, `reject` or verification row, put it at the end.
 Place it after a check's `because` clause. A marker after the last check on a transition belongs to that check.
-Use braces to mark the transition itself. Put a marker on a `never` or `never ever` claim after its optional reason. On a type alias or extern, put it after the declared type.
+Use braces to mark the transition itself. For a transition with clauses only, put the group after the name and parameters.
+Put a marker on a `never` or `never ever` claim after its optional reason. On a type alias or extern, put it after the declared type.
 A marker after a match arm belongs to the whole arm. Use braces around the statements to mark a return inside the arm.
 An operator, literal or part of an expression cannot take a marker.
 
@@ -897,7 +898,7 @@ An unmapped tracker ID stays visible as text with `TRULIC4007`.
 A decision inherits the strictest protection of its targets. A shared decision with both public and protected targets gives `TRULIC4027`.
 Write `@Secret` before a definition to protect it explicitly. Extract an inline question to a definition first.
 The guide shows only the status and **Restricted decision**. A public citation to that entry has no link.
-See [ADR-0116](adr/0116-business-decisions.md).
+See [ADR-0117](adr/0117-business-decisions.md).
 
 ## 2.3 Names and Identifiers
 

@@ -87,6 +87,10 @@ public sealed class SemanticAnalyzer
         ProjectBoundaries? projects = null) =>
         AnalyzeCore(modules, config, modulePaths, configDirectory, preconditionAdvice: true, projects: projects, bindDecisions: true);
 
+    internal static AnalysisResult AnalyzeProject(IReadOnlyList<ParsedModule> modules, bool complete,
+        Config.TrulicProjectConfig? config, IReadOnlyList<string>? modulePaths, string? configDirectory, ProjectBoundaries? projects) =>
+        AnalyzeCore(modules, config, modulePaths, configDirectory, preconditionAdvice: true, projects: projects, bindDecisions: complete);
+
     // An executable dependency closure can omit both definitions and targets of business decisions.
     internal static AnalysisResult AnalyzeComponent(IReadOnlyList<ParsedModule> modules, Config.TrulicProjectConfig? config = null,
         IReadOnlyList<string>? modulePaths = null, string? configDirectory = null, ProjectBoundaries? projects = null) =>
