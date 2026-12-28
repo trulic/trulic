@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'">
+<title>$title · Trulic adoption report</title>
+<style>
+:root {
+  color-scheme: dark;
+  --page:#100d1b; --panel:#1b1627; --text:#f4f2f8; --muted:#a5a2b1;
+  --line:#2a2539; --link:#d3b5fe; --focus:#2b074a;
+}
+.light { display:none }
+@media (prefers-color-scheme:light), print {
+  :root {
+    color-scheme:light;
+    --page:white; --panel:#fafafd; --text:#1b1627; --muted:#5c586a;
+    --line:#e6e5ee; --link:#7223b5; --focus:#f8f5fe;
+  }
+  .dark { display:none }
+  .light { display:block }
+}
+* { box-sizing:border-box }
+body { margin:auto; max-width:76rem; background:var(--page); color:var(--text);
+       font:1rem/1.6 system-ui,sans-serif; padding:0 clamp(1rem,4vw,3rem) 6rem; overflow-wrap:anywhere }
+header, .brand { display:flex; align-items:center; gap:.75rem }
+header { justify-content:space-between; flex-wrap:wrap; border-bottom:1px solid var(--line); padding:1.25rem 0 }
+.brand { font-weight:700; font-size:1.15rem }
+svg { width:2rem; display:block }
+.layout { display:grid; grid-template-columns:16rem minmax(0,1fr); gap:clamp(2rem,6vw,6rem) }
+nav { position:sticky; top:0; max-height:100vh; overflow:auto; padding:2rem .75rem 2rem 0 }
+nav a { display:block; font-size:.9rem; padding:.3rem 0; text-decoration:none }
+nav a:hover { text-decoration:underline }
+nav strong, .label { display:block; font-size:.75rem; letter-spacing:.12em; text-transform:uppercase; color:var(--muted) }
+nav strong { margin:1.3rem 0 .4rem }
+nav strong:first-child { margin-top:0 }
+main { min-width:0; padding-top:2rem }
+a { color:var(--link); text-underline-offset:.2em }
+h1,h2,h3,h4 { line-height:1.25; text-wrap:pretty; scroll-margin-top:1.5rem; break-after:avoid }
+h1 { font-size:clamp(2rem,5vw,3.2rem); margin:.4rem 0 1.8rem; letter-spacing:-.04em }
+h2 { font-size:1.6rem; padding-top:1.3rem; margin:2.2rem 0 1rem; border-top:1px solid var(--line) }
+h3 { margin:1.8rem 0 .6rem; font-size:1.15rem }
+h3[id] { padding:.9rem 1rem; background:var(--panel); border-left:.25rem solid var(--link) }
+h3[id^="q-"] { background:var(--focus); color:var(--link) }
+:target { outline:2px solid var(--link); outline-offset:.25rem }
+p,ul,ol { margin:.65rem 0 1rem }
+blockquote { color:var(--muted); margin:1rem 0; padding-left:1rem; border-left:.2rem solid var(--line) }
+code { font-size:.9em; background:var(--panel); padding:.15em .3em }
+pre { background:var(--panel); padding:1rem; overflow:auto }
+pre code { padding:0 }
+table { display:block; overflow:auto; border-collapse:collapse; font-size:.92rem }
+th,td { text-align:left; vertical-align:top; border-bottom:1px solid var(--line); padding:.65rem .8rem; min-width:7rem }
+th { background:var(--panel) }
+@media (max-width:48rem) {
+  .layout { display:flex; flex-direction:column; gap:0 }
+  nav { position:static; max-height:14rem; padding:1rem 0; border-bottom:1px solid var(--line) }
+}
+@media print {
+  nav, header a { display:none }
+  .layout { display:block }
+  pre { white-space:pre-wrap }
+  th,td { min-width:0 }
+  table { display:table; width:100%; table-layout:fixed }
+}
+</style>
+</head>
+<body>
+<header>
+  <div class="brand"><span class="dark" aria-hidden="true">$dark</span><span class="light" aria-hidden="true">$light</span>Trulic</div>
+  <a href="#$latest">Latest wave &darr;</a>
+</header>
+<div class="layout">
+  <nav aria-label="Report contents">
+    <strong>Overview</strong>
+    $navigation
+    <strong>Wave history</strong>
+    $history
+  </nav>
+  <main>
+    <div class="label">Adoption report</div>
+    <h1>$title</h1>
+    $body
+  </main>
+</div>
+</body>
+</html>
