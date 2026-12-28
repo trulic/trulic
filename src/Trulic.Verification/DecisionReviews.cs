@@ -53,6 +53,7 @@ internal static class DecisionReviews
         Action<ModuleDiagnostic> report, IReadOnlySet<string>? landingFailures = null, IReadOnlyList<ImplFile>? implementations = null)
     {
         var builder = new DecisionFingerprintBuilder(analysis, root, implementations ?? []);
+        var redaction = new Lazy<DocDiagnosticRedaction>(() => DocDiagnosticRedaction.ForBoundModules(analysis.Hir));
         var all = new List<DecisionComparison>();
         foreach (var group in analysis.Decisions.Entries.Where(d => d.Settled && files.ContainsKey(d.Module))
             .GroupBy(d => d.Module))
@@ -64,7 +65,7 @@ internal static class DecisionReviews
                 var record = builder.Record(decision);
                 foreach (var target in decision.Targets)
                 {
-                    var evidence = DecisionEvidence.For(target, results, landingFailures);
+                    var evidence = DecisionEvidence.For(target, decision.Restricted, results, landingFailures, redaction);
                     var fingerprint = builder.Target(decision, target, record, evidence);
                     current.Add(new(decision, target, fingerprint, evidence, record.Available));
                 }
@@ -152,7 +153,7 @@ internal static class DecisionReviews
         if (item.Current.Implementations is null) yield return "An implementation is unavailable.";
         if (!item.Available) yield return "A reference is unavailable.";
         if (item.Evidence is { Complete: false } evidence)
-            yield return evidence.Failed ? "Verification failed." : "Verification evidence is unavailable.";
+            yield return evidence.Counterexample ?? (evidence.Failed ? "Verification failed." : "Verification evidence is unavailable.");
     }
 
     private static void Match(List<DecisionComparison> current, ReviewedTarget[] previous, AnalysisResult analysis)

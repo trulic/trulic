@@ -17,7 +17,7 @@ namespace Trulic.Verification;
 
 internal sealed record RowEvidence(string Inputs, string Observations, string Strength);
 
-internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool Failed)
+internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool Failed, string? Counterexample)
 {
     internal bool Complete => Rows.Length != 0 && Rows.All(row => row is not null);
 
@@ -146,8 +146,8 @@ internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool 
         }
     }
 
-    internal static DecisionEvidence? For(DecisionTarget target, IReadOnlyList<VerificationResult> results,
-        IReadOnlySet<string>? landingFailures)
+    internal static DecisionEvidence? For(DecisionTarget target, bool restricted, IReadOnlyList<VerificationResult> results,
+        IReadOnlySet<string>? landingFailures, Lazy<Trulic.Compiler.Docs.DocDiagnosticRedaction> redaction)
     {
         if (!IsSpecification(target.Owner)) return null;
         var rows = target.Owner.Kind == SyntaxKind.VerifyBlock
@@ -155,6 +155,7 @@ internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool 
         var evidence = new RowEvidence?[rows.Length];
         var sampled = false;
         var failed = false;
+        string? counterexample = null;
         for (var index = 0; index < rows.Length; index++)
         {
             var row = rows[index];
@@ -177,6 +178,15 @@ internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool 
                     continue;
                 }
                 sampled = true;
+                if (result.Sample?.ReviewCounterexample is { } detail)
+                {
+                    failed = true;
+                    counterexample = restricted ||
+                        redaction.Value.ProtectsResult(target.Module, location, detail, null, null, generated: true)
+                        ? "The review sample found a counterexample."
+                        : $"The review sample failed ({detail}).";
+                    continue;
+                }
                 var assertions = claim.ChildNodes(SyntaxKind.VerifyRow).ToArray();
                 if (result.Sample?.Observations is not { } samples || samples.Length != assertions.Length || samples.Length == 0)
                     continue;
@@ -189,6 +199,6 @@ internal sealed record DecisionEvidence(RowEvidence?[] Rows, bool Sampled, bool 
             if (result.ReviewObservation is not { } observation) continue;
             evidence[index] = new(observation.Inputs, observation.Outputs, "example");
         }
-        return new(evidence, sampled, failed);
+        return new(evidence, sampled, failed, counterexample);
     }
 }

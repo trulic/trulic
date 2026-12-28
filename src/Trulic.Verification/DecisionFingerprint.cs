@@ -37,23 +37,19 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
             return (LogicHasher.TransitiveHashes(own, edges), edges);
         });
 
-    private readonly Lazy<HashSet<(string Module, string Name)>> _rejecting = new(() =>
-        analysis.Hir.SelectMany(module => module.Declarations.OfType<BoundFunctionDecl>()
-            .Where(f => f.ReturnsResult).Select(f => (module.Name, f.Name))).ToHashSet());
-
     private readonly Dictionary<string, HashSet<SyntaxNode>> _exits = new(StringComparer.Ordinal);
 
     private HashSet<SyntaxNode> PossibleExits(BoundModule module)
     {
         if (_exits.TryGetValue(module.Name, out var cached)) return cached;
         var exits = new HashSet<SyntaxNode>();
-        foreach (var node in module.Declarations.SelectMany(HirWalk.DescendantsAndSelf))
+        var canReject = BindingUseAnalyzer.CanReject(module, parsed => analysis.Analyses?.TryFor(parsed));
+        foreach (var statement in module.Declarations.SelectMany(HirWalk.DescendantsAndSelf).OfType<BoundStmt>())
         {
-            if (node.Synthesized) continue;
-            if (node is BoundLanding or BoundReturn or BoundReject ||
-                node is BoundCall { Target: BoundDeclarationSymbol target } &&
-                _rejecting.Value.Contains((target.Module, target.Name)))
-                exits.Add(node.Syntax);
+            if (statement.Synthesized) continue;
+            if (statement is BoundReturn or BoundReject ||
+                canReject(statement is BoundIf conditional ? conditional.Condition : statement))
+                exits.Add(statement.Syntax);
         }
         _exits.Add(module.Name, exits);
         return exits;
@@ -129,14 +125,29 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
         var declaredName = (SyntaxView.Of(owner) as DeclarationSyntax)?.NameToken;
         foreach (var node in module.Declarations.Where(d => !d.Synthesized))
             Collect(node);
-        // A transition row constructs the host it tests. Its own implementation is not part of the oracle.
+        // A transition proof assumes the host's domain, independently of the arrows it tests.
+        ulong? hostDomain = null;
+        if (claim is not null && owner.FirstAncestor(SyntaxKind.TransitionsBlock) is not null)
+        {
+            BoundDecl? host = module.Declarations.FirstOrDefault(d => d.Name == target.Declaration && Includes(d.Syntax, claim)) switch
+            {
+                BoundRecordDecl aggregate => aggregate with { Transitions = null },
+                BoundUnionDecl union => union with { Transitions = null },
+                _ => null,
+            };
+            if (host is not null)
+            {
+                hostDomain = LogicHasher.HirNodeHash(host);
+                references.UnionWith(LogicHasher.ExecutableReferences(host, module.Analysis));
+            }
+        }
         if (evidence is not null) references.Remove(module.Name + "." + target.Declaration);
         var dependencies = references.Order(StringComparer.Ordinal).Where(r => _graph.Value.Hashes.ContainsKey(r))
             .Select(r => new { Name = r, Hash = _graph.Value.Hashes[r] });
         return new(Digest(decision.Module), Digest(decision.Marker.Name), record.Answer, record.References,
             Digest(target.Module), owner.Kind.ToString(), Digest(target.Declaration),
             Digest(new { Path = Branches(owner), Domain = domain, Parts = parts.Select(part => LogicHasher.DecisionForm(part, Omit)) }),
-            Digest(dependencies), HostDependencies(references, target), evidence?.Rows);
+            Digest(new { Host = hostDomain, Dependencies = dependencies }), HostDependencies(references, target), evidence?.Rows);
 
         bool Omit(SyntaxElement element) =>
             element == declaredName ||

@@ -9,6 +9,10 @@ public sealed record SampleMeasurement(int Attempts, int Excluded, int Lost, int
     [System.Text.Json.Serialization.JsonInclude]
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     internal SampleObservation?[]? Observations { get; init; }
+
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    internal string? ReviewCounterexample { get; init; }
 }
 
 internal sealed record SampleObservation(string Inputs, string Outputs);

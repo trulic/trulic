@@ -392,6 +392,157 @@ public sealed class DecisionReviewTests : IDisposable
         Assert.Equal(["The rule changed."], Assert.Single(Reviews(Run(source.Replace("limit = 10", "limit = 20")))).Reasons);
     }
 
+    [Theory]
+    [InlineData("type Item: Integer check value > 0 rejects Fault.Bad", "Item(n)")]
+    [InlineData("shape Item {\n N: Integer\n check N > 0 rejects Fault.Bad\n}", "Item { N: n }")]
+    [InlineData("shape Item {\n N: Integer\n check N > 0 rejects Fault.Bad\n}", "Item { N: 1 } with { N: n }")]
+    public void CheckedValuesCanStopTheReviewedReturn(string declaration, string expression)
+    {
+        var source = $$"""
+            module Orders
+            error Fault { Bad }
+            {{declaration}}
+            pure Caller(n: Integer): Integer rejects Fault {
+                let _item = {{expression}}
+                return n [#Window]
+                verify "values" {
+                    (1) == 1
+                    (0) rejects Fault.Bad
+                    (-1) rejects Fault.Bad
+                }
+            }
+            """ + Settlement;
+        Reviewed(source);
+        var run = Run(source.Replace("> 0", ">= 0").Replace("(0) rejects Fault.Bad", "(0) == 0"));
+        Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
+        Assert.Equal(["A dependency changed."], Assert.Single(Reviews(run)).Reasons);
+    }
+
+    [Fact]
+    public void ACalendarShiftCanStopTheReviewedReturn()
+    {
+        const string source = """
+            module Orders
+            pure Due(start: Date): Date rejects CalendarShiftFault {
+                let _due = start.plus(CalendarDuration.Months(1))
+                return start [#Window]
+                verify "month" {
+                    ("2026-01-31") rejects CalendarShiftFault.NoSuchDayInMonth
+                    ("2026-02-01") == "2026-02-01"
+                }
+            }
+            """ + Settlement;
+        Reviewed(source);
+        var run = Run(source.Replace("Months(1)", "Months(3)"));
+        Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
+        Assert.Equal(["The rule changed."], Assert.Single(Reviews(run)).Reasons);
+    }
+
+    [Fact]
+    public void AHandledRejectionDoesNotStopTheReviewedReturn()
+    {
+        const string source = """
+            module Orders
+            error E { Bad }
+            pure Risky(n: Integer): Integer rejects E {
+                if (n < 0) { reject E.Bad }
+                return n
+                verify "valid" { (1) == 1 }
+                verify "invalid" { (-1) rejects E.Bad }
+            }
+            pure Refund(n: Integer): Integer {
+                let _ignored = match Risky(n) { Bad => 0, v => v }
+                return 0 [#Window]
+                verify "paths" {
+                    (1) == 0
+                    (-1) == 0
+                }
+            }
+            """ + Settlement;
+        Reviewed(source);
+        var run = Run(source.Replace("Bad => 0", "Bad => 1"));
+        Assert.Equal(Current, Assert.Single(Reviews(run)).Status);
+    }
+
+    [Fact]
+    public void AReviewCounterexampleStaysVisibleWithoutChangingTheVerifierVerdict()
+    {
+        File.WriteAllText(Path.Combine(_root, "Lib.trulic"), """
+            module Probe.Lib
+            pure Twice(n: Integer): Integer {
+                if (n == -466) { return 1 }
+                return n
+                verify "one" { (2) == 2 }
+                verify "exception" { (-466) == 1 }
+            }
+            """);
+        const string source = """
+            module Orders
+            import Probe.Lib
+            pure Double(n: Integer): Integer {
+                return n
+                verify "one" { (2) == 2 }
+                verify "matches" forall (n) [#Window] {
+                    (n) == Probe.Lib.Twice(n)
+                }
+            }
+            """ + Settlement;
+        foreach (var run in new[] { Run(source), Run(source) })
+        {
+            var claim = Assert.Single(run.Results, VerificationStatePolicy.IsForall);
+            Assert.Equal(VerificationState.Verified, claim.State);
+            Assert.True(claim.SampledCases > 0);
+            Assert.Equal(["No review for this target.", "The review sample failed (counter-example at case 8: n = -466)."],
+                Assert.Single(Reviews(run)).Reasons);
+        }
+        var hidden = Run(source.Replace("[#Window]:", "@Secret\n[#Window]:"));
+        Assert.Equal(["No review for this target.", "The review sample found a counterexample."],
+            Assert.Single(Reviews(hidden)).Reasons);
+        Assert.Equal("Restricted decision. Unconfirmed.", Assert.Single(hidden.Diagnostics, d => d.Code == "TRULIC4029").Message);
+    }
+
+    [Fact]
+    public void ATransitionProofTracksTheHostDomainAndIgnoresEquivalentArrowChanges()
+    {
+        const string source = """
+            module Orders
+            error E { Bad }
+            union Light { Off, On }
+            shape Lamp {
+                State: Light
+                Level: Integer
+                check Level > 0 rejects E.Bad
+                transitions on State {
+                    init Off
+                    Go(x: Integer): Off => On check x > 0 rejects E.Bad
+                    verify "states" {
+                        Go(Lamp { State: Light.Off, Level: 10 }, 1) is { State: Light.On }
+                        Go(Lamp { State: Light.Off, Level: 10 }, 0) rejects E.Bad
+                        Go(Lamp { State: Light.On, Level: 10 }, 1) rejects NotAllowed
+                    }
+                    verify "always" forall (l: Lamp, x: Integer) where l.State == Light.Off && x > 0 [#Window] {
+                        Go(l, x) is { State: Light.On }
+                    }
+                }
+            }
+            pure LevelOf(n: Integer): Integer rejects E {
+                let l = Lamp { State: Light.Off, Level: n }
+                return l.Level
+                verify "levels" {
+                    (0) rejects E.Bad
+                    (10) == 10
+                }
+            }
+            """ + Settlement;
+        Reviewed(source);
+        var same = Run(source.Replace("check x > 0", "check 0 < x"));
+        Assert.True(VerificationStatePolicy.IsProven(Assert.Single(same.Results, VerificationStatePolicy.IsForall)));
+        Assert.Equal(Current, Assert.Single(Reviews(same)).Status);
+        var narrowed = Run(source.Replace("Level > 0", "Level > 1"));
+        Assert.True(VerificationStatePolicy.IsProven(Assert.Single(narrowed.Results, VerificationStatePolicy.IsForall)));
+        Assert.Equal(["A dependency changed."], Assert.Single(Reviews(narrowed)).Reasons);
+    }
+
     [Fact]
     public void SettlementDoesNotApproveTheImplementation()
     {

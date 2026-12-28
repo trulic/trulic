@@ -224,7 +224,8 @@ public static class ProofConjectureDispatcher
                     if (proofClaimSink is null
                         && cache is not null
                         && cache.TryGetClaim(hir.Name, claimKey, out var cached)
-                        && (cached.SampledCases is null || cached.Sample?.Observations is not null || !DecisionEvidence.Marked(source))
+                        && (cached.SampledCases is null || cached.Sample?.Observations is not null ||
+                            cached.Sample?.ReviewCounterexample is not null || !DecisionEvidence.Marked(source))
                         && (!collectProofEvidence || cached.SampledCases is not null || cached.ProofEvidence is not null)
                         && (cached.ProofEvidenceLocationFingerprint is not { } provedAt || provedAt == locations.Value))
                     {
@@ -540,7 +541,7 @@ public static class ProofConjectureDispatcher
             .StateAfterResourceLoss(sampleResult.Reason == VerificationFailureReason.OperationalResourceFailure));
         var measurement = sampleResult.Measurement;
         if (state == VerificationState.Verified && measurement is not null && DecisionEvidence.Marked(block))
-            measurement = measurement with { Observations = ConjectureSampler.ReviewSample(block, fn, hir) };
+            measurement = ConjectureSampler.ReviewSample(block, fn, hir, measurement);
         var (message, reason, solverRefusal) = state switch
         {
             VerificationState.Failed when refusal.Reason == VerificationFailureReason.DefectFreedomUnproven => (
