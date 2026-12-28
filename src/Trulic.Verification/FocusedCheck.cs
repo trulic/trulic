@@ -173,10 +173,11 @@ internal static class FocusedCheck
         public List<CheckExampleDescriptor>? AllExamples;
         public Dictionary<string, CachedCheckEntry>? FreshCached;
         public IReadOnlyList<BoundModule>? BoundModules;
+        public IReadOnlyDictionary<string, List<CitedFile>>? CitedFiles;
     }
 
     /// <summary>Fast entry point for a project on disk: hashes files first to skip parsing and analysis on unchanged
-    /// trees, or restrict parsing and analysis to the undirected import component of edited files when safe.</summary>
+    /// trees, or restrict parsing and analysis to the modules linked to the edited files when safe.</summary>
     internal static FocusedCheckResult RunProjectOnDisk(
         TrulicRoot system,
         FocusedCheckRequest request,
@@ -223,7 +224,8 @@ internal static class FocusedCheck
             && libraryCs is not null
             && string.Equals(snapshot.LibraryCsFingerprint, libraryCs, StringComparison.Ordinal)
             && string.Equals(snapshot.ConfigFingerprint, configFingerprint, StringComparison.Ordinal)
-            && HostSourceStamps.MatchesOnDisk(snapshot.ImplStamps);
+            && HostSourceStamps.MatchesOnDisk(snapshot.ImplStamps)
+            && snapshot.CitedFiles.Values.All(files => files.All(cited => cited.Exists));
 
         if (snapshotMatchesBasic && SameKeySet(loaded.Snapshot!.FileHashes, currentFileHashes))
         {
@@ -401,10 +403,10 @@ internal static class FocusedCheck
         CheckTrustPolicy? trustPolicy,
         CancellationToken cancellationToken)
     {
-        // Parse only the changed files first to inspect their module names and imports.
+        // Parse only the changed files first to inspect their module names and links.
         var changedParsed = new Dictionary<int, ParsedSource>(changedIndices.Count);
         var changedModules = new HashSet<string>(StringComparer.Ordinal);
-        var newImports = new Dictionary<string, List<string>>(StringComparer.Ordinal);
+        var newLinks = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         var allKnownModules = snapshot.FileToModule.Values.ToHashSet(StringComparer.Ordinal);
 
         foreach (var idx in changedIndices)
@@ -423,10 +425,10 @@ internal static class FocusedCheck
 
             changedParsed[idx] = src;
             changedModules.Add(resolved.Name);
-            newImports[resolved.Name] = CheckSnapshotStore.ExtractImports(resolved);
+            newLinks[resolved.Name] = CheckSnapshotStore.ExtractLinks(resolved);
         }
 
-        // Build undirected adjacency over BOTH old and new imports so no affected importer or importee is missed.
+        // Build undirected adjacency over BOTH old and new links so no module on either side of a link is missed.
         var undirected = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         static void Link(Dictionary<string, HashSet<string>> adj, string a, string b)
         {
@@ -437,15 +439,10 @@ internal static class FocusedCheck
             sb.Add(a);
         }
 
-        foreach (var (mod, imports) in snapshot.ModuleImports)
-            foreach (var imp in imports)
-                if (allKnownModules.Contains(imp))
-                    Link(undirected, mod, imp);
-
-        foreach (var (mod, imports) in newImports)
-            foreach (var imp in imports)
-                if (allKnownModules.Contains(imp))
-                    Link(undirected, mod, imp);
+        foreach (var (mod, links) in snapshot.ModuleLinks.Concat(newLinks))
+            foreach (var linked in links)
+                if (allKnownModules.Contains(linked))
+                    Link(undirected, mod, linked);
 
         var componentModules = new HashSet<string>(changedModules, StringComparer.Ordinal);
         var queue = new Queue<string>(changedModules);
@@ -585,9 +582,16 @@ internal static class FocusedCheck
                 if (callees.Count > 0)
                     mergedRefEdges[caller] = callees.OrderBy(c => c, StringComparer.Ordinal).ToList();
 
-            var mergedModuleImports = new Dictionary<string, List<string>>(snapshot.ModuleImports, StringComparer.Ordinal);
+            var mergedModuleLinks = new Dictionary<string, List<string>>(snapshot.ModuleLinks, StringComparer.Ordinal);
+            var mergedCitedFiles = new Dictionary<string, List<CitedFile>>(snapshot.CitedFiles, StringComparer.Ordinal);
             foreach (var m in result.Modules)
-                mergedModuleImports[m.Name] = CheckSnapshotStore.ExtractImports(m);
+            {
+                mergedModuleLinks[m.Name] = CheckSnapshotStore.ExtractLinks(m);
+                if (artifacts.CitedFiles!.TryGetValue(m.Name, out var cited))
+                    mergedCitedFiles[m.Name] = cited;
+                else
+                    mergedCitedFiles.Remove(m.Name);
+            }
 
             var mergedOwnDecls = new Dictionary<string, List<string>>(snapshot.OwnModuleDeclarations, StringComparer.Ordinal);
             var mergedAllDecls = new Dictionary<string, List<string>>(snapshot.AllModuleDeclarations, StringComparer.Ordinal);
@@ -617,7 +621,8 @@ internal static class FocusedCheck
                 ImplStamps = snapshot.ImplStamps,
                 FileHashes = currentFileHashes,
                 FileToModule = snapshot.FileToModule,
-                ModuleImports = mergedModuleImports,
+                ModuleLinks = mergedModuleLinks,
+                CitedFiles = mergedCitedFiles,
                 OwnModuleDeclarations = mergedOwnDecls,
                 AllModuleDeclarations = mergedAllDecls,
                 ReferenceEdges = mergedRefEdges,
@@ -846,6 +851,7 @@ internal static class FocusedCheck
             artifacts.ExampleHashes = exampleHashes;
             artifacts.AllExamples = allExamples;
             artifacts.BoundModules = boundModules;
+            artifacts.CitedFiles = analysisResult.Decisions.CitedFiles;
         }
 
         var inventory = BuildInventoryFromBound(boundModules, referenceModules, graph, out var allDeclsByModule);
@@ -1168,6 +1174,7 @@ internal static class FocusedCheck
                 precomputedFileHashes ?? ComputeFileHashes(modulePaths),
                 parsedModules,
                 modulePaths,
+                analysisResult.Decisions.CitedFiles,
                 inventory.OwnDeclsByModule,
                 allDeclsByModule,
                 graph,
@@ -1745,6 +1752,7 @@ internal static class FocusedCheck
         Dictionary<string, string> fileHashes,
         List<ParsedModule> parsedModules,
         List<string> modulePaths,
+        IReadOnlyDictionary<string, List<CitedFile>> citedFiles,
         Dictionary<string, List<string>> ownDeclsByModule,
         Dictionary<string, List<string>> allDeclsByModule,
         LogicHasher.DeclarationGraph graph,
@@ -1766,11 +1774,11 @@ internal static class FocusedCheck
             return map;
         }
 
-        Dictionary<string, List<string>> BuildModuleImports()
+        Dictionary<string, List<string>> BuildModuleLinks()
         {
             var map = new Dictionary<string, List<string>>(parsedModules.Count, StringComparer.Ordinal);
             foreach (var m in parsedModules)
-                map[m.Name] = CheckSnapshotStore.ExtractImports(m);
+                map[m.Name] = CheckSnapshotStore.ExtractLinks(m);
             return map;
         }
 
@@ -1820,7 +1828,8 @@ internal static class FocusedCheck
                 ImplStamps = implStamps,
                 FileHashes = fileHashes,
                 FileToModule = BuildFileToModule(),
-                ModuleImports = BuildModuleImports(),
+                ModuleLinks = BuildModuleLinks(),
+                CitedFiles = new(citedFiles, StringComparer.Ordinal),
                 OwnModuleDeclarations = ownDeclsByModule,
                 AllModuleDeclarations = allDeclsByModule,
                 ReferenceEdges = BuildRefEdges(),
@@ -1860,7 +1869,8 @@ internal static class FocusedCheck
                 ImplStamps = prior.ImplStamps,
                 FileHashes = sameFiles ? prior.FileHashes : new Dictionary<string, string>(StringComparer.Ordinal),
                 FileToModule = prior.FileToModule,
-                ModuleImports = prior.ModuleImports,
+                ModuleLinks = prior.ModuleLinks,
+                CitedFiles = prior.CitedFiles,
                 OwnModuleDeclarations = prior.OwnModuleDeclarations,
                 AllModuleDeclarations = prior.AllModuleDeclarations,
                 ReferenceEdges = prior.ReferenceEdges,
@@ -1894,7 +1904,8 @@ internal static class FocusedCheck
                 ImplStamps = implStamps,
                 FileHashes = fileHashes,
                 FileToModule = BuildFileToModule(),
-                ModuleImports = BuildModuleImports(),
+                ModuleLinks = BuildModuleLinks(),
+                CitedFiles = new(citedFiles, StringComparer.Ordinal),
                 OwnModuleDeclarations = ownDeclsByModule,
                 AllModuleDeclarations = allDeclsByModule,
                 ReferenceEdges = BuildRefEdges(),

@@ -121,7 +121,10 @@ internal sealed class CheckSnapshot
     public Dictionary<string, string> FileToModule { get; init; } = new(StringComparer.Ordinal);
 
     [JsonRequired]
-    public Dictionary<string, List<string>> ModuleImports { get; init; } = new(StringComparer.Ordinal);
+    public Dictionary<string, List<string>> ModuleLinks { get; init; } = new(StringComparer.Ordinal);
+
+    [JsonRequired]
+    public Dictionary<string, List<CitedFile>> CitedFiles { get; init; } = new(StringComparer.Ordinal);
 
     [JsonRequired]
     public Dictionary<string, List<string>> OwnModuleDeclarations { get; init; } = new(StringComparer.Ordinal);
@@ -266,7 +269,8 @@ internal static class CheckSnapshotStore
                 || snapshot.ExampleHashes is null
                 || snapshot.FileHashes is null
                 || snapshot.FileToModule is null
-                || snapshot.ModuleImports is null
+                || snapshot.ModuleLinks is null
+                || snapshot.CitedFiles is null
                 || snapshot.OwnModuleDeclarations is null
                 || snapshot.AllModuleDeclarations is null
                 || snapshot.ReferenceEdges is null)
@@ -305,6 +309,9 @@ internal static class CheckSnapshotStore
             sb.Append("i:").Append(kv.Key).Append('=').Append(kv.Value).Append('\0');
         foreach (var kv in snapshot.FileHashes.OrderBy(k => k.Key, StringComparer.Ordinal))
             sb.Append("h:").Append(kv.Key).Append('=').Append(kv.Value).Append('\0');
+        foreach (var kv in snapshot.CitedFiles.OrderBy(k => k.Key, StringComparer.Ordinal))
+            foreach (var cited in kv.Value)
+                sb.Append("r:").Append(kv.Key).Append('|').Append(cited.Root).Append('|').Append(cited.Path).Append('\0');
         foreach (var (key, e) in snapshot.Entries.OrderBy(k => k.Key, StringComparer.Ordinal))
         {
             sb.Append("e:").Append(key)
@@ -451,7 +458,7 @@ internal static class CheckSnapshotStore
 
         var fileHashes = new Dictionary<string, string>(run.ModulePaths.Count, StringComparer.Ordinal);
         var fileToModule = new Dictionary<string, string>(run.ModulePaths.Count, StringComparer.Ordinal);
-        var moduleImports = new Dictionary<string, List<string>>(run.Modules.Count, StringComparer.Ordinal);
+        var moduleLinks = new Dictionary<string, List<string>>(run.Modules.Count, StringComparer.Ordinal);
         var ownModuleDecls = new Dictionary<string, List<string>>(StringComparer.Ordinal);
         var allModuleDecls = new Dictionary<string, List<string>>(StringComparer.Ordinal);
 
@@ -462,7 +469,7 @@ internal static class CheckSnapshotStore
                 return; // Never re-read disk after compile; abort seeding if input hash is unavailable.
             fileHashes[canonical] = hash;
             fileToModule[canonical] = run.Modules[i].Name;
-            moduleImports[run.Modules[i].Name] = ExtractImports(run.Modules[i]);
+            moduleLinks[run.Modules[i].Name] = ExtractLinks(run.Modules[i]);
         }
 
         foreach (var bound in boundModules)
@@ -511,7 +518,8 @@ internal static class CheckSnapshotStore
             ImplStamps = implStamps,
             FileHashes = fileHashes,
             FileToModule = fileToModule,
-            ModuleImports = moduleImports,
+            ModuleLinks = moduleLinks,
+            CitedFiles = new(run.Analysis.Decisions.CitedFiles, StringComparer.Ordinal),
             OwnModuleDeclarations = ownModuleDecls,
             AllModuleDeclarations = allModuleDecls,
             ReferenceEdges = refEdges,
@@ -535,6 +543,11 @@ internal static class CheckSnapshotStore
             .OrderBy(p => p, StringComparer.Ordinal)
             .ToList();
     }
+
+    /// <summary>The modules that <paramref name="module"/> must be analyzed with: its imports and the modules whose
+    /// decisions it names.</summary>
+    internal static List<string> ExtractLinks(ParsedModule module) =>
+        [.. ExtractImports(module).Union(DecisionIndex.LinkedModules(module), StringComparer.Ordinal).OrderBy(p => p, StringComparer.Ordinal)];
 
     internal static CachedCheckEntry BuildCachedEntry(
         CheckExampleDescriptor descriptor,

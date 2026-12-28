@@ -17,11 +17,11 @@ Keep `trulic compile` as the one full build and gate.
 `trulic check` checks parse and semantic errors and runs only concrete `verify` examples (`--errors-only` stops after analysis).
 Pure rules execute through the [Core-IR evaluator](0049-core-ir-evaluator.md), lowering only the modules that the selected rows reach; rules that depend on `extern` implementations or that the evaluator refuses fall back to compiled execution over their minimal import closure.
 
-To target edits across separate CLI invocations, `trulic check` keeps a hash-keyed snapshot under `.trulic/check-cache/` keyed by toolchain version, runtime globalization, project configuration, host `impl` file stamps, per-file content hashes, declaration Logic Hashes, and per-row hashes ([ADR-0004](0004-live-verification-lsp-integration.md)).
+To target edits across separate CLI invocations, `trulic check` keeps a hash-keyed snapshot under `.trulic/check-cache/` keyed by toolchain version, runtime globalization, project configuration, host `impl` file stamps, per-file content hashes, the files that decisions cite, declaration Logic Hashes, and per-row hashes ([ADR-0004](0004-live-verification-lsp-integration.md)).
 `trulic compile` seeds this snapshot after a build so an edit right after a full build is immediately warm, while `trulic compile` never reads the snapshot.
 
-- When no file, configuration, or host `impl` file changed since a clean complete snapshot, `trulic check` serves current cached results directly.
-- When a subset of files changed in a single-project build with no pending warnings and no module rename, `trulic check` analyzes only the undirected import component of the edited files and leaves untouched modules outside the selection.
+- When no file, configuration, or host `impl` file changed since a clean complete snapshot and each file that a decision cites is still there, `trulic check` serves current cached results directly.
+- When a subset of files changed in a single-project build with no pending warnings and no module rename, `trulic check` analyzes only the modules linked to the edited files and leaves untouched modules outside the selection. An import links two modules. So does a [decision](0117-business-decisions.md) that one module defines and the other names, because a decision needs no import.
 - When the snapshot is missing, unreadable, partial, or invalidated by a toolchain, globalization, configuration, host `impl`, or structural change, an affected run widens to all own examples and states why.
 - A narrow named run (`trulic check <target>`) updates only its freshly executed entries in the snapshot and clears the file-hash fast path when files differ, so an unrelated edit or failure always remains visible to both a later `trulic check` and `trulic compile`.
 

@@ -699,6 +699,123 @@ public sealed class CheckCommandTests : IDisposable
         Assert.Contains("TRULIC2009", bare.Output, StringComparison.Ordinal);
     }
 
+    /// <summary>A decision links two modules that share no import (#2148).</summary>
+    [Fact]
+    public void DecisionInAnotherModule_IsCheckedWhenOnlyTheMarkedModuleChanges()
+    {
+        var dir = Path.Combine(_root, "decision-links");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "trulic.json"), "{}");
+        foreach (var name in new[] { "Alpha", "Beta" })
+            File.WriteAllText(Path.Combine(dir, name + ".trulic"), $$"""
+                module {{name}}
+                pure Same(n: Integer): Integer {
+                  return n
+                  verify "same" { (1) == 1 }
+                }
+                """);
+        File.WriteAllText(Path.Combine(dir, "Policy.trulic"), """
+            module Policy
+            [#Rate]: "Fee?" {
+              date "2024-02-29"
+              decision "Keep it."
+              because "Contract"
+            }
+            """);
+        var orders = Path.Combine(dir, "Orders.trulic");
+        File.WriteAllText(orders, """
+            module Orders
+            pure Fee(n: Integer): Integer {
+              return n [#Policy.Rate]
+              verify "normal" { (1) == 1 }
+            }
+            """);
+        Assert.Equal(0, RunIn(dir, "check").Exit);
+
+        File.WriteAllText(orders, File.ReadAllText(orders).Replace("(1) == 1", "(2) == 2"));
+        var (renamedExit, renamed) = RunIn(dir, "check");
+        Assert.True(renamedExit == 0, renamed);
+        Assert.Contains("Fresh: 1 ran (1 passed)", renamed);
+        Assert.Contains("Outside selection: 2 example(s) in 2 rule(s)", renamed);
+
+        var marked = File.ReadAllText(orders);
+        File.WriteAllText(orders, marked.Replace(" [#Policy.Rate]", ""));
+        foreach (var args in new[] { new[] { "check" }, ["check"], ["check", "--fresh"] })
+        {
+            var (exit, output) = RunIn(dir, args);
+            Assert.Equal(1, exit);
+            Assert.Contains("ERR TRULIC2233 Policy.trulic(2,2)", output);
+        }
+
+        File.WriteAllText(orders, marked);
+        Assert.Equal(0, RunIn(dir, "check").Exit);
+
+        var policy = Path.Combine(dir, "Policy.trulic");
+        File.WriteAllText(policy, File.ReadAllText(policy).Replace("[#Rate]", "[#Price]"));
+        var (movedExit, moved) = RunIn(dir, "check");
+        Assert.Equal(1, movedExit);
+        Assert.Contains("ERR TRULIC2234 Orders.trulic(3,13)", moved);
+    }
+
+    /// <summary>A citation reads a file that no source hash covers (#2149).</summary>
+    [Fact]
+    public void CitedFileThatDisappears_FailsAWarmCheck_UntilItReturns()
+    {
+        var dir = Path.Combine(_root, "cited-file");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "trulic.json"), "{}");
+        foreach (var name in new[] { "Alpha", "Beta", "Gamma" })
+            File.WriteAllText(Path.Combine(dir, name + ".trulic"), $$"""
+                module {{name}}
+                pure Same(n: Integer): Integer {
+                  return n
+                  verify "same" { (1) == 1 }
+                }
+                """);
+        File.WriteAllText(Path.Combine(dir, "Orders.trulic"), """
+            module Orders
+            pure Fee(n: Integer): Integer {
+              return n [#Rate]
+              verify "normal" { (1) == 1 }
+            }
+            [#Rate]: "Fee?" {
+              date "2024-02-29"
+              decision "Keep it."
+              because "Contract"
+              reference "policy.txt"
+            }
+            """);
+        var cited = Path.Combine(dir, "policy.txt");
+        var away = Path.Combine(dir, "absent.txt");
+        File.WriteAllText(cited, "Keep it");
+        var alpha = Path.Combine(dir, "Alpha.trulic");
+        var unedited = File.ReadAllText(alpha);
+
+        foreach (var seed in new[] { "check", "compile" })
+        {
+            var (seeded, seedOutput) = RunIn(dir, seed);
+            Assert.True(seeded == 0, seedOutput);
+            // A narrow run of another module saves the snapshot again, and keeps the citation.
+            File.WriteAllText(alpha, unedited.Replace("(1) == 1", "(2) == 2"));
+            Assert.Equal(0, RunIn(dir, "check").Exit);
+
+            File.Move(cited, away);
+            foreach (var args in new[] { new[] { "check" }, ["check", "--errors-only"], ["check", "Orders.Fee"] })
+            {
+                var (exit, output) = RunIn(dir, args);
+                Assert.True(exit == 1, $"{seed}, {string.Join(' ', args)}: {output}");
+                Assert.Contains("ERR TRULIC2234 Orders.trulic(10,3)", output);
+            }
+
+            File.WriteAllText(alpha, unedited);
+            Assert.Equal(1, RunIn(dir, "check").Exit);
+
+            File.Move(away, cited);
+            Assert.Equal(0, RunIn(dir, "check").Exit);
+            Assert.Equal(0, RunIn(dir, "check", "--errors-only").Exit);
+        }
+    }
+
     [Fact]
     public void ErrorsOnly_FailsOnWarningEscalatedToErrorByConfig()
     {
