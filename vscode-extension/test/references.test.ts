@@ -144,6 +144,11 @@ describe("labels", () => {
     expect(referencesTitle(response())).toBe("Money (Type, Refs.Lib) — 4 references");
   });
 
+  it("shows a module by its full name without an external label", () => {
+    const title = referencesTitle(response({ kind: "Module", name: "Shop.east.Rates", module: "" }));
+    expect(title).toBe("Shop.east.Rates (Module) — 4 references");
+  });
+
   it("titles container-scoped symbols with their container", () => {
     const title = referencesTitle(
       response({ name: "Total", container: "Order", kind: "Field", references: [ref()] }),

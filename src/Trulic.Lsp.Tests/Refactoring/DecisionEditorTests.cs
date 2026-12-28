@@ -170,11 +170,13 @@ public class DecisionEditorTests
         }
     }
 
-    [Fact]
-    public void ModuleRenameCannotCaptureAnUnresolvedDecision()
+    [Theory]
+    [InlineData("Prices.Terms")]
+    [InlineData("pricing.Policy.Typo")]
+    public void ModuleRenameRefusesUnresolvedDecisionQualifiers(string marker)
     {
         var workspace = Shared();
-        workspace.UpdateDocument(Other, "module Other\nconst Fee: Integer = 3 [#Prices.Terms]");
+        workspace.UpdateDocument(Other, $"module Other\nconst Fee: Integer = 3 [#{marker}]");
         var rename = RenameEngine.Rename(workspace, Policy, 1, 10, "Prices");
         Assert.Null(rename.Edits);
         Assert.Equal(DiagnosticCodes.RenameConflict, rename.Refusal?.Code);

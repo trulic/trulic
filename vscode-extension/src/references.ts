@@ -149,7 +149,8 @@ export function referencesTitle(response: TrulicReferencesResponse): string {
     : response.name;
   const count = response.references.length;
   const plural = count === 1 ? "reference" : "references";
-  return `${where} (${response.kind}, ${response.module || "external"}) — ${count} ${plural}`;
+  const origin = response.kind === "Module" ? "" : `, ${response.module || "external"}`;
+  return `${where} (${response.kind}${origin}) — ${count} ${plural}`;
 }
 
 /** The 0-based range that opening a reference selects: the name it points at. */
