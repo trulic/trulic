@@ -1539,16 +1539,8 @@ public static partial class TaintAnalyzer
             Reaching(module) is { IsEmpty: false } results ? results.FlowOf(module, []) : _ => false;
 
         /// <summary>The protected values of <paramref name="module"/> and of the modules it imports.</summary>
-        public static ProtectedResults Reaching(BoundModule module)
-        {
-            var modules = new List<BoundModule> { module };
-            var seen = new HashSet<string>(StringComparer.Ordinal) { module.Name };
-            for (var i = 0; i < modules.Count; i++)
-                foreach (var import in modules[i].Imports)
-                    if (seen.Add(import.Module) && module.Analysis.ModuleNamed(import.Module) is { } imported)
-                        modules.Add(module.Declaring(imported));
-            return new ProtectedResults(modules, module.Analysis.RedactingTags, protectedFields: false);
-        }
+        public static ProtectedResults Reaching(BoundModule module) =>
+            new(module.WithImports(), module.Analysis.RedactingTags, protectedFields: false);
 
         /// <summary>The values <paramref name="node"/> gives a protected field or parameter of what it builds, copies or
         /// calls.</summary>

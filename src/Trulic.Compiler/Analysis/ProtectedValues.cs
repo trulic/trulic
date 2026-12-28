@@ -5,6 +5,7 @@ using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Docs;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Analysis;
@@ -15,6 +16,7 @@ namespace Trulic.Compiler.Analysis;
 internal sealed class ProtectedValues(BoundModule hir)
 {
     private readonly Lazy<Known> _known = new(() => Known.Of(hir));
+    private readonly Lazy<DocDiagnosticRedaction> _evidence = new(() => DocDiagnosticRedaction.ForBoundModules(hir.WithImports()));
 
     private sealed record Known(HashSet<BoundNode> Hidden, Func<BoundExpr, bool> Flows, bool Any)
     {
@@ -26,13 +28,10 @@ internal sealed class ProtectedValues(BoundModule hir)
     /// <summary>Whether the source of <paramref name="value"/> states a hidden value or names one.</summary>
     public bool Holds(BoundNode value) => _known.Value.Any && HirWalk.DescendantsAndSelf(value).Any(Hides);
 
-    /// <summary>Whether a value computed by <paramref name="code"/> can repeat a hidden value. The name of an input or
-    /// of a <c>let</c> repeats none by itself: the walk reads the <c>let</c> where the code has it.</summary>
-    public bool Reach(IEnumerable<BoundNode> code) =>
-        _known.Value.Any && code.SelectMany(HirWalk.DescendantsAndSelf).Any(node =>
-            Hides(node) && !(node.IsWrittenName && (node is BoundPath path ? path.Head : BoundModule.SymbolOf(node))
-                is BoundParameterSymbol or BoundLocalSymbol or BoundFieldSymbol or BoundLambdaParameterSymbol or BoundPatternBinderSymbol)
-            || node is BoundCall call && FlowsInto(call));
+    /// <summary>Whether an input that a proof finds in the declaration at <paramref name="at"/> can state a protected
+    /// value. A report withholds the inputs of a claim by the same rule.</summary>
+    public bool DecidesAt(SourceLocation at) =>
+        _known.Value.Any && _evidence.Value.ProtectsEvidenceAt(hir.Name, at, generated: true);
 
     /// <summary>Whether a protected value flows into <paramref name="value"/>, which reads no parameter.</summary>
     public bool FlowsInto(BoundExpr value)
@@ -41,15 +40,18 @@ internal sealed class ProtectedValues(BoundModule hir)
             return _known.Value.Flows(value);
     }
 
-    /// <summary>The source of <paramref name="node"/> with <see cref="DocRedaction.Placeholder"/> for each hidden value. A
-    /// name stays, as it states no value, unless it is a case of a union.</summary>
+    /// <summary>Whether <see cref="Spell"/> leaves a part of <paramref name="node"/> out.</summary>
+    public bool Cuts(BoundNode node) => PartsLeftOut(node).Any();
+
+    // A name states no value, unless it is a case of a union.
+    private IEnumerable<BoundNode> PartsLeftOut(BoundNode node) => !_known.Value.Any ? [] : HirWalk.DescendantsAndSelf(node)
+        .Where(part => Hides(part) && !(part.IsWrittenName && BoundModule.SymbolOf(part) is not BoundVariantSymbol));
+
+    /// <summary>The source of <paramref name="node"/> with <see cref="DocRedaction.Placeholder"/> for each hidden
+    /// value.</summary>
     public string Spell(BoundNode node)
     {
-        if (!_known.Value.Any)
-            return AstShape.Format(node);
-        var parts = HirWalk.DescendantsAndSelf(node)
-            .Where(part => Hides(part) && !(part.IsWrittenName && BoundModule.SymbolOf(part) is not BoundVariantSymbol))
-            .ToList();
+        var parts = PartsLeftOut(node).ToList();
         if (parts.Count == 0)
             return AstShape.Format(node);
         return parts.Exists(part => part.Synthesized)

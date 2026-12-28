@@ -457,6 +457,18 @@ internal sealed partial class BoundModule
 
     public BoundModule Owning(SyntaxView syntax) => Owning(syntax.Node);
 
+    /// <summary>This module and each module that it imports, directly or through another one.</summary>
+    public IReadOnlyList<BoundModule> WithImports()
+    {
+        var modules = new List<BoundModule> { this };
+        var seen = new HashSet<string>(StringComparer.Ordinal) { Name };
+        for (var i = 0; i < modules.Count; i++)
+            foreach (var import in modules[i].Imports)
+                if (seen.Add(import.Module) && Analysis.ModuleNamed(import.Module) is { } imported)
+                    modules.Add(Declaring(imported));
+        return modules;
+    }
+
     /// <summary>The typed IR of <paramref name="module"/>, one of the modules this one was analysed with, read as
     /// <paramref name="module"/> stands.</summary>
     public BoundModule Declaring(ParsedModule module) =>

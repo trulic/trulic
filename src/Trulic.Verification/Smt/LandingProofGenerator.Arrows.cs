@@ -28,9 +28,8 @@ internal static partial class LandingProofGenerator
         string? ErrorFreeName = null,
         string? ErrorValue = null)
     {
-        /// <inheritdoc cref="Owed.HidesValues"/>
-        public bool HidesValues => Protected.Reach([
-            .. Host.Transitions is { } transitions ? ArrowsOf(transitions) : [Arrow], .. Host.Checks.Select(check => check.Condition)]);
+        /// <inheritdoc cref="ProtectedValues.DecidesAt"/>
+        public bool HidesValues => Protected.DecidesAt(Arrow.Location);
     }
 
     internal sealed record ArrowCheckAnswer(
@@ -143,8 +142,11 @@ internal static partial class LandingProofGenerator
     {
         var updates = arrow.Arrow.Updates;
         if (updates.Length > 0)
-            return $"with {{ {Whole(string.Join(", ", updates.Select(u => $"{string.Join(".", u.Path)}: {Written(u.Value, arrow.Protected)}"))) ?? "…"} }}";
-        return arrow.Arrow.Target is { } target ? $"=> {Whole(Written(target, arrow.Protected)) ?? "…"}" : "=> unchanged";
+            return updates.Any(u => arrow.Protected.Cuts(u.Value))
+                ? "with { … }"
+                : "with { " + string.Join(", ", updates.Select(u => $"{string.Join(".", u.Path)}: {Written(u.Value, arrow.Protected)}")) + " }";
+        return arrow.Arrow.Target is not { } target ? "=> unchanged"
+            : arrow.Protected.Cuts(target) ? "=> …" : $"=> {Written(target, arrow.Protected)}";
     }
 
     private static string Owner(ArrowObligation arrow) => $"`{arrow.Name}`'s";

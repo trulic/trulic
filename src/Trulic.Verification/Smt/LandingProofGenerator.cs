@@ -11,7 +11,6 @@ using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
-using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
@@ -36,11 +35,8 @@ internal static partial class LandingProofGenerator
     {
         public bool KeepsThrow => InLambda || Rebuilt;
 
-        /// <summary>The code that decides the value and whether the landing is reached.</summary>
-        public IReadOnlyList<BoundNode> Code { get; init; } = [Value];
-
-        /// <summary>Whether a value that Z3 finds here can repeat a protected value.</summary>
-        public bool HidesValues => Protected.Reach([.. Code, .. Checks.Select(check => check.Condition)]);
+        /// <inheritdoc cref="ProtectedValues.DecidesAt"/>
+        public bool HidesValues => Protected.DecidesAt(Value.Location);
 
         /// <summary>Where a transition's code holds the landing; null for the code of a function or a check.</summary>
         public ArrowPlace? Arrow { get; init; }
@@ -114,9 +110,8 @@ internal static partial class LandingProofGenerator
                 : null;
             var sites = RootSites.Collect(root, hir);
             var place = ArrowPlace.Of(root);
-            var code = CodeAround(root, function, hir);
             var owed = OwedIn(sites, function, hir)
-                .Select(o => (Landing: o.Landing with { Arrow = place, Code = code }, o.Site))
+                .Select(o => (Landing: o.Landing with { Arrow = place }, o.Site))
                 .ToList();
             if (owed.Count == 0)
                 continue;
@@ -195,18 +190,6 @@ internal static partial class LandingProofGenerator
 
     private static string EntryName(CodeRoot root, Owed landing) =>
         $"vc.landing.{root.ContextName}.{landing.Type.Name}.{landing.Value.Location.Line}.{landing.Value.Location.Column}";
-
-    private static IReadOnlyList<BoundNode> ArrowsOf(BoundTransitions transitions) =>
-        [.. transitions.Entries, .. transitions.Handles.SelectMany(group => group.Facts)];
-
-    private static IReadOnlyList<BoundNode> CodeAround(CodeRoot root, BoundFunctionDecl? function, BoundModule hir)
-    {
-        if (function is not null)
-            return [.. function.Checks.Select(check => check.Condition), .. function.Body is { } body ? [body] : Array.Empty<BoundNode>()];
-        if (root.Node.Node.FirstAncestor(SyntaxKind.TransitionsBlock) is { } block && hir.Node(block) is BoundTransitions transitions)
-            return ArrowsOf(transitions);
-        return [hir.Bind(root.Node)];
-    }
 
     private static List<(Owed Landing, LandingSite Site)> OwedIn(
         RootSites sites, BoundFunctionDecl? function, BoundModule hir)
@@ -1686,14 +1669,11 @@ internal static partial class LandingProofGenerator
     /// <summary>How the lead of a message names a value. The build report keeps that lead, so it states no part of a value
     /// that is left out (<see cref="FailedExample.WithholdInputs"/>).</summary>
     private static string Quoted(BoundExpr value, ProtectedValues hidden) =>
-        Whole(Describe(value, hidden)) is { } spelled ? $"`{spelled}`" : "this value";
+        hidden.Cuts(value) ? "this value" : $"`{Describe(value, hidden)}`";
 
-    /// <summary><paramref name="spelled"/>, or null when a part of it is left out.</summary>
-    private static string? Whole(string? spelled) =>
-        spelled?.Contains(DocRedaction.Placeholder, StringComparison.Ordinal) == false ? spelled : null;
-
+    /// <summary>The source of <paramref name="condition"/>, or null when a part of it is left out.</summary>
     private static string? Whole(BoundExpr? condition, ProtectedValues hidden) =>
-        condition is null ? null : Whole(hidden.Spell(condition));
+        condition is null || hidden.Cuts(condition) ? null : hidden.Spell(condition);
 
     private static string Capitalized(string text) => char.ToUpperInvariant(text[0]) + text[1..];
 

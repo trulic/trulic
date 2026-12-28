@@ -245,7 +245,8 @@ public class MatchExhaustivenessPipelineTests : IDisposable
         Assert.Equal(VerificationState.Verified, matchVc.State);
     }
 
-    /// <summary>The error shows an input that no arm takes, with each value the arms and their guards read.</summary>
+    /// <summary>The error shows an input that no arm takes, with each value the arms and their guards read. The checks of
+    /// another value do not change the verdict, and the error shows no such value.</summary>
     [Theory]
     [InlineData("kg: Integer", "match kg { n when n > 20 => 12, n when n < 20 => 5 }", "(21) == 12", "kg = 20")]
     [InlineData("region: Region", "match region { Domestic => 5, Abroad when false => 12 }", "(Region.Domestic) == 5", "region = Region.Abroad")]
@@ -258,6 +259,8 @@ public class MatchExhaustivenessPipelineTests : IDisposable
         "order = Order.Open, fast = false")]
     [InlineData("order: Order, fast: Boolean", "match order { Open => 0, Held(_) when fast => 1 }", "(Order.Open, true) == 0",
         "order = Order.Held, fast = false")]
+    [InlineData("parcel: Parcel, fast: Boolean", "match parcel { Item when fast => 0, Word => 1 }", "(Item { Weight: 1 }, true) == 0",
+        "parcel = Parcel.Item, fast = false")]
     public void AnUncoveredInput_IsShownWithEachValueTheGuardsRead(string parameters, string decision, string row, string input)
     {
         WriteSource("gap.trulic", $$"""
@@ -274,6 +277,16 @@ public class MatchExhaustivenessPipelineTests : IDisposable
                 check value > 0 && value < 0 rejects Unreachable
 
             union Order { Open, Held(Amount: Never) }
+
+            shape Item {
+                Weight: Integer
+                check Weight > 0 rejects Weightless
+            }
+
+            type Word: String
+                check value.contains("x") rejects Unread
+
+            union Parcel(Item, Word)
 
             pure Fee({{parameters}}): Integer {
                 return {{decision}}

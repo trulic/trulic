@@ -636,8 +636,7 @@ public sealed class ExampleValueTests : IDisposable
     private void AssertHidden(string value, string output) =>
         Assert.All(
             Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories)
-                // The proof cache is local to the machine and in no report.
-                .Where(file => !file.EndsWith(".trulic", StringComparison.Ordinal) && !file.Contains("proof-cache", StringComparison.Ordinal))
+                .Where(file => !file.EndsWith(".trulic", StringComparison.Ordinal))
                 .Select(file => (Name: Path.GetFileName(file), Text: File.ReadAllText(file)))
                 .Append((Name: "output", Text: output)),
             surface => Assert.False(surface.Text.Contains(value, StringComparison.Ordinal), $"{surface.Name} shows it"));

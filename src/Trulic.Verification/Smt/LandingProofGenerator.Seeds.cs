@@ -53,7 +53,7 @@ internal static partial class LandingProofGenerator
                         reason = VerificationFailureReason.OperationalResourceFailure;
                     }
                     if (unproven is not null && reason != VerificationFailureReason.OperationalResourceFailure
-                        && hir.Protected.Reach([.. seed, .. record.Checks.Select(check => check.Condition)]))
+                        && hir.Protected.DecidesAt(at))
                         unproven = "Z3 does not prove that its checks accept it";
                     if (unproven is not null)
                         ctx.Diagnostics.Add(new Diagnostic(
