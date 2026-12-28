@@ -59,12 +59,15 @@ pure Fee(region: Region, grams: Integer): Decimal
 
 ## What the build checks
 
-- **Every input has a row.** A gap is `TRULIC3027`, and the message shows an input that
-  no row takes. A last row with `_` closes the table. Leave it out for a union, and the
-  build then finds each `match` that a new case needs.
+- **Every input has a row.** A `match` on a union that misses a case is `TRULIC2077`, and
+  the message names the case. For numbers and for several inputs, the build must prove
+  that no input is left over. `TRULIC3027` shows an input without a row, or says what the
+  prover could not read. A last row with `_` closes the table. Leave it out for a union,
+  and the build then finds each `match` that a new case needs.
 - **Every row has an input.** The build warns about a row that an earlier row hides.
-- **Every row has an example.** A row without one is `TRULIC3005`. `trulic compile fix`
-  can add an example with `___` for the result. Write the result that the rule requires.
+- **Every row has evidence.** An example or a `forall` claim must reach each row, or the
+  build reports `TRULIC3005`. `trulic compile fix` can add an example with `___` for the
+  result. Write the result that the rule requires.
 
 An example on each side of a limit shows whether the limit itself belongs to the upper
 or the lower row. See `trulic guide mutation`.

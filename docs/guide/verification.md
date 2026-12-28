@@ -9,8 +9,11 @@ It depends on the kind of evidence. Name the kind when you report a result.
 | Sample | the same claim, when the prover cannot decide it | `sampled(200)` | No counter-example among 200 inputs. It is not a proof |
 
 `failed` comes with an input that breaks the claim. `unverified` and `refused` establish
-nothing, and a build can pass with a `refused` claim. Each kind takes the types, the
-`check` clauses, the `where` filter and the supplied `Moment` as given.
+nothing, and a build can pass with a `refused` claim.
+
+A claim about a result, such as `(n) <= 10`, covers the inputs that the types and the
+`where` filter allow and that the rule accepts. It says nothing about an input that the
+rule refuses. A claim with `never rejects` or `rejects` looks at those inputs too.
 
 ```trulic emit
 module Shop.Discounts

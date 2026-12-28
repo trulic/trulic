@@ -88,14 +88,35 @@ entity Order {
 A state can refuse a command. A fact already happened, so each state must take it. Put
 the cases of an event union under the name of the union:
 
-```trulic ignore
-PaymentEvent {
-    Captured: Draft => Paid
-    Captured: _ => unchanged
+```trulic emit
+module Shop.Captures
+
+union PaymentEvent {
+    Captured
+}
+
+union Payment {
+    Open
+    Paid
+
+    transitions {
+        init Open
+
+        PaymentEvent {
+            Captured: Open => Paid
+            Captured: _ => unchanged
+        }
+
+        verify "a second capture changes nothing" {
+            [PaymentEvent.Captured, PaymentEvent.Captured] == Payment.Paid
+        }
+    }
 }
 ```
 
-`_` is every state that no line above takes.
+`_` is every state that no line above takes. A row lists the facts and gives the state
+after them. The rows start from `init`, so an entity that takes facts needs the whole
+first record there: `init { Id: …, Total: …, PaidAt: None, Status: Draft }`.
 
 ## In C#
 

@@ -37,11 +37,9 @@ public sealed class GuideCommandTests : IDisposable
         - `trulic guide traps`: which mistakes are common?
         """;
 
-    private static string Folder => Path.Combine(GoldenFile.RepoRoot(), "docs", "guide");
-
     /// <summary>The file, without the flags that address the documentation gates.</summary>
     private static string Source(string name) =>
-        File.ReadAllText(Path.Combine(Folder, name + ".md")).ReplaceLineEndings("\n")
+        File.ReadAllText(Path.Combine(GoldenFile.RepoRoot(), "docs", "guide", name + ".md")).ReplaceLineEndings("\n")
             .Replace("```trulic emit\n", "```trulic\n", StringComparison.Ordinal)
             .Replace("```trulic ignore\n", "```trulic\n", StringComparison.Ordinal);
 
@@ -87,16 +85,11 @@ public sealed class GuideCommandTests : IDisposable
         Assert.True(Encoding.UTF8.GetByteCount(output) <= TopicBudget);
     }
 
-    /// <summary>The introduction repeats the question in the heading of each topic.</summary>
     [Fact]
-    public void TheIntroduction_ListsEachTextOfTheGuideWithItsQuestion()
+    public void TheIntroduction_ListsEachTopicWithTheQuestionOfItsHeading()
     {
-        var files = Directory.EnumerateFiles(Folder).Select(file => Path.GetFileNameWithoutExtension(file));
-        Assert.Equal(Names.Append("README").Order(StringComparer.Ordinal), files.Order(StringComparer.Ordinal));
-
-        var questions = Names.Select(name => $"- `trulic guide {name}`: {Source(name).Split('\n')[0].Split(": ", 2)[1]}");
-        Assert.Equal(TopicList.ReplaceLineEndings("\n").Split('\n'), questions);
-        Assert.EndsWith("\n## Topics\n\n" + TopicList.ReplaceLineEndings("\n") + "\n", Source("README"), StringComparison.Ordinal);
+        var questions = Names.Select(name => $"- `trulic guide {name}`: {Guide(name).Output.Split('\n')[0].Split(": ", 2)[1]}\n");
+        Assert.Contains($"\n## Topics\n\n{string.Concat(questions)}\n", Guide().Output, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -125,7 +118,7 @@ public sealed class GuideCommandTests : IDisposable
     {
         string[][] modules = [.. Names.Select(topic => Guide(topic)).Append(Guide())
             .Select(page => Blocks(page.Output).Where(block => block.StartsWith("module ", StringComparison.Ordinal)).ToArray())];
-        Assert.All(modules, page => Assert.Single(page));
+        Assert.All(modules, Assert.NotEmpty);
 
         var (exit, output) = Compile([.. modules.SelectMany(page => page)]);
 

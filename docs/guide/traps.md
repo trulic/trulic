@@ -82,7 +82,8 @@ The build refuses each form on the left.
 
 The examples of `n * 2` can pass, and the build still fails with `ArithmeticOverflow`.
 It also tries inputs that you did not write, and an `Integer` has 64 bits. Give the
-input a type with a limit, such as `check value <= 1000`, or use a `Rational`.
+input a type with a limit on both sides, such as
+`check value >= 0 && value <= 1000 rejects OutOfRange`, or make the input a `Rational`.
 
 ## A green `dotnet build`
 

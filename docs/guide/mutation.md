@@ -65,11 +65,13 @@ A `forall` claim can notice a change too.
 ## What the result means
 
 The last lines of the build count the changes and the survivors. A survivor is a change
-that nothing noticed. No setting lowers the error. A change that makes no difference is
-not a survivor: the build looks for a proof of that and asks for no row.
+that nothing noticed. No setting lowers the error. When the build proves that a change
+makes no difference, it asks for no row. Without that proof, the change is a survivor.
 
-A build without survivors shows that the examples pin the behaviour of the rule. It does
-not show that the behaviour is right. See `trulic guide verification`.
+A build without survivors covers the changes that it measured. They are small changes to
+the code that is there, so it cannot find a missing part of the rule, and it does not
+show that the behaviour is right. See `trulic guide traps` and
+`trulic guide verification`.
 
 `trulic compile --update-baseline` writes the results to `mutation-baseline.json`.
 Commit the file, and later builds measure only the rules that changed.

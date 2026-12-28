@@ -46,7 +46,7 @@ pure Total(lines: List<Line>, discount: Decimal): Rational
   after a calculation. Add `because` when the reason is a policy.
 - Every path ends with `return` or `reject`. A block has no implicit value.
 - `verify` blocks come last in the body.
-- `private pure` keeps a helper out of other modules and out of C#.
+- `private pure` keeps a helper out of other modules and out of the public C# API.
 
 ## Call a function
 
