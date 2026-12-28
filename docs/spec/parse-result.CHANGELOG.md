@@ -19,6 +19,19 @@ When the contract changes:
 
 ## 0.8 — 2026-12 (current)
 
+### 2026-12 — Length codes for the check of a field (#2120)
+
+A check on the length of a field now gives the code that `docs/parse-codes.md` promises. **Breaking for hosts that select by the old code.** A check whose rejection has a standard name keeps that name.
+
+| Check of a shape or an entity | Before | Now |
+|---|---|---|
+| `Lines.Length > 0` or `Lines.Length >= 1` on a list | `OutOfRange` | `EmptyList` |
+| Any other bound, such as `Nick.Length <= 20` | `OutOfRange` | `InvalidLength` |
+| `Pin.Length == 4` | `Custom:<Kind>` | `InvalidLength` |
+| `Nick.Length >= 2 && Nick.Length <= 20` | `OutOfRange` | `Custom:<Kind>` |
+
+An alias of a list gives `EmptyList` as the list does. A bound with the limit first, such as `1 <= value.Length`, gives the code of the same bound with the length first. The check of a type alias had `Custom:<Kind>` there.
+
 ### 2026-12 — Governed creation codes and explicit restoration (#1765, #1766)
 
 Adds two structural error codes for governed types at creation boundaries while keeping `DomainRestorer` on the same structured `ParseResult<T>` contract.

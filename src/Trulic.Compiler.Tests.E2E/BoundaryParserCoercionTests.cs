@@ -8,6 +8,8 @@ using Trulic.Compiler.Syntax;
 using Trulic.Runtime;
 using Trulic.Compiler.Lowering;
 using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.CoreIr.Evaluation;
+using DiagnosticCodes = Trulic.Compiler.Diagnostics.DiagnosticCodes;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -735,12 +737,89 @@ public sealed class BoundaryParserCoercionTests
         Assert.True(ok, string.Join("; ", errors));
     }
 
-    private static Assembly CompileFixture()
+    /// <summary>The codes that <c>docs/parse-codes.md</c> gives a check of one field. The parser, the constructor and the
+    /// evaluator report the same code for the same broken check.</summary>
+    [Theory]
+    [InlineData("List<Integer>", "Held.Length > 0", 0, "EmptyList")]
+    [InlineData("List<Integer>", "Held.Length >= 1", 0, "EmptyList")]
+    [InlineData("List<Integer>", "1 <= Held.Length", 0, "EmptyList")]
+    [InlineData("List<Integer>", "Held.Length <= 1", 2, "InvalidLength")]
+    [InlineData("List<Integer>", "1 >= Held.Length", 2, "InvalidLength")]
+    [InlineData("List<Integer>", "Held.Length > 1", 1, "InvalidLength")]
+    [InlineData("Numbers", "Held.Length > 0", 0, "EmptyList")]
+    [InlineData("Numbers", "Held.Value.Length > 0", 0, "EmptyList")]
+    [InlineData("String", "Held.Length > 0", 0, "InvalidLength")]
+    [InlineData("String", "Held.Length <= 1", 2, "InvalidLength")]
+    [InlineData("String", "Held.Length == 1", 2, "InvalidLength")]
+    [InlineData("String", "Held.Length >= 1 && Held.Length <= 3", 4, "Custom:Broken")]
+    [InlineData("String", "Held.Length != 2", 2, "Custom:Broken")]
+    [InlineData("Integer", "Held > 0", 0, "OutOfRange")]
+    [InlineData("Integer", "Held >= 1 && Held <= 3", 4, "OutOfRange")]
+    [InlineData("Integer", "Held == 1", 2, "Custom:Broken")]
+    public void AFieldCheck_ReportsTheCodeOfItsForm(string type, string check, int size, string code)
     {
-        var module = TrulicParser.Parse(Fixture);
+        var (assembly, modules) = Compile($$"""
+            module Test.Codes
+
+            type Numbers: List<Integer>
+
+            shape Row {
+              Held: {{type}}
+              check {{check}} rejects Broken
+            }
+
+            pure Build(held: {{(type == "Numbers" ? "List<Integer>" : type)}}): Row {
+              return Row { Held: held }
+            }
+            """);
+        var numbers = Enumerable.Range(1, size).Select(n => (long)n).ToList();
+        object value = type switch
+        {
+            "String" => new string('x', size),
+            "Integer" => (long)size,
+            _ => TrulicList.From(numbers),
+        };
+
+        var parsed = assembly.GetType("Test.Codes.Row")!.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static, [typeof(object)])!
+            .Invoke(null, [new Dictionary<string, object?> { ["Held"] = value }])!;
+        var build = assembly.GetType("Test.Codes.CodesFunctions")!.GetMethod("Build")!;
+        var constructed = Assert.IsType<RecordValidationException>(
+            Assert.Throws<TargetInvocationException>(() => build.Invoke(null, [value])).InnerException);
+        var evaluated = Assert.Throws<RecordValidationException>(() => CoreEvaluator.Build(modules, ["codes.trulic"], config: null)
+            .Call("Test.Codes", "Build", [value is string or long ? value : TrulicList.From(numbers.Cast<object?>())]));
+
+        var error = Assert.Single(((IEnumerable)parsed.GetType().GetProperty("Errors")!.GetValue(parsed)!).Cast<ParseError>());
+        Assert.Equal(("Held", code, code, code), (error.Path, error.Code, constructed.Error.Code, evaluated.Error.Code));
+    }
+
+    /// <summary>A field that is itself named <c>Length</c> holds a number, so its bound is a range.</summary>
+    [Fact]
+    public void AFieldNamedLength_ReportsARange()
+    {
+        var (assembly, _) = Compile("""
+            module Test.Codes
+
+            shape Size { Length: Integer }
+
+            shape Row {
+              Held: Size
+              check Held.Length > 0 rejects Broken
+            }
+            """);
+        var parsed = assembly.GetType("Test.Codes.Row")!.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static, [typeof(object)])!
+            .Invoke(null, [new Dictionary<string, object?> { ["Held"] = new Dictionary<string, object?> { ["Length"] = 0L } }])!;
+        var error = Assert.Single(((IEnumerable)parsed.GetType().GetProperty("Errors")!.GetValue(parsed)!).Cast<ParseError>());
+        Assert.Equal(("Held", "OutOfRange"), (error.Path, error.Code));
+    }
+
+    private static Assembly CompileFixture() => Compile(Fixture).Assembly;
+
+    private static (Assembly Assembly, IReadOnlyList<ParsedModule> Modules) Compile(string source)
+    {
+        var module = TrulicParser.Parse(source);
         var analysis = SemanticAnalyzer.Analyze([module]);
         var errors = analysis.Diagnostics
-            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error).ToList();
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error && d.Code != DiagnosticCodes.MissingHappyPathVerification).ToList();
         if (errors.Count > 0)
             throw new InvalidOperationException(
                 "Fixture failed analysis:\n" + string.Join("\n", errors.Select(d => $"  {d.Code}: {d.Message}")));
@@ -759,6 +838,6 @@ public sealed class BoundaryParserCoercionTests
                 "Fixture failed to compile:\n" + string.Join("\n",
                     result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error)
                         .Select(d => $"  {d.Location}: {d.GetMessage()}")));
-        return Assembly.Load(pe.ToArray());
+        return (Assembly.Load(pe.ToArray()), analysis.Modules);
     }
 }

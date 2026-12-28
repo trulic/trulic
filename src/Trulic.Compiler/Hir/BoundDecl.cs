@@ -356,11 +356,9 @@ internal sealed record BoundCheck(SyntaxNode Syntax, string? Label, BoundExpr Co
     /// <summary>The kind the check declares inline: a bare name that no owner qualifies, or null.</summary>
     public string? InlineVariant => RejectionForm is { Owner: null } form && !RejectsConstruction ? form.Variant : null;
 
-    /// <summary>How a boundary parser reports the check's failure. <paramref name="subjectType"/> is the type the check
-    /// reads, which lets a length check on a list infer <c>EmptyList</c>.</summary>
-    public CheckFailureDescriptor Failure(
-        string? aliasName, BoundTypeRef? subjectType, bool allowInference, Func<SyntaxNode, string?>? rejectionIdentity = null) =>
-        CheckFailureDescriptor.Of(this, aliasName, subjectType, allowInference, rejectionIdentity);
+    /// <inheritdoc cref="CheckFailureDescriptor.Of"/>
+    public CheckFailureDescriptor Failure(string? aliasName, CoreIr.CoreExpr? inferFrom, string? rejectionIdentity = null) =>
+        CheckFailureDescriptor.Of(this, aliasName, inferFrom, rejectionIdentity);
 
     /// <summary>The rejection the check names with the owner it resolves to in <paramref name="analysis"/>: an inline
     /// kind with an empty owner; null when the check rejects with a value or names an owner that does not resolve.</summary>

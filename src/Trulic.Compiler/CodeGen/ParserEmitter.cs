@@ -261,7 +261,7 @@ public static class ParserEmitter
         foreach (var check in owner.Checks)
         {
             var condition = owner.Condition(check);
-            var failure = check.Declared.Failure(name, decl.Base, allowInference: true);
+            var failure = check.Declared.Failure(name, check.Core.Condition);
             var message = failure.Message is null ? "" : $", {Quote(failure.Message)}";
             var guard = deferAliasInDraft ? "!draft && " : "";
             sb.AppendLine($"        if ({guard}!({condition})) errors.Add(new {EmittedTypeNames.ParseError}(path, {Quote(failure.Code)}{message}));");
@@ -286,7 +286,6 @@ public static class ParserEmitter
         string? SubstituteTypeParameter(string source) =>
             GenericParameterEmission.Substitute(genericParameterNames, source);
         string Render(BoundTypeRef type) => registry.Render(type, SubstituteTypeParameter);
-        var fieldTypes = fields.ToDictionary(f => f.Name, f => f.Type, StringComparer.Ordinal);
         var owner = CheckOwnerEmitter.OfRecord(
             registry.Session, name, decl.Checks,
             [.. fields.Select(field => (field.Name, Render(field.Type)))]);
@@ -354,7 +353,7 @@ public static class ParserEmitter
                 foreach (var check in fchecks)
                 {
                     var condition = owner.Condition(check, onlyReads: true);
-                    var failure = check.Declared.Failure(null, fieldTypes[field.Name], allowInference: true);
+                    var failure = check.Declared.Failure(null, check.Core.Condition);
                     var message = fieldRedact || failure.Message is null ? "" : $", {Quote(failure.Message)}";
                     sb.AppendLine($"        if ({draftGuard}{OkVar(field.Name)} && !({condition})) errors.Add(new {EmittedTypeNames.ParseError}({CombineExpr("path", fieldWire)}, {Quote(failure.Code)}{message}));");
                 }
@@ -365,7 +364,7 @@ public static class ParserEmitter
         {
             var gate = check.Reads.Count == 0 ? "true" : string.Join(" && ", check.Reads.OrderBy(r => r, StringComparer.Ordinal).Select(OkVar));
             var condition = owner.Condition(check);
-            var failure = check.Declared.Failure(null, null, allowInference: false);
+            var failure = check.Declared.Failure(null, null);
             var message = failure.Message is null ? "" : $", {Quote(failure.Message)}";
             sb.AppendLine($"        if (!draft && {gate} && !({condition})) errors.Add(new {EmittedTypeNames.ParseError}(path, {Quote(failure.Code)}{message}));");
         }
