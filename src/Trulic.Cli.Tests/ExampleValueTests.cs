@@ -376,6 +376,27 @@ public sealed class ExampleValueTests : IDisposable
         AssertHidden("-7234567", output);
     }
 
+    /// <summary>The gate's error stands in for the run's in the full build. A focused check runs no gate, so it still has to
+    /// report the seed after that build, and not reuse its row as a current result.</summary>
+    [Fact]
+    public void ASeedTheGateRejects_FailsAFocusedCheckToo()
+    {
+        Write(Seed, "Positive", "Less(1)", tag: "@Secret ");
+        Compile();
+
+        var (exit, output) = CliCommandHarness.RunIn<CheckCommand>(_root, "check");
+
+        Assert.Equal(1, exit);
+        Assert.Equal(
+            [
+                "  ERR TRULIC2173 Lines.trulic(43,16): the `init { … }` seed holds no valid Positive. "
+                    + "The build read it, and it fails on every read, so a declared rejection does not make it valid.",
+            ],
+            output.Split('\n').Where(line => line.StartsWith("  ERR ", StringComparison.Ordinal)));
+        Assert.Contains("Check failed.", output, StringComparison.Ordinal);
+        AssertHidden("-7234567", output);
+    }
+
     private void AssertHidden(string value, string output) =>
         Assert.All(
             Directory.EnumerateFiles(_root, "*", SearchOption.AllDirectories)
