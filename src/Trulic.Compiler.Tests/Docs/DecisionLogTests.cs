@@ -11,6 +11,32 @@ namespace Trulic.Compiler.Tests.Docs;
 public class DecisionLogTests
 {
     [Fact]
+    public void CounterexamplesKeepTheInputNamesInTheGuide()
+    {
+        var module = TrulicParser.Parse("""
+            module Orders
+            pure Fee(a: Integer, b: Integer): Integer {
+                return a + b
+                verify "zero" { (a: 1, b: 0) == 1 }
+                verify "sum" forall (_a, b_) [#Policy] { (a: _a, b: b_) == _a }
+            }
+            [#Policy]: "Charge?" { decision "Add both." date "2026-06-12" because "Contract" }
+            """);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        Assert.DoesNotContain(analysis.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        var decision = Assert.Single(analysis.Decisions.Entries);
+        const string reason = "The review sample failed (counter-example at case 8: _a = 1, b_ = 2).";
+        decision.Review = Assert.Single(decision.Targets).Review = new(DocReviewStatus.Unconfirmed, [reason]);
+        var system = DocSystemBuilder.Build([module], analysis).System;
+        var log = DocumentationMarkdownEmitter.EmitDecisions(system)!;
+        var page = DocumentationMarkdownEmitter.Emit(system, system.Modules.Single());
+        const string escaped = @"The review sample failed (counter-example at case 8: \_a = 1, b\_ = 2).";
+        Assert.Equal(2, log.Split(escaped).Length - 1);
+        Assert.Equal(1, page.Split(escaped).Length - 1);
+        Assert.Equal(3, Html(system, log).Split(reason).Length - 1);
+    }
+
+    [Fact]
     public void OnlyTheAnnotatedRowLinksToTheQuestion()
     {
         var module = TrulicParser.Parse("""

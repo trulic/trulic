@@ -929,7 +929,7 @@ When the evidence returns, a match restores **Current** automatically.
   A proof and a successful sample give different evidence.
   After a successful sample, Trulic runs a separate sample for review. It draws cases from the claim with a repeatable seed.
   Trulic compares the inputs and results of accepted cases. The review sample gives no coverage credit.
-  If the review sample finds a counterexample, the review is **Unconfirmed**. The verification verdict stays the same.
+  If the review sample finds a counterexample, Trulic adds an **Unconfirmed** warning. The verification verdict stays the same.
   The warning omits the input when the decision or the result is protected.
   A refusal cannot confirm a claim. A failed row leaves the changes to other rows visible.
 - The question, answer, team, date, reason, method and external references apply to every target.

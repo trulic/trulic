@@ -51,7 +51,7 @@ public static partial class DocumentationMarkdownEmitter
     {
         if (review is null) return "";
         var status = review.Status == DocReviewStatus.NeedsReview ? "Needs review" : review.Status.ToString();
-        return " · " + status + (review.Reasons.Count == 0 ? "" : " — " + string.Join(" ", review.Reasons));
+        return " · " + status + (review.Reasons.Count == 0 ? "" : " — " + string.Join(" ", review.Reasons.Select(EscapeInline)));
     }
 
     private static string TargetName(DocDecisionTarget target) =>
