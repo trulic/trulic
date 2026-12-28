@@ -25,7 +25,7 @@ public sealed record DocSystem(
     [property: Description("The `trackers` map of `trulic.json`: a reference prefix (`REQ`, `GH`) and the URL template its identifiers link to, where `{id}` stands for the identifier.")]
     IReadOnlyDictionary<string, string> Trackers)
 {
-    public const string ArtifactVersion = "0.73";
+    public const string ArtifactVersion = "0.74";
 
     [DocOptional]
     public DocWorkTotals? Work => DocWorkTotals.Of(Modules.Select(module => module.Work));
@@ -50,21 +50,70 @@ public sealed record DocSystem(
     [DocOptional]
     [Description("Identity of the domain revision these views describe, used to match evidence and release records without mixing stale results (#1767).")]
     public DocRevision? Revision { get; init; }
+
+    [DocOptional]
+    [Description("The code of each declaration of the project and of the projects that it references, with each transition and each named example. Sorted by name, then kind.")]
+    public IReadOnlyList<DocCode> Code { get; init; } = [];
+
+    [DocOptional]
+    [Description("The other files that the build wrote beside this one, sorted by name. `trulic release` refuses a folder whose files differ from them.")]
+    public IReadOnlyList<DocFile> Files { get; init; } = [];
 }
+
+public sealed record DocFile(
+    string Name,
+    [property: Description("SHA-256 hex digest of the text, with LF line ends.")]
+    string Sha256);
 
 public sealed record DocRevision(
     [property: Description("SHA-256 hex digest of the canonical Trulic source texts in this system.")]
     string SourceDigest,
     [property: Description("SHA-256 hex digest of the combined logic hashes across executable targets in this system.")]
     string LogicDigest,
-    [property: Description("Trulic toolchain version that generated this artifact.")]
+    [property: Description("The version of Trulic that generated this artifact.")]
     string Toolchain,
     [property: DocOptional]
     [property: Description("Revision digest recorded by the verification evidence, when supplied.")]
     string? EvidenceRevision,
     [property: DocOptional]
     [property: Description("True when evidence lacks the matching source digest. The artifact withholds those results.")]
-    bool StaleEvidence);
+    bool StaleEvidence)
+{
+    internal const string DevelopmentBuild = "development build";
+
+    /// <summary>The <see cref="Toolchain"/> as a page shows it. A build between two releases gets a new version with each
+    /// commit, and a repository can commit its pages.</summary>
+    internal string ReleaseOrDevelopment() => Config.ToolchainVersion.ReleaseOf(Toolchain) ?? DevelopmentBuild;
+
+    [DocOptional]
+    [Description("The settings that differ from their default and can change the library, its evidence or which result stops the build: those of `trulic.json`, with the options of this build over them.")]
+    public IReadOnlyList<DocSetting> Settings { get; init; } = [];
+
+    [DocOptional]
+    [Description("SHA-256 hex digest of the C# files that the `impl` clauses of the project and of the projects that it references bind. Absent when they bind none.")]
+    public string? ImplDigest { get; init; }
+
+    [DocOptional]
+    [Description("The revision of each workspace member. Absent in the docs of one project.")]
+    public IReadOnlyList<DocProjectRevision> Projects { get; init; } = [];
+}
+
+public sealed record DocProjectRevision(
+    [property: Description("The folder of the workspace member.")]
+    string Project,
+    [property: Description("SHA-256 hex digest of the Trulic source texts of the member and of the projects it references.")]
+    string SourceDigest,
+    [property: DocOptional]
+    [property: Description("SHA-256 hex digest of the C# files that the `impl` clauses of the member and of the projects that it references bind. Absent when they bind none.")]
+    string? ImplDigest);
+
+public sealed record DocSetting(
+    [property: DocOptional]
+    [property: Description("The folder of the workspace member with the setting. Absent in the docs of one project.")]
+    string? Project,
+    [property: Description("The path of the key in `trulic.json`, such as `verify.failOn`.")]
+    string Name,
+    string Value);
 
 public sealed record DocLifecycle(
     [property: Description("How new values enter the domain: `init-state`, `seed`, `creation-arrows`, `checked`, or `none`.")]
@@ -269,7 +318,12 @@ public sealed record DocCheck(
     string? Message,
     [property: DocOptional]
     [property: Description("The `because \"…\"` rationale.")]
-    string? Because);
+    string? Because)
+{
+    [DocOptional]
+    [Description("Qualified names of what the condition uses. Absent when it hides a protected value.")]
+    public IReadOnlyList<string> Uses { get; init; } = [];
+}
 
 public sealed record DocTypeAlias(
     string Name,
@@ -710,6 +764,18 @@ public sealed record DocForallClaim(
     [Description("Calls whose rejection excludes an input from a value assertion. Row numbers start at one.")]
     public IReadOnlyList<ClaimDomainCall> NarrowedBy { get; init; } = [];
 
+    [DocOptional, DocRange(1)]
+    [Description("The source line of the claim, from one.")]
+    public int? Line { get; init; }
+
+    [DocOptional]
+    [Description("Qualified names of the types that the bindings name. `code` states the code of each.")]
+    public IReadOnlyList<string> BindingUses { get; init; } = [];
+
+    [DocOptional]
+    [Description("Qualified names of what the domain restriction uses. Absent when it hides a protected value.")]
+    public IReadOnlyList<string> WhereUses { get; init; } = [];
+
     /// <summary>The scope as the page writes it, such as <c>forall (n: Integer) where n &gt; 0</c>.</summary>
     [JsonIgnore]
     public string Scope => "forall (" + string.Join(", ", Bindings.Select(b => b.Type is null ? b.Name : $"{b.Name}: {b.Type}")) + ")"
@@ -801,6 +867,14 @@ public sealed record DocAssertion(
     [DocOptional]
     [Description("The capabilities shared by a concrete function row and its expectation, in declaration order.")]
     public IReadOnlyList<DocExampleCapability> Capabilities { get; init; } = [];
+
+    [DocOptional]
+    [Description("Qualified names of what the inputs use. `code` states the code of each. Absent when an input hides a protected value.")]
+    public IReadOnlyList<string> InputUses { get; init; } = [];
+
+    [DocOptional]
+    [Description("Qualified names of what the expectation uses. Absent when it hides a protected value.")]
+    public IReadOnlyList<string> ExpectedUses { get; init; } = [];
 }
 
 public sealed record DocExampleCapability(

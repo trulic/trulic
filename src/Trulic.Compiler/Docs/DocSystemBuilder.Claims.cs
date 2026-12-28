@@ -12,6 +12,7 @@ public static partial class DocSystemBuilder
         for (var index = 0; index < checks.Count; index++)
         {
             var check = checks[index];
+            var condition = scope.Context.Redaction.HidesCondition(scope.Hir, function, check) ? DocRedaction.Placeholder : scope.Disclose(check.Condition);
             string? rejection = null, message = null;
             if (aliasName is not null && check.RejectionForm is { } form)
             {
@@ -21,11 +22,14 @@ public static partial class DocSystemBuilder
             built.Add(new DocCheck(
                 check.Label,
                 CheckAnchor.Fragment(anchorBase, check.Label, index),
-                scope.Context.Redaction.HidesCondition(scope.Hir, function, check) ? DocRedaction.Placeholder : scope.Disclose(check.Condition),
+                condition,
                 scope.Rejection(check.Rejects),
                 rejection,
                 message,
-                check.Because));
+                check.Because)
+            {
+                Uses = Hides(condition) ? [] : scope.Context.Code.Uses(scope.Hir, [check.Condition]),
+            });
         }
         return built;
     }
@@ -163,7 +167,12 @@ public static partial class DocSystemBuilder
         {
             Because = block.Because,
             NarrowedBy = ClaimDomain.NarrowedBy(scope.Hir, block, target, function),
+            Line = block.Location.Line,
+            BindingUses = [.. block.Bindings.SelectMany(binding => scope.Context.Code.Uses(binding.Type)).Distinct(StringComparer.Ordinal).OrderBy(name => name, StringComparer.Ordinal)],
+            WhereUses = block.Where is { } filter && !Hides(scope.Disclose(filter)) ? scope.Context.Code.Uses(scope.Hir, [filter]) : [],
         };
+
+    private static bool Hides(string? shown) => shown is null || shown.Contains(DocRedaction.Placeholder);
 
     private static ClaimResult ResultOf(ModuleScope scope, string target, string claimKind, SourceLocation location) =>
         scope.Context.Run.Claims is not { } claims ? new ClaimResult.NotRun()
@@ -202,6 +211,10 @@ public static partial class DocSystemBuilder
             .Distinct()
             .ToList();
 
+        var given = row.GivenCount ?? 0;
+        var hidesFlow = !row.Participants.IsEmpty && scope.Context.Redaction.ProtectsFlows;
+        var hidesResult = new[] { shown.Equality, shown.Rejects, shown.Law }.Concat((shown.Items ?? []).Select(item => item.Value))
+            .Any(value => value is not null && Hides(value.Spelling)) || shown.Emits?.Any(Hides) == true;
         return new DocAssertion(
             written,
             shown.From,
@@ -215,6 +228,9 @@ public static partial class DocSystemBuilder
                 ? ClassifyStartKind(row, shown.From, transitionHost, transitions)
                 : null,
             Checks = DocRowChecks.Of(row, function, scope.Hir),
+            InputUses = hidesFlow || shown.Inputs.Any(input => Hides(input.Value.Spelling)) ? []
+                : scope.Context.Code.Uses(scope.Hir, [.. row.Inputs.Skip(row.Query is null ? 0 : 1), .. row.Participants.Take(given)]),
+            ExpectedUses = hidesFlow || hidesResult ? [] : scope.Context.Code.Uses(scope.Hir, [row.Expectation, .. row.Participants.Skip(given)]),
         };
     }
 

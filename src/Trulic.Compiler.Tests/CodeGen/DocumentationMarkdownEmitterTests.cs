@@ -2437,6 +2437,18 @@ public class DocumentationMarkdownEmitterTests
         Assert.Equal(requirements || governance, md.Contains("## Derived views", StringComparison.Ordinal));
     }
 
+    /// <summary>A repository can commit its pages, so a build between two releases does not write its version there.</summary>
+    [Theory]
+    [InlineData("0.5.0", "0.5.0")]
+    [InlineData("0.5.0-rc.1", "0.5.0-rc.1")]
+    [InlineData("0.5.0-alpha.0.12", "development build")]
+    public void EmitIndex_NamesARelease(string toolchain, string shown)
+    {
+        var system = DocSystemBuilder.Build(ParseModules(IndexAlpha)).System;
+        var page = DocumentationMarkdownEmitter.EmitIndex(system with { Revision = system.Revision! with { Toolchain = toolchain } }, hasRequirements: false, hasGovernance: false);
+        Assert.EndsWith($"· toolchain `{shown}`._", page.Split('\n').Single(line => line.StartsWith("_Revision:", StringComparison.Ordinal)), StringComparison.Ordinal);
+    }
+
     [Fact]
     public void EmitIndex_MatchesGolden()
     {

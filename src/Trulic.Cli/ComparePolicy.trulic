@@ -1,0 +1,177 @@
+module Trulic.Cli.ComparePolicy
+
+rationale {
+  What `trulic compare` says about one claim that two builds share: the
+  evidence stayed, some of it is lost, or the two claims cannot be matched.
+}
+
+/// What a build established about a claim.
+union Standing {
+  /// An example ran and gave the result that it states.
+  Checked
+  Proven
+  /// The law held on this many inputs.
+  Sampled(Cases: Integer)
+  /// Refused, unverified, skipped or never run.
+  Open
+}
+
+/// The inputs that a law covers in the new build, against the old one.
+enum Domain {
+  Same
+  Narrower
+  Wider
+  /// Neither set of conditions contains the other.
+  Unknown
+}
+
+enum Finding {
+  Kept
+  Lost
+  /// The rule gives another result, and the claim states it.
+  Changed
+  /// The two claims cannot be compared.
+  Unmatched
+}
+
+/// The domain of a law whose conditions changed. A condition that is new leaves
+/// inputs out, and a condition that is gone lets inputs in. The two sets of
+/// conditions are comparable while the types and the called rules mean the same.
+pure DomainOf(comparable: Boolean, added: Integer, removed: Integer): Domain {
+  let narrows = added > 0
+  let widens = removed > 0
+  return match (comparable, narrows, widens) {
+    (false, _, _) => Domain.Unknown
+    (true, true, true) => Domain.Unknown
+    (true, true, false) => Domain.Narrower
+    (true, false, true) => Domain.Wider
+    (true, false, false) => Domain.Same
+  }
+
+  verify "conditions that are new or gone" {
+    (comparable: true, added: 0, removed: 0) == Domain.Same
+    (comparable: true, added: 1, removed: 0) == Domain.Narrower
+    (comparable: true, added: 0, removed: 1) == Domain.Wider
+    (comparable: true, added: 1, removed: 1) == Domain.Unknown
+    (comparable: false, added: 0, removed: 0) == Domain.Unknown
+  }
+}
+
+/// Whether the new result says less than the old one. A claim that the old build
+/// left open can lose nothing.
+pure Weaker(before: Standing, after: Standing): Boolean {
+  return match (before, after) {
+    (Open, _) => false
+    (_, Open) => true
+    (Proven, Sampled(_)) => true
+    (Sampled(old), Sampled(new)) => new < old
+    (_, _) => false
+  }
+
+  verify "each pair of results" {
+    (before: Standing.Proven, after: Standing.Proven) == false
+    (before: Standing.Proven, after: Standing.Sampled(200)) == true
+    (before: Standing.Proven, after: Standing.Open) == true
+    (before: Standing.Sampled(200), after: Standing.Proven) == false
+    (before: Standing.Sampled(200), after: Standing.Sampled(200)) == false
+    (before: Standing.Sampled(200), after: Standing.Sampled(199)) == true
+    (before: Standing.Sampled(200), after: Standing.Open) == true
+    (before: Standing.Checked, after: Standing.Checked) == false
+    (before: Standing.Checked, after: Standing.Open) == true
+    (before: Standing.Open, after: Standing.Open) == false
+  }
+
+  verify "nothing is weaker than itself" forall (before) {
+    (before: before, after: before) == false
+  }
+}
+
+/// What the command reports for a claim of both builds.
+pure FindingOf(domain: Domain, before: Standing, after: Standing): Finding {
+  let weaker = Weaker(before: before, after: after)
+  return match (before, domain, weaker) {
+    (Open, _, _) => Finding.Kept
+    (_, Unknown, _) => Finding.Unmatched
+    (_, Narrower, _) => Finding.Lost
+    (_, _, true) => Finding.Lost
+    (_, _, false) => Finding.Kept
+  }
+
+  verify "scope before strength" {
+    (Domain.Narrower, before: Standing.Open, after: Standing.Open) == Finding.Kept
+    (Domain.Unknown, before: Standing.Open, after: Standing.Checked) == Finding.Kept
+    (Domain.Unknown, before: Standing.Proven, after: Standing.Proven) == Finding.Unmatched
+    (Domain.Unknown, before: Standing.Proven, after: Standing.Open) == Finding.Unmatched
+    (Domain.Narrower, before: Standing.Proven, after: Standing.Proven) == Finding.Lost
+    (Domain.Same, before: Standing.Proven, after: Standing.Sampled(200)) == Finding.Lost
+    (Domain.Same, before: Standing.Proven, after: Standing.Proven) == Finding.Kept
+    (Domain.Wider, before: Standing.Proven, after: Standing.Proven) == Finding.Kept
+  }
+}
+
+/// What the command reports when a claim has a new expectation for the same
+/// inputs. The behavior changed only when the rule did, or something below it.
+/// The new claim must also fix as much of the result as the old one.
+pure FindingOfExpectation(changed: Boolean, fixesAsMuch: Boolean, weaker: Boolean): Finding {
+  return match (changed, fixesAsMuch, weaker) {
+    (false, _, _) => Finding.Unmatched
+    (_, false, _) => Finding.Unmatched
+    (_, _, true) => Finding.Lost
+    (_, _, false) => Finding.Changed
+  }
+
+  verify "a new expectation" {
+    (changed: true, fixesAsMuch: true, weaker: false) == Finding.Changed
+    (changed: true, fixesAsMuch: true, weaker: true) == Finding.Lost
+    (changed: true, fixesAsMuch: false, weaker: true) == Finding.Unmatched
+    (changed: false, fixesAsMuch: true, weaker: false) == Finding.Unmatched
+    (changed: false, fixesAsMuch: true, weaker: true) == Finding.Unmatched
+  }
+}
+
+/// How a build dealt with one mutation of a rule.
+enum VariantStanding {
+  /// A row, a proof, an analysis or a defect told the variant from the rule.
+  Caught
+  /// The variant gives the result of the rule for every input.
+  Equivalent
+  /// An earlier Trulic counted agreement on samples as equivalence.
+  SampledCredit
+  /// Nothing told the variant from the rule.
+  Unresolved
+}
+
+/// Whether the new build lost a decision about a variant. Agreement on samples
+/// decided nothing, so an unresolved variant loses nothing against it.
+pure LosesVariant(before: VariantStanding, after: VariantStanding): Boolean {
+  return match (before, after) {
+    (Caught, Unresolved) => true
+    (Caught, SampledCredit) => true
+    (Equivalent, Unresolved) => true
+    (Equivalent, SampledCredit) => true
+    (_, _) => false
+  }
+
+  verify "each pair of decisions" {
+    (before: VariantStanding.Caught, after: VariantStanding.Unresolved) == true
+    (before: VariantStanding.Caught, after: VariantStanding.SampledCredit) == true
+    (before: VariantStanding.Caught, after: VariantStanding.Equivalent) == false
+    (before: VariantStanding.Equivalent, after: VariantStanding.Unresolved) == true
+    (before: VariantStanding.Equivalent, after: VariantStanding.SampledCredit) == true
+    (before: VariantStanding.Equivalent, after: VariantStanding.Caught) == false
+    (before: VariantStanding.SampledCredit, after: VariantStanding.Unresolved) == false
+    (before: VariantStanding.Unresolved, after: VariantStanding.Unresolved) == false
+  }
+}
+
+/// Lost evidence and an uncertain match both need a decision of the author.
+/// A changed expectation is a decision that the author already wrote.
+pure Fails(lost: Integer, unmatched: Integer): Boolean {
+  return lost > 0 || unmatched > 0
+
+  verify "exit code" {
+    (lost: 0, unmatched: 0) == false
+    (lost: 1, unmatched: 0) == true
+    (lost: 0, unmatched: 1) == true
+  }
+}

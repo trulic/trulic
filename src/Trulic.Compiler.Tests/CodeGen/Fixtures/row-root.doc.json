@@ -1,5 +1,5 @@
 {
-  "version": "0.73",
+  "version": "0.74",
   "numericModel": "exact-rational-v1",
   "modules": [
     {
@@ -137,6 +137,13 @@
                         "path": "result",
                         "by": "value"
                       }
+                    ],
+                    "inputUses": [
+                      "Probe.Entry.Seat",
+                      "Probe.Entry.Seat.Take"
+                    ],
+                    "expectedUses": [
+                      "Probe.Entry.Seat"
                     ]
                   }
                 ]
@@ -389,6 +396,37 @@
   "revision": {
     "sourceDigest": "9ad5ef9280beda1427196cf0f30b1a28b00a88e3f5ba47303556369c04022850",
     "logicDigest": "60a0dcc7a4d93fe6039bc21fc44383f56218d15e3eca4accb50003fe9cc085ff",
-    "toolchain": "1.0.0.0"
-  }
+    "toolchain": "development build"
+  },
+  "code": [
+    {
+      "name": "Probe.Entry.Seat",
+      "kind": "union",
+      "digest": "b290623b76eafb831bb8e10084aa8dc1b8decabc129a6b9ffffa3a07d3c4d47c"
+    },
+    {
+      "name": "Probe.Entry.Seat.Take",
+      "kind": "transition",
+      "digest": "18c35320fcc6c2a8475967a388cb991ffcda783a62c14c80742dd64e7d9d40b9",
+      "uses": [
+        "Probe.Entry.Seat",
+        "Probe.Entry.Seat.transitions"
+      ],
+      "signature": [
+        "Probe.Entry.Seat"
+      ]
+    },
+    {
+      "name": "Probe.Entry.Seat.transitions",
+      "kind": "transitions",
+      "digest": "64f48ea8b6537a17fcdeafbf3315e1a3913a36c24594bb4c5de668d9586747e7",
+      "signature": [
+        "Probe.Entry.Seat"
+      ]
+    },
+    {
+      "name": "Probe.Entry.Take",
+      "kind": "function"
+    }
+  ]
 }

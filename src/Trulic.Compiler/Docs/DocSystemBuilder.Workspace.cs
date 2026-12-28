@@ -1,3 +1,5 @@
+using Trulic.Compiler.Config;
+
 namespace Trulic.Compiler.Docs;
 
 /// <summary>One workspace member's docs: its folder relative to the workspace, with <c>/</c> between segments, and
@@ -6,7 +8,7 @@ public sealed record DocMemberBuild(string Project, DocBuild Build);
 
 public static partial class DocSystemBuilder
 {
-    public static string WorkspaceSourceDigest(IEnumerable<string> memberDigests) => HashStrings(memberDigests);
+    public static string WorkspaceSourceDigest(IEnumerable<string> memberDigests) => Digest.OfParts(memberDigests);
 
     /// <summary>The docs of a workspace (ADR-0050): every member's modules as the member's own build rendered them,
     /// each with the member that declares it, and the links one member's modules make to another's. A module name
@@ -48,12 +50,18 @@ public static partial class DocSystemBuilder
             ? null
             : new DocRevision(
                 WorkspaceSourceDigest(revisions.Select(r => r!.SourceDigest)),
-                HashStrings(revisions.Select(r => r!.LogicDigest)),
+                Digest.OfParts(revisions.Select(r => r!.LogicDigest)),
                 revisions[0]!.Toolchain,
                 revisions.All(r => r!.EvidenceRevision is not null)
-                    ? HashStrings(revisions.Select(r => r!.EvidenceRevision!))
+                    ? Digest.OfParts(revisions.Select(r => r!.EvidenceRevision!))
                     : null,
-                revisions.Any(r => r!.StaleEvidence));
+                revisions.Any(r => r!.StaleEvidence))
+            {
+                Settings = [.. members.SelectMany(member => (member.Build.System.Revision?.Settings ?? [])
+                    .Select(setting => setting with { Project = member.Project }))],
+                Projects = [.. members.Where(member => member.Build.System.Revision is not null).Select(member => new DocProjectRevision(
+                    member.Project, member.Build.System.Revision!.SourceDigest, member.Build.System.Revision.ImplDigest))],
+            };
 
         return new DocSystem(
             DocSystem.ArtifactVersion,
@@ -84,6 +92,8 @@ public static partial class DocSystemBuilder
             Events = MergeEvents(systems.SelectMany(system => system.Events), modules, buildStatus),
             Revision = mergedRevision,
             Explanations = DocExplanations.English(modules),
+            Code = [.. systems.SelectMany(system => system.Code).GroupBy(code => (code.Name, code.Kind)).Select(group => group.First())
+                .OrderBy(code => code.Name, StringComparer.Ordinal).ThenBy(code => code.Kind, StringComparer.Ordinal)],
         };
     }
 

@@ -56,3 +56,21 @@ public sealed record DocDeclarationLinks(
     [Description("The module constants the declaration reads, its checks, rules and verify blocks included. Sorted by module, then name. Empty when it reads none.")]
     public IReadOnlyList<DocDeclarationTarget> Reads { get; init; } = [];
 }
+
+/// <summary>What a tool needs to tell which code changed between two builds, also below a page that leaves the code out.</summary>
+public sealed record DocCode(
+    [property: Description("Qualified name, such as `Shop.Orders.Order`. A transition and a named example follow their type: `Shop.Orders.Order.Pay`.")]
+    string Name,
+    [property: Description("The kind of a declaration, or `transition`, `example`, or `transitions` for the parts of a `transitions` block that all its transitions share.")]
+    string Kind,
+    [property: DocOptional]
+    [property: Description("SHA-256 hex digest of the own code, without layout, documentation, labels, tags, examples and claims. Absent when the code holds a protected value.")]
+    string? Digest,
+    [property: DocOptional]
+    [property: Description("Qualified names of what the code uses: the body and the checks of a function, the fields, cases and checks of a type. Sorted.")]
+    IReadOnlyList<string> Uses)
+{
+    [DocOptional]
+    [Description("Qualified names of the types that the parameters, the result and the rejections name, and of the type that holds a transition or a named example. Sorted.")]
+    public IReadOnlyList<string> Signature { get; init; } = [];
+}

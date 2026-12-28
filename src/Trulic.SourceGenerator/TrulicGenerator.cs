@@ -193,25 +193,22 @@ public sealed class TrulicGenerator : IIncrementalGenerator
         var needsCSharpInspection = collected.Combine(configs).Combine(buildOptions).Select(static (triple, _) =>
         {
             var ((moduleEntries, configEntries), options) = triple;
-            if (moduleEntries.Any(static m => m.Module is { IsExtern: true, ImplPaths.Count: > 0 }))
-                return true;
-            if (configEntries.IsEmpty)
-                return false;
-            if (ProjectBuild.OwnConfig(configEntries, options.ProjectDir) is { } ownEntry)
-            {
-                return ownEntry.Config is { IsWorkspace: false, Layout: ProjectLayout.Library }
-                    && !ownEntry.Diagnostics.Any(static d => d.Severity == CompilerSeverity.Error);
-            }
-
-            var rootEntry = SelectFallbackRootConfig(configEntries, options.ProjectDir);
-            return rootEntry.Path is not null
-                && rootEntry.Config is { IsWorkspace: false, Layout: ProjectLayout.Library }
-                && !rootEntry.Diagnostics.Any(static d => d.Severity == CompilerSeverity.Error);
+            var declaresImpls = moduleEntries.Any(static m => m.Module is { IsExtern: true, ImplPaths.Count: > 0 });
+            var (config, diagnostics) = ProjectBuild.OwnConfig(configEntries, options.ProjectDir) is { } ownEntry
+                ? (ownEntry.Config, ownEntry.Diagnostics)
+                : SelectFallbackRootConfig(configEntries, options.ProjectDir) is { Path: not null } rootEntry
+                    ? (rootEntry.Config, rootEntry.Diagnostics)
+                    : (null, []);
+            var library = config is { IsWorkspace: false, Layout: ProjectLayout.Library }
+                && !diagnostics.Any(static d => d.Severity == CompilerSeverity.Error);
+            return (Inspect: declaresImpls || library, Digests: declaresImpls && library && options.ProductionEmit);
         });
 
         var csharpInputs = context.CompilationProvider
             .Combine(needsCSharpInspection)
-            .Select(static (pair, ct) => pair.Right ? LibraryBoundary.Capture(pair.Left, ct) : CSharpInputSnapshot.Empty);
+            .Select(static (pair, ct) => pair.Right.Inspect
+                ? LibraryBoundary.Capture(pair.Left, pair.Right.Digests, ct)
+                : CSharpInputSnapshot.Empty);
 
         context.RegisterSourceOutput(
             collected.Combine(configs).Combine(buildOptions.Combine(csharpInputs)).WithTrackingName("TrulicProject"),
@@ -388,6 +385,8 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             {
                 spc.AddSource(hintName, sourceText);
             }
+            if (productionEmit && config is not null)
+                ProjectBuild.AddStamp(spc, modulesToEmit, modulePaths, config, hostCSharp);
         });
     }
 

@@ -7,17 +7,36 @@ EXAMPLES:
     trulic init my-domain --name Acme.Billing
     trulic compile
     trulic compile --report junit=results.xml --report cobertura=coverage.xml
-    trulic explain TRULIC3020
+    trulic compare accepted/docs.json docs/generated/docs.json
 
 OPTIONS:
     -h, --help       Prints help information
     -v, --version    Prints version information
 
 COMMANDS:
-    init              Scaffold a Trulic project: csproj + source generator, tool manifest, trulic.json, starter module
-    compile           Build the system the root trulic.json holds: verify every claim and render its docs
-    explain <CODE>    Print what a diagnostic code means, with an example that raises it and how to correct it
-    lsp               Start the Trulic language server over stdio
+    init                   Scaffold a Trulic project: csproj + source generator, tool manifest, trulic.json, starter module
+    compile                Build the system the root trulic.json holds: verify every claim and render its docs
+    compare <OLD> <NEW>    Report the evidence that a new build lost against an old one, from the docs.json of each
+    release <PACKAGE>      Write a record that binds a package of a domain library to the evidence for its exact rules
+    explain <CODE>         Print what a diagnostic code means, with an example that raises it and how to correct it
+    lsp                    Start the Trulic language server over stdio
+
+=== trulic compare --help (exit 0) ===
+DESCRIPTION:
+Report the evidence that a new build lost against an old one, from the docs.json of each
+
+USAGE:
+    trulic compare <OLD> <NEW> [OPTIONS]
+
+EXAMPLES:
+    trulic compare accepted/docs.json docs/generated/docs.json
+
+ARGUMENTS:
+    <OLD>    The docs.json of the build that you accepted
+    <NEW>    The docs.json of the build to check
+
+OPTIONS:
+    -h, --help    Prints help information
 
 === trulic compile --help (exit 0) ===
 DESCRIPTION:
@@ -128,3 +147,22 @@ USAGE:
 
 OPTIONS:
     -h, --help    Prints help information
+
+=== trulic release --help (exit 0) ===
+DESCRIPTION:
+Write a record that binds a package of a domain library to the evidence for its exact rules
+
+USAGE:
+    trulic release <PACKAGE> [OPTIONS]
+
+EXAMPLES:
+    trulic release bin/Release/Orders.Domain.1.2.0.nupkg
+    trulic release Orders.Domain.1.2.0.nupkg --check
+
+ARGUMENTS:
+    <PACKAGE>    The .nupkg file that `dotnet pack` wrote
+
+OPTIONS:
+    -h, --help             Prints help information
+        --docs <FOLDER>    The docs folder of the same build (default docs/generated of the project)
+        --check            Compare the package and the docs with the release record beside the package, and write nothing

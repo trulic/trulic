@@ -1631,7 +1631,7 @@ public static partial class DocumentationMarkdownEmitter
         var shortLogic = rev.LogicDigest.Length > 12 ? rev.LogicDigest.Substring(0, 12) : rev.LogicDigest;
         sb.Append("\n_Revision: source `").Append(shortSource)
           .Append("` · logic `").Append(shortLogic)
-          .Append("` · toolchain `").Append(rev.Toolchain).Append("`._\n");
+          .Append("` · toolchain `").Append(rev.ReleaseOrDevelopment()).Append("`._\n");
         if (rev.StaleEvidence)
         {
             sb.Append("\n> **Stale evidence:** recorded evidence revision `")

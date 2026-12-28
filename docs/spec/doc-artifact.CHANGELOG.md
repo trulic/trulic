@@ -18,6 +18,18 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.74 — What a build ran with (#1889, #1777)
+
+`revision.toolchain` gives the version of Trulic that built the artifact, such as `0.5.0`, or `0.5.0-alpha.0.12` for a build between two releases. Earlier versions gave the version of an assembly.
+The optional `revision.settings` lists each setting that differs from its default and can change the library, its evidence or which result stops the build. An option of the build, such as `--explore-budget`, counts over the setting in `trulic.json`. Each has a `name` and a `value`. In a workspace, `project` gives the folder of its member.
+The optional `revision.implDigest` is the digest of the C# files behind `impl` clauses, those of referenced projects included. In a workspace, `revision.projects` gives the `sourceDigest` and the `implDigest` of each member.
+The optional `code` lists each declaration of the project and of the projects that it references, with each transition and each named example. An entry has a `name` and a `kind`.
+Its `digest` covers its own code, without layout, documentation, labels, tags, examples and claims. Two builds of the same code have the same digest, whether or not a page shows the code. Code that holds a protected value has none.
+Its `uses` and `signature` give the qualified names that the code and the signature name.
+A claim gives the names that it uses in `inputUses` and `expectedUses`, a law also in `bindingUses` and `whereUses`, and a check in `uses`. A part that hides a protected value has none.
+The optional `files` lists the other files that the build wrote, each with its `name` and `sha256`.
+A law has the `line` of its claim in the source.
+
 ## 0.73 — Weakest evidence (#2083)
 
 The optional `weakEvidence` lists the rules that the build checked least, weakest first.

@@ -28,6 +28,7 @@ This guide walks through Trulic's features in the order you will typically use t
   - [15.3 Accumulating Boundary Validation](#153-accumulating-boundary-validation)
   - [15.4 Governed Creation, Atomic Updates, and Restoration](#154-governed-creation-atomic-updates-and-restoration)
   - [15.5 Standalone Domain Library Layout](#155-standalone-domain-library-layout)
+  - [15.6 Release a domain library as a package](#156-release-a-domain-library-as-a-package)
 - [16. Authoring & Refactoring](#16-authoring--refactoring)
 
 ---
@@ -474,6 +475,49 @@ The [current example](../examples/PropertyVerification.trulic) rejects that inpu
 Run the same two commands on the current example. Both builds pass.
 
 Exploration found [overflows in five rules](https://github.com/trulic/trulic/issues/2067) that passed their examples and claims.
+
+### Compare the evidence of two builds
+
+A build can pass with less evidence than before. In this rule for a shipping fee, the threshold moved to an imported function:
+
+```diff
+ pure Fee(kg: Integer): Integer {
+-    return kg > 20 ? 12 : 5
++    return kg > Limit() ? 12 : 5
+
+     verify "price" forall (kg) { (kg) == (kg <= 20 ? 5 : 12) }
+ }
+```
+
+Add `"json"` to `docs.formats`, and keep the `docs.json` of a build that you accept. Compare a later build with it:
+
+```sh
+trulic compare accepted/docs.json docs/generated/docs.json
+```
+
+```text
+Lost evidence (1)
+
+  Shipping.Rates.Fee "price" forall (kg: Integer): (kg) == (kg <= 20 ? 5 : 12)
+    Proven before, sampled on 200 inputs now. Held on 200 sampled case(s); Z3 refused to prove it: call to `Limit` reaches a function whose body is not visible in this module.
+    The rule of Fee changed too.
+    old: accepted/Shipping.Rates.md#/functions/Fee/forall/1  line 13
+    new: docs/generated/Shipping.Rates.md#/functions/Fee/forall/1  line 15
+
+Rules that changed: Shipping.Rates.Fee
+1 lost, 0 changed, 0 unmatched. 3 claims kept their evidence, and 1 is new.
+```
+
+The report has three groups:
+
+- **Lost evidence**: a claim that is gone, covers fewer inputs or has a weaker result; an outcome without its example; a new assumption; a mutation that no claim finds now.
+- **Changed behavior**: the rule changed, and its claims expect another result for the same inputs.
+- **Unmatched claims**: claims whose inputs have no known relation, or whose new expectation says less. The command does not guess.
+
+A claim can change below its text. When a constant in the check of an alias changes, a law over that alias is about other values. The report names the constant, also when it belongs to a referenced project.
+
+The command exits with 1 for lost evidence or an unmatched claim. When you accept the change, replace the kept file.
+[ADR-0111](adr/0111-compare-evidence-by-the-claim.md) gives the reasons.
 
 ## 8. State Machines
 
@@ -1305,13 +1349,59 @@ src/
   Orders.Worker/          # <ProjectReference Include="../Orders.Domain/Orders.Domain.csproj" />
 ```
 
-1. **Scaffold the standalone library first.** `trulic init src/Orders.Domain --name Orders.Domain` creates a `net11.0` library project referencing `Trulic.SourceGenerator` and a default `trulic.json` (`"layout": "library"`).
+1. **Scaffold the standalone library first.** `trulic init src/Orders.Domain --name Orders.Domain` creates a `net11.0` library project referencing `Trulic.SourceGenerator` and `Trulic.Runtime`, and a default `trulic.json` (`"layout": "library"`).
 2. **Keep host code outside the library.** Repositories, endpoints, workers, and test fixtures live in host projects. In `"layout": "library"`, the build accepts only generated domain code, required SDK build infrastructure, and handwritten C# files named by an `extern module ... impl "..."` clause. Any other `.cs` input — including linked or explicitly included `<Compile>` files — fails `dotnet build` (in Debug and Release, even with host analyzers disabled) with locked error `TRULIC4024` naming the file. `trulic compile` reports `TRULIC4024` only for a project folder without a `.csproj`; with one, the build owns the check ([ADR-0058](adr/0058-standalone-domain-library-boundary.md)).
 3. **Keep `extern` implementation files pure and narrow.** Declared `impl` files retain all purity checks (`TRULIC3011`) and may declare only the declaring extern module's `public static partial class <ModuleLeaf>Functions` with `private static` implementations, helpers, and constant tables. Extra types, subclasses, non-private helpers, mutable static state, `using` aliases, conditional compilation (`#if`), assembly attributes, or top-level statements fail with locked error `TRULIC4025` in both `dotnet build` and `trulic compile`.
 4. **Split multi-project domains with ADR-0050.** A standalone domain library can reference another standalone domain library through `"references"` in `trulic.json` and a matching `<ProjectReference>` (`TRULIC4020`); project ownership and cross-project exports (`TRULIC2195`, `TRULIC2196`) stay unchanged.
 5. **Migrate an existing in-host project.** If an existing `.csproj` mixes `.trulic` files and handwritten C# in one assembly, either:
    - move the `.trulic` modules (and any declared `extern impl` files) into a dedicated library project and add a `<ProjectReference>` from the host, or
    - keep in-host generation by setting `"layout": "in-host"` in `trulic.json` (or scaffolding with `trulic init --in-host`). Public construction and restoration rules stay the same in both layouts.
+
+### 15.6 Release a domain library as a package
+
+An application can install a domain library from a feed. It needs `Trulic.Runtime`, and no generator, compiler or solver. Reference both packages in this way:
+
+```xml
+<PackageReference Include="Trulic.SourceGenerator" Version="<version>" PrivateAssets="all" />
+<PackageReference Include="Trulic.Runtime" Version="<version>" />
+```
+
+A version number does not say which rules a package holds. Add `"json"` to `docs.formats`, then run three commands on the same files:
+
+```sh
+trulic compile
+dotnet pack -c Release
+trulic release bin/Release/Orders.Domain.1.2.0.nupkg
+```
+
+The last command compares the package with `docs/generated`. It writes `Orders.Domain.1.2.0.trulic-release.json` beside the package. The record holds:
+
+- the digest of the package, of its DLL and of its XML documentation file
+- the digests of the `.trulic` files and of the C# files behind `impl` clauses, those of referenced projects included, and the settings that differ from the default
+- the versions of Trulic, Z3 and each dependency
+- the digest of each file in the docs
+
+There is no record when the inputs differ, when the docs folder holds a page that is not from the same build, or when the build failed:
+
+```text
+Error: the build that wrote docs/generated failed.
+  1 verification claim(s) failed
+  mutation gate failed
+  Orders.Review.IsLarge IsLarge_the_limit_Case1: failed
+Correct the build, then run `trulic compile` and `dotnet pack -c Release` again.
+```
+
+Publish the docs folder and the record with the package. A person who has the three can repeat the comparison:
+
+```sh
+trulic release Orders.Domain.1.2.0.nupkg --check --docs docs
+```
+
+The checks run on a verification build of the same files, not on the DLL in the package. Install the package from a local folder into a test application before you publish it. A failed check there does not change the record.
+
+The `///` comments of the rules ship as an XML documentation file, so an editor shows them in the application. Set `<GenerateDocumentationFile>false</GenerateDocumentationFile>` in the project to leave the file out, or `true` to get the warnings of the C# compiler about comments too.
+In a workspace, run the command once for each package. The docs of the workspace cover all of them.
+[ADR-0112](adr/0112-bind-a-package-to-its-evidence.md) gives the reasons and the limits.
 
 ---
 

@@ -9,6 +9,11 @@ namespace Trulic.Compiler.Config;
 /// <summary>The C# namespace and functions class a declared extern module's <c>impl</c> file may extend.</summary>
 public sealed record ExternImplTarget(string ModuleName, string EmitNamespace, string FunctionsClassName);
 
+/// <summary>A C# file behind an <c>impl</c> clause.</summary>
+/// <param name="Path">The path that the module writes.</param>
+/// <param name="Digest">The digest of the text, or null when the build cannot see the file.</param>
+public sealed record ImplFile(string Module, string Path, string? Digest);
+
 /// <summary>Single owner of resolving <c>extern module ... impl "..."</c> paths within the declaring module's
 /// directory (ADR-0005, ADR-0058).</summary>
 public static class ExternImplPaths
@@ -35,6 +40,31 @@ public static class ExternImplPaths
 
         return ToReadOnly(map);
     }
+
+    /// <summary>The C# files that the modules bind.</summary>
+    /// <param name="textDigest">The <see cref="Digest.OfText"/> of a file of a module, whose last argument is its canonical path.</param>
+    public static IReadOnlyList<ImplFile> FilesOf(
+        IReadOnlyList<ParsedModule> modules,
+        IReadOnlyList<string> modulePaths,
+        Func<string, string, string, string?> textDigest)
+    {
+        var files = new List<ImplFile>();
+        for (var i = 0; i < modules.Count && i < modulePaths.Count; i++)
+        {
+            if (!modules[i].IsExtern)
+                continue;
+            foreach (var rel in modules[i].ImplPaths)
+            {
+                files.Add(new(modules[i].Name, rel,
+                    TryResolveContained(modulePaths[i], rel, out _, out var canonical, out _) ? textDigest(modules[i].Name, rel, canonical) : null));
+            }
+        }
+        return files;
+    }
+
+    /// <summary>The digest of the files, or null when there are none.</summary>
+    public static string? DigestOf(IReadOnlyList<ImplFile> files) => files.Count == 0 ? null
+        : Digest.OfParts(files.Select(file => $"{file.Module}\n{file.Path}\n{file.Digest}").OrderBy(file => file, StringComparer.Ordinal));
 
     /// <summary>One <c>TRULIC3012</c> error per <c>impl</c> path that does not resolve inside its declaring module's
     /// directory. <c>dotnet build</c> and <c>trulic compile</c> both report these, in both layouts.</summary>

@@ -693,12 +693,13 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
             failOn, failOnSampled, mutation.Errors, proofErrors, mutation.SkippedTargets, explorationErrors);
 
         var docsErrors = 0;
+        var docsSettings = ExplorationOutput.SettingsOf(system, run, settings);
         // Docs consume this build's measured or retained mutation evidence. A workspace writes its members' docs.
         if (member is null)
         {
             var docs = DocsOutput.Write(
                 system, run, verifies, mutation.Evidence, cancellationToken, computedCoverage,
-                buildStatus: postExecStatus);
+                buildStatus: postExecStatus, settings: docsSettings);
             docsErrors = docs.Errors;
             errors += docsErrors;
             if (docs.Replaced)
@@ -707,7 +708,7 @@ public sealed class CompileCommand : AsyncCommand<CompileCommand.Settings>
                     $"Docs: {docs.Artifacts} file(s) written to [blue]{Markup.Escape(docs.OutputDirectory)}[/].");
             }
         }
-        var memberRun = new WorkspaceMemberRun(system, run, mutation.Evidence, computedCoverage, postExecStatus);
+        var memberRun = new WorkspaceMemberRun(system, run, mutation.Evidence, computedCoverage, postExecStatus, docsSettings);
         var label = member is null ? "Build" : "Member";
 
         var clauses = new List<string>();

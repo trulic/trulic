@@ -10,6 +10,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Syntax;
 using CompilerDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
 using CompilerSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
@@ -499,7 +500,35 @@ internal static class ProjectBuild
         {
             report.Context.AddSource(hintName, sourceText);
         }
+        if (options.ProductionEmit)
+            AddStamp(report.Context, resolved, paths, emitConfig, csharpInputs);
     }
+
+    /// <summary>Writes the <see cref="BuildStamp"/> of a domain library. A host unit has none: its DLL also holds C# that
+    /// <c>trulic compile</c> does not read.</summary>
+    public static void AddStamp(
+        SourceProductionContext context,
+        IReadOnlyList<ParsedModule> modules,
+        IReadOnlyList<string> modulePaths,
+        TrulicProjectConfig config,
+        CSharpInputSnapshot csharpInputs)
+    {
+        if (config.Layout != ProjectLayout.Library || modules.Count == 0)
+            return;
+        var implementations = ExternImplPaths.FilesOf(modules, modulePaths, (module, file, path) =>
+            csharpInputs.TextDigestOf(path) ?? csharpInputs.ReferencedDigestOf(module, file));
+        var stamp = new BuildStamp(
+            DocSystemBuilder.SourceDigest(modules),
+            EffectiveSetting.DigestOf(EffectiveSetting.Of(config)),
+            ExternImplPaths.DigestOf(implementations),
+            Toolchain)
+        {
+            Implementations = implementations,
+        };
+        context.AddSource(BuildStamp.HintName, stamp.ToCSharp());
+    }
+
+    private static readonly string Toolchain = ToolchainVersion.Of(typeof(ProjectBuild).Assembly);
 
     /// <summary>Where <c>references</c> and the .csproj's <c>&lt;ProjectReference&gt;</c> items disagree. A
     /// <c>&lt;ProjectReference&gt;</c> to a project with no <c>trulic.json</c> in its folder is not a Trulic

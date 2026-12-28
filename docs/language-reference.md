@@ -706,7 +706,7 @@ The rationale appears once per module, not on each function. An empty `rationale
 
 ### 2.2.3 XML Doc Comments in Generated C#
 
-The generated C# carries a minimal XML comment, always: a declaration's `///` comment as its `<summary>`, and the module's rationale in the `<remarks>` of its functions class (§2.2.2). A contextual function also documents each injected capability parameter with a `<param>`. Nothing else reaches the XML: verify rows, proofs, conjectures, examples, constraints, identity and transitions are in the documentation `trulic compile` renders, which shows what the build established and redacts `@Secret` values. The generator runs no claim, so its comment states none. Whether the comments ship in a `.xml` file is decided by the host project's `GenerateDocumentationFile`.
+The generated C# carries a minimal XML comment, always: a declaration's `///` comment as its `<summary>`, and the module's rationale in the `<remarks>` of its functions class (§2.2.2). A contextual function also documents each injected capability parameter with a `<param>`. Nothing else reaches the XML: verify rows, proofs, conjectures, examples, constraints, identity and transitions are in the documentation `trulic compile` renders, which shows what the build established and redacts `@Secret` values. The generator runs no claim, so its comment states none. A domain library ships the comments in a `.xml` file beside its DLL, unless its project sets `GenerateDocumentationFile` to `false`. An in-host project ships them only when it sets that property to `true`.
 
 The comment's Markdown is rendered into XML doc tags:
 

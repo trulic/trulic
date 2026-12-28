@@ -31,6 +31,10 @@ public sealed record VerifyRun(
 
     public IReadOnlyList<string> ModulePaths { get; init; } = System.Array.Empty<string>();
 
+    /// <summary>The text of each C# implementation file that the rows ran against, by canonical path. Null when no row
+    /// could run.</summary>
+    internal IReadOnlyDictionary<string, string>? ImplTexts { get; init; }
+
     public IReadOnlyDictionary<string, IReadOnlyList<Trulic.Compiler.Lowering.EmittedBranchSite>> BranchTables { get; init; } =
         new Dictionary<string, IReadOnlyList<Trulic.Compiler.Lowering.EmittedBranchSite>>();
 

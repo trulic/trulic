@@ -347,6 +347,8 @@ For example, Trulic `0.5.0-preview.1` carries extension `0.4.50001`.
 They reuse successful steps from push or manual runs for the exact commit and run each missing check.
 A pull request can test a merge commit. The summary links each result to its job.
 Both workflows install the packaged CLI and build a starter project from the new packages.
+They also build [one application](eng/upgrade/check.py) with the last public packages and with the new ones, and fail when a decision differs or evidence is lost.
+The summary shows each decision beside its expectation. The `upgrade-check` artifact holds the generated docs of each build.
 They [check the workspace](.github/actions/verify-workspace/action.yml), compare mutation baselines and generated docs, and verify the website examples.
 
 ### Publish a preview or stable release
@@ -356,6 +358,7 @@ They [check the workspace](.github/actions/verify-workspace/action.yml), compare
 3. [Check both sign-ins](#trusted-publishing). Keep the prerelease flag on for a preview and off for a stable release.
 4. Publish the draft to approve distribution. [Publish](.github/workflows/publish.yml) checks the flag and uploads the reviewed packages and extension.
    Only the latest stable release of a public repository deploys its website. See [Website](#website) for independent updates.
+5. After a stable release, set the version and the SHA-256 of the packages on NuGet.org in [baseline.json](eng/upgrade/baseline.json).
 
 ### Maintenance
 

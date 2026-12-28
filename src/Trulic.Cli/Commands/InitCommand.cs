@@ -350,8 +350,10 @@ public sealed class InitCommand : Command<InitCommand.Settings>
                   <!-- Standalone Trulic domain library (default layout): compiles every
                        .trulic file under this folder and declared extern impl files into
                        one assembly that host applications reference through
-                       <ProjectReference>. Trulic.Runtime flows transitively. -->
-                  <PackageReference Include="Trulic.SourceGenerator" Version="{version}" />
+                       <ProjectReference> or as a package. The generator runs in this build
+                       only; an application needs Trulic.Runtime alone. -->
+                  <PackageReference Include="Trulic.SourceGenerator" Version="{version}" PrivateAssets="all" />
+                  <PackageReference Include="Trulic.Runtime" Version="{version}" />
                 </ItemGroup>
 
               </Project>

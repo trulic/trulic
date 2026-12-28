@@ -89,6 +89,23 @@ public static partial class LogicHasher
         return references;
     }
 
+    /// <summary>The declarations that <paramref name="nodes"/> refer to, with each named example and each transition as
+    /// <c>Module.Owner.Name</c>.</summary>
+    internal static HashSet<string> NamedReferences(IEnumerable<BoundNode> nodes, ModuleAnalysis analysis)
+    {
+        var references = new HashSet<string>(StringComparer.Ordinal);
+        var form = new HirForm(analysis, new StringBuilder(256), references) { NamesMembers = true };
+        foreach (var node in nodes) form.Node(node);
+        return references;
+    }
+
+    internal static HashSet<string> NamedReferences(BoundType? type)
+    {
+        var references = new HashSet<string>(StringComparer.Ordinal);
+        AddDeclaredType(type, references);
+        return references;
+    }
+
     /// <summary>Adds the declarations <paramref name="root"/> and every node below it refer to, specification
     /// blocks included, as the typing of <paramref name="analysis"/> resolves them.</summary>
     private static void CollectBoundReferences(BoundNode root, ModuleAnalysis analysis, HashSet<string> references, bool includeSlotLandings = true,

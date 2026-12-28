@@ -64,6 +64,19 @@ runs:
         test "$(dotnet trulic --version)" = "$RELEASE_VERSION"
         dotnet build --source "$feed" --source https://api.nuget.org/v3/index.json -warnaserror:NU1603
 
+    - name: Check the upgrade from the last public packages
+      shell: bash
+      run: python eng/upgrade/check.py artifacts/release "$RUNNER_TEMP/upgrade" | tee -a "$GITHUB_STEP_SUMMARY"
+    - uses: actions/upload-artifact@v4
+      if: ${{ !cancelled() }}
+      with:
+        name: upgrade-check
+        path: |
+          ${{ runner.temp }}/upgrade/report.md
+          ${{ runner.temp }}/upgrade/*/log.txt
+          ${{ runner.temp }}/upgrade/*/Domain/docs/generated/
+        retention-days: 7
+
     - name: Package the agent skill
       shell: bash
       env:

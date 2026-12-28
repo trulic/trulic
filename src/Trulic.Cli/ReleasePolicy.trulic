@@ -1,0 +1,85 @@
+module Trulic.Cli.ReleasePolicy
+
+rationale {
+  A release record says that one package holds the rules that a set of docs
+  gives evidence for. It exists only when both come from the same inputs.
+}
+
+/// Whether a package gets a release record, and the reason when it gets none.
+enum Verdict {
+  Accepted
+  /// The build that wrote the docs failed.
+  FailedBuild
+  /// That build ran no claims, or ran them on other sources.
+  NoEvidence
+  /// A page is missing, or is not one that the build wrote.
+  ChangedDocs
+  OtherToolchain
+  OtherSources
+  OtherSettings
+  /// Other C# code behind an `impl` clause.
+  OtherImplementation
+}
+
+/// What the docs hold from the build that wrote them.
+shape Evidence {
+  Passed: Boolean
+  Present: Boolean
+  Unchanged: Boolean
+}
+
+/// The inputs that the package shares with the evidence.
+shape Shared {
+  Toolchain: Boolean
+  Sources: Boolean
+  Settings: Boolean
+  Implementation: Boolean
+}
+
+const Complete: Evidence = Evidence { Passed: true, Present: true, Unchanged: true }
+
+const Same: Shared = Shared { Toolchain: true, Sources: true, Settings: true, Implementation: true }
+
+/// The first reason against a record, in the order that an author corrects them.
+/// Docs without evidence have nothing to compare. Another toolchain can read the
+/// same files as other files, and settings compare only between builds of the same
+/// files.
+pure VerdictOf(evidence: Evidence, shared: Shared): Verdict {
+  if (!evidence.Passed) {
+    return Verdict.FailedBuild
+  }
+  if (!evidence.Present) {
+    return Verdict.NoEvidence
+  }
+  if (!evidence.Unchanged) {
+    return Verdict.ChangedDocs
+  }
+  if (!shared.Toolchain) {
+    return Verdict.OtherToolchain
+  }
+  if (!shared.Sources) {
+    return Verdict.OtherSources
+  }
+  if (!shared.Settings) {
+    return Verdict.OtherSettings
+  }
+  if (!shared.Implementation) {
+    return Verdict.OtherImplementation
+  }
+  return Verdict.Accepted
+
+  verify "the first reason" {
+    (Complete, Same) == Verdict.Accepted
+    (Complete with { Passed: false, Present: false }, Same) == Verdict.FailedBuild
+    (Complete with { Present: false, Unchanged: false }, Same) == Verdict.NoEvidence
+    (Complete with { Unchanged: false }, Same with { Toolchain: false }) == Verdict.ChangedDocs
+    (Complete, Same with { Toolchain: false, Sources: false }) == Verdict.OtherToolchain
+    (Complete, Same with { Sources: false, Settings: false }) == Verdict.OtherSources
+    (Complete, Same with { Settings: false, Implementation: false }) == Verdict.OtherSettings
+    (Complete, Same with { Implementation: false }) == Verdict.OtherImplementation
+  }
+
+  verify "a record needs every input" forall (evidence, shared) where !(evidence.Passed && evidence.Present && evidence.Unchanged && shared.Toolchain && shared.Sources && shared.Settings && shared.Implementation) {
+    (evidence, shared) != Verdict.Accepted
+  }
+}

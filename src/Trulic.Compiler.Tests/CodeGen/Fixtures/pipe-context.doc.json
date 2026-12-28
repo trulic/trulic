@@ -1,5 +1,5 @@
 {
-  "version": "0.73",
+  "version": "0.74",
   "numericModel": "exact-rational-v1",
   "modules": [
     {
@@ -645,6 +645,28 @@
   "revision": {
     "sourceDigest": "2a2f824d51bb8842d6f8a01a6b5d69d840629bf57bcca08abccb8bcd999cff47",
     "logicDigest": "d4ebcf733f6e39bfd4c74f02664eb1862c3af443951c0db48b9759f552a8412e",
-    "toolchain": "1.0.0.0"
-  }
+    "toolchain": "development build"
+  },
+  "code": [
+    {
+      "name": "Probe.Pipes.Cases",
+      "kind": "function",
+      "digest": "fbdee5c4c797ed3eb831db87a8a960e362b40a120361cd1224222ad1cce8f8eb"
+    },
+    {
+      "name": "Probe.Pipes.Formula",
+      "kind": "function",
+      "digest": "7aba18b4d92682d2c2018f5304e87175a17804172eddbc02458bb9d3389f44bc"
+    },
+    {
+      "name": "Probe.Pipes.Gate",
+      "kind": "alias",
+      "digest": "97f6b9d9dcd3ade1f52565e4ab5f258843f65ba6961fad3d45d5c53f8e18e9d4"
+    },
+    {
+      "name": "Probe.Pipes.Literal",
+      "kind": "function",
+      "digest": "671d8e200564a3aad19b2c50bc94b9209414acd6ed5de9fc64d674e6a41dda4a"
+    }
+  ]
 }

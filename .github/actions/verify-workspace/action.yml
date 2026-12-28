@@ -23,8 +23,7 @@ runs:
     - name: Check documentation and mutation baselines
       shell: bash
       run: |
-        git add --intent-to-add -- docs/generated ':(glob)**/mutation-baseline.json'
-        if ! git diff --exit-code -- docs/generated ':(glob)**/mutation-baseline.json'; then
+        if ! bash .github/ci/check-generated.sh; then
           echo '::error::Run trulic compile --update-baseline, then trulic compile. Commit the generated docs and mutation baselines.'
           exit 1
         fi
