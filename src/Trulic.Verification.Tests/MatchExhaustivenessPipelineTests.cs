@@ -254,6 +254,10 @@ public class MatchExhaustivenessPipelineTests : IDisposable
     [InlineData("payment: Payment, fast: Boolean",
         "match payment { Free => 0, Paid(a) when a > 5 => 1, Paid(a) when a < 5 || fast => 2 }",
         "(Payment.Free, true) == 0", "payment = Payment.Paid { Amount: 5 }, fast = false")]
+    [InlineData("order: Order, fast: Boolean", "match order { Open when fast => 0, Held(_) => 1 }", "(Order.Open, true) == 0",
+        "order = Order.Open, fast = false")]
+    [InlineData("order: Order, fast: Boolean", "match order { Open => 0, Held(_) when fast => 1 }", "(Order.Open, true) == 0",
+        "order = Order.Held, fast = false")]
     public void AnUncoveredInput_IsShownWithEachValueTheGuardsRead(string parameters, string decision, string row, string input)
     {
         WriteSource("gap.trulic", $$"""
@@ -265,6 +269,11 @@ public class MatchExhaustivenessPipelineTests : IDisposable
 
             type Weight: Integer
                 check value > 0 rejects NotPositive
+
+            type Never: Integer
+                check value > 0 && value < 0 rejects Unreachable
+
+            union Order { Open, Held(Amount: Never) }
 
             pure Fee({{parameters}}): Integer {
                 return {{decision}}

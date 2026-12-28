@@ -581,6 +581,128 @@ public class LandingGateTests
         Assert.DoesNotContain(_run.Diagnostics, d => d.Code == Unproven && d.Location.Line == 148);
     }
 
+    /// <summary>An error about a landing states no constant that a tag protects: not the constant, not a value computed from
+    /// it, and not a check that passes it on, in this module or in the one that declares the type. A tag that arrives after
+    /// the claim was cached counts.</summary>
+    [Fact]
+    public void AProtectedConstant_StaysOutOfTheErrorAndTheProofCache()
+    {
+        var root = Path.Combine(Path.GetTempPath(), "trulic-landing-secret-" + Guid.NewGuid().ToString("N"));
+        var sources = Path.Combine(root, "src");
+        var cache = Path.Combine(root, "cache");
+        Directory.CreateDirectory(sources);
+        try
+        {
+            string[] Errors(string tag)
+            {
+                File.WriteAllText(Path.Combine(sources, "Limits.trulic"), $$"""
+                    module Gate.Limits
+
+                    tag Secret
+
+                    pure Above(n: Integer, limit: {{tag}}Integer): Boolean {
+                      return n > limit
+
+                      verify "above" { (2, 1) == true }
+                    }
+
+                    type Big: Integer
+                      check Above(value, 7000001) rejects Small
+                    """);
+                File.WriteAllText(Path.Combine(sources, "Cards.trulic"), $$"""
+                    module Gate.Cards
+
+                    import Gate.Limits { Big, Secret }
+
+                    type Pin: Integer
+                      check value > 0 rejects Bad
+
+                    shape Card {
+                      {{tag}}Code: Integer
+                      Number: Pin
+                    }
+
+                    shape Tall {
+                      Height: Integer
+
+                      check Over(Height, 7000002) rejects Short
+
+                      transitions {
+                        init { Height: 7000003 }
+
+                        Set(to: Integer): _ => with { Height: to }
+
+                        verify "set" { Set(Tall { Height: 7000004 }, 7000005) is { Height: 7000005 } }
+                      }
+                    }
+
+                    pure Over(n: Integer, limit: {{tag}}Integer): Boolean {
+                      return n > limit
+
+                      verify "over" { (2, 1) == true }
+                    }
+
+                    pure Less(n: Integer): Integer {
+                      return n - 1
+
+                      verify "less" { (1) == 0 }
+                    }
+
+                    pure Grow(n: Integer): Big {
+                      return n
+
+                      verify "grow" { (7000006) == 7000006 }
+                    }
+
+                    pure Step(): Card {
+                      let step = Less(-7000007)
+                      return Card { Code: step, Number: step }
+
+                      verify "step" { () is { Number: 1 } }
+                    }
+
+                    pure Equal(n: Integer): Pin {
+                      return Over(n, -7000009) ? 1 : n
+
+                      verify "equal" { (1) == 1 }
+                    }
+                    """);
+                var run = VerifyRunner.Run(sources, cache);
+                Assert.DoesNotContain(run.Diagnostics, d => d.Code is "TRULIC0001" or "TRULIC2115" or "TRULIC2076");
+                return [.. run.Diagnostics.Where(d => d.Code == Unproven).Select(d => $"{d.Message} | {d.Help}")];
+            }
+
+            Assert.Contains("7000001", string.Join("\n", Errors("")), StringComparison.Ordinal);
+
+            var hidden = Errors("@Secret ");
+
+            Assert.Equal(
+                [
+                    "`Set`'s `with { Height: to }` may not be a valid Tall: Z3 found a state for which it fails `Over(Height, [redacted])` "
+                        + "(Tall.Short). | Remedies, in order: 1) guard the arrow with a `when` under which `Over(Height, [redacted])` holds "
+                        + "after the update; 2) check it on the arrow: `check <condition> rejects <Error>.<Member>`, with a member of an "
+                        + "error union of yours.",
+                    "cannot prove that `n` is a valid Big: Z3 does not read all of it. | Remedies, in order: 1) take `n` as a `Big` "
+                        + "parameter, so the caller lands it; 2) guard the landing with `if (Above(n, [redacted])) { … }`; 3) handle it with "
+                        + "`match Big(n) { Big.Small => …  w => … }`; 4) declare the rejection: `rejects Big.Small`.",
+                    .. new[] { "step", "n" }.Select(value =>
+                        $"`{value}` may not be a valid Pin: Z3 found that it can fail `value > 0` (Pin.Bad). | Remedies, in order: 1) take "
+                            + $"`{value}` as a `Pin` parameter, so the caller lands it; 2) guard the landing with `if ({value} > 0) {{ … }}`; "
+                            + $"3) handle it with `match Pin({value}) {{ Pin.Bad => …  w => … }}`; 4) declare the rejection: `rejects Pin.Bad`."),
+                ],
+                hidden);
+            Assert.Equal(hidden, Errors("@Secret "));
+            Assert.All(Directory.EnumerateFiles(cache, "*", SearchOption.AllDirectories),
+                file => Assert.DoesNotContain("700000", File.ReadAllText(file), StringComparison.Ordinal));
+        }
+        finally
+        {
+            try { Directory.Delete(root, recursive: true); }
+            catch (IOException) { /* best-effort */ }
+            catch (UnauthorizedAccessException) { /* best-effort */ }
+        }
+    }
+
     [Fact]
     public void ASureFailure_ReplaysFromTheProofCache_AsASureFailure()
     {

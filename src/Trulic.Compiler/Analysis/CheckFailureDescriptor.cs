@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using Trulic.Compiler.CoreIr;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
@@ -34,9 +35,10 @@ internal sealed record CheckFailureDescriptor(
 
     private static string? InferCode(CoreExpr condition) => condition switch
     {
-        CoreBinary { Left: var length, Right: var limit } bound when LengthOwner(length) is { } owner =>
+        CoreBinary { Left: var length, Right: var limit } bound when ReadsInput(length) && LengthOwner(length) is { } owner =>
             LengthCode(owner, bound.Operator, limit),
-        CoreBinary { Left: var limit, Right: var length } bound when LengthOwner(length) is { } owner =>
+        CoreBinary { Left: var limit, Right: var length } bound
+            when ReadsInput(length) && !ReadsInput(limit) && LengthOwner(length) is { } owner =>
             LengthCode(owner, Mirrored(bound.Operator), limit),
         _ => IsRange(condition) ? "OutOfRange" : null,
     };
@@ -66,6 +68,10 @@ internal sealed record CheckFailureDescriptor(
             or CoreBinaryOperator.Less or CoreBinaryOperator.LessOrEqual } => !ReadsLength(condition),
         _ => false,
     };
+
+    // The length of a constant is a limit, not the value that the check judges.
+    private static bool ReadsInput(CoreExpr expr) =>
+        CoreWalk.DescendantsAndSelf(expr).Any(node => node is CoreSelf or CoreIt or CoreLocalRef);
 
     private static bool ReadsLength(CoreExpr expr) =>
         LengthOwner(expr) is not null || expr is CoreBinary binary && (ReadsLength(binary.Left) || ReadsLength(binary.Right));

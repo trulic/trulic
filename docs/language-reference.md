@@ -2674,8 +2674,8 @@ that the value passes every check of the alias, the build fails with
 A value that a redacting tag protects stays out of the message, the
 counterexample and the help: `This value may not be a valid WireId`. A tag on
 the parameter or the field that takes the value protects it, and so does a tag
-on the result of the function that returns it. The remedies show `…` where they
-would repeat the value.
+on the result of the function that returns it. A check or a remedy that would
+repeat the value shows `[redacted]` in its place.
 
 The help line gives the remedies in the order the language prefers them: take
 the value as an alias-typed parameter, so the caller lands it; guard the

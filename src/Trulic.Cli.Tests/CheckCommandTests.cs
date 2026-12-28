@@ -337,12 +337,30 @@ public sealed class CheckCommandTests : IDisposable
 
         var snapshotPath = CheckSnapshotStore.SnapshotPath(dir);
 
-        // 1. Corrupt snapshot widens.
-        File.WriteAllText(snapshotPath, "{not valid json");
-        var corrupt = RunIn(dir, "check");
-        Assert.Equal(0, corrupt.Exit);
-        Assert.Contains("widened: prior check snapshot could not be read", corrupt.Output, StringComparison.Ordinal);
-        Assert.Contains("Fresh: 13 ran (13 passed)", corrupt.Output, StringComparison.Ordinal);
+        // 1. Corrupt snapshot widens, whichever part of it changed.
+        var written = File.ReadAllText(snapshotPath);
+        var parts = System.Text.Json.Nodes.JsonNode.Parse(written)!.AsObject().Select(part => part.Key)
+            .Where(part => part is not ("Version" or "ToolchainKey")).ToList();
+        Assert.Contains("ModuleLinks", parts);
+        foreach (var damaged in parts.Select(part =>
+                 {
+                     var snapshot = System.Text.Json.Nodes.JsonNode.Parse(written)!.AsObject();
+                     snapshot[part] = snapshot[part] switch
+                     {
+                         System.Text.Json.Nodes.JsonObject map => new System.Text.Json.Nodes.JsonObject(
+                             map.Select(pair => KeyValuePair.Create(pair.Key + "~", pair.Value?.DeepClone())).Append(new("~", null))),
+                         System.Text.Json.Nodes.JsonValue flag when flag.TryGetValue(out bool set) => !set,
+                         var text => $"{text}~",
+                     };
+                     return snapshot.ToJsonString();
+                 }).Append("{not valid json"))
+        {
+            File.WriteAllText(snapshotPath, damaged);
+            var corrupt = RunIn(dir, "check");
+            Assert.True(corrupt.Exit == 0, corrupt.Output);
+            Assert.Contains("widened: prior check snapshot could not be read", corrupt.Output, StringComparison.Ordinal);
+            Assert.Contains("Fresh: 13 ran (13 passed)", corrupt.Output, StringComparison.Ordinal);
+        }
 
         // 2. Config change widens.
         File.WriteAllText(Path.Combine(dir, "trulic.json"), """{"verify":{"failOn":["failed","unverified","refused"]}}""");
@@ -814,6 +832,39 @@ public sealed class CheckCommandTests : IDisposable
             Assert.Equal(0, RunIn(dir, "check").Exit);
             Assert.Equal(0, RunIn(dir, "check", "--errors-only").Exit);
         }
+    }
+
+    /// <summary>A citation is a path in the project folder, so a snapshot that moves to another folder does not vouch for
+    /// it.</summary>
+    [Fact]
+    public void CitedFileOutsideTheFolderThatTheProjectMovesTo_FailsAWarmCheck()
+    {
+        var dir = Path.Combine(_root, "moved-project");
+        var sources = Path.Combine(dir, "src");
+        Directory.CreateDirectory(sources);
+        File.WriteAllText(Path.Combine(dir, "trulic.json"), "{}");
+        File.WriteAllText(Path.Combine(dir, "policy.txt"), "Keep it");
+        File.WriteAllText(Path.Combine(sources, "Orders.trulic"), """
+            module Orders
+            pure Fee(n: Integer): Integer {
+              return n [#Rate]
+              verify "normal" { (1) == 1 }
+            }
+            [#Rate]: "Fee?" {
+              date "2024-02-29"
+              decision "Keep it."
+              because "Contract"
+              reference "policy.txt"
+            }
+            """);
+        Assert.Equal(0, RunIn(dir, "check").Exit);
+
+        File.Move(Path.Combine(dir, "trulic.json"), Path.Combine(sources, "trulic.json"));
+        Directory.Move(Path.Combine(dir, ".trulic"), Path.Combine(sources, ".trulic"));
+
+        var (exit, output) = RunIn(sources, "check");
+        Assert.Equal(1, exit);
+        Assert.Contains("ERR TRULIC2234 Orders.trulic(10,3)", output, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -34,8 +34,11 @@ internal sealed class FolderSpelling
         _opened is null || !Path.IsPathRooted(path)
             || ProjectFolders.IsAtOrBelow(_opened, path) || !ProjectFolders.IsAtOrBelow(_resolved!, path)
                 ? path
-                : _opened + Path.GetFullPath(path).Substring(_resolved!.Length);
+                // A link to a volume root resolves to a path that ends in a separator.
+                : Path.Combine(_opened, Path.GetFullPath(path).Substring(_resolved!.Length).TrimStart(Separators));
+
+    private static readonly char[] Separators = [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar];
 
     private static string WithoutSeparator(string path) =>
-        path.Length == Path.GetPathRoot(path)?.Length ? path : path.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        path.Length == Path.GetPathRoot(path)?.Length ? path : path.TrimEnd(Separators);
 }

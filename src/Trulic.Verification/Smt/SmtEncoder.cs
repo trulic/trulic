@@ -848,12 +848,18 @@ internal sealed partial class SmtEncoder : IDisposable
         public bool HeldIn(RemoteModel model) => string.Equals(model.Eval(Test), "true", StringComparison.Ordinal);
     }
 
+    internal static IReadOnlyList<InputCase> CasesWithoutPayload(
+        Context ctx, SmtExprEncoder encoder, Expr term, string union, IReadOnlyList<EffectiveVariant> variants) =>
+        [.. variants.Select(v => new InputCase(v.Name, ctx.MkApp(encoder.RecogniserFor(term, union, v.Name), term), []))];
+
+    /// <summary>The cases with what each carries. A payload that is read here adds its checks to
+    /// <see cref="SmtExprEncoder.DomainAxioms"/>, whichever case the input holds.</summary>
     internal static IReadOnlyList<InputCase> CasesOf(
         Context ctx, SmtExprEncoder encoder, Expr term, string union, IReadOnlyList<EffectiveVariant> variants)
     {
         var mark = encoder.OverflowObligations.Count;
-        var cases = variants.Select(v => new InputCase(
-            v.Name, ctx.MkApp(encoder.RecogniserFor(term, union, v.Name), term), encoder.CaseReadings(term, union, v))).ToList();
+        var cases = CasesWithoutPayload(ctx, encoder, term, union, variants)
+            .Zip(variants, (option, v) => option with { Readings = encoder.CaseReadings(term, union, v) }).ToList();
         encoder.DropObligationsSince(mark);
         return cases;
     }

@@ -756,6 +756,8 @@ public sealed class BoundaryParserCoercionTests
     [InlineData("Integer", "Held > 0", 0, "OutOfRange")]
     [InlineData("Integer", "Held >= 1 && Held <= 3", 4, "OutOfRange")]
     [InlineData("Integer", "Held == 1", 2, "Custom:Broken")]
+    [InlineData("Integer", "Held > \"ab\".Length", 1, "Custom:Broken")]
+    [InlineData("Integer", "\"ab\".Length < Held", 1, "Custom:Broken")]
     public void AFieldCheck_ReportsTheCodeOfItsForm(string type, string check, int size, string code)
     {
         var (assembly, modules) = Compile($$"""

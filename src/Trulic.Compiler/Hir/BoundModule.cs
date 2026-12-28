@@ -50,7 +50,11 @@ internal sealed partial class BoundModule
         _redundantAnnotations = new(() => [.. HirInferredTypes.RedundantAnnotations(this)]);
         _scopes = new(() => BoundScopes.Of(Facts, analysis));
         _bareVariants = new(() => BareVariants.Read(syntax, analysis));
+        Protected = new(this);
     }
+
+    /// <summary>The values that an error must not repeat.</summary>
+    public ProtectedValues Protected { get; }
 
     private readonly Lazy<ImmutableArray<(BoundTag Tag, bool Attribute)>> _declarationTags;
 

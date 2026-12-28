@@ -311,6 +311,23 @@ public sealed class ExampleValueTests : IDisposable
             pure Issue(): @Secret Pin {
                 return -712
             }
+
+            pure Over(n: Integer, limit: @Secret Integer): Boolean {
+                return n > limit
+            }
+
+            type Big: Integer
+                check value > 0 && Over(value, -713) rejects Small
+
+            pure Grow(): Big {
+                return -4
+            }
+
+            pure Both(code: @Secret Pin, n: Integer): Integer {
+                return n
+
+                verify "each" forall (n) { (-714, n) == n }
+            }
             """);
 
         var (exit, output) = Compile();
@@ -335,6 +352,8 @@ public sealed class ExampleValueTests : IDisposable
                 $"(46,17): This value {Alias}",
                 $"(50,21): This value {Alias}",
                 $"(55,12): This value {Alias}",
+                "(66,12): -4 is not a valid Big: it fails `value > 0 && Over(value, [redacted])` (Big.Small). The value fails",
+                $"(72,33): This value {Alias}",
             ],
             CliCommandHarness.DiagnosticsAndVerdict(output)
                 .Where(line => line.Contains("TRULIC2173", StringComparison.Ordinal))
@@ -471,6 +490,13 @@ public sealed class ExampleValueTests : IDisposable
 
                 verify "named" { (1) is { Tries: 1 } }
             }
+
+            pure Step(): Card {
+                let step = Echo(-7000000014)
+                return Card { Code: step, Sum: 1, Tries: 1 }
+
+                verify "step" { () is { Tries: 1 } }
+            }
             """);
 
         var (exit, output) = Compile();
@@ -495,6 +521,7 @@ public sealed class ExampleValueTests : IDisposable
                 "(105,21): This value may not be a valid Pin: [redacted]",
                 "(112,12): This value may not be a valid Pin: [redacted]",
                 "(118,25): `n` may not be a valid Pin: [redacted]",
+                "(125,25): `step` may not be a valid Pin: [redacted]",
             ],
             Landings(output));
         Assert.Equal(WithoutTime(output), WithoutTime(warm));

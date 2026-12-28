@@ -114,7 +114,6 @@ internal static class MatchExhaustivenessGenerator
                 match, subjectConst, env,
                 subjectVariants is null ? null : subjectType,
                 subjectVariants);
-            var cases = subjectVariants is null ? [] : SmtEncoder.CasesOf(ctx, encoder, subjectConst, subjectType, subjectVariants);
 
             using var solver = SolverBounds.NewSolver(ctx);
             var legalInputs = new List<BoolExpr>();
@@ -132,6 +131,9 @@ internal static class MatchExhaustivenessGenerator
             }
             solver.Assert(legalInputs.ToArray());
             solver.Assert(ctx.MkNot(coverage));
+            IReadOnlyList<SmtEncoder.InputCase> cases = subjectVariants is null
+                ? []
+                : SmtEncoder.CasesWithoutPayload(ctx, encoder, subjectConst, subjectType, subjectVariants);
             var status = encoder.CheckWitness(solver, legalInputs.Concat(encoder.DomainAxioms),
                 [.. cases.SelectMany(option => option.Terms), .. env.Values]);
 
@@ -149,11 +151,21 @@ internal static class MatchExhaustivenessGenerator
                         Tier: VcTier.Fast);
                     break;
                 case Status.SATISFIABLE:
+                    var model = solver.Model;
+                    if (subjectVariants is not null)
+                    {
+                        // The checks of a payload shape the example that is shown. They do not decide the claim.
+                        var decided = encoder.DomainAxioms.Count;
+                        var full = SmtEncoder.CasesOf(ctx, encoder, subjectConst, subjectType, subjectVariants);
+                        solver.Assert([.. encoder.DomainAxioms.Skip(decided)]);
+                        if (solver.Check([.. full.SelectMany(option => option.Terms), .. env.Values], needBindings: false) == Status.SATISFIABLE)
+                            (cases, model) = (full, solver.Model);
+                    }
                     (string Text, WitnessModel Witness) Shown(string name, Expr term)
                     {
-                        var (text, witness) = name == subjectName && cases.FirstOrDefault(option => option.HeldIn(solver.Model)) is { } held
-                            ? SmtEncoder.ShowCase(encoder, solver.Model, held.Variant, held.Readings)
-                            : (encoder.Show(solver.Model, term), null);
+                        var (text, witness) = name == subjectName && cases.FirstOrDefault(option => option.HeldIn(model)) is { } held
+                            ? SmtEncoder.ShowCase(encoder, model, held.Variant, held.Readings)
+                            : (encoder.Show(model, term), null);
                         if (name == subjectName && subjectVariants is not null)
                             text = $"{MatchVariantModel.WitnessOwner(hir.Analysis, subjectType, declaredTypeName)}.{text}";
                         return (text, witness ?? new WitnessModel(WitnessKind.Primitive, PrimitiveValue: text));

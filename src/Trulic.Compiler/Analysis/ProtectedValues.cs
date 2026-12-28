@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.CoreIr.Evaluation;
+using Trulic.Compiler.Docs;
 using Trulic.Compiler.Hir;
+using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -11,26 +14,64 @@ namespace Trulic.Compiler.Analysis;
 /// the <c>let</c> that computes one of them. An error about a landing does not quote them.</summary>
 internal sealed class ProtectedValues(BoundModule hir)
 {
-    private readonly Lazy<HashSet<BoundNode>> _hidden = new(() => Collect(hir));
+    private readonly Lazy<Known> _known = new(() => Known.Of(hir));
 
-    /// <summary>Whether the source of <paramref name="value"/> states a hidden value.</summary>
-    public bool Holds(BoundNode value) =>
-        _hidden.Value is { Count: > 0 } hidden && HirWalk.DescendantsAndSelf(value).Any(hidden.Contains);
+    private sealed record Known(HashSet<BoundNode> Hidden, Func<BoundExpr, bool> Flows, bool Any)
+    {
+        public static Known Of(BoundModule hir) => TaintAnalyzer.ProtectedResults.Reaching(hir) is { IsEmpty: false } results
+            ? new Known(Collect(hir, results), results.FlowOf(hir, []), Any: true)
+            : new Known([], _ => false, Any: false);
+    }
 
-    private static HashSet<BoundNode> Collect(BoundModule hir)
+    /// <summary>Whether the source of <paramref name="value"/> states a hidden value or names one.</summary>
+    public bool Holds(BoundNode value) => _known.Value.Any && HirWalk.DescendantsAndSelf(value).Any(Hides);
+
+    /// <summary>Whether a value computed by <paramref name="code"/> can repeat a hidden value. The name of an input or
+    /// of a <c>let</c> repeats none by itself: the walk reads the <c>let</c> where the code has it.</summary>
+    public bool Reach(IEnumerable<BoundNode> code) =>
+        _known.Value.Any && code.SelectMany(HirWalk.DescendantsAndSelf).Any(node =>
+            Hides(node) && !(node.IsWrittenName && (node is BoundPath path ? path.Head : BoundModule.SymbolOf(node))
+                is BoundParameterSymbol or BoundLocalSymbol or BoundFieldSymbol or BoundLambdaParameterSymbol or BoundPatternBinderSymbol)
+            || node is BoundCall call && FlowsInto(call));
+
+    /// <summary>Whether a protected value flows into <paramref name="value"/>, which reads no parameter.</summary>
+    public bool FlowsInto(BoundExpr value)
+    {
+        lock (_known)
+            return _known.Value.Flows(value);
+    }
+
+    /// <summary>The source of <paramref name="node"/> with <see cref="DocRedaction.Placeholder"/> for each hidden value. A
+    /// name stays, as it states no value, unless it is a case of a union.</summary>
+    public string Spell(BoundNode node)
+    {
+        if (!_known.Value.Any)
+            return AstShape.Format(node);
+        var parts = HirWalk.DescendantsAndSelf(node)
+            .Where(part => Hides(part) && !(part.IsWrittenName && BoundModule.SymbolOf(part) is not BoundVariantSymbol))
+            .ToList();
+        if (parts.Count == 0)
+            return AstShape.Format(node);
+        return parts.Exists(part => part.Synthesized)
+            ? DocRedaction.Placeholder
+            : DocBoundSpelling.Format(node, new HashSet<SyntaxNode>(parts.Select(part => part.Syntax)));
+    }
+
+    // A check of an imported type is code of the module that declares it.
+    private bool Hides(BoundNode node) =>
+        (hir.ForeignCheckOwner(node) is { } owner ? hir.Declaring(owner).Protected : this)._known.Value.Hidden.Contains(node);
+
+    private static HashSet<BoundNode> Collect(BoundModule hir, TaintAnalyzer.ProtectedResults results)
     {
         var redacting = hir.Analysis.RedactingTags;
         bool Tagged(BoundParameter? parameter) => parameter is not null && parameter.Tags.Any(tag => redacting.Contains(tag.Name));
         var hidden = new HashSet<BoundNode>(SameSyntax.Instance);
         var followed = new HashSet<BoundLet>(SameSyntax.Instance);
-        var results = TaintAnalyzer.ProtectedResults.Reaching(hir);
-        if (results.IsEmpty)
-            return hidden;
         foreach (var declaration in hir.TargetDeclarations)
         {
             if (declaration is BoundFunctionDecl function)
             {
-                foreach (var row in function.Verify.SelectMany(block => block.Rows))
+                foreach (var row in RowsOf(function.Verify, function.Forall))
                     foreach (var input in row.Inputs)
                         if (input.Slot is { Kind: BoundRowSlotKind.Parameter, Name: var name }
                             && Tagged(function.Parameters.FirstOrDefault(parameter => parameter.Name == name)))
@@ -70,12 +111,15 @@ internal sealed class ProtectedValues(BoundModule hir)
 
         void HideTransitionArguments(BoundTransitions transitions)
         {
-            foreach (var row in transitions.Verify.SelectMany(block => block.Rows))
+            foreach (var row in RowsOf(transitions.Verify, transitions.Forall))
                 if (row.Inputs.Length > 0 && HirBinder.Unwrap(row.Inputs[0].Value) is BoundCall head)
                     for (var i = 0; i < head.Arguments.Length; i++)
                         if (Tagged(transitions.ParameterPassedBy(row, i)))
                             Hide(head.Arguments[i]);
         }
+
+        static IEnumerable<BoundVerifyRow> RowsOf(IEnumerable<BoundVerify> examples, IEnumerable<BoundForall> claims) =>
+            examples.SelectMany(block => block.Rows).Concat(claims.SelectMany(claim => claim.Rows));
 
         static IEnumerable<BoundFieldInit> FieldValuesOf(BoundRecordDecl record)
         {

@@ -212,14 +212,13 @@ internal static class FocusedCheck
         var loaded = CheckSnapshotStore.Load(system.Directory);
         var libraryCs = CheckSnapshotStore.ComputeLibraryCsFingerprint(
             system.Directory, system.Config, system.ClaimedSubdirectories);
-        var configFingerprint = CheckSnapshotStore.ComputeConfigFingerprint(system.Config, projects);
+        var configFingerprint = CheckSnapshotStore.ComputeConfigFingerprint(system.Directory, system.Config, projects);
 
         var snapshotMatchesBasic = loaded.Status == SnapshotLoadStatus.Ok
             && loaded.Snapshot is { } snapshot
-            && snapshot.Version == CheckSnapshot.CurrentVersion
+            && CheckSnapshotStore.IsOfThisToolchain(snapshot)
             && snapshot.Complete
             && !snapshot.HasOwnDiagnostics
-            && string.Equals(snapshot.ToolchainKey, TrulicVersion.ProofCacheKey, StringComparison.Ordinal)
             && string.Equals(snapshot.Globalization, CheckSnapshotStore.CurrentGlobalization, StringComparison.Ordinal)
             && libraryCs is not null
             && string.Equals(snapshot.LibraryCsFingerprint, libraryCs, StringComparison.Ordinal)
@@ -860,7 +859,7 @@ internal static class FocusedCheck
             || inventory.OwnDecls.Any(d => !graph.TargetHashes.ContainsKey(d));
 
         var implStamps = HostSourceStamps.ComputeForModules(parsedModules, modulePaths);
-        var configFingerprint = CheckSnapshotStore.ComputeConfigFingerprint(config, projects);
+        var configFingerprint = CheckSnapshotStore.ComputeConfigFingerprint(projectDirectory, config, projects);
         var libraryCs = precomputedLibraryCs ?? CheckSnapshotStore.ComputeLibraryCsFingerprint(projectDirectory, config, claimedSubdirectories);
         var loaded = priorSnapshotOverride is not null
             ? SnapshotLoadResult.Loaded(priorSnapshotOverride)

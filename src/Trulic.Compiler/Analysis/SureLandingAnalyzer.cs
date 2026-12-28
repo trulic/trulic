@@ -26,8 +26,7 @@ internal static class SureLandingAnalyzer
         var judged = new HashSet<BoundNode>(SameSyntax.Instance);
         var rebuiltJudged = new HashSet<BoundNode>(SameSyntax.Instance);
         var rowInputs = RowInputs(hir);
-        var hidden = new ProtectedValues(hir);
-        Func<BoundExpr, bool>? flows = null;
+        var hidden = hir.Protected;
         string? subject = null;
         foreach (var (root, aliases) in EmittedRoots(hir))
         {
@@ -85,20 +84,14 @@ internal static class SureLandingAnalyzer
             if (judge.Record(type, fields, hir) is not { Failed: { } failed })
                 return;
             judged.Add(key);
-            diagnostics.Add(RecordFailure(at, what(), failed));
+            diagnostics.Add(RecordFailure(at, what(), failed, hidden.Spell(failed.Check.Condition)));
         }
 
         string Unnamed() => subject is null ? "This value" : "This input";
 
         string Quoted(BoundExpr value) => hidden.Holds(value) ? Unnamed() : $"`{Excerpt(value)}`";
 
-        bool Protects(BoundExpr value)
-        {
-            if (hidden.Holds(value))
-                return true;
-            flows ??= TaintAnalyzer.ProtectedResults.FlowInto(hir);
-            return flows(value);
-        }
+        bool Protects(BoundExpr value) => hidden.Holds(value) || hidden.FlowsInto(value);
 
         void Walk(BoundNode node, bool inComparison, bool aliases)
         {
@@ -178,7 +171,7 @@ internal static class SureLandingAnalyzer
                     continue;
                 judged.Add(leaf);
                 var spelled = Protects(leaf) ? Unnamed() : null;
-                diagnostics.Add(Failure(leaf, spelled, judgement.Constant, failed, subject));
+                diagnostics.Add(Failure(leaf, spelled, judgement.Constant, failed, hidden.Spell(failed.Check.Condition), subject));
             }
         }
     }
@@ -509,7 +502,7 @@ internal static class SureLandingAnalyzer
         return inputs;
     }
 
-    private static Diagnostic Failure(BoundExpr value, string? spelled, object? constant, CoreFailedCheck failed, string? subject)
+    private static Diagnostic Failure(BoundExpr value, string? spelled, object? constant, CoreFailedCheck failed, string condition, string? subject)
     {
         var rejection = failed.Check.SpellingFor(failed.Owner);
         var named = rejection is null ? "" : $" ({rejection})";
@@ -517,7 +510,7 @@ internal static class SureLandingAnalyzer
         if (subject is not null)
             return new Diagnostic(
                 DiagnosticCodes.SureLandingFailure,
-                $"{spelled ?? Render(constant) ?? $"`{Excerpt(value)}`"} is not a valid {failed.Owner}: it fails `{failed.Check.Condition.Spelling}`{named}. "
+                $"{spelled ?? Render(constant) ?? $"`{Excerpt(value)}`"} is not a valid {failed.Owner}: it fails `{condition}`{named}. "
                 + $"The input fails before `{subject}` runs, so no rejection of `{subject}` can answer it.",
                 DiagnosticSeverity.Error,
                 value.Location)
@@ -526,7 +519,7 @@ internal static class SureLandingAnalyzer
             };
         return new Diagnostic(
             DiagnosticCodes.SureLandingFailure,
-            $"{spelled ?? Render(constant) ?? $"`{Excerpt(value)}`"} is not a valid {failed.Owner}: it fails `{failed.Check.Condition.Spelling}`{named}. "
+            $"{spelled ?? Render(constant) ?? $"`{Excerpt(value)}`"} is not a valid {failed.Owner}: it fails `{condition}`{named}. "
             + "The value fails on every path, so a declared rejection does not make it valid.",
             DiagnosticSeverity.Error,
             value.Location)
@@ -535,14 +528,14 @@ internal static class SureLandingAnalyzer
         };
     }
 
-    private static Diagnostic RecordFailure(SourceLocation at, string what, CoreFailedCheck failed)
+    private static Diagnostic RecordFailure(SourceLocation at, string what, CoreFailedCheck failed, string condition)
     {
         var rejection = failed.Check.SpellingFor(failed.Owner);
         var named = rejection is null ? "" : $" ({rejection})";
         var reject = rejection is null ? "" : $"write `reject {rejection}` where the code means to reject, or ";
         return new Diagnostic(
             DiagnosticCodes.SureLandingFailure,
-            $"{what} is not a valid {failed.Owner}: it fails `{failed.Check.Condition.Spelling}`{named}. "
+            $"{what} is not a valid {failed.Owner}: it fails `{condition}`{named}. "
             + "The fields it sets fail on every path, so a declared rejection does not make it valid.",
             DiagnosticSeverity.Error,
             at)

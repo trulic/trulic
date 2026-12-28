@@ -588,10 +588,9 @@ public sealed class CheckCommand : Command<CheckCommand.Settings>
         var loaded = CheckSnapshotStore.Load(member.Directory);
         if (loaded.Status != SnapshotLoadStatus.Ok || loaded.Snapshot is not { } snapshot)
             return false;
-        if (snapshot.Version != CheckSnapshot.CurrentVersion
+        if (!CheckSnapshotStore.IsOfThisToolchain(snapshot)
             || !snapshot.Complete
-            || !string.Equals(snapshot.ToolchainKey, TrulicVersion.ProofCacheKey, StringComparison.Ordinal)
-            || !string.Equals(snapshot.ConfigFingerprint, CheckSnapshotStore.ComputeConfigFingerprint(member.Config, projects), StringComparison.Ordinal))
+            || !string.Equals(snapshot.ConfigFingerprint, CheckSnapshotStore.ComputeConfigFingerprint(member.Directory, member.Config, projects), StringComparison.Ordinal))
             return false;
 
         var referenceFiles = projects?.ReferenceFiles.ToArray() ?? [];

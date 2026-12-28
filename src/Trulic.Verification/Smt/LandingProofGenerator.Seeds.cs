@@ -17,7 +17,7 @@ namespace Trulic.Verification.Smt;
 internal static partial class LandingProofGenerator
 {
     private static IEnumerable<ModuleVcSubject> SeedSubjects(
-        string sourceFile, ProtectedValues hidden, BoundModule hir)
+        string sourceFile, BoundModule hir)
     {
         foreach (var declaration in hir.Declarations)
         {
@@ -53,7 +53,7 @@ internal static partial class LandingProofGenerator
                         reason = VerificationFailureReason.OperationalResourceFailure;
                     }
                     if (unproven is not null && reason != VerificationFailureReason.OperationalResourceFailure
-                        && seed.Any(field => Hides(hidden, field.Value)))
+                        && hir.Protected.Reach([.. seed, .. record.Checks.Select(check => check.Condition)]))
                         unproven = "Z3 does not prove that its checks accept it";
                     if (unproven is not null)
                         ctx.Diagnostics.Add(new Diagnostic(
@@ -161,7 +161,7 @@ internal static partial class LandingProofGenerator
                 catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
                 {
                     _encoder.TrimPath(depth);
-                    return $"Z3 does not read {Unreadable(check.Condition, ex)}";
+                    return $"Z3 does not read {Unreadable(check.Condition, ex.Message, _hir.Protected)}";
                 }
 
                 try { _encoder.EnsureDefined(facts.Concat(StandingAxioms()), definitionMark); }
@@ -176,9 +176,9 @@ internal static partial class LandingProofGenerator
                     case Status.UNSATISFIABLE:
                         continue;
                     case Status.SATISFIABLE:
-                        return $"Z3 does not prove that it passes `{Written(check.Condition)}`";
+                        return $"Z3 does not prove that it passes `{Written(check.Condition, _hir.Protected)}`";
                     default:
-                        return $"Z3 does not prove that it passes `{Written(check.Condition)}` in its bounds"
+                        return $"Z3 does not prove that it passes `{Written(check.Condition, _hir.Protected)}` in its bounds"
                             + SolverUnknown.Describe(solver.ReasonUnknown);
                 }
             }

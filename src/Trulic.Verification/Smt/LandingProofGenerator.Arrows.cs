@@ -5,6 +5,7 @@ using Trulic.Verification.Smt.Ir;
 using Status = Microsoft.Z3.Status;
 using Z3Exception = Microsoft.Z3.Z3Exception;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Mutation;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Diagnostics;
@@ -27,8 +28,9 @@ internal static partial class LandingProofGenerator
         string? ErrorFreeName = null,
         string? ErrorValue = null)
     {
-        public bool Hidden => Arrow.Updates.Any(update => Hides(Protected, update.Value))
-            || Arrow.Target is { } target && Hides(Protected, target);
+        /// <inheritdoc cref="Owed.HidesValues"/>
+        public bool HidesValues => Protected.Reach([
+            .. Host.Transitions is { } transitions ? ArrowsOf(transitions) : [Arrow], .. Host.Checks.Select(check => check.Condition)]);
     }
 
     internal sealed record ArrowCheckAnswer(
@@ -140,16 +142,14 @@ internal static partial class LandingProofGenerator
     private static string ShownText(ArrowObligation arrow)
     {
         var updates = arrow.Arrow.Updates;
-        if (arrow.Hidden)
-            return updates.Length > 0 ? "with { … }" : "=> …";
         if (updates.Length > 0)
-            return "with { " + string.Join(", ", updates.Select(u => $"{string.Join(".", u.Path)}: {Written(u.Value)}")) + " }";
-        return arrow.Arrow.Target is { } target ? $"=> {Written(target)}" : "=> unchanged";
+            return $"with {{ {Whole(string.Join(", ", updates.Select(u => $"{string.Join(".", u.Path)}: {Written(u.Value, arrow.Protected)}"))) ?? "…"} }}";
+        return arrow.Arrow.Target is { } target ? $"=> {Whole(Written(target, arrow.Protected)) ?? "…"}" : "=> unchanged";
     }
 
     private static string Owner(ArrowObligation arrow) => $"`{arrow.Name}`'s";
 
-    private static string Written(BoundNode node) => Written(Describe(node));
+    private static string Written(BoundNode node, ProtectedValues hidden) => Written(Describe(node, hidden));
 
     private static string Written(string spelled) => Spelling.Replace(SelfRead.Replace(spelled, ""), ".");
 
@@ -217,12 +217,11 @@ internal static partial class LandingProofGenerator
 
     internal static string ArrowRemedies(ArrowObligation arrow, BoundCheck check)
     {
-        var spelled = !arrow.Hidden
-            && RestatedGuards.Spelled(check.Condition, ArrowBindings(arrow), ArrowUnbound(arrow)) is { } bound
+        var spelled = Whole(RestatedGuards.Restated(check.Condition, ArrowBindings(arrow), ArrowUnbound(arrow)), arrow.Protected) is { } bound
             ? Written(bound)
             : null;
         var when = spelled is null
-            ? $"a `when` under which `{Written(check.Condition)}` holds after the update"
+            ? $"a `when` under which `{Written(check.Condition, arrow.Protected)}` holds after the update"
             : $"`when {spelled}`";
         var guard = arrow.IsFact
             ? $"guard the arrow with {when}, and add an arrow below it for when it does not hold, since a fact refuses no state"
@@ -256,13 +255,13 @@ internal static partial class LandingProofGenerator
             read.IntersectWith(fieldNames);
             var holding = RestatedGuards.HoldingConditions(site.Guards).Select(Written).ToHashSet(StringComparer.Ordinal);
             var restates = read.All(field => bindings.ContainsKey(field) || hostFields.Contains(field) && !unbound.Contains(field))
-                && RestatedGuards.Spelled(check.Condition, bindings, unbound) is { } restated
-                && holding.Contains(Written(restated));
+                && RestatedGuards.Restated(check.Condition, bindings, unbound) is { } restated
+                && holding.Contains(Written(AstShape.Format(restated)));
 
             string Shown() => ShownText(arrow);
             ArrowCheckAnswer CannotProve(string what, VerificationState state, VerificationFailureReason reason) =>
                 Unproven(arrow, check,
-                    $"cannot prove that {Owner(arrow)} `{Shown()}` is a valid {host.Name}: Z3 does not read {(arrow.Hidden ? "all of it" : Written(what))}.",
+                    $"cannot prove that {Owner(arrow)} `{Shown()}` is a valid {host.Name}: Z3 does not read {(arrow.HidesValues ? "all of it" : Written(what))}.",
                     state, reason);
 
             if (HostOf(host) is not { } self)
@@ -345,7 +344,7 @@ internal static partial class LandingProofGenerator
             }
             catch (Exception ex) when (ex is not EncoderResourceException && (ex is EncoderUnknownException or Z3Exception))
             {
-                return CannotProve(Unreadable(check.Condition, ex), VerificationState.Refused, VerificationFailureReason.RefusedOperator);
+                return CannotProve(Unreadable(check.Condition, ex.Message, _hir.Protected), VerificationState.Refused, VerificationFailureReason.RefusedOperator);
             }
             facts.AddRange(StandingAxioms());
             using var solver = SolverBounds.NewSolver(_ctx, coreFallback: true);
@@ -413,12 +412,14 @@ internal static partial class LandingProofGenerator
                         .Where(read => Z3Values.IsLiteral(read.Value))
                         .Select(read => $"{read.Spelled} = {read.Value}"));
                     var rejection = RejectionForms.Spelling(check, host.Name);
-                    var found2 = !arrow.Hidden && shownInputs.Count > 0
+                    var found2 = !arrow.HidesValues && shownInputs.Count > 0
                         ? $"Z3 found that for {string.Join(", ", shownInputs)} it fails"
                         : "Z3 found a state for which it fails";
                     var message = $"{Owner(arrow)} `{Shown()}` may not be a valid {host.Name}: "
-                        + $"{found2} `{Written(check.Condition)}`"
+                        + $"{found2} `{Written(check.Condition, arrow.Protected)}`"
                         + (rejection is null ? "." : $" ({rejection}).");
+                    if (arrow.HidesValues)
+                        return Unproven(arrow, check, message, VerificationState.Failed, VerificationFailureReason.ProofDisproven);
                     var witness = reading.Env.Where(pair => pair.Key != "self").ToDictionary(pair => pair.Key,
                         pair => new WitnessModel(WitnessKind.Primitive, PrimitiveValue: _encoder.Show(model, pair.Value)));
                     witness["__state"] = new WitnessModel(WitnessKind.Shape, Fields: before.ToDictionary(pair => pair.Key,

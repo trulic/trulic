@@ -26,14 +26,13 @@ internal static class InvariantPreservationGenerator
         var recursiveEnvelopes = RecursiveEnvelopeDetector.Collect(hir);
 
         var subjects = new List<ModuleVcSubject>();
-        var hidden = new ProtectedValues(hir);
         foreach (var decl in hir.Declarations)
         {
             if (decl is not BoundRecordDecl { Checks.Length: > 0, Transitions: { } transitions } record)
                 continue;
             if (rootFilter is not null && !rootFilter($"{hir.Name}.{record.Name}"))
                 continue;
-            CollectShape(sourceFile, hir, record, transitions, hidden,
+            CollectShape(sourceFile, hir, record, transitions,
                 recursiveEnvelopes.Contains(record.Name), subjects, proveOnly);
         }
         return subjects;
@@ -73,7 +72,6 @@ internal static class InvariantPreservationGenerator
         BoundModule hir,
         BoundRecordDecl record,
         BoundTransitions transitions,
-        ProtectedValues hidden,
         bool isRecursiveEnvelope,
         List<ModuleVcSubject> subjects,
         bool proveOnly)
@@ -133,7 +131,7 @@ internal static class InvariantPreservationGenerator
             var proved = new Lazy<LandingProofGenerator.ArrowAnswer>(
                 () => LandingProofGenerator.ProveArrow(
                     new LandingProofGenerator.ArrowObligation(
-                        record, arrow, hidden, shownName, targetField, isFact, errorUnion?.Name, errorUnion?.Import,
+                        record, arrow, hir.Protected, shownName, targetField, isFact, errorUnion?.Name, errorUnion?.Import,
                         errorUnion?.FreeName, errorUnion?.Value),
                     owed, hir, proveOnly),
                 System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
