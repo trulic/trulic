@@ -79,6 +79,50 @@ public sealed partial class GuideStatementTests
                 verify "the text a client sends" { (Size.Small) == "S" }
             }
             """),
+        ("types", """
+            module Refusals
+
+            import Shop.Catalog
+
+            shape Box { Price: Money }
+
+            pure Same(price: Money): Money {
+                return price
+
+                verify "same" { (1.0) == 1.0 }
+            }
+            pure Converted(a: Decimal): Money
+                «rejects Money.Negative»
+            {
+                return Money(a)
+
+                verify "the caller gets the refusal" {
+                    (1.0) == 1.0
+                    (-1.0) rejects Money.Negative
+                }
+            }
+            pure Named(a: Decimal): Money
+                rejects Money.Negative
+            {
+                let price: Money = a
+                return price
+
+                verify "from a let" {
+                    (1.0) == 1.0
+                    (-1.0) rejects Money.Negative
+                }
+            }
+            pure Boxed(a: Decimal): Box
+                rejects Money.Negative
+            {
+                return Box { Price: Same(a) }
+
+                verify "from an argument" {
+                    (1.0) is { Price: 1.0 }
+                    (-1.0) rejects Money.Negative
+                }
+            }
+            """),
         ("functions", """
             module Functions
 
@@ -647,65 +691,70 @@ public sealed partial class GuideStatementTests
         }
         """;
 
-    private static readonly (string Topic, string Step, string Code, string Source)[] Refused =
+    private static readonly (string Topic, string Step, string Report, string Source)[] Refused =
     [
         // A check runs where a plain number enters the type.
-        ("types", "proof", "TRULIC3020", "pure F(a: Decimal): Money {\n return Same(a)\n verify \"x\" { (1.0) == 1.0 }\n}"),
-        ("types", "proof", "TRULIC3020", "pure F(a: Decimal): Box {\n return Box { Price: a }\n verify \"x\" { (1.0) is { Price: 1.0 } }\n}"),
-        ("types", "proof", "TRULIC3020", "pure F(a: Decimal): Money {\n return a\n verify \"x\" { (1.0) == 1.0 }\n}"),
-        ("types", "proof", "TRULIC3020", "pure F(a: Decimal): Money {\n let price: Money = a\n return price\n verify \"x\" { (1.0) == 1.0 }\n}"),
-        ("types", "proof", "TRULIC3020", "pure F(amount: Decimal): Money {\n return «Money(amount)»\n verify \"x\" { (1.0) == 1.0 }\n}"),
-        ("types", "analysis", "TRULIC2147", "pure F(w: Weight): Money { return w }"),
-        ("types", "analysis", "TRULIC2054", "pure F(): Integer { return 9223372036854775808 }"),
+        ("types", "proof", "ERR TRULIC3020", "pure F(a: Decimal): Money {\n return Same(a)\n verify \"x\" { (1.0) == 1.0 }\n}"),
+        ("types", "proof", "ERR TRULIC3020", "pure F(a: Decimal): Box {\n return Box { Price: a }\n verify \"x\" { (1.0) is { Price: 1.0 } }\n}"),
+        ("types", "proof", "ERR TRULIC3020", "pure F(a: Decimal): Money {\n return a\n verify \"x\" { (1.0) == 1.0 }\n}"),
+        ("types", "proof", "ERR TRULIC3020", "pure F(a: Decimal): Money {\n let price: Money = a\n return price\n verify \"x\" { (1.0) == 1.0 }\n}"),
+        ("types", "proof", "ERR TRULIC3020", "pure F(amount: Decimal): Money {\n return «Money(amount)»\n verify \"x\" { (1.0) == 1.0 }\n}"),
+        ("types", "analysis", "ERR TRULIC2147", "pure F(w: Weight): Money { return w }"),
+        ("types", "analysis", "ERR TRULIC2054", "pure F(): Integer { return 9223372036854775808 }"),
 
-        ("functions", "analysis", "TRULIC2185", "pure F(a: Integer): Integer {\n if (a > 1) {\n return 1\n }\n}"),
-        ("functions", "analysis", "TRULIC2027", "pure F(a: Integer): Integer { return Positive(a) }"),
-        ("functions", "analysis", "TRULIC2053", "pure F(a: Integer, parts: Integer): Rational { return a / parts }"),
-        ("functions", "analysis", "TRULIC2176", "pure F(): Integer { return Hidden() }"),
-        ("functions", "analysis", "TRULIC2120", "pure F(xs: List<Integer>): List<Integer> { return xs.map(Positive) }"),
+        ("functions", "analysis", "ERR TRULIC2185", "pure F(a: Integer): Integer {\n if (a > 1) {\n return 1\n }\n}"),
+        ("functions", "analysis", "ERR TRULIC2027", "pure F(a: Integer): Integer { return Positive(a) }"),
+        ("functions", "analysis", "ERR TRULIC2053", "pure F(a: Integer, parts: Integer): Rational { return a / parts }"),
+        ("functions", "analysis", "ERR TRULIC2176", "pure F(): Integer { return Hidden() }"),
+        ("functions", "analysis", "ERR TRULIC2120", "pure F(xs: List<Integer>): List<Integer> { return xs.map(Positive) }"),
 
-        ("decisions", "analysis", "TRULIC2077", "pure F(s: Status): Integer { return match s {\n Draft => 1\n } }"),
-        ("decisions", "analysis", "TRULIC2226", "pure F(a: Integer, b: Integer): Integer { return match (a + 1, b) {\n (1, 2) => 1\n (_, _) => 0\n } }"),
-        ("decisions", "analysis", "TRULIC2050", "pure F(a: Integer): Integer rejects OrderError { return 1 + match a {\n 1 => reject OrderError.Empty\n _ => 0\n } }"),
-        ("decisions", "analysis", "TRULIC2049", "pure F(s: Status): Integer { return match s {\n _ => 1\n Paid => 0\n } }"),
-        ("decisions", "proof", "TRULIC3027", "pure F(n: Integer): Integer {\n return match n {\n n when n > 0 => 1\n }\n verify \"x\" { (1) == 1 }\n}"),
-        ("decisions", "proof", "TRULIC3027", "pure F(n: Integer): Integer {\n return match n {\n > 3 => 1\n < 3 => 0\n }\n verify \"x\" {\n (4) == 1\n (2) == 0\n }\n}"),
-        ("decisions", "proof", "TRULIC3027", "pure F(s: Status, n: Integer): Integer {\n return match (s, n) {\n (Draft, _) => 1\n (Paid, > 3) => 2\n }\n verify \"x\" {\n (Status.Draft, 1) == 1\n (Status.Paid, 4) == 2\n }\n}"),
+        ("decisions", "analysis", "ERR TRULIC2077: Match on 'Status' does not cover variant 'Paid'", "pure F(s: Status): Integer { return match s {\n Draft => 1\n } }"),
+        ("decisions", "analysis", "ERR TRULIC2226", "pure F(a: Integer, b: Integer): Integer { return match (a + 1, b) {\n (1, 2) => 1\n (_, _) => 0\n } }"),
+        ("decisions", "analysis", "ERR TRULIC2050", "pure F(a: Integer): Integer rejects OrderError { return 1 + match a {\n 1 => reject OrderError.Empty\n _ => 0\n } }"),
+        ("decisions", "proof", "ERR TRULIC3027", "pure F(n: Integer): Integer {\n return match n {\n n when n > 0 => 1\n }\n verify \"x\" { (1) == 1 }\n}"),
+        ("decisions", "proof", "ERR TRULIC3027: match in `F` is not exhaustive: no arm matches n = 3", "pure F(n: Integer): Integer {\n return match n {\n > 3 => 1\n < 3 => 0\n }\n verify \"x\" {\n (4) == 1\n (2) == 0\n }\n}"),
+        ("decisions", "proof", "ERR TRULIC3027: decision table in `F` is not exhaustive: no row matches s = Status.Paid", "pure F(s: Status, n: Integer): Integer {\n return match (s, n) {\n (Draft, _) => 1\n (Paid, > 3) => 2\n }\n verify \"x\" {\n (Status.Draft, 1) == 1\n (Status.Paid, 4) == 2\n }\n}"),
+        ("decisions", "proof", "ERR TRULIC3027: match in `F` has uncovered input under guards: no arm covers `Status.Paid`", "pure F(s: Status): Integer {\n return match s {\n Draft when true => 1\n }\n verify \"x\" { (Status.Draft) == 1 }\n}"),
+        // A row that the rows above hide. The build fails, whether the diagnostic is a warning or an error.
+        ("decisions", "proof", "FAIL vc.table.reach", "pure F(s: Status): Integer {\n return match s {\n _ => 1\n Paid => 0\n }\n verify \"x\" {\n (Status.Draft) == 1\n (Status.Paid) == 1\n }\n}"),
+        ("decisions", "proof", "FAIL vc.table.reach", "pure F(n: Integer): Integer {\n return match n {\n > 3 => 1\n > 5 => 2\n _ => 0\n }\n verify \"x\" {\n (4) == 1\n (3) == 0\n }\n}"),
+        ("decisions", "proof", "ERR TRULIC3022", "pure F(n: Integer): Integer {\n return match n {\n n when n >= 0 => 1\n n when n > 0 => 2\n _ => 0\n }\n verify \"x\" {\n (0) == 1\n (-1) == 0\n }\n}"),
+        ("decisions", "proof", "ERR TRULIC3022", "pure F(a: Boolean, n: Integer): Integer {\n return match (a, n) {\n (true, _) => 1\n (true, > 3) => 2\n (_, _) => 0\n }\n verify \"x\" {\n (true, 4) == 1\n (false, 4) == 0\n }\n}"),
 
-        ("transitions", "analysis", "TRULIC2020", "union Door {\n Open\n Shut\n transitions {\n init Open\n Close: Open => Shut\n never Open => Shut\n }\n}"),
-        ("transitions", "analysis", "TRULIC2026", "union Door {\n Open\n Shut\n Locked\n transitions {\n init Open\n Close: Open => Shut\n Lock: Shut => Locked\n never ever Open => Locked\n }\n}"),
-        ("transitions", "analysis", "TRULIC2029", "union Event { Captured }\nunion Payment {\n Open\n Paid\n transitions {\n init Open\n Event { Captured: Open => Paid }\n }\n}"),
-        ("transitions", "analysis", "TRULIC2006", "union Event { Captured }\nentity Payment {\n Id: Uuid\n Status: Status\n transitions on Status {\n init Draft\n Event { Captured: _ => Paid }\n }\n}"),
+        ("transitions", "analysis", "ERR TRULIC2020", "union Door {\n Open\n Shut\n transitions {\n init Open\n Close: Open => Shut\n never Open => Shut\n }\n}"),
+        ("transitions", "analysis", "ERR TRULIC2026", "union Door {\n Open\n Shut\n Locked\n transitions {\n init Open\n Close: Open => Shut\n Lock: Shut => Locked\n never ever Open => Locked\n }\n}"),
+        ("transitions", "analysis", "ERR TRULIC2029", "union Event { Captured }\nunion Payment {\n Open\n Paid\n transitions {\n init Open\n Event { Captured: Open => Paid }\n }\n}"),
+        ("transitions", "analysis", "ERR TRULIC2006", "union Event { Captured }\nentity Payment {\n Id: Uuid\n Status: Status\n transitions on Status {\n init Draft\n Event { Captured: _ => Paid }\n }\n}"),
 
-        ("capabilities", "analysis", "TRULIC2119", "pure F(): Instant { return Now() }"),
-        ("capabilities", "analysis", "TRULIC2119", "contextual F(): Instant using [CauseId] { return Now() }"),
+        ("capabilities", "analysis", "ERR TRULIC2119", "pure F(): Instant { return Now() }"),
+        ("capabilities", "analysis", "ERR TRULIC2119", "contextual F(): Instant using [CauseId] { return Now() }"),
 
-        ("verification", "analysis", "TRULIC3001", "pure F(a: Integer): Integer { return a }"),
-        ("verification", "analysis", "TRULIC3002", "pure F(a: Integer): Integer rejects OrderError check a > 0 rejects OrderError.Empty {\n return a\n verify \"x\" { (1) == 1 }\n}"),
-        ("verification", "proof", "TRULIC3005", "pure F(a: Boolean): Integer {\n return a ? 1 : 2\n verify \"x\" { (true) == 1 }\n}"),
-        ("verification", "analysis", "TRULIC2002", "pure F(a: Integer): Integer {\n return a\n verify \"x\" { (1) == «___» }\n}"),
+        ("verification", "analysis", "ERR TRULIC3001", "pure F(a: Integer): Integer { return a }"),
+        ("verification", "analysis", "ERR TRULIC3002", "pure F(a: Integer): Integer rejects OrderError check a > 0 rejects OrderError.Empty {\n return a\n verify \"x\" { (1) == 1 }\n}"),
+        ("verification", "proof", "ERR TRULIC3005", "pure F(a: Boolean): Integer {\n return a ? 1 : 2\n verify \"x\" { (true) == 1 }\n}"),
+        ("verification", "analysis", "ERR TRULIC2002", "pure F(a: Integer): Integer {\n return a\n verify \"x\" { (1) == «___» }\n}"),
 
         // The left column of the table of habits.
-        ("traps", "analysis", "TRULIC2190", "pure F(s: Status): Integer { return match s {\n «draft => 1»\n _ => 2\n } }"),
-        ("traps", "syntax", "TRULIC1001", "pure F(n: Integer): Integer { return match n {\n «> 5 && < 10 => 1»\n _ => 0\n } }"),
-        ("traps", "syntax", "TRULIC1001", "pure F(a: Boolean): Integer { «return if (a) { 1 } else { 2 }» }"),
-        ("traps", "syntax", "TRULIC1001", "pure F(a: Integer): Integer {\n let total = a\n total\n}"),
-        ("traps", "syntax", "TRULIC1001", "pure F(a: Integer): Integer {\n let x = a\n «x = x + 1»\n return x\n}"),
-        ("traps", "syntax", "TRULIC1001", "pure F(a: Integer): Integer {\n «while» (a > 1) { }\n return a\n}"),
-        ("traps", "analysis", "TRULIC2038", "pure F(a: Integer): Integer { return a < 1 ? 0 : F(a - 1) }"),
-        ("traps", "analysis", "TRULIC2230", "pure Fee(order: Order): Decimal { return order.Total }\npure F(order: Order): Decimal { return «order.Fee()» }"),
-        ("traps", "analysis", "TRULIC2157", "pure F(price: Decimal): Line { return «Line(price, 1)» }"),
-        ("traps", "analysis", "TRULIC2213", "pure F(xs: List<Integer>): Integer { return «xs[0]» }"),
-        ("traps", "analysis", "TRULIC2175", "pure F(xs: List<Integer>): Integer { return «xs.length()» }"),
-        ("traps", "analysis", "TRULIC2002", "pure F(): Option<Integer> { return «null» }"),
-        ("traps", "analysis", "TRULIC2159", "pure F(a: «double»): Integer { return 1 }"),
-        ("traps", "analysis", "TRULIC2159", "pure F(a: «int»): Integer { return 1 }"),
-        ("traps", "analysis", "TRULIC2159", "pure F(a: «DateTime»): Integer { return 1 }"),
-        ("traps", "analysis", "TRULIC2106", "pure F(count: Integer): String { return «\"Items: \" + count» }"),
-        ("traps", "analysis", "TRULIC2076", "pure F(n: Integer): Integer { return «n / 2» }"),
-        ("traps", "analysis", "TRULIC2105", "pure F(): Instant { return «\"2026-03-01T12:00:00\"» }"),
-        ("traps", "analysis", "TRULIC2002", "pure F(): Instant { return Moment }"),
-        ("traps", "syntax", "TRULIC1015", "pure F(a: Integer): Integer {\n verify \"x\" { (1) == 1 }\n return a\n}"),
-        ("traps", "analysis", "TRULIC2173", "pure Fee(q: Quantity): Integer {\n return 1\n verify \"x\" {\n (1) == 1\n (0) rejects Quantity.NotPositive\n }\n}"),
+        ("traps", "analysis", "ERR TRULIC2190", "pure F(s: Status): Integer { return match s {\n «draft => 1»\n _ => 2\n } }"),
+        ("traps", "syntax", "ERR TRULIC1001", "pure F(n: Integer): Integer { return match n {\n «> 5 && < 10 => 1»\n _ => 0\n } }"),
+        ("traps", "syntax", "ERR TRULIC1001", "pure F(a: Boolean): Integer { «return if (a) { 1 } else { 2 }» }"),
+        ("traps", "syntax", "ERR TRULIC1001", "pure F(a: Integer): Integer {\n let total = a\n total\n}"),
+        ("traps", "syntax", "ERR TRULIC1001", "pure F(a: Integer): Integer {\n let x = a\n «x = x + 1»\n return x\n}"),
+        ("traps", "syntax", "ERR TRULIC1001", "pure F(a: Integer): Integer {\n «while» (a > 1) { }\n return a\n}"),
+        ("traps", "analysis", "ERR TRULIC2038", "pure F(a: Integer): Integer { return a < 1 ? 0 : F(a - 1) }"),
+        ("traps", "analysis", "ERR TRULIC2230", "pure Fee(order: Order): Decimal { return order.Total }\npure F(order: Order): Decimal { return «order.Fee()» }"),
+        ("traps", "analysis", "ERR TRULIC2157", "pure F(price: Decimal): Line { return «Line(price, 1)» }"),
+        ("traps", "analysis", "ERR TRULIC2213", "pure F(xs: List<Integer>): Integer { return «xs[0]» }"),
+        ("traps", "analysis", "ERR TRULIC2175", "pure F(xs: List<Integer>): Integer { return «xs.length()» }"),
+        ("traps", "analysis", "ERR TRULIC2002", "pure F(): Option<Integer> { return «null» }"),
+        ("traps", "analysis", "ERR TRULIC2159", "pure F(a: «double»): Integer { return 1 }"),
+        ("traps", "analysis", "ERR TRULIC2159", "pure F(a: «int»): Integer { return 1 }"),
+        ("traps", "analysis", "ERR TRULIC2159", "pure F(a: «DateTime»): Integer { return 1 }"),
+        ("traps", "analysis", "ERR TRULIC2106", "pure F(count: Integer): String { return «\"Items: \" + count» }"),
+        ("traps", "analysis", "ERR TRULIC2076", "pure F(n: Integer): Integer { return «n / 2» }"),
+        ("traps", "analysis", "ERR TRULIC2105", "pure F(): Instant { return «\"2026-03-01T12:00:00\"» }"),
+        ("traps", "analysis", "ERR TRULIC2002", "pure F(): Instant { return Moment }"),
+        ("traps", "syntax", "ERR TRULIC1015", "pure F(a: Integer): Integer {\n verify \"x\" { (1) == 1 }\n return a\n}"),
+        ("traps", "analysis", "ERR TRULIC2173", "pure Fee(q: Quantity): Integer {\n return 1\n verify \"x\" {\n (1) == 1\n (0) rejects Quantity.NotPositive\n }\n}"),
     ];
 }

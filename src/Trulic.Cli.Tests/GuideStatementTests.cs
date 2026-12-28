@@ -45,7 +45,7 @@ public sealed partial class GuideStatementTests : IDisposable
     {
         var modules = Allowed.Select(statement => Quoting(statement.Topic, statement.Module)).Concat(
         [
-            Printed("functions", "Shop.Invoices"), Printed("capabilities", "Shop.Offers"), Printed("verification", "Shop.Discounts"),
+            Printed("types", "Shop.Catalog"), Printed("functions", "Shop.Invoices"), Printed("capabilities", "Shop.Offers"), Printed("verification", "Shop.Discounts"),
         ]);
 
         var (exit, output) = Compile(modules);
@@ -66,11 +66,11 @@ public sealed partial class GuideStatementTests : IDisposable
 
         Assert.Equal(1, exit);
         var changed = cases
-            .Select((refused, i) => (refused.Topic, refused.Code, refused.Source, Found: Regex
-                .Matches(output, $@"^  (?:ERR|WRN) (TRULIC\d{{4}}) Case{i}\.trulic", RegexOptions.Multiline)
-                .Select(match => match.Groups[1].Value).ToArray()))
-            .Where(refused => !refused.Found.Contains(refused.Code))
-            .Select(refused => $"trulic guide {refused.Topic}: expected {refused.Code}, found [{string.Join(' ', refused.Found)}] for\n{refused.Source}\n")
+            .Select((refused, i) => (refused.Topic, refused.Report, refused.Source, Found: Regex
+                .Matches(output, $@"^  (?:((?:ERR|WRN) TRULIC\d{{4}}) Case{i}\.trulic\S+|(FAIL) Case{i}\.trulic\S+) (.*)$", RegexOptions.Multiline)
+                .Select(line => line.Groups[1].Success ? $"{line.Groups[1].Value}: {line.Groups[3].Value}" : $"FAIL {line.Groups[3].Value}").ToArray()))
+            .Where(refused => !refused.Found.Any(report => report.StartsWith(refused.Report, StringComparison.Ordinal)))
+            .Select(refused => $"trulic guide {refused.Topic}: expected {refused.Report}, found\n{string.Join('\n', refused.Found)}\nfor\n{refused.Source}\n")
             .ToArray();
         Assert.True(changed.Length == 0, string.Join('\n', changed));
     }
@@ -126,7 +126,7 @@ public sealed partial class GuideStatementTests : IDisposable
     [Fact]
     public void EachKindOfEvidence_HasTheNameThatTheVerificationTopicGives()
     {
-        var (exit, output) = Compile(
+        string[] modules =
         [
             Quoting("verification", """
                 module Policy
@@ -141,7 +141,7 @@ public sealed partial class GuideStatementTests : IDisposable
                 }
                 """),
             """
-            module Desk
+            module Passes
 
             import Policy
 
@@ -150,6 +150,7 @@ public sealed partial class GuideStatementTests : IDisposable
 
                 verify "example" { (20) == false }
                 verify "sample" forall (n) { (n) == (n < 20) }
+                verify "one input" forall (n) where n == 133789 { (n) == false }
             }
             pure Same(n: Integer): Integer {
                 return n
@@ -164,19 +165,50 @@ public sealed partial class GuideStatementTests : IDisposable
                 verify "no answer" forall (text) { (text) != text }
             }
             """,
-        ]);
+        ];
+        (string, string)[] Names(string module) => [.. Regex
+            .Matches(File.ReadAllText(Path.Combine(_root, "docs", "generated", module + ".md")), @"\*\*([^*]+)\*\* _\[([^\]]+)\]_")
+            .Select(match => (match.Groups[1].Value, match.Groups[2].Value))];
+
+        var (exit, output) = Compile(modules);
 
         Assert.True(exit == 0, output);
-        var page = File.ReadAllText(Path.Combine(_root, "docs", "generated", "Desk.md"));
         Assert.Equal(
-            [("example", "verified"), ("sample", "sampled(200)"), ("one", "verified"), ("proof", "proven"), ("a", "verified"), ("no answer", "refused")],
-            Regex.Matches(page, @"\*\*([^*]+)\*\* _\[([^\]]+)\]_").Select(match => (match.Groups[1].Value, match.Groups[2].Value)));
-        var topic = GuideCommandTests.Guide("verification").Output;
-        Assert.All(["verified", "sampled(200)", "proven", "refused"],
-            name => Assert.Contains($"`{name}`", topic, StringComparison.Ordinal));
+            [
+                ("example", "verified"), ("sample", "sampled(200)"), ("one input", "sampled(1)"),
+                ("one", "verified"), ("proof", "proven"),
+                ("a", "verified"), ("no answer", "refused"),
+            ], Names("Passes"));
         var log = File.ReadAllText(Path.Combine(_root, "docs", "generated", "DECISIONS.md"));
         Assert.Contains("Open questions", log, StringComparison.Ordinal);
         Assert.Contains("Does the last day count?", log, StringComparison.Ordinal);
+
+        (exit, output) = Compile([.. modules, """
+            module Fails
+
+            import Policy
+
+            pure Quote(n: Integer): Boolean {
+                return Approved(n)
+
+                verify "example" { (20) == false }
+                verify "no input" forall (n) where n > 0 && n < 1 { (n) == true }
+            }
+            pure Same(n: Integer): Integer {
+                return n
+
+                verify "one" { (1) == 1 }
+                verify "limit" forall (n) { (n) <= 10 }
+            }
+            """]);
+
+        Assert.Equal(1, exit);
+        Assert.Equal([("example", "verified"), ("no input", "unverified"), ("one", "verified"), ("limit", "failed")], Names("Fails"));
+        Assert.Matches(@"(?m)^  ERR TRULIC3007 Fails\.trulic\S+ Forall claim 'no input'", output);
+        Assert.Contains("counter-example: n = 11", output, StringComparison.Ordinal);
+        var topic = GuideCommandTests.Guide("verification").Output;
+        Assert.All(["verified", "proven", "sampled(N)", "failed", "unverified", "refused"],
+            name => Assert.Contains($"`{name}`", topic, StringComparison.Ordinal));
     }
 
     [Fact]
