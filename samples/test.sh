@@ -23,6 +23,9 @@ export TrulicVersion=${package#Trulic.Runtime.}
 
 # Two builds of one commit have the same version, so the shared package folder can hold an older one.
 export NUGET_PACKAGES="$work/packages"
+# The restore output of a build points at that folder. `dotnet test` reads it before it restores, and finds no tests
+# when the folder is gone.
+export ArtifactsPath="$work/build"
 export RestoreConfigFile="$work/nuget.config"
 cat > "$RestoreConfigFile" <<CONFIG
 <configuration>
