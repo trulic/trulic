@@ -187,7 +187,7 @@
     "decisions": {
       "patterns": [
         {
-          "match": "(#)([0-9]+|[\\p{Lu}][\\p{L}\\p{Nd}_.]*)?",
+          "match": "(#)([0-9]+|[\\p{L}][\\p{L}\\p{Nd}_.]*)?",
           "captures": {
             "1": { "name": "punctuation.definition.decision.trulic" },
             "2": { "name": "entity.name.label.decision.trulic" }

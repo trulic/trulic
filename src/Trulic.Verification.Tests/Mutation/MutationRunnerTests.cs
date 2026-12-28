@@ -517,6 +517,28 @@ public sealed class MutationRunnerTests : IDisposable
     }
 
     [Fact]
+    public void ADecisionOutsideTheImportGraphDoesNotKillASurvivor()
+    {
+        const string rule = """
+            module Orders
+            pure Fee(loyal: Boolean, price: Integer): Integer {
+                if (loyal) { return price }
+                return 2
+                verify "loyal" { (true, 2) == 2 }
+            }
+            """;
+        const string definition = """
+            module Policy
+            [#Rate]: "Charge?"
+            """;
+        using var runner = new MutationRunner();
+        var plain = runner.Run(Baseline(rule)).Variants;
+        var marked = runner.Run(Baseline(rule.Replace("return 2", "return 2 [#Policy.Rate]", StringComparison.Ordinal), definition)).Variants;
+        Assert.Contains(plain, v => v.Outcome == MutationVariantOutcome.Indistinguishable);
+        Assert.Equal(plain.Select(v => (v.Variant.Op, v.Outcome)), marked.Select(v => (v.Variant.Op, v.Outcome)));
+    }
+
+    [Fact]
     public void CheckOperandDrop_RequiresRowsForASoleConditionAndEachAlternative()
     {
         var baseline = Baseline("""

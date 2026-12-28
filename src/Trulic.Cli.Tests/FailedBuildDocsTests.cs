@@ -84,6 +84,37 @@ public sealed class FailedBuildDocsTests : IDisposable
     private static string ReadGenerated(string root, string name) =>
         File.ReadAllText(Path.Combine(root, "docs", "generated", name));
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AFailedModuleStillProtectsItsSharedDecision(bool syntaxError)
+    {
+        var root = NewRoot();
+        File.WriteAllText(Path.Combine(root, "Rates.trulic"), """
+            module Rates [#InternalTerms]
+            [#InternalTerms]: "Confidential policy" { reference "https://example.com/hidden" }
+            """);
+        File.WriteAllText(Path.Combine(root, "Billing.trulic"), $$"""
+            module Billing
+            tag Secret redacts
+            pure Fee(pin: @Secret Integer): Integer {
+                return pin [#Rates.InternalTerms]
+                verify "identity" { (2) == 2 }
+            }
+            const Wrong: Integer = {{(syntaxError ? "" : "\"bad\"")}}
+            """);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(root, "compile", []);
+        Assert.True(exit == 1, output);
+        var json = ReadGenerated(root, "docs.json");
+        var decisions = JsonNode.Parse(json)!["decisions"]?.AsArray();
+        if (syntaxError)
+            Assert.Null(decisions);
+        else
+            Assert.True(Assert.Single(decisions!)!["restricted"]!.GetValue<bool>());
+        foreach (var text in GeneratedEntries(root).Select(name => ReadGenerated(root, name)).Append(output))
+            Assert.DoesNotMatch("InternalTerms|Confidential policy|example.com/hidden", text);
+    }
+
     private string ExampleLibrary()
     {
         var root = NewRoot();

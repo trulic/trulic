@@ -59,9 +59,12 @@ public sealed partial class Parser
         }
         else
         {
+            while (!definition && IsAnyName(Kind) && Peek().Kind == TokenKind.Dot)
+            {
+                Advance();
+                Advance();
+            }
             Expect(TokenKind.TypeIdentifier, "to name the decision");
-            while (!definition && Match(TokenKind.Dot))
-                Expect(TokenKind.TypeIdentifier, "after the dot in the decision name");
         }
     }
 

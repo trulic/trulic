@@ -26,17 +26,16 @@ internal sealed partial class TreeDocBuilder
     {
         var definition = new DecisionDefinitionSyntax(node);
         var header = T("[" + MarkerText(definition.Marker!) + "]: " + Quote(definition.Question!));
-        if (definition.Secret)
-            header = Doc.Concat(T("@Secret"), Doc.Hardline, header);
+        var tags = TagLines(node.ChildNodes(SyntaxKind.TagApplication));
         if (node.ChildToken(TokenKind.LBrace) is null)
-            return header;
+            return WithDocAndTags(node, header, tags);
         var fields = definition.Details.Select(field => Member(field.Node, () =>
         {
             var value = field.Reference is { } reference ? "[" + MarkerText(reference) + "]" : Quote(field.Text!);
             var reason = field.Reason is { } text ? " because " + Quote(text) : "";
             return T(field.Key + " " + value + reason);
         })).ToList();
-        return BracedMembers(header, SelfLine(node), fields, Closing(node));
+        return WithDocAndTags(node, BracedMembers(header, SelfLine(node), fields, Closing(node)), tags);
     }
 
     private static IEnumerable<SyntaxNode> WithoutDecisions(SyntaxNode owner) =>

@@ -30,7 +30,7 @@ public static partial class DocSystemBuilder
                 message,
                 check.Because)
             {
-                DecisionIds = Attached(scope.Context.DecisionIndex, check.Syntax),
+                DecisionTarget = Attached(scope, check.Syntax),
                 Uses = Hides(condition) ? [] : scope.Context.Code.Uses(scope.Hir, [check.Condition]),
             });
         }
@@ -91,7 +91,7 @@ public static partial class DocSystemBuilder
                         run?.Execution ?? DocExecution.Unknown, Observed(host, assertion, run)),
                 };
             })],
-            block.Fulfills.ToList()) { Because = block.Because };
+            block.Fulfills.ToList()) { Because = block.Because, DecisionTarget = Attached(scope, block.Syntax) };
     }
 
     private static DocHistory? HistoryOf(BoundVerify block, int index)
@@ -168,6 +168,7 @@ public static partial class DocSystemBuilder
             [.. block.Rows.Select(row => Assertion(scope, row, function, notAllowed: null, taken: null, transitionRows))],
             block.Fulfills.ToList())
         {
+            DecisionTarget = Attached(scope, block.Syntax),
             Because = block.Because,
             NarrowedBy = ClaimDomain.NarrowedBy(scope.Hir, block, target, function),
             Line = block.Location.Line,
@@ -230,7 +231,7 @@ public static partial class DocSystemBuilder
             StartKind = !row.ContinuesHistory && transitionRows && transitions is not null
                 ? ClassifyStartKind(row, shown.From, transitionHost, transitions)
                 : null,
-            DecisionIds = Attached(scope.Context.DecisionIndex, row.Syntax),
+            DecisionTarget = Attached(scope, row.Syntax),
             Checks = DocRowChecks.Of(row, function, scope.Hir),
             InputUses = hidesFlow || shown.Inputs.Any(input => Hides(input.Value.Spelling)) ? []
                 : scope.Context.Code.Uses(scope.Hir, [.. row.Inputs.Skip(row.Query is null ? 0 : 1), .. row.Participants.Take(given)]),

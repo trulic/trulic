@@ -236,7 +236,7 @@ internal sealed class LiveMutationExecutor : ILiveMutationExecutor
         }
         var moduleNames = modules.Select(m => m.Name).OrderBy(n => n, StringComparer.Ordinal).ToList();
 
-        var analysis = SemanticAnalyzer.Analyze(modules, request.Config);
+        var analysis = SemanticAnalyzer.AnalyzeComponent(modules, request.Config);
         if (VerificationPipeline.StopTheRun(analysis.Diagnostics, request.Config))
         {
             return new CapturedBaseline(

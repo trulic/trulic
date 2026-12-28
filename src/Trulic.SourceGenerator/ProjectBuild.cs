@@ -441,7 +441,9 @@ internal static class ProjectBuild
             return;
         }
 
-        var analysis = SemanticAnalyzer.Analyze(parsed, config, paths, directory, projects);
+        var analysis = unparsedOwnSources.Count == 0
+            ? SemanticAnalyzer.Analyze(parsed, config, paths, directory, projects)
+            : SemanticAnalyzer.AnalyzeComponent(parsed, config, paths, directory, projects);
         var resolved = analysis.Modules;
         var ownership = projects is null ? null : ReferenceAnalysis.Own(projects, parsed, resolved, paths);
 

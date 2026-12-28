@@ -670,7 +670,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
             return !VerificationPipeline.StopTheRun(diagnostics, severities);
         }
 
-        var analysis = SemanticAnalyzer.Analyze(moduleList);
+        var analysis = SemanticAnalyzer.AnalyzeComponent(moduleList);
         diagnostics.AddRange(analysis.Diagnostics);
         if (VerificationPipeline.StopTheRun(diagnostics, severities))
             return false;

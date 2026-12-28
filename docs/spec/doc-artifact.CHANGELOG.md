@@ -20,7 +20,7 @@ When the shape changes:
 
 ## 0.76 — Business decisions (#1836, #1837, #1838)
 
-The optional `decisions` list connects open questions and settled answers to their targets. A public entry gives its definition, fields and citations. Checks and verification rows carry the IDs of their public decisions in `decisionIds`. A restricted entry gives only `status` and `restricted`.
+The optional `decisions` list connects open questions and settled answers to their targets. A public entry gives its definition, fields and citations. A check, verification block, claim or row with a public decision gives its location in `decisionTarget`. A restricted entry gives only `status` and `restricted`.
 
 ## 0.75 — The state of an example (#1769)
 

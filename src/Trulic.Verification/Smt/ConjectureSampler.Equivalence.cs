@@ -407,11 +407,11 @@ public sealed partial class ConjectureSampler
 
         var baseScope = hir.Analysis.BuiltOver.Select(visible => visible.Name == module.Name ? module : visible).ToArray();
         var checkedScope = baseScope.Select(visible => visible.Name == module.Name ? checkedModule : visible).ToArray();
-        var existingErrors = SemanticAnalyzer.Analyze(baseScope).ModuleDiagnostics
+        var existingErrors = SemanticAnalyzer.AnalyzeComponent(baseScope).ModuleDiagnostics
             .Where(report => report.Diagnostic.Severity == DiagnosticSeverity.Error)
             .Select(report => ShiftDiagnostic(report, module.Name, tree, editedTree, insertOffset, insertedLength))
             .ToArray();
-        var result = SemanticAnalyzer.Analyze(checkedScope);
+        var result = SemanticAnalyzer.AnalyzeComponent(checkedScope);
         var candidateErrors = result.ModuleDiagnostics
             .Where(report => report.Diagnostic.Severity == DiagnosticSeverity.Error)
             .ToArray();

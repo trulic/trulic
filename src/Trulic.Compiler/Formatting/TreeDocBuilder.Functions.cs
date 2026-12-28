@@ -403,9 +403,10 @@ internal sealed partial class TreeDocBuilder
         Doc body;
         if (e.ChildNode(SyntaxKind.TransitionClauses) is { } clauses)
         {
-            body = WithDecisions(e, WithClauses(header, clauses, withUpdates: true));
+            body = WithClauses(WithDecisions(e, header), clauses, withUpdates: true);
         }
         else if (arrows.Count == 1 && otherwise is null && rationale is null
+            && (e.ChildToken(TokenKind.LBrace) is null || e.ChildNode(SyntaxKind.DecisionGroup) is null)
             && (e.ChildToken(TokenKind.LBrace) is null || LineOf(e.LastToken()!) == LineOf(self) || !HasCommentInside(e, self)))
         {
             body = WithDecisions(e, Doc.Concat(header, T(": "), BuildTransitionArrow(arrows[0])));
@@ -520,7 +521,7 @@ internal sealed partial class TreeDocBuilder
         return _tokens[index];
     }
 
-    private static Doc BuildNeverClaim(SyntaxNode claim)
+    private Doc BuildNeverClaim(SyntaxNode claim)
     {
         var ever = claim.ChildTokens(TokenKind.Identifier).Any(t => t.Value == "ever") ? "never ever " : "never ";
         var arrowIndex = claim.Children.ToList().FindIndex(c => c is SyntaxToken { Kind: TokenKind.Arrow });
@@ -528,8 +529,8 @@ internal sealed partial class TreeDocBuilder
         var target = claim.Children.Skip(arrowIndex + 1).OfType<SyntaxToken>().First(t => t.Kind == TokenKind.TypeIdentifier).Value;
         var doc = T(ever + SourceList(sources) + " => " + target);
         if (claim.ChildToken(TokenKind.StringLiteral) is { } because)
-            return Doc.Concat(doc, T(" because " + Quote(because.Value)));
-        return doc;
+            doc = Doc.Concat(doc, T(" because " + Quote(because.Value)));
+        return WithDecisions(claim, doc);
     }
 
     // The source states of a `never` claim, `init` first.

@@ -995,7 +995,9 @@ public sealed class TrulicWorkspace
         else
         {
             tables = BuildSymbolTables(modules);
-            var analysisResult = SemanticAnalyzer.Analyze(modules, _projectConfig);
+            var analysisResult = modules.Count == _documents.Count
+                ? SemanticAnalyzer.Analyze(modules, _projectConfig, configDirectory: RootPath)
+                : SemanticAnalyzer.AnalyzeComponent(modules, _projectConfig, configDirectory: RootPath);
             resultModules = analysisResult.Modules;
             moduleDiagnostics = analysisResult.ModuleDiagnostics;
             hir = analysisResult.Hir;

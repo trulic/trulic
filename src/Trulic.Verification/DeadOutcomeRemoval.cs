@@ -163,7 +163,7 @@ public static class DeadOutcomeRemoval
                 return null;
             var modules = new List<ParsedModule> { module };
             modules.AddRange(others.Where(m => !string.Equals(m.Name, module.Name, StringComparison.Ordinal)));
-            return RejectedFor(SemanticAnalyzer.Analyze(modules, config).Diagnostics, config);
+            return RejectedFor(SemanticAnalyzer.AnalyzeComponent(modules, config).Diagnostics, config);
         }
         return Errors(before) == 0 && Errors(after) == 0;
     }

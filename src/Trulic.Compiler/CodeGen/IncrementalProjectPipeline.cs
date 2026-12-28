@@ -312,7 +312,7 @@ internal static class IncrementalProjectPipeline
         var (resolvedModules, identityDiagnostics) = SemanticAnalyzer.ResolveIdentities(
             parsedModules, modulePaths, config, configDirectory, projects: null);
 
-        if (identityDiagnostics.Count > 0 || !CanPartitionSafely(resolvedModules))
+        if (identityDiagnostics.Count > 0 || resolvedModules.Any(DecisionIndex.MayHaveDecisions) || !CanPartitionSafely(resolvedModules))
         {
             return FullPlan(parsedModules, modulePaths, config, configDirectory, mode);
         }

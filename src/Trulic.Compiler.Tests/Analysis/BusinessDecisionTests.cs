@@ -1,6 +1,7 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Docs;
 
 namespace Trulic.Compiler.Tests.Analysis;
 
@@ -51,6 +52,55 @@ public class BusinessDecisionTests
         var result = SemanticAnalyzer.Analyze([module], configDirectory: Path.GetTempPath());
         var error = Assert.Single(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal((code, 2), (error.Code, error.Location.Line));
+    }
+
+    [Fact]
+    public void WithoutAProjectRootTheCompilerCannotValidateFiles()
+    {
+        var module = TrulicParser.Parse("""
+            module Orders [#1]
+            [#1]: "Fee?" { reference "../other.txt" reference "missing.txt" }
+            """);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        Assert.Equal(2, analysis.Diagnostics.Count(d => d.Code == DiagnosticCodes.InvalidDecisionReference));
+    }
+
+    [Fact]
+    public void RestrictedDiagnosticsLocateTheDefinitionOnlyForTheAuthor()
+    {
+        var module = TrulicParser.Parse("""
+            module Policy [#Terms]
+            @Secret
+            [#Terms]: "Confidential" {
+                reference [#Missing]
+                reference "missing.txt"
+            }
+            """);
+        var result = SemanticAnalyzer.Analyze([module]);
+        var errors = result.ModuleDiagnostics.Where(d => d.Diagnostic.Code == DiagnosticCodes.InvalidDecisionReference).ToArray();
+        Assert.Equal([("Policy", 4), ("Policy", 5)], errors.Select(e => (e.ModuleName, e.Diagnostic.Location.Line)));
+        var redaction = new DocDiagnosticRedaction([module]);
+        Assert.All(errors, e => Assert.Equal(
+            new DocBuildDiagnostic(DiagnosticCodes.InvalidDecisionReference, DocDiagnosticSeverity.Error,
+                "Restricted decision", null, null, null, null, null),
+            redaction.ToDocDiagnostic(e.Diagnostic, e.ModuleName, "Policy.trulic")));
+    }
+
+    [Fact]
+    public void ProtectionFollowsTheMarkedField()
+    {
+        var module = TrulicParser.Parse("""
+            module Prices
+            tag Secret redacts
+            shape Quote {
+                @Secret Pin: Integer [#Terms]
+                Rate: Integer [#Terms, #"Public rate?"]
+            }
+            [#Terms]: "Confidential"
+            """);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        Assert.Equal([true, false], analysis.Decisions.Entries.Select(e => e.Restricted));
+        Assert.Single(analysis.Diagnostics, d => d.Code == DiagnosticCodes.RestrictedDecision);
     }
 
     [Fact]

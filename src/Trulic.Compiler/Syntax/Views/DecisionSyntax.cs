@@ -17,7 +17,8 @@ public sealed class DecisionMarkerSyntax : SyntaxView
     public string? Number => Token(TokenKind.IntegerLiteral)?.Value;
     public string? Name => Number ?? Node.ChildTokens(TokenKind.TypeIdentifier).LastOrDefault()?.Value;
     public string? Qualifier => Token(TokenKind.Dot) is null ? null
-        : string.Join(".", Node.ChildTokens(TokenKind.TypeIdentifier).Select(t => t.Value).Take(Node.ChildTokens(TokenKind.Dot).Count()));
+        : string.Join(".", Node.ChildTokens().Where(t => t.Kind is TokenKind.Identifier or TokenKind.TypeIdentifier)
+            .Select(t => t.Value).Take(Node.ChildTokens(TokenKind.Dot).Count()));
 }
 
 public sealed class DecisionDefinitionSyntax : SyntaxView

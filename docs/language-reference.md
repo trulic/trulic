@@ -875,7 +875,8 @@ The answer does not change the result of either row.
 
 Put the group before the opening brace of a declaration, branch, transition, example, verification block or universal claim.
 For a module header, field, case, check, single transition, `let`, `return`, `reject` or verification row, put it at the end.
-Place it after a check's `because` clause. On a type alias or extern, put it after the declared type.
+Place it after a check's `because` clause. A marker after the last check on a transition belongs to that check.
+Use braces to mark the transition itself. Put a marker on a `never` or `never ever` claim after its optional reason. On a type alias or extern, put it after the declared type.
 A marker after a match arm belongs to the whole arm. Use braces around the statements to mark a return inside the arm.
 An operator, literal or part of an expression cannot take a marker.
 

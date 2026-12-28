@@ -210,11 +210,8 @@
           },
           "description": "The outcomes the row's subject took when the build ran it, each with the owner whose body holds it, sorted: the outcomes coverage credits to the row. A call the row's inputs or expected value make takes none. Absent when the build did not run the row; a forall claim's rows have none, since a proof or a sample runs no row."
         },
-        "decisionIds": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
+        "decisionTarget": {
+          "$ref": "#/$defs/decisionLocation"
         },
         "history": {
           "$ref": "#/$defs/history",
@@ -501,11 +498,8 @@
           "type": "string",
           "description": "The `because \"…\"` rationale."
         },
-        "decisionIds": {
-          "type": "array",
-          "items": {
-            "type": "string"
-          }
+        "decisionTarget": {
+          "$ref": "#/$defs/decisionLocation"
         },
         "uses": {
           "type": "array",
@@ -2194,6 +2188,9 @@
           "items": {
             "type": "string"
           }
+        },
+        "decisionTarget": {
+          "$ref": "#/$defs/decisionLocation"
         },
         "because": {
           "type": "string",
@@ -5592,6 +5589,9 @@
           "items": {
             "type": "string"
           }
+        },
+        "decisionTarget": {
+          "$ref": "#/$defs/decisionLocation"
         },
         "because": {
           "type": "string",

@@ -2325,6 +2325,7 @@ public sealed partial class Parser
                 Current,
                 help: "a conditional ban is a `check ... rejects` clause on the arrow");
         }
+        ParseDecisions();
     }
 
     private void ParseTransitionSources(bool patterns = true)
@@ -2452,15 +2453,14 @@ public sealed partial class Parser
             return;
         }
 
+        ParseDecisions(beforeBrace: true);
         if (clausesOnlyAllowed && !hasRationale && Kind != TokenKind.LBrace
             && (NextPastNewlinesIsContextual("check") || NextPastNewlinesIsContextual("with") || NextPastNewlinesIsContextual("emits") || NextPastNewlinesIsContextual("fulfills")))
         {
             ParseTransitionClauses();
-            ParseDecisions();
             return;
         }
 
-        ParseDecisions(beforeBrace: true);
         Expect(TokenKind.LBrace, $"to open the transition `{name.Value}`",
             help: !clausesOnlyAllowed
                 ? $"a transition is one arrow, `{name.Value}: From => To`, or a block of arrows, `{name.Value} {{ From => To ... }}`"

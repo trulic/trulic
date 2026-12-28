@@ -77,11 +77,13 @@ internal sealed class DecisionIndex
             var owner = group.Node.Parent!;
             var declaration = module.Declarations.FirstOrDefault(d => !d.Synthesized &&
                 d.Syntax.Span.Start <= owner.Span.Start && d.Syntax.Span.End >= owner.Span.End);
-            var restricted = declaration is null ? module.Declarations.Any(Hidden) : Hidden(declaration);
+            var restricted = owner.Kind == SyntaxKind.FieldDeclaration
+                ? HasProtectedTag(owner) || declaration is not null && HasProtectedTag(declaration.Syntax)
+                : declaration is null ? module.Declarations.Any(Hidden) : Hidden(declaration);
             var seen = new HashSet<BusinessDecision>();
             foreach (var marker in group.Markers)
             {
-                var decision = marker.Question is null ? Lookup(module.Name, marker) : Add(module.Name, marker, null);
+                var decision = marker.Question is null ? Lookup(module.Name, marker, restricted) : Add(module.Name, marker, null);
                 if (decision is null) continue;
                 if (!seen.Add(decision) || (marker.Number is not null && decision.Targets.Count > 0))
                 {
@@ -93,14 +95,16 @@ internal sealed class DecisionIndex
 
             bool Hidden(BoundDecl decl) =>
                 disclosure.ProtectsEvidence(module, decl) || disclosure.Implementations.Contains(module.Name + "." + decl.Name)
-                || decl.Syntax.DescendantNodes().Any(n => n.Kind == SyntaxKind.TagApplication &&
-                    n.ChildToken(TokenKind.TypeIdentifier) is { } tag && disclosure.Tags.Contains(tag.Value));
+                || decl.Syntax.DescendantNodesAndSelf().Any(HasProtectedTag);
+
+            bool HasProtectedTag(SyntaxNode node) => node.ChildNodes(SyntaxKind.TagApplication).Any(n =>
+                n.ChildToken(TokenKind.TypeIdentifier) is { } tag && disclosure.Tags.Contains(tag.Value));
         }
 
         foreach (var entry in index.Entries)
         {
             if (entry.Targets.Count == 0)
-                Error(entry.Module, entry.Marker, "Attach this decision to a target. A citation alone does not count.");
+                Error(entry.Module, entry.Marker, "Attach this decision to a target. A citation alone does not count.", entry.Restricted);
             if (entry.Definition is { } definition)
             {
                 var keys = new HashSet<string>(StringComparer.Ordinal);
@@ -108,26 +112,26 @@ internal sealed class DecisionIndex
                 {
                     if (field.Key is not { } key) continue;
                     if (!keys.Add(key) && key is not ("alternative" or "reference" or "consequence"))
-                        Error(entry.Module, field, "Write this decision field only once.");
+                        Error(entry.Module, field, "Write this decision field only once.", entry.Restricted);
                     if (key == "date" && !DateTime.TryParseExact(field.Text, "yyyy-MM-dd",
                         CultureInfo.InvariantCulture, DateTimeStyles.None, out _))
-                        Error(entry.Module, field, "Use a calendar date in YYYY-MM-DD format.");
+                        Error(entry.Module, field, "Use a calendar date in YYYY-MM-DD format.", entry.Restricted);
                     if (field.Reference is { } reference)
-                        Lookup(entry.Module, reference);
+                        Lookup(entry.Module, reference, entry.Restricted);
                     else if (key == "reference" && field.Text is { } value)
                         CheckReference(entry, field, value);
                 }
                 if (keys.Overlaps(["decision", "team", "date", "because", "method", "consequence"])
                     && !keys.IsSupersetOf(["decision", "date", "because"]))
-                    Error(entry.Module, definition, "A settled decision needs a decision, a date and a reason with `because`.");
+                    Error(entry.Module, definition, "A settled decision needs a decision, a date and a reason with `because`.", entry.Restricted);
             }
 
             if (entry.Restricted && entry.Definition is { Secret: false } && entry.Targets.Any(t => !t.Restricted))
-                Report(entry.Module, null, DiagnosticCodes.RestrictedDecision, DiagnosticSeverity.Warning,
-                    "A protected target restricts a shared decision.");
+                Report(entry.Module, entry.Marker, DiagnosticCodes.RestrictedDecision, DiagnosticSeverity.Warning,
+                    "A protected target restricts a shared decision.", restricted: true);
             if (!entry.Settled)
-                Report(entry.Module, entry.Restricted ? null : entry.Marker, DiagnosticCodes.OpenBusinessQuestion,
-                    DiagnosticSeverity.Info, entry.Restricted ? "Restricted decision. Open." : "Open question. " + entry.Question);
+                Report(entry.Module, entry.Marker, DiagnosticCodes.OpenBusinessQuestion,
+                    DiagnosticSeverity.Info, entry.Restricted ? "Restricted decision. Open." : "Open business question.", entry.Restricted);
         }
         return index;
 
@@ -142,7 +146,7 @@ internal sealed class DecisionIndex
             return decision;
         }
 
-        BusinessDecision? Lookup(string module, DecisionMarkerSyntax marker)
+        BusinessDecision? Lookup(string module, DecisionMarkerSyntax marker, bool restricted)
         {
             var target = marker.Qualifier ?? module;
             if (marker.Name is { } name && names.TryGetValue((target, name), out var decision)
@@ -152,7 +156,7 @@ internal sealed class DecisionIndex
                 return decision;
             }
             Report(module, marker, DiagnosticCodes.InvalidDecisionReference, DiagnosticSeverity.Error,
-                "No such decision in this project. Use the full module name for a decision in another module.");
+                "No such decision in this project. Use the full module name for a decision in another module.", restricted);
             return null;
         }
 
@@ -165,8 +169,8 @@ internal sealed class DecisionIndex
                 if (trackers.TryGetValue(prefix!, out var template))
                     index._destinations.Add(field.Node, template.Replace("{id}", value.Substring(prefix!.Length + 1)));
                 else
-                    Report(entry.Module, entry.Restricted ? null : field, DiagnosticCodes.FulfillsUnknownTracker,
-                        DiagnosticSeverity.Warning, "No tracker is configured for this decision reference.");
+                    Report(entry.Module, field, DiagnosticCodes.FulfillsUnknownTracker,
+                        DiagnosticSeverity.Warning, "No tracker is configured for this decision reference.", entry.Restricted);
                 return;
             }
             if (Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https")
@@ -177,21 +181,23 @@ internal sealed class DecisionIndex
             var root = project?.Directory ?? directory;
             var relative = ProjectFolders.Normalize(value);
             if (relative is not null && relative.IndexOfAny([':', '*', '?', '[', ']']) < 0
-                && (root is null || IsProjectFile(root, relative)))
+                && root is not null && IsProjectFile(root, relative))
             {
                 index._destinations.Add(field.Node, relative);
                 return;
             }
-            Report(entry.Module, entry.Restricted ? null : field, DiagnosticCodes.InvalidDecisionReference, DiagnosticSeverity.Error,
-                "Reference a file inside the project, an HTTP(S) URL, a tracker ID or a decision.");
+            Report(entry.Module, field, DiagnosticCodes.InvalidDecisionReference, DiagnosticSeverity.Error,
+                "Reference a file inside the project, an HTTP(S) URL, a tracker ID or a decision.", entry.Restricted);
         }
 
-        void Error(string module, SyntaxView at, string message) =>
-            Report(module, at, DiagnosticCodes.InvalidDecision, DiagnosticSeverity.Error, message);
+        void Error(string module, SyntaxView at, string message, bool restricted = false) =>
+            Report(module, at, DiagnosticCodes.InvalidDecision, DiagnosticSeverity.Error, message, restricted);
 
-        void Report(string module, SyntaxView? at, string code, DiagnosticSeverity severity, string message) =>
-            diagnostics.Add(new ModuleDiagnostic(at is null ? null : module, new Diagnostic(code, message, severity,
-                at?.Location ?? new SourceLocation(1, 1))));
+        void Report(string module, SyntaxView at, string code, DiagnosticSeverity severity, string message, bool restricted = false) =>
+            diagnostics.Add(new ModuleDiagnostic(module, new Diagnostic(code, message, severity, at.Location)
+            {
+                RestrictedDecision = restricted,
+            }));
     }
 
     private static bool IsProjectFile(string root, string relative) =>

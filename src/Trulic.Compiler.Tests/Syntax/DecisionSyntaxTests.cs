@@ -57,6 +57,42 @@ public class DecisionSyntaxTests
             """, SyntaxKind.MatchArm, SyntaxKind.ReturnStatement, SyntaxKind.MatchArm, SyntaxKind.TableRow);
     }
 
+    [Fact]
+    public void ATransitionMarkerStaysOnTheTransitionWhenTheArrowEndsInACheck() =>
+        Check("""
+            module Publishing
+            union Status {
+                Draft
+                Published
+                transitions {
+                    Publish(ok: Boolean) [#"Final?"] { Draft => Published check ok rejects Denied.No }
+                }
+            }
+            """, SyntaxKind.Transition);
+
+    [Fact]
+    public void NegativeClaimsKeepTheirOwnQuestions() =>
+        Check("""
+            module Publishing
+            union Status {
+                Draft
+                Published
+                transitions {
+                    Publish: Draft => Published
+                    never Published => Draft because "audit" [#"Final?"]
+                    never ever Published => Draft [#"Reissue?"]
+                }
+            }
+            """, SyntaxKind.NeverClaim, SyntaxKind.NeverClaim);
+
+    [Fact]
+    public void QualifiedMarkersKeepLowercaseModulePathsAndDefinitionComments() =>
+        Check("""
+            module Orders [#pricing.Fees.Rate]
+            @Secret // keep internal
+            [#Limit]: "How much?" { reference [#pricing.Fees.Rate] }
+            """, SyntaxKind.ModuleHeader);
+
     private static void Check(string input, params SyntaxKind[] expected)
     {
         var before = TrulicParser.Parse(input);

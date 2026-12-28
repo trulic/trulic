@@ -501,7 +501,6 @@ public static partial class DocumentationMarkdownEmitter
         if (module.Project is { } project)
             sb.Append("_Project: `").Append(project).Append("`_\n\n");
 
-        WriteTargets(docs, page);
         var imports = sb.Length;
         if (module.EmitNamespace is { } emitNamespace)
             sb.Append("_Emit namespace: `").Append(emitNamespace).Append("`_\n\n");
@@ -592,6 +591,8 @@ public static partial class DocumentationMarkdownEmitter
             WriteDeclarations(DeclarationHeadings.PrivateOnes, functions: true);
         }
 
+        page.Decisions?.Remaining(page);
+
         // The module's figure, once (#1382): the trust report does not repeat it.
         if (module.Evidence is { } total)
         {
@@ -640,12 +641,7 @@ public static partial class DocumentationMarkdownEmitter
             docs.Explanations is { Language: "en" } layer && layer.Items.TryGetValue(owner, out var labels)
                 ? new(EscapeInline(labels.WhenTrue), EscapeInline(labels.WhenFalse)) : null;
 
-        public void Decisions(IReadOnlyList<string> ids)
-        {
-            foreach (var id in ids)
-                if (docs.Decisions.FirstOrDefault(d => d.Id == id) is { } entry)
-                    AppendDecision(Builder, docs, entry);
-        }
+        public DecisionPassages? Decisions { get; } = docs.Decisions.Count == 0 ? null : new(docs, module.Name);
 
         public string Link(string text) => TrackerLinkSubstitution.Apply(text, Trackers);
 
@@ -686,6 +682,7 @@ public static partial class DocumentationMarkdownEmitter
         public void Relationships()
         {
             if (Current is not { } links) return;
+            Decisions?.Remaining(this, links.Target.Name);
             if (links.Target.Kind != "function")
                 Reader?.Title(Builder.Length, links.Target.Name);
             var start = Builder.Length;
@@ -851,7 +848,7 @@ public static partial class DocumentationMarkdownEmitter
             sb.Append(InlineCode(check.Label)).Append(' ');
         }
         sb.Append(InlineCode(check.Condition)).Append(" rejects ").Append(InlineCode(check.Rejects));
-        page.Decisions(check.DecisionIds);
+        sb.Append(page.Decisions?.At(page, check.DecisionTarget));
         if (check.Because is not null)
         {
             if (page.Reader is not null) sb.Append(" · Author’s reason");
@@ -1420,6 +1417,7 @@ public static partial class DocumentationMarkdownEmitter
             if (page.Reader is { } reader)
                 sb.Append(reader.Passage(DocEvidenceLinks.BlockAnchor(anchorBase, block), "Examples", v.Result));
             page.Label(v.Name);
+            sb.Append(page.Decisions?.At(page, v.DecisionTarget));
             AppendDocSummary(sb, v.Docs);
             if (v.Because is { } reason) sb.Append(" — because ").Append(EscapeInline(reason));
             if (v.Result is ClaimResult.Verified && v.Assertions.Any(a => a.Example?.Result is not ClaimResult.Verified))
@@ -1462,7 +1460,7 @@ public static partial class DocumentationMarkdownEmitter
                     };
                     sb.Append(' ').Append(execution);
                 }
-                page.Decisions(assertion.DecisionIds);
+                sb.Append(page.Decisions?.At(page, assertion.DecisionTarget));
                 sb.Append('\n');
                 AppendChecks(sb, assertion);
             }
@@ -1503,6 +1501,7 @@ public static partial class DocumentationMarkdownEmitter
             var claimAnchor = DocEvidenceLinks.ClaimAnchor(anchorBase, index);
             sb.Append("- ").Append(page.Reader?.Passage(claimAnchor, "Claim", claim.Result) ?? page.AnchorAt(claimAnchor));
             page.Label(claim.Name);
+            sb.Append(page.Decisions?.At(page, claim.DecisionTarget));
             AppendDocSummary(sb, claim.Docs);
             if (claim.Because is { } reason) sb.Append(" — because ").Append(EscapeInline(reason));
             AppendResult(page, claim.Result);
@@ -1517,7 +1516,7 @@ public static partial class DocumentationMarkdownEmitter
             foreach (var assertion in claim.Assertions)
             {
                 sb.Append("  - ").Append(FormatVerifyAssertion(assertion));
-                page.Decisions(assertion.DecisionIds);
+                sb.Append(page.Decisions?.At(page, assertion.DecisionTarget));
                 sb.Append('\n');
                 AppendChecks(sb, assertion);
             }
@@ -1734,7 +1733,7 @@ public static partial class DocumentationMarkdownEmitter
         page.Reader?.Commands(sb.Length, anchorBase, graph, coverage);
         if (graph.WholeRecord)
             WriteRecordCommands(page, graph.Commands, anchorBase);
-        WriteFacts(sb, graph);
+        WriteFacts(page, graph);
         if (!graph.WholeRecord)
         {
             if (coverage is not null)
@@ -1792,8 +1791,9 @@ public static partial class DocumentationMarkdownEmitter
           .Append("\n\n");
     }
 
-    private static void WriteFacts(StringBuilder sb, DocTransitionGraph graph)
+    private static void WriteFacts(Page page, DocTransitionGraph graph)
     {
+        var sb = page.Builder;
         var facts = graph.Handles.SelectMany(group => group.Members).ToList();
         if (facts.Count == 0)
             return;
@@ -1803,13 +1803,13 @@ public static partial class DocumentationMarkdownEmitter
             var name = InlineCode(EscapePipe(fact.Text));
             foreach (var arrow in fact.Arrows)
                 sb.Append("| ").Append(name).Append(" | ").Append(InlineCode(EscapePipe(arrow.Text)))
-                  .Append(arrow.Uncertified ? " (uncertified)" : "").Append(CheckSpans(arrow.Checks)).Append(" |\n");
+                  .Append(arrow.Uncertified ? " (uncertified)" : "").Append(CheckSpans(page, arrow.Checks)).Append(" |\n");
         }
         sb.Append('\n');
     }
 
-    private static string CheckSpans(IReadOnlyList<DocCheck> checks) =>
-        string.Concat(checks.Select(check => " " + CheckCode(check)));
+    private static string CheckSpans(Page page, IReadOnlyList<DocCheck> checks) =>
+        string.Concat(checks.Select(check => " " + CheckCode(check) + page.Decisions?.At(page, check.DecisionTarget)));
 
     private static string CheckCode(DocCheck check) =>
         InlineCode($"check {EscapePipe(check.Condition)} rejects {EscapePipe(check.Rejects)}");
@@ -1840,7 +1840,7 @@ public static partial class DocumentationMarkdownEmitter
                 if (page.Reader is not null && arrow.Anchor.Length > 0)
                     sb.Append(page.Reader.Passage(arrow.Anchor, "Arrow"));
                 sb.Append(InlineCode(EscapePipe(name))).Append(" | ").Append(InlineCode(EscapePipe(arrow.Text)))
-                  .Append(CheckSpans(arrow.Checks)).Append(" |\n");
+                  .Append(CheckSpans(page, arrow.Checks)).Append(" |\n");
             }
             if (command.Otherwise is { } otherwise)
                 sb.Append("| ").Append(InlineCode(EscapePipe(name))).Append(" | ")
@@ -1874,7 +1874,7 @@ public static partial class DocumentationMarkdownEmitter
                         + (step.Unchanged ? $"keeps `{step.To}`" : $"→ `{step.To}`")
                         + string.Concat(step.Emits.Select(e => $", emits `{EscapePipe(e.Name)}`"))
                         + (step.When is { } when ? $" when `{EscapePipe(when)}`" : "")
-                        + CheckSpans(step.Checks)
+                        + CheckSpans(page, step.Checks)
                         + (step.RequiresEvidence ? "" : " (plain arrow; no row owed)")
                         + (step.References.Count == 0 ? "" : " \\[" + string.Join(", ", step.References.Select(reference => EvidenceReference(page, reference))) + "\\]"));
                     if (cell.Otherwise is { } rejects)

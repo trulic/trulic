@@ -32,12 +32,13 @@ public static partial class DocSystemBuilder
     private static string DecisionId(BusinessDecision decision) =>
         decision.Module + "." + (decision.Marker.Name ?? $"inline-{decision.Marker.Location.Line}-{decision.Marker.Location.Column}");
 
-    private static IReadOnlyList<string> Attached(DecisionIndex index, SyntaxNode target)
+    private static DocDecisionLocation? Attached(ModuleScope scope, SyntaxNode target)
     {
-        if (index == DecisionIndex.Empty || target.ChildNode(SyntaxKind.DecisionGroup) is not { } group)
-            return [];
-        return [.. group.ChildNodes(SyntaxKind.DecisionMarker).Select(index.Resolve)
-            .OfType<BusinessDecision>().Where(d => !d.Restricted).Select(DecisionId)];
+        var index = scope.Context.DecisionIndex;
+        if (index == DecisionIndex.Empty || target.ChildNode(SyntaxKind.DecisionGroup) is not { } group
+            || !group.ChildNodes(SyntaxKind.DecisionMarker).Any(m => index.Resolve(m) is { Restricted: false }))
+            return null;
+        return new(scope.Name, target.Location.Line, target.Location.Column);
     }
 
     private static List<DocDecision> Decisions(DecisionIndex index, ISet<string>? documented)
@@ -60,7 +61,8 @@ public static partial class DocSystemBuilder
                 Definition = new(decision.Module, location.Line, location.Column),
                 Fields = [.. (decision.Definition?.Details ?? []).Select(Field)
                     .OrderBy(f => Array.IndexOf(DecisionFieldOrder, f.Kind))],
-                Targets = [.. decision.Targets.OrderBy(t => t.Module, StringComparer.Ordinal).ThenBy(t => t.Owner.Span.Start)
+                Targets = [.. decision.Targets.Where(t => documented is null || documented.Contains(t.Module))
+                    .OrderBy(t => t.Module, StringComparer.Ordinal).ThenBy(t => t.Owner.Span.Start)
                     .Select(t => new DocDecisionTarget(new(t.Module, t.Owner.Location.Line, t.Owner.Location.Column),
                         t.Owner.Kind.ToString(), t.Declaration))],
             });
@@ -71,12 +73,14 @@ public static partial class DocSystemBuilder
         {
             if (field.Reference is not { } citation)
                 return new(field.Key!, field.Text!, field.Reason, index.Destination(field.Node), null);
-            if (index.Resolve(citation.Node) is not { Restricted: false } other)
+            if (index.Resolve(citation.Node) is not { } other)
+                return new("reference", "Unresolved decision", null, null, null);
+            if (other.Restricted || documented is not null && !documented.Contains(other.Module))
                 return new("reference", "Restricted decision", null, null, null);
             return new("reference", other.Question, null, null, DecisionId(other));
         }
     }
 
     private static readonly string[] DecisionFieldOrder =
-        ["context", "decision", "team", "date", "because", "method", "alternative", "consequence", "reference"];
+        ["decision", "team", "date", "because", "context", "method", "alternative", "consequence", "reference"];
 }

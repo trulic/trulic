@@ -24,6 +24,7 @@ public class DecisionLogTests
             }
             [#1]: "One?" { reference [#Policy] }
             [#Policy]: "Charge?" {
+                context "Price list"
                 because "Contract"
                 decision "Keep it."
                 date "2026-06-12"
@@ -34,7 +35,7 @@ public class DecisionLogTests
         var entries = system.Decisions;
         Assert.Equal([("Orders.1", DocDecisionStatus.Open), ("Orders.Policy", DocDecisionStatus.Settled)],
             entries.Select(d => (d.Id, d.Status)));
-        Assert.Equal(["decision", "date", "because", "reference"], entries[1].Fields.Select(f => f.Kind));
+        Assert.Equal(["decision", "date", "because", "context", "reference"], entries[1].Fields.Select(f => f.Kind));
         Assert.Equal("Orders.Policy", Assert.Single(entries[0].Fields).Decision);
         var log = DocumentationMarkdownEmitter.EmitDecisions(system)!;
         Assert.Contains("[Charge?](DECISIONS.md#/decision/Orders.Policy)", log, StringComparison.Ordinal);
@@ -43,6 +44,7 @@ public class DecisionLogTests
         var rows = page.Split('\n').Where(line => line.Contains("==", StringComparison.Ordinal)).ToList();
         Assert.Equal(2, rows.Count);
         Assert.Contains("[One?](DECISIONS.md#/decision/Orders.1)", rows[0], StringComparison.Ordinal);
+        Assert.Contains("id=\"/target/5-9\"", rows[0], StringComparison.Ordinal);
         Assert.DoesNotContain("One?", rows[1], StringComparison.Ordinal);
         var html = Html(system, log);
         foreach (var anchor in new[] { "decisions/decision/Orders.1", "decisions/decision/Orders.Policy", "m-Orders/target/5-9" })

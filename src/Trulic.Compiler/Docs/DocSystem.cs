@@ -325,7 +325,7 @@ public sealed record DocCheck(
     string? Because)
 {
     [DocOptional]
-    public IReadOnlyList<string> DecisionIds { get; init; } = [];
+    public DocDecisionLocation? DecisionTarget { get; init; }
 
     [DocOptional]
     [Description("Qualified names of what the condition uses. Absent when it hides a protected value.")]
@@ -746,6 +746,9 @@ public sealed record DocVerification(
     IReadOnlyList<string> Fulfills)
 {
     [DocOptional]
+    public DocDecisionLocation? DecisionTarget { get; init; }
+
+    [DocOptional]
     [Description("The author's reason for the block, from its `because` clause.")]
     public string? Because { get; init; }
 }
@@ -769,6 +772,9 @@ public sealed record DocForallClaim(
     [property: DocOptional]
     IReadOnlyList<string> Fulfills)
 {
+    [DocOptional]
+    public DocDecisionLocation? DecisionTarget { get; init; }
+
     [DocOptional]
     [Description("The author's reason for the block, from its `because` clause.")]
     public string? Because { get; init; }
@@ -857,7 +863,7 @@ public sealed record DocAssertion(
     IReadOnlyList<DocOutcomeId>? Taken)
 {
     [DocOptional]
-    public IReadOnlyList<string> DecisionIds { get; init; } = [];
+    public DocDecisionLocation? DecisionTarget { get; init; }
 
     [DocOptional]
     [Description("The step of a multi-step example. An independent row has no history.")]

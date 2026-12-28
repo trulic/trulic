@@ -90,25 +90,40 @@ public static partial class DocumentationMarkdownEmitter
         return urls;
     }
 
-    private static void WriteTargets(DocSystem docs, Page page)
+    private sealed class DecisionPassages(DocSystem docs, string module)
     {
-        var targets = docs.Decisions.SelectMany(d => d.Targets.Select(t => (Target: t, Decision: d)))
-            .Where(item => item.Target.Location.Module == page.Module).GroupBy(item => item.Target)
-            .OrderBy(g => g.Key.Location.Line).ThenBy(g => g.Key.Location.Column);
-        var first = true;
-        foreach (var group in targets)
-        {
-            if (first) page.Builder.Append("## Business decisions\n\n");
-            first = false;
-            page.Builder.Append("- ").Append(page.Anchor(TargetAnchor(group.Key.Location)))
-                .Append(TargetName(group.Key)).Append(" · ").Append(Location(docs, group.Key.Location));
-            foreach (var (_, entry) in group) AppendDecision(page.Builder, docs, entry);
-            page.Builder.Append('\n');
-        }
-        if (!first) page.Builder.Append('\n');
-    }
+        private readonly ILookup<DocDecisionLocation, (DocDecisionTarget Target, DocDecision Decision)> _targets =
+            docs.Decisions.SelectMany(d => d.Targets.Where(t => t.Location.Module == module)
+                .Select(t => (Target: t, Decision: d))).ToLookup(item => item.Target.Location);
+        private readonly HashSet<DocDecisionLocation> _written = [];
 
-    private static void AppendDecision(StringBuilder sb, DocSystem docs, DocDecision entry) =>
-        sb.Append(" · ").Append(entry.Status).Append(" [").Append(EscapeInline(entry.Question!)).Append("](")
-            .Append(DecisionLink(docs, entry.Id!)).Append(')');
+        public string At(Page page, DocDecisionLocation? location)
+        {
+            if (location is null || !_targets.Contains(location)) return "";
+            var sb = new StringBuilder();
+            if (_written.Add(location)) sb.Append(page.Anchor(TargetAnchor(location)));
+            foreach (var (_, entry) in _targets[location])
+                sb.Append(" · ").Append(entry.Status).Append(" [").Append(EscapeInline(entry.Question!)).Append("](")
+                    .Append(DecisionLink(docs, entry.Id!)).Append(')');
+            return sb.ToString();
+        }
+
+        public void Remaining(Page page, string? declaration = null)
+        {
+            var first = true;
+            foreach (var group in _targets.OrderBy(g => g.Key.Line).ThenBy(g => g.Key.Column))
+            {
+                if (_written.Contains(group.Key)) continue;
+                var target = group.First().Target;
+                if (declaration is not null && (target.Declaration != declaration ||
+                    target.Kind is "VerifyRow" or "CheckClause" or "VerifyBlock" or "VerifyForallBlock"))
+                    continue;
+                if (first) page.Builder.Append(declaration is null ? "## Business decisions\n\n" : "**Business decisions**\n\n");
+                first = false;
+                page.Builder.Append("- ").Append(TargetName(target)).Append(" · ").Append(Location(docs, group.Key))
+                    .Append(At(page, group.Key)).Append('\n');
+            }
+            if (!first) page.Builder.Append('\n');
+        }
+    }
 }
