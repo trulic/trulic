@@ -19,6 +19,7 @@ COMMANDS:
     compare <OLD> <NEW>    Report the evidence that a new build lost against an old one, from the docs.json of each
     release <PACKAGE>      Write a record that binds a package of a domain library to the evidence for its exact rules
     explain <CODE>         Print what a diagnostic code means, with an example that raises it and how to correct it
+    guide                  Print a short guide to the language, or one topic of it. It needs no project and no network
     lsp                    Start the Trulic language server over stdio
 
 === trulic compare --help (exit 0) ===
@@ -112,6 +113,23 @@ EXAMPLES:
 
 ARGUMENTS:
     <CODE>    The diagnostic code, for example TRULIC3020
+
+OPTIONS:
+    -h, --help    Prints help information
+
+=== trulic guide --help (exit 0) ===
+DESCRIPTION:
+Print a short guide to the language, or one topic of it. It needs no project and no network
+
+USAGE:
+    trulic guide [TOPIC] [OPTIONS]
+
+EXAMPLES:
+    trulic guide
+    trulic guide traps
+
+ARGUMENTS:
+    [TOPIC]    The topic, for example traps. Without a topic, the command lists them
 
 OPTIONS:
     -h, --help    Prints help information

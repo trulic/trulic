@@ -458,5 +458,6 @@ public sealed class InitCommand : Command<InitCommand.Settings>
             ? "  [cyan]dotnet build[/]             compile every .trulic file into C#"
             : "  [cyan]dotnet build[/]             compile the standalone domain library (reference it via <ProjectReference>)");
         AnsiConsole.MarkupLine("  [cyan]dotnet trulic compile[/]    verify the system and render its docs");
+        AnsiConsole.MarkupLine("  [cyan]dotnet trulic guide[/]      read a short guide to the language");
     }
 }

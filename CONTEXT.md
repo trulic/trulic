@@ -300,6 +300,10 @@ _Avoid_: parser, validator (qualify as boundary parser).
 **Living documentation**:
 The docs `trulic compile` renders into `docs/generated`, and the minimal XML doc comments on the generated C#, both derived from the same semantic model as the host code. Every build replaces `docs/generated` whole, so no stale or hand-made page survives, and every claim on a page carries the outcome of that build's own run: a failed claim renders as failed, and the build then exits 1 (#939). A copy of the folder matches the source only as of the build that wrote it; `dotnet build` verifies nothing and writes only the XML comments, which state no claim.
 
+**Language guide**:
+The short topics about the language that `trulic guide` prints from the installed CLI, without a project or a network. Its text is `docs/guide/` ([ADR-0115](docs/adr/0115-the-language-guide-ships-in-the-cli.md)). The bare word *guide* means the living documentation of a system.
+_Avoid_: tutorial, help (that is `--help`).
+
 **Release record**:
 The file that `trulic release` writes beside the package of a domain library. It binds the package to the living documentation of the same `.trulic` files, settings and `impl` code by their digests. The checks it names ran on a verification build, not on the DLL in the package (ADR-0112).
 _Avoid_: attestation, signature (the record is not signed).

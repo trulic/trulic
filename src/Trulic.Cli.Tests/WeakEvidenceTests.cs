@@ -163,7 +163,7 @@ public sealed class WeakEvidenceTests : IDisposable
         Assert.EndsWith("\n2 more rules in [docs.json](docs.json). The **Verification work** section of each module page gives the details.\n",
             Section(), StringComparison.Ordinal);
         Assert.Contains("12 gap(s).\n  Test.Many.Send10: the rule emits events\n  Test.Many.Send11: the rule emits events\n"
-            + "  Test.Many.Send12: the rule emits events\n  9 more in the guide\n", output, StringComparison.Ordinal);
+            + "  Test.Many.Send12: the rule emits events\n  9 more in the generated docs\n", output, StringComparison.Ordinal);
     }
 
     [Fact]

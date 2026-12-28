@@ -204,7 +204,8 @@ public sealed class InitCommandTests : IDisposable
             "Next steps:\n"
             + "  dotnet tool restore      restore the pinned trulic CLI\n"
             + "  dotnet build             compile the standalone domain library (reference it via <ProjectReference>)\n"
-            + "  dotnet trulic compile    verify the system and render its docs\n",
+            + "  dotnet trulic compile    verify the system and render its docs\n"
+            + "  dotnet trulic guide      read a short guide to the language\n",
             output[output.IndexOf("Next steps:", StringComparison.Ordinal)..]);
     }
 

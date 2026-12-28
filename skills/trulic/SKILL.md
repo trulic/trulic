@@ -29,6 +29,10 @@ and its `help:` line describe the installed compiler. The language reference of
 this release is
 https://github.com/trulic/trulic/blob/main/docs/language-reference.md.
 
+For the syntax, run `dotnet trulic guide`. It prints short topics for the installed
+version, without a network. Read `dotnet trulic guide traps` before you write your
+first module.
+
 ## From a rule to a verified module
 
 1. **Find the rule and its reason.** Read the `rationale` block, the `///`

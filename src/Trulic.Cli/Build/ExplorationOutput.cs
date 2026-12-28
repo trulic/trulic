@@ -134,7 +134,7 @@ internal static class ExplorationOutput
         const int named = 3;
         var gaps = DocWorkEntries.Unchecked(run);
         foreach (var (rule, reason) in gaps.Take(named)) AnsiConsole.WriteLine($"  {rule}: {reason}");
-        if (gaps.Count > named) AnsiConsole.WriteLine($"  {gaps.Count - named} more in the guide");
+        if (gaps.Count > named) AnsiConsole.WriteLine($"  {gaps.Count - named} more in the generated docs");
     }
 
     private static void Suggest(VerifyRun run, IReadOnlyList<ExplorationCheck> checks, MutationGateOutcome mutation,

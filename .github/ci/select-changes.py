@@ -62,6 +62,9 @@ def select(paths, event="pull_request"):
             docs = True
         elif path == "THIRD-PARTY-NOTICES.md":
             net = extension = True
+        elif path.startswith("docs/guide/"):
+            # The CLI embeds these files, and its tests check what it prints.
+            net = True
         elif path.endswith(".md"):
             docs = True
         elif path.startswith("docs/"):

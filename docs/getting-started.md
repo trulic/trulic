@@ -247,7 +247,7 @@ dotnet tool install --global Trulic.Cli --add-source trulic/artifacts/packages -
 
 `trulic` is then on your PATH. To run it without installing, replace `trulic <command>` below with `dotnet run --project trulic/src/Trulic.Cli -c Release -- <command>`.
 
-Every command acts on one **system**: the folder of the first `trulic.json` at or above the folder you run it in (the search stops at a folder that holds `.git`), and every `.trulic` file under that folder. Files inside `bin/`, `obj/`, `.git/` and `node_modules/` are not sources, and neither are the files an `exclude` glob in `trulic.json` matches (see [Where `trulic.json` fits](#where-trulicjson-fits)). With no `trulic.json`, a command exits 1 and asks you to run `trulic init`. No command takes a path to narrow the system.
+Every command acts on one **system**: the folder of the first `trulic.json` at or above the folder you run it in (the search stops at a folder that holds `.git`), and every `.trulic` file under that folder. Files inside `bin/`, `obj/`, `.git/` and `node_modules/` are not sources, and neither are the files an `exclude` glob in `trulic.json` matches (see [Where `trulic.json` fits](#where-trulicjson-fits)). With no `trulic.json`, a command exits 1 and asks you to run `trulic init`. No command takes a path to narrow the system. `trulic guide` and `trulic explain` need no `trulic.json`.
 
 ```bash
 # Build the system: analyze it, run every claim through the unified runtime
@@ -278,6 +278,10 @@ trulic release bin/Release/Orders.Domain.1.2.0.nupkg
 
 # Print what a diagnostic code means, with an example and its corrections
 trulic explain TRULIC3020
+
+# Read a short guide to the language of the installed version, offline
+trulic guide
+trulic guide traps
 ```
 
 **`compile fix --check` runs no verify row.** It checks the canonical format and the automatic fixes, and fails when either would change a file. A row `trulic compile fix` would add for an untaken outcome is the exception: `trulic compile` reports that outcome as `TRULIC3005` and names the row, so a CI that runs `compile fix --check` and then `compile` runs the rows once.
@@ -539,6 +543,7 @@ The repository includes focused examples in the `examples/` directory:
 
 ## Next Steps
 
+- [Language guide](guide/README.md) — short topics that `trulic guide` prints offline
 - [Usage Guide](usage-guide.md) — practical walkthrough of modeling domains with Trulic
 - [Language Reference](language-reference.md) — full syntax and type system specification
 - [Design Philosophy](design-philosophy.md) — core principles and design decisions

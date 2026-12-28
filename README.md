@@ -345,6 +345,7 @@ The shell feeds validated data into the core and reacts to the explicit domain o
 | Document | Description |
 |----------|-------------|
 | [Getting Started](docs/getting-started.md) | Setup, first example, CLI, and IDE integration |
+| [Language guide](docs/guide/README.md) | Short topics on the language, which `trulic guide` prints offline |
 | [Usage Guide](docs/usage-guide.md) | Practical walkthrough of modeling domains with Trulic |
 | [Language Reference](docs/language-reference.md) | Full syntax, type system, functions, verification, events, and tags |
 | [Diagnostic Codes](docs/diagnostics.md) | `TRULICnnnn` code ranges and the no-renumber stability contract |
