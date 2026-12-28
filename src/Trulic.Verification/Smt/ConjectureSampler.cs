@@ -71,6 +71,21 @@ public sealed partial class ConjectureSampler
         return RunGuarded(seed, () => SampleCore(conjecture, enclosingFunction, hir, seed, caseCount, reuse, creditOutcomes));
     }
 
+    // Review the same cases across equivalent rewrites. The verification run keeps its own seed and coverage.
+    internal static SampleMeasurement ReviewSample(BoundForall claim, BoundFunctionDecl subject, BoundModule module,
+        SampleMeasurement measurement)
+    {
+        var seed = LogicHasher.HirNodeHash(claim);
+        var comparison = RunGuarded(seed, () => SampleCore(claim, subject, module, seed, DefaultCaseCount,
+            reuse: true, creditOutcomes: false, observe: true));
+        return comparison.Outcome switch
+        {
+            Outcome.Verified => measurement with { Observations = comparison.Measurement?.Observations },
+            Outcome.Failed => measurement with { ReviewCounterexample = comparison.Detail },
+            _ => measurement,
+        };
+    }
+
     internal static Result RunGuarded(ulong seed, Func<Result> core)
     {
         ArgumentNullException.ThrowIfNull(core);
@@ -144,7 +159,7 @@ public sealed partial class ConjectureSampler
         BoundFunctionDecl enclosingFunction,
         BoundModule hir,
         ulong seed,
-        int caseCount, bool reuse, bool creditOutcomes)
+        int caseCount, bool reuse, bool creditOutcomes, bool observe = false)
     {
         if (enclosingFunction.Kind == FunctionKind.Extern || enclosingFunction.Body is null)
         {
@@ -162,11 +177,13 @@ public sealed partial class ConjectureSampler
 
         var rng = new Random(unchecked((int)(seed ^ (seed >> 32))));
         var judge = EvaluatedForall.Of(conjecture, enclosingFunction, hir, reuse);
+        if (observe) judge.Samples = new(judge.Accepted.Length);
         var counts = new SampleCounts();
         var result = RunCases(bindings, conjecture, seed, caseCount, creditOutcomes, rng, judge, counts);
         return result with
         {
-            Measurement = new(counts.Attempts, counts.Excluded, counts.Lost, judge.Executions, judge.Reused, judge.Accepted),
+            Measurement = new(counts.Attempts, counts.Excluded, counts.Lost, judge.Executions, judge.Reused, judge.Accepted)
+                { Observations = judge.Samples?.Observations },
         };
     }
 

@@ -1,0 +1,214 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Config;
+using Trulic.Compiler.Docs;
+using Trulic.Verification.DecisionPolicy;
+
+namespace Trulic.Verification;
+
+internal sealed record ReviewedTarget(DecisionFingerprint Fingerprint, string Reviewer, DateOnly Date, string? Comment = null);
+internal sealed record ReviewFile(int Version, ReviewedTarget[] Reviews)
+{
+    internal static readonly JsonSerializerOptions Options = new(JsonSerializerDefaults.Web)
+    {
+        WriteIndented = true,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        RespectNullableAnnotations = true,
+        RespectRequiredConstructorParameters = true,
+    };
+
+    internal static ReviewFile Read(string path)
+    {
+        try
+        {
+            var file = JsonSerializer.Deserialize<ReviewFile>(File.ReadAllText(path), Options);
+            if (file is { Version: 1 } && file.Reviews.All(r => r is not null &&
+                !string.IsNullOrWhiteSpace(r.Reviewer) && r.Date != default &&
+                r.Fingerprint.Complete)) return file;
+        }
+        catch (FileNotFoundException) { return new(1, []); }
+        catch (DirectoryNotFoundException) { return new(1, []); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException) { }
+        throw new InvalidDataException("Cannot read the decision review file.");
+    }
+}
+
+internal sealed record DecisionComparison(BusinessDecision Decision, DecisionTarget Target, DecisionFingerprint Current,
+    DecisionEvidence? Evidence, bool Available)
+{
+    internal ReviewedTarget? Previous { get; set; }
+    internal bool Ambiguous { get; set; }
+}
+
+internal static class DecisionReviews
+{
+    internal static IReadOnlyList<DecisionComparison> Compare(AnalysisResult analysis,
+        IReadOnlyDictionary<string, string> files, string? root, IReadOnlyList<VerificationResult> results,
+        Action<ModuleDiagnostic> report, IReadOnlySet<string>? landingFailures = null, IReadOnlyList<ImplFile>? implementations = null)
+    {
+        var builder = new DecisionFingerprintBuilder(analysis, root, implementations ?? []);
+        var redaction = new Lazy<DocDiagnosticRedaction>(() => DocDiagnosticRedaction.ForBoundModules(analysis.Hir));
+        var all = new List<DecisionComparison>();
+        foreach (var group in analysis.Decisions.Entries.Where(d => d.Settled && files.ContainsKey(d.Module))
+            .GroupBy(d => d.Module))
+        {
+            var path = Path.ChangeExtension(files[group.Key], ".decisions.json");
+            var current = new List<DecisionComparison>();
+            foreach (var decision in group)
+            {
+                var record = builder.Record(decision);
+                foreach (var target in decision.Targets)
+                {
+                    var evidence = DecisionEvidence.For(target, decision.Restricted, results, landingFailures, redaction);
+                    var fingerprint = builder.Target(decision, target, record, evidence);
+                    current.Add(new(decision, target, fingerprint, evidence, record.Available));
+                }
+            }
+            try
+            {
+                Match(current, ReviewFile.Read(path).Reviews, analysis);
+                if (current.Any(item => item.Previous is { Fingerprint: var saved } &&
+                    saved.Content == item.Current.Content && saved.Evidence?.Length != item.Current.Evidence?.Length))
+                    throw new InvalidDataException("The decision review file has an incorrect number of observations.");
+            }
+            catch (InvalidDataException ex)
+            {
+                foreach (var item in current) item.Previous = null;
+                report(new(group.Key, new Diagnostic(DiagnosticCodes.InvalidDecisionReview, ex.Message,
+                    DiagnosticSeverity.Error, group.First().Marker.Location) { RestrictedDecision = group.Any(d => d.Restricted) }));
+            }
+            foreach (var decision in group)
+            {
+                var comparisons = current.Where(c => c.Decision == decision).ToList();
+                var changed = new List<string>();
+                var unavailable = new List<string>();
+                foreach (var item in comparisons)
+                {
+                    var differences = Differences(item).ToArray();
+                    var missing = Missing(item).ToArray();
+                    item.Target.Review = Review(differences, missing);
+                    if (differences.Length != 0) Warn(item, DiagnosticCodes.DecisionNeedsReview, "Needs review", differences);
+                    if (missing.Length != 0) Warn(item, DiagnosticCodes.DecisionUnconfirmed, "Unconfirmed", missing);
+                    changed.AddRange(differences);
+                    unavailable.AddRange(missing);
+                }
+                decision.Review = Review(changed, unavailable);
+            }
+            all.AddRange(current);
+        }
+        return all;
+
+        void Warn(DecisionComparison item, string code, string status, string[] reasons)
+        {
+            var message = item.Decision.Restricted ? $"Restricted decision. {status}."
+                : $"Decision #{item.Decision.Module}.{item.Decision.Marker.Name}. {status}. {string.Join(" ", reasons)}";
+            report(new(item.Target.Module, new Diagnostic(code, message, DiagnosticSeverity.Warning,
+                item.Target.Marker.Location) { RestrictedDecision = item.Decision.Restricted }));
+        }
+    }
+
+    private static DocDecisionReview Review(IReadOnlyCollection<string> changes, IReadOnlyCollection<string> missing)
+    {
+        var status = DecisionPolicyFunctions.Status(changes.Count != 0, missing.Count != 0) switch
+        {
+            ReviewStatus.Variants.Current => DocReviewStatus.Current,
+            ReviewStatus.Variants.Unconfirmed => DocReviewStatus.Unconfirmed,
+            ReviewStatus.Variants.NeedsReview => DocReviewStatus.NeedsReview,
+            _ => throw new InvalidOperationException(),
+        };
+        return new(status, changes.Concat(missing).Distinct(StringComparer.Ordinal).ToArray());
+    }
+
+    private static IEnumerable<string> Differences(DecisionComparison item)
+    {
+        if (item.Previous is not { Fingerprint: var old })
+        {
+            yield return item.Ambiguous ? "Several targets match the review." : "No review for this target.";
+            yield break;
+        }
+        var now = item.Current;
+        if (now.Answer != old.Answer) yield return "The business answer changed.";
+        if (!now.References.Select(r => r.Identity).SequenceEqual(old.References.Select(r => r.Identity)) ||
+            now.References.Zip(old.References).Any(pair => pair.First.Contents is { } hash && hash != pair.Second.Contents))
+            yield return "A reference changed.";
+        if (now.Content != old.Content) yield return item.Evidence is null ? "The rule changed." : "The specification changed.";
+        if (now.Dependencies != old.Dependencies || now.Implementations is { } hosts && hosts != old.Implementations)
+            yield return "A dependency changed.";
+        if (now.Evidence is null || old.Evidence is null) yield break;
+        var observed = now.Evidence.Zip(old.Evidence).Where(pair => pair.First is not null).ToArray();
+        var comparable = observed.Where(pair => pair.First!.Strength == pair.Second?.Strength);
+        if (comparable.Any(pair => pair.First!.Inputs != pair.Second?.Inputs)) yield return "The inputs changed.";
+        if (comparable.Any(pair => pair.First!.Observations != pair.Second?.Observations)) yield return "The result changed.";
+        if (observed.Any(pair => pair.First!.Strength != pair.Second?.Strength)) yield return "The evidence strength changed.";
+    }
+
+    private static IEnumerable<string> Missing(DecisionComparison item)
+    {
+        if (item.Current.Implementations is null) yield return "An implementation is unavailable.";
+        if (!item.Available) yield return "A reference is unavailable.";
+        if (item.Evidence is { Complete: false } evidence)
+            yield return evidence.Counterexample ?? (evidence.Failed ? "Verification failed." : "Verification evidence is unavailable.");
+    }
+
+    private static void Match(List<DecisionComparison> current, ReviewedTarget[] previous, AnalysisResult analysis)
+    {
+        var remaining = previous.ToList();
+        var liveNames = analysis.Decisions.Entries.Select(d =>
+            (DecisionFingerprintBuilder.Digest(d.Module), DecisionFingerprintBuilder.Digest(d.Marker.Name))).ToHashSet();
+        var savedNames = previous.Select(r => (r.Fingerprint.Definition, r.Fingerprint.Decision)).ToHashSet();
+        var removed = previous.Select(r => r.Fingerprint).Where(f => !liveNames.Contains((f.Definition, f.Decision)))
+            .ToLookup(f => (f.Definition, f.Answer), f => f.Decision);
+        var added = current.Select(c => c.Current).Where(f => !savedNames.Contains((f.Definition, f.Decision)))
+            .ToLookup(f => (f.Definition, f.Answer), f => f.Decision);
+        Pair(f => (f.Decision, f.Declaration, f.Content));
+        Pair(f => (f.Decision, f.Content));
+        Pair(f => (f.Decision, f.Declaration));
+        Pair(f => f.Decision);
+        Pair(f => (f.Answer, f.Declaration, f.Content), rename: true);
+        Pair(f => (f.Answer, f.Content), rename: true);
+
+        void Pair<T>(Func<DecisionFingerprint, T> identity, bool rename = false)
+        {
+            (string, string, string, T) Key(DecisionFingerprint f) => (f.Definition, f.Module, f.Kind, identity(f));
+            var candidates = remaining.Where(r => !rename || !liveNames.Contains((r.Fingerprint.Definition, r.Fingerprint.Decision)))
+                .ToLookup(r => Key(r.Fingerprint));
+            var unpaired = current.Where(c => c.Previous is null &&
+                (!rename || !savedNames.Contains((c.Current.Definition, c.Current.Decision))));
+            foreach (var group in unpaired.GroupBy(c => Key(c.Current)))
+            {
+                var matches = candidates[group.Key];
+                if (!matches.Any()) continue;
+                if (group.Count() != 1 || matches.Count() != 1)
+                {
+                    foreach (var candidate in group) candidate.Ambiguous = true;
+                    continue;
+                }
+                var match = matches.Single();
+                var item = group.Single();
+                if (rename)
+                {
+                    var key = (item.Current.Definition, item.Current.Answer);
+                    if (!removed[key].Distinct().SequenceEqual([match.Fingerprint.Decision]) ||
+                        !added[key].Distinct().SequenceEqual([item.Current.Decision]))
+                    {
+                        item.Ambiguous = true;
+                        continue;
+                    }
+                }
+                if (item.Evidence is not null && match.Fingerprint.Declaration != item.Current.Declaration &&
+                    analysis.Hir.First(m => m.Name == item.Target.Module).Declarations.Any(d =>
+                        DecisionFingerprintBuilder.Digest(d.Name) == match.Fingerprint.Declaration))
+                    continue;
+                item.Ambiguous = false;
+                item.Previous = match;
+                remaining.Remove(match);
+            }
+        }
+    }
+}

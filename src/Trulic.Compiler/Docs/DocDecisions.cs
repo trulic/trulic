@@ -8,8 +8,14 @@ namespace Trulic.Compiler.Docs;
 [JsonConverter(typeof(DocEnumConverter<DocDecisionStatus>))]
 public enum DocDecisionStatus { Open, Settled }
 
+[JsonConverter(typeof(DocEnumConverter<DocReviewStatus>))]
+public enum DocReviewStatus { NeedsReview, Unconfirmed, Current }
+
+public sealed record DocDecisionReview(DocReviewStatus Status, IReadOnlyList<string> Reasons);
+
 public sealed record DocDecision(DocDecisionStatus Status, bool Restricted)
 {
+    [DocOptional] public DocDecisionReview? Review { get; init; }
     [DocOptional] public string? Id { get; init; }
     [DocOptional] public string? Question { get; init; }
     [DocOptional] public DocDecisionLocation? Definition { get; init; }
@@ -20,7 +26,10 @@ public sealed record DocDecision(DocDecisionStatus Status, bool Restricted)
 public sealed record DocDecisionLocation(string Module, int Line, int Column);
 
 public sealed record DocDecisionTarget(DocDecisionLocation Location, string Kind,
-    [property: DocOptional] string? Declaration);
+    [property: DocOptional] string? Declaration)
+{
+    [DocOptional] public DocDecisionReview? Review { get; init; }
+}
 
 public sealed record DocDecisionField(string Kind, string Text,
     [property: DocOptional] string? Reason,
@@ -47,14 +56,16 @@ public static partial class DocSystemBuilder
         {
             if (documented is not null && !documented.Contains(decision.Module)) continue;
             var status = decision.Settled ? DocDecisionStatus.Settled : DocDecisionStatus.Open;
+            var review = decision.Review;
             if (decision.Restricted)
             {
-                entries.Add(new DocDecision(status, true));
+                entries.Add(new DocDecision(status, true) { Review = review is null ? null : new(review.Status, []) });
                 continue;
             }
             var location = decision.Marker.Location;
             entries.Add(new DocDecision(status, false)
             {
+                Review = review,
                 Id = DecisionId(decision),
                 Question = decision.Question,
                 Definition = new(decision.Module, location.Line, location.Column),
@@ -63,7 +74,7 @@ public static partial class DocSystemBuilder
                 Targets = [.. decision.Targets.Where(t => documented is null || documented.Contains(t.Module))
                     .OrderBy(t => t.Module, StringComparer.Ordinal).ThenBy(t => t.Owner.Span.Start)
                     .Select(t => new DocDecisionTarget(new(t.Module, t.Owner.Location.Line, t.Owner.Location.Column),
-                        t.Owner.Kind.ToString(), t.Declaration))],
+                        t.Owner.Kind.ToString(), t.Declaration) { Review = t.Review })],
             });
         }
         return [.. entries.OrderBy(e => e.Status).ThenBy(e => e.Id, StringComparer.Ordinal)];

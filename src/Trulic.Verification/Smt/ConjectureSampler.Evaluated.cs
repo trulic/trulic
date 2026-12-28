@@ -24,6 +24,7 @@ public sealed partial class ConjectureSampler
         public int Executions => _run.Executions;
         public int Reused => _run.Reused;
         public int[] Accepted { get; }
+        public DecisionEvidence.Samples? Samples { get; set; }
 
         private EvaluatedForall(SampleRun run, CoreForallScope scope, BoundFunctionDecl function, bool reuse)
         {
@@ -304,10 +305,10 @@ public sealed partial class ConjectureSampler
             try
             {
                 CoreForallCase bound;
+                object?[] values;
                 try
                 {
                     _run.BeginRow();
-                    object?[] values;
                     if (assignment is not null || tuple is not null)
                     {
                         if (!TryBinders(assignment, tuple, reached, out values))
@@ -356,13 +357,15 @@ public sealed partial class ConjectureSampler
                     CoreForallRowOutcome outcome;
                     try
                     {
-                        outcome = bound.Row(row, _subject);
+                        Samples?.Begin();
+                        outcome = bound.Row(row, _subject, Samples is { } samples ? samples.Observe : null);
                     }
                     catch (SampleCheckRejectedException rejected) when (TransitionClaimFunctions.IsClaimFunction(rejected.Function.Declared))
                     {
                         var expected = _scope.Declared.Rows[row].Expectation;
                         if (!expected.ObservesRejection) continue;
                         var actual = TransitionClaimFunctions.RejectionKindOf(rejected.Check.Rejects);
+                        Samples?.Observe([], actual);
                         outcome = expected.Rejects is { } error && actual is not null
                             && actual == TransitionClaimFunctions.RejectionKindOf(error)
                             ? CoreForallRowOutcome.Held : CoreForallRowOutcome.Failed;
@@ -376,6 +379,7 @@ public sealed partial class ConjectureSampler
                         continue;
                     _run.CommitRow();
                     Accepted[row]++;
+                    Samples?.Accept(row, values, outcome);
                     anyRowEvaluated = true;
                     if (outcome == CoreForallRowOutcome.Failed)
                         return new(CaseKind.Fails, Counted: true, Rejection: SampleValues.IdentityOf(bound.Rejection));

@@ -313,6 +313,9 @@
 | <a id="trulic4025"></a>TRULIC4025 | ExternImplUnrelatedDeclaration |
 | <a id="trulic4026"></a>TRULIC4026 | OpenBusinessQuestion |
 | <a id="trulic4027"></a>TRULIC4027 | RestrictedDecision |
+| <a id="trulic4028"></a>TRULIC4028 | DecisionNeedsReview |
+| <a id="trulic4029"></a>TRULIC4029 | DecisionUnconfirmed |
+| <a id="trulic4030"></a>TRULIC4030 | InvalidDecisionReview |
 
 ## 5xxx — Refactoring refusals (rename / move / extract)
 

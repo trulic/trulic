@@ -73,6 +73,13 @@ public static partial class LogicHasher
     internal static ModuleAnalysisSet ReferenceAnalyses(IReadOnlyList<ParsedModule> modules) =>
         ModuleAnalysisSet.Build(Written(modules));
 
+    internal static HashSet<string> ExecutableReferences(BoundNode node, ModuleAnalysis analysis)
+    {
+        var references = new HashSet<string>(StringComparer.Ordinal);
+        new HirForm(analysis, new StringBuilder(256), references).Node(node);
+        return references;
+    }
+
     internal static HashSet<string> BoundReferences(BoundNode node, ModuleAnalysis analysis)
     {
         if (node is null) throw new ArgumentNullException(nameof(node));

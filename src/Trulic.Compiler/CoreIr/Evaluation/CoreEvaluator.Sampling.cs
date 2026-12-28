@@ -130,9 +130,10 @@ internal sealed class CoreForallCase
         _interpreter.RowInputs(Scope.Block.Rows[index], _frame);
 
     /// <summary>Runs row <paramref name="index"/> for the binding.</summary>
-    public CoreForallRowOutcome Row(int index, Func<int, object?[], object?>? subject = null)
+    public CoreForallRowOutcome Row(int index, Func<int, object?[], object?>? subject = null,
+        Action<object?[], object?>? observe = null)
     {
-        var result = _interpreter.ForallRow(Scope, index, _frame, subject, out var rejected);
+        var result = _interpreter.ForallRow(Scope, index, _frame, subject, observe, out var rejected);
         Rejection = rejected;
         return result;
     }

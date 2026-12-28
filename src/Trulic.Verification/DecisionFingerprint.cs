@@ -1,0 +1,290 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Text.Json;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Hir;
+using Trulic.Compiler.Config;
+using Trulic.Compiler.Docs;
+using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
+using Trulic.Compiler.Syntax.Views;
+
+namespace Trulic.Verification;
+
+internal sealed record ReferenceFingerprint(string Identity, string? Contents);
+
+internal sealed record DecisionFingerprint(string Definition, string Decision, string Answer, ReferenceFingerprint[] References,
+    string Module, string Kind, string Declaration, string Content, string Dependencies, string? Implementations,
+    RowEvidence?[]? Evidence)
+{
+    internal bool Complete =>
+        Implementations is not null && References.All(reference => reference?.Contents is not null) &&
+        Enum.TryParse<SyntaxKind>(Kind, out var kind) && Enum.IsDefined(kind) &&
+        (DecisionFingerprintBuilder.IsSpecification(kind)
+            ? Evidence is { Length: > 0 } && Evidence.All(row => row?.Strength is "proof" or "sample" or "example")
+            : Evidence is null);
+}
+
+internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string? root, IReadOnlyList<ImplFile> implementations)
+{
+    private readonly Lazy<(Dictionary<string, ulong> Hashes, Dictionary<string, HashSet<string>> Edges)> _graph =
+        new(() =>
+        {
+            var (own, edges) = LogicHasher.BuildReferenceGraph(analysis.Hir);
+            return (LogicHasher.TransitiveHashes(own, edges), edges);
+        });
+
+    private readonly Dictionary<string, HashSet<SyntaxNode>> _exits = new(StringComparer.Ordinal);
+
+    private HashSet<SyntaxNode> PossibleExits(BoundModule module)
+    {
+        if (_exits.TryGetValue(module.Name, out var cached)) return cached;
+        var exits = new HashSet<SyntaxNode>();
+        var canReject = BindingUseAnalyzer.CanReject(module, parsed => analysis.Analyses?.TryFor(parsed));
+        foreach (var statement in module.Declarations.SelectMany(HirWalk.DescendantsAndSelf).OfType<BoundStmt>())
+        {
+            if (statement.Synthesized) continue;
+            if (statement is BoundReturn or BoundReject ||
+                canReject(statement is BoundIf conditional ? conditional.Condition : statement))
+                exits.Add(statement.Syntax);
+        }
+        _exits.Add(module.Name, exits);
+        return exits;
+    }
+
+    private string? HostDependencies(HashSet<string> references, DecisionTarget target)
+    {
+        if (implementations.Count == 0) return "";
+        var reached = new HashSet<string>(references, StringComparer.Ordinal);
+        var pending = new Stack<string>(references);
+        while (pending.TryPop(out var name))
+            if (_graph.Value.Edges.TryGetValue(name, out var edges))
+                foreach (var edge in edges)
+                    if (reached.Add(edge)) pending.Push(edge);
+
+        var modules = analysis.Hir.Where(m => m.Declarations.OfType<BoundFunctionDecl>()
+            .Any(f => f.Kind == FunctionKind.Extern && (reached.Contains(m.Name + "." + f.Name) ||
+                target.Module == m.Name && (target.Declaration == f.Name || target.Owner.Kind == SyntaxKind.ModuleHeader))))
+            .Select(m => m.Name).ToHashSet(StringComparer.Ordinal);
+        var files = implementations.Where(f => modules.Contains(f.Module)).ToArray();
+        return files.Any(f => f.Digest is null) ? null : ExternImplPaths.DigestOf(files) ?? "";
+    }
+
+    internal static string Digest<T>(T value) => Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value)));
+
+    public (string Answer, ReferenceFingerprint[] References, bool Available) Record(BusinessDecision decision)
+    {
+        var fields = decision.Definition!.Details;
+        var answer = Digest(new
+        {
+            decision.Question,
+            Fields = fields.Where(f => f.Key is "decision" or "date" or "because" or "method" or "team")
+                .OrderBy(f => f.Key, StringComparer.Ordinal).Select(f => new { f.Key, f.Text, f.Reason }),
+        });
+        var references = new List<ReferenceFingerprint>();
+        var available = true;
+        foreach (var field in fields.Where(f => f.Key == "reference" && f.Reference is null))
+        {
+            var destination = analysis.Decisions.Destination(field.Node);
+            string? contents = "";
+            if (!TrackerLinkSubstitution.LooksLikeTrackerRef(field.Text!, out _) &&
+                !Uri.TryCreate(field.Text, UriKind.Absolute, out _))
+            {
+                contents = null;
+                if (destination is null || root is null) available = false;
+                else
+                {
+                    try
+                    {
+                        using var stream = File.OpenRead(Path.Combine(root, destination));
+                        contents = Convert.ToHexString(SHA256.HashData(stream));
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { available = false; }
+                }
+            }
+            references.Add(new(Digest(new { field.Text, field.Reason }), contents));
+        }
+        return (answer, references.OrderBy(r => r.Identity, StringComparer.Ordinal).ToArray(), available);
+    }
+
+    public DecisionFingerprint Target(BusinessDecision decision, DecisionTarget target,
+        (string Answer, ReferenceFingerprint[] References, bool Available) record, DecisionEvidence? evidence)
+    {
+        var module = analysis.Hir.First(m => m.Name == target.Module);
+        var owner = target.Owner;
+        var ignored = new HashSet<SyntaxNode>();
+        var parts = evidence is null ? Slice(owner, ignored, PossibleExits(module)).ToArray() : Specification(owner).ToArray();
+        var claim = owner.Kind == SyntaxKind.VerifyForallBlock ? owner : owner.FirstAncestor(SyntaxKind.VerifyForallBlock);
+        ulong[]? domain = null;
+        var references = new HashSet<string>(StringComparer.Ordinal);
+        if (owner.Kind == SyntaxKind.IfStatement && owner.ChildNode(SyntaxKind.ElseClause) is { } alternative)
+            ignored.Add(alternative);
+        var declaredName = (SyntaxView.Of(owner) as DeclarationSyntax)?.NameToken;
+        foreach (var node in module.Declarations.Where(d => !d.Synthesized))
+            Collect(node);
+        // A transition proof assumes the host's domain, independently of the arrows it tests.
+        ulong? hostDomain = null;
+        if (claim is not null && owner.FirstAncestor(SyntaxKind.TransitionsBlock) is not null)
+        {
+            BoundDecl? host = module.Declarations.FirstOrDefault(d => d.Name == target.Declaration && Includes(d.Syntax, claim)) switch
+            {
+                BoundRecordDecl aggregate => aggregate with { Transitions = null },
+                BoundUnionDecl union => union with { Transitions = null },
+                _ => null,
+            };
+            if (host is not null)
+            {
+                hostDomain = LogicHasher.HirNodeHash(host);
+                references.UnionWith(LogicHasher.ExecutableReferences(host, module.Analysis));
+            }
+        }
+        if (evidence is not null) references.Remove(module.Name + "." + target.Declaration);
+        var dependencies = references.Order(StringComparer.Ordinal).Where(r => _graph.Value.Hashes.ContainsKey(r))
+            .Select(r => new { Name = r, Hash = _graph.Value.Hashes[r] });
+        return new(Digest(decision.Module), Digest(decision.Marker.Name), record.Answer, record.References,
+            Digest(target.Module), owner.Kind.ToString(), Digest(target.Declaration),
+            Digest(new { Path = Branches(owner), Domain = domain, Parts = parts.Select(part => LogicHasher.DecisionForm(part, Omit)) }),
+            Digest(new { Host = hostDomain, Dependencies = dependencies }), HostDependencies(references, target), evidence?.Rows);
+
+        bool Omit(SyntaxElement element) =>
+            element == declaredName ||
+            element is SyntaxNode child && (evidence is null && (IsSpecification(child) || child.Kind == SyntaxKind.ExampleBlock) ||
+                ignored.Contains(child));
+
+        void Collect(BoundNode node)
+        {
+            if (node.Synthesized || evidence is null && IsSpecification(node.Syntax) ||
+                ignored.Any(skip => Includes(skip, node.Syntax))) return;
+            if (node is BoundForall block && node.Syntax == claim)
+                domain = block.Bindings.Select(LogicHasher.HirNodeHash).ToArray();
+            if (parts.Any(p => Includes(p, node.Syntax)) && !ignored.Any(skip => Includes(node.Syntax, skip)))
+            {
+                references.UnionWith(LogicHasher.ExecutableReferences(node, module.Analysis));
+                return;
+            }
+            foreach (var child in HirWalk.Children(node)) Collect(child);
+        }
+    }
+
+    private static IEnumerable<bool> Branches(SyntaxNode node)
+    {
+        for (; node.Parent is { } parent; node = parent)
+            if (parent.Kind == SyntaxKind.IfStatement)
+                yield return node.Kind == SyntaxKind.ElseClause;
+    }
+
+    private static bool Includes(SyntaxNode parent, SyntaxNode node) =>
+        parent.Tree == node.Tree && parent.Span.Start <= node.Span.Start && parent.Span.End >= node.Span.End;
+
+    internal static IEnumerable<SyntaxNode> History(SyntaxNode node)
+    {
+        if (node.Kind != SyntaxKind.VerifyRow || node.Parent is null)
+        {
+            yield return node;
+            yield break;
+        }
+        var steps = node.Parent.ChildNodes(SyntaxKind.VerifyRow).TakeWhile(r => r != node).Append(node).ToArray();
+        var start = steps.Length - 1;
+        while (start > 0 && SyntaxView.Of(steps[start]) is VerifyRowSyntax { ContinuesHistory: true }) start--;
+        for (var i = start; i < steps.Length; i++) yield return steps[i];
+    }
+
+    internal static bool IsSpecification(SyntaxNode node) => IsSpecification(node.Kind);
+
+    internal static bool IsSpecification(SyntaxKind kind) =>
+        kind is SyntaxKind.VerifyRow or SyntaxKind.VerifyBlock or SyntaxKind.VerifyForallBlock;
+
+    private static IEnumerable<SyntaxNode> Specification(SyntaxNode owner)
+    {
+        if (owner.FirstAncestor(SyntaxKind.VerifyForallBlock) is { } claim)
+            foreach (var part in claim.ChildNodes().Where(n => n.Kind is SyntaxKind.ForallBindingList or SyntaxKind.WhereClause))
+                yield return part;
+        foreach (var step in History(owner)) yield return step;
+    }
+
+    private static IEnumerable<SyntaxNode> ArmConditions(SyntaxNode arm)
+    {
+        if (SyntaxView.Of(arm) is MatchArmSyntax { Pattern: { } pattern }) yield return pattern.Node;
+        if (arm.ChildNode(SyntaxKind.TablePatternList) is { } patterns) yield return patterns;
+        if (arm.ChildNode(SyntaxKind.GuardClause) is { } guard) yield return guard;
+    }
+
+    private static IEnumerable<SyntaxNode> Slice(SyntaxNode owner, HashSet<SyntaxNode> ignored, HashSet<SyntaxNode> exits)
+    {
+        if (owner.Kind == SyntaxKind.ModuleHeader)
+            owner = owner.Parent!;
+        yield return owner;
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        void Read(SyntaxNode node)
+        {
+            foreach (var name in node.DescendantNodesAndSelf().Where(n => n.Kind == SyntaxKind.NameExpression))
+                foreach (var token in name.ChildTokens(TokenKind.Identifier)) names.Add(token.Value);
+        }
+        bool CanExit(SyntaxNode node) => node.DescendantNodesAndSelf().Any(exits.Contains);
+        Read(owner);
+        for (var child = owner; child.Parent is { } parent; child = parent)
+        {
+            if (parent.Kind is SyntaxKind.IfStatement && SyntaxView.Of(parent) is IfStatementSyntax { Condition: { } guard })
+            {
+                Read(guard.Node);
+                yield return guard.Node;
+            }
+            if (parent.Kind is SyntaxKind.MatchArm or SyntaxKind.TableRow)
+                foreach (var part in ArmConditions(parent))
+                {
+                    Read(part);
+                    yield return part;
+                }
+            foreach (var previous in parent.ChildNodes().TakeWhile(n => n != child).Reverse())
+            {
+                if (previous.Kind == SyntaxKind.TransitionArrow)
+                {
+                    foreach (var source in previous.Children.TakeWhile(c => c is not SyntaxToken { Kind: TokenKind.Arrow }).OfType<SyntaxNode>())
+                        yield return source;
+                    if (previous.ChildNode(SyntaxKind.GuardClause) is { } predicate) yield return predicate;
+                }
+                else if (parent.Kind == SyntaxKind.TransitionArrow &&
+                    parent.Children.TakeWhile(c => c is not SyntaxToken { Kind: TokenKind.Arrow }).Contains(previous))
+                    yield return previous;
+                else if (previous.Kind is SyntaxKind.CheckClause or SyntaxKind.GuardClause or SyntaxKind.ParameterList ||
+                    SyntaxView.Of(previous) is LetStatementSyntax { Name: { } name } && names.Contains(name))
+                {
+                    Read(previous);
+                    yield return previous;
+                }
+                else if (parent.Kind == SyntaxKind.Block && CanExit(previous))
+                {
+                    // Preserve nesting and which paths exit, but not the values those paths return.
+                    foreach (var exit in previous.DescendantNodesAndSelf().Where(n => n.Kind is SyntaxKind.ReturnStatement or SyntaxKind.RejectStatement))
+                        ignored.UnionWith(exit.ChildNodes());
+                    foreach (var node in previous.DescendantNodesAndSelf().Reverse())
+                    {
+                        if (ignored.Any(skip => Includes(skip, node))) continue;
+                        if (node.Kind == SyntaxKind.NameExpression &&
+                            (node.FirstAncestor(SyntaxKind.LetStatement) is not { } enclosing || !Includes(previous, enclosing)))
+                            Read(node);
+                        if (SyntaxView.Of(node) is LetStatementSyntax { Name: { } binding })
+                        {
+                            if (names.Contains(binding) || CanExit(node)) Read(node);
+                            else ignored.Add(node);
+                        }
+                    }
+                    yield return previous;
+                }
+                else if (parent.Kind is SyntaxKind.MatchExpression or SyntaxKind.TableExpression)
+                {
+                    var guards = previous.Kind is SyntaxKind.MatchArm or SyntaxKind.TableRow
+                        ? ArmConditions(previous) : [previous];
+                    foreach (var part in guards)
+                    {
+                        Read(part);
+                        yield return part;
+                    }
+                }
+            }
+        }
+    }
+}

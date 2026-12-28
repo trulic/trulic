@@ -18,6 +18,11 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.77 — Review of business decisions (#1840)
+
+A settled decision and each public target can carry a `review` with a status and change reasons.
+A restricted decision exposes only the overall status and an empty list of reasons.
+
 ## 0.76 — Business decisions (#1836, #1837, #1838)
 
 The optional `decisions` list connects open questions and settled answers to their targets. A public entry gives its definition, fields and citations. A check, verification block, claim or row with a public decision gives its location in `decisionTarget`. A restricted entry gives only `status` and `restricted`.

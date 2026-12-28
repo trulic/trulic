@@ -38,24 +38,30 @@ internal static class BindingUseAnalyzer
     }
 
     internal static Func<BoundLet, bool> LetEffects(BoundModule hir, Func<ParsedModule, ModuleAnalysis?> analysisOf,
-        HashSet<SourceLocation> unreachable, Func<string, HashSet<SourceLocation>> unreachableIn)
+        HashSet<SourceLocation> unreachable, Func<string, HashSet<SourceLocation>> unreachableIn) =>
+        Effects(hir, analysisOf, unreachable, unreachableIn, includeEmits: true, includeStoredElements: false);
+
+    internal static Func<BoundNode, bool> CanReject(BoundModule hir, Func<ParsedModule, ModuleAnalysis?> analysisOf) =>
+        Effects(hir, analysisOf, [], _ => [], includeEmits: false, includeStoredElements: true);
+
+    private static Func<BoundNode, bool> Effects(BoundModule hir, Func<ParsedModule, ModuleAnalysis?> analysisOf,
+        HashSet<SourceLocation> unreachable, Func<string, HashSet<SourceLocation>> unreachableIn,
+        bool includeEmits, bool includeStoredElements)
     {
         var conversions = new Lazy<TemporalRejectionSites.Sites>(() => TemporalRejectionSites.Collect(hir.Analysis.Module, hir.Analysis));
         var failing = new FailingCalls(hir.Analysis, analysisOf, unreachableIn);
-        // A `let` runs its value whether or not the name is read: a call that can reject, fail or emit, or a landing
-        // on a checked type, is an effect.
         // An arm or a row that cannot match never runs, so what it holds is no effect.
         return HasEffect;
-        bool HasEffect(BoundLet let)
+        bool HasEffect(BoundNode root)
         {
-            var nodes = Reachable(let.Value, unreachable).ToList();
-            var dead = new HashSet<SyntaxNode>(Reachable(let.Value, null).OfType<BoundNode>()
+            var nodes = Reachable(root, unreachable).ToList();
+            var dead = new HashSet<SyntaxNode>(Reachable(root, null).OfType<BoundNode>()
                 .Where(node => node is BoundMatchArm or BoundTableRow && unreachable.Contains(node.Location)).Select(node => node.Syntax));
             var handled = new HashSet<SyntaxNode>(nodes.OfType<BoundMatch>()
                 .Where(match => match.Handled is not null).Select(match => HirBinder.Unwrap(match.Subject).Syntax));
             return nodes.OfType<BoundCall>().Any(call => IfRejectPreconditionAnalyzer.CanRejectOrEmit(
-                    call, hir, conversions, handled.Contains(call.Syntax), failing.MayFail, failing.Emits))
-                || LandingSites.In(let.Syntax, hir.Analysis).Any(landing => !Under(landing.Node, dead));
+                    call, hir, conversions, handled.Contains(call.Syntax), failing.MayFail, failing.Emits, includeEmits))
+                || LandingSites.In(root.Syntax, hir.Analysis, includeStoredElements).Any(landing => !Under(landing.Node, dead));
         }
     }
 

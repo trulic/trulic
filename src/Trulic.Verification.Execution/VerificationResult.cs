@@ -4,7 +4,18 @@ using System.Collections.Generic;
 namespace Trulic.Verification;
 
 public sealed record SampleMeasurement(int Attempts, int Excluded, int Lost, int Executions, int Reused,
-    IReadOnlyList<int> Accepted);
+    IReadOnlyList<int> Accepted)
+{
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    internal SampleObservation?[]? Observations { get; init; }
+
+    [System.Text.Json.Serialization.JsonInclude]
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    internal string? ReviewCounterexample { get; init; }
+}
+
+internal sealed record SampleObservation(string Inputs, string Outputs);
 
 public sealed record Delivery(string Sender, string Event, string Recipient, string Key);
 
@@ -92,6 +103,9 @@ public sealed record VerificationResult(
 {
     [System.Text.Json.Serialization.JsonIgnore]
     internal SampleMeasurement? Sample { get; init; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
+    internal (string Inputs, string Outputs)? ReviewObservation { get; set; }
 
     [System.Text.Json.Serialization.JsonIgnore]
     internal IReadOnlyList<int>? SolverInputs { get; init; }

@@ -980,6 +980,7 @@ internal sealed partial class CoreInterpreter
         object? Input()
         {
             var input = Eval(row.Inputs[0].Value, frame);
+            (ctx as IVerificationAliasRecorder)?.AliasInput(input);
             VerificationContext.BeginSubject(null);
             VerificationContext.ReplayBegins();
             return input;
@@ -996,6 +997,7 @@ internal sealed partial class CoreInterpreter
             }
             catch (AliasValidationException refused)
             {
+                (ctx as IVerificationAliasRecorder)?.AliasOutcome(null, refused.RejectionKind);
                 if (refused.RejectionKind == identity)
                     ctx.Pass();
                 else
@@ -1006,6 +1008,7 @@ internal sealed partial class CoreInterpreter
 
         var cast = Cast(Input());
         var actual = cast is EvaluatedAlias held ? held.Value : throw Refuse(row, $"{Kind(cast)} where the alias {alias.Name} is held");
+        (ctx as IVerificationAliasRecorder)?.AliasOutcome(actual, null);
         var expectedCore = row.Expectation.Value ?? throw Refuse(row, "an alias row with no expected value");
         var expected = Eval(expectedCore, frame);
         ComparisonCheck(ctx, "==", LiteralCast(expectedCore, baseBound, frame.Analysis), actual, new Expectation(expected, null, false, null), baseBound, frame);

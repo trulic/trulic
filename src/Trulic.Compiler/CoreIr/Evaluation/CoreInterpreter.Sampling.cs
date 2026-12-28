@@ -127,7 +127,7 @@ internal sealed partial class CoreInterpreter
     /// <c>is { … }</c> expectation; or an <c>assert</c> law's condition, whose own calls apply the function. A
     /// rejection excludes an input only from a value comparison.</summary>
     internal CoreForallRowOutcome ForallRow(CoreForallScope scope, int index, Frame frame, Func<int, object?[], object?>? subject,
-        out object? rejected)
+        Action<object?[], object?>? observe, out object? rejected)
     {
         rejected = null;
         var row = scope.Block.Rows[index];
@@ -146,6 +146,7 @@ internal sealed partial class CoreInterpreter
             var result = subject is not null && frame.Capabilities is { Count: 0 }
                 ? subject(index, arguments)
                 : InvokeBody(function, arguments, frame.Capabilities);
+            observe?.Invoke(arguments, result);
             var returnsResult = function.Declared.Synthesized ? function.Rejects : function.Declared.ReturnsResult;
             if (returnsResult)
             {
