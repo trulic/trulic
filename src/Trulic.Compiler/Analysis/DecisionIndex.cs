@@ -37,7 +37,14 @@ internal sealed class DecisionIndex
     public BusinessDecision? Resolve(SyntaxNode marker) => _bindings.TryGetValue(marker, out var item) ? item : null;
     public string? Destination(SyntaxNode field) => _destinations.TryGetValue(field, out var url) ? url : null;
 
-    internal static bool MayHaveDecisions(ParsedModule module) => module.SyntaxTree?.Text.IndexOf('#') >= 0;
+    internal static bool MayHaveDecisions(ParsedModule module)
+    {
+        if (module.SyntaxTree is not { } tree) return false;
+        for (var at = tree.Text.IndexOf('#'); at >= 0; at = tree.Text.IndexOf('#', at + 1))
+            if (tree.FindToken(at).Kind == TokenKind.Hash)
+                return true;
+        return false;
+    }
 
     public static DecisionIndex Bind(IReadOnlyList<ParsedModule> modules, IReadOnlyList<BoundModule> bound,
         TrulicProjectConfig? config, string? directory, IReadOnlyDictionary<string, ProjectBoundaries.Project>? projects,

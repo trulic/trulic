@@ -8,6 +8,29 @@ namespace Trulic.Compiler.Tests.Analysis;
 public class BusinessDecisionTests
 {
     [Fact]
+    public void OnlyADecisionMarkerRequiresProjectAnalysisAfterABodyEdit()
+    {
+        static ParsedModule Fee(string body) => TrulicParser.Parse($$"""
+            module Orders
+            // See [#Policy] in the issue tracker.
+            pure Fee(n: Integer): Integer {
+                return {{body}}
+                verify "see [#Policy]" { (0) == 0 }
+            }
+            """);
+
+        var baseline = IncrementalAnalysis.Of([Fee("n")], null, null, null);
+        var edited = Fee("n * 2");
+        var result = baseline.Analyze(0, edited, out var reason);
+        Assert.True(result is not null, reason);
+        Assert.Empty(result.Diagnostics);
+
+        var marked = Fee("n * 2 [\n        #Policy\n    ]");
+        Assert.Null(baseline.Analyze(0, marked, out _));
+        Assert.Equal(DiagnosticCodes.InvalidDecisionReference, Assert.Single(SemanticAnalyzer.Analyze([marked]).Diagnostics).Code);
+    }
+
+    [Fact]
     public void MetadataKeepsLogicHashesAndDoesNotRequireAnImport()
     {
         const string plain = """
