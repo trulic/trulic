@@ -119,6 +119,9 @@ union Payment {
 after them. The rows start from `init`, so an entity that takes facts needs the whole
 first record there: `init { Id: …, Total: …, PaidAt: None, Status: Draft }`.
 
+A line gives a name to the content of a fact, without a type:
+`Paid(at): Draft => Paid with { PaidAt: Some(at) }`.
+
 ## In C#
 
 The build generates the class `OrderTransitions`. It has a method for each command, such

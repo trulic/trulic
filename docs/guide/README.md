@@ -23,6 +23,7 @@ pure ShippingFee(subtotal: Decimal): Decimal {
 | Command | What it does |
 |---|---|
 | `trulic init my-rules` | Creates a project with a first module |
+| `trulic check` | Checks the source and runs only the examples that an edit affects. Finish with `trulic compile` |
 | `trulic compile` | Runs the examples, answers the claims, looks for rules that no example pins, and writes the documentation |
 | `trulic compile fix` | Applies the automatic fixes and formats the files |
 | `trulic explain TRULIC3020` | Explains a diagnostic code |

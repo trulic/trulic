@@ -69,6 +69,8 @@ public static class Payments
 | a function | a static method. With `rejects`, it returns `Result<T, E>` |
 | a type with a check | `Money.Parse(raw)`, `Money.Create(value)`, or the cast `(Money)value`, which throws |
 | a case with content | a record under `Variants`, such as `BillingError.Variants.Late` |
+| a `shape` | `new Offer(9.00m, until)`. With a `check`, `Offer.Create(…)` returns a `Result` |
+| an `entity` with `transitions` | `Order.Create(Id: …, Total: …)`, which starts it in the `init` state |
 | `transitions` on `Order` | the class `OrderTransitions` with a method for each command |
 | `Integer`, `Rational`, `Instant` | `long`, `Trulic.Runtime.Rational`, `DateTimeOffset` |
 | `List<T>`, `Option<T>` | `TrulicList<T>` from `TrulicList.From(items)`, `Option<T>` from `Option.Some(value)` |
@@ -79,7 +81,9 @@ public static class Payments
   `Trulic.AspNetCore` and take a `Parsed<Money>` in the endpoint.
 - **Facts and time.** Read the clock and the database, and pass the values in.
 - **Refusals.** Choose the response, the message or the retry for each one.
-- **Storage.** Load the state, call the rule and save the result.
+- **Storage.** Load the state, call the rule and save the result. `Order.Parse` is for
+  input, so it accepts the `init` state only. For a saved order, use
+  `JsonSerializer.Deserialize<Order>(json, new DomainRestorer().CreateJsonOptions())`.
 - **CI.** Run `trulic compile`. `dotnet build` runs no example.
 
 Keep the tests of a rule in its `verify` block, where the build checks that they notice
