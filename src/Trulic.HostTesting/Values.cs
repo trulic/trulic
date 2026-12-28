@@ -56,6 +56,8 @@ internal static class Values
         var definition = type.IsGenericType ? type.GetGenericTypeDefinition() : null;
         if (definition == typeof(Option<>))
             CompareOptions(rule, host, path, differences);
+        else if (definition == typeof(Result<,>))
+            CompareResults(rule, host, path, differences);
         else if (definition == typeof(TrulicList<>))
             CompareLists([.. (IEnumerable)rule], [.. (IEnumerable)host], path, differences);
         else if (definition == typeof(TrulicMap<,>))
@@ -64,7 +66,7 @@ internal static class Values
             CompareAliases(rule, host, path, differences);
         else if (type is { IsEnum: false } && (IsGenerated(type) || IsRejection(type)))
             CompareFields(rule, host, path, differences);
-        else if (!type.IsEnum && !typeof(IEquatable<>).MakeGenericType(type).IsAssignableFrom(type))
+        else if (!IsSimple(type))
             throw new GapException($"{(path.Length == 0 ? "A value" : $"'{path}'")} has the type {type}, which the check cannot compare.");
         else if (!rule.Equals(host))
             differences.Add(Differ(path, rule, host));
@@ -83,6 +85,18 @@ internal static class Values
 
         static object? OptionValue(object option) =>
             (bool)Read(option, nameof(Option<>.IsSome))! ? Read(option, nameof(Option<>.Value)) : null;
+    }
+
+    private static void CompareResults(object rule, object host, string path, List<Difference> differences)
+    {
+        var arm = ArmOf(rule);
+        if (arm != ArmOf(host))
+            differences.Add(Differ(path, rule, host));
+        else
+            Compare(Read(rule, arm), Read(host, arm), path, differences);
+
+        static string ArmOf(object result) =>
+            (bool)Read(result, nameof(Result<,>.IsOk))! ? nameof(Result<,>.Value) : nameof(Result<,>.Error);
     }
 
     private static void CompareLists(object?[] rule, object?[] host, string path, List<Difference> differences)
@@ -146,7 +160,7 @@ internal static class Values
 
     /// <summary>A generated type hides a tagged field from its own text, whichever tag of the field or of the type hides
     /// it. A match in the text of another field only hides more.</summary>
-    private static bool Redacts(object owner, string field) =>
+    public static bool Redacts(object owner, string field) =>
         owner.ToString()?.Contains($"{field} = {TrulicRender.Redacted}", StringComparison.Ordinal) == true;
 
     private static Difference Differ(string path, object? rule, object? host)
@@ -167,8 +181,18 @@ internal static class Values
             : [];
     }
 
-    private static object? Read(object owner, string property) =>
-        owner.GetType().GetProperty(property, BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)!.GetValue(owner);
+    private static object? Read(object owner, string property) => PropertyOf(owner.GetType(), property)!.GetValue(owner);
+
+    /// <summary>The property that <paramref name="type"/> or its nearest base type declares.</summary>
+    private static PropertyInfo? PropertyOf(Type? type, string name) => type is null ? null
+        : type.GetProperty(name, BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly) ?? PropertyOf(type.BaseType, name);
+
+    /// <summary>A type of .NET or of the runtime that holds no other value. The equality of any other type can read less
+    /// than the whole value, for example only the identity of an entity in a C# record.</summary>
+    private static bool IsSimple(Type type) =>
+        type.IsEnum
+        || type is { IsGenericType: false, Namespace: "System" or "System.Numerics" or "Trulic.Runtime" }
+        && typeof(IEquatable<>).MakeGenericType(type).IsAssignableFrom(type);
 
     private static bool IsGenerated(Type? type) =>
         type is not null && (type.IsDefined(typeof(TrulicGeneratedAttribute), inherit: false) || IsGenerated(type.DeclaringType));
@@ -196,7 +220,8 @@ internal static class Values
         value is Enum ? value.ToString()! : TypeCaseOf(value)?.Case ?? value.GetType().Name;
 
     /// <summary>The author's error in a rejection, or the rejection itself when the block has no arrow for the step.</summary>
-    public static object ErrorOf(object rejection)
+    /// <param name="hidesState">Whether a tag of the record redacts the state that such a rejection holds.</param>
+    public static object ErrorOf(object rejection, bool hidesState)
     {
         while (true)
         {
@@ -204,9 +229,19 @@ internal static class Values
                 rejection = union.Kind;
             else if (IsRejection(rejection.GetType()) && rejection.GetType().Name == nameof(TransitionRejection<,>.Rejected))
                 rejection = Read(rejection, nameof(TransitionRejection<,>.Rejected.Error))!;
+            else if (hidesState && IsRejection(rejection.GetType()))
+                return new NotAllowed(
+                    Read(rejection, nameof(TransitionRejection<,>.NotAllowed.State)), (string)Read(rejection, nameof(TransitionRejection<,>.NotAllowed.Command))!);
             else
                 return rejection;
         }
+    }
+
+    /// <summary>A rejection that hides its state as a generated record hides a tagged field.</summary>
+    [TrulicGenerated]
+    private sealed record NotAllowed(object? State, string Command)
+    {
+        public override string ToString() => $"{nameof(NotAllowed)} {{ {nameof(State)} = {TrulicRender.Redacted}, {nameof(Command)} = {Command} }}";
     }
 
     public static string NameOf(Type type) => type.Name.Split('`')[0];
@@ -225,6 +260,8 @@ internal static class Values
             return Text(step);
         var fields = type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly)
             .FirstOrDefault(method => method.Name == "Deconstruct")?.GetParameters().Select(parameter => parameter.Name!).ToArray() ?? [];
+        if (fields.Any(field => PropertyOf(type, field) is null))
+            return Text(step);
         var values = fields.Select(field =>
             Redacts(step, field) ? TrulicRender.Redacted.ToString()! : Read(step, field) is { } held ? StepText(held) : Nothing).ToArray();
         return fields.Length switch

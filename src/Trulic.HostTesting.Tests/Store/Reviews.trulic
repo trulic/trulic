@@ -1,0 +1,46 @@
+module Store.Reviews
+
+tag Secret redacts
+
+/// A machine whose content can have any type.
+union Box<T> {
+  Empty
+  Filled(Content: T)
+
+  transitions {
+    init Empty
+
+    Fill(content: T): Empty => Filled(content)
+
+    Clear: Filled => Empty
+  }
+}
+
+entity Member {
+  Id: Integer
+  Name: String
+}
+
+error MemberError {
+  Unknown
+}
+
+union ReviewStatus {
+  Open
+  Closed(Reason: String)
+}
+
+/// The last lookup of a member, and a status that no text shows.
+shape Review {
+  Last: Result<Member, MemberError>
+  @Secret
+  Status: ReviewStatus
+
+  transitions on Status {
+    init Open
+
+    Close(reason: String): Open => Closed(reason)
+
+    Assign: Open => unchanged
+  }
+}

@@ -233,25 +233,26 @@ public class HostCheckTests
     }
 
     [Fact]
-    public async Task A_Host_That_Exposes_Nothing_Does_Not_Agree()
+    public async Task A_Step_After_Which_The_Host_Exposes_Nothing_Gives_No_Verdict()
     {
+        var ran = 0;
         var host = new OrderHost
         {
-            Expose = _ => new HostState<Order>().NotExposed(o => o),
-            Answer = (_, _) => HostAnswer.NotExposed,
-            Show = _ => HostEvents.NotExposed,
+            Save = (_, _, next) => { ran++; return next; },
+            Expose = order => ran < 2 ? new HostState<Order>().Field(o => o, order) : new HostState<Order>().NotExposed(o => o),
+            Answer = (_, answer) => ran < 2 ? answer : HostAnswer.NotExposed,
+            Show = events => ran < 2 ? events : HostEvents.NotExposed,
         };
 
-        Assert.Equal("""
-            Host check of Order: 1 without a verdict.
+        // The first step and each reset show the order, and that proves nothing about the second step.
+        Assert.StartsWith("""
+            Host check of Order: 2 without a verdict.
 
             NO VERDICT: payment and shipment
               1. Pay(20): accepted
-              2. Ship: accepted
-              End: no verdict. The host exposes no field, event or answer, so the check compared nothing.
+              2. Ship: no verdict. The host exposes no field, event or answer, so the check compared nothing.
 
-            Not exposed: Order, events, answers.
-            """, await FailureAsync(host, Payment));
+            """, await FailureAsync(host, Payment, EarlyShipment));
     }
 
     /// <summary>The generated equality of an entity reads only its identity, so a host can save another customer name and

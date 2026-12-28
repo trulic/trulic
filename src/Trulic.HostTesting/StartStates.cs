@@ -10,13 +10,11 @@ internal static class StartStates
     /// <exception cref="GapException">The start is not an entry, or nothing tells whether it is one.</exception>
     public static void Require(object start)
     {
-        var type = start.GetType();
-        var state = StateType(type);
         // A type without a block has no entry, so each of its values can be a start.
-        if (state.Assembly.GetType($"{state.FullName}Transitions") is not { } block || !block.IsDefined(typeof(TrulicGeneratedAttribute)))
+        if (BlockOf(start) is not { } block)
             return;
 
-        var name = Values.NameOf(state);
+        var name = Values.NameOf(StateType(start.GetType()));
         if (block.GetCustomAttribute<TrulicEntryStatesAttribute>() is not { } entry)
             throw new GapException($"The generated code of {name} does not tell where its transitions start. Build it with the Trulic version of Trulic.HostTesting.");
 
@@ -27,11 +25,24 @@ internal static class StartStates
             return;
         }
         if (entry.States.Count == 0)
-            throw new GapException($"The transitions block of {name} has no 'init', so no start is known to be legal. Add one.");
+            throw new GapException($"No start of {name} is known to be legal, because its transitions block has no 'init' or moves a whole generic record.");
 
-        var at = Values.CaseOf(entry.Field is { } field ? type.GetProperty(field)!.GetValue(start)! : start);
+        var at = Values.CaseOf(entry.Field is { } field ? start.GetType().GetProperty(field)!.GetValue(start)! : start);
         if (!entry.States.Contains(at))
             throw new GapException($"The case starts at {at}, and {name} starts at {string.Join(" or ", entry.States)}. Start there, and reach {at} with steps.");
+    }
+
+    /// <summary>Whether a tag redacts the field that the block of <paramref name="state"/> moves.</summary>
+    public static bool AreRedacted(object state) =>
+        BlockOf(state)?.GetCustomAttribute<TrulicEntryStatesAttribute>()?.Field is { } field && Values.Redacts(state, field);
+
+    /// <summary>The generated <c>{Type}Transitions</c> class, whose name has no type parameters.</summary>
+    private static Type? BlockOf(object state)
+    {
+        var type = StateType(state.GetType());
+        return type.Assembly.GetType($"{type.FullName!.Split('`')[0]}Transitions") is { } block && block.IsDefined(typeof(TrulicGeneratedAttribute))
+            ? block
+            : null;
     }
 
     /// <summary>The declared type of a value, which for a case of a union is the union.</summary>

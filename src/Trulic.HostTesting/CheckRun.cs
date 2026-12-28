@@ -14,6 +14,7 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
     private readonly Dictionary<Verdict, int> _verdicts = [];
     private readonly Dictionary<string, (int Compared, int Seen)> _parts = [];
     private Exception? _thrown;
+    private bool _hidesState;
     private bool _stopped;
 
     private enum Verdict
@@ -48,6 +49,7 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
         try
         {
             StartStates.Require(@case.Start);
+            _hidesState = StartStates.AreRedacted(@case.Start);
             await HostAsync(nameof(host.ResetAsync), async () => { await host.ResetAsync(@case.Start); return true; });
             RequireStart(@case.Start, await ObserveAsync());
 
@@ -63,6 +65,8 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
 
                 var answer = await HostAsync(nameof(host.RunStepAsync), () => host.RunStepAsync(step));
                 var observed = await ObserveAsync();
+                if (answer.Kind == AnswerKind.NotExposed && observed is { Events: null, ExposesState: false })
+                    throw new GapException("The host exposes no field, event or answer, so the check compared nothing.");
                 List<string> differences =
                     [.. Compare(expected.Rejection, answer), .. Compare(state, observed.State), .. CompareEvents(events, observed.Events)];
 
@@ -74,9 +78,7 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
                 }
                 _lines.Add($"  {at}");
             }
-            at = "End";
-            return _parts.Values.Any(part => part.Compared > 0) ? Verdict.Agrees
-                : throw new GapException("The host exposes no field, event or answer, so the check compared nothing.");
+            return Verdict.Agrees;
         }
         catch (GapException gap)
         {
@@ -166,9 +168,9 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
             return ["answer: the rule rejects the step, the host accepts it"];
 
         Saw(Details, answer.Rejection is not null);
-        var error = Values.ErrorOf(rejection);
+        var error = Values.ErrorOf(rejection, _hidesState);
         if (answer.Rejection is { } given)
-            return [.. Values.Compare(error, Values.ErrorOf(given)).Select(difference => LineIn("rejection", difference))];
+            return [.. Values.Compare(error, Values.ErrorOf(given, _hidesState)).Select(difference => LineIn("rejection", difference))];
         return answer.Name is { } text && text != Values.CaseOf(error)
             ? [$"rejection: the rule has {Values.CaseOf(error)}, the host has {text}"]
             : [];
@@ -231,7 +233,7 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
         ? $"{path}: the rule has {rule}, the host has {host}"
         : $"{path}: the values differ, and a tag redacts them";
 
-    private static string RejectionText(object rejection) => Values.Text(Values.ErrorOf(rejection));
+    private string RejectionText(object rejection) => Values.Text(Values.ErrorOf(rejection, _hidesState));
 
     private void Saw(string part, bool compared)
     {

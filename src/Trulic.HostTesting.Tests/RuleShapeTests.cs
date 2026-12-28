@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Store.Parcels;
+using Store.Reviews;
 using Store.Stock;
 using Trulic.Runtime;
 using Xunit;
@@ -102,7 +103,7 @@ public class RuleShapeTests
             new Host<Door, Door.Command>((door, _) => (door, HostAnswer.Accepted)), DoorTransitions.Apply,
             [new("close", Restored<Door>("""{ "$type": "Open" }"""), [new Door.Command.Close()])]));
 
-        Assert.Contains("Start: no verdict. The transitions block of Door has no 'init', so no start is known to be legal. Add one.", failure.Message);
+        Assert.Contains("Start: no verdict. No start of Door is known to be legal, because its transitions block has no 'init' or moves a whole generic record.", failure.Message);
     }
 
     /// <summary>A function takes any value, so there is no entry to start at.</summary>
@@ -154,6 +155,96 @@ public class RuleShapeTests
             new Host<int[], int>((state, _) => (state, HostAnswer.Accepted)), (state, _) => state, [new("a step", [1], [1])]));
 
         Assert.Contains("Start: no verdict. A value has the type System.Int32[], which the check cannot compare.", failure.Message);
+    }
+
+    private static (Review, HostAnswer) Reviewed(Review review, Review.Command command) => ReviewTransitions.Apply(review, command).Match(
+        next => (next, HostAnswer.Accepted), rejection => (review, HostAnswer.Rejected(rejection)));
+
+    private static Review ReviewOf(string name) => Review.Create(Result.Ok<Member, MemberError>(Restored<Member>($$"""{ "Id": 1, "Name": "{{name}}" }""")));
+
+    private static async Task<string> ReviewFailureAsync(
+        Func<Review, Review.Command, (Review, HostAnswer)> run, params Review.Command[] steps) =>
+        (await Assert.ThrowsAsync<HostCheckException>(() => HostCheck.RunAsync(
+            new Host<Review, Review.Command>(run), ReviewTransitions.Apply, [new("a review", ReviewOf("Ada"), steps)]))).Message;
+
+    /// <summary>Two members with one identity are equal, also in a stored result.</summary>
+    [Fact]
+    public async Task A_Stored_Result_Is_Compared_By_Its_Fields()
+    {
+        Assert.Equal(ReviewOf("Ada"), ReviewOf("Bo"));
+
+        Assert.Contains("""
+              1. Assign: accepted. The host differs:
+                 Last.Name: the rule has "Ada", the host has "Bo"
+            """, await ReviewFailureAsync((_, _) => (ReviewOf("Bo"), HostAnswer.Accepted), new Review.Command.Assign()));
+        Assert.Contains("""
+                 Last: the rule has Ok(Member { Id = 1, Name = "Ada" }), the host has Error(Unknown)
+            """, await ReviewFailureAsync((_, _) => (Review.Create(Result.Error<Member, MemberError>(MemberError.Unknown)), HostAnswer.Accepted), new Review.Command.Assign()));
+    }
+
+    /// <summary>A rejection without an arrow holds the state, so it holds what a tag hides in the record.</summary>
+    [Fact]
+    public async Task A_Rejection_Does_Not_Show_A_State_That_A_Tag_Redacts()
+    {
+        var other = ReviewTransitions.Apply(ReviewOf("Ada"), new Review.Command.Close("of the host")).Value;
+
+        var failure = await ReviewFailureAsync(
+            (review, command) => command is Review.Command.Assign ? (review, Reviewed(other, command).Item2) : Reviewed(review, command),
+            new Review.Command.Close("a test"), new Review.Command.Assign());
+
+        Assert.Contains("""
+              1. Close("a test"): accepted
+              2. Assign: rejected with NotAllowed { State = <redacted>, Command = Assign }. The host differs:
+                 rejection, State: the values differ, and a tag redacts them
+            """, failure);
+        Assert.DoesNotContain("of the host", failure);
+    }
+
+    [Fact]
+    public async Task A_Generic_Machine_Starts_At_Its_Entry()
+    {
+        static Result<Box<long>, TransitionRejection<Box<long>, NoRejection>> Rule(Box<long> box, long content) =>
+            content == 0 ? BoxTransitions.Clear(box) : BoxTransitions.Fill(box, content);
+        static Task<HostReport> RunAsync(Box<long> start) => HostCheck.RunAsync(
+            new Host<Box<long>, long>((box, content) => Rule(box, content).Match(
+                next => (next, HostAnswer.Accepted), rejection => (box, HostAnswer.Rejected(rejection)))),
+            Rule, [new("a box", start, [0, 2])]);
+
+        Assert.Contains("  2. 2: accepted\n", (await RunAsync(Box<long>.Empty)).ToString());
+        Assert.Contains("Start: no verdict. The case starts at Filled, and Box starts at Empty. Start there, and reach Filled with steps.",
+            (await Assert.ThrowsAsync<HostCheckException>(() => RunAsync(BoxTransitions.Fill(Box<long>.Empty, 2L).Value))).Message);
+    }
+
+    private record Command(long Count);
+
+    private sealed record TimedCommand(long Count, int Hour) : Command(Count);
+
+    private sealed record Labelled(long Count)
+    {
+        public void Deconstruct(out long count, out string label) => (count, label) = (Count, "van");
+    }
+
+    [Fact]
+    public async Task A_Step_Can_Be_Any_Record_Of_The_Test()
+    {
+        var report = await HostCheck.RunAsync(
+            new Host<Received, object>((received, _) => (received, HostAnswer.Accepted)), (received, _) => received,
+            [new("steps", new Received(4), [new TimedCommand(2, 9), new Labelled(3)])]);
+
+        Assert.Contains("""
+              1. TimedCommand { Count: 2, Hour: 9 }: accepted
+              2. Labelled { Count = 3 }: accepted
+            """, report.ToString());
+    }
+
+    /// <summary>The equality of a C# record around an entity reads only the identity of the entity.</summary>
+    [Fact]
+    public async Task A_Record_Of_The_Test_Is_No_State()
+    {
+        var failure = await Assert.ThrowsAsync<HostCheckException>(() => HostCheck.RunAsync(
+            new Host<Command, int>((state, _) => (state, HostAnswer.Accepted)), (state, _) => state, [new("a step", new Command(1), [1])]));
+
+        Assert.Contains("Start: no verdict. A value has the type Trulic.HostTesting.Tests.RuleShapeTests+Command, which the check cannot compare.", failure.Message);
     }
 
     [Fact]
