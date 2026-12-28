@@ -905,6 +905,8 @@ A verify row checks values, not tags. The guide shows where each tag flows, and 
 
 Some domain rules depend on facts that Trulic functions cannot compute themselves — uniqueness across an aggregate boundary, an authorization check against an identity service, an availability lookup. These facts require I/O, and the closed capability set contains only `Moment`, `CauseId`, and `Collation`. The patterns in this section show how the host supplies the missing data so the rule itself still lives in Trulic.
 
+The [subscription billing sample](../samples/subscription-billing/README.md) uses them together in one application: an ASP.NET Core API with PostgreSQL, a scheduler and an outbox.
+
 ### 15.1 Preconditions for Cross-Aggregate Facts
 
 Uniqueness, authorization, availability, rate limits, and fraud signals cannot be expressed inside a `pure` or `contextual` function because their lookups are outside the closed capability set. The canonical pattern is:
@@ -947,7 +949,7 @@ var pre = new CustomerPreconditions(
     AddressValid: await addressService.ValidateAsync(address),
     CustomerBelowDailyLimit: await rateLimiter.CheckAsync(customerId));
 
-var result = Customers.CreateCustomer(email, name, pre);
+var result = CustomersFunctions.CreateCustomer(email, name, pre);
 ```
 
 #### When to use this
@@ -976,97 +978,88 @@ The spec is fully testable without any host integration.
 
 ### 15.2 Time-Based Rules and Scheduled Triggers
 
-Many domain rules are not triggered by a synchronous user action — they're triggered by time advancing. Subscriptions renewing at period end, trials expiring after 30 days, pending orders auto-cancelling after 24 hours, customers being marked dormant after 90 days of inactivity. Each is a real domain rule with rejections, invariants, and transitions.
+A trial expires after 30 days. A subscription renews at the end of its period. No person asks for that, because time triggers it.
 
-The canonical pattern splits the rule across two surfaces:
+**Trulic says when an action is due and what it does. The host wakes up, finds the rows and saves the results.**
 
-**Trulic owns** the predicate and the transition. The host owns the cadence, the query, and the orchestration.
-
-#### What Trulic owns
-
-1. **A predicate function** — `pure <Action>ShouldFire(entity: T, now: Instant): Boolean` — answering "is this entity due for this rule right now?"
-2. **The transition itself** — the existing `pure` function or `transitions` block that performs the state change when the rule fires.
-
-#### What the host owns
-
-1. **The cadence** — how often the scheduler wakes up (every 5 min, hourly, daily at 02:00 UTC).
-2. **The query** — which entities to load on each wake-up (`SELECT WHERE status = 'Active' AND activated_at < NOW() - 30 days`).
-3. **The orchestration** — load matching entities, call the predicate, call the transition on those that fire, persist.
-
-#### Example: trial expiry
-
-```trulic ignore
-shape Trial {
-  Id: Uuid
-  Status: TrialStatus
-  ActivatedAt: Instant
-  Plan: Plan
-
-  example Active {
-    Id: "11111111-1111-1111-1111-111111111111"
-    Status: TrialStatus.Active
-    ActivatedAt: "2026-01-01T00:00:00Z"
-    Plan: Plan.Standard
-  }
-
-  example Cancelled {
-    Id: "22222222-2222-2222-2222-222222222222"
-    Status: TrialStatus.Cancelled
-    ActivatedAt: "2026-01-01T00:00:00Z"
-    Plan: Plan.Standard
-  }
-}
+```trulic emit
+module Guide.Trials
 
 union TrialStatus { Active, Expired, Cancelled }
 
-pure TrialShouldExpire(trial: Trial, now: Instant): Boolean {
-  return trial.Status == TrialStatus.Active
-      && now >= trial.ActivatedAt + 30.days
+error TrialError { NotDue(DueAt: Instant) }
+
+entity Trial {
+  Id: Uuid
+  ActivatedAt: Instant
+  Status: TrialStatus
+
+  transitions on Status {
+    using [Moment]
+
+    init Active
+    Cancel: Active => Cancelled
+
+    Expire: Active => Expired
+      check Moment >= ExpiresAt(ActivatedAt) rejects TrialError.NotDue(ExpiresAt(ActivatedAt))
+
+    verify "a trial expires once, after thirty days" {
+      Expire(Trial.Started, Moment: "2026-01-30T23:59:59Z") rejects TrialError.NotDue("2026-01-31T00:00:00Z")
+      Expire(Trial.Started, Moment: "2026-01-31T00:00:00Z") is { Status: TrialStatus.Expired }
+      then Expire(Moment: "2026-01-31T00:00:00Z") rejects NotAllowed
+      Cancel(Trial.Started, Moment: "2026-01-02T00:00:00Z") is { Status: TrialStatus.Cancelled }
+      then Expire(Moment: "2026-01-31T00:00:00Z") rejects NotAllowed
+    }
+  }
+
+  example Started {
+    Id: "11111111-1111-1111-1111-111111111111"
+    ActivatedAt: "2026-01-01T00:00:00Z"
+    Status: TrialStatus.Active
+  }
 }
 
-pure ExpireTrial(trial: Trial): Trial
-  rejects TrialError
-  check trial.Status == TrialStatus.Active
-    rejects TrialError.AlreadyExpired
-{
-  return trial with { Status: TrialStatus.Expired }
+pure ExpiresAt(activatedAt: Instant): Instant {
+  return activatedAt + Duration("P30D")
+
+  verify "thirty days" {
+    ("2026-01-01T00:00:00Z") == "2026-01-31T00:00:00Z"
+  }
 }
 ```
 
-Host orchestration runs on its own cadence:
+`ExpiresAt` is a function of its own because it has two users. The transition refuses an early call with it, and the host saves its result in a column to find the rows:
 
 ```csharp
-// runs hourly via Hangfire / Quartz / cron
-var now = DateTimeOffset.UtcNow;
-var candidates = await db.Trials.Where(t => t.Status == TrialStatus.Active).ToListAsync();
-
-foreach (var trial in candidates) {
-    if (Trials.TrialShouldExpire(trial, now)) {
-        var result = Trials.ExpireTrial(trial);
-        if (result.IsOk) await db.SaveAsync(result.Value);
+// Each hour, in a BackgroundService. TrialRow is a class of the host with a row version (§15.4).
+var now = clock.GetUtcNow();
+foreach (var id in await db.Trials.Where(row => row.ExpiresAt <= now).Select(row => row.Id).ToListAsync())
+{
+    try
+    {
+        await using var scope = scopes.CreateAsyncScope();
+        var trials = scope.ServiceProvider.GetRequiredService<TrialDb>();
+        var row = await trials.Trials.SingleAsync(each => each.Id == id);
+        var expired = TrialTransitions.Expire(row.Restore().Value, now);
+        if (!expired.IsOk) continue;
+        row.Update(expired.Value);
+        await trials.SaveChangesAsync();
+    }
+    catch (Exception error)
+    {
+        log.LogError(error, "Could not expire the trial {Id}. The next round tries again.", id);
     }
 }
 ```
 
-The schedule, the SQL query, and the retry policy stay in the host where they belong. The "what is the rule" question — when does a trial expire, what state change does that produce, what rejections protect against double-expiry — lives entirely in Trulic and shows up in the generated living documentation.
-
-#### Why two functions
-
-The predicate is its own function so verification can exercise it directly. Verify blocks take tuple inputs and override example fields via `with`:
-
-```trulic ignore
-verify "Active trial expires after 30 days" {
-  (Trial.Active with { ActivatedAt: "2026-01-01T00:00:00Z" }, "2026-01-31T00:00:00Z") == true
-  (Trial.Active with { ActivatedAt: "2026-01-01T00:00:00Z" }, "2026-01-30T00:00:00Z") == false
-  (Trial.Cancelled, "2030-01-01T00:00:00Z") == false
-}
-```
-
-A predicate that conflates "is it time?" with "do the side-effects" would be untestable without a fake clock and a fake state machine.
+- **The query only selects candidates.** A customer can cancel after the query, and a queue can deliver a message twice. The loop loads each row again, so the transition sees the saved state and refuses both. When the cancellation comes between that load and the save, the row version stops the save.
+- **Each row has its own context.** A row that fails a check or a save does not stop the others.
+- **The host owns the cadence, the query and the retries.** None of them is a rule, so none of them needs Trulic.
+- **An entity can have more than one scheduled action.** Let one function return the next action and its time, as [`NextStepOf`](../samples/subscription-billing/Billing/Subscriptions.trulic) does for a renewal, a new payment attempt and a final cancellation. One column and one query then serve all of them.
 
 #### "Thirty days" and "one month" are different types
 
-`30.days` above is a `Duration`: an exact count of ticks, so it means the same
+`Duration("P30D")` above is a `Duration`: an exact count of ticks, so it means the same
 thing wherever it is added, and a `forall` claim over it is proven. "One month" is not
 that. It means something only against a calendar, and what it means depends on
 the day it is added to — so it is a `CalendarDuration`, it shifts a `Date` or a
@@ -1082,7 +1075,7 @@ and that is the whole reason there are two. [Language reference
 §3.1](language-reference.md) states the split, the two answers, and the laws
 that apply to each operation.
 
-For a recurring rule, pass the schedule to the predicate as data. The host decides when to run it.
+For a recurring rule, pass the schedule to the function as data. The host decides when to run it.
 
 ### 15.3 Accumulating Boundary Validation
 
@@ -1386,6 +1379,45 @@ Notice the intentional difference between creation and restoration on JSON round
 - `JsonSerializer.Deserialize<Order>(json)` uses default options and enforces **creation** rules (`init` state required).
 - `JsonSerializer.Deserialize<Order>(json, restorer.CreateJsonOptions())` restores persisted values in any valid state while still enforcing structural, type, alias, and record invariants.
 - `JsonSerializer.Deserialize<Input<Order>>(json, restoreJson)` still enforces **creation** rules when you call `input.Parse()`, because `Input<T>` represents untrusted new input.
+
+#### Map rows with EF Core
+
+EF Core sets the properties of the classes that it maps, and a generated type does not allow that. Map a class of the host, and make the domain value from it:
+
+```csharp
+public sealed class OrderRow
+{
+    private static readonly DomainRestorer Restorer = new();
+
+    public required Guid Id { get; init; }
+    public required decimal Total { get; init; }
+    public string Status { get; private set; } = "";   // a jsonb column: {"$type":"Paid"}
+    public uint Version { get; private set; }          // IsRowVersion() in the model
+
+    public void Update(Order order) => Status = JsonSerializer.Serialize(order.Status);
+
+    public ParseResult<Order> Restore()
+    {
+        using var status = JsonDocument.Parse(Status);
+        return Restorer.Restore<Order>(new Dictionary<string, object?>
+        {
+            ["Id"] = Id,
+            ["Total"] = Total,
+            ["Status"] = status.RootElement,
+        });
+    }
+}
+```
+
+The keys are the names of the JSON form, so `"boundary": { "casing": "camel" }` changes them to `id` and `total`. The rules cannot know three things about a row, so the host is responsible for them:
+
+- **Origin.** A restorer accepts a paid order without a payment. Give it only the rows that your application wrote. A request goes through creation (§15.3).
+- **Concurrency.** Two requests can decide on the same row. With a row version, the second write fails, and the host runs the decision again on the new state.
+- **Age.** A row can be older than a rule. When it names a removed case or fails a new check, the result has the path and the code, and no value. Keep the row as it is and correct it with a migration. Do not start it again at the first state.
+
+The [subscription billing sample](../samples/subscription-billing/Billing.Api/Data/Rows.cs) has the complete mapping, with tests on PostgreSQL.
+
+#### Read messages
 
 A message can hold a request or a copy of a saved value, and the payload looks the same. The contract of the queue selects the reader, never a field of the message. The [message consumer sample](../samples/message-consumer/README.md) runs both readers on one payload. It also shows what the host checks: the sender, the revision and a failed read.
 

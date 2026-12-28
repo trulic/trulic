@@ -1,18 +1,20 @@
 #!/usr/bin/env bash
-# Runs each sample against Trulic packages built from this checkout.
+# Runs each sample against Trulic packages built from this checkout. It needs Docker for the databases.
 # With a folder of packages as argument, it uses those and the last Release build of the CLI.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd -P)
 work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
+databases=("$root"/samples/*/compose.yaml)
+compose() { for file in "${databases[@]}"; do docker compose -f "$file" "$@"; done; }
+trap 'compose down; rm -rf "$work"' EXIT
 
 if [[ $# -gt 0 ]]; then
   feed=$(cd "$1" && pwd -P)
 else
   feed="$work/feed"
   dotnet build "$root/src/Trulic.Cli/Trulic.Cli.csproj" -c Release
-  for project in Trulic.Runtime Trulic.SourceGenerator; do
+  for project in Trulic.Runtime Trulic.SourceGenerator Trulic.AspNetCore Trulic.Verification.Execution Trulic.Testing; do
     dotnet pack "$root/src/$project/$project.csproj" -c Release -o "$feed"
   done
 fi
@@ -39,6 +41,12 @@ CONFIG
 for domain in "$root"/samples/*/*/trulic.json; do
   (cd "$(dirname "$domain")" && dotnet "$root/src/Trulic.Cli/bin/Release/net11.0/trulic.dll" compile)
 done
+compose up -d --wait
+# A sample can have a `global.json`, so each run starts in its folder.
 for tests in "$root"/samples/*/*.Tests/; do
-  dotnet test "$tests" -c Release
+  (cd "$tests" && dotnet test -c Release)
+done
+# The verify rows of the rules are a part of the Debug build only.
+for rows in "$root"/samples/*/*.Verify/; do
+  (cd "$rows" && dotnet test -c Debug)
 done

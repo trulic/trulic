@@ -80,8 +80,9 @@ jobs:
         if: steps.changes.outputs.run == 'true'
         run: |
           set -euo pipefail
-          dotnet pack src/Trulic.SourceGenerator/Trulic.SourceGenerator.csproj --no-build -c Release -o artifacts/pack
-          dotnet pack src/Trulic.Runtime/Trulic.Runtime.csproj --no-build -c Release -o artifacts/pack
+          for proj in Trulic.SourceGenerator Trulic.Runtime Trulic.AspNetCore Trulic.Verification.Execution Trulic.Testing; do
+            dotnet pack "src/$proj/$proj.csproj" --no-build -c Release -o artifacts/pack
+          done
           package=$(ls artifacts/pack/Trulic.SourceGenerator.*.nupkg | head -1)
           echo "inspecting $package"
           contents=$(unzip -l "$package" | tee /dev/stderr)

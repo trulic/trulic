@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <UseMicrosoftTestingPlatformRunner>true</UseMicrosoftTestingPlatformRunner>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Adds SubscriptionExamples and the others to this project. The application cannot use them. -->
+    <ProjectReference Include="..\Billing\Billing.csproj" TrulicExamples="true" />
+    <ProjectReference Include="..\Billing.Api\Billing.Api.csproj" />
+    <PackageReference Include="Trulic.SourceGenerator" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
+    <PackageReference Include="xunit.v3" />
+  </ItemGroup>
+</Project>

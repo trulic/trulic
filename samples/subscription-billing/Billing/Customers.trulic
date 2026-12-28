@@ -1,0 +1,133 @@
+module Billing.Customers
+
+/// Personal data. Error messages and generated docs do not show it.
+tag PII propagates redacts
+
+/// A credential. Only the payment provider gets it.
+tag Secret propagates redacts
+
+/// The team that answers questions about the data.
+tag DataOwner {
+    Team: String
+    Contact: String
+}
+
+type CustomerId: Uuid
+
+type CustomerName: String
+    check value.Trim.Length > 0 rejects InvalidCustomerName
+
+    verify "a name has a letter" {
+        ("A") == "A"
+        ("  ") rejects InvalidCustomerName
+    }
+
+/// An address in lower case with no spaces around it. Another form of the same address could open a second account.
+type Email: String
+    check value.contains("@") rejects InvalidEmail
+    check value == value.Trim.toLower(Locale.Invariant) rejects InvalidEmail
+
+    verify "an address needs its separator" {
+        ("a@b.se") == "a@b.se"
+        ("a.b.se") rejects InvalidEmail
+    }
+
+    verify "an address has one form" {
+        ("A@b.se") rejects InvalidEmail
+        (" a@b.se") rejects InvalidEmail
+    }
+
+/// The reference to a card at the payment provider.
+type PaymentToken: String
+    check value.startsWith("tok_") rejects InvalidPaymentToken
+
+    verify "a token has the prefix of the provider" {
+        ("tok_1") == "tok_1"
+        ("4111") rejects InvalidPaymentToken
+    }
+
+@DataOwner(Team: "Billing", Contact: "billing@example.com")
+entity Customer {
+    Id: CustomerId
+
+    @PII
+    Name: CustomerName
+
+    @PII
+    Email: Email
+
+    @Secret
+    PaymentToken: PaymentToken
+
+    example Ada {
+        Id: "c0000000-0000-0000-0000-000000000001"
+        Name: "Ada"
+        Email: "ada@example.com"
+        PaymentToken: "tok_ada"
+    }
+}
+
+/// What a person sends to become a customer.
+shape Registration {
+    @PII
+    Name: CustomerName
+
+    @PII
+    Email: Email
+
+    @Secret
+    PaymentToken: PaymentToken
+
+    example Ada {
+        Name: "Ada"
+        Email: "ada@example.com"
+        PaymentToken: "tok_ada"
+    }
+}
+
+/// The facts that only the host can look up.
+shape RegistrationFacts {
+    /// No customer has the address yet.
+    EmailIsFree: Boolean
+
+    /// The payment provider accepts the token.
+    TokenIsValid: Boolean
+
+    example Good {
+        EmailIsFree: true
+        TokenIsValid: true
+    }
+}
+
+error RegistrationError {
+    EmailTaken
+    TokenRefused
+}
+
+pure Register(id: CustomerId, request: Registration, facts: RegistrationFacts): Customer
+    rejects RegistrationError
+    check facts.EmailIsFree rejects RegistrationError.EmailTaken
+        because "One address is one account"
+    check facts.TokenIsValid rejects RegistrationError.TokenRefused
+{
+    return Customer {
+        Id: id
+        Name: request.Name
+        Email: request.Email
+        PaymentToken: request.PaymentToken
+    }
+
+    verify "both facts must hold" {
+        ("c0000000-0000-0000-0000-000000000001", Registration.Ada, RegistrationFacts.Good) == Customer.Ada
+        ("c0000000-0000-0000-0000-000000000001", Registration.Ada, RegistrationFacts.Good with {
+            EmailIsFree: false
+        }) rejects RegistrationError.EmailTaken
+        ("c0000000-0000-0000-0000-000000000001", Registration.Ada, RegistrationFacts.Good with {
+            TokenIsValid: false
+        }) rejects RegistrationError.TokenRefused
+        ("c0000000-0000-0000-0000-000000000001", Registration.Ada, RegistrationFacts {
+            EmailIsFree: false
+            TokenIsValid: false
+        }) rejects RegistrationError.EmailTaken
+    }
+}

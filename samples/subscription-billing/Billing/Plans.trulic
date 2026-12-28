@@ -1,0 +1,69 @@
+module Billing.Plans
+
+/// An amount in euros and cents.
+type Money: Rational
+    check value >= 0.00 rejects InvalidMoney
+
+    verify "no debt" {
+        (0.00) == 0.00
+        (-0.01) rejects InvalidMoney
+    }
+
+type PlanId: String
+    check value.Length > 0 rejects InvalidPlanId
+
+    verify "not empty" {
+        ("a") == "a"
+        ("") rejects InvalidPlanId
+    }
+
+enum BillingCycle {
+    Monthly
+    Yearly
+}
+
+entity Plan {
+    Id: PlanId
+    Price: Money
+    Cycle: BillingCycle
+    Trial: Duration
+
+    /// A plan that is not offered keeps its subscribers and gets no new ones.
+    IsOffered: Boolean
+
+    example Team {
+        Id: "team"
+        Price: 30.00
+        Cycle: BillingCycle.Monthly
+        Trial: "P14D"
+        IsOffered: true
+    }
+}
+
+/// How long one payment lasts.
+pure CycleLength(cycle: BillingCycle): Duration {
+    return match cycle {
+        Monthly => "P30D"
+        Yearly => "P365D"
+    }
+
+    verify "each cycle" {
+        (BillingCycle.Monthly) == "P30D"
+        (BillingCycle.Yearly) == "P365D"
+    }
+}
+
+/// The part of a price that counts as revenue of one month.
+pure MonthlyPrice(price: Money, cycle: BillingCycle): Money {
+    return match cycle {
+        Monthly => price
+        Yearly => price / 12 rounded HalfEven to 2
+    }
+
+    verify "a year has twelve months" {
+        (30.00, BillingCycle.Monthly) == 30.00
+        (300.00, BillingCycle.Yearly) == 25.00
+        (100.00, BillingCycle.Yearly) == 8.33
+        (0.30, BillingCycle.Yearly) == 0.02
+    }
+}

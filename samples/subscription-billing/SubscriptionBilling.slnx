@@ -1,0 +1,6 @@
+<Solution>
+  <Project Path="Billing/Billing.csproj" />
+  <Project Path="Billing.Api/Billing.Api.csproj" />
+  <Project Path="Billing.Tests/Billing.Tests.csproj" />
+  <Project Path="Billing.Verify/Billing.Verify.csproj" />
+</Solution>
