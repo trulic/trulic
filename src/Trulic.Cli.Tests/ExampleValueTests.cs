@@ -145,12 +145,22 @@ public sealed class ExampleValueTests : IDisposable
             CliCommandHarness.DiagnosticsAndVerdict(output));
     }
 
-    /// <summary>The run names no field. Where the gate left another value of the type open, the one that failed can be
-    /// that value, so the run's error stays.</summary>
-    [Fact]
-    public void ASeedWithAValueTheGateCannotRead_KeepsTheErrorOfTheRun()
+    /// <summary>The run does not say which value failed. Where the gate left a value of the type open, in the seed or in a
+    /// function it calls, that value can be the one, so the run's error stays.</summary>
+    [Theory]
+    [InlineData("Size", "", "TRULIC3020 (52,23)", "TRULIC3020 (52,42)", "TRULIC2173 (52,16)")]
+    [InlineData("Made", """
+
+
+        pure Made(s: String): Positive {
+            return Size(s)
+
+            verify "made" { ("x") == 1 }
+        }
+        """, "TRULIC3020 (61,12)", "TRULIC3020 (52,42)", "TRULIC2173 (52,16)")]
+    public void ASeedWithAValueTheGateLeftOpen_KeepsTheErrorOfTheRun(string called, string caller, params string[] errors)
     {
-        File.WriteAllText(Path.Combine(_root, "Lines.trulic"), Common + """
+        File.WriteAllText(Path.Combine(_root, "Lines.trulic"), Common + $$"""
             pure Size(s: String): Integer {
                 return s.contains("x") ? 1 : 0
 
@@ -165,24 +175,25 @@ public sealed class ExampleValueTests : IDisposable
                 Second: Positive
 
                 transitions {
-                    init { First: Size("a"), Second: Less(1) }
+                    init { First: {{called}}("a"), Second: Less(1) }
 
                     Bump: _ => with { Second: 2 }
 
                     verify "bump" { Bump(Line { First: 1, Second: 1 }) is { Second: 2 } }
                 }
             }
-            """);
+            """ + caller + "\n");
 
         var (exit, output) = Compile();
 
         Assert.Equal(1, exit);
-        Assert.Collection(
-            CliCommandHarness.DiagnosticsAndVerdict(output),
-            unread => Assert.StartsWith("  ERR TRULIC3020 Lines.trulic(52,23): cannot prove that `Size(\"a\")` is a valid Positive: ", unread, StringComparison.Ordinal),
-            invalid => Assert.StartsWith("  ERR TRULIC3020 Lines.trulic(52,42): `Less(1)` may not be a valid Positive: ", invalid, StringComparison.Ordinal),
-            run => Assert.StartsWith("  ERR TRULIC2173 Lines.trulic(52,16): the `init { … }` seed holds no valid Positive: Value '0' is not", run, StringComparison.Ordinal),
-            verdict => Assert.StartsWith("Build failed", verdict, StringComparison.Ordinal));
+        Assert.Equal(
+            errors.Order(StringComparer.Ordinal),
+            CliCommandHarness.DiagnosticsAndVerdict(output)
+                .Where(line => line.StartsWith("  ERR ", StringComparison.Ordinal))
+                .Select(line => line["  ERR ".Length..(line.IndexOf(')', StringComparison.Ordinal) + 1)].Replace("Lines.trulic", "", StringComparison.Ordinal))
+                .Order(StringComparer.Ordinal));
+        Assert.Contains("the `init { … }` seed holds no valid Positive: Value '0' is not a valid Positive", output, StringComparison.Ordinal);
     }
 
     [Theory]
