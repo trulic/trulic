@@ -47,7 +47,7 @@ public sealed class MutationStatusTests : IDisposable
     // The TRULIC3017 message the build prints for WeakSource's survivor.
     private const string WeakMessage =
         "The checks missed a change to 'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — "
-        + "Examples that passed: 2. The versions differ (weightKg = 20): ask the policy owner for the expected result. Add "
+        + "Examples that reached the change and passed: 2. The versions differ (weightKg = 20): ask the policy owner for the expected result. Add "
         + "`(20) == ___` to a verify block of `ParcelFee`.";
 
     // The results file the build writes for WeakSource, as

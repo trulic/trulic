@@ -38,9 +38,8 @@ public static partial class DocumentationMarkdownEmitter
         return target is null ? InlineCode(rule.Rule) : $"[{InlineCode(rule.Rule)}]({target.Module}.md#{target.Anchor})";
     }
 
-    private static void WriteWorkTotals(StringBuilder sb, DocWorkTotals work, StringBuilder? details = null)
+    private static void WriteWorkTotals(StringBuilder sb, DocWorkTotals work, StringBuilder details)
     {
-        details ??= sb;
         if (work.Searches > 0)
         {
             sb.Append($"- Exploration · questions {work.Searches}, failures {work.Failures}, unresolved {work.Unresolved}"
@@ -68,8 +67,8 @@ public static partial class DocumentationMarkdownEmitter
         if (work.Claims.Count == 0 && work.Totals.Searches == 0) return;
         var sb = page.Builder;
         var details = page.Reader is null ? sb : new StringBuilder();
-        var start = sb.Length;
         sb.Append("## Verification work\n\n");
+        var start = sb.Length;
         foreach (var search in work.Searches.Where(s => s.Failed)) WriteSearch(sb, details, search);
         if (work.HiddenFailures > 0) sb.Append($"- Protected questions with confirmed failures {work.HiddenFailures}.\n");
         foreach (var claim in work.Claims.OrderBy(c => c.Verdict is ClaimResult.Proven && c.IndependentCheck == "Confirmed"))

@@ -136,6 +136,33 @@ public sealed class MutationGateTests : IDisposable
         return flat[start..end].TrimEnd();
     }
 
+    [Fact]
+    public void TheCountIncludesOnlyExamplesThatReachEachChange()
+    {
+        Write("Weight.trulic", """
+            module Probe
+            error Fault {
+                InvalidWeight
+            }
+            type Weight: Integer
+                check value > 0 && value < 100 rejects Fault.InvalidWeight
+                verify "w" {
+                    (5) == 5
+                    (-5) rejects Fault.InvalidWeight
+                    (500) rejects Fault.InvalidWeight
+                }
+            """);
+
+        var (exit, output) = Compile();
+        Assert.Equal(1, exit);
+        Assert.Equal("ERR TRULIC3017 Weight.trulic(6,11): The checks missed a change to 'Probe.Weight': `>` -> `>=` — "
+            + "Examples that reached the change and passed: 3. The versions differ (value = 0): ask the policy owner for the expected result. "
+            + "Add `(0) == ___` to a verify block of `Weight`.", SurvivorDiagnostic(output, "Probe.Weight", "`>` -> `>=`"));
+        Assert.Equal("ERR TRULIC3017 Weight.trulic(6,24): The checks missed a change to 'Probe.Weight': `<` -> `<=` — "
+            + "Examples that reached the change and passed: 2. The versions differ (value = 100): ask the policy owner for the expected result. "
+            + "Add `(100) == ___` to a verify block of `Weight`.", SurvivorDiagnostic(output, "Probe.Weight", "`<` -> `<=`"));
+    }
+
     private static string Spaceless(string text) => Flat(text).Replace(" ", "", StringComparison.Ordinal);
 
     private const string WeakSource = """
@@ -247,7 +274,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, warm.ExitCode);
         Assert.Equal(
             "ERR TRULIC3017 Refused.trulic(11,7): The checks missed a change to 'Examples.Refused.Cap': `>` -> `>=` — "
-            + "Examples that passed: 2. The equivalence check refused: TRULIC3006 — Z3 did not prove it: encoder could not "
+            + "Examples that reached the change and passed: 2. The equivalence check refused: TRULIC3006 — Z3 did not prove it: encoder could not "
             + "translate construct: expression `[n]` is not encoded; equivalence interpreter cannot "
             + "compare: the Text projection of a List at line 10, column 15. Add a verify row that pins the intended outcome.",
             SurvivorDiagnostic(warm.Output, "Examples.Refused.Cap"));
@@ -445,7 +472,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(
             "Mutation: measuring 2 variant(s) in 1 declaration(s). "
             + "ERR TRULIC3017 Fee.trulic(5,7): The checks missed a change to "
-            + "'Probe.Fee.ParcelFee': `>` -> `>=` — Examples that passed: 2. The versions differ "
+            + "'Probe.Fee.ParcelFee': `>` -> `>=` — Examples that reached the change and passed: 2. The versions differ "
             + "(weightKg = 20): ask the policy owner for the expected result. Add `(20) == ___` to a verify block of `ParcelFee`. "
             + "Mutation: 2 variant(s) from 1 changed declaration(s) with variants (use --update-baseline to record a baseline), 1 survivor(s). "
             + "Build failed. ",
@@ -506,9 +533,9 @@ public sealed class MutationGateTests : IDisposable
                 + "Add a verify row that pins the intended outcome.";
         var survivors =
             $"ERR TRULIC3017 Keys.trulic({line},10): The checks missed a change to 'Demo.Keys.Check': `||` -> `&&` — "
-            + "Examples that passed: 1. " + Hint("n = 3", "(3) == ___") + " "
+            + "Examples that reached the change and passed: 1. " + Hint("n = 3", "(3) == ___") + " "
             + $"ERR TRULIC3017 Keys.trulic({line},15): The checks missed a change to 'Demo.Keys.Check': `+` -> `-` — "
-            + "Examples that passed: 1. " + Hint("n = 917328", "(917328) == ___") + " ";
+            + "Examples that reached the change and passed: 1. " + Hint("n = 917328", "(917328) == ___") + " ";
 
         // The second build reuses the evidence the first one recorded.
         foreach (var cold in new[] { true, false })
@@ -849,8 +876,8 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(
             Plan(1)
             + "  ERR TRULIC3017 Weak.trulic(5,10): The checks missed a change to "
-            + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — Examples that passed: 2. The versions differ (weightKg = 20): ask the \n"
-            + "policy owner for the expected result. Add `(20) == ___` to a verify block of `ParcelFee`.\n"
+            + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — Examples that reached the change and passed: 2. The versions differ \n"
+            + "(weightKg = 20): ask the policy owner for the expected result. Add `(20) == ___` to a verify block of `ParcelFee`.\n"
             + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants, 1 survivor(s).\n"
             + "Build failed.\n",
             AfterSummary(output));
@@ -956,7 +983,7 @@ public sealed class MutationGateTests : IDisposable
             var (exit, output) = Compile("--report", "junit=cases.xml", "--report", "trx=cases.trx");
             Assert.Equal(1, exit);
             Assert.Equal("ERR TRULIC3017 Probe.trulic(12,9): The checks missed a change to 'Probe.Mutant.Direct': "
-                + "`>` -> `>=` — Examples that passed: 2. The versions differ (n = 0): ask the policy owner for the expected result. Add `(0) == ___` "
+                + "`>` -> `>=` — Examples that reached the change and passed: 2. The versions differ (n = 0): ask the policy owner for the expected result. Add `(0) == ___` "
                 + "to a verify block of `Direct`.",
                 SurvivorDiagnostic(output, "Probe.Mutant.Direct"));
             // The constant is public documentation once its tag is gone, so only the guide shows it then.
@@ -1017,7 +1044,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, exit);
         var shown = tag.Length > 0 ? "E.Leak([redacted])" : "E.Leak(\"KEY5550001\")";
         Assert.Equal("ERR TRULIC3017 Probe.trulic(12,9): The checks missed a change to 'Probe.Mutant.Direct': "
-            + "drop `|| n == -5` from its check — Examples that passed: 2. The versions differ (n = -5): ask the policy owner for the expected result. Add "
+            + "drop `|| n == -5` from its check — Examples that reached the change and passed: 2. The versions differ (n = -5): ask the policy owner for the expected result. Add "
             + "`(-5) == ___` to a verify block of `Direct`. "
             + $"If the rule should reject that input with {shown}, delete the alternative instead.",
             SurvivorDiagnostic(output, "Probe.Mutant.Direct", "drop `|| n == -5`"));
@@ -1057,7 +1084,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Equal(
             Flat(Plan(5) + "  ERR TRULIC3017 Percentage.trulic(4,9): The checks missed a change to 'Probe.PercentageDrop.Percentage': "
-                + "drop `&& value <= 1.0` from its check — Examples that passed: 3. The versions differ "
+                + "drop `&& value <= 1.0` from its check — Examples that reached the change and passed: 3. The versions differ "
                 + "(value = 1.1): ask the policy owner for the expected result. Add `(1.1) == ___` to a verify block of `Percentage`. If the rule should accept that input, delete the operand instead.\n"
                 + "Mutation: 5 variant(s) from 1 changed declaration(s) with variants, 1 survivor(s).\n"
                 + "Build failed.\n"),
@@ -1107,7 +1134,7 @@ public sealed class MutationGateTests : IDisposable
         var smallDiag = SurvivorDiagnostic(output, "Probe.OperandGuidance.Small", "drop `value > 10 &&`");
         var smallMatch = System.Text.RegularExpressions.Regex.Match(
             smallDiag,
-            @"^ERR TRULIC3017 Guidance\.trulic\(19,11\): The checks missed a change to 'Probe\.OperandGuidance\.Small': drop `value > 10 &&` from its check — Examples that passed: 2\. The versions differ \(value = (-?\d+)\): ask the policy owner for the expected result\. Add `\(\1\) == ___` to a verify block of `Small`\. If the rule should reject that input with InvalidSmall, delete the operand instead\.$");
+            @"^ERR TRULIC3017 Guidance\.trulic\(19,11\): The checks missed a change to 'Probe\.OperandGuidance\.Small': drop `value > 10 &&` from its check — Examples that reached the change and passed: 2\. The versions differ \(value = (-?\d+)\): ask the policy owner for the expected result\. Add `\(\1\) == ___` to a verify block of `Small`\. If the rule should reject that input with InvalidSmall, delete the operand instead\.$");
         Assert.True(smallMatch.Success, $"Unexpected diagnostic:\n{smallDiag}");
         var smallWitness = long.Parse(smallMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
         Assert.True(smallWitness >= 0 && smallWitness <= 10, $"Expected 0 <= witness <= 10, got {smallWitness}");
@@ -1202,7 +1229,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.DoesNotContain("repeats a rejection that a later step makes the same way", output, StringComparison.Ordinal);
         Assert.Matches(
             @"^ERR TRULIC3017 Cap\.trulic\(19,9\): The checks missed a change to 'Probe\.Cap\.Outer': "
-            + @"drop `n <= 100` from its check — Examples that passed: 2\. (The versions differ|Sampling found a difference) "
+            + @"drop `n <= 100` from its check — Examples that reached the change and passed: 2\. (The versions differ|Sampling found a difference) "
             + @"\(n = 101\): ask the policy owner for the expected result\. Add `\(101\) == ___` to a verify block of `Outer`\. If the rule should accept that input, delete the check instead\.$",
             SurvivorDiagnostic(output, "Probe.Cap.Outer"));
 
@@ -1258,7 +1285,7 @@ public sealed class MutationGateTests : IDisposable
         var partialMatch = System.Text.RegularExpressions.Regex.Match(
             partialDiag,
             @"^ERR TRULIC3017 Partial\.trulic\(19,9\): The checks missed a change to 'Probe\.Partial\.Foo': "
-            + @"drop `&& n <= 100` from its check — Examples that passed: 4\. (The versions differ|Sampling found a difference) "
+            + @"drop `&& n <= 100` from its check — Examples that reached the change and passed: 4\. (The versions differ|Sampling found a difference) "
             + @"\(n = (-?\d+)\): ask the policy owner for the expected result\. Add `\(\2\) == ___` to a verify block of `Foo`\. If the rule should accept that input, delete the operand instead\.$");
         Assert.True(partialMatch.Success, $"Unexpected diagnostic:\n{partialDiag}");
         var partialWitness = long.Parse(partialMatch.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture);
@@ -1313,7 +1340,7 @@ public sealed class MutationGateTests : IDisposable
         var payloadMatch = System.Text.RegularExpressions.Regex.Match(
             payloadDiag,
             @"^ERR TRULIC3017 Payload\.trulic\(19,9\): The checks missed a change to 'Probe\.Payload\.Outer': "
-            + @"drop `&& n <= 100` from its check — Examples that passed: 3\. The versions differ "
+            + @"drop `&& n <= 100` from its check — Examples that reached the change and passed: 3\. The versions differ "
             + @"\(n = (-?\d+)\): ask the policy owner for the expected result\. Add `\(\1\) == ___` to a verify block of `Outer`\. If the rule should reject that input with CapError\.TooBig\(200\), "
             + @"delete the operand instead\.$");
         Assert.True(payloadMatch.Success, $"Unexpected diagnostic:\n{payloadDiag}");
@@ -1362,7 +1389,7 @@ public sealed class MutationGateTests : IDisposable
         var wideMatch = System.Text.RegularExpressions.Regex.Match(
             wideDiag,
             @"^ERR TRULIC3017 Wide\.trulic\(19,9\): The checks missed a change to 'Probe\.OutcomeSpelling\.OuterWide': "
-            + @"drop `&& n <= 100` from its check — Examples that passed: 3\. The versions differ "
+            + @"drop `&& n <= 100` from its check — Examples that reached the change and passed: 3\. The versions differ "
             + @"\(n = (-?\d+)\): ask the policy owner for the expected result\. Add `\(\1\) == ___` "
             + @"to a verify block of `OuterWide`\. "
             + @"If the rule should reject that input with CapError\.TooBig \{ Limit: 200, Seen: 1 \}, delete the operand instead\.$");
@@ -1413,7 +1440,7 @@ public sealed class MutationGateTests : IDisposable
         var placeMatch = System.Text.RegularExpressions.Regex.Match(
             placeDiag,
             @"^ERR TRULIC3017 Place\.trulic\(20,9\): The checks missed a change to 'Probe\.OutcomeSpelling\.OuterPlace': "
-            + @"drop `&& n <= 100` from its check — Examples that passed: 3\. The versions differ "
+            + @"drop `&& n <= 100` from its check — Examples that reached the change and passed: 3\. The versions differ "
             + @"\(n = (-?\d+)\): ask the policy owner for the expected result\. Add `\(\1\) == ___` "
             + @"to a verify block of `OuterPlace`\. "
             + @"If the rule should reject that input with PlaceError\.Off\(Point \{ X: 200, Y: 1 \}\), delete the operand instead\.$");
@@ -1475,7 +1502,7 @@ public sealed class MutationGateTests : IDisposable
         var hiddenMatch = System.Text.RegularExpressions.Regex.Match(
             hiddenDiag,
             $@"^ERR TRULIC3017 Use\.trulic\({diagnosticLine},9\): The checks missed a change to 'Probe\.Use\.Outer': "
-            + @"drop `&& n <= 100` from its check — Examples that passed: 3\. The versions differ "
+            + @"drop `&& n <= 100` from its check — Examples that reached the change and passed: 3\. The versions differ "
             + @"\(n = (-?\d+)\): ask the policy owner for the expected result\. Add `\(\1\) == ___` "
             + @"to a verify block of `Outer`\. "
             + @"If the rule should reject that input with E\.Bad\(Point \{ X: 200 \}\), delete the operand instead\.$");
@@ -1508,7 +1535,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Equal(
             "ERR TRULIC3017 GenericReturn.trulic(7,10): The checks missed a change to 'Probe.GenericReturn.F': "
-            + "`>` -> `>=` — Examples that passed: 2. Sampling found a difference "
+            + "`>` -> `>=` — Examples that reached the change and passed: 2. Sampling found a difference "
             + "(b = Box { Value: 0 }): ask the policy owner for the expected result. Add `(Box { Value: 0 }) == ___` to a verify block of `F`.",
             SurvivorDiagnostic(output, "Probe.GenericReturn.F", "`>` -> `>=`"));
     }
@@ -1544,7 +1571,7 @@ public sealed class MutationGateTests : IDisposable
         var genericMatch = System.Text.RegularExpressions.Regex.Match(
             genericDiag,
             @"^ERR TRULIC3017 GenericPayload\.trulic\(8,9\): The checks missed a change to 'Probe\.GenericPayload\.Direct': "
-            + @"drop `&& n <= 100` from its check — Examples that passed: 3\. The versions differ "
+            + @"drop `&& n <= 100` from its check — Examples that reached the change and passed: 3\. The versions differ "
             + @"\(n = (-?\d+)\): ask the policy owner for the expected result\. Add `\(\1\) == ___` "
             + @"to a verify block of `Direct`\. "
             + @"If the rule should accept that input, delete the operand instead\.$");
@@ -1572,7 +1599,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Equal(
             "ERR TRULIC3017 Alias.trulic(4,9): The checks missed a change to 'Probe.OutcomeSpelling.Level': "
-            + "drop `|| value == -1` from its check — Examples that passed: 2. The versions differ (value = -1): "
+            + "drop `|| value == -1` from its check — Examples that reached the change and passed: 2. The versions differ (value = -1): "
             + "ask the policy owner for the expected result. Add `(-1) == ___` to a verify block of `Level`. "
             + "If the rule should reject that input with InvalidLevel, delete the alternative instead.",
             SurvivorDiagnostic(output, "Probe.OutcomeSpelling.Level", "drop `|| value == -1`"));
@@ -1620,7 +1647,7 @@ public sealed class MutationGateTests : IDisposable
         var decimalMatch = System.Text.RegularExpressions.Regex.Match(
             decimalDiag,
             @"^ERR TRULIC3017 Decimal\.trulic\(19,9\): The checks missed a change to 'Probe\.OutcomeSpelling\.OuterRate': "
-            + @"drop `&& n <= 100` from its check — Examples that passed: 3\. The versions differ "
+            + @"drop `&& n <= 100` from its check — Examples that reached the change and passed: 3\. The versions differ "
             + @"\(n = (-?\d+)\): ask the policy owner for the expected result\. Add `\(\1\) == ___` "
             + @"to a verify block of `OuterRate`\. "
             + @"If the rule should reject that input with RateError\.Off\(\1(?:\.0)?\), delete the operand instead\.$");
@@ -1674,7 +1701,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Matches(
             @"^ERR TRULIC3017 Cap\.trulic\(14,9\): The checks missed a change to 'Probe\.Cap\.Outer': "
-            + @"drop `n <= 100` from its check — Examples that passed: 2\. (The versions differ|Sampling found a difference) \(n = 101\): "
+            + @"drop `n <= 100` from its check — Examples that reached the change and passed: 2\. (The versions differ|Sampling found a difference) \(n = 101\): "
             + @"ask the policy owner for the expected result\. Add `\(101\) == ___` to a verify block of `Outer`\.$",
             SurvivorDiagnostic(output, "Probe.Cap.Outer", "drop `n <= 100`"));
     }
@@ -1726,7 +1753,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Equal(
             "ERR TRULIC3017 Cap.trulic(14,9): The checks missed a change to 'Probe.Cap.Outer': "
-            + "drop `n <= 100` from its check — Examples that passed: 2. The equivalence check refused: TRULIC3006 — seeded operational loss. "
+            + "drop `n <= 100` from its check — Examples that reached the change and passed: 2. The equivalence check refused: TRULIC3006 — seeded operational loss. "
             + "The compared input was n = 101. Add a verify row that pins the intended outcome. Delete the check if the rule does not need it.",
             SurvivorDiagnostic(output, "Probe.Cap.Outer", "drop `n <= 100`"));
     }
@@ -1756,7 +1783,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.DoesNotContain("ask the policy owner for the expected result. Add `(-0.1) == ___`", output, StringComparison.Ordinal);
         Assert.Equal(
             "ERR TRULIC3017 Ratio.trulic(4,9): The checks missed a change to 'Probe.Ratio.Ratio': "
-            + "drop `value >= 0.0 &&` from its check — Examples that passed: 4. Whole-subject sampling compared 1000 input(s) "
+            + "drop `value >= 0.0 &&` from its check — Examples that reached the change and passed: 4. Whole-subject sampling compared 1000 input(s) "
             + "and found no outcome difference. Delete the operand if the rule does not need it.",
             SurvivorDiagnostic(output, "Probe.Ratio.Ratio"));
     }
@@ -1792,7 +1819,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Equal(
             "ERR TRULIC3017 StringCheck.trulic(7,9): The checks missed a change to 'Probe.StringCheck.Use': "
-            + $"drop `&& name.Length < {limit}` from its check — Examples that passed: 2. The versions differ "
+            + $"drop `&& name.Length < {limit}` from its check — Examples that reached the change and passed: 2. The versions differ "
             + $"(name = {shown}): ask the policy owner for the expected result. Add `(\"{text}\") == ___` to a verify block of `Use`. If the rule should accept that input, "
             + "delete the operand instead.",
             SurvivorDiagnostic(output, "Probe.StringCheck.Use", $"drop `&& name.Length < {limit}`"));
@@ -1832,7 +1859,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Equal(
             "ERR TRULIC3017 Payload.trulic(7,24): The checks missed a change to 'Probe.Payload.Differs': "
-            + "`Two.B` -> `Two.A` — Examples that passed: 1. Sampling found a difference (a = Has(A)): "
+            + "`Two.B` -> `Two.A` — Examples that reached the change and passed: 1. Sampling found a difference (a = Has(A)): "
             + "ask the policy owner for the expected result. Add `(Pick.Has(Two.A)) == ___` to a verify block of `Differs`.",
             SurvivorDiagnostic(output, "Probe.Payload.Differs", "`Two.B` -> `Two.A`"));
     }
@@ -1864,7 +1891,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Equal(
             "ERR TRULIC3017 LongText.trulic(7,9): The checks missed a change to 'Probe.LongText.Use': "
-            + "drop `|| name.Length > 5000` from its check — Examples that passed: 2. The equivalence check refused: TRULIC3006 — "
+            + "drop `|| name.Length > 5000` from its check — Examples that reached the change and passed: 2. The equivalence check refused: TRULIC3006 — "
             + "Z3's input holds a value the interpreter cannot build; no difference found on 1000 of 1000 sampled inputs (seed 1285); "
             + "equivalence remains unresolved. Add a verify row that pins the intended outcome. Delete the alternative if the rule "
             + "does not need it.",
@@ -1909,7 +1936,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Equal(
             $"ERR TRULIC3017 StringRow.trulic(7,9): The checks missed a change to 'Probe.StringRow.Echo': "
-            + $"drop `value == \"{admitted}\" ||` from its check — Examples that passed: 2. Sampling found a difference "
+            + $"drop `value == \"{admitted}\" ||` from its check — Examples that reached the change and passed: 2. Sampling found a difference "
             + $"(value = \"{admitted}\"): ask the policy owner for the expected result. Add `(\"{admitted}\") == ___` to a verify block of `Echo`. If the rule should reject that input with E.Bad, delete the alternative instead.",
             SurvivorDiagnostic(output, "Probe.StringRow.Echo", $"drop `value == \"{admitted}\" ||`"));
     }
@@ -1937,7 +1964,7 @@ public sealed class MutationGateTests : IDisposable
         var inconclusiveMatch = System.Text.RegularExpressions.Regex.Match(
             inconclusiveDiag,
             @"^ERR TRULIC3017 Inconclusive\.trulic\(4,23\): The checks missed a change to 'Probe\.Inconclusive\.Code': "
-            + @"`==` -> `!=` — Examples that passed: 1\. The whole-subject comparison was inconclusive: the edited "
+            + @"`==` -> `!=` — Examples that reached the change and passed: 1\. The whole-subject comparison was inconclusive: the edited "
             + @"predicates differ, and whole-subject sampling found no distinguishing input\. The compared input was value = (-?\d+)\. "
             + @"Add a verify row that pins the intended outcome\.$");
         Assert.True(inconclusiveMatch.Success, $"Unexpected diagnostic:\n{inconclusiveDiag}");
@@ -1966,7 +1993,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Equal(
             "ERR TRULIC3017 HiddenAlternative.trulic(4,9): The checks missed a change to "
-            + "'Probe.HiddenAlternative.Level': drop `|| value == -1` from its check — Examples that passed: 2. "
+            + "'Probe.HiddenAlternative.Level': drop `|| value == -1` from its check — Examples that reached the change and passed: 2. "
             + "Whole-subject sampling compared 1000 input(s) and found no outcome difference. Delete the alternative if the rule does not need it.",
             SurvivorDiagnostic(output, "Probe.HiddenAlternative.Level", "drop `|| value == -1`"));
     }
@@ -1992,7 +2019,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Equal(
             "ERR TRULIC3017 HiddenNegatedAlternative.trulic(4,11): The checks missed a change to "
-            + "'Probe.HiddenNegatedAlternative.Level': drop `value > 10 ||` from its check — Examples that passed: 2. "
+            + "'Probe.HiddenNegatedAlternative.Level': drop `value > 10 ||` from its check — Examples that reached the change and passed: 2. "
             + "Whole-subject sampling compared 1000 input(s) and found no outcome difference. Delete the alternative if the rule does not need it.",
             SurvivorDiagnostic(output, "Probe.HiddenNegatedAlternative.Level", "drop `value > 10 ||`"));
     }
@@ -2019,7 +2046,7 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Equal(
             "ERR TRULIC3017 HiddenNegatedOperand.trulic(4,11): The checks missed a change to "
-            + "'Probe.HiddenNegatedOperand.Level': drop `value > 10 &&` from its check — Examples that passed: 3. "
+            + "'Probe.HiddenNegatedOperand.Level': drop `value > 10 &&` from its check — Examples that reached the change and passed: 3. "
             + "Whole-subject sampling compared 1000 input(s) and found no outcome difference. Delete the operand if the rule does not need it.",
             SurvivorDiagnostic(output, "Probe.HiddenNegatedOperand.Level", "drop `value > 10 &&`"));
     }
@@ -2034,8 +2061,8 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Equal(
             Flat(Plan(1) + "  ERR TRULIC3017 Weak.trulic(5,10): The checks missed a change to "
-            + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — Examples that passed: 2. The versions differ (weightKg = 20): ask the \n"
-            + "policy owner for the expected result. Add `(20) == ___` to a verify block of `ParcelFee`.\n"
+            + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — Examples that reached the change and passed: 2. The versions differ \n"
+            + "(weightKg = 20): ask the policy owner for the expected result. Add `(20) == ___` to a verify block of `ParcelFee`.\n"
             + $"Mutation baseline written to {BaselinePath}.\n"
             + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants, 1 survivor(s).\n"
             + "Build failed.\n"),
@@ -2259,7 +2286,7 @@ public sealed class MutationGateTests : IDisposable
                 Assert.Equal(source == bothFixed ? [] : new[]
                 {
                     "  ERR TRULIC3017 Item.trulic(9,10): The checks missed a change to 'Examples.SkipOwner.Item': `>` -> `>=` — "
-                    + "Examples that passed: 2. The versions differ (n = 20): ask the policy owner for the expected result. Add `(20) == ___` to a verify block of `Item`.",
+                    + "Examples that reached the change and passed: 2. The versions differ (n = 20): ask the policy owner for the expected result. Add `(20) == ___` to a verify block of `Item`.",
                 }, errors);
             }
         }
@@ -2312,8 +2339,8 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, exit);
         Assert.Equal(
             "  ERR TRULIC3017 Weak.trulic(5,10): The checks missed a change to "
-            + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — Examples that passed: 2. The versions differ (weightKg = 20): ask the \n"
-            + "policy owner for the expected result. Add `(20) == ___` to a verify block of `ParcelFee`.\n"
+            + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — Examples that reached the change and passed: 2. The versions differ \n"
+            + "(weightKg = 20): ask the policy owner for the expected result. Add `(20) == ___` to a verify block of `ParcelFee`.\n"
             + "Mutation: 0 variant(s) from 0 changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\n"
             + "Build failed.\n",
             AfterSummary(output));
@@ -2427,8 +2454,8 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(
             Plan(measured)
             + "  ERR TRULIC3017 Weak.trulic(5,10): The checks missed a change to "
-            + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — Examples that passed: 2. The versions differ (weightKg = 20): ask the \n"
-            + "policy owner for the expected result. Add `(20) == ___` to a verify block of `ParcelFee`.\n"
+            + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — Examples that reached the change and passed: 2. The versions differ \n"
+            + "(weightKg = 20): ask the policy owner for the expected result. Add `(20) == ___` to a verify block of `ParcelFee`.\n"
             + $"Mutation: {measured} variant(s) from {measured} changed declaration(s) with variants (against mutation-baseline.json), 1 survivor(s).\n"
             + "Build failed.\n",
             AfterSummary(output));
@@ -2520,8 +2547,8 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(
             Plan(1)
             + "  ERR TRULIC3017 Weak.trulic(5,10): The checks missed a change to "
-            + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — Examples that passed: 2. The versions differ (weightKg = 20): ask the \n"
-            + "policy owner for the expected result. Add `(20) == ___` to a verify block of `ParcelFee`.\n"
+            + "'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — Examples that reached the change and passed: 2. The versions differ \n"
+            + "(weightKg = 20): ask the policy owner for the expected result. Add `(20) == ___` to a verify block of `ParcelFee`.\n"
             + "Mutation: 1 variant(s) from 1 changed declaration(s) with variants, 1 survivor(s); "
             + "1 declaration(s) skipped due to failed or unverified rows: Examples.FailingRow.Fee.\n"
             + "Build failed.\n",
@@ -2592,7 +2619,7 @@ public sealed class MutationGateTests : IDisposable
             """);
         var result = Compile("--update-baseline");
         Assert.Equal(1, result.ExitCode);
-        const string diagnostic = "  ERR TRULIC3017 Sample.trulic(5,10): The checks missed a change to 'Probe.SampledGate.Payout': `>` -> `>=` — Examples that passed: 2. The equivalence check refused: TRULIC3006 — Z3 did not prove it: call to `Floor` reaches a function whose body is not visible in this module; no difference found on 1000 of 1000 sampled inputs (seed 1285); equivalence remains unresolved. Add a verify row that pins the intended outcome.\n";
+        const string diagnostic = "  ERR TRULIC3017 Sample.trulic(5,10): The checks missed a change to 'Probe.SampledGate.Payout': `>` -> `>=` — Examples that reached the change and passed: 2. The equivalence check refused: TRULIC3006 — Z3 did not prove it: call to `Floor` reaches a function whose body is not visible in this module; no difference found on 1000 of 1000 sampled inputs (seed 1285); equivalence remains unresolved. Add a verify row that pins the intended outcome.\n";
         var measured = "changed declaration(s)";
         const string verdict = "Build failed.\n";
         var summary = $"Mutation: 1 variant(s) from 1 {measured} with variants, 1 survivor(s).\n";
@@ -2624,8 +2651,8 @@ public sealed class MutationGateTests : IDisposable
         Assert.Equal(1, result.ExitCode);
         Assert.Equal(
             Plan(3)
-            + "  ERR TRULIC3017 Sample.trulic(5,10): The checks missed a change to 'Probe.SampledWitness.Grade': `<` -> `<=` \u2014 Examples that passed: 2. Sampling found a difference (b = Box { Value: 10 }): ask the \n"
-            + "policy owner for the expected result. Add `(Box { Value: 10.0 }) == ___` to a verify block of `Grade`.\n"
+            + "  ERR TRULIC3017 Sample.trulic(5,10): The checks missed a change to 'Probe.SampledWitness.Grade': `<` -> `<=` \u2014 Examples that reached the change and passed: 2. Sampling found a difference (b = Box { \n"
+            + "Value: 10 }): ask the policy owner for the expected result. Add `(Box { Value: 10.0 }) == ___` to a verify block of `Grade`.\n"
             + "Mutation: 3 variant(s) from 1 changed declaration(s) with variants, 1 survivor(s).\nBuild failed.\n",
             AfterSummary(result.Output));
     }

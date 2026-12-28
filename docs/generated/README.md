@@ -32,9 +32,6 @@ The build checked these rules least. Start with the first.
 - Results from 49 of 53 modules.
 - Recorded claims 15, unanswered 0, missing independent checks 0.
 - Exploration · questions 248, failures 0, unresolved 149, of which 3 checked no input.
-- Inputs from the budget 7000. Evaluator calls 7443, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-- Claim samples 11 · evaluator calls 2126, reused observations 0.
 
 - [`Patterns.Money`](Patterns.Money.md) _[verified]_ — Currency-safe monetary arithmetic: every operation either matches currencies or rejects, and allocation never creates or destroys a minor unit.
 
@@ -130,3 +127,9 @@ The build checked these rules least. Start with the first.
 ## System evidence
 
 **Evidence:** 1164 outcomes · 1157 by rows · 1 by proof · 6 without evidence (6 plain; no row owed) · CC 1063; mutation: 1338 changes · 1233 caught by examples · 12 caused runtime errors · 52 rejected by the compiler · 28 proved equivalent · 13 equivalent on all inputs
+
+## Engine measurements
+
+- Inputs from the budget 7000. Evaluator calls 7443, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+- Claim samples 11 · evaluator calls 2126, reused observations 0.

@@ -276,7 +276,7 @@ internal static class MutationGateRunner
                     DiagnosticSeverity.Error, site.Location)
                 : new Diagnostic(DiagnosticCodes.IndistinguishableMutationVariant,
                     $"The checks missed a change to '{variant.Subject}': {Edit(site)} — "
-                    + (variant.ExecutedRows > 0 ? $"Examples that passed: {variant.ExecutedRows}."
+                    + (variant.ExecutedRows > 0 ? $"Examples that reached the change and passed: {variant.ExecutedRows}."
                         : $"None of the {variant.OracleRows} examples reached the change.")
                     + Guidance(shown, site), DiagnosticSeverity.Error, site.Location)
                 {

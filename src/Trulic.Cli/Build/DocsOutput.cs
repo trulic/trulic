@@ -487,7 +487,7 @@ internal static class DocsOutput
                 var events = DocumentationMarkdownEmitter.EmitEvents(docs);
                 var flows = DocumentationMarkdownEmitter.EmitFlows(docs);
                 var governance = DocumentationMarkdownEmitter.EmitTagGovernance(docs);
-                var index = DocumentationMarkdownEmitter.EmitIndex(
+                var index = DocumentationMarkdownEmitter.IndexPage(
                     docs, hasRequirements: requirements is not null, hasGovernance: governance is not null, badgeMark, hasJson: json);
 
                 if (markdown)
@@ -504,12 +504,12 @@ internal static class DocsOutput
                         WriteArtifact(DocumentationMarkdownEmitter.ViewFile(docs, DocumentationMarkdownEmitter.Flows), flows);
                     if (governance is not null)
                         WriteArtifact(DocumentationMarkdownEmitter.ViewFile(docs, DocumentationMarkdownEmitter.Governance), governance);
-                    WriteArtifact("README.md", Unmarked(index));
+                    WriteArtifact("README.md", Unmarked(index.Markdown));
                 }
 
                 if (html)
                 {
-                    List<HtmlDocPage> pages = [new("index", "Modules", index, null), .. DocumentationMarkdownEmitter.ModulePages(docs, badgeMark, cancellationToken)];
+                    List<HtmlDocPage> pages = [index, .. DocumentationMarkdownEmitter.ModulePages(docs, badgeMark, cancellationToken)];
                     if (decisions is not null)
                         pages.Add(new HtmlDocPage("decisions", "Decision log", decisions, null));
                     if (glossary is not null)

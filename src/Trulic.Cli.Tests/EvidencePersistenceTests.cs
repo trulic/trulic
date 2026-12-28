@@ -145,7 +145,7 @@ public sealed class EvidencePersistenceTests : IDisposable
             + "no difference found on 1000 of 1000 sampled inputs (seed 1285); equivalence remains unresolved";
         Assert.True(moved.ExitCode == 1, moved.Output);
         Assert.Contains("ERR TRULIC3017 Rule.trulic(5,10): The checks missed a change to 'Pay.Rules.Payout': `>` -> `>=` — "
-            + $"Examples that passed: 2. The equivalence check refused: TRULIC3006 — {cause}. "
+            + $"Examples that reached the change and passed: 2. The equivalence check refused: TRULIC3006 — {cause}. "
             + "Add a verify row that pins the intended outcome.",
             string.Join(' ', moved.Output.Split('\n', StringSplitOptions.TrimEntries)), StringComparison.Ordinal);
         var measured = Variant(Path.Combine(".trulic", "mutation-results.json"));

@@ -131,7 +131,10 @@ public static partial class DocumentationMarkdownEmitter
     }
 
     /// <param name="badgeMark">As for <see cref="Emit"/>.</param>
-    public static string EmitIndex(DocSystem docs, bool hasRequirements, bool hasGovernance, string badgeMark = "", bool hasJson = false)
+    public static string EmitIndex(DocSystem docs, bool hasRequirements, bool hasGovernance, string badgeMark = "", bool hasJson = false) =>
+        IndexPage(docs, hasRequirements, hasGovernance, badgeMark, hasJson).Markdown;
+
+    public static HtmlDocPage IndexPage(DocSystem docs, bool hasRequirements, bool hasGovernance, string badgeMark, bool hasJson)
     {
         if (docs is null) throw new ArgumentNullException(nameof(docs));
         var sb = new StringBuilder();
@@ -165,6 +168,7 @@ public static partial class DocumentationMarkdownEmitter
                     StringComparer.Ordinal);
 
         WriteWeakEvidence(sb, docs, hasJson);
+        var details = new StringBuilder();
         if (docs.Work is { } work)
         {
             sb.Append("\n## Verification work\n\n");
@@ -177,7 +181,7 @@ public static partial class DocumentationMarkdownEmitter
             sb.Append("- Results from ").Append(work.Modules).Append(" of ").Append(docs.Modules.Count).Append(" modules.\n");
             if (work.Claims > 0)
                 sb.Append($"- Recorded claims {work.Claims}, unanswered {work.Unanswered}, missing independent checks {work.MissingChecks}.\n");
-            WriteWorkTotals(sb, work);
+            WriteWorkTotals(sb, work, details);
         }
 
         if (docs.Modules.Count == 0 && failed is not null)
@@ -214,7 +218,15 @@ public static partial class DocumentationMarkdownEmitter
         if (docs.Evidence is { } evidence)
             sb.Append("\n## System evidence\n\n**Evidence:** ").Append(evidence.Summary).Append('\n');
 
-        return sb.ToString();
+        var reader = badgeMark.Length == 0 ? null : new ReaderPage("index", new DocEvidenceLinks(), badgeMark);
+        if (details.Length > 0)
+        {
+            sb.Append("\n## Engine measurements\n\n");
+            var start = sb.Length;
+            sb.Append(details);
+            reader?.Fold(start, sb.Length, "Engine measurements for all modules", "evidence");
+        }
+        return new HtmlDocPage("index", "Modules", sb.ToString(), null) { Reader = reader };
     }
 
     public const string Glossary = "GLOSSARY", Requirements = "REQUIREMENTS", Flows = "FLOWS", Governance = "GOVERNANCE";

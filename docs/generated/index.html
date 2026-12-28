@@ -431,9 +431,6 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 <li>Results from 49 of 53 modules.</li>
 <li>Recorded claims 15, unanswered 0, missing independent checks 0.</li>
 <li>Exploration · questions 248, failures 0, unresolved 149, of which 3 checked no input.</li>
-<li>Inputs from the budget 7000. Evaluator calls 7443, emitted calls 0, reused observations 0.</li>
-<li>Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.</li>
-<li>Claim samples 11 · evaluator calls 2126, reused observations 0.</li>
 </ul>
 <ul>
 <li><a href="#m-Patterns.Money"><code>Patterns.Money</code></a> <span class="badge verified">verified</span> — Currency-safe monetary arithmetic: every operation either matches currencies or rejects, and allocation never creates or destroys a minor unit.</li>
@@ -528,6 +525,14 @@ a.row-failed { color: var(--bad); font-weight: bold; }
 </ul>
 <h2>System evidence</h2>
 <p><strong>Evidence:</strong> 1164 outcomes · 1157 by rows · 1 by proof · 6 without evidence (6 plain; no row owed) · CC 1063; mutation: 1338 changes · 1233 caught by examples · 12 caused runtime errors · 52 rejected by the compiler · 28 proved equivalent · 13 equivalent on all inputs</p>
+<h2>Engine measurements</h2>
+<details class="fold evidence"><summary>Engine measurements for all modules</summary>
+<ul>
+<li>Inputs from the budget 7000. Evaluator calls 7443, emitted calls 0, reused observations 0.</li>
+<li>Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.</li>
+<li>Claim samples 11 · evaluator calls 2126, reused observations 0.</li>
+</ul>
+</details>
 </section>
 <section id="m-Trulic.Compiler.Analysis.AliasHelpPolicy" class="page module">
 <h1>Module: Trulic.Compiler.Analysis.AliasHelpPolicy</h1>
@@ -943,9 +948,9 @@ PassExpected. Every other advice reads no reason.</p>
   <em>PassOrRevalidateElements</em>
   <em>PassExpected</em>
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Compiler.Analysis.AliasHelpPolicy.Text</code> arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
 <li><code>Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice</code> arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0.</li>
@@ -1251,9 +1256,9 @@ parameter's host type is the mapping of.</p>
 <details class="fold note"><summary>Author’s description</summary><aside class="author" id="m-Trulic.Compiler.Analysis.CapabilityPolicy/declarations/function/49734361706162696c6974794f6e6c7954797065/description" data-passage="Author’s description">
 <p>Whether a built-in type exists only as a synthesized capability slot.</p>
 </aside></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Compiler.Analysis.CapabilityPolicy.DeclaredCapability</code> arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
 <li><code>Trulic.Compiler.Analysis.CapabilityPolicy.SlotType</code> arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
@@ -1358,9 +1363,9 @@ Coverage obligations do not depend on this decision.</p>
     (cc: <span>2147483647</span>, maximum: <span>2147483647</span>) == <b>false</b>
   }</span>
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Compiler.Analysis.ComplexityPolicy.Exceeds</code> arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
 <li>Exploration · questions 1, failures 0, unresolved 1.</li>
@@ -2341,9 +2346,9 @@ positive statement that no step exists, not "unknown".</p>
 
   <em>NoCase</em>
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Compiler.Analysis.ConversionLatticePolicy.RankOf</code> arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
 <li><code>Trulic.Compiler.Analysis.ConversionLatticePolicy.ScalarStep</code> arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
@@ -2495,9 +2500,9 @@ representable literal can only make a boundary comparison dead.</p>
   <em>Unrepresentable</em>
   <em>DeadBoundary</em>
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Compiler.Analysis.IntegerRangePolicy.Judge</code> arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0.</li>
 <li>Exploration · questions 1, failures 0, unresolved 0.</li>
@@ -4093,9 +4098,9 @@ does, so no member is suggested for it, not even by edit distance.</p>
   <em>Returns</em>: <em>CollectionResultContract</em>
   <em>AllowsProperty</em>: <em>Boolean</em>
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Compiler.Analysis.IntrinsicCallPolicy.Lookup</code> arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
 <li><code>Trulic.Compiler.Analysis.IntrinsicCallPolicy.CollectionOperationOf</code> arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
@@ -4957,9 +4962,9 @@ error.</p>
   <em>TypeCase</em>
   <em>Kind</em>
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfType</code> arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
 <li><code>Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfLiteral</code> arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
@@ -5392,9 +5397,9 @@ regardless of visibility or the number of rows that ran the body.</p>
 
   <em>UntakenOutcomes</em>(<em>Count</em>: <em>Integer</em>)
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows</code> arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
 <li><code>Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun</code> arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
@@ -6562,9 +6567,9 @@ statement that no value of any type is denoted, not "unknown".</p>
   <em>Denotes</em>(<em>TypeName</em>: <em>String</em>)
   <em>Refused</em>
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Compiler.Analysis.ScalarArithmeticPolicy.WidthOf</code> arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
 <li><code>Trulic.Compiler.Analysis.ScalarArithmeticPolicy.IsNumeric</code> arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
@@ -7024,9 +7029,9 @@ built-in. Empty for a name that is no known foreign spelling.</p>
 <details class="fold note"><summary>Author’s description</summary><aside class="author" id="m-Trulic.Compiler.Analysis.TypeSpellingPolicy/declarations/function/44656661756c744c69746572616c54797065/description" data-passage="Author’s description">
 <p>The type of an uncaptured literal. Empty means the literal needs a slot.</p>
 </aside></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Compiler.Analysis.TypeSpellingPolicy.ForeignSpellingAdvice</code> arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
 <li><code>Trulic.Compiler.Analysis.TypeSpellingPolicy.ArticleOf</code> arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
@@ -7321,9 +7326,9 @@ built-in. Empty for a name that is no known foreign spelling.</p>
   <em>Internal</em>
   <em>Private</em>
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Compiler.Analysis.VisibilityPolicy.IsImportable</code> arguments · routine check · checked the full admitted domain. Population 3 before admission. Distinct inputs 3 of 3, checked 3, excluded 0, lost 0.</li>
 <li><code>Trulic.Compiler.Analysis.VisibilityPolicy.EmitsPublic</code> arguments · routine check · checked the full admitted domain. Population 3 before admission. Distinct inputs 3 of 3, checked 3, excluded 0, lost 0.</li>
@@ -7823,9 +7828,9 @@ anything else adjusts its severity.</p>
   <em>Dropped</em>
   <em>Adjusted</em>(<em>Severity</em>: <em>RenderedSeverity</em>)
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken</code> arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
 <li><code>Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable</code> arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
@@ -8054,9 +8059,9 @@ claim never takes the colour of a proven one.</p>
     (<i>""</i>) == <i>""</i>
   }</span>
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Compiler.Docs.ClaimScopePolicy.Describe</code> arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
 <li><code>Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass</code> arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
@@ -8318,9 +8323,9 @@ survives keeps such a rule on the list.</p>
   <em>Survivor</em> = <span>2</span>
   <em>Unfinished</em> = <span>3</span>
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest</code> at 49:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 0, lost 0. Completed checks per assertion #1 = 200.</li>
 <li><code>Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest</code> arguments · routine check · reached the input budget. Population 64 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
@@ -8899,9 +8904,9 @@ or in a generic union case.</p>
 offset, a LocalDateTime only without one, an ISO 8601 Duration) the
 host's own JSON converter does not follow.</p>
 </aside></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Compiler.Naming.TypeMappingPolicy.CsType</code> arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
 <li><code>Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable</code> arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
@@ -9036,9 +9041,9 @@ host's own JSON converter does not follow.</p>
 <details class="fold note"><summary>Author’s description</summary><aside class="author" id="m-Trulic.Compiler.TemporalRejectionPolicy/declarations/function/52756c65734f757452656a656374696f6e/description" data-passage="Author’s description">
 <p>Whether a built-in constructor rules out all kinds of a temporal rejection.</p>
 </aside></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Compiler.TemporalRejectionPolicy.RulesOutRejection</code> arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
 <li>Exploration · questions 1, failures 0, unresolved 1.</li>
@@ -11108,9 +11113,9 @@ UNSAT-dead one, and a variant only a callee raises from either.</p>
   <em>JUnitType</em>: <em>String</em>
   <em>Trx</em>: <em>String</em>
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Verification.VerificationPolicy.DiagnosticFor</code> arguments · routine check · reached the input budget. Population 1536 before admission. Distinct inputs 292 of 292, checked 292, excluded 0, lost 0.</li>
 <li><code>Trulic.Verification.VerificationPolicy.FailingCount</code> arguments · routine check · reached the input budget. Distinct inputs 291 of 291, checked 291, excluded 0, lost 0.</li>
@@ -11507,9 +11512,9 @@ first.</p>
 
   <em>Unestablished</em>
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Verification.CoveragePolicy.EvidenceOf</code> arguments · routine check · checked the full admitted domain. Population 32 before admission. Distinct inputs 32 of 32, checked 32, excluded 0, lost 0.</li>
 <li><code>Trulic.Verification.CoveragePolicy.CountsInReport</code> arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0.</li>
@@ -12134,9 +12139,9 @@ first.</p>
   <em>Irreproducible</em> = <span>2</span>
   <em>Confirmed</em> = <span>3</span>
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Verification.ExplorationPolicy.Prioritize</code> arguments · routine check · reached the input budget. Population 64 before admission. Distinct inputs 55 of 55, checked 55, excluded 0, lost 0.</li>
 <li><code>Trulic.Verification.ExplorationPolicy.PreferDraft</code> arguments · routine check · reached the input budget. Distinct inputs 54 of 54, checked 54, excluded 0, lost 0.</li>
@@ -12507,9 +12512,9 @@ placeholder; a value at a tagged field is masked apart from this.</p>
 
   <em>Rejection</em>
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Verification.MutationDisclosurePolicy.TextOf</code> arguments · routine check · checked the full admitted domain. Population 52 before admission. Distinct inputs 52 of 52, checked 52, excluded 0, lost 0.</li>
 <li><code>Trulic.Verification.MutationDisclosurePolicy.ShowsEdit</code> arguments · routine check · checked the full admitted domain. Population 18 before admission. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0.</li>
@@ -14035,9 +14040,9 @@ none of them can disagree.</p>
   <em>Seed</em> = <span>1285</span>
   <em>Cases</em> = <span>1000</span>
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Verification.MutationPolicy.MutateMeasurementLoss</code> arguments · routine check · reached the input budget. Distinct inputs 54 of 54, checked 54, excluded 0, lost 0.</li>
 <li><code>Trulic.Verification.MutationPolicy.SignalOf</code> arguments · routine check · checked the full admitted domain. Population 12 before admission. Distinct inputs 12 of 12, checked 12, excluded 0, lost 0.</li>
@@ -14272,9 +14277,9 @@ none of them can disagree.</p>
 <details class="fold note"><summary>Author’s description</summary><aside class="author" id="m-Trulic.Verification.NumericEvidencePolicy/declarations/function/456e636f646573446563696d616c47726964/description" data-passage="Author’s description">
 <p>Bounds backend numeral work, not the mathematical value or runtime precision.</p>
 </aside></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Verification.NumericEvidencePolicy.EncodesDecimalGrid</code> arguments · routine check · reached the input budget. Distinct inputs 54 of 54, checked 54, excluded 0, lost 0.</li>
 <li><code>Trulic.Verification.NumericEvidencePolicy.AdmitsModel</code> arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0.</li>
@@ -15264,9 +15269,9 @@ nothing of that kind rather than that the census cannot see it.</p>
 
   <em>DefectFreedomUnproven</em>
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Verification.SmtEncodingPolicy.SortFamily</code> arguments · routine check · reached the input budget. Distinct inputs 54 of 54, checked 54, excluded 0, lost 0.</li>
 <li><code>Trulic.Verification.SmtEncodingPolicy.EqualityEncodingFor</code> arguments · routine check · reached the input budget. Distinct inputs 54 of 54, checked 54, excluded 0, lost 0.</li>
@@ -15617,9 +15622,9 @@ closer kinds for those two.</p>
   <em>Field</em>
   <em>EnumMember</em>
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Lsp.LspPolicy.CompletionRendering</code> arguments · routine check · checked the full admitted domain. Population 7 before admission. Distinct inputs 7 of 7, checked 7, excluded 0, lost 0.</li>
 <li><code>Trulic.Lsp.LspPolicy.SymbolRendering</code> arguments · routine check · checked the full admitted domain. Population 13 before admission. Distinct inputs 13 of 13, checked 13, excluded 0, lost 0.</li>
@@ -16079,9 +16084,9 @@ match the workspace as it stands now.</p>
   <em>EditedHost</em>
   <em>AffectedHost</em>
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Lsp.MutationFeedbackPolicy.ResolveFeedback</code> arguments · routine check · checked the full admitted domain. Population 80 before admission. Distinct inputs 80 of 80, checked 80, excluded 0, lost 0.</li>
 <li><code>Trulic.Lsp.MutationFeedbackPolicy.DecideAdmission</code> arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
@@ -16189,9 +16194,9 @@ build. The build rewrites it at least every 5 seconds, so a snapshot
 30 seconds old, or one whose process is gone, is left from a build
 that crashed or was killed.</p>
 </aside></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Lsp.ProgressPolicy.MutationProgressIsLive</code> arguments · routine check · reached the input budget. Distinct inputs 864 of 864, checked 864, excluded 0, lost 0.</li>
 <li>Exploration · questions 1, failures 0, unresolved 1.</li>
@@ -16625,9 +16630,9 @@ Failed and unverified concrete examples always fail the check (ADR-0067); only r
   <em>ExternImplChanged</em>
   <em>StructureUncertain</em>
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Cli.CheckPolicy.ValidateCheckOptions</code> arguments · routine check · reached the input budget. Population 1024 before admission. Distinct inputs 86 of 86, checked 86, excluded 0, lost 0.</li>
 <li><code>Trulic.Cli.CheckPolicy.CheckExitCode</code> arguments · routine check · reached the input budget. Distinct inputs 86 of 86, checked 86, excluded 0, lost 0.</li>
@@ -17024,9 +17029,9 @@ the Z3 proof checker. Generation alone cannot satisfy the request.</p>
   <em>ProofRejected</em>
   <em>TimedOut</em>
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Cli.CliPolicy.NeedsCompileDefault</code> arguments · routine check · reached the input budget. Distinct inputs 86 of 86, checked 86, excluded 0, lost 0.</li>
 <li><code>Trulic.Cli.CliPolicy.ReportKindOf</code> arguments · routine check · reached the input budget. Distinct inputs 86 of 86, checked 86, excluded 0, lost 0.</li>
@@ -17640,9 +17645,9 @@ A changed expectation is a decision that the author already wrote.</p>
 
   <em>Unresolved</em>
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Cli.ComparePolicy.Weaker</code> at 84:3 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.</li>
 <li><code>Trulic.Cli.ComparePolicy.DomainOf</code> arguments · routine check · reached the input budget. Distinct inputs 86 of 86, checked 86, excluded 0, lost 0.</li>
@@ -17927,9 +17932,9 @@ source line. GitHub has no info level, so info is a notice.</p>
   <em>Warning</em>
   <em>Info</em>
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Cli.OutputPolicy.HeartbeatDue</code> arguments · routine check · reached the input budget. Distinct inputs 86 of 86, checked 86, excluded 0, lost 0.</li>
 <li><code>Trulic.Cli.OutputPolicy.ProgressStyleOf</code> arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0.</li>
@@ -18172,9 +18177,9 @@ files.</p>
   <em>Settings</em>: <em>Boolean</em>
   <em>Implementation</em>: <em>Boolean</em>
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Trulic.Cli.ReleasePolicy.VerdictOf</code> at 82:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 1, lost 0. Completed checks per assertion #1 = 199.</li>
 <li><code>Trulic.Cli.ReleasePolicy.VerdictOf</code> arguments · routine check · reached the input budget. Population 128 before admission. Distinct inputs 85 of 85, checked 85, excluded 0, lost 0.</li>
@@ -20310,9 +20315,9 @@ Currency: "USD"
   <em>Weight</em>: <em>Decimal</em>
   <em>BaseMinor</em>: <em>Rational</em>
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Patterns.Money.Add</code> arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0.</li>
 <li><code>Patterns.Money.Subtract</code> arguments · routine check · reached the input budget. Distinct inputs 125 of 125, checked 125, excluded 0, lost 0.</li>
@@ -20758,9 +20763,9 @@ Name: "Widget"
   <em>CourseId</em>: <em>Uuid</em>
   <em>Grade</em>: <b>Option</b>&lt;<em>String</em>&gt;
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Examples.AdvancedPatterns.AttachmentSize</code> arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0.</li>
 <li><code>Examples.AdvancedPatterns.DiscountTier</code> arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0.</li>
@@ -21177,9 +21182,9 @@ expose the final tag as an optional value.</p>
 <details class="fold note"><summary>Author’s description</summary><aside class="author" id="m-Examples.CodedDispatch/declarations/function/576974686f757444657374696e6174696f6e/description" data-passage="Author’s description">
 <p>Routing overrides without one destination.</p>
 </aside></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Examples.CodedDispatch.IsInternalSwedish</code> arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0.</li>
 <li><code>Examples.CodedDispatch.CountryField</code> arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0.</li>
@@ -21296,9 +21301,9 @@ collation identifier.</p>
 <details class="fold note"><summary>Author’s description</summary><aside class="author" id="m-Examples.Collation/declarations/function/536f72744e616d6573/description" data-passage="Author’s description">
 <p>Sorts names through the order supplied for this invocation.</p>
 </aside></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Examples.Collation.SortNames</code> arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0.</li>
 <li>Exploration · questions 1, failures 0, unresolved 1.</li>
@@ -22404,9 +22409,9 @@ flowchart LR
     <em>Audit</em>: <em>Audit</em>.<em>Initial</em>
   }
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Examples.Core.DeletionStatus</code> at 277:5 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.</li>
 <li><code>Examples.Core.DeletionStatus</code> at 280:5 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.</li>
@@ -22988,9 +22993,9 @@ within the zone's radius.</p>
 <details class="fold note"><summary>Author’s description</summary><aside class="author" id="m-Examples.CourierDispatch/declarations/function/436f75726965724174/description" data-passage="Author’s description">
 <p>A courier at a distance from the pickup, free or busy.</p>
 </aside></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Examples.CourierDispatch.CourierAt</code> arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0.</li>
 <li><code>Examples.CourierDispatch.Nearest</code> arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0.</li>
@@ -23558,9 +23563,9 @@ Total: 120.00
     }</span>
   }
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Examples.EventsAndProjections.CustomerDashboard</code> arguments · multi-step history · reached the input budget. Reason · depth 4 of 4, 47 steps, 0 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0.</li>
 <li><code>Examples.EventsAndProjections.PaymentLedger</code> arguments · multi-step history · reached the input budget. Reason · depth 4 of 4, 47 steps, 0 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0.</li>
@@ -24003,9 +24008,9 @@ flowchart LR
     }
   }
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Commerce.Fulfilment.Payment</code> arguments · multi-step history · incomplete search. Reason · depth 4 of 4, 10 steps, 6 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 4 of 16, checked 4, excluded 0, lost 0.</li>
 <li><code>Commerce.Fulfilment.Order</code> arguments · multi-step history · reached the input budget. Reason · depth 4 of 4, 43 steps, 0 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
@@ -24197,9 +24202,9 @@ module that declares the same function.</p>
 <details class="fold note"><summary>Author’s description</summary><aside class="author" id="m-Examples.FunctionImports/declarations/function/426f756e64656456616c75655175616c6966696564/description" data-passage="Author’s description">
 <p>Same semantics using the qualified call form (module alias prefix).</p>
 </aside></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Examples.FunctionImports.BoundedValue</code> arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0.</li>
 <li><code>Examples.FunctionImports.BoundedValueQualified</code> arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0.</li>
@@ -24469,9 +24474,9 @@ PasswordHash: [redacted]
 </tbody>
 </table>
 <details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. Check the module and its imports for protected tags, syntax errors or missing imports.</p></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Examples.Governance.ExtractEmailDomain</code> arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0.</li>
 <li><code>Examples.Governance.RedactEmail</code> arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0.</li>
@@ -24973,9 +24978,9 @@ not a media channel, so it never ranks.</p>
   <em>Impressions</em>: <em>Integer</em>
   <em>Clicks</em>: <em>Integer</em>
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Examples.GroupAndRank.Row</code> arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0.</li>
 <li><code>Examples.GroupAndRank.GroupingKey</code> arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0.</li>
@@ -25083,9 +25088,9 @@ standard rate still applies at the limit.</p>
 <details class="fold note"><summary>Author’s description</summary><aside class="author" id="m-Examples.MutationStrengthened/declarations/function/50617263656c466565/description" data-passage="Author’s description">
 <p>Flat shipping fee: parcels over 20 kg pay the bulk rate.</p>
 </aside></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Examples.MutationStrengthened.ParcelFee</code> arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0.</li>
 <li>Exploration · questions 1, failures 0, unresolved 1.</li>
@@ -25521,9 +25526,9 @@ flowchart LR
     <em>Status</em>: <em>OrderStatus</em>.<em>Draft</em>
   }
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Commerce.Orders.AmountDue</code> at 82:3 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.</li>
 <li><code>Commerce.Orders.Order</code> arguments · multi-step history · reached the input budget. Reason · depth 3 of 4, 30 steps, 12 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0.</li>
@@ -25982,9 +25987,9 @@ domain check before it can become another Amount.</p>
 <details class="fold listing"><summary>Read the rule</summary><pre class="trulic"><code><b>error</b> <em>AmountError</em> {
   <em>OutOfRange</em>
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Examples.PropertyVerification.Double</code> at 44:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 4, lost 0. Completed checks per assertion #1 = 196.</li>
 <li><code>Examples.PropertyVerification.Sum</code> at 71:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 0, lost 0. Completed checks per assertion #1 = 200.</li>
@@ -26403,9 +26408,9 @@ and avoid repeating core primitives in every file.</p>
 <details class="fold listing"><summary>Read the rule</summary><pre class="trulic"><code><b>error</b> <em>ClampError</em> {
   <em>BoundsCrossed</em>
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Examples.Shared.Clamp</code> arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0.</li>
 <li>Exploration · questions 1, failures 0, unresolved 1.</li>
@@ -26589,9 +26594,9 @@ amount due after its discount. A cancelled order does not ship.</p>
   <em>Status</em>: <em>ShipmentStatus</em>
   <em>Total</em>: <em>Decimal</em>
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Commerce.Shipping.ShippingFee</code> arguments · routine check · reached the input budget. Distinct inputs 18 of 18, checked 18, excluded 0, lost 0.</li>
 <li>Exploration · questions 1, failures 0, unresolved 1.</li>
@@ -26698,9 +26703,9 @@ page's extern justifications.</p>
 the canonical default the verification run supplies, which the module's
 Trust section names; the second states it.</p>
 </aside></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Examples.TrustEntries.IsPastDeadline</code> arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0.</li>
 <li>Exploration · questions 1, failures 0, unresolved 1.</li>
@@ -27231,9 +27236,9 @@ This ordered remainder policy preserves the total and the settlement grid.</p>
   <em>Second</em>: <em>Decimal</em>
   <em>ExactFirst</em>: <em>Rational</em>
 }</code></pre></details>
-<section class="verification-work">
 </div>
 <h2>Verification work</h2>
+<section class="verification-work">
 <ul>
 <li><code>Examples.WeightedSettlement.Entitlement</code> at 50:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 134, lost 0. Completed checks per assertion #1 = 66.</li>
 <li><code>Examples.WeightedSettlement.Allocate</code> at 82:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 132, lost 0. Completed checks per assertion #1 = 68.</li>

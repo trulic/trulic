@@ -19,7 +19,7 @@ rate starts at 20 kg, both examples still pass. The build fails.
 
 ```text
 ERR TRULIC3017 Parcels.trulic(4,12): The checks missed a change to 'Shop.Parcels.ParcelFee':
-`>` -> `>=` — Examples that passed: 2. The versions differ (kg = 20): ask the policy owner
+`>` -> `>=` — Examples that reached the change and passed: 2. The versions differ (kg = 20): ask the policy owner
 for the expected result. Add `(20) == ___` to a verify block of `ParcelFee`.
 ```
 

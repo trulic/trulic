@@ -239,8 +239,8 @@ public sealed class ExplorationCommandTests : IDisposable
             {"target":"Test.Fees.Either","line":3,"column":1,"proofControl":false,"engines":"both","focus":"Routine","stop":"{{stop}}","population":4,"budget":{{budget}},"spent":{{budget}},"independent":1,"inputs":{{budget}},"checked":{{budget}},"excluded":0,"lost":0,"filterDefects":0,"evaluations":{{budget}},"emitted":{{budget}},"reused":0,"agreements":{{budget}},"sharedDefects":0,"disagreements":0,"sources":{{sources}},"generator":4,"seed":42,"withheld":false,"failed":false,"unresolved":{{(unresolved > 0 ? "true" : "false")}}}
             """, JsonSerializer.Serialize(Assert.Single(work.GetProperty("searches").EnumerateArray())));
         Assert.Equal(JsonSerializer.Serialize(work.GetProperty("totals")), JsonSerializer.Serialize(root.GetProperty("work")));
-        var summary = $"""
-            - Exploration · questions 1, failures 0, unresolved {unresolved}.
+        var summary = $"- Exploration · questions 1, failures 0, unresolved {unresolved}.";
+        var measurements = $"""
             - Inputs from the budget {budget}. Evaluator calls {budget}, emitted calls {budget}, reused observations 0.
             - Engine agreements {budget}, shared defects 0, disagreements 0. Lost inputs 0.
             """;
@@ -250,11 +250,26 @@ public sealed class ExplorationCommandTests : IDisposable
         Assert.Equal($"""
             - {line}
             {summary}
+            {measurements}
 
             Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
             """, Artifact("Test.Fees.md").Split("## Verification work\n\n")[1].Split("<a id=\"/evidence\"")[0].TrimEnd());
-        Assert.Contains("- Results from 1 of 1 modules.\n" + summary + "\n", Artifact("README.md"));
+        var index = Artifact("README.md");
+        Assert.Contains("- Results from 1 of 1 modules.\n" + summary + "\n", index);
+        Assert.Equal(measurements, index.Split("## Engine measurements\n\n")[1].TrimEnd());
+        Assert.True(index.IndexOf("Test.Fees.md", StringComparison.Ordinal) < index.IndexOf("Evaluator calls", StringComparison.Ordinal));
         var html = Artifact("index.html");
+        var system = html.Split("<details class=\"fold evidence\"><summary>Engine measurements for all modules</summary>");
+        Assert.Equal(2, system.Length);
+        Assert.DoesNotContain("Evaluator calls", system[0]);
+        Assert.Contains($"<li>Exploration · questions 1, failures 0, unresolved {unresolved}.</li>", system[0]);
+        Assert.Equal($"""
+            <ul>
+            <li>Inputs from the budget {budget}. Evaluator calls {budget}, emitted calls {budget}, reused observations 0.</li>
+            <li>Engine agreements {budget}, shared defects 0, disagreements 0. Lost inputs 0.</li>
+            </ul>
+            """, system[1].Split("</details>")[0].Trim());
+        Assert.Contains("</div>\n<h2>Verification work</h2>\n<section class=\"verification-work\">\n<ul>", html);
         var parts = html.Split("<details class=\"fold evidence\"><summary>How Trulic checked the inputs</summary>");
         Assert.Equal(2, parts.Length);
         var search = line.Split('`')[2].Split(" Evaluator calls");

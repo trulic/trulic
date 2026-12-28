@@ -595,12 +595,12 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.True(untakenWitness <= 0);
         var dropMatch = System.Text.RegularExpressions.Regex.Match(
             lines[1],
-            @"^  ERR TRULIC3017 a\.trulic\(4,11\): The checks missed a change to 'M\.Item': drop `value > 0` from its check — Examples that passed: 1\. The versions differ \(value = (-?\d+)\): ask the policy owner for the expected result\. Add `\(\1\)\s*== ___` to a verify block of `Item`\. If the rule should accept that input, delete the check instead\.$");
+            @"^  ERR TRULIC3017 a\.trulic\(4,11\): The checks missed a change to 'M\.Item': drop `value > 0` from its check — Examples that reached the change and passed: 1\. The versions differ \(value = (-?\d+)\): ask the policy owner for the expected result\. Add `\(\1\)\s*== ___` to a verify block of `Item`\. If the rule should accept that input, delete the check instead\.$");
         Assert.True(dropMatch.Success, $"Unexpected diagnostic:\n{lines[1]}");
         Assert.True(long.Parse(dropMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) <= 0);
         // The console wraps the line, and the harness joins its parts without the space at the wrap.
         Assert.Equal(
-            "  ERR TRULIC3017 a.trulic(4,11): The checks missed a change to 'M.Item': `>` -> `>=` — Examples that passed: 1. "
+            "  ERR TRULIC3017 a.trulic(4,11): The checks missed a change to 'M.Item': `>` -> `>=` — Examples that reached the change and passed: 1. "
                 + "The versions differ (value = 0): ask the policy owner for the expected result. Add `(0) == ___` to a verify block of `Item`.",
             System.Text.RegularExpressions.Regex.Replace(lines[2], "verifyblock", "verify block"));
         Assert.Equal("Build failed.", lines[3]);
