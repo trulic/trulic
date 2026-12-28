@@ -567,6 +567,22 @@ public sealed class DecisionCommandTests : IDisposable
     }
 
     [Fact]
+    public void RenamingADecisionLeavesAnotherModulesRemovalAlone()
+    {
+        var original = Source.Replace("true [#Window]", "true");
+        File.WriteAllText(FileName, original);
+        Approve("Orders.Window");
+        var billing = original.Replace("module Orders", "module Billing");
+        File.WriteAllText(FileName, billing);
+        Approve("Billing.Window");
+        var pending = Assert.Single(Run(0, "check").GetProperty("pending").EnumerateArray());
+        Assert.Equal("Removal", pending.GetProperty("changeKind").GetString());
+        File.WriteAllText(FileName, billing.Replace("Window", "Limit"));
+        Approve("Billing.Limit");
+        Assert.Equal(pending.GetRawText(), Assert.Single(Run(0, "check").GetProperty("pending").EnumerateArray()).GetRawText());
+    }
+
+    [Fact]
     public void ADetachedPeerFollowsTheRenamedDecisionUntilAcknowledgement()
     {
         var source = Source.Replace("(15) == false", "(15) == false [#Window]");

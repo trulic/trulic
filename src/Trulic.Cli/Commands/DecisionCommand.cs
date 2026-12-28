@@ -322,7 +322,7 @@ public static class DecisionCommands
         var retained = new Dictionary<ReviewedTarget, DecisionFingerprint>(ReferenceEqualityComparer.Instance);
         foreach (var choice in choices) files[choice.Path] = (choice.File, choice.Project);
         foreach (var removal in removals) files[removal.Pending.Path] = (removal.File, removal.Project);
-        var renames = new Dictionary<(string Path, string Decision), string>();
+        var renames = new Dictionary<(string Path, string Definition, string Decision), string>();
         // A new name on just one approval would make the other matches look like detachments.
         foreach (var other in report.Choices)
         {
@@ -330,7 +330,7 @@ public static class DecisionCommands
             var old = prior.Fingerprint;
             var now = other.Item.Current;
             var decision = old.Decision != now.Decision && choices.Any(c => c.Item.Decision == other.Item.Decision);
-            if (decision) renames[(other.Path, old.Decision)] = now.Decision;
+            if (decision) renames[(other.Path, old.Definition, old.Decision)] = now.Decision;
             if (choices.Contains(other)) continue;
             var declaration = old.Declaration != now.Declaration && !other.Project.LiveSubjects.Contains(ReviewSubject.Of(prior)) &&
                 choices.Any(c => c.Project == other.Project &&
@@ -347,7 +347,7 @@ public static class DecisionCommands
         foreach (var removal in report.Removals)
         {
             var prior = removal.Pending.Previous;
-            if (renames.TryGetValue((removal.Pending.Path, prior.Fingerprint.Decision), out var name))
+            if (renames.TryGetValue((removal.Pending.Path, prior.Fingerprint.Definition, prior.Fingerprint.Decision), out var name))
                 retained[prior] = prior.Fingerprint with { Decision = name };
         }
         foreach (var removal in removals)
@@ -357,7 +357,8 @@ public static class DecisionCommands
             {
                 if (choice.Item.Previous is not { } prior) continue;
                 var kept = prior.Fingerprint;
-                if (kept.Decision == old.Decision && kept.Module == old.Module && kept.Kind == old.Kind &&
+                if (kept.Definition == old.Definition && kept.Decision == old.Decision &&
+                    kept.Module == old.Module && kept.Kind == old.Kind &&
                     (choice.Item.Evidence is null || kept.Declaration == old.Declaration) &&
                     kept.PeerCount > choice.Item.Current.PeerCount)
                     retained[prior] = kept with { PeerCount = choice.Item.Current.PeerCount };
