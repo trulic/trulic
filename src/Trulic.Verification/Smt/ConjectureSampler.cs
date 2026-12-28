@@ -162,11 +162,13 @@ public sealed partial class ConjectureSampler
 
         var rng = new Random(unchecked((int)(seed ^ (seed >> 32))));
         var judge = EvaluatedForall.Of(conjecture, enclosingFunction, hir, reuse);
+        if (DecisionEvidence.Marked(conjecture)) judge.Samples = new(judge.Accepted.Length);
         var counts = new SampleCounts();
         var result = RunCases(bindings, conjecture, seed, caseCount, creditOutcomes, rng, judge, counts);
         return result with
         {
-            Measurement = new(counts.Attempts, counts.Excluded, counts.Lost, judge.Executions, judge.Reused, judge.Accepted),
+            Measurement = new(counts.Attempts, counts.Excluded, counts.Lost, judge.Executions, judge.Reused, judge.Accepted)
+                { Observations = judge.Samples?.Observations },
         };
     }
 

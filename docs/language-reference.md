@@ -923,12 +923,14 @@ When the evidence returns, a match restores **Current** automatically.
 
 - A rule includes its nested logic, the conditions and bindings that lead to it, and its executable dependencies.
   A separate verification edit does not change the rule.
+  If the rule calls an extern function, Trulic also compares the implementation files of that extern module.
 - A verification row includes its specification, effective inputs and observed result. A block includes every row.
-  A proof and a successful sample give different evidence. A refusal cannot confirm a claim.
+  A proof and a successful sample give different evidence. For a sample, Trulic compares the inputs and results of accepted cases.
+  A refusal cannot confirm a claim. A failed row leaves the changes to other rows visible.
 - The question, answer, team, date, reason, method and external references apply to every target.
   Trulic compares local file contents and paths. It compares tracker IDs and URLs without a network request.
   Context, alternatives, consequences, tracker templates and links to other decisions do not affect review.
-- Formatting and comments do not affect review. An unambiguous rename or move within a module can retain a review.
+- Formatting and comments in Trulic source do not affect review. An unambiguous rename or move within a module can retain a review.
   A move to another module needs a new review.
 
 See [ADR-0119](adr/0119-review-business-decisions.md).

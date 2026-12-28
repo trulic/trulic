@@ -6,6 +6,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Docs;
 using Trulic.Verification.DecisionPolicy;
 
@@ -28,7 +29,8 @@ internal sealed record ReviewFile(int Version, ReviewedTarget[] Reviews)
         {
             var file = JsonSerializer.Deserialize<ReviewFile>(File.ReadAllText(path), Options);
             if (file is { Version: 1 } && file.Reviews.All(r => r is not null &&
-                !string.IsNullOrWhiteSpace(r.Reviewer) && r.Date != default)) return file;
+                !string.IsNullOrWhiteSpace(r.Reviewer) && r.Date != default &&
+                r.Fingerprint.Complete)) return file;
         }
         catch (FileNotFoundException) { return new(1, []); }
         catch (DirectoryNotFoundException) { return new(1, []); }
@@ -48,9 +50,9 @@ internal static class DecisionReviews
 {
     internal static IReadOnlyList<DecisionComparison> Compare(AnalysisResult analysis,
         IReadOnlyDictionary<string, string> files, string? root, IReadOnlyList<VerificationResult> results,
-        Action<ModuleDiagnostic> report, IReadOnlySet<string>? landingFailures = null)
+        Action<ModuleDiagnostic> report, IReadOnlySet<string>? landingFailures = null, IReadOnlyList<ImplFile>? implementations = null)
     {
-        var builder = new DecisionFingerprintBuilder(analysis, root);
+        var builder = new DecisionFingerprintBuilder(analysis, root, implementations ?? []);
         var all = new List<DecisionComparison>();
         foreach (var group in analysis.Decisions.Entries.Where(d => d.Settled && files.ContainsKey(d.Module))
             .GroupBy(d => d.Module))
@@ -67,7 +69,7 @@ internal static class DecisionReviews
                     current.Add(new(decision, target, fingerprint, evidence, record.Available));
                 }
             }
-            try { Match(current, ReviewFile.Read(path).Reviews); }
+            try { Match(current, ReviewFile.Read(path).Reviews, analysis); }
             catch (InvalidDataException ex)
             {
                 report(new(group.Key, new Diagnostic(DiagnosticCodes.InvalidDecisionReview, ex.Message,
@@ -124,43 +126,79 @@ internal static class DecisionReviews
         }
         var now = item.Current;
         if (now.Answer != old.Answer) yield return "The business answer changed.";
-        if (item.Available && now.References != old.References) yield return "A reference changed.";
+        if (!now.References.Select(r => r.Identity).SequenceEqual(old.References.Select(r => r.Identity)) ||
+            now.References.Zip(old.References).Any(pair => pair.First.Contents is { } hash && hash != pair.Second.Contents))
+            yield return "A reference changed.";
         if (now.Content != old.Content) yield return item.Evidence is null ? "The rule changed." : "The specification changed.";
-        if (now.Dependencies != old.Dependencies) yield return "A dependency changed.";
-        if (now.Inputs is not null && now.Inputs != old.Inputs) yield return "The inputs changed.";
-        if (now.Observations is not null && now.Observations != old.Observations) yield return "The result changed.";
-        if (now.Strength is not null && now.Strength != old.Strength) yield return "The evidence strength changed.";
+        if (now.Dependencies != old.Dependencies || now.Implementations is { } hosts && hosts != old.Implementations)
+            yield return "A dependency changed.";
+        if (now.Evidence is null || old.Evidence is null) yield break;
+        var observed = now.Evidence.Zip(old.Evidence).Where(pair => pair.First is not null).ToArray();
+        var comparable = observed.Where(pair => pair.First!.Strength == pair.Second?.Strength);
+        if (comparable.Any(pair => pair.First!.Inputs != pair.Second?.Inputs)) yield return "The inputs changed.";
+        if (comparable.Any(pair => pair.First!.Observations != pair.Second?.Observations)) yield return "The result changed.";
+        if (observed.Any(pair => pair.First!.Strength != pair.Second?.Strength)) yield return "The evidence strength changed.";
     }
 
     private static IEnumerable<string> Missing(DecisionComparison item)
     {
+        if (item.Current.Implementations is null) yield return "An implementation is unavailable.";
         if (!item.Available) yield return "A reference is unavailable.";
-        if (item.Evidence is { Strength: null } evidence)
+        if (item.Evidence is { Complete: false } evidence)
             yield return evidence.Failed ? "Verification failed." : "Verification evidence is unavailable.";
     }
 
-    private static void Match(List<DecisionComparison> current, ReviewedTarget[] previous)
+    private static void Match(List<DecisionComparison> current, ReviewedTarget[] previous, AnalysisResult analysis)
     {
         var remaining = previous.ToList();
+        var liveNames = analysis.Decisions.Entries.Select(d =>
+            (DecisionFingerprintBuilder.Digest(d.Module), DecisionFingerprintBuilder.Digest(d.Marker.Name))).ToHashSet();
+        var savedNames = previous.Select(r => (r.Fingerprint.Definition, r.Fingerprint.Decision)).ToHashSet();
+        var removed = previous.Select(r => r.Fingerprint).Where(f => !liveNames.Contains((f.Definition, f.Decision)))
+            .ToLookup(f => (f.Definition, f.Answer), f => f.Decision);
+        var added = current.Select(c => c.Current).Where(f => !savedNames.Contains((f.Definition, f.Decision)))
+            .ToLookup(f => (f.Definition, f.Answer), f => f.Decision);
         Pair(f => (f.Decision, f.Declaration, f.Content));
         Pair(f => (f.Decision, f.Content));
         Pair(f => (f.Decision, f.Declaration));
-        Pair(f => (f.Answer, f.Content));
         Pair(f => f.Decision);
-        foreach (var item in current.Where(c => c.Previous is null))
-            item.Ambiguous = remaining.Any(r => r.Fingerprint.Definition == item.Current.Definition &&
-                r.Fingerprint.Module == item.Current.Module && r.Fingerprint.Decision == item.Current.Decision);
+        Pair(f => (f.Answer, f.Declaration, f.Content), rename: true);
+        Pair(f => (f.Answer, f.Content), rename: true);
 
-        void Pair<T>(Func<DecisionFingerprint, T> identity)
+        void Pair<T>(Func<DecisionFingerprint, T> identity, bool rename = false)
         {
             (string, string, string, T) Key(DecisionFingerprint f) => (f.Definition, f.Module, f.Kind, identity(f));
-            var candidates = remaining.ToLookup(r => Key(r.Fingerprint));
-            foreach (var group in current.Where(c => c.Previous is null).GroupBy(c => Key(c.Current)))
+            var candidates = remaining.Where(r => !rename || !liveNames.Contains((r.Fingerprint.Definition, r.Fingerprint.Decision)))
+                .ToLookup(r => Key(r.Fingerprint));
+            var unpaired = current.Where(c => c.Previous is null &&
+                (!rename || !savedNames.Contains((c.Current.Definition, c.Current.Decision))));
+            foreach (var group in unpaired.GroupBy(c => Key(c.Current)))
             {
                 var matches = candidates[group.Key];
-                if (group.Count() != 1 || matches.Count() != 1) continue;
+                if (!matches.Any()) continue;
+                if (group.Count() != 1 || matches.Count() != 1)
+                {
+                    foreach (var candidate in group) candidate.Ambiguous = true;
+                    continue;
+                }
                 var match = matches.Single();
-                group.Single().Previous = match;
+                var item = group.Single();
+                if (rename)
+                {
+                    var key = (item.Current.Definition, item.Current.Answer);
+                    if (!removed[key].Distinct().SequenceEqual([match.Fingerprint.Decision]) ||
+                        !added[key].Distinct().SequenceEqual([item.Current.Decision]))
+                    {
+                        item.Ambiguous = true;
+                        continue;
+                    }
+                }
+                if (item.Evidence is not null && match.Fingerprint.Declaration != item.Current.Declaration &&
+                    analysis.Hir.First(m => m.Name == item.Target.Module).Declarations.Any(d =>
+                        DecisionFingerprintBuilder.Digest(d.Name) == match.Fingerprint.Declaration))
+                    continue;
+                item.Ambiguous = false;
+                item.Previous = match;
                 remaining.Remove(match);
             }
         }

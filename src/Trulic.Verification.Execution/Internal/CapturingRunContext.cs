@@ -7,7 +7,7 @@ using Trulic.Runtime.Internal.Verification;
 namespace Trulic.Verification.Internal;
 
 internal sealed class CapturingRunContext
-    : IVerificationRunContext, IVerificationSubjectRecorder, IVerificationCheckRecorder, IVerificationExceptionRecorder, IVerificationFlowRecorder
+    : IVerificationRunContext, IVerificationSubjectRecorder, IVerificationAliasRecorder, IVerificationCheckRecorder, IVerificationExceptionRecorder, IVerificationFlowRecorder
 {
     internal bool Evaluator { get; init; }
 
@@ -59,9 +59,16 @@ internal sealed class CapturingRunContext
             _bindings = new List<BindingValue>();
     }
 
+    internal object? AliasArgument { get; private set; }
+    internal (object? Value, string? Rejection)? AliasResult { get; private set; }
+    public void AliasInput(object? value) => AliasArgument = value;
+    public void AliasOutcome(object? value, string? rejection) => AliasResult = (value, rejection);
+
     internal void ResetForReuse()
     {
         _traceHash?.Reset();
+        AliasArgument = null;
+        AliasResult = null;
         _state = null;
         _message = null;
         _actual = null;

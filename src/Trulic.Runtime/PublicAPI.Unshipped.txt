@@ -430,6 +430,9 @@ static Trulic.Runtime.Internal.Verification.VerificationContext.EnterCall(string
 static Trulic.Runtime.Internal.Verification.VerificationContext.Exited<T, E>(long call, long stage, long line, Trulic.Runtime.Result<T, E> value) -> Trulic.Runtime.Result<T, E>
 static Trulic.Runtime.Internal.Verification.VerificationContext.Exited<T>(long call, long stage, long line, T value) -> T
 static Trulic.Runtime.Internal.Verification.VerificationContext.Threw(long call, long stage, long line, System.Exception! exception) -> bool
+Trulic.Runtime.Internal.Verification.IVerificationAliasRecorder
+Trulic.Runtime.Internal.Verification.IVerificationAliasRecorder.AliasInput(object? value) -> void
+Trulic.Runtime.Internal.Verification.IVerificationAliasRecorder.AliasOutcome(object? value, string? rejection) -> void
 Trulic.Runtime.Internal.Verification.IVerificationSubjectRecorder
 Trulic.Runtime.Internal.Verification.IVerificationSubjectRecorder.BeginSubject(string? function) -> void
 Trulic.Runtime.Internal.Verification.IVerificationSubjectRecorder.EndSubject() -> void

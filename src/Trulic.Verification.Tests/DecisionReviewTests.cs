@@ -34,9 +34,203 @@ public sealed class DecisionReviewTests : IDisposable
     private VerifyRun Run(string source)
     {
         File.WriteAllText(Path.Combine(_root, "Orders.trulic"), source);
-        var run = VerifyRunner.RunFiles(Directory.GetFiles(_root, "*.trulic"), configDirectory: _root);
+        var run = VerifyRunner.RunFiles(Directory.GetFiles(_root, "*.trulic"), cacheRoot: _root, configDirectory: _root);
         Assert.Empty(run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error));
         return run;
+    }
+
+    [Fact]
+    public void ReassigningATargetBetweenExistingDecisionsRequiresReview()
+    {
+        var source = Refund.Replace("(15) == false", "(15) == false [#Other]") + Settlement.Replace("Window", "Other");
+        Reviewed(source);
+        var run = Run(source.Replace("14 [#Window]", "14 [#Other]"));
+        var moved = Assert.Single(run.DecisionReviews, r => r.Target.Marker.Location.Line == 3);
+        Assert.Equal(["No review for this target."], moved.Target.Review!.Reasons);
+    }
+
+    [Fact]
+    public void AFailedRowDoesNotHideAnotherRowsChangedObservation()
+    {
+        var source = Refund.Replace("Boolean", "Integer").Replace("days <= 14 [#Window]", "days")
+            .Replace("\"boundary\" {", "\"boundary\" [#Window] {").Replace("== true [#Window]", "> 0").Replace("== false", "== 15");
+        Reviewed(source);
+        var run = Run(source.Replace("return days", "return 3"));
+        Assert.Equal([VerificationState.Verified, VerificationState.Failed], run.Results.Select(r => r.State));
+        Assert.Equal(["The result changed.", "Verification failed."], Assert.Single(Reviews(run)).Reasons);
+    }
+
+    [Fact]
+    public void AnUnavailableFileDoesNotHideAnotherFilesChange()
+    {
+        var source = Refund.Replace("because", "reference \"a.txt\"\n    reference \"b.txt\"\n    because");
+        var a = Path.Combine(_root, "a.txt");
+        var b = Path.Combine(_root, "b.txt");
+        File.WriteAllText(a, "First");
+        File.WriteAllText(b, "Second");
+        Reviewed(source);
+        File.WriteAllText(a, "Changed");
+        File.Delete(b);
+        var run = VerifyRunner.RunFiles(Directory.GetFiles(_root, "*.trulic"), configDirectory: _root);
+        Assert.Equal(2, run.DecisionReviews.Count);
+        Assert.Equal(["A reference changed.", "A reference is unavailable."], Reviews(run)[0].Reasons);
+        Assert.Equal(["A reference changed.", "A reference is unavailable.", "Verification evidence is unavailable."], Reviews(run)[1].Reasons);
+    }
+
+    [Fact]
+    public void RejectedAliasRowsIncludeTheEffectiveInput()
+    {
+        const string source = """
+            module Orders
+            const Invalid: Integer = 0
+            error RadiusError { NotPositive }
+            type RadiusKm: Integer
+                check "positive" value > 0 rejects RadiusError.NotPositive
+                verify "boundary" {
+                    (Invalid) rejects RadiusError.NotPositive [#Window]
+                    (1) == 1
+                }
+            """ + Settlement;
+        Reviewed(source);
+        Assert.Equal(Current, Assert.Single(Reviews(Run(source))).Status);
+        Assert.Equal(["A dependency changed.", "The inputs changed."], Assert.Single(Reviews(Run(source.Replace("= 0", "= -1")))).Reasons);
+    }
+
+    [Fact]
+    public void SamplesTrackTheInputsAndResultsOfAcceptedCases()
+    {
+        File.WriteAllText(Path.Combine(_root, "Lib.trulic"), """
+            module Probe.Lib
+            pure Twice(n: Integer): Integer {
+                return n + n
+                verify "one case" { (2) == 4 }
+            }
+            """);
+        const string source = """
+            module Orders
+            import Probe.Lib
+            pure Double(n: Integer): Integer {
+                return n * 2
+                verify "one case" { (2) == 4 }
+                verify "matches" forall (n) where n >= 0 && n <= 100 [#Window] {
+                    (n) == Probe.Lib.Twice(n)
+                }
+            }
+            """ + Settlement;
+        Reviewed(source);
+        Assert.Equal(Current, Assert.Single(Reviews(Run(source))).Status);
+        var run = Run(source.Replace("(2) == 4", "(3) == 6"));
+        Assert.True(Assert.Single(run.Results, VerificationStatePolicy.IsForall).SampledCases > 0);
+        Assert.Equal(["The inputs changed.", "The result changed."], Assert.Single(Reviews(run)).Reasons);
+        var unchanged = Run(source);
+        var claim = Assert.Single(unchanged.Results, VerificationStatePolicy.IsForall);
+        var missing = DecisionReviews.Compare(unchanged.Analysis!, unchanged.ModuleFiles, _root,
+            [claim with { Sample = null }], _ => { });
+        Assert.Equal(Unconfirmed, Assert.Single(missing).Target.Review!.Status);
+    }
+
+    [Fact]
+    public void RulesTrackReachableHostImplementations()
+    {
+        File.WriteAllText(Path.Combine(_root, "Ext.trulic"), """
+            extern module Test.Ext impl "Ext.impl.cs"
+            public extern Offset(input: Integer): Integer
+            """);
+        const string implementation = """
+            namespace Test.Ext;
+            public static partial class ExtFunctions
+            {
+                private static partial long Offset__Impl(long input) => input + 1;
+            }
+            """;
+        var path = Path.Combine(_root, "Ext.impl.cs");
+        File.WriteAllText(path, implementation);
+        const string source = """
+            module Orders
+            import Test.Ext
+            pure Helper(n: Integer): Integer rejects ExternFault {
+                return Test.Ext.Offset(n)
+                verify "one" { (1) > 0 }
+            }
+            pure Total(n: Integer): Integer rejects ExternFault {
+                return Helper(n) [#Window]
+                verify "positive" { (1) > 0 }
+            }
+            """ + Settlement;
+        Reviewed(source);
+        Assert.Equal(Current, Assert.Single(Reviews(Run(source))).Status);
+        File.WriteAllText(path, implementation.Replace("+ 1", "+ 2"));
+        Assert.Equal(["A dependency changed."], Assert.Single(Reviews(Run(source))).Reasons);
+    }
+
+    [Fact]
+    public void EarlierTableRowsContributeTheirPatternsAndExcludeResults()
+    {
+        const string source = """
+            module Orders
+            pure Fee(zip: Integer, subtotal: Integer): Integer {
+                return match (zip, subtotal) {
+                    (1, _) => 15
+                    (_, _) => 10 [#Window]
+                }
+                verify "grid" {
+                    (1, 20) == 15
+                    (2, 20) == 10
+                }
+            }
+            """ + Settlement;
+        Reviewed(source);
+        Assert.Equal(Current, Assert.Single(Reviews(Run(source.Replace("15", "16")))).Status);
+        Assert.Equal(NeedsReview, Assert.Single(Reviews(Run(source.Replace("(1,", "(3,")))).Status);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AReviewWithIncompleteDataCannotSupplyApproval(bool missingReference)
+    {
+        var json = Reviewed(Refund);
+        var data = System.Text.Json.Nodes.JsonNode.Parse(json)!;
+        var fingerprint = data["reviews"]![1]!["fingerprint"]!;
+        if (missingReference) fingerprint["references"] = System.Text.Json.Nodes.JsonNode.Parse("[null]");
+        else fingerprint["evidence"] = null;
+        var invalid = data.ToJsonString(ReviewFile.Options);
+        Assert.NotEqual(json, invalid);
+        File.WriteAllText(PathOfReview, invalid);
+        var run = VerifyRunner.RunFiles(Directory.GetFiles(_root, "*.trulic"), configDirectory: _root);
+        Assert.Equal(["TRULIC4030"], run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code));
+        Assert.Equal([NeedsReview, NeedsReview], Reviews(run).Select(r => r.Status));
+    }
+
+    [Fact]
+    public void ReplacingARuleWithAnExampleDoesNotCreateAnAmbiguousMatch()
+    {
+        Reviewed(Refund.Replace("true [#Window]", "true"));
+        var run = Run(Refund.Replace("14 [#Window]", "14"));
+        Assert.Equal(["No review for this target."], Assert.Single(Reviews(run)).Reasons);
+    }
+
+    [Fact]
+    public void ADecisionRenameCannotDisambiguateTwoIdenticalRules()
+    {
+        const string source = """
+            module Orders
+            pure Refund(days: Integer): Boolean {
+                return days <= 14 [#Window]
+                verify "boundary" { (14) == true }
+            }
+            pure Extend(days: Integer): Boolean {
+                return days <= 14 [#Window]
+                verify "boundary" { (14) == true }
+            }
+            """ + Settlement;
+        Reviewed(source);
+        var renamedDecision = source.Replace("Window", "Limit");
+        Assert.Equal([Current, Current], Reviews(Run(renamedDecision)).Select(r => r.Status));
+        var renamed = renamedDecision.Replace("Refund", "Accept").Replace("Extend", "Renew");
+        var reviews = Reviews(Run(renamed));
+        Assert.Equal([NeedsReview, NeedsReview], reviews.Select(r => r.Status));
+        Assert.All(reviews, r => Assert.Equal(["Several targets match the review."], r.Reasons));
     }
 
     [Fact]
@@ -72,9 +266,11 @@ public sealed class DecisionReviewTests : IDisposable
         })
         {
             var comparison = DecisionReviews.Compare(run.Analysis!, run.ModuleFiles, _root,
-                [claim with { State = state, SampledCases = cases }], _ => { })[1];
+                [claim with { State = state, SampledCases = cases,
+                    Sample = new(10, 0, 0, 10, 0, [10]) { Observations = [new("inputs", "outputs")] } }], _ => { })[1];
             Assert.Equal(status, comparison.Target.Review!.Status);
             Assert.Equal(sampled, comparison.Evidence!.Sampled);
+            if (sampled) Assert.Equal(["The evidence strength changed."], comparison.Target.Review.Reasons);
         }
     }
 
@@ -127,6 +323,168 @@ public sealed class DecisionReviewTests : IDisposable
         Assert.Equal(["TRULIC4030"], run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code));
         Assert.Equal([NeedsReview, NeedsReview], Reviews(run).Select(r => r.Status));
         Assert.Equal("{", File.ReadAllText(PathOfReview));
+    }
+
+    private const string Settlement = """
+
+        [#Window]: "How long?" {
+            decision "Fourteen days."
+            date "2026-10-12"
+            because "Contract"
+        }
+        """;
+
+    [Fact]
+    public void AListOfProtectedRecordsHasStableButValueSensitiveInputs()
+    {
+        const string source = """
+            module Orders
+            tag Secret redacts
+            shape Item {
+                @Secret
+                Pin: Integer
+            }
+            pure Count(items: List<Item>): Integer {
+                return items.Length
+                verify "one" {
+                    ([Item { Pin: 71 }]) == 1 [#Window]
+                }
+            }
+            """ + Settlement;
+        Reviewed(source);
+        Assert.Equal(Current, Assert.Single(Reviews(Run(source))).Status);
+        var changed = Assert.Single(Reviews(Run(source.Replace("71", "72"))));
+        Assert.Equal(["The specification changed.", "The inputs changed."], changed.Reasons);
+    }
+
+    [Fact]
+    public void ProofTracksTheOracleAndTheDomain()
+    {
+        const string source = """
+            module Orders
+            const Limit: Integer = 14
+            pure Refund(days: Integer): Boolean {
+                return days <= Limit
+                verify "zero" { (0) == true }
+                verify "all" forall (days) where days <= 100 [#Window] {
+                    (days) == (days <= Limit) [#Window]
+                }
+            }
+            """ + Settlement;
+        Reviewed(source);
+        Assert.Equal([Current, Current], Reviews(Run(source)).Select(r => r.Status));
+        var changed = Run(source.Replace("14", "30"));
+        Assert.True(VerificationStatePolicy.IsProven(Assert.Single(changed.Results, VerificationStatePolicy.IsForall)));
+        Assert.All(Reviews(changed), r => Assert.Equal(["A dependency changed."], r.Reasons));
+        Assert.Equal([NeedsReview, NeedsReview], Reviews(Run(source.Replace("100", "99"))).Select(r => r.Status));
+    }
+
+    [Fact]
+    public void ChangingTheNestingOfEarlierExitsChangesReachability()
+    {
+        const string source = """
+            module Orders
+            pure Refund(a: Boolean, b: Boolean): Boolean {
+                if (a) { return false }
+                if (b) { return false }
+                return true [#Window]
+                verify "paths" {
+                    (a: true, b: true) == false
+                    (a: false, b: true) == false
+                    (a: false, b: false) == true
+                }
+            }
+            """ + Settlement;
+        Reviewed(source);
+        var changed = source.ReplaceLineEndings("\n").Replace("if (a) { return false }\n    if (b) { return false }",
+            "if (b) { if (a) { return false } }").Replace("(a: false, b: true) == false", "(a: false, b: true) == true");
+        Assert.Equal(["The rule changed."], Assert.Single(Reviews(Run(changed))).Reasons);
+    }
+
+    [Fact]
+    public void AnExampleThatSwitchesBetweenExistingSubjectsNeedsReview()
+    {
+        var source = Refund.Replace("14 [#Window]", "14").Replace("[#Window]:", """
+            pure Loan(days: Integer): Boolean {
+                return days <= 20
+                verify "same" { (14) == true }
+            }
+            [#Window]:
+            """);
+        Reviewed(source);
+        var moved = source.Replace("true [#Window]", "true").Replace("true }", "true [#Window] }");
+        Assert.Equal(NeedsReview, Assert.Single(Reviews(Run(moved))).Status);
+    }
+
+    [Fact]
+    public void EarlierArmsContributeOnlyTheirPatternsAndGuards()
+    {
+        const string source = """
+            module Orders
+            pure Fee(code: Integer, flag: Boolean): Integer {
+                match code {
+                    1 => if (flag) { return 1 } else { return 2 }
+                    _ => { return 3 [#Window] }
+                }
+                verify "all paths" {
+                    (1, true) == 1
+                    (1, false) == 2
+                    (0, false) == 3
+                }
+            }
+            """ + Settlement;
+        Reviewed(source);
+        var other = source.Replace("return 1", "return 4").Replace("== 1", "== 4");
+        Assert.Equal(Current, Assert.Single(Reviews(Run(other))).Status);
+        var pattern = source.Replace("1 =>", "4 =>").Replace("(1,", "(4,");
+        Assert.Equal(NeedsReview, Assert.Single(Reviews(Run(pattern))).Status);
+    }
+
+    [Fact]
+    public void ABindingInsideAnEarlierGuardControlsTheFinalReturn()
+    {
+        const string source = """
+            module Orders
+            pure Refund(days: Integer): Boolean {
+                if (days > 0) {
+                    let threshold = 10
+                    if (days < threshold) { return false }
+                }
+                return true [#Window]
+                verify "paths" {
+                    (0) == true
+                    (1) == false
+                    (15) == true
+                }
+            }
+            """ + Settlement;
+        Reviewed(source);
+        var changed = Run(source.Replace("threshold = 10", "threshold = 12"));
+        Assert.Equal(["The rule changed."], Assert.Single(Reviews(changed)).Reasons);
+    }
+
+    [Fact]
+    public void TheSourceStateControlsATransitionCheck()
+    {
+        const string source = """
+            module Orders
+            error E { Bad }
+            union Light { Off, Dim, On }
+            shape Lamp {
+                State: Light
+                transitions on State {
+                    Go(x: Integer): Off => On check x > 0 rejects E.Bad [#Window]
+                    verify "checks" {
+                        Go(Lamp { State: Light.Off }, 1) is { State: Light.On }
+                        Go(Lamp { State: Light.Off }, 0) rejects E.Bad
+                        Go(Lamp { State: Light.On }, 1) rejects NotAllowed
+                    }
+                }
+            }
+            """ + Settlement;
+        Reviewed(source);
+        var moved = source.Replace("Off =>", "Dim =>").Replace("Light.Off", "Light.Dim");
+        Assert.Equal(NeedsReview, Assert.Single(Reviews(Run(moved))).Status);
     }
 
     private string PathOfReview => Path.Combine(_root, "Orders.decisions.json");

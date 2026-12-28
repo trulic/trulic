@@ -1190,9 +1190,11 @@ internal sealed class ManifestEmitSession
         var baseBound = alias.Base.Type;
         var baseType = Common.ResolveType(alias.Base);
         var input = Value(row.Inputs[0].Value);
+        const string recorder = "(ctx as global::Trulic.Runtime.Internal.Verification.IVerificationAliasRecorder)";
         void BeginInput()
         {
             Line($"{baseType} __input = {input};");
+            Line($"{recorder}?.AliasInput(__input);");
             Line($"{Vc}.BeginSubject(null);");
             Line($"{Vc}.ReplayBegins();");
         }
@@ -1208,6 +1210,7 @@ internal sealed class ManifestEmitSession
             }
             using (Open($"catch ({EmittedTypeNames.AliasValidationException} __rejection)"))
             {
+                Line($"{recorder}?.AliasOutcome(null, __rejection.RejectionKind);");
                 Line($"if (__rejection.RejectionKind == \"{Escape(identity)}\") ctx.Pass();");
                 Line($"else ctx.Fail(\"rejects \" + __rejection.RejectionKind, \"rejects {Escape(identity)}\");");
             }
@@ -1217,6 +1220,7 @@ internal sealed class ManifestEmitSession
         BeginInput();
         var value = row.Expectation.Value!;
         Line($"{baseType} __actual = {call}.Value;");
+        Line($"{recorder}?.AliasOutcome(__actual, null);");
         Line($"{baseType} __expected = {Value(value)};");
         EmitComparisonCheck("==", LiteralCastType(value, baseBound), "__actual", "__expected", baseBound);
     }

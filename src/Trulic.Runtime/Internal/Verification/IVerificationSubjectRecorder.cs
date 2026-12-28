@@ -37,3 +37,11 @@ public interface IVerificationSubjectRecorder
     /// </summary>
     void TransitionBegins(bool pins);
 }
+
+/// <summary>Observes the value that enters an alias check. The check call itself has no arguments.</summary>
+[EditorBrowsable(EditorBrowsableState.Never)]
+public interface IVerificationAliasRecorder
+{
+    void AliasInput(object? value);
+    void AliasOutcome(object? value, string? rejection);
+}

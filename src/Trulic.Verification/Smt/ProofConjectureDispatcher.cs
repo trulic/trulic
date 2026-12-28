@@ -224,6 +224,7 @@ public static class ProofConjectureDispatcher
                     if (proofClaimSink is null
                         && cache is not null
                         && cache.TryGetClaim(hir.Name, claimKey, out var cached)
+                        && (cached.SampledCases is null || cached.Sample?.Observations is not null || !DecisionEvidence.Marked(source))
                         && (!collectProofEvidence || cached.SampledCases is not null || cached.ProofEvidence is not null)
                         && (cached.ProofEvidenceLocationFingerprint is not { } provedAt || provedAt == locations.Value))
                     {
