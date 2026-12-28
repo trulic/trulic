@@ -113,12 +113,14 @@ public class GeneratedFormatTests(ITestOutputHelper output)
     {
         var text = node.Tree.Text;
         var start = node.Span.Start;
+        // An earlier change can make a kind that no module of the corpus has. Such a node keeps its text.
+        var sameKind = kinds.GetValueOrDefault(node.Kind) ?? [node];
         return random.Next(6) switch
         {
             0 => text.Insert(start, "// added\n"),
             1 => text.Insert(start, "/* added */ "),
             2 => text.Insert(start, "/// added\n"),
-            _ => string.Concat(text.AsSpan(0, start), kinds[node.Kind][random.Next(kinds[node.Kind].Count)].ToString(),
+            _ => string.Concat(text.AsSpan(0, start), sameKind[random.Next(sameKind.Count)].ToString(),
                 text.AsSpan(node.Span.End)),
         };
     }

@@ -37,7 +37,7 @@ internal static class AstDump
 
     private static void RenderNode(SyntaxView node, StringBuilder sb, int indent, bool includeSpans, bool canonical)
     {
-        // The formatter orders imports, and writes the pattern `-(1)` as `-1`.
+        // The formatter orders imports, writes the pattern `-(1)` as `-1`, and groups expected fields by a shared path.
         string? signed = null;
         if (canonical && node is UnaryPatternSyntax { FoldedSignedLiteral: { } folded, Operand: { } literal })
             (node, signed) = (literal, folded.RawValue);
@@ -51,6 +51,8 @@ internal static class AstDump
             var value = prop.GetValue(node);
             if (canonical)
             {
+                if (node is FieldExpectationSyntax && prop.Name == nameof(FieldExpectationSyntax.OwnPath))
+                    continue;
                 if (node is ModuleSyntax && prop.Name == nameof(ModuleSyntax.Imports) && value is IReadOnlyList<ImportSyntax> imports)
                     value = imports.OrderBy(i => i.ModulePath, StringComparer.Ordinal).ToList();
                 else if (node is ImportSyntax && prop.Name == nameof(ImportSyntax.TypeList) && value is IReadOnlyList<string> types)
