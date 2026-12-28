@@ -66,7 +66,9 @@ A `forall` claim can notice a change too.
 
 The last lines of the build count the changes and the survivors. A survivor is a change
 that nothing noticed. No setting lowers the error. When the build proves that a change
-makes no difference, it asks for no row. Without that proof, the change is a survivor.
+makes no difference, it asks for no row. It can also leave out an exchange of two rows
+or checks when it finds no input that the order decides. `trulic compile -v` counts
+those.
 
 A build without survivors covers the changes that it measured. They are small changes to
 the code that is there, so it cannot find a missing part of the rule, and it does not

@@ -66,7 +66,7 @@ refuses none of them, and `assert` states a law. `it` is the function under test
 
 - a row with a result for each public function (`TRULIC3001`)
 - a row for each rejection that a function can give (`TRULIC3002`)
-- a row or a claim that takes each branch (`TRULIC3005`)
+- a row or a claim that takes each branch that an input can reach (`TRULIC3005`)
 - a row or a claim that notices each small change to the rule (`TRULIC3017`). See
   `trulic guide mutation`
 
