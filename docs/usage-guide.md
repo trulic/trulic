@@ -2,7 +2,7 @@
 
 > [Back to README](../README.md)
 
-This guide walks through Trulic's features in the order you will typically use them when modeling a domain. Each section introduces a concept, shows practical syntax, and explains when to reach for it. For exhaustive syntax details, see the [Language Reference](language-reference.md).
+This guide walks through Trulic's features in the order you will typically use them when modeling a domain. Each section introduces a concept, shows practical syntax, and explains when to reach for it. For exhaustive syntax details, see the [Language Reference](language-reference.md). For a short answer in the terminal, run `trulic guide`.
 
 ## Table of Contents
 

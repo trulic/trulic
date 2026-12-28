@@ -111,6 +111,16 @@ public class DocsSnippetsCompilationTests
         "docs/explanations/TRULIC3020.md#Shop.CappedStock",
         "docs/explanations/TRULIC3020.md#Shop.RefusedStock",
         "docs/getting-started.md#Commerce.Orders",
+        "docs/guide/README.md#Shop.Fees",
+        "docs/guide/capabilities.md#Shop.Offers",
+        "docs/guide/decisions.md#Shop.Shipping",
+        "docs/guide/functions.md#Shop.Invoices",
+        "docs/guide/host.md#Shop.Billing",
+        "docs/guide/mutation.md#Shop.Parcels",
+        "docs/guide/traps.md#Shop.Payments",
+        "docs/guide/transitions.md#Shop.Orders",
+        "docs/guide/types.md#Shop.Catalog",
+        "docs/guide/verification.md#Shop.Discounts",
         "docs/language-reference.md#Billing.Anniversary",
         "docs/language-reference.md#Billing.Windows",
         "docs/language-reference.md#Docs.Booking",
@@ -423,6 +433,16 @@ public class DocsSnippetsCompilationTests
         ("docs/explanations/TRULIC3020.md#Shop.CappedStock", 5),
         ("docs/explanations/TRULIC3020.md#Shop.RefusedStock", 4),
         ("docs/getting-started.md#Commerce.Orders", 4),
+        ("docs/guide/README.md#Shop.Fees", 2),
+        ("docs/guide/capabilities.md#Shop.Offers", 2),
+        ("docs/guide/decisions.md#Shop.Shipping", 7),
+        ("docs/guide/functions.md#Shop.Invoices", 5),
+        ("docs/guide/host.md#Shop.Billing", 4),
+        ("docs/guide/mutation.md#Shop.Parcels", 2),
+        ("docs/guide/traps.md#Shop.Payments", 1),
+        ("docs/guide/transitions.md#Shop.Orders", 6),
+        ("docs/guide/types.md#Shop.Catalog", 3),
+        ("docs/guide/verification.md#Shop.Discounts", 9),
         ("docs/language-reference.md#Billing.Anniversary", 4),
         ("docs/language-reference.md#Billing.Windows", 3),
         ("docs/language-reference.md#Docs.Booking", 3),
@@ -668,8 +688,8 @@ public class DocsSnippetsCompilationTests
             .ToList();
         Assert.Equal(ExpectedRefusedClaims.OrderBy(x => x, StringComparer.Ordinal), refused);
 
-        Assert.Equal(42, claims.Count(x => x.Result.State == VerificationState.Verified));
-        Assert.Equal(43, claims.Count);
+        Assert.Equal(52, claims.Count(x => x.Result.State == VerificationState.Verified));
+        Assert.Equal(53, claims.Count);
     }
 
     [Fact]
@@ -692,11 +712,11 @@ public class DocsSnippetsCompilationTests
         var checkedOnly = unexecuted.Count(s =>
             !s.IsIgnored && s.DemonstratedFailure is null && !s.SkipsVerifyExecution);
 
-        Assert.Equal(20, ignored);
+        Assert.Equal(22, ignored);
         Assert.Equal(16, demonstratesFailure);
         Assert.Equal(0, optedOut);
         Assert.Equal(9, checkedOnly);
-        Assert.Equal(45, unexecuted.Count);
+        Assert.Equal(47, unexecuted.Count);
     }
 
     /// <summary>

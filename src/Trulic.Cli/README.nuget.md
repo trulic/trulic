@@ -42,6 +42,10 @@ trulic release bin/Release/Orders.Domain.1.2.0.nupkg
 # Print what a diagnostic code means and how to correct it
 trulic explain TRULIC3020
 
+# Read a short guide to the language, without a project or a network
+trulic guide
+trulic guide traps
+
 # Start the language server (used by editor integrations)
 trulic lsp
 ```

@@ -1,9 +1,7 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Text.RegularExpressions;
 
 namespace Trulic.Compiler.Diagnostics;
 
@@ -34,15 +32,7 @@ public static class DiagnosticExplanations
     public static string? NameOf(string code) =>
         Names.Value.TryGetValue(code, out var name) ? name : null;
 
-    /// <summary>The Markdown text about <paramref name="code"/>, or null when it has none.
-    /// The flags of a code block address the documentation gates and stay out.</summary>
-    public static string? TextOf(string code)
-    {
-        using var stream = typeof(DiagnosticExplanations).Assembly.GetManifestResourceStream(ResourcePrefix + code);
-        if (stream is null)
-            return null;
-        using var reader = new StreamReader(stream);
-        var text = reader.ReadToEnd().Replace("\r\n", "\n");
-        return Regex.Replace(text, "^```trulic .*$", "```trulic", RegexOptions.Multiline);
-    }
+    /// <summary>The Markdown text about <paramref name="code"/>, or null when it has none.</summary>
+    public static string? TextOf(string code) =>
+        EmbeddedMarkdown.Read(typeof(DiagnosticExplanations).Assembly, ResourcePrefix + code);
 }
