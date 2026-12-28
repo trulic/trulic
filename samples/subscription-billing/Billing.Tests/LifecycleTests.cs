@@ -103,33 +103,33 @@ public sealed class LifecycleTests : IAsyncDisposable
         Assert.StartsWith("""{"$type":"PaymentPending",""", await StatusAsync(id));
 
         _host.Publisher.IsDown = false;
-        _host.Clock.Pass(minutes: 1);
+        _host.Clock.Pass(seconds: 60);
         await _host.Worker.SendEventsAsync();
         Assert.StartsWith("""{"$type":"Active",""", await StatusAsync(id));
         Assert.Equal(2, _host.Payments.Charges.Count);
         Assert.Single(_host.Payments.Charges.Distinct());
     }
 
+    /// <summary>The first silent card can go out again before the second one gives up.</summary>
     [Fact]
-    public async Task AnEventThatFails_StopsNoOtherSubscription()
+    public async Task EventsThatFail_StopNoOtherSubscription()
     {
-        var silent = await _host.SubscribeAsync(name: "silent");
+        var silent = new[] { await _host.SubscribeAsync(name: "silent1"), await _host.SubscribeAsync(name: "silent2") };
         var invalid = await _host.SubscribeAsync(name: "invalid");
         var healthy = await _host.SubscribeAsync(name: "healthy");
         await _host.InDbAsync(db => db.Database.ExecuteSqlAsync($"""UPDATE "Customers" SET "PaymentToken" = 'old' WHERE "Name" = 'invalid'"""));
-        _host.Payments.SilentCard = "tok_silent";
+        _host.Payments.SilentCards.UnionWith(["tok_silent1", "tok_silent2"]);
         _host.Clock.Pass(days: 14);
 
-        await _host.Worker.RunAsync();
+        await _host.Worker.RunAsync().WaitAsync(TimeSpan.FromSeconds(20), TestContext.Current.CancellationToken);
         Assert.StartsWith("""{"$type":"Active",""", await StatusAsync(healthy));
-        Assert.StartsWith("""{"$type":"PaymentPending",""", await StatusAsync(silent));
-        Assert.StartsWith("""{"$type":"PaymentPending",""", await StatusAsync(invalid));
+        foreach (var id in silent.Append(invalid)) Assert.StartsWith("""{"$type":"PaymentPending",""", await StatusAsync(id));
 
-        _host.Payments.SilentCard = null;
-        _host.Clock.Pass(minutes: 1);
+        _host.Payments.SilentCards.Clear();
+        _host.Clock.Pass(seconds: 60);
         await _host.Worker.RunAsync();
-        Assert.StartsWith("""{"$type":"Active",""", await StatusAsync(silent));
-        Assert.Equal(2, _host.Payments.Charges.Count);
+        foreach (var id in silent) Assert.StartsWith("""{"$type":"Active",""", await StatusAsync(id));
+        Assert.Equal(3, _host.Payments.Charges.Count);
     }
 
     [Fact]

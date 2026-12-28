@@ -42,11 +42,13 @@ public sealed class BillingWorker(IServiceScopeFactory scopes, TimeProvider cloc
 
     public async Task SendEventsAsync()
     {
+        // One time for the whole round. With the current time, two events that fail slowly could take turns for ever.
+        var roundStart = clock.GetUtcNow();
         bool sent;
         do
         {
             await using var scope = scopes.CreateAsyncScope();
-            sent = await scope.ServiceProvider.GetRequiredService<Outbox>().SendNextAsync();
+            sent = await scope.ServiceProvider.GetRequiredService<Outbox>().SendNextAsync(roundStart);
         }
         while (sent);
     }

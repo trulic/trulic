@@ -12,7 +12,10 @@ public interface IPaymentProvider
     Task<bool> ChargeAsync(PaymentId payment, PaymentToken token, Money amount);
 }
 
-/// <summary>Accepts each card except two. Replace it with the client of your payment provider.</summary>
+/// <summary>
+/// Accepts each card except two. Replace it with the client of your payment provider, and give the client a short timeout:
+/// the worker sends one event at a time.
+/// </summary>
 public sealed class SandboxPaymentProvider : IPaymentProvider
 {
     public Task<bool> AcceptsAsync(PaymentToken token) => Task.FromResult(token.Value != "tok_unknown");

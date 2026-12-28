@@ -26,17 +26,17 @@ public sealed class Outbox(
     private static readonly TimeSpan RetryDelay = TimeSpan.FromMinutes(1);
 
     /// <summary>
-    /// Takes the oldest event that can go out, and returns false when there is none. When the process stops before the
-    /// commit, the event stays and goes out again.
+    /// Takes the oldest event that could go out when the round started, and returns false when there is none. A failure
+    /// moves an event to a later round. When the process stops before the commit, the event stays and goes out again.
     /// </summary>
-    public async Task<bool> SendNextAsync()
+    public async Task<bool> SendNextAsync(DateTimeOffset roundStart)
     {
         await using var transaction = await db.Database.BeginTransactionAsync();
         // An event waits for the earlier ones of its subscription only. A second instance skips an event that is locked.
         var next = await db.Events
             .FromSql($"""
                 SELECT * FROM "Events" AS next
-                WHERE "SentAt" IS NULL AND ("RetryAt" IS NULL OR "RetryAt" <= {clock.GetUtcNow()}) AND NOT EXISTS (
+                WHERE "SentAt" IS NULL AND ("RetryAt" IS NULL OR "RetryAt" <= {roundStart}) AND NOT EXISTS (
                     SELECT 1 FROM "Events" AS earlier
                     WHERE earlier."SubscriptionId" = next."SubscriptionId" AND earlier."SentAt" IS NULL AND earlier."Id" < next."Id")
                 ORDER BY "Id" LIMIT 1 FOR UPDATE SKIP LOCKED

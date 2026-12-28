@@ -27,8 +27,10 @@ public sealed class BillingHost : WebApplicationFactory<Program>
 {
     private readonly string _database = $"billing_{Guid.NewGuid():N}";
 
+    public BillingHost() => Payments = new(Clock);
+
     public TestClock Clock { get; } = new();
-    public TestProvider Payments { get; } = new();
+    public TestProvider Payments { get; }
     public TestPublisher Publisher { get; } = new();
     public BillingWorker Worker => Services.GetRequiredService<BillingWorker>();
 
@@ -89,15 +91,15 @@ public sealed class TestClock : TimeProvider
 
     public override DateTimeOffset GetUtcNow() => _now;
 
-    public void Pass(int days = 0, int minutes = 0) => _now += new TimeSpan(days, 0, minutes, 0);
+    public void Pass(int days = 0, int seconds = 0) => _now += new TimeSpan(days, 0, 0, seconds);
 }
 
-public sealed class TestProvider : IPaymentProvider
+public sealed class TestProvider(TestClock clock) : IPaymentProvider
 {
     public bool Approves { get; set; } = true;
 
-    /// <summary>The provider does not answer for this card, as an <c>HttpClient</c> reports it.</summary>
-    public string? SilentCard { get; set; }
+    /// <summary>The provider does not answer for these cards. The client gives up after 100 seconds, as an <c>HttpClient</c> does.</summary>
+    public HashSet<string> SilentCards { get; } = [];
 
     public ConcurrentQueue<(PaymentId Payment, Money Amount)> Charges { get; } = [];
 
@@ -105,7 +107,11 @@ public sealed class TestProvider : IPaymentProvider
 
     public async Task<bool> ChargeAsync(PaymentId payment, PaymentToken token, Money amount)
     {
-        if (token.Value == SilentCard) throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout.");
+        if (SilentCards.Contains(token))
+        {
+            clock.Pass(seconds: 100);
+            throw new TaskCanceledException("The request was canceled due to the configured HttpClient.Timeout.");
+        }
         Charges.Enqueue((payment, amount));
         await Task.Delay(50);
         return Approves;

@@ -13,7 +13,7 @@ The sample shows how the parts connect. It is not ready for production: it has n
 | When does the application look for work? | [`BillingWorker`](Billing.Api/BillingWorker.cs), each five seconds |
 | How is a decision saved? | [`SubscriptionCommands`](Billing.Api/SubscriptionCommands.cs) saves the new state and its events in one transaction |
 | What if the process stops before an event goes out? | [`Outbox`](Billing.Api/Outbox.cs) sends it again |
-| What if the payment provider does not answer? | [`Outbox`](Billing.Api/Outbox.cs) tries again after a minute. Only the later events of the same subscription wait for it |
+| What if the payment provider does not answer? | [`Outbox`](Billing.Api/Outbox.cs) sends the events of the other subscriptions, and tries again after a minute |
 
 Four places are worth a look:
 
@@ -77,7 +77,7 @@ This repository does not commit the generated guide of the sample. To commit you
 1. Copy this folder. Copy `Directory.Build.props` and `Directory.Packages.props` from the folder above into the copy. They hold the target framework and the package versions.
 2. Replace the modules in `Billing`. Keep the folder a library of its own, because `trulic compile` and the tests need nothing else.
 3. Keep `BillingDb.DecideAsync`, `SubscriptionCommands`, `Outbox` and the restoring half of `Rows.cs`. They hold few names of this domain.
-4. Replace `SandboxPaymentProvider` and `LogPublisher`. A payment provider often answers later, through a webhook. The webhook then runs `ConfirmPayment` or `RejectPayment`.
+4. Replace `SandboxPaymentProvider` and `LogPublisher`. Give their clients a short timeout, because the worker sends one event at a time. A payment provider often answers later, through a webhook. The webhook then runs `ConfirmPayment` or `RejectPayment`.
 5. Apply the migrations when you deploy. The API applies them itself in development only.
 
 The [usage guide](../../docs/usage-guide.md#15-boundary-patterns) explains the patterns one at a time.
