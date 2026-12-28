@@ -3,6 +3,7 @@
     "path": "../../src/Trulic.sln",
     "projects": [
       "Trulic.Analyzers\\Trulic.Analyzers.csproj",
+      "Trulic.AspNetCore\\Trulic.AspNetCore.csproj",
       "Trulic.SourceGenerator\\Trulic.SourceGenerator.csproj",
       "Trulic.Testing\\Trulic.Testing.csproj",
       "Trulic.Cli\\Trulic.Cli.csproj"

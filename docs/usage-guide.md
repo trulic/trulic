@@ -1227,25 +1227,83 @@ if (form.IsValid)
 
 #### Host integration
 
-`ParseError.Path` deliberately uses the same dot-and-indexer convention as ASP.NET model-validation keys and RFC 7807 `ValidationProblemDetails`, so wiring the result into a framework's validation surface is a projection, not a translation. `ParseResult.ToErrorMap()` groups the errors by path into the shape those surfaces consume (keys ordered by first occurrence; values default to `Message ?? Code`):
+An ASP.NET Core application uses `Trulic.AspNetCore`. The package runs the generated creation parser on a request, so an endpoint only runs with a valid value.
 
-```csharp
-// Minimal API (RFC 7807 ProblemDetails)
-app.MapPost("/orders", (IReadOnlyDictionary<string, object?> raw) =>
-{
-    var r = OrderForm.Parse(raw);
-    return r.IsSuccess
-        ? Results.Ok(r.Value)
-        : Results.ValidationProblem(r.ToErrorMap().ToDictionary(e => e.Key, e => e.Value.ToArray()));
-});
-
-// MVC ModelState
-foreach (var (path, messages) in OrderForm.Parse(raw).ToErrorMap())
-    foreach (var message in messages)
-        ModelState.AddModelError(path, message);
+```sh
+dotnet add package Trulic.AspNetCore
 ```
 
-Pass a selector when you want the stable code rather than the rendered message — `ToErrorMap(e => e.Code)` keeps API responses contract-stable across versions.
+Set `"boundary": { "casing": "camel" }` in `trulic.json` when the clients send `email` and not `Email`.
+
+**Minimal APIs.** Take a `Parsed<T>`:
+
+```csharp
+app.MapPost("/orders", (Parsed<OrderForm> form) => Save(form.Value));
+app.MapGet("/orders/{id}", (Parsed<OrderId> id, Parsed<Channel>? channel) => Find(id.Value, channel?.Value));
+```
+
+A type that one text can hold, such as an ID, comes from the route or the query string by the name of the parameter. Any other type comes from the JSON body, or from the query string and the route for a `GET`, `HEAD`, `DELETE` or `OPTIONS` request. A nullable parameter accepts a request without the value. For a record, that is a request with none of its fields.
+
+In a query string, the name of the parameter can stand before the name of a field. For a parameter `query`, both `page=2` and `query.page=2` give the field `page`. A request uses one form for all fields of the parameter.
+
+`Parsed<T>` finds its value itself, so it takes no attribute such as `[FromQuery]`. The parameter has the name that the route or the query string uses.
+
+**MVC and Razor Pages.** Add the binding once, and take the generated type itself:
+
+```csharp
+builder.Services.AddControllers().AddTrulic();
+
+[HttpPost("orders")]
+public IActionResult Create(OrderForm form) => Save(form);
+```
+
+The errors go to `ModelState`. With `[ApiController]`, a request with an error gets its response before the action runs. The attributes of MVC, such as `[FromQuery(Name = "from")]` and `[Required]`, work as for each other type.
+
+**The response.** Both give the status 400 with every error of the request, in the format of `ValidationProblemDetails`:
+
+```json
+{ "status": 400, "errors": { "email": ["InvalidEmail"], "items[0].quantity": ["InvalidQuantity"] } }
+```
+
+The text of an error is its code, because a message can change between versions. One option gives the messages to each `Parsed<T>` and to each action:
+
+```csharp
+builder.Services.Configure<TrulicOptions>(options => options.ErrorText = error => error.Message ?? error.Code);
+```
+
+A handler that calls a parser itself gives the same function to `ToValidationProblem` or `ModelState.Merge`, which do not read the option.
+
+A request can only create. An order that states `Paid` gets `InvalidInitialState`, even if a repository can restore the same data (§15.4).
+
+**Forms.** Each field name is a path, such as `items[0].quantity`, and an empty text is no value. The names of a form and a query string ignore the case of the letters. The names of a JSON body do not.
+
+An MVC action can take an `Input<OrderForm>` to accept a form with missing fields. With `[ApiController]`, state the source, because an action takes a type from the body by default. An error in a supplied field still gives the status 400:
+
+```csharp
+[HttpPost("orders/draft")]
+public IActionResult Draft([FromForm] Input<OrderForm> form) => Save(form);
+```
+
+A Minimal API reads the form itself:
+
+```csharp
+app.MapPost("/orders/draft", (IFormCollection form) =>
+{
+    var input = OrderForm.ParseInput(form.ToRawInput());
+    return input.IsValid ? Results.Ok() : input.Errors.ToValidationProblem();
+});
+```
+
+A page that calls a parser itself adds the errors with `ModelState.Merge(result.Errors, prefix: "order")`.
+
+Four limits:
+
+- A form cannot say that a list inside a record is empty. An absent list gives `MissingRequired`.
+- The body needs one generated type. A C# record that holds one is read by the JSON converter, which stops at the first error. Make a shape for the whole body.
+- The OpenAPI document of ASP.NET Core does not show the fields of a generated type. For a Minimal API it lists the status 400, but no `Parsed<T>` from the route or the query string. For an action, add `[ProducesResponseType<ValidationProblemDetails>(400)]`.
+- [`openapi.json`](#describe-the-errors-in-openapi) describes the errors of one type. The error of a value from the route or the query string has the name of its parameter.
+
+**Another framework.** `Trulic.Runtime` refers to no web framework. `ParseResult.ToErrorMap()` groups the errors by path for any response. The text is the message, or the code when there is no message. `ToErrorMap(error => error.Code)` always gives the code.
 
 #### Describe the errors in OpenAPI
 
@@ -1269,14 +1327,12 @@ The response lists each path that an error of `OrderForm` can have, beside the c
 "Lines": { "type": "array", "minItems": 1, "items": { "enum": ["InvalidFormat", "MissingRequired"] } }
 ```
 
-- It describes the codes, so return `ToErrorMap(e => e.Code)`. A message can change between versions.
+- It describes the codes, which `Trulic.AspNetCore` returns by default. Without the package, return `ToErrorMap(error => error.Code)`.
 - A path through a list or a map is a pattern, such as `^Lines\[[0-9]+\]\.Count$`. A type that leads back to itself has one pattern for every path below that place.
 - A generic type has no response of its own. Its errors are part of each type that uses it.
 - A failed build writes no `openapi.json`, because it can lack a module.
 
 [ADR-0110](adr/0110-parse-errors-in-openapi.md) gives the reasons.
-
-The core stays framework-agnostic by design: `Trulic.Runtime` targets netstandard2.0 and never references a web framework, and the parsers are emitted without one. A ready-made `IModelBinder` / minimal-API binder is a host-side adapter (an opt-in satellite package or the few lines above), not generated code — keeping the language a domain kernel rather than coupling it to any one framework.
 
 #### Related
 
@@ -1331,12 +1387,14 @@ Notice the intentional difference between creation and restoration on JSON round
 - `JsonSerializer.Deserialize<Order>(json, restorer.CreateJsonOptions())` restores persisted values in any valid state while still enforcing structural, type, alias, and record invariants.
 - `JsonSerializer.Deserialize<Input<Order>>(json, restoreJson)` still enforces **creation** rules when you call `input.Parse()`, because `Input<T>` represents untrusted new input.
 
+A message can hold a request or a copy of a saved value, and the payload looks the same. The contract of the queue selects the reader, never a field of the message. The [message consumer sample](../samples/message-consumer/README.md) runs both readers on one payload. It also shows what the host checks: the sender, the revision and a failed read.
+
 #### Migration checklist
 
 - Replace `new CheckedRecord(...)` with `CheckedRecord.Create(...)` (or `Parse`).
 - Replace C# `record with { ... }` on checked records with `record.With(...)`, and on governed records with `<Type>Transitions.<Action>(...)`.
 - Replace `T.Parse(storedRow)` or default `JsonSerializer.Deserialize<T>(storedJson)` in repositories that load non-initial states with `restorer.Restore<T>(storedRow)` or `JsonSerializer.Deserialize<T>(storedJson, restorer.CreateJsonOptions())`.
-- Remove any production references to `example` fixtures (`TRULIC2199`); examples remain available only in `verify`, `forall`, other examples, the editor, and living documentation.
+- Remove any production references to `example` fixtures (`TRULIC2199`); examples remain available only in `verify`, `forall`, other examples, the editor, living documentation, and [C# test projects](#157-use-examples-in-c-tests).
 
 ### 15.5 Standalone Domain Library Layout
 
@@ -1402,6 +1460,37 @@ The checks run on a verification build of the same files, not on the DLL in the 
 The `///` comments of the rules ship as an XML documentation file, so an editor shows them in the application. Set `<GenerateDocumentationFile>false</GenerateDocumentationFile>` in the project to leave the file out, or `true` to get the warnings of the C# compiler about comments too.
 In a workspace, run the command once for each package. The docs of the workspace cover all of them.
 [ADR-0112](adr/0112-bind-a-package-to-its-evidence.md) gives the reasons and the limits.
+
+### 15.7 Use examples in C# tests
+
+A test of a repository or an endpoint needs valid values. The rules already have them as [attached examples](language-reference.md#8-attached-examples). Set `TrulicExamples="true"` on the reference from the test project to the domain library, and add the generator:
+
+```xml
+<ItemGroup>
+  <ProjectReference Include="../Orders.Domain/Orders.Domain.csproj" TrulicExamples="true" />
+  <PackageReference Include="Trulic.SourceGenerator" Version="<version>" PrivateAssets="all" />
+</ItemGroup>
+```
+
+The build of the test project then generates an internal class for each public record that has examples. `example Paid` of the entity `Order` is `OrderExamples.Paid`:
+
+```csharp
+[Fact]
+public void APaidOrderShips()
+{
+    var shipped = OrderTransitions.Ship(OrderExamples.Paid, "box-9");
+
+    Assert.True(shipped.IsOk);
+}
+```
+
+- **An example states its value.** `OrderExamples.Paid` does not show that `Pay` can make a paid order. A row in a `verify` block shows that. The docs mark such an example with _(assumed start)_.
+- **An example passes each check of its record.** An example that fails a check is the error `TRULIC2173` in the test project.
+- **Only a test project gets them.** The build of another project stops at the attribute, because an application could then start with an order that nobody paid. The domain library and its package do not change.
+- **The test project needs the `.trulic` files.** Use a `<ProjectReference>`. A package of the domain library has no examples.
+- **An example computes without a branch.** It can call a function that has none. For an example with `match`, `? :`, a lambda or an `extern` function, the member gives an error with the reason when a test uses it. The same holds for `Some(None)`, which JSON cannot tell from `None`, and for a generic record that holds a private type.
+
+[ADR-0113](adr/0113-examples-in-test-projects.md) gives the reasons.
 
 ---
 

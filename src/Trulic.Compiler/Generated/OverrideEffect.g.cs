@@ -109,7 +109,7 @@ public closed record OverrideEffect : global::System.IComparable<OverrideEffect>
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<OverrideEffect>(errors); }
-        if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
+        if (!map.TryGetValue("$type", out object? __tagObj) || __TrulicParseSupport.Unwrap(__tagObj) is not string __tag)
         { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Dropped, Adjusted" })); return global::Trulic.Runtime.ParseResult.Failure<OverrideEffect>(errors); }
         switch (__tag)
         {

@@ -1,0 +1,4 @@
+{
+  "$schema": "https://raw.githubusercontent.com/trulic/trulic/main/vscode-extension/schemas/trulic.schema.json",
+  "boundary": { "casing": "camel" }
+}

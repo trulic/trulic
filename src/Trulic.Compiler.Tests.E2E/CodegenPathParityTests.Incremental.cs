@@ -39,7 +39,8 @@ public partial class CodegenPathParityTests
         AssertStepReasons(after, "TrulicParse", IncrementalStepRunReason.Cached, 2);
         AssertStepReasons(after, "TrulicConfigParse", IncrementalStepRunReason.Cached, 1);
         AssertStepReasons(after, "TrulicProject", IncrementalStepRunReason.Cached, 1);
-        Assert.Equal(new[] { IncrementalStepRunReason.Cached }, OutputReasons(after));
+        // The code of the project, and the examples of its references.
+        Assert.Equal(new[] { IncrementalStepRunReason.Cached, IncrementalStepRunReason.Cached }, OutputReasons(after));
     }
 
     [Theory]

@@ -18,6 +18,10 @@ When the shape changes:
 5. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
+## 0.75 — The state of an example (#1769)
+
+An example of a record whose state machine declares `init` has the optional `startKind`: `initial` in that state, and `assumed` in a later one. It has none when the state is protected, or when the build cannot compute it.
+
 ## 0.74 — What a build ran with (#1889, #1777)
 
 `revision.toolchain` gives the version of Trulic that built the artifact, such as `0.5.0`, or `0.5.0-alpha.0.12` for a build between two releases. Earlier versions gave the version of an assembly.

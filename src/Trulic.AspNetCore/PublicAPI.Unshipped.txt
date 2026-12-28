@@ -1,0 +1,14 @@
+#nullable enable
+Trulic.AspNetCore.Parsed<T>
+Trulic.AspNetCore.Parsed<T>.Parsed(T value) -> void
+Trulic.AspNetCore.Parsed<T>.Value.get -> T
+Trulic.AspNetCore.TrulicHttpExtensions
+Trulic.AspNetCore.TrulicMvcExtensions
+Trulic.AspNetCore.TrulicOptions
+Trulic.AspNetCore.TrulicOptions.ErrorText.get -> System.Func<Trulic.Runtime.ParseError!, string!>!
+Trulic.AspNetCore.TrulicOptions.ErrorText.set -> void
+Trulic.AspNetCore.TrulicOptions.TrulicOptions() -> void
+static Trulic.AspNetCore.TrulicHttpExtensions.ToRawInput(this System.Collections.Generic.IEnumerable<System.Collections.Generic.KeyValuePair<string!, Microsoft.Extensions.Primitives.StringValues>>! values) -> System.Collections.Generic.IReadOnlyDictionary<string!, object?>!
+static Trulic.AspNetCore.TrulicHttpExtensions.ToValidationProblem(this System.Collections.Generic.IReadOnlyList<Trulic.Runtime.ParseError!>! errors, System.Func<Trulic.Runtime.ParseError!, string!>? errorText = null) -> Microsoft.AspNetCore.Http.HttpResults.ValidationProblem!
+static Trulic.AspNetCore.TrulicMvcExtensions.AddTrulic(this Microsoft.Extensions.DependencyInjection.IMvcBuilder! builder) -> Microsoft.Extensions.DependencyInjection.IMvcBuilder!
+static Trulic.AspNetCore.TrulicMvcExtensions.Merge(this Microsoft.AspNetCore.Mvc.ModelBinding.ModelStateDictionary! modelState, System.Collections.Generic.IReadOnlyList<Trulic.Runtime.ParseError!>! errors, string! prefix = "", System.Func<Trulic.Runtime.ParseError!, string!>? errorText = null) -> void

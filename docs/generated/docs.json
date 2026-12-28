@@ -1,5 +1,5 @@
 {
-  "version": "0.74",
+  "version": "0.75",
   "numericModel": "exact-rational-v1",
   "evidence": {
     "cc": 1028,
@@ -379487,7 +379487,8 @@
                     "type": "Audit"
                   }
                 }
-              ]
+              ],
+              "startKind": "initial"
             },
             {
               "name": "Confirmed",
@@ -379548,7 +379549,8 @@
                     "type": "Audit"
                   }
                 }
-              ]
+              ],
+              "startKind": "assumed"
             },
             {
               "name": "Paid",
@@ -379609,7 +379611,8 @@
                     "type": "Audit"
                   }
                 }
-              ]
+              ],
+              "startKind": "assumed"
             }
           ],
           "transitionGraph": {
@@ -393878,7 +393881,8 @@
                     "type": "PayState"
                   }
                 }
-              ]
+              ],
+              "startKind": "initial"
             }
           ],
           "transitionGraph": {
@@ -394175,7 +394179,8 @@
                     "type": "OrderState"
                   }
                 }
-              ]
+              ],
+              "startKind": "initial"
             }
           ],
           "transitionGraph": {
@@ -394332,7 +394337,8 @@
                     "type": "ShipState"
                   }
                 }
-              ]
+              ],
+              "startKind": "initial"
             }
           ],
           "transitionGraph": {
@@ -403872,7 +403878,8 @@
                     "type": "OrderStatus"
                   }
                 }
-              ]
+              ],
+              "startKind": "initial"
             }
           ],
           "transitionGraph": {
@@ -426051,7 +426058,7 @@
   "revision": {
     "sourceDigest": "ed46dcb1a620baab2526756f73a7c75ad18329c70a0ad032beda605af0a7f551",
     "logicDigest": "6c05f8e3bd2a7f28bf12384efd95501badd1dd7210c2c63c5aa173399cc5ab8d",
-    "toolchain": "0.5.0-alpha.0.87",
+    "toolchain": "0.5.0-alpha.0.97",
     "evidenceRevision": "ed46dcb1a620baab2526756f73a7c75ad18329c70a0ad032beda605af0a7f551",
     "settings": [
       {
@@ -430115,7 +430122,7 @@
     },
     {
       "name": "Examples.Core.md",
-      "sha256": "b19ad4217de04c0164a779c6f4a5682a19e39f8d6f21aec432888b1598db82af"
+      "sha256": "6d0fb712911f974d01ac6fccb73578a94f8161aefb7449d6250784c90693f740"
     },
     {
       "name": "Examples.CourierDispatch.md",
@@ -430315,7 +430322,7 @@
     },
     {
       "name": "index.html",
-      "sha256": "5198e87dbdff597206095d54f1eac02e70fc8bfd4161ecc05fea7d11091656d3"
+      "sha256": "cb0eb9ff13bdab42b8868b4365f3115febefd3aefbea22dd73333d017b5b7fcf"
     }
   ]
 }

@@ -823,7 +823,7 @@ Each module page, `docs.json` and the single HTML page show what the build deriv
 - **Revision identity (#1767, #1752).** The Markdown index and HTML sidebar show the source revision. In `docs.json`, `revision` contains the source digest and the combined Logic Hash. If evidence lacks a matching source digest, Trulic sets `staleEvidence` and withholds the evidence. An edit to a row can leave the Logic Hash unchanged.
 - **Example results (#1752).** Each concrete row has its own result. A block verdict alone cannot certify a row. A failed build can contain verified rows. The expected value states what the row checks. The execution outcome states what the subject did, or remains unknown. Trulic shows a returned literal when the disclosed rule and the trace agree. See [ADR-0061](adr/0061-evidence-for-documented-examples.md).
 - **Lifecycle and action-by-field sections (#1767).** Governed unions, shapes, entities, and read models render a lifecycle summary stating creation inputs, restoration inputs (`DomainRestorer`), missing `init` creation rules, the host choice point between creating new values and restoring persisted values, reachability versus restoration, and an action-by-field effect table (including `=> unchanged` arrows).
-- **Per-source transition citations and row start provenance (#1740, #1767).** A shared multi-source arrow cites each verification row only under the source state that row exercised, while keeping one shared outcome obligation. Each command or fact list has a `startKind` (`initial`, `demonstrated`, or `assumed`). A history keeps an assumed start on later changes. Queries omit `startKind`. The guide hides protected values across steps in Markdown, JSON, and HTML.
+- **Per-source transition citations and row start provenance (#1740, #1767).** A shared multi-source arrow cites each verification row only under the source state that row exercised, while keeping one shared outcome obligation. Each command or fact list has a `startKind` (`initial`, `demonstrated`, or `assumed`). An attached example outside the `init` state is `assumed` too, and the page marks it _(assumed start)_. A history keeps an assumed start on later changes. Queries omit `startKind`. The guide hides protected values across steps in Markdown, JSON, and HTML.
 - **The offline page** (`"html"` in `docs.formats`). Open `index.html` from disk. Select a module under **Rules** or find a declaration by name. A comparison can show a table of results with verified examples for each outcome. Under **shown by**, an arrow joins the input to the value that an example verified. A failed example labels the expected result. Select the example for the full check. Expand the list to see verified examples from other rules. Expand long tables to see the other cases in rule order. Select a state to see which commands it permits. An allowed transition can lack a verified example from that state.
 - **Types.** Expand the line below a function name for its inputs and return type. Trulic explains common built-in types and keeps their exact names. For example, `Integer` means a whole number. A `Rational` can represent 1/3 exactly. A named type such as `Money` links to its own constraints when available. Examples of a type say nothing about which values pass those constraints.
 - **Host inputs.** A contextual function or a transitions block names the capabilities that the host must supply. The example table separates function inputs from capabilities. An omitted capability can use a verification default. That default applies only to verification. In **System evidence**, select a capability to see which declarations require it. You can also search for `cap:` or `cap:Moment`.
@@ -945,7 +945,7 @@ non-generic companion class, apart from its fields, so there a field may take
 one of these names.
 
 An example is a named fixture owned by its record for verification, the editor,
-and living documentation. Production functions, transitions, and record checks
+living documentation, and [C# test projects](usage-guide.md#157-use-examples-in-c-tests). Production functions, transitions, and record checks
 cannot reference an example (`TRULIC2199`), and emitted production assemblies
 omit example values and accessors in both Debug and Release builds (#1762).
 An example may read other examples, but not itself. Each example of a cycle
@@ -11008,7 +11008,7 @@ For a complete example, see `examples/EventsAndProjections.trulic`.
 
 ## 8. Attached Examples
 
-To provide canonical test data without polluting the global namespace, Trulic introduces **Attached Examples**. Examples are defined _inside_ the shape or type definition using the `example` keyword and support **optional descriptions**.
+To provide canonical test data without polluting the global namespace, Trulic introduces **Attached Examples**. Examples are defined _inside_ the shape or type definition using the `example` keyword. A `///` comment describes one.
 
 ```trulic ignore
 shape Order {
@@ -11022,7 +11022,8 @@ shape Order {
     Status: OrderStatus.Draft
   }
 
-  example Premium("High-value order") {
+  /// High-value order
+  example Premium {
     Id: "22222222-2222-2222-2222-222222222222"
     Email: "vip@example.com"
     Status: OrderStatus.Confirmed("2024-01-01T12:00:00Z")

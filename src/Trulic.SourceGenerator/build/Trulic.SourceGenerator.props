@@ -36,6 +36,12 @@
     <ProjectReference> with ReferenceOutputAssembly="false", such as one that
     loads a project as an analyzer, links no types, so it is no Trulic
     reference.
+
+    Examples in tests (ADR-0113): a test project that writes
+    TrulicExamples="true" on a <ProjectReference> gets the .trulic files of
+    that project and of the projects it reaches. The generator adds the
+    examples of the referenced project as internal C#, and nothing else. The
+    test project needs no trulic.json of its own.
   -->
   <PropertyGroup>
     <EnableDefaultTrulicItems Condition="'$(EnableDefaultTrulicItems)' == ''">true</EnableDefaultTrulicItems>
@@ -101,12 +107,39 @@
     </ItemGroup>
   </Target>
 
+  <Target Name="_TrulicExampleFolders" AfterTargets="ResolveProjectReferences">
+    <ItemGroup>
+      <_TrulicExampleProject Include="@(ProjectReference->'%(FullPath)')" Condition="'%(ProjectReference.TrulicExamples)' == 'true'" />
+      <_TrulicNoExampleProject Include="@(_TrulicExampleProject)" Condition="!Exists('%(RootDir)%(Directory)trulic.json')" />
+    </ItemGroup>
+    <Error Condition="'@(_TrulicExampleProject)' != '' and '$(IsTestProject)' != 'true' and '$(IsTestingPlatformApplication)' != 'true'"
+           Text="TrulicExamples=&quot;true&quot; is for a test project. An example can state a value that no transition made, so an application must not build with it. Remove the attribute from the &lt;ProjectReference&gt;, or set &lt;IsTestProject&gt;true&lt;/IsTestProject&gt; when this project holds only tests." />
+    <Error Condition="'@(_TrulicNoExampleProject)' != ''"
+           Text="TrulicExamples=&quot;true&quot; needs a reference to a Trulic project. The folder of '@(_TrulicNoExampleProject)' has no trulic.json." />
+    <MSBuild Projects="@(_TrulicExampleProject)"
+             Targets="GetTrulicReferenceFolders"
+             SkipNonexistentTargets="true"
+             RemoveProperties="TargetFramework;RuntimeIdentifier"
+             Condition="'@(_TrulicExampleProject)' != ''">
+      <Output TaskParameter="TargetOutputs" ItemName="_TrulicExampleReached" />
+    </MSBuild>
+    <ItemGroup>
+      <_TrulicExampleReached Include="@(_TrulicExampleProject->'%(RootDir)%(Directory)')" />
+    </ItemGroup>
+    <RemoveDuplicates Inputs="@(_TrulicExampleReached)">
+      <Output TaskParameter="Filtered" ItemName="_TrulicExampleFolder" />
+    </RemoveDuplicates>
+    <PropertyGroup>
+      <_TrulicHasExamples Condition="'@(_TrulicExampleProject)' != ''">true</_TrulicHasExamples>
+    </PropertyGroup>
+  </Target>
+
   <!-- After the SDK resolves the project references, and before the
        editorconfig the generator reads its properties from is written. -->
   <Target Name="_TrulicReferenceInputs"
           AfterTargets="ResolveProjectReferences"
           DependsOnTargets="GetTrulicReferenceFolders"
-          Condition="'$(_TrulicConfigDirectory)' != ''">
+          Condition="'$(_TrulicConfigDirectory)' != '' or '$(_TrulicHasExamples)' == 'true'">
     <PropertyGroup>
       <_TrulicIsProject Condition="Exists('$(MSBuildProjectDirectory)/trulic.json')">true</_TrulicIsProject>
     </PropertyGroup>
@@ -120,7 +153,9 @@
       <Output TaskParameter="Filtered" ItemName="_TrulicReferenceFolder" />
     </RemoveDuplicates>
     <ItemGroup>
-      <_TrulicConfigFolder Include="$(_TrulicConfigDirectory)/;@(_TrulicReferenceFolder)" />
+      <_TrulicReferenceFolder Include="@(_TrulicExampleFolder)" Exclude="@(_TrulicReferenceFolder)" />
+      <_TrulicConfigFolder Include="$(_TrulicConfigDirectory)/" Condition="'$(_TrulicConfigDirectory)' != ''" />
+      <_TrulicConfigFolder Include="@(_TrulicReferenceFolder)" />
       <_TrulicConfigFolder Update="@(_TrulicConfigFolder)"
                            Above1="$([MSBuild]::GetDirectoryNameOfFileAbove('%(_TrulicConfigFolder.Identity)..', 'trulic.json'))" />
       <_TrulicConfigFolder Update="@(_TrulicConfigFolder)" Condition="'%(_TrulicConfigFolder.Above1)' != ''"
@@ -194,6 +229,8 @@
       <_TrulicContextLines Include="ProductionEmit=$(TrulicProductionEmit)" />
       <_TrulicContextLines Include="EnableDefaultTrulicItems=$(EnableDefaultTrulicItems)" />
       <_TrulicContextLines Include="ProjectReferences=$(TrulicProjectReferences)" />
+      <_TrulicContextLines Include="@(_TrulicExampleProject->'ExamplesOf=%(RootDir)%(Directory)')" />
+      <_TrulicContextLines Include="@(_TrulicExampleFolder->'ExampleFolder=%(Identity)')" />
       <_TrulicContextLines Include="NetCoreRoot=$(NetCoreRoot)" />
       <_TrulicContextLines Include="SdkFile=$(_TrulicSentinelFull)" />
       <_TrulicContextLines Include="SdkFile=$(_TrulicGenAsmInfoFull)" Condition="'$(_TrulicGenAsmInfoFull)' != ''" />

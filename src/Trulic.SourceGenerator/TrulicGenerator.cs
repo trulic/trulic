@@ -187,7 +187,8 @@ public sealed class TrulicGenerator : IIncrementalGenerator
                     intermediatePath,
                     ctx.NetCoreRoot,
                     ctx.SdkFiles,
-                    ctx.Analyzers);
+                    ctx.Analyzers,
+                    ctx.Examples);
             });
 
         var needsCSharpInspection = collected.Combine(configs).Combine(buildOptions).Select(static (triple, _) =>
@@ -237,6 +238,7 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             TrulicProjectConfig? config = null;
             string? configDirectory = null;
             string? sourceRoot = null;
+            modules = options.Examples.Without(modules, projectDir);
             var rootEntry = SelectFallbackRootConfig(configEntries, projectDir);
             var nestedConfigs = new System.Collections.Generic.HashSet<string>(System.StringComparer.OrdinalIgnoreCase);
             if (rootEntry.Path is not null)
@@ -387,6 +389,14 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             }
             if (productionEmit && config is not null)
                 ProjectBuild.AddStamp(spc, modulesToEmit, modulePaths, config, hostCSharp);
+        });
+
+        context.RegisterSourceOutput(
+            collected.Combine(configs).Combine(buildOptions.Select(static (options, _) => options.Examples)).WithTrackingName("TrulicExamples"),
+            static (spc, input) =>
+        {
+            var ((modules, configEntries), examples) = input;
+            examples.Emit(new Reporter(spc), modules, configEntries, spc.CancellationToken);
         });
     }
 

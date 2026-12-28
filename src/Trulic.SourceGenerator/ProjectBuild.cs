@@ -32,7 +32,8 @@ internal readonly struct BuildOptions : IEquatable<BuildOptions>
         string? intermediateOutputPath = null,
         string? netCoreRoot = null,
         ImmutableArray<string> sdkFiles = default,
-        ImmutableArray<string> analyzers = default)
+        ImmutableArray<string> analyzers = default,
+        ExampleFolders? examples = null)
     {
         ProjectDir = projectDir;
         ProductionEmit = productionEmit;
@@ -43,6 +44,7 @@ internal readonly struct BuildOptions : IEquatable<BuildOptions>
         NetCoreRoot = netCoreRoot;
         SdkFiles = sdkFiles.IsDefault ? ImmutableArray<string>.Empty : sdkFiles;
         Analyzers = analyzers.IsDefault ? ImmutableArray<string>.Empty : analyzers;
+        Examples = examples ?? ExampleFolders.None;
     }
 
     public string? ProjectDir { get; }
@@ -62,6 +64,8 @@ internal readonly struct BuildOptions : IEquatable<BuildOptions>
     public ImmutableArray<string> SdkFiles { get; }
 
     public ImmutableArray<string> Analyzers { get; }
+
+    public ExampleFolders Examples { get; }
 
     public bool RequireSentinel => !string.IsNullOrEmpty(SentinelPath);
 
@@ -88,7 +92,8 @@ internal readonly struct BuildOptions : IEquatable<BuildOptions>
         && string.Equals(IntermediateOutputPath, other.IntermediateOutputPath, StringComparison.Ordinal)
         && string.Equals(NetCoreRoot, other.NetCoreRoot, StringComparison.Ordinal)
         && SequenceEqualOrdinal(SdkFiles, other.SdkFiles)
-        && SequenceEqualOrdinal(Analyzers, other.Analyzers);
+        && SequenceEqualOrdinal(Analyzers, other.Analyzers)
+        && Examples.Equals(other.Examples);
 
     public override bool Equals(object? obj) => obj is BuildOptions other && Equals(other);
 
@@ -105,6 +110,7 @@ internal readonly struct BuildOptions : IEquatable<BuildOptions>
             hash = hash * 397 ^ (NetCoreRoot is null ? 0 : StringComparer.Ordinal.GetHashCode(NetCoreRoot));
             hash = hash * 397 ^ SdkFiles.Length;
             hash = hash * 397 ^ Analyzers.Length;
+            hash = hash * 397 ^ Examples.GetHashCode();
             return hash;
         }
     }
@@ -124,7 +130,8 @@ internal sealed class ParsedBuildContext : IEquatable<ParsedBuildContext>
     public static readonly ParsedBuildContext Empty = new(
         null, null, null, null, null, null, null,
         ImmutableArray<string>.Empty,
-        ImmutableArray<string>.Empty);
+        ImmutableArray<string>.Empty,
+        ExampleFolders.None);
 
     public ParsedBuildContext(
         string? filePath,
@@ -135,7 +142,8 @@ internal sealed class ParsedBuildContext : IEquatable<ParsedBuildContext>
         string? projectReferences,
         string? netCoreRoot,
         ImmutableArray<string> sdkFiles,
-        ImmutableArray<string> analyzers)
+        ImmutableArray<string> analyzers,
+        ExampleFolders examples)
     {
         FilePath = filePath;
         ProjectDir = projectDir;
@@ -146,6 +154,7 @@ internal sealed class ParsedBuildContext : IEquatable<ParsedBuildContext>
         NetCoreRoot = netCoreRoot;
         SdkFiles = sdkFiles;
         Analyzers = analyzers;
+        Examples = examples;
     }
 
     public string? FilePath { get; }
@@ -157,6 +166,7 @@ internal sealed class ParsedBuildContext : IEquatable<ParsedBuildContext>
     public string? NetCoreRoot { get; }
     public ImmutableArray<string> SdkFiles { get; }
     public ImmutableArray<string> Analyzers { get; }
+    public ExampleFolders Examples { get; }
 
     public static ParsedBuildContext Parse(string filePath, string? content)
     {
@@ -171,6 +181,8 @@ internal sealed class ParsedBuildContext : IEquatable<ParsedBuildContext>
         string? netCoreRoot = null;
         var sdkFiles = ImmutableArray.CreateBuilder<string>();
         var analyzers = ImmutableArray.CreateBuilder<string>();
+        var exampleProjects = ImmutableArray.CreateBuilder<string>();
+        var exampleReach = ImmutableArray.CreateBuilder<string>();
 
         using var reader = new System.IO.StringReader(content!);
         string? line;
@@ -207,6 +219,12 @@ internal sealed class ParsedBuildContext : IEquatable<ParsedBuildContext>
                 case "Analyzer":
                     if (value.Length > 0) analyzers.Add(value);
                     break;
+                case "ExamplesOf":
+                    if (value.Length > 0) exampleProjects.Add(value);
+                    break;
+                case "ExampleFolder":
+                    if (value.Length > 0) exampleReach.Add(value);
+                    break;
             }
         }
 
@@ -219,7 +237,8 @@ internal sealed class ParsedBuildContext : IEquatable<ParsedBuildContext>
             references,
             netCoreRoot,
             sdkFiles.ToImmutable(),
-            analyzers.ToImmutable());
+            analyzers.ToImmutable(),
+            new ExampleFolders(exampleProjects.ToImmutable(), exampleReach.ToImmutable()));
     }
 
     public bool Equals(ParsedBuildContext? other)
@@ -234,7 +253,8 @@ internal sealed class ParsedBuildContext : IEquatable<ParsedBuildContext>
             || !string.Equals(ProjectReferences, other.ProjectReferences, StringComparison.Ordinal)
             || !string.Equals(NetCoreRoot, other.NetCoreRoot, StringComparison.Ordinal)
             || SdkFiles.Length != other.SdkFiles.Length
-            || Analyzers.Length != other.Analyzers.Length)
+            || Analyzers.Length != other.Analyzers.Length
+            || !Examples.Equals(other.Examples))
         {
             return false;
         }

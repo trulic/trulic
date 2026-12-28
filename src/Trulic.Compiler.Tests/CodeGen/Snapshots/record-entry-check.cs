@@ -234,7 +234,7 @@ public closed record Slot : global::System.IComparable<Slot>, global::Trulic.Run
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<Slot>(errors); }
-        if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
+        if (!map.TryGetValue("$type", out object? __tagObj) || __TrulicParseSupport.Unwrap(__tagObj) is not string __tag)
         { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Held, Vacant" })); return global::Trulic.Runtime.ParseResult.Failure<Slot>(errors); }
         switch (__tag)
         {
@@ -537,7 +537,7 @@ public closed record AccountError : global::System.IComparable<AccountError>
     {
         global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError> errors = new global::System.Collections.Generic.List<global::Trulic.Runtime.ParseError>();
         if (!__TrulicParseSupport.AsMap(input, out global::System.Collections.Generic.IReadOnlyDictionary<string, object?> map)) { errors.Add(new global::Trulic.Runtime.ParseError(path, "InvalidFormat")); return global::Trulic.Runtime.ParseResult.Failure<AccountError>(errors); }
-        if (!map.TryGetValue("$type", out object? __tagObj) || __tagObj is not string __tag)
+        if (!map.TryGetValue("$type", out object? __tagObj) || __TrulicParseSupport.Unwrap(__tagObj) is not string __tag)
         { errors.Add(new global::Trulic.Runtime.ParseError(path, "UnknownUnionTag", null, new global::System.Collections.Generic.Dictionary<string, string> { ["availableTags"] = "Frozen" })); return global::Trulic.Runtime.ParseResult.Failure<AccountError>(errors); }
         switch (__tag)
         {

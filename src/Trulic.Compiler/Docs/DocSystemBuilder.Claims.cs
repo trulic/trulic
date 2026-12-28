@@ -1,4 +1,6 @@
+using System.Threading;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CoreIr.Evaluation;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 
@@ -421,26 +423,48 @@ public static partial class DocSystemBuilder
                 : ((BoundExampleSymbol)BoundModule.SymbolOf(subject)!).Name;
             var ex = record.Examples.FirstOrDefault(e => string.Equals(e.Name, exampleName, StringComparison.Ordinal));
             if (ex is not null)
-            {
-                var statusField = ex.Fields.FirstOrDefault(f => f.Path.Length > 0 && string.Equals(f.Path[0], targetField, StringComparison.Ordinal));
-                if (statusField is null)
-                    return true;
-                return BoundModule.SymbolOf(HirBinder.Unwrap(statusField.Value)) is BoundVariantSymbol ev
-                    && string.Equals(ev.Name, initState, StringComparison.Ordinal);
-            }
+                return InState(ex.Fields, targetField, initState);
         }
 
-        // Direct record construction: starts in init if TargetField is omitted or equals initState.
-        if (subject is BoundRecord rec && transitions.TargetField is { } rtf)
+        return subject is BoundRecord rec && transitions.TargetField is { } rtf && InState(rec.Fields, rtf, initState);
+    }
+
+    /// <summary>Whether <paramref name="fields"/> put a record in <paramref name="state"/>. A record that leaves
+    /// <paramref name="governed"/> out is in its initial state.</summary>
+    private static bool InState(IEnumerable<BoundFieldInit> fields, string governed, string state)
+    {
+        var stated = fields.FirstOrDefault(f => f.Path.Length > 0 && string.Equals(f.Path[0], governed, StringComparison.Ordinal));
+        return stated is null
+            || BoundModule.SymbolOf(HirBinder.Unwrap(stated.Value)) is BoundVariantSymbol variant
+            && string.Equals(variant.Name, state, StringComparison.Ordinal);
+    }
+
+    /// <summary>The state that <paramref name="example"/> puts its record in, or null when the build cannot compute it.</summary>
+    private static string? StateOf(ModuleScope scope, BoundRecordDecl owner, BoundExample example, string governed, string initial)
+    {
+        var stated = example.Fields.FirstOrDefault(f => f.Path.Length > 0 && string.Equals(f.Path[0], governed, StringComparison.Ordinal));
+        if (stated is null)
+            return initial;
+        var written = HirBinder.Unwrap(stated.Value);
+        if ((BoundModule.SymbolOf(written) ?? (written as BoundCall)?.Target) is BoundVariantSymbol variant)
+            return variant.Name;
+        try
         {
-            var statusField = rec.Fields.FirstOrDefault(f => f.Path.Length > 0 && string.Equals(f.Path[0], rtf, StringComparison.Ordinal));
-            if (statusField is null)
-                return true;
-            return BoundModule.SymbolOf(HirBinder.Unwrap(statusField.Value)) is BoundVariantSymbol rv
-                && string.Equals(rv.Name, initState, StringComparison.Ordinal);
+            var module = scope.Context.Evaluator.Program.Modules.First(m => string.Equals(m.Name, scope.Name, StringComparison.Ordinal));
+            var type = example.Type?.Type ?? module.Analysis.BindTypeNamed(owner.Name, owner.Location);
+            var value = type is null ? null : scope.Context.Evaluator.Example(module, type, owner.Name, example.Name, CancellationToken.None);
+            return (value as EvaluatedRecord)?.Field(governed) switch
+            {
+                EvaluatedCase held => held.CaseName,
+                EvaluatedEnum member => member.Member,
+                _ => null,
+            };
         }
-
-        return false;
+        catch (Exception)
+        {
+            // A branch, an extern call or a failed check: the page then says nothing about the state.
+            return null;
+        }
     }
 
     private static DocComparison Comparison(string op) => op switch
