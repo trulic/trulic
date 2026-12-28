@@ -17,7 +17,7 @@ _Project: `src/Trulic.Cli`_
 
 - the first reason · `VerdictOf` · verified
 
-**Evidence in this build** · source `f650773ded99`
+**Evidence in this build** · source `ee373490272a`
 
 - **Build:** passed
 - **Examples:** 8 passed ([VerdictOf](Trulic.Cli.ReleasePolicy.md#/declarations/function/566572646963744f66) 8)
