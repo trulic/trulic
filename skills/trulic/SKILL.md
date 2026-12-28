@@ -231,6 +231,11 @@ The host keeps these jobs:
   row, where mutation analysis can read it, and keep host tests for the
   adapters. A test project with `TrulicExamples="true"` on its reference to the
   domain library gets each `example` as a value, such as `OrderExamples.Paid`.
+- **Check what the host saves.** The package `Trulic.HostTesting` runs the same
+  commands against `OrderTransitions.Apply` and the host, and fails at the first
+  step where the answer, the saved state or the events differ. Implement
+  `IHostUnderTest`, read from the storage, and include commands that the rule
+  rejects.
 
 ## Further reading
 

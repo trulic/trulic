@@ -31,6 +31,9 @@ public sealed class DiscardedOutcomeAnalyzer : DiagnosticAnalyzer
             var outcome = runtime.GetTypeByMetadataName("Trulic.Runtime.DomainOutcome`1");
             var parse = runtime.GetTypeByMetadataName("Trulic.Runtime.ParseResult`1");
             var option = runtime.GetTypeByMetadataName("Trulic.Runtime.Option`1");
+            var task = start.Compilation.GetTypeByMetadataName("System.Threading.Tasks.Task`1");
+            var report = start.Compilation.SourceModule.ReferencedAssemblySymbols
+                .FirstOrDefault(assembly => assembly.Name == "Trulic.HostTesting")?.GetTypeByMetadataName("Trulic.HostTesting.HostReport");
             var validator = runtime.GetTypeByMetadataName("Trulic.Runtime.Internal.TrulicAliasValidatorAttribute");
 
             start.RegisterOperationAction(context =>
@@ -49,6 +52,8 @@ public sealed class DiscardedOutcomeAnalyzer : DiagnosticAnalyzer
                 else if (Is(type, outcome)) loss = "the value and any intents for the host";
                 else if (Is(type, parse)) loss = "the parsed value or the collected parse errors";
                 else if (Is(type, option)) loss = "the value or its absence";
+                else if (Is(type, task) && Is(type!.TypeArguments[0] as INamedTypeSymbol, report))
+                    loss = "the task of a host check, so a difference cannot fail the test";
                 else if (call.Type?.SpecialType == SpecialType.System_Boolean
                     && validator is not null
                     && call.TargetMethod.GetAttributes().Any(attribute =>

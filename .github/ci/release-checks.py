@@ -14,6 +14,9 @@ SUITES = {
     "Trulic.AspNetCore.Tests": [
         ("unit-tests (2/2)", "ASP.NET Core Tests"),
     ],
+    "Trulic.HostTesting.Tests": [
+        ("unit-tests (2/2)", "Host Testing Tests"),
+    ],
     "Trulic.Compiler.Tests.E2E": [
         ("e2e-tests (1/3)", "E2E Tests"),
         ("e2e-tests (2/3)", "E2E Tests"),

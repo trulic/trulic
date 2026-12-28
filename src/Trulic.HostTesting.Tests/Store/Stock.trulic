@@ -1,0 +1,33 @@
+module Store.Stock
+
+shape Received {
+  Count: Integer
+}
+
+shape Sold {
+  Count: Integer
+}
+
+/// Each case has its own type.
+union StockEvent(Received, Sold)
+
+error StockError {
+  Short(OnHand: Integer)
+}
+
+/// A read model of the events.
+shape StockLevel {
+  OnHand: Integer
+  SoldOut: Boolean
+
+  transitions {
+    init { OnHand: 0, SoldOut: true }
+
+    StockEvent {
+      Received e: _ => unchanged with { OnHand: OnHand + e.Count, SoldOut: false }
+      Sold e: _ => unchanged
+        check OnHand >= e.Count rejects StockError.Short(OnHand)
+        with { OnHand: OnHand - e.Count, SoldOut: OnHand == e.Count }
+    }
+  }
+}

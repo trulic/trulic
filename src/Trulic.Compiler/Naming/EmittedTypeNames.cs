@@ -11,6 +11,7 @@ public static class EmittedTypeNames
     public const string TrulicAliasValidatorAttribute = RuntimeInternalNamespace + "TrulicAliasValidatorAttribute";
     public const string TrulicAliasDefaultAttribute = RuntimeInternalNamespace + "TrulicAliasDefaultAttribute";
     public const string TrulicAliasDefaultKind = RuntimeInternalNamespace + "TrulicAliasDefaultKind";
+    public const string TrulicEntryStatesAttribute = RuntimeInternalNamespace + "TrulicEntryStatesAttribute";
     public const string TrulicGeneratedAttribute = RuntimeInternalNamespace + "TrulicGeneratedAttribute";
     public const string AliasValidationException = RuntimeNamespace + "AliasValidationException";
     public const string RecordValidationException = RuntimeNamespace + "RecordValidationException";

@@ -1824,6 +1824,7 @@ internal sealed class __Trulic5TallyWireForm : global::System.Text.Json.Serializ
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
+[global::Trulic.Runtime.Internal.TrulicEntryStatesAttribute(null)]
 public static class TallyTransitions
 {
     /// <summary>The record the block's <c>init</c> seeds.</summary>

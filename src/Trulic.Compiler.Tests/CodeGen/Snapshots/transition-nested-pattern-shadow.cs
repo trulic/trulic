@@ -1504,6 +1504,7 @@ internal sealed class __Trulic5CrateWireForm : global::System.Text.Json.Serializ
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
+[global::Trulic.Runtime.Internal.TrulicEntryStatesAttribute("Stage")]
 public static class CrateTransitions
 {
     public static global::Trulic.Runtime.Result<Crate, global::Trulic.Runtime.TransitionRejection<Phase, ShadowError>> Seal(Crate self)

@@ -1047,6 +1047,7 @@ The analyzer in the `Trulic.SourceGenerator` package reports `TRULICA002` when a
 It covers `Result<T, E>`, `DomainOutcome<T>`, `ParseResult<T>`, `Option<T>`, and the Boolean decision from a generated alias's `Validate` method.
 The warning names the call and the value, rejection, intents, parse errors, absence, or validation decision that the caller loses.
 A `Result<DomainOutcome<T>, E>` call produces one warning that describes both success with intents and rejection.
+It also covers the task of a [host check](usage-guide.md#158-check-a-host-against-its-rules). A test that does not await the task passes whatever the check finds.
 
 The rule covers bare calls and expression bodies that supply a void delegate or method.
 Assignment, return, forwarding, handling, and explicit `_ = ...` discard acknowledge the result.
@@ -4256,6 +4257,8 @@ and, for the block as a whole:
 - for each group of facts over `E`, `Apply(state, E)`, which takes one fact and returns the new state (or, when a fact's `check` rejects into `Err`, a `Result` whose error is `Err`), and `Replay(state, facts)` and, with a seed, `Replay(facts)`, which fold a sequence and stop at the first rejection.
 
 A whole-record block has no `IsTerminal`: its one state is never final.
+
+A C# test can run `Apply` beside the host that uses it and compare the two after each step ([Check a host against its rules](usage-guide.md#158-check-a-host-against-its-rules)).
 
 The type itself gains `Command` (`DeletionStatus.Command`, `Order.Command`), a nested record union with one record per transition, creation ones included, carrying its parameters as properties (`amount` becomes `Amount`), for a host that queues or stores commands. A union whose block generates it may not have a variant named `Command`, and a shape or entity may not have a field named `Command`: both are `TRULIC2058`. A union that a shape decorates generates no `Command`, `Apply` or `Replay` and keeps its entries internal; the shape's block generates them (see **One graph, decorated by a shape**).
 

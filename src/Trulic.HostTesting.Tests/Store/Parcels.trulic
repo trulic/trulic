@@ -1,0 +1,44 @@
+module Store.Parcels
+
+/// A parcel starts in a van or in a locker.
+union Route {
+  InVan(Driver: String)
+  InLocker
+  Delivered
+
+  transitions {
+    Load(driver: String): init => InVan(driver)
+    Store: init => InLocker
+    Deliver: [InVan, InLocker] => Delivered
+  }
+}
+
+/// It takes the graph of `Route`.
+shape Parcel {
+  Weight: Integer
+  Route: Route
+
+  transitions on Route {
+    Deliver
+      with { Weight: 0 }
+  }
+
+  example InVan {
+    Weight: 3
+    Route: Route.InVan("Bo")
+  }
+
+  example Delivered {
+    Weight: 0
+    Route: Route.Delivered
+  }
+}
+
+union Door {
+  Open
+  Closed
+
+  transitions {
+    Close: Open => Closed
+  }
+}

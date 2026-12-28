@@ -870,6 +870,7 @@ internal sealed class __Trulic6LedgerWireForm : global::System.Text.Json.Seriali
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
+[global::Trulic.Runtime.Internal.TrulicEntryStatesAttribute(null)]
 public static class LedgerTransitions
 {
     /// <summary>The record the block's <c>init</c> seeds.</summary>

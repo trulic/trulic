@@ -9,6 +9,7 @@
     <PackageVersion Include="Trulic.SourceGenerator" Version="$(TrulicVersion)" />
     <PackageVersion Include="Trulic.AspNetCore" Version="$(TrulicVersion)" />
     <PackageVersion Include="Trulic.Testing" Version="$(TrulicVersion)" />
+    <PackageVersion Include="Trulic.HostTesting" Version="$(TrulicVersion)" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="11.0.1" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="11.0.0" />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />

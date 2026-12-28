@@ -16,6 +16,7 @@
   <ItemGroup>
     <ProjectReference Include="..\Trulic.Analyzers\Trulic.Analyzers.csproj" />
     <ProjectReference Include="..\Trulic.Runtime\Trulic.Runtime.csproj" />
+    <ProjectReference Include="..\Trulic.HostTesting\Trulic.HostTesting.csproj" />
     <!-- Referenced as a plain assembly (NOT an analyzer): the harness drives the
          real generator through CSharpGeneratorDriver so every test runs against
          the file paths Roslyn actually gives generator output. A hand-written

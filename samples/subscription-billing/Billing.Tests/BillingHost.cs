@@ -91,6 +91,8 @@ public sealed class TestClock : TimeProvider
 
     public override DateTimeOffset GetUtcNow() => _now;
 
+    public void Set(DateTimeOffset now) => _now = now;
+
     public void Pass(int days = 0, int seconds = 0) => _now += new TimeSpan(days, 0, 0, seconds);
 }
 

@@ -14,7 +14,7 @@ if [[ $# -gt 0 ]]; then
 else
   feed="$work/feed"
   dotnet build "$root/src/Trulic.Cli/Trulic.Cli.csproj" -c Release
-  for project in Trulic.Runtime Trulic.SourceGenerator Trulic.AspNetCore Trulic.Verification.Execution Trulic.Testing; do
+  for project in Trulic.Runtime Trulic.SourceGenerator Trulic.AspNetCore Trulic.HostTesting Trulic.Verification.Execution Trulic.Testing; do
     dotnet pack "$root/src/$project/$project.csproj" -c Release -o "$feed"
   done
 fi

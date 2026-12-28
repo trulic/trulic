@@ -855,6 +855,7 @@ internal sealed class __Trulic5OrderWireForm : global::System.Text.Json.Serializ
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
+[global::Trulic.Runtime.Internal.TrulicEntryStatesAttribute("Status")]
 public static class OrderTransitions
 {
     public static global::Trulic.Runtime.Result<Order, global::Trulic.Runtime.TransitionRejection<OrderStatus, global::Trulic.Runtime.NoRejection>> Confirm(Order self)

@@ -62,7 +62,7 @@ jobs:
           fi
           if [[ "$TARGET" == publish ]]; then
             version=${TAG#v}
-            packages=(Trulic.{Cli,Runtime,SourceGenerator,AspNetCore,Verification.Execution,Testing}."$version")
+            packages=(Trulic.{Cli,Runtime,SourceGenerator,AspNetCore,HostTesting,Verification.Execution,Testing}."$version")
             matrix=$(jq -cn --args '$ARGS.positional' "${packages[@]}")
             echo "packages=$matrix" >> "$GITHUB_OUTPUT"
             for asset in "${packages[@]/%/.nupkg}" "${packages[@]/%/.snupkg}" "trulic-$version.vsix"; do

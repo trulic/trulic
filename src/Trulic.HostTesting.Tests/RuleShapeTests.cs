@@ -1,0 +1,177 @@
+using System.Text.Json;
+using Store.Parcels;
+using Store.Stock;
+using Trulic.Runtime;
+using Xunit;
+
+namespace Trulic.HostTesting.Tests;
+
+/// <summary>The rules that a host can run beside a shape with a status: facts, a decorated union and a union alone.</summary>
+public class RuleShapeTests
+{
+    /// <summary>A host that runs <paramref name="run"/> on the value that it saved.</summary>
+    private sealed class Host<TState, TStep>(Func<TState, TStep, (TState, HostAnswer)> run) : IHostUnderTest<TState, TStep>
+        where TState : notnull
+        where TStep : notnull
+    {
+        private TState? _saved;
+
+        public Task ResetAsync(TState start)
+        {
+            _saved = start;
+            return Task.CompletedTask;
+        }
+
+        public Task<HostAnswer> RunStepAsync(TStep step)
+        {
+            (_saved, var answer) = run(_saved!, step);
+            return Task.FromResult(answer);
+        }
+
+        public Task<HostObservation<TState>> ObserveAsync() => Task.FromResult(new HostObservation<TState>(_saved, []));
+    }
+
+    private static T Restored<T>(string json) => new DomainRestorer().Restore<T>(JsonDocument.Parse(json).RootElement).Value;
+
+    [Fact]
+    public async Task A_Read_Model_Takes_Events_As_Steps()
+    {
+        HostCase<StockLevel, StockEvent>[] cases =
+        [
+            new("one delivery", StockLevelTransitions.Initial, [new Received(5), new Sold(6), new Sold(2), new Sold(3)]),
+        ];
+
+        static (StockLevel, HostAnswer) Projected(StockLevel level, StockEvent e) => StockLevelTransitions.Apply(level, e).Match(
+            next => (next, HostAnswer.Accepted), error => (level, HostAnswer.Rejected(error)));
+
+        var report = await HostCheck.RunAsync(new Host<StockLevel, StockEvent>(Projected), StockLevelTransitions.Apply, cases);
+        Assert.Equal("""
+            Host check of StockLevel: 1 case agrees.
+
+            AGREES: one delivery
+              1. Received(5): accepted
+              2. Sold(6): rejected with Short(5)
+              3. Sold(2): accepted
+              4. Sold(3): accepted
+
+            Compared: OnHand, SoldOut, events, answers, rejection details.
+            """, report.ToString());
+
+        // The projection forgets that the last sale empties the stock.
+        var failure = await Assert.ThrowsAsync<HostCheckException>(() => HostCheck.RunAsync(
+            new Host<StockLevel, StockEvent>((level, e) => Projected(level, e) is ({ OnHand: 0 }, var answer) && e is not { Case: "Received" }
+                ? (Restored<StockLevel>("""{ "OnHand": 0, "SoldOut": false }"""), answer) : Projected(level, e)),
+            StockLevelTransitions.Apply, cases));
+        Assert.Contains("""
+              4. Sold(3): accepted. The host differs:
+                 SoldOut: the rule has true, the host has false
+            """, failure.Message);
+    }
+
+    [Fact]
+    public async Task A_Read_Model_Starts_At_Its_Seed()
+    {
+        var start = StockLevelTransitions.Apply(StockLevelTransitions.Initial, new Received(1)).Value;
+
+        var failure = await Assert.ThrowsAsync<HostCheckException>(() => HostCheck.RunAsync(
+            new Host<StockLevel, StockEvent>((level, _) => (level, HostAnswer.Accepted)), StockLevelTransitions.Apply, [new("sale", start, [new Sold(1)])]));
+
+        Assert.Contains("Start: no verdict. The case starts at another record than the 'init' of StockLevel: 'OnHand' differs. "
+            + "Start at StockLevelTransitions.Initial, and reach the state with steps.", failure.Message);
+    }
+
+    [Fact]
+    public async Task A_Shape_Starts_Where_The_Union_It_Decorates_Is_Created()
+    {
+        static Task<HostReport> RunAsync(Parcel start) => HostCheck.RunAsync(
+            new Host<Parcel, Parcel.Command>((parcel, command) => ParcelTransitions.Apply(parcel, command).Match(
+                next => (next, HostAnswer.Accepted), rejection => (parcel, HostAnswer.Rejected(rejection)))),
+            ParcelTransitions.Apply,
+            [new("delivery", start, [new Parcel.Command.Deliver(), new Parcel.Command.Deliver()])]);
+
+        Assert.Contains("  2. Deliver: rejected with NotAllowed(Delivered, Deliver)\n", (await RunAsync(ParcelExamples.InVan)).ToString());
+        Assert.Contains("Start: no verdict. The case starts at Delivered, and Parcel starts at InVan or InLocker. "
+            + "Start there, and reach Delivered with steps.",
+            (await Assert.ThrowsAsync<HostCheckException>(() => RunAsync(ParcelExamples.Delivered))).Message);
+    }
+
+    [Fact]
+    public async Task A_Union_Without_An_Entry_Gives_No_Verdict()
+    {
+        var failure = await Assert.ThrowsAsync<HostCheckException>(() => HostCheck.RunAsync(
+            new Host<Door, Door.Command>((door, _) => (door, HostAnswer.Accepted)), DoorTransitions.Apply,
+            [new("close", Restored<Door>("""{ "$type": "Open" }"""), [new Door.Command.Close()])]));
+
+        Assert.Contains("Start: no verdict. The transitions block of Door has no 'init', so no start is known to be legal. Add one.", failure.Message);
+    }
+
+    /// <summary>A function takes any value, so there is no entry to start at.</summary>
+    [Fact]
+    public async Task A_Type_Without_Transitions_Starts_Anywhere()
+    {
+        var failure = await Assert.ThrowsAsync<HostCheckException>(() => HostCheck.RunAsync(
+            new Host<Received, (string Label, long Count)>((received, step) => (received, HostAnswer.Accepted)),
+            (received, step) => new Received(received.Count + step.Count),
+            [new("two deliveries", new Received(4), [("van", 0), ("van", 2)])]));
+
+        Assert.Contains("""
+              1. ("van", 0): accepted
+              2. ("van", 2): accepted. The host differs:
+                 Count: the rule has 6, the host has 4
+            """, failure.Message);
+    }
+
+    [Fact]
+    public async Task A_Rule_Without_A_Rejection_Can_Emit_Events()
+    {
+        var failure = await Assert.ThrowsAsync<HostCheckException>(() => HostCheck.RunAsync(
+            new Host<Received, long>((received, count) => (new Received(received.Count + count), HostAnswer.Accepted)),
+            (received, count) => new DomainOutcome<Received>(
+                new Received(received.Count + count), count == 0 ? [] : [Store.Orders.OrderEvent.OrderShipped(new(count))]),
+            [new("two deliveries", new Received(4), [0, 2])]));
+
+        Assert.Contains("""
+              1. 0: accepted
+              2. 2: accepted. The host differs:
+                 events: the rule has OrderShipped(2), the host has none
+            """, failure.Message);
+    }
+
+    [Fact]
+    public async Task A_Domain_Built_Before_The_Entry_Was_Published_Gives_No_Verdict()
+    {
+        var failure = await Assert.ThrowsAsync<HostCheckException>(() => HostCheck.RunAsync(
+            new Host<Earlier, int>((state, _) => (state, HostAnswer.Accepted)), (state, _) => state, [new("a step", new Earlier(), [1])]));
+
+        Assert.Contains("Start: no verdict. The generated code of Earlier does not tell where its transitions start. "
+            + "Build it with the Trulic version of Trulic.HostTesting.", failure.Message);
+    }
+
+    [Fact]
+    public async Task A_Value_That_The_Check_Cannot_Compare_Gives_No_Verdict()
+    {
+        var failure = await Assert.ThrowsAsync<HostCheckException>(() => HostCheck.RunAsync(
+            new Host<int[], int>((state, _) => (state, HostAnswer.Accepted)), (state, _) => state, [new("a step", [1], [1])]));
+
+        Assert.Contains("Start: no verdict. A value has the type System.Int32[], which the check cannot compare.", failure.Message);
+    }
+
+    [Fact]
+    public async Task A_Rule_That_Throws_Gives_No_Verdict()
+    {
+        var thrown = new InvalidOperationException();
+        var failure = await Assert.ThrowsAsync<HostCheckException>(() => HostCheck.RunAsync(
+            new Host<Received, Sold>((received, _) => (received, HostAnswer.Accepted)),
+            Received (_, _) => throw thrown,
+            [new("a defect", new Received(4), [new Sold(1)])]));
+
+        Assert.Contains("  1. Sold(1): no verdict. The rule threw System.InvalidOperationException.", failure.Message);
+        Assert.Same(thrown, failure.InnerException);
+    }
+}
+
+[Trulic.Runtime.Internal.TrulicGenerated]
+internal sealed record Earlier;
+
+[Trulic.Runtime.Internal.TrulicGenerated]
+internal static class EarlierTransitions;

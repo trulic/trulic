@@ -29,6 +29,8 @@ This guide walks through Trulic's features in the order you will typically use t
   - [15.4 Governed Creation, Atomic Updates, and Restoration](#154-governed-creation-atomic-updates-and-restoration)
   - [15.5 Standalone Domain Library Layout](#155-standalone-domain-library-layout)
   - [15.6 Release a domain library as a package](#156-release-a-domain-library-as-a-package)
+  - [15.7 Use examples in C# tests](#157-use-examples-in-c-tests)
+  - [15.8 Check a host against its rules](#158-check-a-host-against-its-rules)
 - [16. Authoring & Refactoring](#16-authoring--refactoring)
 
 ---
@@ -1523,6 +1525,93 @@ public void APaidOrderShips()
 - **An example computes without a branch.** It can call a function that has none. For an example with `match`, `? :`, a lambda or an `extern` function, the member gives an error with the reason when a test uses it. The same holds for `Some(None)`, which JSON cannot tell from `None`, and for a generic record that holds a private type.
 
 [ADR-0113](adr/0113-examples-in-test-projects.md) gives the reasons.
+
+### 15.8 Check a host against its rules
+
+An API can send the correct rejection of a payment and still save the order as paid. The rules are right, so no `verify` block fails. The next payment then saves the correct state, so a test that reads only the last state passes too.
+
+`Trulic.HostTesting` runs the same steps against the rule and your application, and compares the two after each step. Add it to a test project that uses xUnit, NUnit or MSTest:
+
+```bash
+dotnet add package Trulic.HostTesting
+```
+
+Tell the check how to reach your application. This host uses a service and a table of the application, `OrderService` and `Orders`:
+
+```csharp
+internal sealed class OrderHost(OrdersDb db, OrderService service) : IHostUnderTest<Order, Order.Command>
+{
+    public async Task ResetAsync(Order start)
+    {
+        await db.ClearAsync();
+        await db.InsertAsync(start);
+    }
+
+    public async Task<HostAnswer> RunStepAsync(Order.Command step)
+    {
+        var decision = await service.RunAsync(step);
+        return decision.Match(_ => HostAnswer.Accepted, HostAnswer.Rejected);
+    }
+
+    public async Task<HostObservation<Order>> ObserveAsync()
+    {
+        var row = await db.ReadOrderAsync();
+        var state = new HostState<Order>()
+            .Field(order => order.Id, (OrderId)row.Id)
+            .Field(order => order.Total, (Money)row.Total)
+            .Case(order => order.Status, row.Status)
+            .NotExposed(order => order.DueAt);
+        return new(state, await db.ReadEventsAsync());
+    }
+}
+```
+
+A host that can read a whole `Order` gives it in place of the `HostState`. Then write the steps, and include some that the rule rejects:
+
+```csharp
+[Fact]
+public async Task TheHostFollowsTheRules()
+{
+    var report = await HostCheck.RunAsync(
+        new OrderHost(db, service),
+        (order, command) => OrderTransitions.Apply(order, command),
+        [
+            new("an underpayment, then the price", OrderExamples.New,
+                [new Order.Command.Pay((Money)19.99m), new Order.Command.Pay((Money)20m), new Order.Command.Ship()]),
+            new("a shipment before the payment", OrderExamples.New,
+                [new Order.Command.Ship()]),
+        ]);
+
+    output.WriteLine(report.ToString());
+}
+```
+
+The test fails when the host differs from the rule. The message names the first step that differs in each case:
+
+```text
+Host check of Order: 1 case agrees, 1 case differs.
+
+DIFFERS: an underpayment, then the price
+  1. Pay(19.99): rejected with InvalidPayment { Expected: 20, Received: 19.99 }. The host differs:
+     Status: the rule has Draft, the host has Paid
+  Not run: 2. Pay(20), 3. Ship
+
+AGREES: a shipment before the payment
+  1. Ship: rejected with NotAllowed(Draft, Ship)
+
+Compared: Id, Total, Status (case only), events, answers, rejection details.
+Not exposed: DueAt.
+```
+
+- **Read the storage.** An `ObserveAsync` that repeats the answer of the API cannot find a wrong save.
+- **Name each field.** The check fails until the state has each field, or `NotExposed` accepts that no step compares it. `HostEvents.NotExposed` and `HostAnswer.NotExposed` do the same for the events and the answer. The report lists what the check compared and what it did not.
+- **Start where the `transitions` block starts.** Reach a later state with steps. A case that starts at another state has no verdict.
+- **No verdict is not a pass.** When the reset, a step or a read throws, the test fails and the report names the method. It does not say that the host differs.
+- **A step can be a type of your test.** For a rule with `using [Moment]`, write `record At(DateTimeOffset Time, Order.Command Command)`. Pass `step.Time` to `Apply`, and set the clock of the application to it. A [fact](language-reference.md#361-declarative-state-transitions-transitions-block) works as a step too.
+- **The report shows the values of the steps.** Do not use the data of a real customer. A field with a tag that `redacts` shows only that it differs.
+- **The check covers the cases that you list.** It runs one step at a time, so it finds no race between two requests.
+
+[The subscription sample](../samples/subscription-billing/Billing.Tests/HostCheckTests.cs) checks an API with PostgreSQL and finds a cancellation that is not saved. [ADR-0116](adr/0116-check-a-host-in-its-own-tests.md) gives the reasons.
 
 ---
 

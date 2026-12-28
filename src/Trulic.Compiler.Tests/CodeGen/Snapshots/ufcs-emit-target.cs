@@ -1633,6 +1633,7 @@ internal sealed class __Trulic5CrateWireForm : global::System.Text.Json.Serializ
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
+[global::Trulic.Runtime.Internal.TrulicEntryStatesAttribute("Stage")]
 public static class CrateTransitions
 {
     public static global::Trulic.Runtime.Result<Crate, global::Trulic.Runtime.TransitionRejection<Phase, CrateError>> Seal(Crate self)
@@ -1900,6 +1901,7 @@ internal sealed class __Trulic7CounterWireForm : global::System.Text.Json.Serial
 
 [global::System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 [global::Trulic.Runtime.Internal.TrulicGeneratedAttribute]
+[global::Trulic.Runtime.Internal.TrulicEntryStatesAttribute(null)]
 public static class CounterTransitions
 {
     /// <summary>The record the block's <c>init</c> seeds.</summary>

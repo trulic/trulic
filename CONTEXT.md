@@ -171,6 +171,10 @@ _Avoid_: test, spec, unit test.
 **History**:
 A concrete example in a machine's `verify` block. Each `then` step acts on the state from the previous step. An `and` step checks a query and keeps that state. A flow history uses `given` and `expect` to check one transaction by identity. See [§3.6.1](docs/language-reference.md#361-declarative-state-transitions-transitions-block).
 
+**Host check**:
+A C# test that runs the same steps against a rule and the host code around it, with the package `Trulic.HostTesting`. After each step it compares the answer, the saved state and the events. A **case** is the steps that run in order from one entry of the `transitions` block. A **difference** is a part where the host does not follow the rule. A case has no verdict when its host cannot be reset, run or read, or does not name a field. It tests the host, and gives no evidence for the rule. See [ADR-0116](docs/adr/0116-check-a-host-in-its-own-tests.md).
+_Avoid_: conformance test, model-based test, verification.
+
 **Verification obligation**:
 The minimum evidence that every project must supply for success rows, rejections and live outcomes. Visibility changes the own-row obligation; the canonical requirements and caller-evidence boundaries are in [§6.6.1](docs/language-reference.md#661-contract-verification-obligations).
 _Avoid_: coverage requirement, test obligation.

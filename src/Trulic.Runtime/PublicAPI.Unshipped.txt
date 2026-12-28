@@ -606,3 +606,7 @@ Trulic.Runtime.Internal.TextValues.Text.get -> string?
 Trulic.Runtime.Internal.TextValues.TextValues(System.Collections.Generic.IReadOnlyList<string?>! texts) -> void
 Trulic.Runtime.Internal.TextValues.this[int index].get -> object?
 override Trulic.Runtime.Internal.TextValues.ToString() -> string!
+Trulic.Runtime.Internal.TrulicEntryStatesAttribute
+Trulic.Runtime.Internal.TrulicEntryStatesAttribute.Field.get -> string?
+Trulic.Runtime.Internal.TrulicEntryStatesAttribute.States.get -> System.Collections.Generic.IReadOnlyList<string!>!
+Trulic.Runtime.Internal.TrulicEntryStatesAttribute.TrulicEntryStatesAttribute(string? field, params string![]! states) -> void

@@ -283,11 +283,17 @@ public static class CSharpEmitter
         var calleeCapabilities =
             ModuleVisibility.VisibleCalleeCapabilities(module, allModules, lookupForNamespaces);
 
-        void WriteTransitionsClass(IndentedCodeWriter writer, Visibility visibility, string typeName, string transitionsBody)
+        void WriteTransitionsClass(
+            IndentedCodeWriter writer, Visibility visibility, string typeName, string transitionsBody,
+            Hir.BoundTransitions block, BoundTypeDeclaration? stateUnion)
         {
+            var startStates = stateUnion is null ? [] : block.StartStatesOf(stateUnion, prepared.SourceAnalysis);
+            var entry = startStates.Select(UnionEmitter.Quote)
+                .Prepend(block.TargetField is { } field ? UnionEmitter.Quote(field) : "null");
             writer.WriteLine();
             writer.WriteLine(CommonEmitter.CoverageExclusionAttribute);
             writer.WriteLine(CommonEmitter.GeneratedTypeAttribute);
+            writer.WriteLine($"[{EmittedTypeNames.TrulicEntryStatesAttribute}({string.Join(", ", entry)})]");
             writer.WriteLine($"{visibility.CSharpAccessibility()} static class {EmittedTypeNames.ForTransitions(typeName)}");
             writer.WriteLine("{");
             writer.WriteRendered(transitionsBody);
@@ -315,7 +321,8 @@ public static class CSharpEmitter
                 session: session));
             writer.WriteRendered(commands.Classes);
             if (decl.Transitions is not null)
-                WriteTransitionsClass(writer, decl.Visibility, decl.Name, forwardingTransitions);
+                WriteTransitionsClass(writer, decl.Visibility, decl.Name, forwardingTransitions,
+                    decl.Transitions, prepared.Core.Source.TypeDeclarationOf(decl));
             yield return ($"{decl.Name}.g.cs", Wrap(writer.ToString()));
         }
 
@@ -340,14 +347,13 @@ public static class CSharpEmitter
         {
             var transitions = decl.Transitions;
             var commands = session.Transitions.EmitCommands(decl.TypeParameters, transitions, emitContext, decl.Name, parserRegistry);
-            var (nestedTransitions, forwardingTransitions) = transitions is not null
-                ? emitTransitions(TransitionSurface.GovernedUnion(decl, module, moduleLookup))
-                : ("", "");
+            var stateUnion = transitions is null ? null : TransitionSurface.GovernedUnion(decl, module, moduleLookup);
+            var (nestedTransitions, forwardingTransitions) = transitions is not null ? emitTransitions(stateUnion) : ("", "");
             var writer = new IndentedCodeWriter();
             writer.WriteRendered(emitBody(CombineNested(commands.Members, nestedTransitions)));
             writer.WriteRendered(commands.Classes);
             if (transitions is not null)
-                WriteTransitionsClass(writer, decl.Visibility, decl.Name, forwardingTransitions);
+                WriteTransitionsClass(writer, decl.Visibility, decl.Name, forwardingTransitions, transitions, stateUnion);
             return writer.ToString();
         }
 
