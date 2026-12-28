@@ -22,7 +22,7 @@ _Project: `src/Trulic.Cli`_
 - each pair of decisions · `LosesVariant` · verified
 - exit code · `Fails` · verified
 
-**Evidence in this build** · source `2b643e789c70`
+**Evidence in this build** · source `8a2412359cdd`
 
 - **Build:** passed
 - **Examples:** 39 passed ([DomainOf](Trulic.Cli.ComparePolicy.md#/declarations/function/446f6d61696e4f66) 5, [Weaker](Trulic.Cli.ComparePolicy.md#/declarations/function/5765616b6572) 10, [FindingOf](Trulic.Cli.ComparePolicy.md#/declarations/function/46696e64696e674f66) 8, [FindingOfExpectation](Trulic.Cli.ComparePolicy.md#/declarations/function/46696e64696e674f664578706563746174696f6e) 5, [LosesVariant](Trulic.Cli.ComparePolicy.md#/declarations/function/4c6f73657356617269616e74) 8, [Fails](Trulic.Cli.ComparePolicy.md#/declarations/function/4661696c73) 3)

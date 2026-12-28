@@ -1,10 +1,10 @@
 {
-  "version": "0.76",
+  "version": "0.77",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 1062,
+    "cc": 1065,
     "coverage": {
-      "byExample": 1156,
+      "byExample": 1160,
       "byProofOnly": 1,
       "sampledOnly": 0,
       "unverifiedOnly": 0,
@@ -12,8 +12,8 @@
       "none": 6
     },
     "mutation": {
-      "variants": 1338,
-      "byRow": 1233,
+      "variants": 1344,
+      "byRow": 1239,
       "byDefect": 12,
       "byAnalysis": 52,
       "byProof": 0,
@@ -14853,6 +14853,92 @@
           {
             "target": "Trulic.Verification.CoveragePolicy.MeetsObligation",
             "entry": "MeetsObligation_Obligation_credit_per_evidence_kind_Case6",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.DecisionPolicy.Status",
+          "line": 11,
+          "column": 3,
+          "kind": "If",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.DecisionPolicy.Status",
+            "entry": "Status_Review_precedence_Case1",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.DecisionPolicy.Status",
+            "entry": "Status_Review_precedence_Case2",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.DecisionPolicy.Status",
+          "line": 11,
+          "column": 3,
+          "kind": "If",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.DecisionPolicy.Status",
+            "entry": "Status_Review_precedence_Case3",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.DecisionPolicy.Status",
+            "entry": "Status_Review_precedence_Case4",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.DecisionPolicy.Status",
+          "line": 14,
+          "column": 3,
+          "kind": "If",
+          "ordinal": 1
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.DecisionPolicy.Status",
+            "entry": "Status_Review_precedence_Case3",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Verification.DecisionPolicy.Status",
+          "line": 14,
+          "column": 3,
+          "kind": "If",
+          "ordinal": 0
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Verification.DecisionPolicy.Status",
+            "entry": "Status_Review_precedence_Case4",
             "kind": "row"
           }
         ],
@@ -49346,6 +49432,189 @@
           {
             "target": "Trulic.Verification.CoveragePolicy.MeetsObligation",
             "entry": "MeetsObligation_Obligation_credit_per_evidence_kind_Case6",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.DecisionPolicy.Status",
+        "owners": [
+          "Trulic.Verification.DecisionPolicy.Status"
+        ],
+        "op": "ParameterTransposition",
+        "edit": "(changed: Boolean, unavailable: Boolean) -> (unavailable: Boolean, changed: Boolean)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.DecisionPolicy.Status",
+            "entry": "Status_Review_precedence_Case2",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.DecisionPolicy.Status",
+            "entry": "Status_Review_precedence_Case3",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.DecisionPolicy.Status",
+        "owners": [
+          "Trulic.Verification.DecisionPolicy.Status"
+        ],
+        "op": "GuardDeletion",
+        "edit": "if (changed) { … } -> (removed)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 4,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.DecisionPolicy.Status",
+            "entry": "Status_Review_precedence_Case1",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.DecisionPolicy.Status",
+            "entry": "Status_Review_precedence_Case2",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.DecisionPolicy.Status",
+        "owners": [
+          "Trulic.Verification.DecisionPolicy.Status"
+        ],
+        "op": "VariantValueStep",
+        "edit": "ReviewStatus.NeedsReview -> ReviewStatus.Current",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 2,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.DecisionPolicy.Status",
+            "entry": "Status_Review_precedence_Case1",
+            "kind": "row"
+          },
+          {
+            "target": "Trulic.Verification.DecisionPolicy.Status",
+            "entry": "Status_Review_precedence_Case2",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.DecisionPolicy.Status",
+        "owners": [
+          "Trulic.Verification.DecisionPolicy.Status"
+        ],
+        "op": "GuardDeletion",
+        "edit": "if (unavailable) { … } -> (removed)",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 2,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.DecisionPolicy.Status",
+            "entry": "Status_Review_precedence_Case3",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.DecisionPolicy.Status",
+        "owners": [
+          "Trulic.Verification.DecisionPolicy.Status"
+        ],
+        "op": "VariantValueStep",
+        "edit": "ReviewStatus.Unconfirmed -> ReviewStatus.NeedsReview",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.DecisionPolicy.Status",
+            "entry": "Status_Review_precedence_Case3",
+            "kind": "row"
+          }
+        ]
+      },
+      {
+        "subject": "Trulic.Verification.DecisionPolicy.Status",
+        "owners": [
+          "Trulic.Verification.DecisionPolicy.Status"
+        ],
+        "op": "VariantValueStep",
+        "edit": "ReviewStatus.Current -> ReviewStatus.Unconfirmed",
+        "occurrence": 1,
+        "verdict": "DistinguishedByRowFailure",
+        "equivalence": null,
+        "diagnosticCode": null,
+        "cause": null,
+        "witness": null,
+        "row": null,
+        "sampling": null,
+        "oracleRows": 4,
+        "disqualifiedRows": 0,
+        "executedRows": 1,
+        "siteReached": true,
+        "inDenominator": true,
+        "caughtBy": [
+          {
+            "target": "Trulic.Verification.DecisionPolicy.Status",
+            "entry": "Status_Review_precedence_Case4",
             "kind": "row"
           }
         ]
@@ -254153,6 +254422,1162 @@
       ]
     },
     {
+      "name": "Trulic.Verification.DecisionPolicy",
+      "isExtern": false,
+      "evidence": {
+        "cc": 3,
+        "coverage": {
+          "byExample": 4,
+          "byProofOnly": 0,
+          "sampledOnly": 0,
+          "unverifiedOnly": 0,
+          "dead": 0,
+          "none": 0
+        },
+        "mutation": {
+          "variants": 6,
+          "byRow": 6,
+          "byDefect": 0,
+          "byAnalysis": 0,
+          "byProof": 0,
+          "equivalentZ3": 0,
+          "equivalentExhaustive": 0,
+          "survivors": 0,
+          "noIndependentOracle": 0,
+          "unassessed": 0
+        },
+        "outcomes": [
+          {
+            "id": {
+              "owner": "Trulic.Verification.DecisionPolicy.Status",
+              "line": 11,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.DecisionPolicy.Status",
+                "entry": "Status_Review_precedence_Case1",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.DecisionPolicy.Status",
+                "entry": "Status_Review_precedence_Case2",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.DecisionPolicy.Status",
+              "line": 11,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.DecisionPolicy.Status",
+                "entry": "Status_Review_precedence_Case3",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.DecisionPolicy.Status",
+                "entry": "Status_Review_precedence_Case4",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.DecisionPolicy.Status",
+              "line": 14,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 1
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.DecisionPolicy.Status",
+                "entry": "Status_Review_precedence_Case3",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Verification.DecisionPolicy.Status",
+              "line": 14,
+              "column": 3,
+              "kind": "If",
+              "ordinal": 0
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Verification.DecisionPolicy.Status",
+                "entry": "Status_Review_precedence_Case4",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          }
+        ],
+        "variants": [
+          {
+            "subject": "Trulic.Verification.DecisionPolicy.Status",
+            "owners": [
+              "Trulic.Verification.DecisionPolicy.Status"
+            ],
+            "op": "ParameterTransposition",
+            "edit": "(changed: Boolean, unavailable: Boolean) -> (unavailable: Boolean, changed: Boolean)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.DecisionPolicy.Status",
+                "entry": "Status_Review_precedence_Case2",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.DecisionPolicy.Status",
+                "entry": "Status_Review_precedence_Case3",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.DecisionPolicy.Status",
+            "owners": [
+              "Trulic.Verification.DecisionPolicy.Status"
+            ],
+            "op": "GuardDeletion",
+            "edit": "if (changed) { … } -> (removed)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 4,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.DecisionPolicy.Status",
+                "entry": "Status_Review_precedence_Case1",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.DecisionPolicy.Status",
+                "entry": "Status_Review_precedence_Case2",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.DecisionPolicy.Status",
+            "owners": [
+              "Trulic.Verification.DecisionPolicy.Status"
+            ],
+            "op": "VariantValueStep",
+            "edit": "ReviewStatus.NeedsReview -> ReviewStatus.Current",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 2,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.DecisionPolicy.Status",
+                "entry": "Status_Review_precedence_Case1",
+                "kind": "row"
+              },
+              {
+                "target": "Trulic.Verification.DecisionPolicy.Status",
+                "entry": "Status_Review_precedence_Case2",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.DecisionPolicy.Status",
+            "owners": [
+              "Trulic.Verification.DecisionPolicy.Status"
+            ],
+            "op": "GuardDeletion",
+            "edit": "if (unavailable) { … } -> (removed)",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 2,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.DecisionPolicy.Status",
+                "entry": "Status_Review_precedence_Case3",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.DecisionPolicy.Status",
+            "owners": [
+              "Trulic.Verification.DecisionPolicy.Status"
+            ],
+            "op": "VariantValueStep",
+            "edit": "ReviewStatus.Unconfirmed -> ReviewStatus.NeedsReview",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.DecisionPolicy.Status",
+                "entry": "Status_Review_precedence_Case3",
+                "kind": "row"
+              }
+            ]
+          },
+          {
+            "subject": "Trulic.Verification.DecisionPolicy.Status",
+            "owners": [
+              "Trulic.Verification.DecisionPolicy.Status"
+            ],
+            "op": "VariantValueStep",
+            "edit": "ReviewStatus.Current -> ReviewStatus.Unconfirmed",
+            "occurrence": 1,
+            "verdict": "DistinguishedByRowFailure",
+            "equivalence": null,
+            "diagnosticCode": null,
+            "cause": null,
+            "witness": null,
+            "row": null,
+            "sampling": null,
+            "oracleRows": 4,
+            "disqualifiedRows": 0,
+            "executedRows": 1,
+            "siteReached": true,
+            "inDenominator": true,
+            "caughtBy": [
+              {
+                "target": "Trulic.Verification.DecisionPolicy.Status",
+                "entry": "Status_Review_precedence_Case4",
+                "kind": "row"
+              }
+            ]
+          }
+        ]
+      },
+      "outcomeOwners": [
+        {
+          "target": "Trulic.Verification.DecisionPolicy.Status",
+          "kind": "function",
+          "declaration": "Trulic.Verification.DecisionPolicy.Status",
+          "cc": 3,
+          "evidence": {
+            "cc": 3,
+            "coverage": {
+              "byExample": 4,
+              "byProofOnly": 0,
+              "sampledOnly": 0,
+              "unverifiedOnly": 0,
+              "dead": 0,
+              "none": 0
+            },
+            "mutation": {
+              "variants": 6,
+              "byRow": 6,
+              "byDefect": 0,
+              "byAnalysis": 0,
+              "byProof": 0,
+              "equivalentZ3": 0,
+              "equivalentExhaustive": 0,
+              "survivors": 0,
+              "noIndependentOracle": 0,
+              "unassessed": 0
+            },
+            "outcomes": [
+              {
+                "id": {
+                  "owner": "Trulic.Verification.DecisionPolicy.Status",
+                  "line": 11,
+                  "column": 3,
+                  "kind": "If",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.DecisionPolicy.Status",
+                    "entry": "Status_Review_precedence_Case1",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.DecisionPolicy.Status",
+                    "entry": "Status_Review_precedence_Case2",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.DecisionPolicy.Status",
+                  "line": 11,
+                  "column": 3,
+                  "kind": "If",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.DecisionPolicy.Status",
+                    "entry": "Status_Review_precedence_Case3",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.DecisionPolicy.Status",
+                    "entry": "Status_Review_precedence_Case4",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.DecisionPolicy.Status",
+                  "line": 14,
+                  "column": 3,
+                  "kind": "If",
+                  "ordinal": 1
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.DecisionPolicy.Status",
+                    "entry": "Status_Review_precedence_Case3",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Verification.DecisionPolicy.Status",
+                  "line": 14,
+                  "column": 3,
+                  "kind": "If",
+                  "ordinal": 0
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Verification.DecisionPolicy.Status",
+                    "entry": "Status_Review_precedence_Case4",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              }
+            ],
+            "variants": [
+              {
+                "subject": "Trulic.Verification.DecisionPolicy.Status",
+                "owners": [
+                  "Trulic.Verification.DecisionPolicy.Status"
+                ],
+                "op": "ParameterTransposition",
+                "edit": "(changed: Boolean, unavailable: Boolean) -> (unavailable: Boolean, changed: Boolean)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.DecisionPolicy.Status",
+                    "entry": "Status_Review_precedence_Case2",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.DecisionPolicy.Status",
+                    "entry": "Status_Review_precedence_Case3",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.DecisionPolicy.Status",
+                "owners": [
+                  "Trulic.Verification.DecisionPolicy.Status"
+                ],
+                "op": "GuardDeletion",
+                "edit": "if (changed) { … } -> (removed)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 4,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.DecisionPolicy.Status",
+                    "entry": "Status_Review_precedence_Case1",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.DecisionPolicy.Status",
+                    "entry": "Status_Review_precedence_Case2",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.DecisionPolicy.Status",
+                "owners": [
+                  "Trulic.Verification.DecisionPolicy.Status"
+                ],
+                "op": "VariantValueStep",
+                "edit": "ReviewStatus.NeedsReview -> ReviewStatus.Current",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 2,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.DecisionPolicy.Status",
+                    "entry": "Status_Review_precedence_Case1",
+                    "kind": "row"
+                  },
+                  {
+                    "target": "Trulic.Verification.DecisionPolicy.Status",
+                    "entry": "Status_Review_precedence_Case2",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.DecisionPolicy.Status",
+                "owners": [
+                  "Trulic.Verification.DecisionPolicy.Status"
+                ],
+                "op": "GuardDeletion",
+                "edit": "if (unavailable) { … } -> (removed)",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 2,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.DecisionPolicy.Status",
+                    "entry": "Status_Review_precedence_Case3",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.DecisionPolicy.Status",
+                "owners": [
+                  "Trulic.Verification.DecisionPolicy.Status"
+                ],
+                "op": "VariantValueStep",
+                "edit": "ReviewStatus.Unconfirmed -> ReviewStatus.NeedsReview",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.DecisionPolicy.Status",
+                    "entry": "Status_Review_precedence_Case3",
+                    "kind": "row"
+                  }
+                ]
+              },
+              {
+                "subject": "Trulic.Verification.DecisionPolicy.Status",
+                "owners": [
+                  "Trulic.Verification.DecisionPolicy.Status"
+                ],
+                "op": "VariantValueStep",
+                "edit": "ReviewStatus.Current -> ReviewStatus.Unconfirmed",
+                "occurrence": 1,
+                "verdict": "DistinguishedByRowFailure",
+                "equivalence": null,
+                "diagnosticCode": null,
+                "cause": null,
+                "witness": null,
+                "row": null,
+                "sampling": null,
+                "oracleRows": 4,
+                "disqualifiedRows": 0,
+                "executedRows": 1,
+                "siteReached": true,
+                "inDenominator": true,
+                "caughtBy": [
+                  {
+                    "target": "Trulic.Verification.DecisionPolicy.Status",
+                    "entry": "Status_Review_precedence_Case4",
+                    "kind": "row"
+                  }
+                ]
+              }
+            ]
+          },
+          "lines": 5,
+          "outcomes": 4
+        }
+      ],
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [
+        {
+          "name": "ReviewStatus",
+          "visibility": "public",
+          "variants": [
+            {
+              "name": "Current"
+            },
+            {
+              "name": "Unconfirmed"
+            },
+            {
+              "name": "NeedsReview"
+            }
+          ],
+          "cases": [
+            {
+              "name": "Current",
+              "kind": "inline"
+            },
+            {
+              "name": "Unconfirmed",
+              "kind": "inline"
+            },
+            {
+              "name": "NeedsReview",
+              "kind": "inline"
+            }
+          ]
+        }
+      ],
+      "enums": [],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "Status",
+          "docs": "A known difference still needs review when another target lacks evidence.",
+          "kind": "pure",
+          "visibility": "public",
+          "returns": "ReviewStatus",
+          "obligations": {
+            "summary": "",
+            "happyPaths": 1,
+            "requiredHappyPaths": 1,
+            "rejections": [],
+            "missing": []
+          },
+          "params": [
+            {
+              "name": "changed",
+              "type": "Boolean"
+            },
+            {
+              "name": "unavailable",
+              "type": "Boolean"
+            }
+          ],
+          "rule": {
+            "kind": "source",
+            "body": {
+              "kind": "shown",
+              "text": "{\n    if (changed) {\n        return ReviewStatus.NeedsReview\n    }\n    if (unavailable) {\n        return ReviewStatus.Unconfirmed\n    }\n    return ReviewStatus.Current\n}"
+            }
+          },
+          "verifications": [
+            {
+              "name": "Review precedence",
+              "result": {
+                "kind": "verified"
+              },
+              "assertions": [
+                {
+                  "inputs": [
+                    {
+                      "path": "changed",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "unavailable",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "ReviewStatus.NeedsReview",
+                      "type": "ReviewStatus"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.DecisionPolicy.Status",
+                      "line": 11,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.DecisionPolicy.Status",
+                      "entry": "Status_Review_precedence_Case1",
+                      "kind": "row"
+                    },
+                    "line": 20,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ],
+                  "expectedUses": [
+                    "Trulic.Verification.DecisionPolicy.ReviewStatus"
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "changed",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "unavailable",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "ReviewStatus.NeedsReview",
+                      "type": "ReviewStatus"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.DecisionPolicy.Status",
+                      "line": 11,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.DecisionPolicy.Status",
+                      "entry": "Status_Review_precedence_Case2",
+                      "kind": "row"
+                    },
+                    "line": 21,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ],
+                  "expectedUses": [
+                    "Trulic.Verification.DecisionPolicy.ReviewStatus"
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "changed",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "unavailable",
+                      "value": {
+                        "kind": "shown",
+                        "text": "true",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "ReviewStatus.Unconfirmed",
+                      "type": "ReviewStatus"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.DecisionPolicy.Status",
+                      "line": 11,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Verification.DecisionPolicy.Status",
+                      "line": 14,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 1
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.DecisionPolicy.Status",
+                      "entry": "Status_Review_precedence_Case3",
+                      "kind": "row"
+                    },
+                    "line": 22,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ],
+                  "expectedUses": [
+                    "Trulic.Verification.DecisionPolicy.ReviewStatus"
+                  ]
+                },
+                {
+                  "inputs": [
+                    {
+                      "path": "changed",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    },
+                    {
+                      "path": "unavailable",
+                      "value": {
+                        "kind": "shown",
+                        "text": "false",
+                        "type": "Boolean"
+                      }
+                    }
+                  ],
+                  "inputTypes": [
+                    "Boolean",
+                    "Boolean"
+                  ],
+                  "expected": {
+                    "kind": "compares",
+                    "op": "==",
+                    "value": {
+                      "kind": "shown",
+                      "text": "ReviewStatus.Current",
+                      "type": "ReviewStatus"
+                    }
+                  },
+                  "taken": [
+                    {
+                      "owner": "Trulic.Verification.DecisionPolicy.Status",
+                      "line": 11,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    },
+                    {
+                      "owner": "Trulic.Verification.DecisionPolicy.Status",
+                      "line": 14,
+                      "column": 3,
+                      "kind": "If",
+                      "ordinal": 0
+                    }
+                  ],
+                  "example": {
+                    "reference": {
+                      "target": "Trulic.Verification.DecisionPolicy.Status",
+                      "entry": "Status_Review_precedence_Case4",
+                      "kind": "row"
+                    },
+                    "line": 23,
+                    "column": 5,
+                    "result": {
+                      "kind": "verified"
+                    },
+                    "execution": "returned"
+                  },
+                  "checks": [
+                    {
+                      "path": "result",
+                      "by": "value"
+                    }
+                  ],
+                  "expectedUses": [
+                    "Trulic.Verification.DecisionPolicy.ReviewStatus"
+                  ]
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "constants": [],
+      "trust": [],
+      "badge": "verified",
+      "usedBy": [],
+      "summary": {
+        "examples": [
+          {
+            "declaration": {
+              "module": "Trulic.Verification.DecisionPolicy",
+              "kind": "function",
+              "name": "Status",
+              "anchor": "/declarations/function/537461747573"
+            },
+            "label": "Review precedence",
+            "row": 1,
+            "reference": {
+              "target": "Trulic.Verification.DecisionPolicy.Status",
+              "entry": "Status_Review_precedence_Case1",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.DecisionPolicy",
+              "kind": "function",
+              "name": "Status",
+              "anchor": "/declarations/function/537461747573"
+            },
+            "label": "Review precedence",
+            "row": 2,
+            "reference": {
+              "target": "Trulic.Verification.DecisionPolicy.Status",
+              "entry": "Status_Review_precedence_Case2",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.DecisionPolicy",
+              "kind": "function",
+              "name": "Status",
+              "anchor": "/declarations/function/537461747573"
+            },
+            "label": "Review precedence",
+            "row": 3,
+            "reference": {
+              "target": "Trulic.Verification.DecisionPolicy.Status",
+              "entry": "Status_Review_precedence_Case3",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          },
+          {
+            "declaration": {
+              "module": "Trulic.Verification.DecisionPolicy",
+              "kind": "function",
+              "name": "Status",
+              "anchor": "/declarations/function/537461747573"
+            },
+            "label": "Review precedence",
+            "row": 4,
+            "reference": {
+              "target": "Trulic.Verification.DecisionPolicy.Status",
+              "entry": "Status_Review_precedence_Case4",
+              "kind": "row"
+            },
+            "result": {
+              "kind": "verified"
+            }
+          }
+        ],
+        "forallClaims": []
+      },
+      "work": {
+        "claims": [],
+        "searches": [
+          {
+            "target": "Trulic.Verification.DecisionPolicy.Status",
+            "line": 10,
+            "column": 1,
+            "proofControl": false,
+            "engines": "evaluator",
+            "focus": "Routine",
+            "stop": "Exhausted",
+            "population": 4,
+            "budget": 4,
+            "spent": 4,
+            "independent": 1,
+            "inputs": 4,
+            "checked": 4,
+            "excluded": 0,
+            "lost": 0,
+            "filterDefects": 0,
+            "evaluations": 4,
+            "emitted": 0,
+            "reused": 0,
+            "agreements": 0,
+            "sharedDefects": 0,
+            "disagreements": 0,
+            "sources": {
+              "Example": 4,
+              "Draw": 1
+            },
+            "generator": 4,
+            "seed": 42,
+            "withheld": false,
+            "failed": false,
+            "unresolved": false
+          }
+        ],
+        "hiddenSearches": 0,
+        "hiddenFailures": 0,
+        "hiddenUnresolved": 0,
+        "hiddenUnchecked": 0,
+        "totals": {
+          "modules": 1,
+          "claims": 0,
+          "unanswered": 0,
+          "missingChecks": 0,
+          "samples": 0,
+          "sampleExecutions": 0,
+          "sampleReuses": 0,
+          "searches": 1,
+          "hiddenSearches": 0,
+          "failures": 0,
+          "unresolved": 0,
+          "unchecked": 0,
+          "spent": 4,
+          "evaluations": 4,
+          "emitted": 0,
+          "reused": 0,
+          "agreements": 0,
+          "sharedDefects": 0,
+          "disagreements": 0,
+          "lost": 0
+        }
+      },
+      "project": "src/Trulic.Verification",
+      "sourceFile": "DecisionPolicy.trulic",
+      "declarationLinks": [
+        {
+          "target": {
+            "module": "Trulic.Verification.DecisionPolicy",
+            "kind": "function",
+            "name": "Status",
+            "anchor": "/declarations/function/537461747573"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [
+            {
+              "text": "Boolean",
+              "parts": [
+                {
+                  "text": "Boolean"
+                }
+              ]
+            },
+            {
+              "text": "ReviewStatus",
+              "parts": [
+                {
+                  "text": "ReviewStatus",
+                  "target": {
+                    "module": "Trulic.Verification.DecisionPolicy",
+                    "kind": "union",
+                    "name": "ReviewStatus",
+                    "anchor": "/declarations/union/526576696577537461747573"
+                  }
+                }
+              ]
+            }
+          ],
+          "reads": []
+        },
+        {
+          "target": {
+            "module": "Trulic.Verification.DecisionPolicy",
+            "kind": "union",
+            "name": "ReviewStatus",
+            "anchor": "/declarations/union/526576696577537461747573"
+          },
+          "usedBy": [],
+          "calls": [],
+          "calledBy": [],
+          "types": [],
+          "reads": []
+        }
+      ]
+    },
+    {
       "name": "Trulic.Verification.ExplorationPolicy",
       "isExtern": false,
       "evidence": {
@@ -267770,15 +269195,15 @@
             "focus": "Routine",
             "stop": "Budget",
             "population": 64,
-            "budget": 55,
-            "spent": 55,
+            "budget": 54,
+            "spent": 54,
             "independent": 5,
-            "inputs": 55,
-            "checked": 55,
+            "inputs": 54,
+            "checked": 54,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 55,
+            "evaluations": 54,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -267787,7 +269212,7 @@
             "sources": {
               "Example": 7,
               "Boundary": 7,
-              "Draw": 54
+              "Draw": 53
             },
             "generator": 4,
             "seed": 42,
@@ -267913,8 +269338,8 @@
           "failures": 0,
           "unresolved": 2,
           "unchecked": 0,
-          "spent": 172,
-          "evaluations": 172,
+          "spent": 171,
+          "evaluations": 171,
           "emitted": 0,
           "reused": 0,
           "agreements": 0,
@@ -315200,15 +316625,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 54,
-            "spent": 54,
+            "budget": 53,
+            "spent": 53,
             "independent": 5,
-            "inputs": 54,
-            "checked": 54,
+            "inputs": 53,
+            "checked": 53,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 54,
+            "evaluations": 53,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -315218,7 +316643,7 @@
               "Example": 21,
               "Trace": 2,
               "Boundary": 17,
-              "Draw": 40
+              "Draw": 39
             },
             "generator": 4,
             "seed": 42,
@@ -315334,15 +316759,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 54,
-            "spent": 54,
+            "budget": 53,
+            "spent": 53,
             "independent": 5,
-            "inputs": 54,
-            "checked": 54,
+            "inputs": 53,
+            "checked": 53,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 54,
+            "evaluations": 53,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -315351,7 +316776,7 @@
             "sources": {
               "Example": 3,
               "Boundary": 3,
-              "Draw": 52
+              "Draw": 51
             },
             "generator": 4,
             "seed": 42,
@@ -315367,15 +316792,15 @@
             "engines": "evaluator",
             "focus": "Routine",
             "stop": "Budget",
-            "budget": 54,
-            "spent": 54,
+            "budget": 53,
+            "spent": 53,
             "independent": 5,
-            "inputs": 54,
-            "checked": 54,
+            "inputs": 53,
+            "checked": 53,
             "excluded": 0,
             "lost": 0,
             "filterDefects": 0,
-            "evaluations": 54,
+            "evaluations": 53,
             "emitted": 0,
             "reused": 0,
             "agreements": 0,
@@ -315384,7 +316809,7 @@
             "sources": {
               "Example": 8,
               "Boundary": 15,
-              "Draw": 37
+              "Draw": 35
             },
             "generator": 4,
             "seed": 42,
@@ -315410,8 +316835,8 @@
           "failures": 0,
           "unresolved": 5,
           "unchecked": 0,
-          "spent": 300,
-          "evaluations": 300,
+          "spent": 297,
+          "evaluations": 297,
           "emitted": 0,
           "reused": 0,
           "agreements": 0,
@@ -442942,14 +444367,14 @@
     "PRIV": "https://example.com/privacy/{id}"
   },
   "work": {
-    "modules": 49,
+    "modules": 50,
     "claims": 15,
     "unanswered": 0,
     "missingChecks": 0,
     "samples": 11,
     "sampleExecutions": 2126,
     "sampleReuses": 0,
-    "searches": 248,
+    "searches": 249,
     "hiddenSearches": 0,
     "failures": 0,
     "unresolved": 149,
@@ -443701,8 +445126,36 @@
         "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
       },
       {
+        "module": "Trulic.Verification.SmtEncodingPolicy",
+        "rule": "Trulic.Verification.SmtEncodingPolicy.HasDecimalDomain",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 53 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Trulic.Verification.SmtEncodingPolicy",
+        "rule": "Trulic.Verification.SmtEncodingPolicy.SizeHasHostWidth",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 53 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Trulic.Verification.SmtEncodingPolicy",
+        "rule": "Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 53 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
         "module": "Trulic.Verification.ExplorationPolicy",
         "rule": "Trulic.Verification.ExplorationPolicy.PreferDraft",
+        "cause": "unfinished",
+        "detail": "No proof. The search checked 54 inputs",
+        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
+      },
+      {
+        "module": "Trulic.Verification.ExplorationPolicy",
+        "rule": "Trulic.Verification.ExplorationPolicy.Prioritize",
         "cause": "unfinished",
         "detail": "No proof. The search checked 54 inputs",
         "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
@@ -443730,37 +445183,9 @@
       },
       {
         "module": "Trulic.Verification.SmtEncodingPolicy",
-        "rule": "Trulic.Verification.SmtEncodingPolicy.HasDecimalDomain",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 54 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Trulic.Verification.SmtEncodingPolicy",
-        "rule": "Trulic.Verification.SmtEncodingPolicy.SizeHasHostWidth",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 54 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Trulic.Verification.SmtEncodingPolicy",
         "rule": "Trulic.Verification.SmtEncodingPolicy.SortFamily",
         "cause": "unfinished",
         "detail": "No proof. The search checked 54 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Trulic.Verification.SmtEncodingPolicy",
-        "rule": "Trulic.Verification.SmtEncodingPolicy.UndeclaredEquality",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 54 inputs",
-        "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
-      },
-      {
-        "module": "Trulic.Verification.ExplorationPolicy",
-        "rule": "Trulic.Verification.ExplorationPolicy.Prioritize",
-        "cause": "unfinished",
-        "detail": "No proof. The search checked 55 inputs",
         "nextStep": "Add a `forall` claim, or increase `verify.explore.budget`"
       },
       {
@@ -444094,10 +445519,10 @@
     "outcome": "passed"
   },
   "revision": {
-    "sourceDigest": "2b643e789c70d973f0795dd2e4e469481cd793668975989f04c0467d80b1a244",
-    "logicDigest": "aead749a034083c7f32e3570e2f723cf02bbbaf4aba6fcce9c46913af04aad0e",
-    "toolchain": "0.5.0-alpha.0.71",
-    "evidenceRevision": "2b643e789c70d973f0795dd2e4e469481cd793668975989f04c0467d80b1a244",
+    "sourceDigest": "8a2412359cdd64c93e5332443b65a209bf8025acbf7d4a565f16c666f4acc890",
+    "logicDigest": "43807ad0f4c0ec9a763d58f7e0e4e4e00db08e9cdd6907a0ddf688c6ea1bddcb",
+    "toolchain": "0.4.0-alpha.0.300",
+    "evidenceRevision": "8a2412359cdd64c93e5332443b65a209bf8025acbf7d4a565f16c666f4acc890",
     "settings": [
       {
         "project": "src/Trulic.Compiler",
@@ -444176,15 +445601,15 @@
       },
       {
         "project": "src/Trulic.Verification",
-        "sourceDigest": "939e53ccbe65cd15d1f779daa58cc548b68486994e96745960b67c69391c64eb"
+        "sourceDigest": "1f2b5f2c6b152ce804ee0298bc83a557247b7fad1ffe033a1e05eea53732102f"
       },
       {
         "project": "src/Trulic.Lsp",
-        "sourceDigest": "cd0d99564bdde98bd2d647847fa2014d10ec856b074dc07a35e386baf4bf6918"
+        "sourceDigest": "0610702ddd74d38ef7b030c1be15787abb981e8356e7ead7293b83e0ca16ef6d"
       },
       {
         "project": "src/Trulic.Cli",
-        "sourceDigest": "b7b7a5b694cf1fd8e7994dc27c1c73ba928c525943fc9cab59fdd759a99f1f85"
+        "sourceDigest": "04c886166d7114432bcffad9590b7fd4c909708b6965b6b31164d87a3ee2d1a0"
       },
       {
         "project": "stdlib",
@@ -447296,6 +448721,22 @@
       "digest": "376d4be676093fe0160692b7dc7146b0c36efccdcda3c358bfbd8c387ff0568d"
     },
     {
+      "name": "Trulic.Verification.DecisionPolicy.ReviewStatus",
+      "kind": "union",
+      "digest": "044f579be36f658e8f15f7086d4df7a30d7af8303a3297ba1941cfc9365b52bf"
+    },
+    {
+      "name": "Trulic.Verification.DecisionPolicy.Status",
+      "kind": "function",
+      "digest": "9f981ef153c47351b6f28852b0522ef97a6ebee8f8de6fab5887ab225fd846d9",
+      "uses": [
+        "Trulic.Verification.DecisionPolicy.ReviewStatus"
+      ],
+      "signature": [
+        "Trulic.Verification.DecisionPolicy.ReviewStatus"
+      ]
+    },
+    {
       "name": "Trulic.Verification.ExplorationPolicy.AfterTraversal",
       "kind": "function",
       "digest": "b88665e93840af6f02ac2339dc9cc61271e6dc72c5e6a8279f04fc78920c97f6",
@@ -448176,15 +449617,15 @@
   "files": [
     {
       "name": "Commerce.Fulfilment.md",
-      "sha256": "2b3ed54baf2227ae961ee14b2502ba12b925882c66c4708b66b5d51f9a65c391"
+      "sha256": "60bb5e092f991ce601c66c423c8ccb7c6b8f30d7c8648a25c0374447959c16d6"
     },
     {
       "name": "Commerce.Orders.md",
-      "sha256": "0d736f5c66c5bc8539b6d197ed3b796988b506865d75235ac699e10450ac1048"
+      "sha256": "eecfaf3af5bab872dfa07678408682e1989d6791332c3ca77ff4c39d33586432"
     },
     {
       "name": "Commerce.Shipping.md",
-      "sha256": "375658e9c5a5e05f1d50711ff552d06bbb4d10c3e16fa5921e193745e21517ee"
+      "sha256": "6e33f68fcaf801e4252518534a0f92c872a1ae5c7a982fec4d6fa94a1e591979"
     },
     {
       "name": "EVENT-FLOW.md",
@@ -448192,63 +449633,63 @@
     },
     {
       "name": "Examples.AdvancedPatterns.md",
-      "sha256": "ae900ba8cd6874a70212f75b15749cb0718bf705401a932073e103e8577a24a6"
+      "sha256": "5bfac4b1f506dd2a7679b2a378ce757ff19c44fbdc57e93258d93aecb9886673"
     },
     {
       "name": "Examples.AliasVerification.md",
-      "sha256": "67dae6b3ec211cccff318ae843dc80aa3b5b60b0da3db1715eae37ecb70217d9"
+      "sha256": "c2deaa181c73fca5fc90e0c0a0a73788600df1654ecb9ded6d259169b76de4a7"
     },
     {
       "name": "Examples.CodedDispatch.md",
-      "sha256": "8849d6b3f5d5457766a9426c0cb37c4cf4083081cbaf68b62db30f6d9048d52d"
+      "sha256": "34244e8312924a90fe40aa744ca7350a52d29f4cba87174f7734fef5e70a2df4"
     },
     {
       "name": "Examples.Collation.md",
-      "sha256": "71e401d68f43321c114768135aab6b81124634e4e782e823e2d00999828640ce"
+      "sha256": "4de86c2c6cf55dcbfd2f75cb3782c85da37affdb7200d3a998e485cee5eed4c9"
     },
     {
       "name": "Examples.Core.md",
-      "sha256": "8e899ef6751d592ffad7763ee53f2ed9e7600a75654fc954e0a4c3bef5304353"
+      "sha256": "34ea03bd02a8b77f0b981a6ee348ef4a178f78c1fab9b613e6d581519363e56d"
     },
     {
       "name": "Examples.CourierDispatch.md",
-      "sha256": "6abc9d57ee15ade14c4c333df3410bef7883d32d1dfc627ce9e42fc8d5fd071e"
+      "sha256": "7fecbe6837144b8622769ecd499e9d3dda415c0a5f73f55e0baafa3a771c1ffb"
     },
     {
       "name": "Examples.EventsAndProjections.md",
-      "sha256": "1277d3a3c01e427969d199ee5f5f7a7abbb4e7a0d1e1d9f1d9c19d0c7d78628f"
+      "sha256": "9e1ed98a424114ee84b6aef29feb882e6f21b56b0a9f31e8fab63530cee45399"
     },
     {
       "name": "Examples.FunctionImports.md",
-      "sha256": "fd561ed75667ba436e99f035877700c7d947ac1e1d40db3e34834bc5a49c27c8"
+      "sha256": "5ac0265a94c741116b3f8bbd7b51a8df322af2d1823960ec3a0724db7d94e30c"
     },
     {
       "name": "Examples.Governance.md",
-      "sha256": "4a27e62554907348e3801b21d3331afc8991fa359d1658b12cefe8392304e914"
+      "sha256": "d7bf190a8f41c74082a08cb35769aa58d31e9915965340bb40443dcb6a16b52e"
     },
     {
       "name": "Examples.GroupAndRank.md",
-      "sha256": "e1f4437aee9d13c7c5b82f6bb9bc8a9e2dd0bad990e23711fe2c8bfa94b638d8"
+      "sha256": "9645851554dfe7933edced8091255b87c16c6fe99253b569c9eb2854108dff7d"
     },
     {
       "name": "Examples.MutationStrengthened.md",
-      "sha256": "af708383213a36da63a8971ccb0da7abf6d50bc5f122c18f9bbdd75fe43de4a9"
+      "sha256": "914634b31003c223a27b95e65e93f63a61cda0fcbc089e1f06cc48179e61ed38"
     },
     {
       "name": "Examples.PropertyVerification.md",
-      "sha256": "61d7c32a1ef26e30e4863ab6d8578b176ec5bb3ca586b35dea516e60a632b853"
+      "sha256": "7264c01f8119bc3a9d0b20769a8ea77e132d16243f4d50ed54f541d803047343"
     },
     {
       "name": "Examples.Shared.md",
-      "sha256": "f824bbf02bc925b1cf6ddc9aa2bcc79b61f82d4ae33507c717a94f37e684e8e0"
+      "sha256": "6295bf2c52e78e77def8725b94d47862f175592f1882138c58d7d3e59a4d6027"
     },
     {
       "name": "Examples.TrustEntries.md",
-      "sha256": "c64d1c27df8204a5f7975d1f403297a32ab7696c2cb0c6d735cbd4df05c724f2"
+      "sha256": "650a0b1dfdf29557676421bdba99d4cbfbf8d70d086255faf7074139e5ba0142"
     },
     {
       "name": "Examples.WeightedSettlement.md",
-      "sha256": "2d7e7221455f2f9f3947ea1ab8d955290ac90488f45cf30391a5640642acbde8"
+      "sha256": "ac97997be61c21593d08d45631dbb6bb9d1ab88cfa087a2b1f8533b7ea433226"
     },
     {
       "name": "FLOWS.md",
@@ -448256,7 +449697,7 @@
     },
     {
       "name": "GLOSSARY.md",
-      "sha256": "fc6c5e88ee3ad4dd73753f900e0d0fc39c656b3a0dffd5027867b755de4c7599"
+      "sha256": "4d8e3d462962f8a751eee0b464887f6d78da5104791b9015c9fe696e54741368"
     },
     {
       "name": "GOVERNANCE.md",
@@ -448264,11 +449705,11 @@
     },
     {
       "name": "Patterns.Money.md",
-      "sha256": "31f777ac3e3e96cbc1f868433d8551ee047fe95cc7fd8c377910c52807ffb52b"
+      "sha256": "74de87f9eacacd2df874234690993e40bfa3d9fae84dae500ccd3f042aac05c9"
     },
     {
       "name": "README.md",
-      "sha256": "3c31878d8ba996f297c0ea49fd247347a13ada10a2cc2f6b69039e68147842e8"
+      "sha256": "b6b1a5748205cd64e49f3035ec27238ea5daa3ea685c3eca19e048fdef1e2633"
     },
     {
       "name": "REQUIREMENTS.md",
@@ -448276,143 +449717,147 @@
     },
     {
       "name": "Standard.Digests.md",
-      "sha256": "052addca9c70ba6756847a4108de3a7011eea46e04acb069753e785f11837340"
+      "sha256": "b4e0c8dcf46a7c01cd1f7ec1591a85ac09155fd95aca23c622e8af519e3e6fe3"
     },
     {
       "name": "Standard.Encoding.md",
-      "sha256": "002b99302336a61490cdbeea4007f526243c823fd873e2fa274c82f224387d0e"
+      "sha256": "1421b4e64b4d070c9211e63c6211b572f2a6c6c4f1f666d7067ebc8dc8f0371a"
     },
     {
       "name": "Standard.Security.md",
-      "sha256": "35bae3fc8c66821ed2f70c63bb5f32b28ad385774a1429910273229f8c8f326e"
+      "sha256": "a3a63eeb544d9e8363929ee96b62eb4feb8ba3cd6469090271aa76c61c831061"
     },
     {
       "name": "Trulic.Cli.CheckPolicy.md",
-      "sha256": "3b2dd2091b7749a2eb88f49a45f1eb39cb157750d34b6c7536fe5704825d4a7a"
+      "sha256": "8ae4d3ffc07e39631ac83b50f83647cd350878b4eba0e4341bec520a4b64acf5"
     },
     {
       "name": "Trulic.Cli.CliPolicy.md",
-      "sha256": "b0dd537edad3882bb60ecfb1589208992e377623fda38a084dec22007115d813"
+      "sha256": "f5427444694c9fb892b3c81483acc8bbcd3e973c8352531b64da387ebae3486d"
     },
     {
       "name": "Trulic.Cli.ComparePolicy.md",
-      "sha256": "fc00fc47a3494215908cf2e6a7ab3b7e13180ff6c2b4c12c7f156112cdb5f9b1"
+      "sha256": "9746314ce2a037fd4bd1d49be81f2c59ca2b61568e29fc950169103c145b5f67"
     },
     {
       "name": "Trulic.Cli.OutputPolicy.md",
-      "sha256": "a25c279dea62c430f63b947e77d79c45c1631da2a7fc013fc15b2ede5ad130a4"
+      "sha256": "38cb378a7abd35515a54d214dceb8267bc262f097ed30940247ecd35841bf830"
     },
     {
       "name": "Trulic.Cli.ReleasePolicy.md",
-      "sha256": "a7f2117949d70fe07b8410a8d94ea8b75c7953e9baa5178cb521ae8e86545306"
+      "sha256": "31bca024c6c6a18db9c7177bb245e6521ab3470157aa3f4ea347a6391209f46a"
     },
     {
       "name": "Trulic.Compiler.Analysis.AliasHelpPolicy.md",
-      "sha256": "961ddb235bf6d3b80f4a0bf7a7e2b126eb1c02502b352faf431e2fa7ec82bb1f"
+      "sha256": "554bdc7c21e3e27ad0561ec136abde38e7de96263caa512cd318f8fe24abfa06"
     },
     {
       "name": "Trulic.Compiler.Analysis.CapabilityPolicy.md",
-      "sha256": "5e1bcae348a490914c2524898522fbcb5aaeed4dea714c03268488355edab997"
+      "sha256": "37ac03e6a620807ee457bc68ee9df1ff50010a65a3fabfed929ffd9d4dc7c582"
     },
     {
       "name": "Trulic.Compiler.Analysis.ComplexityPolicy.md",
-      "sha256": "a6e3f5c2d5b82d98ef663f254fc7c7f130ac681473202fb55c62653cd8f8c86a"
+      "sha256": "6ee89199347e409b654a513093771f83ba3f9f3322243db7fb23a2f4a863ec27"
     },
     {
       "name": "Trulic.Compiler.Analysis.ConversionLatticePolicy.md",
-      "sha256": "4f9440cc41d766e993e979fbf42295491d6cf5a23c26e169a1a18f69cf5d9e4f"
+      "sha256": "6fe237ee7d20c3c60a8090baf66424d71eea7948f026f48a96144cef5a355510"
     },
     {
       "name": "Trulic.Compiler.Analysis.IntegerRangePolicy.md",
-      "sha256": "cc35d6e4d2a36c997e9e1518973f79f1417c87edbc723edba3352f69d2d17aaf"
+      "sha256": "3534e86f06ff07dd421393544a48bb883e5321c8d16906e3107f65f0e7b8c255"
     },
     {
       "name": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.md",
-      "sha256": "887b759e99351ce6ed24e002c5f33979e0b7b503158a5720f02f12ffa52d31cc"
+      "sha256": "73c5b044ee75dfb44991e81b2630eaba48571ccba58810fdfbbdd988e99692c3"
     },
     {
       "name": "Trulic.Compiler.Analysis.MatchPatternPolicy.md",
-      "sha256": "056967f541dc4bcb09bff3b3020febad22472d5d7d3c075e46f4ba43f0991620"
+      "sha256": "6bce5b348a7ed2a761ba9875da79583df5eb90cb6f82a9a48f22159c78a2e290"
     },
     {
       "name": "Trulic.Compiler.Analysis.ObligationPolicy.md",
-      "sha256": "48b1c38a5fe2369dc101d9e5e76b040df91ec5499e6d4807aab316364162a621"
+      "sha256": "88cfc35b2416dc84c33b143ca589bd9cc86cd78a7ac2063c6d42e2957b0cc1e4"
     },
     {
       "name": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md",
-      "sha256": "9191ce2e16e7c42160151d148aff75e3867fd1bc3d51cf1966d2e9e2ccfe3529"
+      "sha256": "c25adb41630c41dd537fbce9e250a768a3bede53acb7e85cd44cd347a7075c76"
     },
     {
       "name": "Trulic.Compiler.Analysis.TypeSpellingPolicy.md",
-      "sha256": "362cf861ad04da9fb607bb9532261436fd82d740e153c0497a5634768a37c21b"
+      "sha256": "bacd7b20e47583a0bec43000ce9cbce0f40d868e1997301cab9e1b346caa8319"
     },
     {
       "name": "Trulic.Compiler.Analysis.VisibilityPolicy.md",
-      "sha256": "0e8f4340a96f5f2f060d74054d4b110de6a1ae6b10e2a094541a402597dbdd03"
+      "sha256": "9c42ff4274acbf09a51a8c71828675d28a289a2de55bf5d249c2110b31d98ee5"
     },
     {
       "name": "Trulic.Compiler.Config.ConfigSeverityPolicy.md",
-      "sha256": "01f056529a9e06721f54b6db1a00a89423a3a3894b27db556c14e259e1098ef8"
+      "sha256": "a8f0ace0074f7f0d176508c6224503e369ec18020cec61e6c9b3b4a6cf64901e"
     },
     {
       "name": "Trulic.Compiler.Docs.ClaimScopePolicy.md",
-      "sha256": "9f58543a28418edcb88b51c78d63b15695e7c9a5dec6a786665129a9ca2da72e"
+      "sha256": "8990cd583fbc274f9f07d8a0ab2adb8a9b6138505b061a7fd419191f88e02185"
     },
     {
       "name": "Trulic.Compiler.Docs.WeakEvidencePolicy.md",
-      "sha256": "2eadb9fae2c631f083a6889678393d2121f67040f473c16ee498d324bbc09f67"
+      "sha256": "d5db24359ddc3c952fa3104a2440c9c13677c31a68455f57a1eb459d38eaf2e2"
     },
     {
       "name": "Trulic.Compiler.Naming.TypeMappingPolicy.md",
-      "sha256": "23cebdab6b7f51f803b04e1698bede7d229cbed79b57ebfe46c82f8642023f72"
+      "sha256": "959dac829bf454c612690bfec30859c361b32e0909eb48b297d4fc047945f8ef"
     },
     {
       "name": "Trulic.Compiler.TemporalRejectionPolicy.md",
-      "sha256": "c92e748e11756476032f71735231936109890c3a7d7261bc7d76cb1dba00ed19"
+      "sha256": "b92f9606d689e65c8bbf0b3fba691e81959eff8d0d842ae493cb645c582dc189"
     },
     {
       "name": "Trulic.Lsp.LspPolicy.md",
-      "sha256": "6f99567adbfb44039839119d5cc9697c9016772367a9c4d80171073304e696f6"
+      "sha256": "be4984426158111ed7b7e23fc093fef3250b8409ff7a64e3872e281e944d6063"
     },
     {
       "name": "Trulic.Lsp.MutationFeedbackPolicy.md",
-      "sha256": "165088e6b14ba2a59ab61dcde6c56eec95c2eeaee66e2a91cc6927419ad60d94"
+      "sha256": "d050268236dd18f85d9dfd71266835952260c732d659d0fbbf615d6fd22c405b"
     },
     {
       "name": "Trulic.Lsp.ProgressPolicy.md",
-      "sha256": "3a5ee842251cc850e943f87e6154f02fff087a77aeece59ecdd3a2c46364aaa8"
+      "sha256": "ba9c0c45bfaa6ad0ffe3108e2bb89934b6d9015cf97015774f741bf1aa2e025d"
     },
     {
       "name": "Trulic.Verification.CoveragePolicy.md",
-      "sha256": "cc96402fb885b1c9eec7f9ab425c925a55a302f629064d4006ad3ae632050337"
+      "sha256": "9507bb0164d3ef0cebfc473f25f2b32c96e18114e6da06bfbc5e1c2cf87f91e3"
+    },
+    {
+      "name": "Trulic.Verification.DecisionPolicy.md",
+      "sha256": "32d251d555d66ec97be95e454d26d08445e2615bdf8a44b68e91561d6ed60f0e"
     },
     {
       "name": "Trulic.Verification.ExplorationPolicy.md",
-      "sha256": "1cd4909ba4f341ce57c44b81c7f26bcf5870477d789c2b622c3eb76b1e31a243"
+      "sha256": "915f0bd36097443460e726c001617b13eb9a943c3d1e5edc7ed91dbde4d17b5d"
     },
     {
       "name": "Trulic.Verification.MutationDisclosurePolicy.md",
-      "sha256": "2bdf7af848d9e6e8f33182104dbdcd173fe63bbd11dcd5806f40f78c141146fd"
+      "sha256": "6daeb36b2ca595ad16a96ce16e89dde4ae6444f52112f4139fd22d4c7d90763f"
     },
     {
       "name": "Trulic.Verification.MutationPolicy.md",
-      "sha256": "54b248db9d5c87885cee7c836a0ebd7c3a42d13600103e400ce6582f692198e2"
+      "sha256": "2a2f386c052e280cf39987d47f8bf1aac10dbd31a476ba7a7e5edc74cc8a3ee4"
     },
     {
       "name": "Trulic.Verification.NumericEvidencePolicy.md",
-      "sha256": "13d56348b71b9b26e88026baa964c90d4bc2e13b9e442b30c8fb5fd303348dd0"
+      "sha256": "5467cae9c5ee96916abfd901f0a18795fcf7a0c802cef8e17e698e570266ef56"
     },
     {
       "name": "Trulic.Verification.SmtEncodingPolicy.md",
-      "sha256": "9b8275bd49fe2d5a77e628d0a427b6a34453e1099708c25f2a764490ffa1123b"
+      "sha256": "c0199b22b0d27ffd1394ce5005dbf108447013cb20449470beba9f772ed32315"
     },
     {
       "name": "Trulic.Verification.VerificationPolicy.md",
-      "sha256": "5764eae43874cdf09776951f7f61e2016d39a6919634cd7b3e62f61551a8b660"
+      "sha256": "bcedd9bb8087d9246afd04d71f08d99e7e9411c368f56b2b6a316264983e0e4d"
     },
     {
       "name": "index.html",
-      "sha256": "5732660acbacaf6446803e24bfc6248374908e078252ff38248b19763689da33"
+      "sha256": "5dbd26567f72b9b8bf5499843061b7f94cc5d15d5ca6fb7243992f7c11292759"
     }
   ]
 }

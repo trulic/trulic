@@ -66,6 +66,8 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
         var owner = target.Owner;
         var parts = evidence is null ? Slice(owner).ToArray() : History(owner).ToArray();
         var references = new HashSet<string>(StringComparer.Ordinal);
+        var excluded = owner.Kind == SyntaxKind.IfStatement ? owner.ChildNode(SyntaxKind.ElseClause) : null;
+        var declaredName = (SyntaxView.Of(owner) as DeclarationSyntax)?.NameToken;
         if (evidence is null)
         {
             foreach (var node in module.Declarations.Where(d => !d.Synthesized))
@@ -75,28 +77,34 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
             .Select(r => new { Name = r, Hash = _hashes.Value[r] });
         return new(Digest(decision.Module), Digest(decision.Marker.Name), record.Answer, record.References,
             Digest(target.Module), owner.Kind.ToString(), Digest(target.Declaration),
-            Digest(parts.Select(part => LogicHasher.DecisionForm(part, Omit))), Digest(dependencies),
+            Digest(new { Path = Branches(owner), Parts = parts.Select(part => LogicHasher.DecisionForm(part, Omit)) }),
+            Digest(dependencies),
             evidence?.Inputs, evidence?.Observations, evidence?.Strength);
 
         bool Omit(SyntaxElement element) =>
-            element is SyntaxToken token && SyntaxView.Of(owner) is DeclarationSyntax declaration && token == declaration.NameToken ||
+            element == declaredName ||
             element is SyntaxNode child && (evidence is null && (IsSpecification(child) || child.Kind == SyntaxKind.ExampleBlock) ||
-                owner.Kind == SyntaxKind.IfStatement && child.Parent == owner && child.Kind == SyntaxKind.ElseClause);
+                child == excluded);
 
         void Collect(BoundNode node)
         {
-            if (node.Synthesized || IsSpecification(node.Syntax)) return;
+            if (node.Synthesized || IsSpecification(node.Syntax) ||
+                excluded is not null && Includes(excluded, node.Syntax)) return;
             if (parts.Any(p => Includes(p, node.Syntax)) &&
-                !(owner.Kind == SyntaxKind.IfStatement && owner.ChildNode(SyntaxKind.ElseClause) is { } other &&
-                  Includes(node.Syntax, other)))
+                (excluded is null || !Includes(node.Syntax, excluded)))
             {
-                if (owner.Kind != SyntaxKind.IfStatement || owner.ChildNode(SyntaxKind.ElseClause) is not { } branch ||
-                    !Includes(branch, node.Syntax))
-                    references.UnionWith(LogicHasher.ExecutableReferences(node, module.Analysis));
+                references.UnionWith(LogicHasher.ExecutableReferences(node, module.Analysis));
                 return;
             }
             foreach (var child in HirWalk.Children(node)) Collect(child);
         }
+    }
+
+    private static IEnumerable<bool> Branches(SyntaxNode node)
+    {
+        for (; node.Parent is { } parent; node = parent)
+            if (parent.Kind == SyntaxKind.IfStatement)
+                yield return node.Kind == SyntaxKind.ElseClause;
     }
 
     private static bool Includes(SyntaxNode parent, SyntaxNode node) =>

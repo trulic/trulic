@@ -48,7 +48,7 @@ internal static class DecisionReviews
 {
     internal static IReadOnlyList<DecisionComparison> Compare(AnalysisResult analysis,
         IReadOnlyDictionary<string, string> files, string? root, IReadOnlyList<VerificationResult> results,
-        Action<ModuleDiagnostic> report)
+        Action<ModuleDiagnostic> report, IReadOnlySet<string>? landingFailures = null)
     {
         var builder = new DecisionFingerprintBuilder(analysis, root);
         var all = new List<DecisionComparison>();
@@ -62,7 +62,7 @@ internal static class DecisionReviews
                 var record = builder.Record(decision);
                 foreach (var target in decision.Targets)
                 {
-                    var evidence = DecisionEvidence.For(target, results);
+                    var evidence = DecisionEvidence.For(target, results, landingFailures);
                     var fingerprint = builder.Target(decision, target, record, evidence);
                     current.Add(new(decision, target, fingerprint, evidence, record.Available));
                 }

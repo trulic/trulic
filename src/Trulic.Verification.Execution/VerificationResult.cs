@@ -94,6 +94,9 @@ public sealed record VerificationResult(
     internal SampleMeasurement? Sample { get; init; }
 
     [System.Text.Json.Serialization.JsonIgnore]
+    internal (string Inputs, string Outputs)? ReviewObservation { get; set; }
+
+    [System.Text.Json.Serialization.JsonIgnore]
     internal IReadOnlyList<int>? SolverInputs { get; init; }
 
     public IReadOnlyList<Delivery> Deliveries { get; init; } = [];

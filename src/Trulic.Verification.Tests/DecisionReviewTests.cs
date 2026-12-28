@@ -51,7 +51,7 @@ public sealed class DecisionReviewTests : IDisposable
     [Fact]
     public void AProofCannotSilentlyBecomeASample()
     {
-        var source = Refund.Replace("true [#Window]", "true").Replace("    }\n}", """
+        var source = Refund.ReplaceLineEndings("\n").Replace("true [#Window]", "true").Replace("    }\n}", """
                 }
                 verify "all days" forall (days) [#Window] {
                     (days) == (days <= 14)
@@ -97,6 +97,36 @@ public sealed class DecisionReviewTests : IDisposable
         Reviewed(source);
         var run = Run(source.Replace("Refund", "Accept").Replace("(15) == false", "(16) == false"));
         Assert.Equal(Current, Assert.Single(Reviews(run)).Status);
+    }
+
+    [Fact]
+    public void MovingTheSameReturnToTheOppositeBranchChangesItsCondition()
+    {
+        var source = Refund.Replace("return days <= 14 [#Window]",
+            "if (days <= 14) { return true [#Window] } else { return true }").Replace("(15) == false", "(15) == true");
+        Reviewed(source);
+        var moved = source.Replace("true [#Window] } else { return true", "true } else { return true [#Window]");
+        Assert.Equal([NeedsReview, Current], Reviews(Run(moved)).Select(r => r.Status));
+    }
+
+    [Fact]
+    public void ANewTargetDoesNotInheritAnExistingReview()
+    {
+        Reviewed(Refund);
+        var run = Run(Refund.Replace("(15) == false", "(15) == false [#Window]"));
+        Assert.Equal([Current, Current, NeedsReview], Reviews(run).Select(r => r.Status));
+        Assert.Equal(["No review for this target."], Reviews(run)[2].Reasons);
+    }
+
+    [Fact]
+    public void ACorruptReviewFileCannotSupplyApproval()
+    {
+        File.WriteAllText(PathOfReview, "{");
+        File.WriteAllText(Path.Combine(_root, "Orders.trulic"), Refund);
+        var run = VerifyRunner.RunFiles(Directory.GetFiles(_root, "*.trulic"), configDirectory: _root);
+        Assert.Equal(["TRULIC4030"], run.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error).Select(d => d.Code));
+        Assert.Equal([NeedsReview, NeedsReview], Reviews(run).Select(r => r.Status));
+        Assert.Equal("{", File.ReadAllText(PathOfReview));
     }
 
     private string PathOfReview => Path.Combine(_root, "Orders.decisions.json");

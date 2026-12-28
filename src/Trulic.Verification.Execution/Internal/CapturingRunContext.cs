@@ -287,6 +287,8 @@ internal sealed class CapturingRunContext
         }
     }
 
+    internal object? ResultAt(int index) => _calls[index].Result;
+
     internal IReadOnlyList<object?> ArgumentsAt(int index) => _calls[index].Arguments;
 
     /// <summary>The value the call held for the capability <paramref name="name"/>, or null when it held none.</summary>

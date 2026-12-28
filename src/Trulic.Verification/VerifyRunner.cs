@@ -198,7 +198,7 @@ public static class VerifyRunner
             var run = MakeRun(results);
             if (analysisResult is null || analysisResult.Decisions == DecisionIndex.Empty) return run;
             var reviews = DecisionReviews.Compare(analysisResult, moduleFiles, configDirectory, run.Results,
-                diagnostic => AddAttributedDiagnostics([diagnostic]));
+                diagnostic => AddAttributedDiagnostics([diagnostic]), run.LandingFailedKeys);
             return run with { DecisionReviews = reviews };
         }
 
@@ -259,12 +259,16 @@ public static class VerifyRunner
 
         var references = VerificationPipeline.BuildReferences();
         if (collectInputs) inputs = new ExplorationInputs(Coverage.CallerRows.BindModules(parsedModules, analysisResult));
+        Action<VerificationResult, CapturingRunContext>? observe = inputs is null ? null : inputs.Trace;
+        if (analysisResult?.Decisions.Entries.Any(d => d.Settled &&
+            d.Targets.Any(t => DecisionFingerprintBuilder.IsSpecification(t.Owner))) == true)
+            observe += DecisionEvidence.Observe;
         var fragment = ExecutionStage.Run(
             parsedModules, modulePaths, config, references,
             entryFilter: referencePaths.Count == 0 ? null : entry => !referencePaths.Contains(entry.SourceFile),
             cancellationToken,
             loadContextObserver: alc => LoadContextObserver.Value?.Invoke(alc),
-            observe: inputs is null ? null : inputs.Trace);
+            observe: observe);
         branchTables = fragment.BranchTables;
         // A reference's module or host implementation file that does not build is the reference's error.
         ProjectBoundaries.Project? BuiltBy(string? file) =>

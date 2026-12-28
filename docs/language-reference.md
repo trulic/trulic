@@ -931,7 +931,7 @@ When the evidence returns, a match restores **Current** automatically.
 - Formatting and comments do not affect review. An unambiguous rename or move within a module can retain a review.
   A move to another module needs a new review.
 
-See [ADR-0118](adr/0118-review-business-decisions.md).
+See [ADR-0119](adr/0119-review-business-decisions.md).
 
 ## 2.3 Names and Identifiers
 

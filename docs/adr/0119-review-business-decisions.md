@@ -3,7 +3,7 @@ status: accepted
 date: 2026-12-28
 ---
 
-# ADR-0118. Review each target of a business decision
+# ADR-0119. Review each target of a business decision
 
 A refund rule and its examples can change together and still pass verification (#1840).
 [Settlement](0117-business-decisions.md) records the intended behavior. Review records that a person checked one implementation or example against that answer.
