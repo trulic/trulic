@@ -252,7 +252,12 @@ public class RejectionQuickFixTests
         }, findings.Where(finding => finding.Code == DiagnosticCodes.MissingRejectionVerification)
             .Select(finding => finding.Message).Order(StringComparer.Ordinal));
         Assert.DoesNotContain(findings, finding => finding.Code == DiagnosticCodes.DeadContractMember);
-        Assert.Empty(Actions(workspace, findings));
+        Assert.Equal(
+            [
+                "Add verify row `(local: ___, zone: ___, allow: ___) rejects DaylightSavingFault.AmbiguousByDaylightSaving` to Convert, then state its inputs",
+                "Add verify row `(local: ___, zone: ___, allow: ___) rejects DaylightSavingFault.SkippedByDaylightSaving` to Convert, then state its inputs",
+            ],
+            Actions(workspace, findings).Select(action => action.CodeAction!.Title).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -288,6 +293,6 @@ public class RejectionQuickFixTests
 
     private static IEnumerable<CommandOrCodeAction> Actions(TrulicWorkspace workspace,
         IReadOnlyList<Trulic.Compiler.Diagnostics.Diagnostic> findings) =>
-        new TrulicCodeActionHandler(workspace).SourceFixActions(Uri,
+        new TrulicCodeActionHandler(workspace).FixActions(Uri,
             new Container<LspDiagnostic>(DiagnosticsPublisher.ConvertDiagnostics(findings)));
 }

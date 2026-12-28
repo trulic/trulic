@@ -54,17 +54,41 @@ public static class ValueNameCaseRewriter
             return unchanged;
 
         var boundModules = (precomputedAnalysis ?? SemanticAnalyzer.Analyze(modules, config, paths, configDirectory, projects)).Hir;
+        var renamings = Enumerable.Range(0, sources.Count)
+            .Where(i => flagged[i].Count > 0)
+            .SelectMany(i => Renamings(boundModules, i))
+            .ToList();
         return sources
-            .Select((source, i) => flagged[i].Count == 0
-                ? unchanged[i]
-                : Apply(source, trees is not null ? trees[i] : SyntaxTree.Parse(source), Edits(boundModules[i])))
+            .Select((source, i) =>
+            {
+                var places = renamings.Where(r => r.Places.Any(p => p.Module == i)).ToList();
+                if (places.Count == 0)
+                    return unchanged[i];
+                var tree = trees is not null ? trees[i] : SyntaxTree.Parse(source);
+                var changes = new SortedDictionary<int, TextChange>();
+                foreach (var change in places.SelectMany(renaming => Changes(renaming, i, tree)))
+                    changes[change.Span.Start] = change;
+                return changes.Count == 0
+                    ? unchanged[i]
+                    : new RewriteResult(TextChange.Apply(source, changes.Values), changes.Count);
+            })
             .ToList();
     }
 
-    private static List<(SourceLocation At, string From, string To)> Edits(BoundModule hir)
+    /// <summary>One value name of a declaration written lowercase.</summary>
+    /// <param name="Declared">Where the declaration binds the name.</param>
+    /// <param name="Places">Each place that writes the name, with the index of its module: the bindings, their reads,
+    /// and the label of a parameter in a call or a row.</param>
+    internal sealed record Renaming(
+        string From, string To, IReadOnlyList<SourceLocation> Declared, IReadOnlyList<(int Module, SourceLocation At)> Places);
+
+    /// <summary>The renamings of the module at <paramref name="index"/>. A name that has no lowercase spelling, or whose
+    /// lowercase spelling its declaration already binds, stays.</summary>
+    internal static IReadOnlyList<Renaming> Renamings(IReadOnlyList<BoundModule> modules, int index)
     {
+        var hir = modules[index];
         var analysis = hir.Analysis;
-        var edits = new List<(SourceLocation, string, string)>();
+        var found = new List<Renaming>();
         var valueHeads = new HashSet<SourceLocation>(
             ValueHeadedQualifiedNames.Collect(analysis.Module, analysis).Select(site => site.Location));
 
@@ -84,6 +108,7 @@ public static class ValueNameCaseRewriter
             }
             if (renames.Count == 0)
                 continue;
+            var edits = new List<(SourceLocation At, string From, string To)>();
             foreach (var site in sites)
                 if (renames.TryGetValue(site.Name, out var to))
                     edits.Add((site.Location, site.Name, to));
@@ -93,8 +118,46 @@ public static class ValueNameCaseRewriter
                 cachedSubjectFields ??= PredicateSubjectFieldNames(declaration, analysis);
 
             CollectReads(declaration, hir, activeSubjectFields: null, GetSubjectFields, valueHeads, renames, edits);
+            foreach (var rename in renames)
+            {
+                var places = edits.Where(edit => edit.From == rename.Key).Select(edit => (index, edit.At)).ToList();
+                if (declaration is BoundFunctionDecl function && function.Parameters.Any(p => p.Name == rename.Key))
+                    places.AddRange(Labels(modules, index, function, rename.Key));
+                found.Add(new Renaming(rename.Key, rename.Value,
+                    [.. sites.Where(site => site.Name == rename.Key).Select(site => site.Location)],
+                    [.. places.Distinct()]));
+            }
         }
-        return edits;
+        return found;
+    }
+
+    /// <summary>Each label that names <paramref name="parameter"/> of <paramref name="function"/>, in the function's own
+    /// rows and in the calls of every module.</summary>
+    private static IEnumerable<(int Module, SourceLocation At)> Labels(
+        IReadOnlyList<BoundModule> modules, int index, BoundFunctionDecl function, string parameter)
+    {
+        foreach (var row in function.Verify.SelectMany(block => block.Rows).Concat(function.Forall.SelectMany(block => block.Rows)))
+            foreach (var input in row.Inputs)
+                if (input.Slot is { Kind: BoundRowSlotKind.Parameter } slot && slot.Name == parameter
+                    && HirBinder.Unwrap(input.Value) is BoundFieldInit { Path: [var label] } named && label == parameter)
+                    yield return (index, named.Location);
+        for (var i = 0; i < modules.Count; i++)
+            foreach (var call in modules[i].AllNodes().OfType<BoundCall>())
+                if (call.Target is BoundDeclarationSymbol target
+                    && target.Module == modules[index].Name && target.Name == function.Name)
+                    foreach (var input in call.Inputs)
+                        if (input.Label == parameter)
+                            yield return (i, input.Location);
+    }
+
+    /// <summary>The changes of <paramref name="renaming"/> in the module at <paramref name="module"/>, whose source is
+    /// <paramref name="tree"/>.</summary>
+    internal static IEnumerable<TextChange> Changes(Renaming renaming, int module, SyntaxTree tree)
+    {
+        foreach (var place in renaming.Places)
+            if (place.Module == module && tree.FindToken(place.At) is { } token
+                && TrulicIdentifier.Canonicalize(token.Text) == renaming.From)
+                yield return SyntaxEdits.Replace(token, renaming.To);
     }
 
     private static ISet<string> PredicateSubjectFieldNames(BoundDecl declaration, ModuleAnalysis analysis) => declaration switch
@@ -260,17 +323,4 @@ public static class ValueNameCaseRewriter
         symbol is BoundLambdaParameterSymbol or BoundForallBinderSymbol or BoundLocalSymbol or BoundPatternBinderSymbol
         || (symbol is BoundParameterSymbol && scope is not null
             && (scope.Types.ContainsKey(name) || scope.BoundTypes.ContainsKey(name) || scope.Binders.Contains(name)));
-
-    private static RewriteResult Apply(string source, SyntaxTree tree, List<(SourceLocation At, string From, string To)> edits)
-    {
-        var changes = new SortedDictionary<int, TextChange>();
-        foreach (var (at, from, to) in edits)
-        {
-            if (tree.FindToken(at) is { } token && TrulicIdentifier.Canonicalize(token.Text) == from)
-                changes[token.Span.Start] = SyntaxEdits.Replace(token, to);
-        }
-        return changes.Count == 0
-            ? new RewriteResult(source, 0)
-            : new RewriteResult(TextChange.Apply(source, changes.Values), changes.Count);
-    }
 }

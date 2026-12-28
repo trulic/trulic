@@ -30,7 +30,7 @@ public class VerificationLayoutQuickFixTests
         var finding = Assert.Single(workspace.GetDiagnostics(Uri), d => d.Severity == CompilerSeverity.Error);
         Assert.Equal(DiagnosticCodes.VerificationBeforeBody, finding.Code);
 
-        var action = Assert.Single(new TrulicCodeActionHandler(workspace).SourceFixActions(Uri,
+        var action = Assert.Single(new TrulicCodeActionHandler(workspace).FixActions(Uri,
             new Container<LspDiagnostic>(
                 DiagnosticsPublisher.ConvertDiagnostics([finding])))).CodeAction!;
         Assert.Equal(("Move the verification into the body", CodeActionKind.QuickFix), (action.Title, action.Kind));
@@ -75,7 +75,7 @@ public class VerificationLayoutQuickFixTests
         var finding = Assert.Single(workspace.GetDiagnostics(Uri), d => d.Severity == CompilerSeverity.Error);
         Assert.Equal(DiagnosticCodes.RowLeadingSubject, finding.Code);
 
-        var action = Assert.Single(new TrulicCodeActionHandler(workspace).SourceFixActions(Uri,
+        var action = Assert.Single(new TrulicCodeActionHandler(workspace).FixActions(Uri,
             new Container<LspDiagnostic>(DiagnosticsPublisher.ConvertDiagnostics([finding])))).CodeAction!;
         Assert.Equal(("Start the row with `(`", CodeActionKind.QuickFix), (action.Title, action.Kind));
         var edit = Assert.Single(Assert.Single(action.Edit!.DocumentChanges!).TextDocumentEdit!.Edits);
@@ -107,7 +107,7 @@ public class VerificationLayoutQuickFixTests
         var finding = Assert.Single(workspace.GetDiagnostics(Uri), d => d.Severity == CompilerSeverity.Error);
         Assert.Equal(DiagnosticCodes.RetiredTableKeyword, finding.Code);
 
-        var action = Assert.Single(new TrulicCodeActionHandler(workspace).SourceFixActions(Uri,
+        var action = Assert.Single(new TrulicCodeActionHandler(workspace).FixActions(Uri,
             new Container<LspDiagnostic>(DiagnosticsPublisher.ConvertDiagnostics([finding])))).CodeAction!;
         Assert.Equal(("Write `match`", CodeActionKind.QuickFix, true), (action.Title, action.Kind, action.IsPreferred));
         var document = Assert.Single(action.Edit!.DocumentChanges!).TextDocumentEdit!;

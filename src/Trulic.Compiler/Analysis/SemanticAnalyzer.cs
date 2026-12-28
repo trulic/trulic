@@ -382,6 +382,10 @@ public sealed class SemanticAnalyzer
 
             moduleDiagnostics.AddRange(ExamplesImportAnalyzer.Analyze(modules));
 
+            var byName = ModuleVisibility.BuildModuleLookup(modules);
+            foreach (var module in modules)
+                AddModuleDiagnostics(module.Name, UnusedImportAnalyzer.Analyze(module, byName));
+
             moduleDiagnostics.AddRange(EmitNamespaceCollisionAnalyzer.Analyze(modules, config));
 
             moduleDiagnostics.AddRange(BoundaryParserTypeAnalyzer.Analyze(

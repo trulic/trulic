@@ -19,19 +19,19 @@ _Project: `src/Trulic.Cli`_
 - Artifact result mapping · `ProofArtifactIsChecked` · verified
 - each source mode and member limit · `MemberSource` · verified
 
-**Evidence in this build** · source `024fd57358db`
+**Evidence in this build** · source `2e859632c9b4`
 
 - **Build:** passed
-- **Examples:** 29 passed ([NeedsCompileDefault](Trulic.Cli.CliPolicy.md#/declarations/function/4e65656473436f6d70696c6544656661756c74) 8, [ReportKindOf](Trulic.Cli.CliPolicy.md#/declarations/function/5265706f72744b696e644f66) 6, [ProofArtifactIsChecked](Trulic.Cli.CliPolicy.md#/declarations/function/50726f6f6641727469666163744973436865636b6564) 6, [MemberSource](Trulic.Cli.CliPolicy.md#/declarations/function/4d656d626572536f75726365) 9)
+- **Examples:** 30 passed ([NeedsCompileDefault](Trulic.Cli.CliPolicy.md#/declarations/function/4e65656473436f6d70696c6544656661756c74) 8, [ReportKindOf](Trulic.Cli.CliPolicy.md#/declarations/function/5265706f72744b696e644f66) 7, [ProofArtifactIsChecked](Trulic.Cli.CliPolicy.md#/declarations/function/50726f6f6641727469666163744973436865636b6564) 6, [MemberSource](Trulic.Cli.CliPolicy.md#/declarations/function/4d656d626572536f75726365) 9)
 - **Forall claims:** none
-- **Outcomes:** 12 of 12 with passing evidence (12 by examples: [ReportKindOf](Trulic.Cli.CliPolicy.md#/declarations/function/5265706f72744b696e644f66) 5, [ProofArtifactIsChecked](Trulic.Cli.CliPolicy.md#/declarations/function/50726f6f6641727469666163744973436865636b6564) 2, [MemberSource](Trulic.Cli.CliPolicy.md#/declarations/function/4d656d626572536f75726365) 5)
-- **Mutations:** [15 variants](Trulic.Cli.CliPolicy.md#/evidence) · 14 detected · 1 equivalent
+- **Outcomes:** 13 of 13 with passing evidence (13 by examples: [ReportKindOf](Trulic.Cli.CliPolicy.md#/declarations/function/5265706f72744b696e644f66) 6, [ProofArtifactIsChecked](Trulic.Cli.CliPolicy.md#/declarations/function/50726f6f6641727469666163744973436865636b6564) 2, [MemberSource](Trulic.Cli.CliPolicy.md#/declarations/function/4d656d626572536f75726365) 5)
+- **Mutations:** [16 variants](Trulic.Cli.CliPolicy.md#/evidence) · 15 detected · 1 equivalent
 - **Trust:** none
 
 ## Verification work
 
 - `Trulic.Cli.CliPolicy.NeedsCompileDefault` arguments · routine check · reached the input budget. Distinct inputs 247 of 247, checked 247, excluded 0, lost 0. Evaluator calls 247. Evaluator only. Sources Example 8, Boundary 5, Draw 243. Independent draws 24. Generator 4, seed 42.
-- `Trulic.Cli.CliPolicy.ReportKindOf` arguments · routine check · reached the input budget. Distinct inputs 247 of 247, checked 247, excluded 0, lost 0. Evaluator calls 247. Evaluator only. Sources Example 6, Boundary 6, Draw 245. Independent draws 24. Generator 4, seed 42.
+- `Trulic.Cli.CliPolicy.ReportKindOf` arguments · routine check · reached the input budget. Distinct inputs 247 of 247, checked 247, excluded 0, lost 0. Evaluator calls 247. Evaluator only. Sources Example 7, Boundary 7, Draw 245. Independent draws 24. Generator 4, seed 42.
 - `Trulic.Cli.CliPolicy.MemberSource` arguments · routine check · reached the input budget. Distinct inputs 247 of 247, checked 247, excluded 0, lost 0. Evaluator calls 247. Evaluator only. Sources Example 9, Boundary 9, Draw 246. Independent draws 24. Generator 4, seed 42.
 - `Trulic.Cli.CliPolicy.ProofArtifactIsChecked` arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 4, seed 42.
 - Exploration · questions 4, failures 0, unresolved 3.
@@ -86,7 +86,8 @@ The report kind a `--report` name selects. Names are case-sensitive.
 | `"trx"` | `ReportKind.Trx` | ["Report kind names", row 2](Trulic.Cli.CliPolicy.md#/functions/ReportKindOf/verify/1/row/2) |
 | `"cobertura"` | `ReportKind.Cobertura` | ["Report kind names", row 3](Trulic.Cli.CliPolicy.md#/functions/ReportKindOf/verify/1/row/3) |
 | `"proofs"` | `ReportKind.Proofs` | ["Report kind names", row 4](Trulic.Cli.CliPolicy.md#/functions/ReportKindOf/verify/1/row/4) |
-| `_` | `ReportKind.Unknown` | ["Report kind names", row 5](Trulic.Cli.CliPolicy.md#/functions/ReportKindOf/verify/1/row/5), ["Report kind names", row 6](Trulic.Cli.CliPolicy.md#/functions/ReportKindOf/verify/1/row/6) |
+| `"diagnostics"` | `ReportKind.Diagnostics` | ["Report kind names", row 5](Trulic.Cli.CliPolicy.md#/functions/ReportKindOf/verify/1/row/5) |
+| `_` | `ReportKind.Unknown` | ["Report kind names", row 6](Trulic.Cli.CliPolicy.md#/functions/ReportKindOf/verify/1/row/6), ["Report kind names", row 7](Trulic.Cli.CliPolicy.md#/functions/ReportKindOf/verify/1/row/7) |
 
 **Verified behaviors:**
 
@@ -95,18 +96,20 @@ The report kind a `--report` name selects. Names are case-sensitive.
   - <a id="/functions/ReportKindOf/verify/1/row/2"></a>`"trx"` == ReportKind.Trx _[verified]_ — returned a value
   - <a id="/functions/ReportKindOf/verify/1/row/3"></a>`"cobertura"` == ReportKind.Cobertura _[verified]_ — returned a value
   - <a id="/functions/ReportKindOf/verify/1/row/4"></a>`"proofs"` == ReportKind.Proofs _[verified]_ — returned a value
-  - <a id="/functions/ReportKindOf/verify/1/row/5"></a>`"JUnit"` == ReportKind.Unknown _[verified]_ — returned a value
-  - <a id="/functions/ReportKindOf/verify/1/row/6"></a>`"coverage"` == ReportKind.Unknown _[verified]_ — returned a value
+  - <a id="/functions/ReportKindOf/verify/1/row/5"></a>`"diagnostics"` == ReportKind.Diagnostics _[verified]_ — returned a value
+  - <a id="/functions/ReportKindOf/verify/1/row/6"></a>`"JUnit"` == ReportKind.Unknown _[verified]_ — returned a value
+  - <a id="/functions/ReportKindOf/verify/1/row/7"></a>`"coverage"` == ReportKind.Unknown _[verified]_ — returned a value
 
-**Evidence:** 5 outcomes · 5 by rows · CC 5
+**Evidence:** 6 outcomes · 6 by rows · CC 6
 
-**Mutation:** 5 variants · 5 by rows
+**Mutation:** 6 variants · 6 by rows
 
 - `ReportKind.Junit -> ReportKind.Trx` (occurrence 1) caught by `Trulic.Cli.CliPolicy.ReportKindOf` ["Report kind names", row 1](Trulic.Cli.CliPolicy.md#/functions/ReportKindOf/verify/1/row/1)
 - `ReportKind.Trx -> ReportKind.Cobertura` (occurrence 1) caught by `Trulic.Cli.CliPolicy.ReportKindOf` ["Report kind names", row 2](Trulic.Cli.CliPolicy.md#/functions/ReportKindOf/verify/1/row/2)
 - `ReportKind.Cobertura -> ReportKind.Proofs` (occurrence 1) caught by `Trulic.Cli.CliPolicy.ReportKindOf` ["Report kind names", row 3](Trulic.Cli.CliPolicy.md#/functions/ReportKindOf/verify/1/row/3)
-- `ReportKind.Proofs -> ReportKind.Unknown` (occurrence 1) caught by `Trulic.Cli.CliPolicy.ReportKindOf` ["Report kind names", row 4](Trulic.Cli.CliPolicy.md#/functions/ReportKindOf/verify/1/row/4)
-- `ReportKind.Unknown -> ReportKind.Junit` (occurrence 1) caught by `Trulic.Cli.CliPolicy.ReportKindOf` ["Report kind names", row 5](Trulic.Cli.CliPolicy.md#/functions/ReportKindOf/verify/1/row/5), `Trulic.Cli.CliPolicy.ReportKindOf` ["Report kind names", row 6](Trulic.Cli.CliPolicy.md#/functions/ReportKindOf/verify/1/row/6)
+- `ReportKind.Proofs -> ReportKind.Diagnostics` (occurrence 1) caught by `Trulic.Cli.CliPolicy.ReportKindOf` ["Report kind names", row 4](Trulic.Cli.CliPolicy.md#/functions/ReportKindOf/verify/1/row/4)
+- `ReportKind.Diagnostics -> ReportKind.Unknown` (occurrence 1) caught by `Trulic.Cli.CliPolicy.ReportKindOf` ["Report kind names", row 5](Trulic.Cli.CliPolicy.md#/functions/ReportKindOf/verify/1/row/5)
+- `ReportKind.Unknown -> ReportKind.Junit` (occurrence 1) caught by `Trulic.Cli.CliPolicy.ReportKindOf` ["Report kind names", row 6](Trulic.Cli.CliPolicy.md#/functions/ReportKindOf/verify/1/row/6), `Trulic.Cli.CliPolicy.ReportKindOf` ["Report kind names", row 7](Trulic.Cli.CliPolicy.md#/functions/ReportKindOf/verify/1/row/7)
 
 <a id="/declarations/function/50726f6f6641727469666163744973436865636b6564"></a>
 
@@ -187,6 +190,7 @@ A `--report <kind>=<path>` kind after vocabulary translation.
 - **`Trx`** — Visual Studio TRX of every verification result.
 - **`Cobertura`** — Cobertura XML of the .trulic lines and decisions the rows exercised.
 - **`Proofs`** — A directory of checked Z3 proof artifacts for the verified proofs.
+- **`Diagnostics`** — JSON of every diagnostic, with its fixes as text edits.
 - **`Unknown`** — A kind the command does not write. The command line is rejected, because a CI job that asked for an artifact must not get none.
 
 <a id="/declarations/union/50726f6f664172746966616374537461747573"></a>
@@ -206,9 +210,9 @@ The result of a requested proof artifact operation.
 
 ## Module evidence
 
-**Evidence:** 12 outcomes · 12 by rows · CC 13
+**Evidence:** 13 outcomes · 13 by rows · CC 14
 
-**Mutation:** 15 variants · 14 by rows · 1 equivalent (exhaustive)
+**Mutation:** 16 variants · 15 by rows · 1 equivalent (exhaustive)
 
 ## Trust
 

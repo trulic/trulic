@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
 using Trulic.Compiler.Syntax.Views;
@@ -141,36 +142,35 @@ public static class MissingImportRewriter
         var (indexOf, shared) = SourceRewriteSupport.BuildUniqueModuleIndex(analysis.Modules);
         // Across projects, an import reaches only the importer's own project and the projects it references.
         var projectOf = projects?.ByModule(analysis.Modules, paths);
-        bool Importable(string from, MissingImport import) =>
-            projectOf is null
-            || !projectOf.TryGetValue(from, out var own)
-            || !projectOf.TryGetValue(import.Module, out var other)
-            || ReferenceEquals(own, other)
-            || (own.References(other)
-                && boundModules.FirstOrDefault(m => m.Name == import.Module) is { } declaring
-                && VisibilityAnalyzer.Exports(declaring.Syntax, import.Name));
 
         var missing = sources.Select(_ => new List<MissingImport>()).ToList();
         foreach (var (moduleName, diagnostic) in analysis.ModuleDiagnostics)
         {
             if (diagnostic.MissingImport is not { } import
                 || moduleName is null || shared.Contains(moduleName)
-                || !indexOf.TryGetValue(moduleName, out var index)
-                || !Importable(moduleName, import))
+                || !indexOf.TryGetValue(moduleName, out var index))
                 continue;
             missing[index].Add(import);
         }
 
-        var edges = boundModules
-            .GroupBy(module => module.Name, StringComparer.Ordinal)
-            .ToDictionary(
-                group => group.Key,
-                group => new HashSet<string>(group.SelectMany(module => module.Imports).Select(import => import.Module), StringComparer.Ordinal),
-                StringComparer.Ordinal);
-        for (var i = 0; i < missing.Count; i++)
+        var added = Added(boundModules, projectOf, missing);
+        return [.. sources.Select((source, i) => Apply(source, Plan(source, added[i])))];
+    }
+
+    /// <summary>The imports of <paramref name="missing"/> that each module gets, in the order of
+    /// <paramref name="modules"/>. An import stays out when no reference reaches the declaration, or when it closes a
+    /// cycle with the imports that the modules have and those added before it.</summary>
+    internal static IReadOnlyList<IReadOnlyList<MissingImport>> Added(
+        IReadOnlyList<BoundModule> modules, IReadOnlyDictionary<string, ProjectBoundaries.Project>? projectOf,
+        IReadOnlyList<IReadOnlyList<MissingImport>> missing)
+    {
+        var edges = Edges(modules);
+        var added = new List<IReadOnlyList<MissingImport>>();
+        for (var i = 0; i < modules.Count; i++)
         {
-            var from = boundModules[i].Name;
-            missing[i] = missing[i]
+            var from = modules[i].Name;
+            added.Add([.. missing[i]
+                .Where(import => Importable(modules, projectOf, from, import))
                 .OrderBy(import => import.Module, StringComparer.Ordinal)
                 .Where(import =>
                 {
@@ -178,11 +178,34 @@ public static class MissingImportRewriter
                         return false;
                     edges[from].Add(import.Module);
                     return true;
-                })
-                .ToList();
+                })]);
         }
-        return [.. sources.Select((source, i) => Apply(source, Plan(source, missing[i])))];
+        return added;
     }
+
+    /// <summary>Whether the module <paramref name="from"/> can take <paramref name="import"/>: a reference reaches the
+    /// declaration, and the import closes no cycle.</summary>
+    internal static bool Allows(
+        IReadOnlyList<BoundModule> modules, IReadOnlyDictionary<string, ProjectBoundaries.Project>? projectOf, string from, MissingImport import) =>
+        Importable(modules, projectOf, from, import) && !Reaches(Edges(modules), import.Module, from);
+
+    private static bool Importable(
+        IReadOnlyList<BoundModule> modules, IReadOnlyDictionary<string, ProjectBoundaries.Project>? projectOf, string from, MissingImport import) =>
+        projectOf is null
+        || !projectOf.TryGetValue(from, out var own)
+        || !projectOf.TryGetValue(import.Module, out var other)
+        || ReferenceEquals(own, other)
+        || (own.References(other)
+            && modules.FirstOrDefault(m => m.Name == import.Module) is { } declaring
+            && VisibilityAnalyzer.Exports(declaring.Syntax, import.Name));
+
+    private static Dictionary<string, HashSet<string>> Edges(IReadOnlyList<BoundModule> modules) =>
+        modules
+            .GroupBy(module => module.Name, StringComparer.Ordinal)
+            .ToDictionary(
+                group => group.Key,
+                group => new HashSet<string>(group.SelectMany(module => module.Imports).Select(import => import.Module), StringComparer.Ordinal),
+                StringComparer.Ordinal);
 
     private static bool Reaches(Dictionary<string, HashSet<string>> edges, string from, string target)
     {

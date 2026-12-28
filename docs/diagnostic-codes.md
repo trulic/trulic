@@ -8,345 +8,346 @@
 
 | Code | Name |
 | ---- | ---- |
-| TRULIC0001 | GeneratedCodeCompileFailure |
+| <a id="trulic0001"></a>TRULIC0001 | GeneratedCodeCompileFailure |
 
 ## 1xxx — Syntax (lexer, parser, structural token-stream errors)
 
 | Code | Name |
 | ---- | ---- |
-| TRULIC1001 | UnexpectedToken |
-| TRULIC1002 | UnterminatedString |
-| TRULIC1003 | InvalidLiteral |
-| TRULIC1004 | ExpectedDeclaration |
-| TRULIC1006 | UnexpectedCharacter |
-| TRULIC1007 | InvalidStringEscape |
-| TRULIC1008 | DoubleUnderscoreIdentifier |
-| TRULIC1009 | UnterminatedBlockComment |
-| TRULIC1010 | NamespaceClauseRemoved |
-| TRULIC1011 | EnumMemberPayload |
-| TRULIC1012 | AmbiguousRoundedOperand |
-| TRULIC1013 | RoundedDivisionByOne |
-| TRULIC1014 | ReservedTransitionForm |
-| TRULIC1015 | VerificationOutOfPlace |
-| TRULIC1016 | NestsTooDeep |
-| TRULIC1017 | TextDirectionCharacter |
-| TRULIC1018 | UnreadableText |
+| <a id="trulic1001"></a>TRULIC1001 | UnexpectedToken |
+| <a id="trulic1002"></a>TRULIC1002 | UnterminatedString |
+| <a id="trulic1003"></a>TRULIC1003 | InvalidLiteral |
+| <a id="trulic1004"></a>TRULIC1004 | ExpectedDeclaration |
+| <a id="trulic1006"></a>TRULIC1006 | UnexpectedCharacter |
+| <a id="trulic1007"></a>TRULIC1007 | InvalidStringEscape |
+| <a id="trulic1008"></a>TRULIC1008 | DoubleUnderscoreIdentifier |
+| <a id="trulic1009"></a>TRULIC1009 | UnterminatedBlockComment |
+| <a id="trulic1010"></a>TRULIC1010 | NamespaceClauseRemoved |
+| <a id="trulic1011"></a>TRULIC1011 | EnumMemberPayload |
+| <a id="trulic1012"></a>TRULIC1012 | AmbiguousRoundedOperand |
+| <a id="trulic1013"></a>TRULIC1013 | RoundedDivisionByOne |
+| <a id="trulic1014"></a>TRULIC1014 | ReservedTransitionForm |
+| <a id="trulic1015"></a>TRULIC1015 | VerificationOutOfPlace |
+| <a id="trulic1016"></a>TRULIC1016 | NestsTooDeep |
+| <a id="trulic1017"></a>TRULIC1017 | TextDirectionCharacter |
+| <a id="trulic1018"></a>TRULIC1018 | UnreadableText |
 
 ## 2xxx — Semantic analysis (types, traits, transitions, entities)
 
 | Code | Name |
 | ---- | ---- |
-| TRULIC2001 | UndefinedType |
-| TRULIC2002 | UndefinedSymbol |
-| TRULIC2003 | DuplicateDeclaration |
-| TRULIC2004 | TypeMismatch |
-| TRULIC2005 | TraitNotSatisfied |
-| TRULIC2006 | InvalidTransitionState |
-| TRULIC2007 | UndeclaredRejection |
-| TRULIC2008 | InvalidCapability |
-| TRULIC2009 | UnresolvedImport |
-| TRULIC2010 | InvalidFieldAccess |
-| TRULIC2013 | UnreachableTableRow |
-| TRULIC2014 | NonExhaustiveTable |
-| TRULIC2015 | InvalidTraitFieldAlias |
-| TRULIC2016 | MissingImplementBlock _(reserved — no emit site yet)_ |
-| TRULIC2019 | GenericArityMismatch |
-| TRULIC2020 | NeverArrowExists |
-| TRULIC2021 | UnreachableState |
-| TRULIC2023 | TagPropagationViolation |
-| TRULIC2025 | FulfillsWithoutVerify |
-| TRULIC2026 | NeverEverRouteExists |
-| TRULIC2027 | UnhandledRejection |
-| TRULIC2028 | IncompatibleRejection |
-| TRULIC2029 | NonExhaustiveProjection |
-| TRULIC2030 | NonExhaustiveMatch |
-| TRULIC2031 | EntityAmbiguousIdentity |
-| TRULIC2032 | EntityNoIdentityField |
-| TRULIC2033 | EntityIdentityFieldNotFound |
-| TRULIC2034 | EntityOptionalIdentityField |
-| TRULIC2035 | EntityCollectionIdentityField |
-| TRULIC2036 | DuplicateFieldName |
-| TRULIC2037 | UnknownTransitionState |
-| TRULIC2038 | RecursiveCallGraph |
-| TRULIC2039 | ExternOutsideExternModule |
-| TRULIC2040 | ExternModuleHasNonExternMember |
-| TRULIC2041 | ImplClauseOnNonExternModule |
-| TRULIC2042 | InvalidBytesLiteral |
-| TRULIC2043 | ForallClaimOnExtern |
-| TRULIC2044 | ResultReturnOnNonExtern |
-| TRULIC2045 | CrossModuleTypeCollision |
-| TRULIC2046 | TagDeclassificationViolation |
-| TRULIC2047 | UnknownTagReference |
-| TRULIC2049 | UnreachableMatchArm |
-| TRULIC2050 | NonExpressionMatchArm |
-| TRULIC2051 | ExamplesImportRestriction |
-| TRULIC2052 | BoundaryParserUnsupportedType |
-| TRULIC2053 | DivisionByZeroNotGuarded |
-| TRULIC2054 | IntegerCheckOutOfRange |
-| TRULIC2056 | MixedTransitionRejectionUnions |
-| TRULIC2058 | ReservedVariantsHolderName |
-| TRULIC2059 | BuiltInTransitionRejectionType |
-| TRULIC2060 | DuplicateModule |
-| TRULIC2061 | SelfNamedVariant |
-| TRULIC2062 | ExampleMissingField |
-| TRULIC2063 | UnsupportedTagFieldType |
-| TRULIC2064 | ExternCheckRequiresResultReturn |
-| TRULIC2065 | InvalidTransitionTargetField |
-| TRULIC2066 | UnrecognizedTransitionTarget |
-| TRULIC2067 | PositionalVariantConstruction |
-| TRULIC2068 | ColonlessFieldComparison |
-| TRULIC2069 | SubjectKeywordOutsideVerify |
-| TRULIC2070 | InvalidVariantConstructionField |
-| TRULIC2071 | ModuleFileOutsideRoot |
-| TRULIC2072 | UnmappableFolderSegment |
-| TRULIC2073 | AmbiguousFolderCasing |
-| TRULIC2074 | DuplicateCheckLabel |
-| TRULIC2075 | InvalidCheckLabelFormat |
-| TRULIC2076 | DivisionResultRequiresExactConversion |
-| TRULIC2077 | NonExhaustiveVariantMatch |
-| TRULIC2078 | TraitAliasShadowsField |
-| TRULIC2079 | TraitOperandEquality |
-| TRULIC2080 | CrossTraitFieldConflict |
-| TRULIC2081 | ImportCycle |
-| TRULIC2082 | CrossImportCollision |
-| TRULIC2085 | GuardCapabilityAccess |
-| TRULIC2086 | RedundantVariantMatchArm |
-| TRULIC2087 | LiteralPatternHostCollision |
-| TRULIC2089 | TypeParamCheckOperation |
-| TRULIC2090 | GenericIdentityField |
-| TRULIC2091 | GenericFunctionForbidden |
-| TRULIC2092 | TransitionGovernedFieldWrite |
-| TRULIC2093 | DistinctAliasMixing |
-| TRULIC2094 | AliasBaseComparison |
-| TRULIC2095 | ProjectionRejectionWithoutContract |
-| TRULIC2096 | PositionalVariantArity |
-| TRULIC2097 | GuardedArmCannotCloseMatch |
-| TRULIC2098 | ForeignUnionVariantPattern |
-| TRULIC2099 | ForeignUnionVariantValue |
-| TRULIC2100 | UnknownVariantPattern |
-| TRULIC2101 | LiteralPatternTypeMismatch |
-| TRULIC2102 | NonExhaustiveValueMatch |
-| TRULIC2103 | NonErrorTransitionRejectionType |
-| TRULIC2104 | TransitionNameCapturesEmittedType |
-| TRULIC2105 | InstantLiteralWithoutOffset |
-| TRULIC2106 | ImplicitRendering |
-| TRULIC2107 | UndefinedTemporalArithmetic |
-| TRULIC2108 | DurationLiteralNotADuration |
-| TRULIC2109 | ZonedDateTimeLiteral |
-| TRULIC2110 | InvalidBuiltInConstructor |
-| TRULIC2111 | TemporalMemberReceiver |
-| TRULIC2112 | TemporalMemberArity |
-| TRULIC2113 | TemporalMemberArgument |
-| TRULIC2114 | ScalarLiteralNamesNoValue |
-| TRULIC2115 | ScalarSlotTypeMismatch |
-| TRULIC2116 | MismatchedScalarEquality |
-| TRULIC2117 | UndefinedScalarArithmetic |
-| TRULIC2118 | BytesMemberReceiver |
-| TRULIC2119 | CallerLacksCalleeCapability |
-| TRULIC2120 | IntrinsicCallTypeMismatch |
-| TRULIC2121 | ListLiteralNeedsElementType |
-| TRULIC2122 | IntrinsicMemberReceiver |
-| TRULIC2123 | UndeclaredMember |
-| TRULIC2124 | VariantPatternOverUntypedCallback |
-| TRULIC2125 | UnorderableKey |
-| TRULIC2126 | NonScalarRelationalOperand |
-| TRULIC2127 | AliasCycle |
-| TRULIC2128 | FunctionCallArity |
-| TRULIC2129 | RecursiveValueLayout |
-| TRULIC2130 | ColorColorCallAmbiguity |
-| TRULIC2131 | QualifiedPatternOverNonUnion |
-| TRULIC2132 | IntrinsicArgumentType |
-| TRULIC2133 | BareVariantValueWithoutUnion |
-| TRULIC2134 | DuplicateEnumMember |
-| TRULIC2135 | DuplicateEnumDiscriminant |
-| TRULIC2136 | DuplicateEnumAlias |
-| TRULIC2137 | EnumDiscriminantOutOfRange |
-| TRULIC2138 | EnumMemberApplied |
-| TRULIC2139 | EffectfulCallInConditionalPosition |
-| TRULIC2141 | EffectfulCallInCheckClause |
-| TRULIC2142 | WholeNumberConstantOutsideSlotRange |
-| TRULIC2143 | OptionPayloadOutsideElementRange |
-| TRULIC2144 | TraitConformanceNotDeclared |
-| TRULIC2145 | GenericTypeArgumentsNotSpelled |
-| TRULIC2146 | GenericTypeArgumentMismatch |
-| TRULIC2147 | DeclaredTypeMismatch |
-| TRULIC2148 | ConstructionThroughAlias |
-| TRULIC2149 | NoneNeedsOptionType |
-| TRULIC2150 | TagInTypePosition |
-| TRULIC2151 | ImplementsNonTrait |
-| TRULIC2152 | ConstructionOfNonRecord |
-| TRULIC2153 | ConstructionMissingField |
-| TRULIC2154 | AliasOverTrait |
-| TRULIC2156 | DuplicateVerifyLabel |
-| TRULIC2157 | TypeNotInferred |
-| TRULIC2158 | PatternOperandNotConstant |
-| TRULIC2159 | ForeignTypeSpelling |
-| TRULIC2160 | RetiredTransitionSpelling |
-| TRULIC2161 | InitDeclaredAndUsed |
-| TRULIC2162 | NeverHoldsButRouteExists |
-| TRULIC2163 | CreationArrowNotAllowed |
-| TRULIC2164 | UngovernedGraphField |
-| TRULIC2165 | PascalCaseValueName |
-| TRULIC2166 | UnionCaseOverlap |
-| TRULIC2167 | TypeParameterUnionCase |
-| TRULIC2168 | AmbiguousUnionCase |
-| TRULIC2169 | HostMemberName |
-| TRULIC2170 | AmbiguousRejection |
-| TRULIC2171 | UnknownRejectionChannel |
-| TRULIC2172 | RejectionMessageAsPayload |
-| TRULIC2173 | SureLandingFailure |
-| TRULIC2174 | SourcePatternBindingsDiffer |
-| TRULIC2175 | MemberSpelling |
-| TRULIC2176 | PrivateDeclarationImported |
-| TRULIC2177 | InconsistentVisibility |
-| TRULIC2178 | CapabilityLabelCaseMismatch |
-| TRULIC2179 | PositionalRowInputAfterLabel |
-| TRULIC2180 | MissingRowParameter |
-| TRULIC2181 | DuplicateRowInput |
-| TRULIC2182 | UnknownRowLabel |
-| TRULIC2183 | ExtraPositionalRowInput |
-| TRULIC2184 | ForallParameterNotBound |
-| TRULIC2185 | BodyEndsWithoutValue |
-| TRULIC2186 | UnwrapRefused |
-| TRULIC2187 | SubjectMemberOrVariant |
-| TRULIC2188 | SelfComparison |
-| TRULIC2189 | NotAnEvent |
-| TRULIC2190 | BinderSpellsCase |
-| TRULIC2191 | TableRowWidthMismatch |
-| TRULIC2192 | ReservedTransitionReceiverParameter |
-| TRULIC2193 | RecursiveGenericGrowth |
-| TRULIC2194 | ReservedEmitNamespace |
-| TRULIC2195 | ImportFromUnreferencedProject |
-| TRULIC2196 | DeclarationNotExported |
-| TRULIC2197 | ReservedSelfBinder |
-| TRULIC2198 | BoundaryWireNameCollision |
-| TRULIC2199 | ExampleReferencedInProduction |
-| TRULIC2200 | GovernedCreationStateNotInitial |
-| TRULIC2201 | GovernedCreationNotAllowed |
-| TRULIC2202 | UnusedPatternBinder |
-| TRULIC2203 | UnusedBinding |
-| TRULIC2204 | UnusedParameter |
-| TRULIC2205 | RepeatedBinding |
-| TRULIC2206 | UnreachableStatement |
-| TRULIC2207 | TagAttributeConstant |
-| TRULIC2208 | ChosenConstructionRejection |
-| TRULIC2209 | VariantsHolderSpelling |
-| TRULIC2210 | ConstantCycle |
-| TRULIC2211 | ConstantWithoutValue |
-| TRULIC2212 | VerificationBeforeBody |
-| TRULIC2213 | DirectListRead |
-| TRULIC2214 | RowLeadingSubject |
-| TRULIC2215 | PatternChecksNothing |
-| TRULIC2216 | LawWithoutSubject |
-| TRULIC2217 | MissingCapabilityLabel |
-| TRULIC2220 | RetiredIsComparison |
-| TRULIC2221 | RowTagClaim |
-| TRULIC2222 | IgnoredEntityField |
-| TRULIC2225 | RetiredTableKeyword |
-| TRULIC2226 | DecisionInputNotPath |
-| TRULIC2230 | DeclaredMethodCall |
-| TRULIC2231 | ExampleCycle |
+| <a id="trulic2001"></a>TRULIC2001 | UndefinedType |
+| <a id="trulic2002"></a>TRULIC2002 | UndefinedSymbol |
+| <a id="trulic2003"></a>TRULIC2003 | DuplicateDeclaration |
+| <a id="trulic2004"></a>TRULIC2004 | TypeMismatch |
+| <a id="trulic2005"></a>TRULIC2005 | TraitNotSatisfied |
+| <a id="trulic2006"></a>TRULIC2006 | InvalidTransitionState |
+| <a id="trulic2007"></a>TRULIC2007 | UndeclaredRejection |
+| <a id="trulic2008"></a>TRULIC2008 | InvalidCapability |
+| <a id="trulic2009"></a>TRULIC2009 | UnresolvedImport |
+| <a id="trulic2010"></a>TRULIC2010 | InvalidFieldAccess |
+| <a id="trulic2013"></a>TRULIC2013 | UnreachableTableRow |
+| <a id="trulic2014"></a>TRULIC2014 | NonExhaustiveTable |
+| <a id="trulic2015"></a>TRULIC2015 | InvalidTraitFieldAlias |
+| <a id="trulic2016"></a>TRULIC2016 | MissingImplementBlock _(reserved — no emit site yet)_ |
+| <a id="trulic2019"></a>TRULIC2019 | GenericArityMismatch |
+| <a id="trulic2020"></a>TRULIC2020 | NeverArrowExists |
+| <a id="trulic2021"></a>TRULIC2021 | UnreachableState |
+| <a id="trulic2023"></a>TRULIC2023 | TagPropagationViolation |
+| <a id="trulic2025"></a>TRULIC2025 | FulfillsWithoutVerify |
+| <a id="trulic2026"></a>TRULIC2026 | NeverEverRouteExists |
+| <a id="trulic2027"></a>TRULIC2027 | UnhandledRejection |
+| <a id="trulic2028"></a>TRULIC2028 | IncompatibleRejection |
+| <a id="trulic2029"></a>TRULIC2029 | NonExhaustiveProjection |
+| <a id="trulic2030"></a>TRULIC2030 | NonExhaustiveMatch |
+| <a id="trulic2031"></a>TRULIC2031 | EntityAmbiguousIdentity |
+| <a id="trulic2032"></a>TRULIC2032 | EntityNoIdentityField |
+| <a id="trulic2033"></a>TRULIC2033 | EntityIdentityFieldNotFound |
+| <a id="trulic2034"></a>TRULIC2034 | EntityOptionalIdentityField |
+| <a id="trulic2035"></a>TRULIC2035 | EntityCollectionIdentityField |
+| <a id="trulic2036"></a>TRULIC2036 | DuplicateFieldName |
+| <a id="trulic2037"></a>TRULIC2037 | UnknownTransitionState |
+| <a id="trulic2038"></a>TRULIC2038 | RecursiveCallGraph |
+| <a id="trulic2039"></a>TRULIC2039 | ExternOutsideExternModule |
+| <a id="trulic2040"></a>TRULIC2040 | ExternModuleHasNonExternMember |
+| <a id="trulic2041"></a>TRULIC2041 | ImplClauseOnNonExternModule |
+| <a id="trulic2042"></a>TRULIC2042 | InvalidBytesLiteral |
+| <a id="trulic2043"></a>TRULIC2043 | ForallClaimOnExtern |
+| <a id="trulic2044"></a>TRULIC2044 | ResultReturnOnNonExtern |
+| <a id="trulic2045"></a>TRULIC2045 | CrossModuleTypeCollision |
+| <a id="trulic2046"></a>TRULIC2046 | TagDeclassificationViolation |
+| <a id="trulic2047"></a>TRULIC2047 | UnknownTagReference |
+| <a id="trulic2049"></a>TRULIC2049 | UnreachableMatchArm |
+| <a id="trulic2050"></a>TRULIC2050 | NonExpressionMatchArm |
+| <a id="trulic2051"></a>TRULIC2051 | ExamplesImportRestriction |
+| <a id="trulic2052"></a>TRULIC2052 | BoundaryParserUnsupportedType |
+| <a id="trulic2053"></a>TRULIC2053 | DivisionByZeroNotGuarded |
+| <a id="trulic2054"></a>TRULIC2054 | IntegerCheckOutOfRange |
+| <a id="trulic2056"></a>TRULIC2056 | MixedTransitionRejectionUnions |
+| <a id="trulic2058"></a>TRULIC2058 | ReservedVariantsHolderName |
+| <a id="trulic2059"></a>TRULIC2059 | BuiltInTransitionRejectionType |
+| <a id="trulic2060"></a>TRULIC2060 | DuplicateModule |
+| <a id="trulic2061"></a>TRULIC2061 | SelfNamedVariant |
+| <a id="trulic2062"></a>TRULIC2062 | ExampleMissingField |
+| <a id="trulic2063"></a>TRULIC2063 | UnsupportedTagFieldType |
+| <a id="trulic2064"></a>TRULIC2064 | ExternCheckRequiresResultReturn |
+| <a id="trulic2065"></a>TRULIC2065 | InvalidTransitionTargetField |
+| <a id="trulic2066"></a>TRULIC2066 | UnrecognizedTransitionTarget |
+| <a id="trulic2067"></a>TRULIC2067 | PositionalVariantConstruction |
+| <a id="trulic2068"></a>TRULIC2068 | ColonlessFieldComparison |
+| <a id="trulic2069"></a>TRULIC2069 | SubjectKeywordOutsideVerify |
+| <a id="trulic2070"></a>TRULIC2070 | InvalidVariantConstructionField |
+| <a id="trulic2071"></a>TRULIC2071 | ModuleFileOutsideRoot |
+| <a id="trulic2072"></a>TRULIC2072 | UnmappableFolderSegment |
+| <a id="trulic2073"></a>TRULIC2073 | AmbiguousFolderCasing |
+| <a id="trulic2074"></a>TRULIC2074 | DuplicateCheckLabel |
+| <a id="trulic2075"></a>TRULIC2075 | InvalidCheckLabelFormat |
+| <a id="trulic2076"></a>TRULIC2076 | DivisionResultRequiresExactConversion |
+| <a id="trulic2077"></a>TRULIC2077 | NonExhaustiveVariantMatch |
+| <a id="trulic2078"></a>TRULIC2078 | TraitAliasShadowsField |
+| <a id="trulic2079"></a>TRULIC2079 | TraitOperandEquality |
+| <a id="trulic2080"></a>TRULIC2080 | CrossTraitFieldConflict |
+| <a id="trulic2081"></a>TRULIC2081 | ImportCycle |
+| <a id="trulic2082"></a>TRULIC2082 | CrossImportCollision |
+| <a id="trulic2085"></a>TRULIC2085 | GuardCapabilityAccess |
+| <a id="trulic2086"></a>TRULIC2086 | RedundantVariantMatchArm |
+| <a id="trulic2087"></a>TRULIC2087 | LiteralPatternHostCollision |
+| <a id="trulic2089"></a>TRULIC2089 | TypeParamCheckOperation |
+| <a id="trulic2090"></a>TRULIC2090 | GenericIdentityField |
+| <a id="trulic2091"></a>TRULIC2091 | GenericFunctionForbidden |
+| <a id="trulic2092"></a>TRULIC2092 | TransitionGovernedFieldWrite |
+| <a id="trulic2093"></a>TRULIC2093 | DistinctAliasMixing |
+| <a id="trulic2094"></a>TRULIC2094 | AliasBaseComparison |
+| <a id="trulic2095"></a>TRULIC2095 | ProjectionRejectionWithoutContract |
+| <a id="trulic2096"></a>TRULIC2096 | PositionalVariantArity |
+| <a id="trulic2097"></a>TRULIC2097 | GuardedArmCannotCloseMatch |
+| <a id="trulic2098"></a>TRULIC2098 | ForeignUnionVariantPattern |
+| <a id="trulic2099"></a>TRULIC2099 | ForeignUnionVariantValue |
+| <a id="trulic2100"></a>TRULIC2100 | UnknownVariantPattern |
+| <a id="trulic2101"></a>TRULIC2101 | LiteralPatternTypeMismatch |
+| <a id="trulic2102"></a>TRULIC2102 | NonExhaustiveValueMatch |
+| <a id="trulic2103"></a>TRULIC2103 | NonErrorTransitionRejectionType |
+| <a id="trulic2104"></a>TRULIC2104 | TransitionNameCapturesEmittedType |
+| <a id="trulic2105"></a>TRULIC2105 | InstantLiteralWithoutOffset |
+| <a id="trulic2106"></a>TRULIC2106 | ImplicitRendering |
+| <a id="trulic2107"></a>TRULIC2107 | UndefinedTemporalArithmetic |
+| <a id="trulic2108"></a>TRULIC2108 | DurationLiteralNotADuration |
+| <a id="trulic2109"></a>TRULIC2109 | ZonedDateTimeLiteral |
+| <a id="trulic2110"></a>TRULIC2110 | InvalidBuiltInConstructor |
+| <a id="trulic2111"></a>TRULIC2111 | TemporalMemberReceiver |
+| <a id="trulic2112"></a>TRULIC2112 | TemporalMemberArity |
+| <a id="trulic2113"></a>TRULIC2113 | TemporalMemberArgument |
+| <a id="trulic2114"></a>TRULIC2114 | ScalarLiteralNamesNoValue |
+| <a id="trulic2115"></a>TRULIC2115 | ScalarSlotTypeMismatch |
+| <a id="trulic2116"></a>TRULIC2116 | MismatchedScalarEquality |
+| <a id="trulic2117"></a>TRULIC2117 | UndefinedScalarArithmetic |
+| <a id="trulic2118"></a>TRULIC2118 | BytesMemberReceiver |
+| <a id="trulic2119"></a>TRULIC2119 | CallerLacksCalleeCapability |
+| <a id="trulic2120"></a>TRULIC2120 | IntrinsicCallTypeMismatch |
+| <a id="trulic2121"></a>TRULIC2121 | ListLiteralNeedsElementType |
+| <a id="trulic2122"></a>TRULIC2122 | IntrinsicMemberReceiver |
+| <a id="trulic2123"></a>TRULIC2123 | UndeclaredMember |
+| <a id="trulic2124"></a>TRULIC2124 | VariantPatternOverUntypedCallback |
+| <a id="trulic2125"></a>TRULIC2125 | UnorderableKey |
+| <a id="trulic2126"></a>TRULIC2126 | NonScalarRelationalOperand |
+| <a id="trulic2127"></a>TRULIC2127 | AliasCycle |
+| <a id="trulic2128"></a>TRULIC2128 | FunctionCallArity |
+| <a id="trulic2129"></a>TRULIC2129 | RecursiveValueLayout |
+| <a id="trulic2130"></a>TRULIC2130 | ColorColorCallAmbiguity |
+| <a id="trulic2131"></a>TRULIC2131 | QualifiedPatternOverNonUnion |
+| <a id="trulic2132"></a>TRULIC2132 | IntrinsicArgumentType |
+| <a id="trulic2133"></a>TRULIC2133 | BareVariantValueWithoutUnion |
+| <a id="trulic2134"></a>TRULIC2134 | DuplicateEnumMember |
+| <a id="trulic2135"></a>TRULIC2135 | DuplicateEnumDiscriminant |
+| <a id="trulic2136"></a>TRULIC2136 | DuplicateEnumAlias |
+| <a id="trulic2137"></a>TRULIC2137 | EnumDiscriminantOutOfRange |
+| <a id="trulic2138"></a>TRULIC2138 | EnumMemberApplied |
+| <a id="trulic2139"></a>TRULIC2139 | EffectfulCallInConditionalPosition |
+| <a id="trulic2141"></a>TRULIC2141 | EffectfulCallInCheckClause |
+| <a id="trulic2142"></a>TRULIC2142 | WholeNumberConstantOutsideSlotRange |
+| <a id="trulic2143"></a>TRULIC2143 | OptionPayloadOutsideElementRange |
+| <a id="trulic2144"></a>TRULIC2144 | TraitConformanceNotDeclared |
+| <a id="trulic2145"></a>TRULIC2145 | GenericTypeArgumentsNotSpelled |
+| <a id="trulic2146"></a>TRULIC2146 | GenericTypeArgumentMismatch |
+| <a id="trulic2147"></a>TRULIC2147 | DeclaredTypeMismatch |
+| <a id="trulic2148"></a>TRULIC2148 | ConstructionThroughAlias |
+| <a id="trulic2149"></a>TRULIC2149 | NoneNeedsOptionType |
+| <a id="trulic2150"></a>TRULIC2150 | TagInTypePosition |
+| <a id="trulic2151"></a>TRULIC2151 | ImplementsNonTrait |
+| <a id="trulic2152"></a>TRULIC2152 | ConstructionOfNonRecord |
+| <a id="trulic2153"></a>TRULIC2153 | ConstructionMissingField |
+| <a id="trulic2154"></a>TRULIC2154 | AliasOverTrait |
+| <a id="trulic2156"></a>TRULIC2156 | DuplicateVerifyLabel |
+| <a id="trulic2157"></a>TRULIC2157 | TypeNotInferred |
+| <a id="trulic2158"></a>TRULIC2158 | PatternOperandNotConstant |
+| <a id="trulic2159"></a>TRULIC2159 | ForeignTypeSpelling |
+| <a id="trulic2160"></a>TRULIC2160 | RetiredTransitionSpelling |
+| <a id="trulic2161"></a>TRULIC2161 | InitDeclaredAndUsed |
+| <a id="trulic2162"></a>TRULIC2162 | NeverHoldsButRouteExists |
+| <a id="trulic2163"></a>TRULIC2163 | CreationArrowNotAllowed |
+| <a id="trulic2164"></a>TRULIC2164 | UngovernedGraphField |
+| <a id="trulic2165"></a>TRULIC2165 | PascalCaseValueName |
+| <a id="trulic2166"></a>TRULIC2166 | UnionCaseOverlap |
+| <a id="trulic2167"></a>TRULIC2167 | TypeParameterUnionCase |
+| <a id="trulic2168"></a>TRULIC2168 | AmbiguousUnionCase |
+| <a id="trulic2169"></a>TRULIC2169 | HostMemberName |
+| <a id="trulic2170"></a>TRULIC2170 | AmbiguousRejection |
+| <a id="trulic2171"></a>TRULIC2171 | UnknownRejectionChannel |
+| <a id="trulic2172"></a>TRULIC2172 | RejectionMessageAsPayload |
+| <a id="trulic2173"></a>TRULIC2173 | SureLandingFailure |
+| <a id="trulic2174"></a>TRULIC2174 | SourcePatternBindingsDiffer |
+| <a id="trulic2175"></a>TRULIC2175 | MemberSpelling |
+| <a id="trulic2176"></a>TRULIC2176 | PrivateDeclarationImported |
+| <a id="trulic2177"></a>TRULIC2177 | InconsistentVisibility |
+| <a id="trulic2178"></a>TRULIC2178 | CapabilityLabelCaseMismatch |
+| <a id="trulic2179"></a>TRULIC2179 | PositionalRowInputAfterLabel |
+| <a id="trulic2180"></a>TRULIC2180 | MissingRowParameter |
+| <a id="trulic2181"></a>TRULIC2181 | DuplicateRowInput |
+| <a id="trulic2182"></a>TRULIC2182 | UnknownRowLabel |
+| <a id="trulic2183"></a>TRULIC2183 | ExtraPositionalRowInput |
+| <a id="trulic2184"></a>TRULIC2184 | ForallParameterNotBound |
+| <a id="trulic2185"></a>TRULIC2185 | BodyEndsWithoutValue |
+| <a id="trulic2186"></a>TRULIC2186 | UnwrapRefused |
+| <a id="trulic2187"></a>TRULIC2187 | SubjectMemberOrVariant |
+| <a id="trulic2188"></a>TRULIC2188 | SelfComparison |
+| <a id="trulic2189"></a>TRULIC2189 | NotAnEvent |
+| <a id="trulic2190"></a>TRULIC2190 | BinderSpellsCase |
+| <a id="trulic2191"></a>TRULIC2191 | TableRowWidthMismatch |
+| <a id="trulic2192"></a>TRULIC2192 | ReservedTransitionReceiverParameter |
+| <a id="trulic2193"></a>TRULIC2193 | RecursiveGenericGrowth |
+| <a id="trulic2194"></a>TRULIC2194 | ReservedEmitNamespace |
+| <a id="trulic2195"></a>TRULIC2195 | ImportFromUnreferencedProject |
+| <a id="trulic2196"></a>TRULIC2196 | DeclarationNotExported |
+| <a id="trulic2197"></a>TRULIC2197 | ReservedSelfBinder |
+| <a id="trulic2198"></a>TRULIC2198 | BoundaryWireNameCollision |
+| <a id="trulic2199"></a>TRULIC2199 | ExampleReferencedInProduction |
+| <a id="trulic2200"></a>TRULIC2200 | GovernedCreationStateNotInitial |
+| <a id="trulic2201"></a>TRULIC2201 | GovernedCreationNotAllowed |
+| <a id="trulic2202"></a>TRULIC2202 | UnusedPatternBinder |
+| <a id="trulic2203"></a>TRULIC2203 | UnusedBinding |
+| <a id="trulic2204"></a>TRULIC2204 | UnusedParameter |
+| <a id="trulic2205"></a>TRULIC2205 | RepeatedBinding |
+| <a id="trulic2206"></a>TRULIC2206 | UnreachableStatement |
+| <a id="trulic2207"></a>TRULIC2207 | TagAttributeConstant |
+| <a id="trulic2208"></a>TRULIC2208 | ChosenConstructionRejection |
+| <a id="trulic2209"></a>TRULIC2209 | VariantsHolderSpelling |
+| <a id="trulic2210"></a>TRULIC2210 | ConstantCycle |
+| <a id="trulic2211"></a>TRULIC2211 | ConstantWithoutValue |
+| <a id="trulic2212"></a>TRULIC2212 | VerificationBeforeBody |
+| <a id="trulic2213"></a>TRULIC2213 | DirectListRead |
+| <a id="trulic2214"></a>TRULIC2214 | RowLeadingSubject |
+| <a id="trulic2215"></a>TRULIC2215 | PatternChecksNothing |
+| <a id="trulic2216"></a>TRULIC2216 | LawWithoutSubject |
+| <a id="trulic2217"></a>TRULIC2217 | MissingCapabilityLabel |
+| <a id="trulic2220"></a>TRULIC2220 | RetiredIsComparison |
+| <a id="trulic2221"></a>TRULIC2221 | RowTagClaim |
+| <a id="trulic2222"></a>TRULIC2222 | IgnoredEntityField |
+| <a id="trulic2225"></a>TRULIC2225 | RetiredTableKeyword |
+| <a id="trulic2226"></a>TRULIC2226 | DecisionInputNotPath |
+| <a id="trulic2230"></a>TRULIC2230 | DeclaredMethodCall |
+| <a id="trulic2231"></a>TRULIC2231 | ExampleCycle |
+| <a id="trulic2232"></a>TRULIC2232 | UnusedImport |
 
 ## 3xxx — Verification & contracts (obligations, `verify … forall`, extern purity)
 
 | Code | Name |
 | ---- | ---- |
-| TRULIC3001 | MissingHappyPathVerification |
-| TRULIC3002 | MissingRejectionVerification |
-| TRULIC3003 | DeadContractMember |
-| TRULIC3004 | ClosedRejectionSetViolation |
-| TRULIC3005 | UntakenOutcome |
-| TRULIC3006 | ProofRefusedNonExactOperation |
-| TRULIC3007 | ProofUndischarged |
-| TRULIC3008 | ForallSamplingRefused |
-| TRULIC3009 | ForallBindingUnresolved |
-| TRULIC3010 | VerifyFailed |
-| TRULIC3011 | ImpureExternImplementation |
-| TRULIC3012 | ExternImplFileNotFound |
-| TRULIC3013 | ProofTaintedByExtern |
-| TRULIC3014 | ExternMissingTestVectors |
-| TRULIC3015 | ProofDischargeTimedOut |
-| TRULIC3016 | ProofRefusedDefectReachable |
-| TRULIC3017 | IndistinguishableMutationVariant |
-| TRULIC3018 | ProofAssumptionEvidence |
-| TRULIC3019 | ExternMissingJustification |
-| TRULIC3020 | UnprovenLanding |
-| TRULIC3021 | LandingSoundnessAlarm |
-| TRULIC3022 | UnreachableOutcome |
-| TRULIC3023 | ComplexityCeilingExceeded |
-| TRULIC3024 | ToolchainDisagreement |
-| TRULIC3025 | EmptyClaimDomain |
-| TRULIC3026 | ConfirmedDefect |
-| TRULIC3027 | IncompleteDecision |
+| <a id="trulic3001"></a>TRULIC3001 | MissingHappyPathVerification |
+| <a id="trulic3002"></a>TRULIC3002 | MissingRejectionVerification |
+| <a id="trulic3003"></a>TRULIC3003 | DeadContractMember |
+| <a id="trulic3004"></a>TRULIC3004 | ClosedRejectionSetViolation |
+| <a id="trulic3005"></a>TRULIC3005 | UntakenOutcome |
+| <a id="trulic3006"></a>TRULIC3006 | ProofRefusedNonExactOperation |
+| <a id="trulic3007"></a>TRULIC3007 | ProofUndischarged |
+| <a id="trulic3008"></a>TRULIC3008 | ForallSamplingRefused |
+| <a id="trulic3009"></a>TRULIC3009 | ForallBindingUnresolved |
+| <a id="trulic3010"></a>TRULIC3010 | VerifyFailed |
+| <a id="trulic3011"></a>TRULIC3011 | ImpureExternImplementation |
+| <a id="trulic3012"></a>TRULIC3012 | ExternImplFileNotFound |
+| <a id="trulic3013"></a>TRULIC3013 | ProofTaintedByExtern |
+| <a id="trulic3014"></a>TRULIC3014 | ExternMissingTestVectors |
+| <a id="trulic3015"></a>TRULIC3015 | ProofDischargeTimedOut |
+| <a id="trulic3016"></a>TRULIC3016 | ProofRefusedDefectReachable |
+| <a id="trulic3017"></a>TRULIC3017 | IndistinguishableMutationVariant |
+| <a id="trulic3018"></a>TRULIC3018 | ProofAssumptionEvidence |
+| <a id="trulic3019"></a>TRULIC3019 | ExternMissingJustification |
+| <a id="trulic3020"></a>[TRULIC3020](explanations/TRULIC3020.md) | UnprovenLanding |
+| <a id="trulic3021"></a>TRULIC3021 | LandingSoundnessAlarm |
+| <a id="trulic3022"></a>TRULIC3022 | UnreachableOutcome |
+| <a id="trulic3023"></a>TRULIC3023 | ComplexityCeilingExceeded |
+| <a id="trulic3024"></a>TRULIC3024 | ToolchainDisagreement |
+| <a id="trulic3025"></a>TRULIC3025 | EmptyClaimDomain |
+| <a id="trulic3026"></a>TRULIC3026 | ConfirmedDefect |
+| <a id="trulic3027"></a>TRULIC3027 | IncompleteDecision |
 
 ## 4xxx — Configuration (trulic.json)
 
 | Code | Name |
 | ---- | ---- |
-| TRULIC4001 | ConfigJsonParseError |
-| TRULIC4002 | ConfigUnknownField |
-| TRULIC4003 | ConfigTrackerMissingIdPlaceholder |
-| TRULIC4004 | ConfigInvalidSeverityValue |
-| TRULIC4005 | ConfigUnknownDiagnosticCode |
-| TRULIC4006 | ConfigNonOverridableDiagnosticCode |
-| TRULIC4007 | FulfillsUnknownTracker |
-| TRULIC4008 | ConfigInvalidNamespacePrefix |
-| TRULIC4009 | ConfigInvalidModuleNames |
-| TRULIC4010 | ConfigInvalidExclude |
-| TRULIC4011 | GeneratorNoProjectConfig |
-| TRULIC4012 | ConfigDocsWithoutIndex |
-| TRULIC4013 | ConfigNestedRoot |
-| TRULIC4014 | ConfigNoSources |
-| TRULIC4015 | ConfigInvalidReference |
-| TRULIC4016 | ConfigReferenceCycle |
-| TRULIC4017 | ConfigInvalidProjects |
-| TRULIC4018 | ReferenceDoesNotAnalyze |
-| TRULIC4019 | SourceOutsideWorkspaceMember |
-| TRULIC4020 | ProjectReferenceMismatch |
-| TRULIC4021 | WorkspaceTrackerConflict |
-| TRULIC4022 | ConfigInvalidBoundary |
-| TRULIC4023 | ConfigInvalidLayout |
-| TRULIC4024 | LibraryUndeclaredHostSource |
-| TRULIC4025 | ExternImplUnrelatedDeclaration |
+| <a id="trulic4001"></a>TRULIC4001 | ConfigJsonParseError |
+| <a id="trulic4002"></a>TRULIC4002 | ConfigUnknownField |
+| <a id="trulic4003"></a>TRULIC4003 | ConfigTrackerMissingIdPlaceholder |
+| <a id="trulic4004"></a>TRULIC4004 | ConfigInvalidSeverityValue |
+| <a id="trulic4005"></a>TRULIC4005 | ConfigUnknownDiagnosticCode |
+| <a id="trulic4006"></a>TRULIC4006 | ConfigNonOverridableDiagnosticCode |
+| <a id="trulic4007"></a>TRULIC4007 | FulfillsUnknownTracker |
+| <a id="trulic4008"></a>TRULIC4008 | ConfigInvalidNamespacePrefix |
+| <a id="trulic4009"></a>TRULIC4009 | ConfigInvalidModuleNames |
+| <a id="trulic4010"></a>TRULIC4010 | ConfigInvalidExclude |
+| <a id="trulic4011"></a>TRULIC4011 | GeneratorNoProjectConfig |
+| <a id="trulic4012"></a>TRULIC4012 | ConfigDocsWithoutIndex |
+| <a id="trulic4013"></a>TRULIC4013 | ConfigNestedRoot |
+| <a id="trulic4014"></a>TRULIC4014 | ConfigNoSources |
+| <a id="trulic4015"></a>TRULIC4015 | ConfigInvalidReference |
+| <a id="trulic4016"></a>TRULIC4016 | ConfigReferenceCycle |
+| <a id="trulic4017"></a>TRULIC4017 | ConfigInvalidProjects |
+| <a id="trulic4018"></a>TRULIC4018 | ReferenceDoesNotAnalyze |
+| <a id="trulic4019"></a>TRULIC4019 | SourceOutsideWorkspaceMember |
+| <a id="trulic4020"></a>TRULIC4020 | ProjectReferenceMismatch |
+| <a id="trulic4021"></a>TRULIC4021 | WorkspaceTrackerConflict |
+| <a id="trulic4022"></a>TRULIC4022 | ConfigInvalidBoundary |
+| <a id="trulic4023"></a>TRULIC4023 | ConfigInvalidLayout |
+| <a id="trulic4024"></a>TRULIC4024 | LibraryUndeclaredHostSource |
+| <a id="trulic4025"></a>TRULIC4025 | ExternImplUnrelatedDeclaration |
 
 ## 5xxx — Refactoring refusals (rename / move / extract)
 
 | Code | Name |
 | ---- | ---- |
-| TRULIC5001 | RenameBuiltInSymbol |
-| TRULIC5002 | RenameOutsideWorkspace |
-| TRULIC5003 | RenameInformationalSymbol |
-| TRULIC5004 | RenameConflict |
-| TRULIC5005 | RenameInvalidName |
-| TRULIC5006 | MoveCreatesImportCycle |
-| TRULIC5007 | MoveTargetIsExternModule |
-| TRULIC5008 | RefactorRequiresFileOperations |
-| TRULIC5009 | ExtractInvalidSelection |
-| TRULIC5010 | RenameAmbiguousSymbol |
-| TRULIC5011 | RefactorWouldDropComment |
-| TRULIC5012 | RefactorAddsError |
+| <a id="trulic5001"></a>TRULIC5001 | RenameBuiltInSymbol |
+| <a id="trulic5002"></a>TRULIC5002 | RenameOutsideWorkspace |
+| <a id="trulic5003"></a>TRULIC5003 | RenameInformationalSymbol |
+| <a id="trulic5004"></a>TRULIC5004 | RenameConflict |
+| <a id="trulic5005"></a>TRULIC5005 | RenameInvalidName |
+| <a id="trulic5006"></a>TRULIC5006 | MoveCreatesImportCycle |
+| <a id="trulic5007"></a>TRULIC5007 | MoveTargetIsExternModule |
+| <a id="trulic5008"></a>TRULIC5008 | RefactorRequiresFileOperations |
+| <a id="trulic5009"></a>TRULIC5009 | ExtractInvalidSelection |
+| <a id="trulic5010"></a>TRULIC5010 | RenameAmbiguousSymbol |
+| <a id="trulic5011"></a>TRULIC5011 | RefactorWouldDropComment |
+| <a id="trulic5012"></a>TRULIC5012 | RefactorAddsError |
 
 ## 6xxx — Refactoring suggestions (lints)
 
 | Code | Name |
 | ---- | ---- |
-| TRULIC6001 | IfRejectShouldBePrecondition |
-| TRULIC6002 | LetBoundIfRejectShouldBePrecondition |
-| TRULIC6003 | CompoundIfRejectShouldBePrecondition |
-| TRULIC6004 | IfRejectChainShouldBePreconditions |
-| TRULIC6005 | FilenameDoesNotMatchModuleLeaf |
-| TRULIC6006 | SameTypedRowInputsShouldBeLabelled |
-| TRULIC6008 | CountByFilteredLength |
+| <a id="trulic6001"></a>TRULIC6001 | IfRejectShouldBePrecondition |
+| <a id="trulic6002"></a>TRULIC6002 | LetBoundIfRejectShouldBePrecondition |
+| <a id="trulic6003"></a>TRULIC6003 | CompoundIfRejectShouldBePrecondition |
+| <a id="trulic6004"></a>TRULIC6004 | IfRejectChainShouldBePreconditions |
+| <a id="trulic6005"></a>TRULIC6005 | FilenameDoesNotMatchModuleLeaf |
+| <a id="trulic6006"></a>TRULIC6006 | SameTypedRowInputsShouldBeLabelled |
+| <a id="trulic6008"></a>TRULIC6008 | CountByFilteredLength |
 
 ## 8xxx — Tool-internal errors
 
 | Code | Name |
 | ---- | ---- |
-| TRULIC8001 | EncoderInternalFailure |
+| <a id="trulic8001"></a>TRULIC8001 | EncoderInternalFailure |
 
 ## 9xxx — Formatter / style
 
 | Code | Name |
 | ---- | ---- |
-| TRULIC9001 | FileNotFormatted |
-| TRULIC9002 | FormatterWouldDropComment |
+| <a id="trulic9001"></a>TRULIC9001 | FileNotFormatted |
+| <a id="trulic9002"></a>TRULIC9002 | FormatterWouldDropComment |

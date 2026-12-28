@@ -1534,7 +1534,7 @@ public sealed class CompileCommandTests
             var (exit, output) = RunVerify(dir, "--report", "html=out.html");
             Assert.Equal(1, exit);
             Assert.Contains(
-                "Error: Unknown --report kind 'html'. Valid: junit, trx, cobertura, proofs.",
+                "Error: Unknown --report kind 'html'. Valid: junit, trx, cobertura, proofs, diagnostics.",
                 output,
                 StringComparison.Ordinal);
             Assert.False(Directory.Exists(Path.Combine(dir, "docs")), "an invalid command line rendered docs");
@@ -1545,7 +1545,7 @@ public sealed class CompileCommandTests
     [InlineData("junit", "--report takes <kind>=<path>, such as junit=results.xml; got 'junit'.")]
     [InlineData("=a.xml", "--report takes <kind>=<path>, such as junit=results.xml; got '=a.xml'.")]
     [InlineData("junit=", "--report takes <kind>=<path>, such as junit=results.xml; got 'junit='.")]
-    [InlineData("JUnit=a.xml", "Unknown --report kind 'JUnit'. Valid: junit, trx, cobertura, proofs.")]
+    [InlineData("JUnit=a.xml", "Unknown --report kind 'JUnit'. Valid: junit, trx, cobertura, proofs, diagnostics.")]
     public void MalformedReportSpec_ExitsOne(string spec, string message)
     {
         InTempWorkspace(PassingModule, dir =>

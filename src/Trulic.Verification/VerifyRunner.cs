@@ -155,6 +155,7 @@ public static class VerifyRunner
             new Dictionary<string, IReadOnlyList<Coverage.OutcomeKey>>();
         IReadOnlyDictionary<string, IReadOnlySet<Coverage.OutcomeKey>> deadOutcomes =
             new Dictionary<string, IReadOnlySet<Coverage.OutcomeKey>>();
+        IReadOnlyList<DeadOutcomeRule.Finding> deadOutcomeFindings = [];
         IReadOnlyDictionary<string, IReadOnlySet<Coverage.OutcomeKey>> untakenOutcomes =
             new Dictionary<string, IReadOnlySet<Coverage.OutcomeKey>>();
         IReadOnlyList<RowSuggestion.Suggested> suggestedRows = [];
@@ -179,6 +180,7 @@ public static class VerifyRunner
                 Analysis = analysisResult,
                 ClaimOutcomes = claimOutcomes,
                 DeadOutcomes = deadOutcomes,
+                DeadOutcomeFindings = deadOutcomeFindings,
                 UntakenOutcomes = untakenOutcomes,
                 SuggestedRows = suggestedRows,
                 Inputs = inputs,
@@ -280,6 +282,7 @@ public static class VerifyRunner
             cancellationToken: cancellationToken, limitToModules: ownModules);
         results = results.Concat(DeadOutcomeRule.ResourceResults(deadOutput, parsedModules, modulePaths)).ToArray();
         deadOutcomes = deadOutput.Dead;
+        deadOutcomeFindings = deadOutput.Findings;
         AddAttributedDiagnostics(deadOutput.Findings.Select(f =>
             new ModuleDiagnostic(parsedModules[f.ModuleIndex].Name, f.Diagnostic)));
 

@@ -9,7 +9,7 @@ internal sealed class ReportRequests
     private ReportRequests(IReadOnlyList<ReportRequest> requests)
     {
         All = requests;
-        var files = requests.Where(r => r.Kind is ReportKind.Variants.Trx or ReportKind.Variants.Junit).ToList();
+        var files = requests.Where(r => r.Kind is ReportKind.Variants.Trx or ReportKind.Variants.Junit or ReportKind.Variants.Diagnostics).ToList();
         if (files.Count > 0) Results = new BuildReports(files);
     }
 
@@ -41,7 +41,7 @@ internal sealed class ReportRequests
             var kind = CliPolicy.CliPolicyFunctions.ReportKindOf(name);
             if (kind is ReportKind.Variants.Unknown)
             {
-                error = $"Unknown --report kind '{name}'. Valid: junit, trx, cobertura, proofs.";
+                error = $"Unknown --report kind '{name}'. Valid: junit, trx, cobertura, proofs, diagnostics.";
                 return false;
             }
 

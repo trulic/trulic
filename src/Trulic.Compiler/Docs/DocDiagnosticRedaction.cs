@@ -2,6 +2,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Tree;
 
 namespace Trulic.Compiler.Docs;
 
@@ -80,6 +81,15 @@ public sealed class DocDiagnosticRedaction
     internal bool ProtectsEvidenceAt(string module, SourceLocation at, bool generated) =>
         _protectedByModule.TryGetValue(module, out var declarations)
         && declarations.Any(decl => (generated || !decl.GeneratedOnly) && Contains(decl.Start, decl.End, at));
+
+    /// <summary>Whether the text of a file that does not parse can state a protected value. No analysis tells which of its
+    /// values a tag protects.</summary>
+    internal static bool HoldsTag(SyntaxTree? unparsed) =>
+        unparsed is null || unparsed.Root.DescendantTokens().Any(token => token.Kind == TokenKind.At);
+
+    /// <summary>The diagnostic without its text, for a file that <see cref="HoldsTag"/>.</summary>
+    internal static DocBuildDiagnostic Withhold(DocBuildDiagnostic diagnostic) =>
+        diagnostic with { Message = DocRedaction.Placeholder, Help = null };
 
     public DocBuildDiagnostic ToDocDiagnostic(
         Diagnostic diagnostic,

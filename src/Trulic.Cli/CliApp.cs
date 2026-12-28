@@ -84,6 +84,10 @@ public static class CliApp
                 .WithExample("compile", "fix", "--check");
         });
 
+        AddRoot<ExplainCommand>("explain")
+            .WithDescription("Print what a diagnostic code means, with an example that raises it and how to correct it")
+            .WithExample("explain", "TRULIC3020");
+
         AddRoot<LspCommand>("lsp")
             .WithDescription("Start the Trulic language server over stdio");
     }

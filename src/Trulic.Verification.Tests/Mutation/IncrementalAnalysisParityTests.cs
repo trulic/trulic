@@ -485,6 +485,25 @@ public sealed class IncrementalAnalysisParityTests(ITestOutputHelper output)
             Assert.Equal(Keys(full).Order(StringComparer.Ordinal), Keys(changed.Diagnostics).Order(StringComparer.Ordinal));
     }
 
+    /// <summary>A body that drops the last use of an import, or adds its first, changes the report at the import.</summary>
+    [Theory]
+    [InlineData("Twice(n)", "n", true)]
+    [InlineData("n", "Twice(n)", false)]
+    public void AChangedBody_JudgesTheImportsOfItsModule(string before, string after, bool unused)
+    {
+        var library = TrulicParser.Parse("module P.Lib\npure Twice(n: Integer): Integer {\n  return n * 2\n  verify \"twice\" { (1) == 2 }\n}");
+        ParsedModule App(string body) => TrulicParser.Parse(
+            $"module P.App\nimport P.Lib\npure Run(n: Integer): Integer {{\n  return {body}\n  verify \"run\" {{ (0) == 0 }}\n}}");
+        var original = SemanticAnalyzer.Analyze([library, App(before)]);
+
+        var changed = IncrementalAnalysis.Of(original.Modules.ToList(), null, null, null).Analyze(1, App(after), out var because, preconditionAdvice: true);
+
+        Assert.True(changed is not null, because);
+        Assert.Equal(unused ? [DiagnosticCodes.UnusedImport] : [], changed!.Diagnostics.Select(d => d.Code).Where(c => c.StartsWith("TRULIC2", StringComparison.Ordinal)));
+        Assert.Equal(Keys(SemanticAnalyzer.Analyze([library, App(after)]).Diagnostics).Order(StringComparer.Ordinal),
+            Keys(changed.Diagnostics).Order(StringComparer.Ordinal));
+    }
+
     private static Parity CompareFixture(string config, params (string Name, string Source)[] files)
     {
         var directory = Directory.CreateTempSubdirectory("trulic-incremental-parity-");

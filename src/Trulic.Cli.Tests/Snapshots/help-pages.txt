@@ -7,16 +7,17 @@ EXAMPLES:
     trulic init my-domain --name Acme.Billing
     trulic compile
     trulic compile --report junit=results.xml --report cobertura=coverage.xml
-    trulic compile replay case.json
+    trulic explain TRULIC3020
 
 OPTIONS:
     -h, --help       Prints help information
     -v, --version    Prints version information
 
 COMMANDS:
-    init       Scaffold a Trulic project: csproj + source generator, tool manifest, trulic.json, starter module
-    compile    Build the system the root trulic.json holds: verify every claim and render its docs
-    lsp        Start the Trulic language server over stdio
+    init              Scaffold a Trulic project: csproj + source generator, tool manifest, trulic.json, starter module
+    compile           Build the system the root trulic.json holds: verify every claim and render its docs
+    explain <CODE>    Print what a diagnostic code means, with an example that raises it and how to correct it
+    lsp               Start the Trulic language server over stdio
 
 === trulic compile --help (exit 0) ===
 DESCRIPTION:
@@ -32,8 +33,8 @@ EXAMPLES:
 OPTIONS:
     -h, --help                      Prints help information
     -v, --verbose                   Show every claim, exploration plan and result
-        --report <KIND=PATH>        Write a report: junit=<file>, trx=<file>, cobertura=<file> (.trulic line and decision coverage) or proofs=<dir> (checked Z3 proof artifacts). Repeat for several
-                                    kinds
+        --report <KIND=PATH>        Write a report: junit=<file>, trx=<file>, cobertura=<file> (.trulic line and decision coverage), proofs=<dir> (checked Z3 proof artifacts) or diagnostics=<file>
+                                    (JSON of each diagnostic and its fixes). Repeat for several kinds
         --docs-source <MODE>        Override docs.source for this build: none (default), links or embedded. Workspace member limits still apply
         --explore                   Show each exploration result
         --no-explore                Skip exploration for this build
@@ -76,6 +77,22 @@ EXAMPLES:
 
 ARGUMENTS:
     <FILE>    The local case file from an exploration failure
+
+OPTIONS:
+    -h, --help    Prints help information
+
+=== trulic explain --help (exit 0) ===
+DESCRIPTION:
+Print what a diagnostic code means, with an example that raises it and how to correct it
+
+USAGE:
+    trulic explain <CODE> [OPTIONS]
+
+EXAMPLES:
+    trulic explain TRULIC3020
+
+ARGUMENTS:
+    <CODE>    The diagnostic code, for example TRULIC3020
 
 OPTIONS:
     -h, --help    Prints help information

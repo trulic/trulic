@@ -436,6 +436,14 @@ qualifiers, and the bare name means that one declaration, so
 `import P.Lib as L { E }` beside `import P.Lib as A { E }` binds `E`, `L.E`
 and `A.E` to `P.Lib`'s `E` with no conflict.
 
+An import that the module uses nowhere is the warning `TRULIC2232`, and so is a
+name of an import list. A name counts as used when the module writes it, or a
+case of the type it names, outside its imports. A code span in a doc comment or
+a rationale counts too, since the generated documentation links it. An import
+with no list counts as used when any name of the other module does, or when the
+module writes its qualifier. The editor's quick fix and `trulic compile fix`
+remove the unused import or name, unless a comment stands beside it.
+
 A name that the module neither declares nor imports, and that another module of
 the system declares, is refused with its usual code: `TRULIC2001` for a type and
 `TRULIC2002` for a function or a qualified name (`Color.Red`). The message names
@@ -2508,7 +2516,8 @@ The help line gives the remedies in the order the language prefers them: take
 the value as an alias-typed parameter, so the caller lands it; guard the
 landing with the check; handle the rejection with `match Alias(value)`; or
 declare the rejection in the `rejects` clause (not in a lambda). The editor
-shows the remedies on the lines after the message. There is no
+shows the remedies on the lines after the message. `trulic explain
+TRULIC3020` shows an example with its corrections. There is no
 annotation that skips the gate, and the sampler does not answer a landing.
 `TRULIC3020` is an error that `trulic.json` cannot lower. The editor offers
 two quick fixes: one declares the rejection and adds the row from Z3's
@@ -7700,7 +7709,7 @@ A field of an expectation in a `verify` row takes a chain (`Total: > 30.00 && < 
 - A **PascalCase name** is always a case: a variant of the position's union or enum, or a type case (§3.5.3). A case may be followed by a lowercase name that binds the value it matches, and by its payload: `Ready r`, `Card c { Number: n }`. A type case binds a value of its type and destructures through that type's fields, and takes no positional payload (§3.5.3); a case with type arguments is written with them, as `List<Money> xs`.
 - A PascalCase name the position does not declare can never match and is refused at the pattern: one that another visible union declares is `TRULIC2098`, which names that union, and one nothing declares, a type's name, or `Some`/`None` over a subject that is no `Option`, is `TRULIC2100` (both errors, non-overridable). The message names the lowercase binder to write instead.
 
-A value name always starts lowercase, so a binder can never be mistaken for a case: a parameter, an entry parameter, a lambda parameter, a `forall` binding or an arm binding spelled in PascalCase is `TRULIC2165`, once, at its declaration. The message names the rename, and `trulic compile fix` applies it to the declaration and every read of it.
+A value name always starts lowercase, so a binder can never be mistaken for a case: a parameter, an entry parameter, a lambda parameter, a `forall` binding or an arm binding spelled in PascalCase is `TRULIC2165`, once, at its declaration. The message names the rename, and `trulic compile fix` applies it to the declaration, every read of it and, for a parameter, every argument label.
 
 ```trulic ignore
 match n {                      // n: Integer

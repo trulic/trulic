@@ -247,7 +247,10 @@ public class DiagnosticCodeContractTests
                 var suffix = ReservedCodes.Contains(code)
                     ? " _(reserved — no emit site yet)_"
                     : "";
-                sb.Append("| ").Append(code).Append(" | ").Append(name)
+                // The anchor is the target of DiagnosticLinks for a code without an explanation.
+                sb.Append("| <a id=\"").Append(code.ToLowerInvariant()).Append("\"></a>")
+                    .Append(DiagnosticExplanations.Codes.Contains(code) ? $"[{code}](explanations/{code}.md)" : code)
+                    .Append(" | ").Append(name)
                     .Append(suffix).Append(" |\n");
             }
         }

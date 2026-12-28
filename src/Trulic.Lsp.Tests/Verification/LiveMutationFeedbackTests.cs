@@ -1898,6 +1898,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             module Editor.Caller
             import Editor.Host
 
+            /// Does not call `CheckViaHost`.
             pure Same(n: Integer): Integer
             {
               return n
@@ -1949,6 +1950,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             module Editor.Caller
             import Editor.Host
 
+            /// Does not call `CheckViaHost`.
             pure Same(n: Integer): Integer
             {
               return n
@@ -2079,6 +2081,7 @@ public sealed class LiveMutationFeedbackTests : IDisposable
             module Editor.Caller
             import Editor.Host
 
+            /// Does not call `CheckViaHost`.
             pure Same(n: Integer): Integer
             {
               return n

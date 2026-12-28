@@ -44,6 +44,19 @@ public class DiagnosticsPublisherTests
     }
 
     [Fact]
+    public void ConvertDiagnostics_LinksACodeToItsExplanation()
+    {
+        var result = DiagnosticsPublisher.ConvertDiagnostics(
+        [
+            new(DiagnosticCodes.UnprovenLanding, "`x` may not be a valid Quantity", DiagnosticSeverity.Error, new SourceLocation(1, 1)),
+            new(DiagnosticCodes.UndefinedType, "Type 'Foo' not found", DiagnosticSeverity.Error, new SourceLocation(1, 1)),
+        ]);
+
+        Assert.EndsWith("/docs/explanations/TRULIC3020.md", result[0].CodeDescription?.Href.AbsoluteUri, StringComparison.Ordinal);
+        Assert.Null(result[1].CodeDescription);
+    }
+
+    [Fact]
     public void ConvertDiagnostics_MapsCode()
     {
         var diagnostics = new List<TrulicDiagnostic>

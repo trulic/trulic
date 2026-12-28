@@ -278,7 +278,11 @@ internal static class MutationGateRunner
                     $"Indistinguishable mutation variant of '{variant.Subject}': {Edit(site)} — "
                     + (variant.ExecutedRows > 0 ? $"{variant.ExecutedRows} oracle row(s) ran and passed."
                         : $"no oracle row reaches the edited site ({variant.OracleRows} row(s) in its oracle).")
-                    + Guidance(shown, site), DiagnosticSeverity.Error, site.Location);
+                    + Guidance(shown, site), DiagnosticSeverity.Error, site.Location)
+                {
+                    SuggestedRow = shown.Row is null || Hidden(shown.Row) ? null
+                        : MutationSuggestion.For(variant.Subject, site.SubjectKind, shown.Row),
+                };
 
             if (!TrulicProjectConfigLoader.TryApplyOverride(diagnostic, config, out var adjusted))
                 continue;

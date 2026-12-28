@@ -64,9 +64,7 @@ public class DocsSnippetsCompilationTests
                 checkedCount++;
                 if (snippet.DemonstratedFailure is { } demonstrated)
                 {
-                    var raised = DocSnippetChecker.Diagnose(snippet.Code)
-                        .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
-                        .ToList();
+                    var raised = RaisedErrors(snippet);
                     if (raised.Exists(d => d.Code == demonstrated))
                         continue;
 
@@ -110,6 +108,8 @@ public class DocsSnippetsCompilationTests
         "README.md#Commerce.Orders",
         "skills/trulic/SKILL.md#Shop.Shipping",
         "docs/design-philosophy.md#Billing.Refusal",
+        "docs/explanations/TRULIC3020.md#Shop.CappedStock",
+        "docs/explanations/TRULIC3020.md#Shop.RefusedStock",
         "docs/getting-started.md#Commerce.Orders",
         "docs/language-reference.md#Billing.Anniversary",
         "docs/language-reference.md#Billing.Windows",
@@ -205,6 +205,7 @@ public class DocsSnippetsCompilationTests
     /// </summary>
     private static readonly string[] ExpectedFailureDemonstrations =
     [
+        "docs/explanations/TRULIC3020.md#Shop.Stock",
         "docs/language-reference.md#Docs.BareLet",
         "docs/language-reference.md#Docs.CapabilityScope",
         "docs/language-reference.md#Docs.CompoundDivisor",
@@ -224,6 +225,42 @@ public class DocsSnippetsCompilationTests
         "docs/language-reference.md#Docs.UndemonstratedRefusal",
         "docs/language-reference.md#Docs.UnreadBinder",
     ];
+
+    /// <summary>
+    /// The errors a block raises. A landing proof (TRULIC3020) runs after the
+    /// analysis, so a block that analyses clean also goes through the build.
+    /// </summary>
+    private static List<Trulic.Compiler.Diagnostics.Diagnostic> RaisedErrors(DocSnippet snippet)
+    {
+        var analysis = Errors(DocSnippetChecker.Diagnose(snippet.Code));
+        return analysis.Count > 0
+            ? analysis
+            : Errors(RunSnippet(DocSnippetChecker.Prepare(snippet.Code)).Diagnostics);
+
+        static List<Trulic.Compiler.Diagnostics.Diagnostic> Errors(IEnumerable<Trulic.Compiler.Diagnostics.Diagnostic> diagnostics) =>
+            diagnostics.Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error).ToList();
+    }
+
+    [Fact]
+    public void AnExplanation_RaisesItsCodeAlone_AndCorrectsIt()
+    {
+        var snippets = AllSnippets(GoldenFile.RepoRoot()).ToLookup(s => s.RelativePath, StringComparer.Ordinal);
+        Assert.Contains(DiagnosticCodes.UnprovenLanding, DiagnosticExplanations.Codes);
+
+        foreach (var code in DiagnosticExplanations.Codes)
+        {
+            Assert.NotNull(DiagnosticExplanations.NameOf(code));
+            var blocks = snippets[$"docs/explanations/{code}.md"].ToList();
+
+            var failing = Assert.Single(blocks, b => b.DemonstratedFailure is not null);
+            Assert.Equal([code], RaisedErrors(failing).Select(d => d.Code));
+
+            // The gates of an `emit` block run its rows and refuse each error.
+            var corrections = blocks.Where(b => b != failing).ToList();
+            Assert.NotEmpty(corrections);
+            Assert.All(corrections, b => Assert.True(b.RequiresEmit, Where(b)));
+        }
+    }
 
     [Fact]
     public void FailureDemonstratingBlocks_AreExactlyTheExpectedSet()
@@ -382,6 +419,8 @@ public class DocsSnippetsCompilationTests
         ("README.md#Commerce.Orders", 20),
         ("skills/trulic/SKILL.md#Shop.Shipping", 8),
         ("docs/design-philosophy.md#Billing.Refusal", 3),
+        ("docs/explanations/TRULIC3020.md#Shop.CappedStock", 5),
+        ("docs/explanations/TRULIC3020.md#Shop.RefusedStock", 4),
         ("docs/getting-started.md#Commerce.Orders", 4),
         ("docs/language-reference.md#Billing.Anniversary", 4),
         ("docs/language-reference.md#Billing.Windows", 3),
@@ -627,8 +666,8 @@ public class DocsSnippetsCompilationTests
             .ToList();
         Assert.Equal(ExpectedRefusedClaims.OrderBy(x => x, StringComparer.Ordinal), refused);
 
-        Assert.Equal(38, claims.Count(x => x.Result.State == VerificationState.Verified));
-        Assert.Equal(39, claims.Count);
+        Assert.Equal(42, claims.Count(x => x.Result.State == VerificationState.Verified));
+        Assert.Equal(43, claims.Count);
     }
 
     [Fact]
@@ -652,10 +691,10 @@ public class DocsSnippetsCompilationTests
             !s.IsIgnored && s.DemonstratedFailure is null && !s.SkipsVerifyExecution);
 
         Assert.Equal(21, ignored);
-        Assert.Equal(15, demonstratesFailure);
+        Assert.Equal(16, demonstratesFailure);
         Assert.Equal(0, optedOut);
         Assert.Equal(9, checkedOnly);
-        Assert.Equal(45, unexecuted.Count);
+        Assert.Equal(46, unexecuted.Count);
     }
 
     /// <summary>

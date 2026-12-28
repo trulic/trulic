@@ -165,7 +165,7 @@ internal static class FailedBuildDocs
             if (!IsOwnPath(source.Path) || source.Module is not null)
                 continue;
             var relFile = Rel(source.Path);
-            if (source.Tree is not { } tree || tree.Root.DescendantTokens().Any(t => t.Kind == TokenKind.At))
+            if (DocDiagnosticRedaction.HoldsTag(source.Tree))
                 unparsedWithTags.Add(relFile);
             var declared = ExtractModuleName(source, config, system.Directory);
             var hasName = !string.IsNullOrWhiteSpace(declared);
@@ -309,7 +309,7 @@ internal static class FailedBuildDocs
         {
             var diagnostic = redaction.ToDocDiagnostic(e.Diagnostic, e.ModuleName, e.SourceFile);
             return diagnostic.File is { } file && unparsedWithTags.Contains(file)
-                ? diagnostic with { Message = DocRedaction.Placeholder, Help = null } : diagnostic;
+                ? DocDiagnosticRedaction.Withhold(diagnostic) : diagnostic;
         }));
         var sortedUnavailable = SortUnavailable(unavailableEntries);
         var buildStatus = new DocBuildStatus(DocBuildOutcome.Failed, reasons, docDiagnostics, sortedUnavailable);

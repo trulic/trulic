@@ -2,6 +2,7 @@ using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Views;
 using Trulic.Lsp.Refactoring;
+using Trulic.Verification.Fixes;
 
 namespace Trulic.Lsp.Verification;
 

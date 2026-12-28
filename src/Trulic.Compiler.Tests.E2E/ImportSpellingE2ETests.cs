@@ -211,7 +211,7 @@ public class ImportSpellingE2ETests
     public void ACaseReadThroughVariants_IsRefused_AndTheFixDropsTheHolder(
         string body, string rows, string written, int line, int column)
     {
-        var app = App("import Hf.Lib as L { Fig, MathError, Make, Risky }", body, rows);
+        var app = App("import Hf.Lib as L", body, rows);
 
         var refusal = Assert.Single(Analyze(Library, app));
         var remedy = written.Replace(".Variants", "", StringComparison.Ordinal);

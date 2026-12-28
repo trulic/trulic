@@ -57,7 +57,7 @@ public class RowExpectationQuickFixTests
         var finding = Assert.Single(workspace.GetDiagnostics(Uri), d => d.Severity == CompilerSeverity.Error);
         Assert.Equal(code, finding.Code);
 
-        var action = Assert.Single(new TrulicCodeActionHandler(workspace).SourceFixActions(Uri,
+        var action = Assert.Single(new TrulicCodeActionHandler(workspace).FixActions(Uri,
             new Container<LspDiagnostic>(DiagnosticsPublisher.ConvertDiagnostics([finding])))).CodeAction!;
         Assert.Equal((title, CodeActionKind.QuickFix, preferred), (action.Title, action.Kind, action.IsPreferred));
 

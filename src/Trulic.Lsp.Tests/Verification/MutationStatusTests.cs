@@ -7,6 +7,7 @@ using Trulic.Lsp.Verification;
 using Trulic.Verification;
 using Trulic.Verification.Mutation;
 using Trulic.Verification.Smt;
+using Trulic.Verification.Fixes;
 using LspDiagnostic = OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic;
 using LspRange = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 

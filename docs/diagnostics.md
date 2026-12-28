@@ -11,6 +11,10 @@ For a complete, generated index of every code by number and name, see the
 [Diagnostic Code Reference](diagnostic-codes.md) (kept in lockstep with the
 compiler by a snapshot test).
 
+`trulic explain TRULIC3020` prints an explanation of the code: what it means, an
+example that raises it, and the corrections. The editor links the code to the same
+text. Not every code has one; for the others the command says so.
+
 ## Range contract
 
 Codes are grouped by category into numeric ranges:
@@ -60,6 +64,10 @@ These rules are enforced by
 2. Never reuse a retired number or renumber an existing code.
 3. Run the tests once with `UPDATE_GOLDENS=1` to refresh the snapshot, then
    review the one-line diff.
+
+When a message and its help line are not enough to choose a correction, add
+`docs/explanations/<CODE>.md`: one block flagged ` ```trulic fails <CODE> `, and one
+` ```trulic emit ` block for each correction. The documentation tests build them.
 
 The authoritative list of live codes is `DiagnosticCodes.cs` itself.
 

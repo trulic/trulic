@@ -110,6 +110,18 @@ public static class LetMatchRejectionRewriter
 
     private static RewriteResult RewriteOne(string source, SyntaxTree tree, BoundModule hir)
     {
+        var plans = Plans(tree, hir);
+        var edits = plans.SelectMany(plan => plan.Changes).ToList();
+        return plans.Count == 0 || TextChange.Overlap(edits)
+            ? new RewriteResult(source, 0)
+            : new RewriteResult(TextChange.Apply(source, edits), plans.Count);
+    }
+
+    /// <param name="Arms">Where the diagnostics report the arms that name a rejection.</param>
+    internal sealed record Plan(IReadOnlyList<SourceLocation> Arms, IReadOnlyList<TextChange> Changes);
+
+    internal static IReadOnlyList<Plan> Plans(SyntaxTree tree, BoundModule hir)
+    {
         var analysis = hir.Analysis;
         var symbols = SymbolTable.ForModule(hir.Syntax, analysis.ModuleLookup);
         var flaggedArmLocations = new HashSet<SourceLocation>(
@@ -118,14 +130,12 @@ public static class LetMatchRejectionRewriter
                     or DiagnosticCodes.QualifiedPatternOverNonUnion)
                 .Select(d => d.Location));
         if (flaggedArmLocations.Count == 0)
-            return new RewriteResult(source, 0);
+            return [];
 
         var functions = RejectionSites.IndexModuleFunctions(hir.Syntax);
         var conversions = TemporalRejectionSites.Collect(analysis.Module, analysis).ByNode;
 
-        var edits = new List<TextChange>();
-        var applied = 0;
-
+        var plans = new List<Plan>();
         foreach (var func in hir.DeclarationsOf<BoundFunctionDecl>())
         {
             if (func.Body is null) continue;
@@ -133,15 +143,9 @@ public static class LetMatchRejectionRewriter
             CountLetReads(func.Body, uses);
 
             CollectBlockEdits(func.Body, hir, tree, uses,
-                flaggedArmLocations, symbols, functions, conversions, analysis, edits, ref applied);
+                flaggedArmLocations, symbols, functions, conversions, analysis, plans);
         }
-
-        if (applied == 0)
-            return new RewriteResult(source, 0);
-
-        return TextChange.Overlap(edits)
-            ? new RewriteResult(source, 0)
-            : new RewriteResult(TextChange.Apply(source, edits), applied);
+        return plans;
     }
 
     private static void CountLetReads(BoundNode root, Dictionary<SourceLocation, int> uses)
@@ -172,8 +176,7 @@ public static class LetMatchRejectionRewriter
         Dictionary<string, FunctionDeclarationSyntax> functions,
         IReadOnlyDictionary<CallExpressionSyntax, TemporalMembers.Member> conversions,
         ModuleAnalysis analysis,
-        List<TextChange> edits,
-        ref int applied)
+        List<Plan> plans)
     {
         foreach (var node in HirWalk.DescendantsAndSelf(body))
         {
@@ -205,18 +208,18 @@ public static class LetMatchRejectionRewriter
                     subjectRef, scope, symbols, functions, conversions, analysis);
                 if (origin is null || origin.Binding.Location != letStmt.Location || !origin.HasHandlingForm)
                     continue;
-                if (!match.Arms.Any(arm =>
-                        origin.MatchesPattern(arm.Pattern, analysis)
-                        && (flaggedArmLocations.Contains(arm.Pattern.Location)
-                            || flaggedArmLocations.Contains(arm.Pattern.Case.Location))))
+                var arms = match.Arms.Where(arm => origin.MatchesPattern(arm.Pattern, analysis))
+                    .SelectMany(arm => new[] { arm.Pattern.Location, arm.Pattern.Case.Location })
+                    .Where(flaggedArmLocations.Contains)
+                    .Distinct()
+                    .ToList();
+                if (arms.Count == 0)
                     continue;
 
                 if (!TryPlanEdit(tree, letStmt.Location, subjectRef.Location, subjectRef.Name, out var removeEdit, out var replaceEdit))
                     continue;
 
-                edits.Add(removeEdit);
-                edits.Add(replaceEdit);
-                applied++;
+                plans.Add(new Plan(arms, [removeEdit, replaceEdit]));
             }
         }
     }

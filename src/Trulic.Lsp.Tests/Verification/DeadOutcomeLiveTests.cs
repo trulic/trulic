@@ -445,6 +445,39 @@ public class DeadOutcomeLiveTests
         Assert.Empty(await DeadOutcomeActionsAsync(workspace, coordinator));
     }
 
+    /// <summary>A member of a workspace lowers the code for its own modules.</summary>
+    [Theory]
+    [InlineData("""{ "diagnostics": { "TRULIC3022": "warning" } }""", 0)]
+    [InlineData("{}", 1)]
+    public async Task QuickFix_FollowsTheSettingsOfTheProjectThatHoldsTheFile(string settings, int offered)
+    {
+        var root = Directory.CreateTempSubdirectory("trulic-lsp-member-").FullName;
+        try
+        {
+            Directory.CreateDirectory(Path.Combine(root, ".git"));
+            Directory.CreateDirectory(Path.Combine(root, "Member"));
+            File.WriteAllText(Path.Combine(root, "trulic.json"), """{ "projects": ["Member"] }""");
+            File.WriteAllText(Path.Combine(root, "Member", "trulic.json"), settings);
+            var file = Path.Combine(root, "Member", "M.trulic");
+            File.WriteAllText(file, DeadElse);
+            var workspace = new TrulicWorkspace();
+            TrulicLanguageServer.OpenFolder(workspace, root);
+            var uri = TrulicWorkspace.PathToUri(file);
+            workspace.OpenDocument(uri, DeadElse);
+            using var coordinator = new LiveVerificationCoordinator(new RecordingPublisher(), configuredSeverities: null);
+            await coordinator.OnDocumentChangedAsync(uri, workspace.GetDocumentSource(uri)!);
+            await WaitUntilAsync(() => coordinator.DeadOutcomeDiagnosticsForFile(uri).Count > 0);
+            var dead = Assert.Single(TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, uri),
+                d => d.Code?.String == DiagnosticCodes.UnreachableOutcome);
+
+            Assert.Equal(offered, (await DeadOutcomeActionsAsync(workspace, coordinator, uri, dead)).Count);
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
+
     private const string LibUri = "file:///lib.trulic";
     private const string AppUri = "file:///app.trulic";
 

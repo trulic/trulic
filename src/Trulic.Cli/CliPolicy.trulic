@@ -38,6 +38,8 @@ union ReportKind {
   Cobertura
   /// A directory of checked Z3 proof artifacts for the verified proofs.
   Proofs
+  /// JSON of every diagnostic, with its fixes as text edits.
+  Diagnostics
   /// A kind the command does not write. The command line is rejected,
   /// because a CI job that asked for an artifact must not get none.
   Unknown
@@ -50,6 +52,7 @@ pure ReportKindOf(name: String): ReportKind {
     "trx" => ReportKind.Trx
     "cobertura" => ReportKind.Cobertura
     "proofs" => ReportKind.Proofs
+    "diagnostics" => ReportKind.Diagnostics
     _ => ReportKind.Unknown
   }
 
@@ -58,6 +61,7 @@ pure ReportKindOf(name: String): ReportKind {
     ("trx") == ReportKind.Trx
     ("cobertura") == ReportKind.Cobertura
     ("proofs") == ReportKind.Proofs
+    ("diagnostics") == ReportKind.Diagnostics
     ("JUnit") == ReportKind.Unknown
     ("coverage") == ReportKind.Unknown
   }

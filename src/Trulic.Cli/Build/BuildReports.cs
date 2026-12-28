@@ -19,6 +19,10 @@ internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
     private readonly List<BuildProblem> _problems = [];
     private readonly Dictionary<string, int> _names = new(StringComparer.Ordinal);
 
+    /// <summary>The diagnostics of the build, or null when no report asks for them.</summary>
+    public DiagnosticsReport? Diagnostics { get; } =
+        files.Any(f => f.Kind is ReportKind.Variants.Diagnostics) ? new DiagnosticsReport() : null;
+
     private void Add(BuildProblem problem)
     {
         var occurrence = _names.GetValueOrDefault(problem.Name) + 1;
@@ -168,11 +172,17 @@ internal sealed class BuildReports(IReadOnlyList<ReportRequest> files)
     {
         try
         {
-            var trx = file.Kind is ReportKind.Variants.Trx;
+            var (format, content) = file.Kind switch
+            {
+                ReportKind.Variants.Trx => ("TRX", TrxExporter.ToTrx(_rows, _problems)),
+                ReportKind.Variants.Junit => ("JUnit XML", JUnitExporter.ToJUnitXml(_rows, _problems)),
+                ReportKind.Variants.Diagnostics => ("Diagnostics", Diagnostics!.ToJson()),
+                _ => throw new ArgumentOutOfRangeException(nameof(file), file.Name, null),
+            };
             Directory.CreateDirectory(Path.GetDirectoryName(file.Path)!);
             using (var output = new StreamWriter(file.Path))
-                output.Write(trx ? TrxExporter.ToTrx(_rows, _problems) : JUnitExporter.ToJUnitXml(_rows, _problems));
-            AnsiConsole.MarkupLine($"[dim]{(trx ? "TRX" : "JUnit XML")} written:[/] {Markup.Escape(file.Path)}");
+                output.Write(content);
+            AnsiConsole.MarkupLine($"[dim]{format} written:[/] {Markup.Escape(file.Path)}");
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)

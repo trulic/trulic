@@ -79,12 +79,21 @@ public class QualifierSpellingQuickFixTests
         await AssertFixedInPlace(source, "rejects Lib.MathError\n", DiagnosticCodes.UndefinedType, "Write `L.MathError`", "rejects L.MathError\n");
     }
 
+    [Theory]
+    [InlineData("import Hf.Lib as L { Make }\n", "return n", "Remove the import of `Hf.Lib`", "")]
+    [InlineData("import Hf.Lib as L { Make, Fig }\n", "return Make(n) == Make(1) ? n : 1", "Remove `Fig` from the import of `Hf.Lib`", "import Hf.Lib as L { Make }\n")]
+    public async Task AnUnusedImport_IsRemovedInPlace(string written, string body, string title, string fixedSpelling) =>
+        await AssertFixedInPlace(
+            $"module Hf.App\n\n{written}\npure Same(n: Integer): Integer\n{{\n  {body}\n\n  verify \"same\" {{ (1) == 1 }}\n}}\n",
+            written, DiagnosticCodes.UnusedImport, title, fixedSpelling);
+
     private static async Task AssertFixedInPlace(string source, string written, string code, string title, string fixedSpelling)
     {
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument(LibraryUri, Library, version: 1);
         workspace.OpenDocument(Uri, source, version: 7);
-        var finding = Assert.Single(workspace.GetDiagnostics(Uri));
+        bool Judged(Trulic.Compiler.Diagnostics.Diagnostic diagnostic) => (diagnostic.Code == DiagnosticCodes.UnusedImport) == (code == DiagnosticCodes.UnusedImport);
+        var finding = Assert.Single(workspace.GetDiagnostics(Uri), Judged);
         Assert.Equal(code, finding.Code);
         var published = DiagnosticsPublisher.ConvertDiagnostics([finding]);
         var request = new CodeActionParams
@@ -102,11 +111,10 @@ public class QualifierSpellingQuickFixTests
         Assert.Equal(7, document.TextDocument.Version);
         var edit = Assert.Single(document.Edits);
         var lines = source.Split('\n');
-        lines[edit.Range.Start.Line] = lines[edit.Range.Start.Line][..edit.Range.Start.Character] + edit.NewText
-            + lines[edit.Range.Start.Line][edit.Range.End.Character..];
-        var changed = string.Join('\n', lines);
+        int Offset(OmniSharp.Extensions.LanguageServer.Protocol.Models.Position at) => lines.Take(at.Line).Sum(line => line.Length + 1) + at.Character;
+        var changed = source[..Offset(edit.Range.Start)] + edit.NewText + source[Offset(edit.Range.End)..];
         Assert.Equal(source.Replace(written, fixedSpelling, StringComparison.Ordinal), changed);
         workspace.OpenDocument(Uri, changed, version: 8);
-        Assert.Empty(workspace.GetDiagnostics(Uri));
+        Assert.DoesNotContain(workspace.GetDiagnostics(Uri), Judged);
     }
 }

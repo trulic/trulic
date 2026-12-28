@@ -1,4 +1,5 @@
 using OmniSharp.Extensions.LanguageServer.Protocol.Models;
+using Trulic.Verification;
 using LspDiagnostic = OmniSharp.Extensions.LanguageServer.Protocol.Models.Diagnostic;
 using LspRange = OmniSharp.Extensions.LanguageServer.Protocol.Models.Range;
 using TrulicDiagnostic = Trulic.Compiler.Diagnostics.Diagnostic;
@@ -28,11 +29,11 @@ public static class DiagnosticsPublisher
                     new Position(line, col + length)),
                 Severity = MapSeverity(d.Severity),
                 Code = d.Code,
+                CodeDescription = DiagnosticExplanations.Codes.Contains(d.Code)
+                    ? new CodeDescription { Href = DiagnosticLinks.For(d.Code) }
+                    : null,
                 Source = "trulic",
-                Message = d.Help is { } help && d.Code is DiagnosticCodes.UnhandledRejection
-                    or DiagnosticCodes.MissingRejectionVerification or DiagnosticCodes.IncompleteDecision
-                    ? d.Message + "\n" + help
-                    : d.Message,
+                Message = PublishedMessage(d),
                 Data = d.SuggestedRow is { } row ? RowData(row)
                     : d.MissingImport is { } import ? ImportData(import)
                     : null,
@@ -41,6 +42,13 @@ public static class DiagnosticsPublisher
 
         return result;
     }
+
+    internal static string PublishedMessage(TrulicDiagnostic diagnostic) =>
+        diagnostic.Help is { } help && diagnostic.Code is DiagnosticCodes.UnhandledRejection
+            or DiagnosticCodes.MissingRejectionVerification or DiagnosticCodes.IncompleteDecision
+            or DiagnosticCodes.UnprovenLanding
+            ? diagnostic.Message + "\n" + help
+            : diagnostic.Message;
 
     public const string RowDataFunction = "function";
 
