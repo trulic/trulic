@@ -57,6 +57,10 @@ internal static class DotnetCli
             info.Environment.Remove(name);
         }
 
+        // In a GitHub workflow the CLI writes colors and annotations, also to a pipe.
+        info.Environment.Remove("GITHUB_ACTIONS");
+        info.Environment.Remove("GITHUB_STEP_SUMMARY");
+
         // A reused MSBuild node outlives the command and inherits the redirected
         // pipes, so reading to the end of the output never returns. The whole
         // test run hangs, with no failure to read.
