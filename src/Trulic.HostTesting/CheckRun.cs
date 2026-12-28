@@ -65,10 +65,10 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
 
                 var answer = await HostAsync(nameof(host.RunStepAsync), () => host.RunStepAsync(step));
                 var observed = await ObserveAsync();
-                if (answer.Kind == AnswerKind.NotExposed && observed is { Events: null, ExposesState: false })
-                    throw new GapException("The host exposes no field, event or answer, so the check compared nothing.");
                 List<string> differences =
                     [.. Compare(expected.Rejection, answer), .. Compare(state, observed.State), .. CompareEvents(events, observed.Events)];
+                if (answer.Kind == AnswerKind.NotExposed && observed is { Events: null, ExposesState: false })
+                    throw new GapException("The host exposes no field, event or answer, so the check compared nothing.");
 
                 at += expected.Rejection is { } rejection ? $": rejected with {RejectionText(rejection)}" : ": accepted";
                 if (differences.Count > 0)
@@ -182,12 +182,13 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
         foreach (var (path, exposure, given) in observed.Readings)
         {
             var label = FieldReading.Label(path, typeof(TState));
+            var parts = path.IsEmpty && Values.FieldsOf(typeof(TState)) is { Count: > 0 } fields ? fields : [label];
             var (value, redacted) = Values.At(state, path);
             switch (exposure)
             {
                 case Exposure.Value:
-                    foreach (var field in path.IsEmpty && Values.FieldsOf(typeof(TState)) is { Count: > 0 } fields ? fields : [label])
-                        Saw(field, compared: true);
+                    foreach (var part in parts)
+                        Saw(part, compared: true);
                     var differences = Values.Compare(value, given, string.Join('.', path));
                     lines.AddRange(redacted && differences.Count > 0
                         ? [Line(label, new Difference("", null, null))]
@@ -200,7 +201,8 @@ internal sealed class CheckRun<TState, TStep>(IHostUnderTest<TState, TStep> host
                         lines.Add(Line(label, redacted ? new Difference("", null, null) : new Difference("", name, (string)given!)));
                     break;
                 default:
-                    Saw(label, compared: false);
+                    foreach (var part in parts)
+                        Saw(part, compared: false);
                     break;
             }
         }

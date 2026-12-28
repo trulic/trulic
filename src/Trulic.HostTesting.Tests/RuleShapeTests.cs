@@ -17,6 +17,8 @@ public class RuleShapeTests
     {
         private TState? _saved;
 
+        public Func<TState, HostState<TState>>? Expose { get; init; }
+
         public Task ResetAsync(TState start)
         {
             _saved = start;
@@ -29,7 +31,9 @@ public class RuleShapeTests
             return Task.FromResult(answer);
         }
 
-        public Task<HostObservation<TState>> ObserveAsync() => Task.FromResult(new HostObservation<TState>(_saved, []));
+        public Task<HostObservation<TState>> ObserveAsync() => Task.FromResult(Expose is null
+            ? new HostObservation<TState>(_saved, [])
+            : new HostObservation<TState>(Expose(_saved!), []));
     }
 
     private static T Restored<T>(string json) => new DomainRestorer().Restore<T>(JsonDocument.Parse(json).RootElement).Value;
@@ -92,7 +96,7 @@ public class RuleShapeTests
 
         Assert.Contains("  2. Deliver: rejected with NotAllowed(Delivered, Deliver)\n", (await RunAsync(ParcelExamples.InVan)).ToString());
         Assert.Contains("Start: no verdict. The case starts at Delivered, and Parcel starts at InVan or InLocker. "
-            + "Start there, and reach Delivered with steps.",
+            + "Start there, and reach a later state with steps.",
             (await Assert.ThrowsAsync<HostCheckException>(() => RunAsync(ParcelExamples.Delivered))).Message);
     }
 
@@ -201,6 +205,33 @@ public class RuleShapeTests
     }
 
     [Fact]
+    public async Task A_Start_After_The_Entry_Does_Not_Show_A_State_That_A_Tag_Redacts()
+    {
+        var closed = ReviewTransitions.Apply(ReviewOf("Ada"), new Review.Command.Close("a test")).Value;
+
+        var failure = await Assert.ThrowsAsync<HostCheckException>(() => HostCheck.RunAsync(
+            new Host<Review, Review.Command>(Reviewed), ReviewTransitions.Apply, [new("a review", closed, [new Review.Command.Assign()])]));
+
+        Assert.Contains("Start: no verdict. The case starts at <redacted>, and Review starts at Open. Start there, and reach a later state with steps.", failure.Message);
+        Assert.DoesNotContain("Closed", failure.Message);
+    }
+
+    [Fact]
+    public async Task A_Stored_Result_Without_A_Value_Is_A_Difference()
+    {
+        var ran = false;
+        var host = new Host<Review, Review.Command>((review, command) => { ran = true; return Reviewed(review, command); })
+        {
+            Expose = review => new HostState<Review>().Field(r => r.Last, ran ? default : review.Last).Field(r => r.Status, review.Status),
+        };
+
+        var failure = await Assert.ThrowsAsync<HostCheckException>(() => HostCheck.RunAsync(host, ReviewTransitions.Apply,
+            [new("a review", Review.Create(Result.Error<Member, MemberError>(MemberError.Unknown)), [new Review.Command.Assign()])]));
+
+        Assert.Contains("Last: the rule has Error(Unknown), the host has Uninitialized", failure.Message);
+    }
+
+    [Fact]
     public async Task A_Generic_Machine_Starts_At_Its_Entry()
     {
         static Result<Box<long>, TransitionRejection<Box<long>, NoRejection>> Rule(Box<long> box, long content) =>
@@ -211,7 +242,7 @@ public class RuleShapeTests
             Rule, [new("a box", start, [0, 2])]);
 
         Assert.Contains("  2. 2: accepted\n", (await RunAsync(Box<long>.Empty)).ToString());
-        Assert.Contains("Start: no verdict. The case starts at Filled, and Box starts at Empty. Start there, and reach Filled with steps.",
+        Assert.Contains("Start: no verdict. The case starts at Filled, and Box starts at Empty. Start there, and reach a later state with steps.",
             (await Assert.ThrowsAsync<HostCheckException>(() => RunAsync(BoxTransitions.Fill(Box<long>.Empty, 2L).Value))).Message);
     }
 

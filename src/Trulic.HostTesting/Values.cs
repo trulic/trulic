@@ -92,11 +92,14 @@ internal static class Values
         var arm = ArmOf(rule);
         if (arm != ArmOf(host))
             differences.Add(Differ(path, rule, host));
-        else
+        else if (arm is not null)
             Compare(Read(rule, arm), Read(host, arm), path, differences);
 
-        static string ArmOf(object result) =>
-            (bool)Read(result, nameof(Result<,>.IsOk))! ? nameof(Result<,>.Value) : nameof(Result<,>.Error);
+        // A default result has no arm.
+        static string? ArmOf(object result) =>
+            (bool)Read(result, nameof(Result<,>.IsOk))! ? nameof(Result<,>.Value)
+            : (bool)Read(result, nameof(Result<,>.IsError))! ? nameof(Result<,>.Error)
+            : null;
     }
 
     private static void CompareLists(object?[] rule, object?[] host, string path, List<Difference> differences)

@@ -245,13 +245,18 @@ public class HostCheckTests
         };
 
         // The first step and each reset show the order, and that proves nothing about the second step.
-        Assert.StartsWith("""
+        Assert.Equal("""
             Host check of Order: 2 without a verdict.
 
             NO VERDICT: payment and shipment
               1. Pay(20): accepted
               2. Ship: no verdict. The host exposes no field, event or answer, so the check compared nothing.
 
+            NO VERDICT: a shipment before the payment
+              1. Ship: no verdict. The host exposes no field, event or answer, so the check compared nothing.
+              Not run: 2. Cancel("late")
+
+            Compared: Id (2 of 5), Total (2 of 5), Customer (2 of 5), Lines (2 of 5), Labels (2 of 5), Note (2 of 5), Status (2 of 5), events (2 of 5), answers (1 of 3).
             """, await FailureAsync(host, Payment, EarlyShipment));
     }
 
@@ -370,7 +375,7 @@ public class HostCheckTests
             Host check of Order: 1 without a verdict.
 
             NO VERDICT: shipment
-              Start: no verdict. The case starts at Paid, and Order starts at Draft. Start there, and reach Paid with steps.
+              Start: no verdict. The case starts at Paid, and Order starts at Draft. Start there, and reach a later state with steps.
               Not run: 1. Ship
 
             """, await FailureAsync(new OrderHost(), new HostCase<Order, Command>("shipment", Paid(Draft), [new Command.Ship()])));

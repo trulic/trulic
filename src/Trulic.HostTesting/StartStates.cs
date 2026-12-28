@@ -29,7 +29,7 @@ internal static class StartStates
 
         var at = Values.CaseOf(entry.Field is { } field ? start.GetType().GetProperty(field)!.GetValue(start)! : start);
         if (!entry.States.Contains(at))
-            throw new GapException($"The case starts at {at}, and {name} starts at {string.Join(" or ", entry.States)}. Start there, and reach {at} with steps.");
+            throw new GapException($"The case starts at {(AreRedacted(start) ? TrulicRender.Redacted : at)}, and {name} starts at {string.Join(" or ", entry.States)}. Start there, and reach a later state with steps.");
     }
 
     /// <summary>Whether a tag redacts the field that the block of <paramref name="state"/> moves.</summary>
