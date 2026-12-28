@@ -2,18 +2,18 @@
    | "module"→keyword.declaration.module.trulic  "Examples.MutationStrengthened"→entity.name.namespace.trulic
  3 | rationale {
    | "rationale"→keyword.declaration.rationale.trulic  " {"→meta.rationale.trulic
- 4 |   The strengthened half of the mutation-analysis worked pair
-   | "  The strengthened half of the mutation-analysis worked pair"→string.unquoted.rationale.trulic
- 5 |   (ADR-0019): the boundary row `(20) == 5` distinguishes the
-   | "  (ADR-0019): the boundary row `(20) == 5` distinguishes the"→string.unquoted.rationale.trulic
- 6 |   relational variant `>` -> `>=` that
-   | "  relational variant `>` -> `>=` that"→string.unquoted.rationale.trulic
- 7 |   Examples.MutationUnderConstrained cannot separate — under the
-   | "  Examples.MutationUnderConstrained cannot separate — under the"→string.unquoted.rationale.trulic
- 8 |   variant a 20 kg parcel takes the bulk rate, so the row fails and
-   | "  variant a 20 kg parcel takes the bulk rate, so the row fails and"→string.unquoted.rationale.trulic
- 9 |   the oracle has done its job.
-   | "  the oracle has done its job."→string.unquoted.rationale.trulic
+ 4 |   A parcel costs $5 up to and including 20 kg.
+   | "  A parcel costs $5 up to and including 20 kg."→string.unquoted.rationale.trulic
+ 5 |   Only parcels over 20 kg cost $12.
+   | "  Only parcels over 20 kg cost $12."→string.unquoted.rationale.trulic
+ 6 |   The examples at 10 and 30 kg check both rates.
+   | "  The examples at 10 and 30 kg check both rates."→string.unquoted.rationale.trulic
+ 7 |   Both still pass if the bulk rate starts at 20 kg.
+   | "  Both still pass if the bulk rate starts at 20 kg."→string.unquoted.rationale.trulic
+ 8 |   The example at exactly 20 kg confirms that the
+   | "  The example at exactly 20 kg confirms that the"→string.unquoted.rationale.trulic
+ 9 |   standard rate still applies at the limit.
+   | "  standard rate still applies at the limit."→string.unquoted.rationale.trulic
 10 | }
    | "}"→punctuation.section.block.end.trulic
 12 | /// Flat shipping fee: parcels over 20 kg pay the bulk rate.

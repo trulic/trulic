@@ -38,37 +38,36 @@ public static partial class DocumentationMarkdownEmitter
         return target is null ? InlineCode(rule.Rule) : $"[{InlineCode(rule.Rule)}]({target.Module}.md#{target.Anchor})";
     }
 
-    private static void WriteWorkTotals(StringBuilder sb, DocWorkTotals work)
+    private static void WriteWorkTotals(StringBuilder sb, DocWorkTotals work, StringBuilder details)
     {
         if (work.Searches > 0)
         {
             sb.Append($"- Exploration · questions {work.Searches}, failures {work.Failures}, unresolved {work.Unresolved}"
                 + (work.Unchecked == 0 ? "." : $", of which {work.Unchecked} checked no input."));
             if (work.HiddenSearches > 0)
-            {
                 sb.Append($" Protected questions {work.HiddenSearches}.");
-                if (work.Searches > work.HiddenSearches)
-                    sb.Append(" The counts below cover disclosed questions only.");
-            }
             sb.Append('\n');
             if (work.Searches > work.HiddenSearches)
             {
-                sb.Append($"- Inputs from the budget {work.Spent}. Evaluator calls {work.Evaluations}, emitted calls {work.Emitted}, reused observations {work.Reused}.\n");
-                sb.Append($"- Engine agreements {work.Agreements}, shared defects {work.SharedDefects}, disagreements {work.Disagreements}. Lost inputs {work.Lost}.\n");
+                if (work.HiddenSearches > 0)
+                    details.Append("- These exploration counts cover disclosed questions only.\n");
+                details.Append($"- Inputs from the budget {work.Spent}. Evaluator calls {work.Evaluations}, emitted calls {work.Emitted}, reused observations {work.Reused}.\n");
+                details.Append($"- Engine agreements {work.Agreements}, shared defects {work.SharedDefects}, disagreements {work.Disagreements}. Lost inputs {work.Lost}.\n");
             }
         }
         else sb.Append("- No exploration results.\n");
         if (work.Samples > 0)
-            sb.Append($"- Claim samples {work.Samples} · evaluator calls {work.SampleExecutions}, reused observations {work.SampleReuses}.\n");
+            details.Append($"- Claim samples {work.Samples} · evaluator calls {work.SampleExecutions}, reused observations {work.SampleReuses}.\n");
     }
 
     private static void WriteWork(Page page, DocVerificationWork work)
     {
         if (work.Claims.Count == 0 && work.Totals.Searches == 0) return;
         var sb = page.Builder;
-        var start = sb.Length;
+        var details = page.Reader is null ? sb : new StringBuilder();
         sb.Append("## Verification work\n\n");
-        foreach (var search in work.Searches.Where(s => s.Failed)) WriteSearch(sb, search);
+        var start = sb.Length;
+        foreach (var search in work.Searches.Where(s => s.Failed)) WriteSearch(sb, details, search);
         if (work.HiddenFailures > 0) sb.Append($"- Protected questions with confirmed failures {work.HiddenFailures}.\n");
         foreach (var claim in work.Claims.OrderBy(c => c.Verdict is ClaimResult.Proven && c.IndependentCheck == "Confirmed"))
         {
@@ -102,24 +101,34 @@ public static partial class DocumentationMarkdownEmitter
             {
                 sb.Append($" Sample attempts {sample.Attempts}, excluded {sample.Excluded}, lost {sample.Lost}.");
                 sb.Append(" Completed checks per assertion ").Append(string.Join(", ", sample.Accepted.Select((n, i) => $"#{i + 1} = {n}"))).Append('.');
-                sb.Append($" Evaluator calls {sample.Executions}, reused observations {sample.Reused}.");
+                if (details != sb) details.Append($"- {InlineCode(claim.Target)} at {claim.Line}:{claim.Column}.");
+                details.Append($" Evaluator calls {sample.Executions}, reused observations {sample.Reused}.");
+                if (details != sb) details.Append('\n');
             }
             sb.Append('\n');
         }
         foreach (var search in work.Searches.Where(s => !s.Failed).OrderByDescending(s => s.Unresolved))
-            WriteSearch(sb, search);
-        WriteWorkTotals(sb, work.Totals);
+            WriteSearch(sb, details, search);
+        WriteWorkTotals(sb, work.Totals, details);
         if (work.Searches.Count > 0)
             sb.Append("\nExploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.\n");
         sb.Append('\n');
         page.Part(start, "verification-work");
+        if (details != sb && details.Length > 0)
+        {
+            var measurements = sb.Length;
+            sb.Append(details).Append('\n');
+            page.Reader!.Fold(measurements, sb.Length, "How Trulic checked the inputs", "evidence");
+        }
     }
 
-    private static void WriteSearch(StringBuilder sb, DocSearch s)
+    private static void WriteSearch(StringBuilder sb, StringBuilder details, DocSearch s)
     {
+        var start = sb.Length;
         sb.Append("- ").Append(InlineCode(s.Target));
         if (s.Assertion is { } row) sb.Append($" claim at {s.Line}:{s.Column}, assertion {row} bindings");
         else sb.Append(" arguments");
+        if (details != sb) details.Append(sb.ToString(start, sb.Length - start)).Append('.');
         if (s.Finding is { } finding) sb.Append(" · **").Append(finding).Append("**");
         if (s.Failure is { } failure) sb.Append(" · ").Append(EscapeInline(failure));
         if (s.Input is { Length: > 0 } input) sb.Append(" · ").Append(InlineCode(input));
@@ -148,15 +157,16 @@ public static partial class DocumentationMarkdownEmitter
         if (s.Population is { } population) sb.Append($" Population {population} before admission.");
         sb.Append($" Distinct inputs {s.Inputs} of {s.Budget}, checked {s.Checked}, excluded {s.Excluded}, lost {s.Lost}.");
         if (s.FilterDefects > 0) sb.Append($" Filter defects {s.FilterDefects}.");
-        sb.Append($" Evaluator calls {s.Evaluations}.");
-        if (s.Engines == "both")
-            sb.Append($" Emitted calls {s.Emitted}, agreements {s.Agreements}, shared defects {s.SharedDefects}, disagreements {s.Disagreements}.");
-        else sb.Append(" Evaluator only.");
-        if (s.Reused > 0) sb.Append($" Reused observations {s.Reused}.");
-        if (s.Sources.Count > 0)
-            sb.Append(" Sources ").Append(string.Join(", ", s.Sources.Select(p => $"{p.Key} {p.Value}"))).Append('.');
-        sb.Append($" Independent draws {s.Independent}. Generator {s.Generator}, seed ").Append(s.Seed?.ToString() ?? "withheld").Append('.');
         if (s.Withheld) sb.Append(" Input details withheld.");
-        sb.Append('\n');
+        if (details != sb) sb.Append('\n');
+        details.Append($" Evaluator calls {s.Evaluations}.");
+        if (s.Engines == "both")
+            details.Append($" Emitted calls {s.Emitted}, agreements {s.Agreements}, shared defects {s.SharedDefects}, disagreements {s.Disagreements}.");
+        else details.Append(" Evaluator only.");
+        if (s.Reused > 0) details.Append($" Reused observations {s.Reused}.");
+        if (s.Sources.Count > 0)
+            details.Append(" Sources ").Append(string.Join(", ", s.Sources.Select(p => $"{p.Key} {p.Value}"))).Append('.');
+        details.Append($" Independent draws {s.Independent}. Generator {s.Generator}, seed ").Append(s.Seed?.ToString() ?? "withheld").Append('.');
+        details.Append('\n');
     }
 }

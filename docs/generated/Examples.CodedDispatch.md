@@ -22,28 +22,14 @@ _Project: `examples`_
 - removes a destination immutably · `WithoutDestination` · verified
 - an absent destination is total · `WithoutDestination` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `f650773ded99`
 
 - **Build:** passed
 - **Examples:** 9 passed ([IsInternalSwedish](Examples.CodedDispatch.md#/declarations/function/4973496e7465726e616c53776564697368) 2, [CountryField](Examples.CodedDispatch.md#/declarations/function/436f756e7472794669656c64) 1, [FinalTag](Examples.CodedDispatch.md#/declarations/function/46696e616c546167) 2, [UniqueTags](Examples.CodedDispatch.md#/declarations/function/556e6971756554616773) 1, [AllTags](Examples.CodedDispatch.md#/declarations/function/416c6c54616773) 1, [WithoutDestination](Examples.CodedDispatch.md#/declarations/function/576974686f757444657374696e6174696f6e) 2)
-- **Forall claims:** none
-- **Outcomes:** no decision
-- **Mutations:** [8 variants](Examples.CodedDispatch.md#/evidence) · 8 detected
-- **Trust:** none
-
-## Verification work
-
-- `Examples.CodedDispatch.IsInternalSwedish` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Boundary 4, Draw 15. Independent draws 1. Generator 4, seed 42.
-- `Examples.CodedDispatch.CountryField` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 1, Boundary 2, Draw 16. Independent draws 1. Generator 4, seed 42.
-- `Examples.CodedDispatch.FinalTag` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Boundary 7, Draw 16. Independent draws 1. Generator 4, seed 42.
-- `Examples.CodedDispatch.UniqueTags` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 1, Boundary 7, Draw 16. Independent draws 1. Generator 4, seed 42.
-- `Examples.CodedDispatch.AllTags` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 1, Boundary 15, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Examples.CodedDispatch.WithoutDestination` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Boundary 11, Draw 5. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 6, failures 0, unresolved 6.
-- Inputs from the budget 102. Evaluator calls 102, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Claims about all inputs:** none
+- **Outcomes:** no branch outcomes to cover
+- **Would we notice a change?** [8 changes](Examples.CodedDispatch.md#/evidence) · 8 detected
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -62,9 +48,9 @@ Whether a code belongs to the internal Swedish dispatch channel.
 - **requires both markers** _[verified]_ — listed examples checked
   - <a id="/functions/IsInternalSwedish/verify/2/row/1"></a>`"INT-482-NO"` == false _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 3 variants · 3 by rows
+**Mutation:** 3 changes · 3 caught by examples
 
 - `&& -> ||` (occurrence 1) caught by `Examples.CodedDispatch.IsInternalSwedish` ["requires both markers", row 1](Examples.CodedDispatch.md#/functions/IsInternalSwedish/verify/2/row/1)
 - `code.startsWith("INT-") -> code.endsWith("INT-")` (occurrence 1) caught by `Examples.CodedDispatch.IsInternalSwedish` ["accepts the complete marker", row 1](Examples.CodedDispatch.md#/functions/IsInternalSwedish/verify/1/row/1)
@@ -83,9 +69,9 @@ The two-code-point country field at the start of a dispatch code.
 - **reads a fixed-width field** _[verified]_ — listed examples checked
   - <a id="/functions/CountryField/verify/1/row/1"></a>`"SE355000"` == "SE" _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 1 variants · 1 by rows
+**Mutation:** 1 change · 1 caught by examples
 
 - `code.slice(0, 2) -> code` (occurrence 1) caught by `Examples.CodedDispatch.CountryField` ["reads a fixed-width field", row 1](Examples.CodedDispatch.md#/functions/CountryField/verify/1/row/1)
 
@@ -104,9 +90,9 @@ The final tag, when the route has any tags.
 - **keeps absence explicit** _[verified]_ — listed examples checked
   - `[]` == None — inferred: `[]: List<String>`, `None: Option<String>` _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 1 variants · 1 by rows
+**Mutation:** 1 change · 1 caught by examples
 
 - `tags.LastOrNone -> tags.FirstOrNone` (occurrence 1) caught by `Examples.CodedDispatch.FinalTag` ["returns the final tag", row 1](Examples.CodedDispatch.md#/functions/FinalTag/verify/1/row/1)
 
@@ -123,9 +109,9 @@ The first occurrence of each tag, in the author's order.
 - **keeps the first occurrence** _[verified]_ — listed examples checked
   - <a id="/functions/UniqueTags/verify/1/row/1"></a>`["fragile", "bulk", "fragile"]` == ["fragile", "bulk"] _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 1 variants · 1 by rows
+**Mutation:** 1 change · 1 caught by examples
 
 - `tags.Distinct -> tags` (occurrence 1) caught by `Examples.CodedDispatch.UniqueTags` ["keeps the first occurrence", row 1](Examples.CodedDispatch.md#/functions/UniqueTags/verify/1/row/1)
 
@@ -142,9 +128,9 @@ All tags from ordered batches, with one list level removed.
 - **keeps batch and tag order** _[verified]_ — listed examples checked
   - <a id="/functions/AllTags/verify/1/row/1"></a>`[["bulk"], [], ["fragile", "insured"]]` == ["bulk", "fragile", "insured"] — inferred: `[["bulk"], [], ["fragile", "insured"]]: List<List<String>>` _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 1 variants · 1 by rows
+**Mutation:** 1 change · 1 caught by examples
 
 - `batches.Flatten -> batches.Flatten.Reverse` (occurrence 1) caught by `Examples.CodedDispatch.AllTags` ["keeps batch and tag order", row 1](Examples.CodedDispatch.md#/functions/AllTags/verify/1/row/1)
 
@@ -163,19 +149,33 @@ Routing overrides without one destination.
 - **an absent destination is total** _[verified]_ — listed examples checked
   - `(Map<String, Integer> { "SE": 1 }, "NO")` == Map\<String, Integer> { "SE": 1 } _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 1 variants · 1 by rows
+**Mutation:** 1 change · 1 caught by examples
 
 - `routes.remove(destination) -> routes` (occurrence 1) caught by `Examples.CodedDispatch.WithoutDestination` ["removes a destination immutably", row 1](Examples.CodedDispatch.md#/functions/WithoutDestination/verify/1/row/1)
+
+## Verification work
+
+- `Examples.CodedDispatch.IsInternalSwedish` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Boundary 4, Draw 15. Independent draws 1. Generator 4, seed 42.
+- `Examples.CodedDispatch.CountryField` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 1, Boundary 2, Draw 16. Independent draws 1. Generator 4, seed 42.
+- `Examples.CodedDispatch.FinalTag` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Boundary 7, Draw 16. Independent draws 1. Generator 4, seed 42.
+- `Examples.CodedDispatch.UniqueTags` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 1, Boundary 7, Draw 16. Independent draws 1. Generator 4, seed 42.
+- `Examples.CodedDispatch.AllTags` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 1, Boundary 15, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.CodedDispatch.WithoutDestination` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Boundary 11, Draw 5. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 6, failures 0, unresolved 6.
+- Inputs from the budget 102. Evaluator calls 102, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
 
 <a id="/evidence"></a>
 
 ## Module evidence
 
-**Evidence:** no decision · CC 6
+**Evidence:** no branch outcomes to cover · CC 6
 
-**Mutation:** 8 variants · 8 by rows
+**Mutation:** 8 changes · 8 caught by examples
 
 ## Trust
 

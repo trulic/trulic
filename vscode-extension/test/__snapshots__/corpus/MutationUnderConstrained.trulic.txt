@@ -2,20 +2,16 @@
    | "module"→keyword.declaration.module.trulic  "Examples.MutationUnderConstrained"→entity.name.namespace.trulic
  3 | rationale {
    | "rationale"→keyword.declaration.rationale.trulic  " {"→meta.rationale.trulic
- 4 |   The under-constrained half of the mutation-analysis worked pair
-   | "  The under-constrained half of the mutation-analysis worked pair"→string.unquoted.rationale.trulic
- 5 |   (ADR-0019). Both verify rows pass — the corpus stays green — but
-   | "  (ADR-0019). Both verify rows pass — the corpus stays green — but"→string.unquoted.rationale.trulic
- 6 |   neither pins the boundary at exactly 20 kg, so mutation analysis
-   | "  neither pins the boundary at exactly 20 kg, so mutation analysis"→string.unquoted.rationale.trulic
- 7 |   reports the relational variant `>` -> `>=` as indistinguishable:
-   | "  reports the relational variant `>` -> `>=` as indistinguishable:"→string.unquoted.rationale.trulic
- 8 |   every oracle row computes the same fee under either operator.
-   | "  every oracle row computes the same fee under either operator."→string.unquoted.rationale.trulic
- 9 |   Examples.MutationStrengthened is the same declaration with the
-   | "  Examples.MutationStrengthened is the same declaration with the"→string.unquoted.rationale.trulic
-10 |   boundary pinned and that variant distinguished.
-   | "  boundary pinned and that variant distinguished."→string.unquoted.rationale.trulic
+ 4 |   A parcel costs $5 up to and including 20 kg.
+   | "  A parcel costs $5 up to and including 20 kg."→string.unquoted.rationale.trulic
+ 5 |   Only parcels over 20 kg cost $12.
+   | "  Only parcels over 20 kg cost $12."→string.unquoted.rationale.trulic
+ 7 |   The examples at 10 and 30 kg check both rates.
+   | "  The examples at 10 and 30 kg check both rates."→string.unquoted.rationale.trulic
+ 8 |   Both still pass if the bulk rate starts at 20 kg.
+   | "  Both still pass if the bulk rate starts at 20 kg."→string.unquoted.rationale.trulic
+10 |   Which fee should the example at 20 kg require?
+   | "  Which fee should the example at 20 kg require?"→string.unquoted.rationale.trulic
 11 | }
    | "}"→punctuation.section.block.end.trulic
 13 | /// Flat shipping fee: parcels over 20 kg pay the bulk rate.

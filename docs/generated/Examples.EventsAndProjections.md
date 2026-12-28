@@ -26,26 +26,14 @@ _Project: `examples`_
 - accumulates captures made after submission · `PaymentLedger` · verified
 - a capture before submission aborts the replay; the later submission never rescues it · `PaymentLedger` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `f650773ded99`
 
 - **Build:** passed
 - **Examples:** 7 passed ([DiscountedTotal](Examples.EventsAndProjections.md#/declarations/function/446973636f756e746564546f74616c) 1, [SubmitOrder](Examples.EventsAndProjections.md#/declarations/function/5375626d69744f72646572) 2, [CustomerDashboard](Examples.EventsAndProjections.md#/declarations/shape/437573746f6d657244617368626f617264) 2, [PaymentLedger](Examples.EventsAndProjections.md#/declarations/shape/5061796d656e744c6564676572) 2)
-- **Forall claims:** none
+- **Claims about all inputs:** none
 - **Outcomes:** 8 of 10 with passing evidence (8 by examples: [SubmitOrder](Examples.EventsAndProjections.md#/declarations/function/5375626d69744f72646572) 2, [CustomerDashboard](Examples.EventsAndProjections.md#/declarations/shape/437573746f6d657244617368626f617264) 2, [PaymentLedger](Examples.EventsAndProjections.md#/declarations/shape/5061796d656e744c6564676572) 4) · 2 plain, no example owed: [CustomerDashboard](Examples.EventsAndProjections.md#/declarations/shape/437573746f6d657244617368626f617264) 1, [PaymentLedger](Examples.EventsAndProjections.md#/declarations/shape/5061796d656e744c6564676572) 1
-- **Mutations:** [16 variants](Examples.EventsAndProjections.md#/evidence) · 16 detected
-- **Trust:** none
-
-## Verification work
-
-- `Examples.EventsAndProjections.CustomerDashboard` arguments · multi-step history · reached the input budget. Reason · depth 4 of 4, 47 steps, 0 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 47. Evaluator only. Sources Boundary 17. Independent draws 0. Generator 4, seed 42.
-- `Examples.EventsAndProjections.PaymentLedger` arguments · multi-step history · reached the input budget. Reason · depth 4 of 4, 47 steps, 0 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 47. Evaluator only. Sources Boundary 17. Independent draws 0. Generator 4, seed 42.
-- `Examples.EventsAndProjections.DiscountedTotal` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 1, Boundary 15, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Examples.EventsAndProjections.SubmitOrder` arguments · search unavailable. Reason · the rule emits events. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 4, seed 42.
-- Exploration · questions 4, failures 0, unresolved 4, of which 1 checked no input.
-- Inputs from the budget 51. Evaluator calls 111, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [16 changes](Examples.EventsAndProjections.md#/evidence) · 16 detected
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -65,9 +53,9 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.
 - **10% off a draft order** _[verified]_ — listed examples checked
   - <a id="/functions/DiscountedTotal/verify/1/row/1"></a>`(Order.Draft, 0.10)` == 108.00 _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 <a id="/declarations/function/5375626d69744f72646572"></a>
 
@@ -96,7 +84,7 @@ Examples.Core), so Core's ApplyDiscount accepts it as-is.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 3 variants · 2 by rows · 1 by analysis
+**Mutation:** 3 changes · 2 caught by examples · 1 rejected by the compiler
 
 - `Status: OrderStatus.Submitted -> (removed)` (occurrence 1) caught by `Examples.EventsAndProjections.SubmitOrder` ["Submit emits OrderSubmitted", row 1](Examples.EventsAndProjections.md#/functions/SubmitOrder/verify/1/row/1)
 - `OrderStatus.Submitted -> OrderStatus.Paid` (occurrence 1) caught by `Examples.EventsAndProjections.SubmitOrder` ["Submit emits OrderSubmitted", row 1](Examples.EventsAndProjections.md#/functions/SubmitOrder/verify/1/row/1)
@@ -226,7 +214,7 @@ Total: 120.00
 
 **Evidence:**
 
-- `OrderEvent` facts: 3 outcomes · 2 by rows · 1 without evidence (1 plain; no row owed) · CC 1; mutation: 7 variants · 6 by rows · 1 by analysis
+- `OrderEvent` facts: 3 outcomes · 2 by rows · 1 without evidence (1 plain; no row owed) · CC 1; mutation: 7 changes · 6 caught by examples · 1 rejected by the compiler
 
 - `CustomerId: evt.CustomerId -> (removed)` (occurrence 1) caught by `Examples.EventsAndProjections.CustomerDashboard` ["counts submissions and accumulates payments", row 1](Examples.EventsAndProjections.md#/shapes/CustomerDashboard/verify/2/row/1)
 - `OrdersSubmitted: OrdersSubmitted + 1 -> (removed)` (occurrence 1) caught by `Examples.EventsAndProjections.CustomerDashboard` ["counts submissions and accumulates payments", row 1](Examples.EventsAndProjections.md#/shapes/CustomerDashboard/verify/2/row/1)
@@ -286,7 +274,7 @@ Total: 120.00
 
 **Evidence:**
 
-- `OrderEvent` facts: 5 outcomes · 4 by rows · 1 without evidence (1 plain; no row owed) · CC 2; mutation: 6 variants · 5 by rows · 1 by analysis
+- `OrderEvent` facts: 5 outcomes · 4 by rows · 1 without evidence (1 plain; no row owed) · CC 2; mutation: 6 changes · 5 caught by examples · 1 rejected by the compiler
 
 - `false -> true` (occurrence 1) caught by `Examples.EventsAndProjections.PaymentLedger` ["a capture before submission aborts the replay; the later submission never rescues it", row 1](Examples.EventsAndProjections.md#/shapes/PaymentLedger/verify/2/row/1)
 - `Submitted: true -> (removed)` (occurrence 1) caught by `Examples.EventsAndProjections.PaymentLedger` ["accumulates captures made after submission", row 1](Examples.EventsAndProjections.md#/shapes/PaymentLedger/verify/1/row/1)
@@ -294,13 +282,25 @@ Total: 120.00
 - `Received: Received + evt.Amount -> (removed)` (occurrence 1) caught by `Examples.EventsAndProjections.PaymentLedger` ["accumulates captures made after submission", row 1](Examples.EventsAndProjections.md#/shapes/PaymentLedger/verify/1/row/1)
 - `Submitted -> true` (occurrence 1) caught by `Examples.EventsAndProjections.PaymentLedger` ["a capture before submission aborts the replay; the later submission never rescues it", row 1](Examples.EventsAndProjections.md#/shapes/PaymentLedger/verify/2/row/1)
 
+## Verification work
+
+- `Examples.EventsAndProjections.CustomerDashboard` arguments · multi-step history · reached the input budget. Reason · depth 4 of 4, 47 steps, 0 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 47. Evaluator only. Sources Boundary 17. Independent draws 0. Generator 4, seed 42.
+- `Examples.EventsAndProjections.PaymentLedger` arguments · multi-step history · reached the input budget. Reason · depth 4 of 4, 47 steps, 0 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 47. Evaluator only. Sources Boundary 17. Independent draws 0. Generator 4, seed 42.
+- `Examples.EventsAndProjections.DiscountedTotal` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 1, Boundary 15, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.EventsAndProjections.SubmitOrder` arguments · search unavailable. Reason · the rule emits events. Distinct inputs 0 of 0, checked 0, excluded 0, lost 0. Evaluator calls 0. Evaluator only. Independent draws 0. Generator 4, seed 42.
+- Exploration · questions 4, failures 0, unresolved 4, of which 1 checked no input.
+- Inputs from the budget 51. Evaluator calls 111, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
 **Evidence:** 10 outcomes · 8 by rows · 2 without evidence (2 plain; no row owed) · CC 6
 
-**Mutation:** 16 variants · 13 by rows · 3 by analysis
+**Mutation:** 16 changes · 13 caught by examples · 3 rejected by the compiler
 
 ## Trust
 

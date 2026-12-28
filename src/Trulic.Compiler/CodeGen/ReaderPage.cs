@@ -125,7 +125,7 @@ internal sealed partial class ReaderPage(string id, DocEvidenceLinks links, stri
     public void ProtectedResults(int at, DocProtectedImplementation results)
     {
         Write("Examples", results.Examples, examples: true);
-        Write("Forall claims", results.ForallClaims, examples: false);
+        Write("Claims about all inputs", results.ForallClaims, examples: false);
 
         void Write(string title, IReadOnlyList<DocResultCount> counts, bool examples)
         {

@@ -18,24 +18,14 @@ _Project: `src/Trulic.Lsp`_
 - Completion kind rendering · `CompletionRendering` · verified
 - Outline symbol rendering · `SymbolRendering` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `f650773ded99`
 
 - **Build:** passed
 - **Examples:** 20 passed ([CompletionRendering](Trulic.Lsp.LspPolicy.md#/declarations/function/436f6d706c6574696f6e52656e646572696e67) 7, [SymbolRendering](Trulic.Lsp.LspPolicy.md#/declarations/function/53796d626f6c52656e646572696e67) 13)
-- **Forall claims:** none
+- **Claims about all inputs:** none
 - **Outcomes:** 20 of 20 with passing evidence (20 by examples: [CompletionRendering](Trulic.Lsp.LspPolicy.md#/declarations/function/436f6d706c6574696f6e52656e646572696e67) 7, [SymbolRendering](Trulic.Lsp.LspPolicy.md#/declarations/function/53796d626f6c52656e646572696e67) 13)
-- **Mutations:** [20 variants](Trulic.Lsp.LspPolicy.md#/evidence) · 20 detected
-- **Trust:** none
-
-## Verification work
-
-- `Trulic.Lsp.LspPolicy.CompletionRendering` arguments · routine check · checked the full admitted domain. Population 7 before admission. Distinct inputs 7 of 7, checked 7, excluded 0, lost 0. Evaluator calls 7. Evaluator only. Sources Example 7, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Lsp.LspPolicy.SymbolRendering` arguments · routine check · checked the full admitted domain. Population 13 before admission. Distinct inputs 13 of 13, checked 13, excluded 0, lost 0. Evaluator calls 13. Evaluator only. Sources Example 13, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 2, failures 0, unresolved 0.
-- Inputs from the budget 20. Evaluator calls 20, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [20 changes](Trulic.Lsp.LspPolicy.md#/evidence) · 20 detected
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -71,7 +61,7 @@ to Class — the closest protocol kind for shapes/entities/unions alike.
 
 **Evidence:** 7 outcomes · 7 by rows · CC 7
 
-**Mutation:** 7 variants · 7 by rows
+**Mutation:** 7 changes · 7 caught by examples
 
 - `LspCompletionKind.Keyword -> LspCompletionKind.Class` (occurrence 1) caught by `Trulic.Lsp.LspPolicy.CompletionRendering` ["Completion kind rendering", row 1](Trulic.Lsp.LspPolicy.md#/functions/CompletionRendering/verify/1/row/1)
 - `LspCompletionKind.Class -> LspCompletionKind.Function` (occurrence 1) caught by `Trulic.Lsp.LspPolicy.CompletionRendering` ["Completion kind rendering", row 2](Trulic.Lsp.LspPolicy.md#/functions/CompletionRendering/verify/1/row/2)
@@ -127,7 +117,7 @@ closer kinds for those two.
 
 **Evidence:** 13 outcomes · 13 by rows · CC 13
 
-**Mutation:** 13 variants · 13 by rows
+**Mutation:** 13 changes · 13 caught by examples
 
 - `LspSymbolKind.Module -> LspSymbolKind.Class` (occurrence 1) caught by `Trulic.Lsp.LspPolicy.SymbolRendering` ["Outline symbol rendering", row 1](Trulic.Lsp.LspPolicy.md#/functions/SymbolRendering/verify/1/row/1)
 - `LspSymbolKind.Class -> LspSymbolKind.Enum` (occurrence 1) caught by `Trulic.Lsp.LspPolicy.SymbolRendering` ["Outline symbol rendering", row 2](Trulic.Lsp.LspPolicy.md#/functions/SymbolRendering/verify/1/row/2)
@@ -210,13 +200,23 @@ The LSP protocol symbol kinds the outline uses.
 - **`Field`**
 - **`EnumMember`**
 
+## Verification work
+
+- `Trulic.Lsp.LspPolicy.CompletionRendering` arguments · routine check · checked the full admitted domain. Population 7 before admission. Distinct inputs 7 of 7, checked 7, excluded 0, lost 0. Evaluator calls 7. Evaluator only. Sources Example 7, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Lsp.LspPolicy.SymbolRendering` arguments · routine check · checked the full admitted domain. Population 13 before admission. Distinct inputs 13 of 13, checked 13, excluded 0, lost 0. Evaluator calls 13. Evaluator only. Sources Example 13, Draw 1. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 2, failures 0, unresolved 0.
+- Inputs from the budget 20. Evaluator calls 20, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
 **Evidence:** 20 outcomes · 20 by rows · CC 20
 
-**Mutation:** 20 variants · 20 by rows
+**Mutation:** 20 changes · 20 caught by examples
 
 ## Trust
 

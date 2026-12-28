@@ -25,6 +25,6 @@ Keep inputs with their rows so the summary cannot disclose a value that the row 
 
 A large number of engine agreements can hide an assertion that had no input (#2038).
 Show the domain, limits and result of each [exploration question](../language-reference.md#6101-explore-extra-inputs) separately.
-Keep the proof verdict even if a check cannot run.
+Keep the proof verdict even if a check cannot run. Put engine measurements after the rules so readers can find the policy first. Keep failures and limits visible when the reader closes the details.
 Count executions at the rule and checks at each assertion. One observation can answer several assertions.
 Retain these counts with a sample so that a repeat build can explain the same evidence.

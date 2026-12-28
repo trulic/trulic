@@ -19,19 +19,10 @@
 <p><strong>Evidence in this build</strong> · source <code>4dbc0ba9b182</code></p>
 <ul>
 <li><strong>Examples:</strong> 2 passed (<a href="#m-Test.Docs.States/declarations/function/53616d65">Same</a> 1, <a href="#m-Test.Docs.States/declarations/function/44696666657273">Differs</a> 1) · 1 failed: <a href="#m-Test.Docs.States/functions/Same/verify/2/row/1">Same “failed rows”, row 1</a> · 1 unverified: <a href="#m-Test.Docs.States/functions/Same/verify/4/row/1">Same “unverified rows”, row 1</a> · 1 refused: <a href="#m-Test.Docs.States/functions/Same/verify/3/row/1">Same “refused rows”, row 1</a> · 1 without a result: <a href="#m-Test.Docs.States/functions/Same/verify/5/row/1">Same “rows with no result”, row 1</a></li>
-<li><strong>Forall claims:</strong> 1 proven: <a href="#m-Test.Docs.States/functions/Same/forall/1">Same “proven claim”</a> <code>forall (n)</code> · 1 sampled: <a href="#m-Test.Docs.States/functions/Same/forall/2">Same “sampled claim”</a> <code>forall (n) where n &gt; 1</code> on 40 cases · 1 skipped because an example failed: <a href="#m-Test.Docs.States/functions/Same/forall/3">Same “skipped claim”</a> <code>forall (n) where n &gt; 0</code></li>
-<li><strong>Outcomes:</strong> no decision</li>
-<li><strong>Mutations:</strong> not measured: <a href="#m-Test.Docs.States/declarations/function/53616d65">Same</a>, <a href="#m-Test.Docs.States/declarations/function/44696666657273">Differs</a></li>
-<li><strong>Trust:</strong> <a href="#m-Test.Docs.States/trust">1 sampled</a></li>
-</ul>
-</section>
-<section class="verification-work">
-<h2>Verification work</h2>
-<ul>
-<li><code>Test.Docs.States.Same</code> at 15:3 · sampled(40).</li>
-<li><code>Test.Docs.States.Same</code> at 14:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 0, lost 0. Completed checks per assertion #1 = 200. Evaluator calls 200, reused observations 0.</li>
-<li>No exploration results.</li>
-<li>Claim samples 1 · evaluator calls 200, reused observations 0.</li>
+<li><strong>Claims about all inputs:</strong> 1 proven: <a href="#m-Test.Docs.States/functions/Same/forall/1">Same “proven claim”</a> <code>forall (n)</code> · 1 sampled: <a href="#m-Test.Docs.States/functions/Same/forall/2">Same “sampled claim”</a> <code>forall (n) where n &gt; 1</code> on 40 cases · 1 skipped because an example failed: <a href="#m-Test.Docs.States/functions/Same/forall/3">Same “skipped claim”</a> <code>forall (n) where n &gt; 0</code></li>
+<li><strong>Outcomes:</strong> no branch outcomes to cover</li>
+<li><strong>Would we notice a change?</strong> not measured: <a href="#m-Test.Docs.States/declarations/function/53616d65">Same</a>, <a href="#m-Test.Docs.States/declarations/function/44696666657273">Differs</a></li>
+<li><strong>Assumptions and limits:</strong> <a href="#m-Test.Docs.States/trust">1 sampled</a></li>
 </ul>
 </section>
 <h2>Functions</h2>
@@ -65,7 +56,7 @@
 <li><a id="m-Test.Docs.States/functions/Same/verify/2/row/1" data-input="2" data-result="failed"></a><code>2</code> == 2 <span class="badge failed">failed</span> — returned a value</li>
 </ul>
 </li>
-<li><a id="m-Test.Docs.States/functions/Same/verify/3" data-passage="Examples" data-verdict="refused"></a>Author label · <strong>refused rows</strong> <span class="badge refused">refused</span>
+<li><a id="m-Test.Docs.States/functions/Same/verify/3" data-passage="Examples" data-verdict="refused"></a>Author label · <strong>refused rows</strong> <span class="badge refused">refused</span> — Trulic could not decide the claim. This check gives no result for the business rule.
 <ul>
 <li><a id="m-Test.Docs.States/functions/Same/verify/3/row/1" data-input="3" data-result="refused"></a><code>3</code> == 3 <span class="badge refused">refused</span> — returned a value</li>
 </ul>
@@ -82,7 +73,7 @@
 </li>
 </ul>
 <section class="open-claims">
-<p><strong>Forall claims:</strong></p>
+<p><strong>Claims about all inputs:</strong></p>
 <ul>
 <li><a id="m-Test.Docs.States/functions/Same/forall/1" data-passage="Claim" data-verdict="proven"></a>Author label · <strong>proven claim</strong> <span class="badge proven">proven</span> — proved for every input in the stated scope; value comparisons assume applicable preconditions — <code>forall (n)</code>
 <ul>
@@ -103,7 +94,7 @@
 </ul>
 </section>
 <details class="fold coverage"><summary>Coverage and complexity</summary>
-<p><strong>Evidence:</strong> no decision · CC 1</p>
+<p><strong>Evidence:</strong> no branch outcomes to cover · CC 1</p>
 <p><strong>Mutation:</strong> Not measured</p>
 </details>
 <details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. Check the module and its imports for protected tags, syntax errors or missing imports.</p></details>
@@ -137,7 +128,7 @@
 </ul>
 </details>
 <details class="fold coverage"><summary>Coverage and complexity</summary>
-<p><strong>Evidence:</strong> no decision · CC 1</p>
+<p><strong>Evidence:</strong> no branch outcomes to cover · CC 1</p>
 <p><strong>Mutation:</strong> Not measured</p>
 </details>
 <details class="fold listing"><summary>Read the rule</summary><p class="summary">Full code withheld. Check the module and its imports for protected tags, syntax errors or missing imports.</p></details>
@@ -151,10 +142,24 @@
 <tr><td><code>@Secret</code></td><td style="text-align:center">yes</td><td style="text-align:center">yes</td></tr>
 </tbody>
 </table>
+<h2>Verification work</h2>
+<section class="verification-work">
+<ul>
+<li><code>Test.Docs.States.Same</code> at 15:3 · sampled(40).</li>
+<li><code>Test.Docs.States.Same</code> at 14:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 0, lost 0. Completed checks per assertion #1 = 200.</li>
+<li>No exploration results.</li>
+</ul>
+</section>
+<details class="fold evidence"><summary>How Trulic checked the inputs</summary>
+<ul>
+<li><code>Test.Docs.States.Same</code> at 14:3. Evaluator calls 200, reused observations 0.</li>
+<li>Claim samples 1 · evaluator calls 200, reused observations 0.</li>
+</ul>
+</details>
 <p><a id="m-Test.Docs.States/evidence"></a></p>
 <h2>Module evidence</h2>
 <details class="fold evidence"><summary>Coverage and mutations</summary>
-<p><strong>Evidence:</strong> no decision · CC 2</p>
+<p><strong>Evidence:</strong> no branch outcomes to cover · CC 2</p>
 <p><strong>Mutation:</strong> Not measured</p>
 </details>
 <p><a id="m-Test.Docs.States/trust"></a></p>

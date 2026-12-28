@@ -239,8 +239,8 @@ public sealed class ExplorationCommandTests : IDisposable
             {"target":"Test.Fees.Either","line":3,"column":1,"proofControl":false,"engines":"both","focus":"Routine","stop":"{{stop}}","population":4,"budget":{{budget}},"spent":{{budget}},"independent":1,"inputs":{{budget}},"checked":{{budget}},"excluded":0,"lost":0,"filterDefects":0,"evaluations":{{budget}},"emitted":{{budget}},"reused":0,"agreements":{{budget}},"sharedDefects":0,"disagreements":0,"sources":{{sources}},"generator":4,"seed":42,"withheld":false,"failed":false,"unresolved":{{(unresolved > 0 ? "true" : "false")}}}
             """, JsonSerializer.Serialize(Assert.Single(work.GetProperty("searches").EnumerateArray())));
         Assert.Equal(JsonSerializer.Serialize(work.GetProperty("totals")), JsonSerializer.Serialize(root.GetProperty("work")));
-        var summary = $"""
-            - Exploration · questions 1, failures 0, unresolved {unresolved}.
+        var summary = $"- Exploration · questions 1, failures 0, unresolved {unresolved}.";
+        var measurements = $"""
             - Inputs from the budget {budget}. Evaluator calls {budget}, emitted calls {budget}, reused observations 0.
             - Engine agreements {budget}, shared defects 0, disagreements 0. Lost inputs 0.
             """;
@@ -250,11 +250,31 @@ public sealed class ExplorationCommandTests : IDisposable
         Assert.Equal($"""
             - {line}
             {summary}
+            {measurements}
 
             Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
-            """, Artifact("Test.Fees.md").Split("## Verification work\n\n")[1].Split("\n## ")[0].TrimEnd());
-        Assert.Contains("- Results from 1 of 1 modules.\n" + summary + "\n", Artifact("README.md"));
-        Assert.Contains("<li><code>Test.Fees.Either</code>" + line.Split('`')[2] + "</li>", Artifact("index.html"));
+            """, Artifact("Test.Fees.md").Split("## Verification work\n\n")[1].Split("<a id=\"/evidence\"")[0].TrimEnd());
+        var index = Artifact("README.md");
+        Assert.Contains("- Results from 1 of 1 modules.\n" + summary + "\n", index);
+        Assert.Equal(measurements, index.Split("## Engine measurements\n\n")[1].TrimEnd());
+        Assert.True(index.IndexOf("Test.Fees.md", StringComparison.Ordinal) < index.IndexOf("Evaluator calls", StringComparison.Ordinal));
+        var html = Artifact("index.html");
+        var system = html.Split("<details class=\"fold evidence\"><summary>Show engine measurements</summary>");
+        Assert.Equal(2, system.Length);
+        Assert.DoesNotContain("Evaluator calls", system[0]);
+        Assert.Contains($"<li>Exploration · questions 1, failures 0, unresolved {unresolved}.</li>", system[0]);
+        Assert.Equal($"""
+            <ul>
+            <li>Inputs from the budget {budget}. Evaluator calls {budget}, emitted calls {budget}, reused observations 0.</li>
+            <li>Engine agreements {budget}, shared defects 0, disagreements 0. Lost inputs 0.</li>
+            </ul>
+            """, system[1].Split("</details>")[0].Trim());
+        Assert.Contains("</div>\n<h2>Verification work</h2>\n<section class=\"verification-work\">\n<ul>", html);
+        var parts = html.Split("<details class=\"fold evidence\"><summary>How Trulic checked the inputs</summary>");
+        Assert.Equal(2, parts.Length);
+        var search = line.Split('`')[2].Split(" Evaluator calls");
+        Assert.Contains("<li><code>Test.Fees.Either</code>" + search[0] + "</li>", parts[0]);
+        Assert.Contains("<li><code>Test.Fees.Either</code> arguments. Evaluator calls" + search[1] + "</li>", parts[1].Split("</details>")[0]);
         Compile(0, "--no-explore");
         Assert.False(JsonSerializer.Deserialize<JsonElement>(Artifact("docs.json")).TryGetProperty("work", out _));
         Assert.DoesNotContain("Verification work", Artifact("Test.Fees.md"));
@@ -336,9 +356,17 @@ public sealed class ExplorationCommandTests : IDisposable
         Assert.Equal(claim.GetRawText(), Assert.Single(Work().GetProperty("claims").EnumerateArray()).GetRawText());
     }
 
-    [Fact]
-    public void TheGuideCountsProtectedQuestionsThatRemainOpen()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TheGuideCountsProtectedQuestionsThatRemainOpen(bool includePublic)
     {
+        const string visible = """
+            pure Open(n: Integer): Integer {
+              return n
+              verify "one" { (1) == 1 }
+            }
+            """;
         Write("""
             module Test.Fees
             tag Secret redacts
@@ -347,17 +375,23 @@ public sealed class ExplorationCommandTests : IDisposable
               return n
               verify "one" { (1) == 1 }
             }
-            """, Guide);
+            """ + (includePublic ? "\n" + visible : ""), Guide);
         Compile(0, "--explore-budget", "10");
         var work = Work();
-        Assert.Empty(work.GetProperty("searches").EnumerateArray());
-        Assert.Equal([1, 1, 0, 1], new[] { "searches", "hiddenSearches", "failures", "unresolved" }
+        var questions = includePublic ? 2 : 1;
+        Assert.Equal(questions - 1, work.GetProperty("searches").GetArrayLength());
+        Assert.Equal([questions, 1, 0, questions], new[] { "searches", "hiddenSearches", "failures", "unresolved" }
             .Select(k => work.GetProperty("totals").GetProperty(k).GetInt32()));
+        const string scope = "These exploration counts cover disclosed questions only.";
+        const string counts = "Inputs from the budget 5. Evaluator calls 5, emitted calls 0, reused observations 0.";
         foreach (var file in new[] { "README.md", "Test.Fees.md", "index.html" })
         {
             var page = Artifact(file);
-            Assert.Contains("Exploration · questions 1, failures 0, unresolved 1. Protected questions 1.", page);
-            Assert.DoesNotContain("The counts below", page);
+            Assert.Contains($"Exploration · questions {questions}, failures 0, unresolved {questions}. Protected questions 1.", page);
+            var pair = file == "index.html" ? $"<li>{scope}</li>\n<li>{counts}</li>" : $"- {scope}\n- {counts}";
+            var expected = includePublic ? file == "index.html" ? 2 : 1 : 0;
+            Assert.Equal(expected, page.Split(pair).Length - 1);
+            Assert.Equal(expected, page.Split("Inputs from the budget").Length - 1);
         }
     }
 

@@ -35,29 +35,14 @@ _Project: `examples`_
 - a cut past the end keeps everything · `TopMedia` · verified
 - a cut at zero keeps nothing · `TopMedia` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `f650773ded99`
 
 - **Build:** passed
 - **Examples:** 14 passed ([Row](Examples.GroupAndRank.md#/declarations/function/526f77) 1, [GroupingKey](Examples.GroupAndRank.md#/declarations/function/47726f7570696e674b6579) 2, [Counts](Examples.GroupAndRank.md#/declarations/function/436f756e7473) 3, [TotalFor](Examples.GroupAndRank.md#/declarations/function/546f74616c466f72) 2, [Accumulate](Examples.GroupAndRank.md#/declarations/function/416363756d756c617465) 1, [Totals](Examples.GroupAndRank.md#/declarations/function/546f74616c73) 2, [TopMedia](Examples.GroupAndRank.md#/declarations/function/546f704d65646961) 3)
-- **Forall claims:** none
+- **Claims about all inputs:** none
 - **Outcomes:** 2 of 2 with passing evidence (2 by examples: [TotalFor](Examples.GroupAndRank.md#/declarations/function/546f74616c466f72) 2)
-- **Mutations:** [4 variants](Examples.GroupAndRank.md#/evidence) · 4 detected
-- **Trust:** none
-
-## Verification work
-
-- `Examples.GroupAndRank.Row` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 1, Boundary 8, Draw 8. Independent draws 1. Generator 4, seed 42.
-- `Examples.GroupAndRank.GroupingKey` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Trace 1, Boundary 13, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Examples.GroupAndRank.Counts` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 3, Trace 1, Boundary 12, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Examples.GroupAndRank.TotalFor` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Trace 1, Boundary 13, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Examples.GroupAndRank.Accumulate` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 1, Trace 1, Boundary 14, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Examples.GroupAndRank.Totals` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Trace 1, Boundary 13, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Examples.GroupAndRank.TopMedia` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 3, Boundary 13, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 7, failures 0, unresolved 7.
-- Inputs from the budget 119. Evaluator calls 119, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [4 changes](Examples.GroupAndRank.md#/evidence) · 4 detected
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -76,9 +61,9 @@ below short enough to read as claims rather than as construction.
   - `("svd.se", 10)` == MediaImpression { Media: "svd.se", Impressions: 10, Clicks: 0 } _[verified]_ — returned a value
     - checks `result.Media`, `result.Impressions`, `result.Clicks`
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 <a id="/declarations/function/47726f7570696e674b6579"></a>
 
@@ -100,9 +85,9 @@ it without already knowing how the rule groups.
   - `Row("Aftonbladet.se", 1)` == "aftonbladet.se" — inferred: `Row("Aftonbladet.se", 1): MediaImpression` _[verified]_ — returned a value
   - `Row("AFTONBLADET.SE", 1)` == "aftonbladet.se" — inferred: `Row("AFTONBLADET.SE", 1): MediaImpression` _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 <a id="/declarations/function/436f756e7473"></a>
 
@@ -128,9 +113,9 @@ must not be the placeholder.
 - **an ordinary row counts** _[verified]_ — listed examples checked
   - <a id="/functions/Counts/verify/3/row/1"></a>`Row("expressen.se", 90)` == true — inferred: `Row("expressen.se", 90): MediaImpression` _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 3 variants · 3 by rows
+**Mutation:** 3 changes · 3 caught by examples
 
 - `&& -> ||` (occurrence 1) caught by `Examples.GroupAndRank.Counts` ["a zero-impression row does not count", row 1](Examples.GroupAndRank.md#/functions/Counts/verify/1/row/1), `Examples.GroupAndRank.Counts` ["the placeholder does not count, whatever its case", row 1](Examples.GroupAndRank.md#/functions/Counts/verify/2/row/1), `Examples.GroupAndRank.Totals` ["drops the rows that do not count", row 1](Examples.GroupAndRank.md#/functions/Totals/verify/2/row/1)
 - `> -> >=` (occurrence 1) caught by `Examples.GroupAndRank.Counts` ["a zero-impression row does not count", row 1](Examples.GroupAndRank.md#/functions/Counts/verify/1/row/1), `Examples.GroupAndRank.Totals` ["drops the rows that do not count", row 1](Examples.GroupAndRank.md#/functions/Totals/verify/2/row/1)
@@ -162,7 +147,7 @@ A key's running total, or zero when the key is not yet present.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 <a id="/declarations/function/416363756d756c617465"></a>
 
@@ -182,9 +167,9 @@ Integer total can overflow after enough large rows.
 - **adds to the key's running total** _[verified]_ — listed examples checked
   - <a id="/functions/Accumulate/verify/1/row/1"></a>`(Map<String, Rational> { "a": 1 }, Row("A", 4))` == Map\<String, Rational> { "a": 5 } — inferred: `Row("A", 4): MediaImpression` _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 1 variants · 1 by rows
+**Mutation:** 1 change · 1 caught by examples
 
 - `+ -> -` (occurrence 1) caught by `Examples.GroupAndRank.Accumulate` ["adds to the key's running total", row 1](Examples.GroupAndRank.md#/functions/Accumulate/verify/1/row/1), `Examples.GroupAndRank.TopMedia` ["ranks descending and cuts to the top n", row 1](Examples.GroupAndRank.md#/functions/TopMedia/verify/1/row/1), `Examples.GroupAndRank.Totals` ["sums the two spellings into one entry", row 1](Examples.GroupAndRank.md#/functions/Totals/verify/1/row/1)
 
@@ -216,9 +201,9 @@ sharing one key order.
 - **drops the rows that do not count** _[verified]_ — listed examples checked
   - <a id="/functions/Totals/verify/2/row/1"></a>`[Row("expressen.se", 0), Row("long tail", 500)]` == Map\<String, Rational> {} — inferred: `[Row("expressen.se", 0), Row("long tail", 500)]: List<MediaImpression>` _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 <a id="/declarations/function/546f704d65646961"></a>
 
@@ -250,9 +235,9 @@ than there are yields everything rather than a defect.
 - **a cut at zero keeps nothing** _[verified]_ — listed examples checked
   - <a id="/functions/TopMedia/verify/3/row/1"></a>`([Row("sv", 10)], 0)` == [] — inferred: `[Row("sv", 10)]: List<MediaImpression>`, `[]: List<String>` _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 ## Constants
 
@@ -281,13 +266,28 @@ One media channel's measured traffic.
 | `Impressions` | `Integer` |
 | `Clicks` | `Integer` |
 
+## Verification work
+
+- `Examples.GroupAndRank.Row` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 1, Boundary 8, Draw 8. Independent draws 1. Generator 4, seed 42.
+- `Examples.GroupAndRank.GroupingKey` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Trace 1, Boundary 13, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.GroupAndRank.Counts` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 3, Trace 1, Boundary 12, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.GroupAndRank.TotalFor` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Trace 1, Boundary 13, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.GroupAndRank.Accumulate` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 1, Trace 1, Boundary 14, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.GroupAndRank.Totals` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Trace 1, Boundary 13, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.GroupAndRank.TopMedia` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 3, Boundary 13, Draw 1. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 7, failures 0, unresolved 7.
+- Inputs from the budget 119. Evaluator calls 119, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
 **Evidence:** 2 outcomes · 2 by rows · CC 8
 
-**Mutation:** 4 variants · 4 by rows
+**Mutation:** 4 changes · 4 caught by examples
 
 ## Trust
 

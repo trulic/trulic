@@ -42,44 +42,14 @@ _Project: `src/Trulic.Verification.Execution`_
 - Each build result has the same effect in both reports · `BuildOutcome` · verified
 - limits of a result count · `ResultCount` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `f650773ded99`
 
 - **Build:** passed
 - **Examples:** 145 passed ([RefusalOutcome](Trulic.Verification.VerificationPolicy.md#/declarations/function/5265667573616c4f7574636f6d65) 3, [DefectLabel](Trulic.Verification.VerificationPolicy.md#/declarations/function/4465666563744c6162656c) 4, [TrxOutcome](Trulic.Verification.VerificationPolicy.md#/declarations/function/5472784f7574636f6d65) 4, [JUnitOutcome](Trulic.Verification.VerificationPolicy.md#/declarations/function/4a556e69744f7574636f6d65) 4, [TestNodeOutcome](Trulic.Verification.VerificationPolicy.md#/declarations/function/546573744e6f64654f7574636f6d65) 4, [CountsAsFailure](Trulic.Verification.VerificationPolicy.md#/declarations/function/436f756e747341734661696c757265) 4, [CountsAsSkipped](Trulic.Verification.VerificationPolicy.md#/declarations/function/436f756e74734173536b6970706564) 4, [DocBadge](Trulic.Verification.VerificationPolicy.md#/declarations/function/446f634261646765) 4, [ForallDocBadge](Trulic.Verification.VerificationPolicy.md#/declarations/function/466f72616c6c446f634261646765) 8, [SeverityRank](Trulic.Verification.VerificationPolicy.md#/declarations/function/536576657269747952616e6b) 4, [WorstOf](Trulic.Verification.VerificationPolicy.md#/declarations/function/576f7273744f66) 4, [FoldWithUnanswered](Trulic.Verification.VerificationPolicy.md#/declarations/function/466f6c6457697468556e616e737765726564) 8, [ProofOutcomeState](Trulic.Verification.VerificationPolicy.md#/declarations/function/50726f6f664f7574636f6d655374617465) 5, [SampledForallState](Trulic.Verification.VerificationPolicy.md#/declarations/function/53616d706c6564466f72616c6c5374617465) 6, [StateAfterResourceLoss](Trulic.Verification.VerificationPolicy.md#/declarations/function/537461746541667465725265736f757263654c6f7373) 8, [IsCacheable](Trulic.Verification.VerificationPolicy.md#/declarations/function/4973436163686561626c65) 4, [DiagnosticFor](Trulic.Verification.VerificationPolicy.md#/declarations/function/446961676e6f73746963466f72) 25, [RejectionVerdict](Trulic.Verification.VerificationPolicy.md#/declarations/function/52656a656374696f6e56657264696374) 10, [RejectionState](Trulic.Verification.VerificationPolicy.md#/declarations/function/52656a656374696f6e5374617465) 6, [FailingCount](Trulic.Verification.VerificationPolicy.md#/declarations/function/4661696c696e67436f756e74) 9, [VerifyExitCode](Trulic.Verification.VerificationPolicy.md#/declarations/function/56657269667945786974436f6465) 8, [BuildOutcome](Trulic.Verification.VerificationPolicy.md#/declarations/function/4275696c644f7574636f6d65) 4, [ResultCount](Trulic.Verification.VerificationPolicy.md#/declarations/alias/526573756c74436f756e74) 5)
-- **Forall claims:** none
+- **Claims about all inputs:** none
 - **Outcomes:** 98 of 98 with passing evidence (98 by examples: [RefusalOutcome](Trulic.Verification.VerificationPolicy.md#/declarations/function/5265667573616c4f7574636f6d65) 2, [DefectLabel](Trulic.Verification.VerificationPolicy.md#/declarations/function/4465666563744c6162656c) 4, [TrxOutcome](Trulic.Verification.VerificationPolicy.md#/declarations/function/5472784f7574636f6d65) 4, [JUnitOutcome](Trulic.Verification.VerificationPolicy.md#/declarations/function/4a556e69744f7574636f6d65) 4, [TestNodeOutcome](Trulic.Verification.VerificationPolicy.md#/declarations/function/546573744e6f64654f7574636f6d65) 4, [CountsAsFailure](Trulic.Verification.VerificationPolicy.md#/declarations/function/436f756e747341734661696c757265) 3, [CountsAsSkipped](Trulic.Verification.VerificationPolicy.md#/declarations/function/436f756e74734173536b6970706564) 2, [DocBadge](Trulic.Verification.VerificationPolicy.md#/declarations/function/446f634261646765) 4, [ForallDocBadge](Trulic.Verification.VerificationPolicy.md#/declarations/function/466f72616c6c446f634261646765) 3, [SeverityRank](Trulic.Verification.VerificationPolicy.md#/declarations/function/536576657269747952616e6b) 4, [WorstOf](Trulic.Verification.VerificationPolicy.md#/declarations/function/576f7273744f66) 2, [FoldWithUnanswered](Trulic.Verification.VerificationPolicy.md#/declarations/function/466f6c6457697468556e616e737765726564) 2, [ProofOutcomeState](Trulic.Verification.VerificationPolicy.md#/declarations/function/50726f6f664f7574636f6d655374617465) 5, [SampledForallState](Trulic.Verification.VerificationPolicy.md#/declarations/function/53616d706c6564466f72616c6c5374617465) 5, [StateAfterResourceLoss](Trulic.Verification.VerificationPolicy.md#/declarations/function/537461746541667465725265736f757263654c6f7373) 2, [IsCacheable](Trulic.Verification.VerificationPolicy.md#/declarations/function/4973436163686561626c65) 2, [DiagnosticFor](Trulic.Verification.VerificationPolicy.md#/declarations/function/446961676e6f73746963466f72) 16, [RejectionVerdict](Trulic.Verification.VerificationPolicy.md#/declarations/function/52656a656374696f6e56657264696374) 6, [RejectionState](Trulic.Verification.VerificationPolicy.md#/declarations/function/52656a656374696f6e5374617465) 6, [ResultCount](Trulic.Verification.VerificationPolicy.md#/declarations/alias/526573756c74436f756e74) 4, [FailingCount](Trulic.Verification.VerificationPolicy.md#/declarations/function/4661696c696e67436f756e74) 8, [VerifyExitCode](Trulic.Verification.VerificationPolicy.md#/declarations/function/56657269667945786974436f6465) 2, [BuildOutcome](Trulic.Verification.VerificationPolicy.md#/declarations/function/4275696c644f7574636f6d65) 4)
-- **Mutations:** [103 variants](Trulic.Verification.VerificationPolicy.md#/evidence) · 100 detected · 3 equivalent
-- **Trust:** none
-
-## Verification work
-
-- `Trulic.Verification.VerificationPolicy.DiagnosticFor` arguments · routine check · reached the input budget. Population 1536 before admission. Distinct inputs 292 of 292, checked 292, excluded 0, lost 0. Evaluator calls 292. Evaluator only. Sources Example 25, Boundary 14, Draw 260. Independent draws 29. Generator 4, seed 42.
-- `Trulic.Verification.VerificationPolicy.FailingCount` arguments · routine check · reached the input budget. Distinct inputs 291 of 291, checked 291, excluded 0, lost 0. Evaluator calls 291. Evaluator only. Sources Example 9, Trace 8, Boundary 17, Draw 257. Independent draws 29. Generator 4, seed 42.
-- `Trulic.Verification.VerificationPolicy.VerifyExitCode` arguments · routine check · reached the input budget. Distinct inputs 291 of 291, checked 291, excluded 0, lost 0. Evaluator calls 291. Evaluator only. Sources Example 8, Boundary 21, Draw 262. Independent draws 29. Generator 4, seed 42.
-- `Trulic.Verification.VerificationPolicy.RefusalOutcome` arguments · routine check · checked the full admitted domain. Population 3 before admission. Distinct inputs 3 of 3, checked 3, excluded 0, lost 0. Evaluator calls 3. Evaluator only. Sources Example 3, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Verification.VerificationPolicy.DefectLabel` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Verification.VerificationPolicy.TrxOutcome` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Verification.VerificationPolicy.JUnitOutcome` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Verification.VerificationPolicy.TestNodeOutcome` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Verification.VerificationPolicy.CountsAsFailure` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Verification.VerificationPolicy.CountsAsSkipped` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Verification.VerificationPolicy.DocBadge` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Trace 1, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Verification.VerificationPolicy.ForallDocBadge` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Verification.VerificationPolicy.SeverityRank` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Trace 1, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Verification.VerificationPolicy.WorstOf` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 4, Trace 1, Enumeration 16, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Verification.VerificationPolicy.FoldWithUnanswered` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Verification.VerificationPolicy.ProofOutcomeState` arguments · routine check · checked the full admitted domain. Population 5 before admission. Distinct inputs 5 of 5, checked 5, excluded 0, lost 0. Evaluator calls 5. Evaluator only. Sources Example 5, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Verification.VerificationPolicy.SampledForallState` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 6, Enumeration 6, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Verification.VerificationPolicy.StateAfterResourceLoss` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Verification.VerificationPolicy.IsCacheable` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Verification.VerificationPolicy.RejectionVerdict` arguments · routine check · checked the full admitted domain. Population 24 before admission. Distinct inputs 24 of 24, checked 24, excluded 0, lost 0. Evaluator calls 24. Evaluator only. Sources Example 10, Enumeration 23, Draw 2. Independent draws 2. Generator 4, seed 42.
-- `Trulic.Verification.VerificationPolicy.RejectionState` arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Verification.VerificationPolicy.BuildOutcome` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 22, failures 0, unresolved 3.
-- Inputs from the budget 1000. Evaluator calls 1000, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [103 changes](Trulic.Verification.VerificationPolicy.md#/evidence) · 100 detected · 3 equivalent
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -108,7 +78,7 @@ every widenable refusal reports the documented encoder boundary.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 2 variants · 2 by rows
+**Mutation:** 2 changes · 2 caught by examples
 
 - `ProofEngineOutcome.ExternTainted -> ProofEngineOutcome.Verified` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.RefusalOutcome` ["Refusal classification", row 3](Trulic.Verification.VerificationPolicy.md#/functions/RefusalOutcome/verify/1/row/3)
 - `ProofEngineOutcome.Refused -> ProofEngineOutcome.Unverified` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.RefusalOutcome` ["Refusal classification", row 1](Trulic.Verification.VerificationPolicy.md#/functions/RefusalOutcome/verify/1/row/1), `Trulic.Verification.VerificationPolicy.RefusalOutcome` ["Refusal classification", row 2](Trulic.Verification.VerificationPolicy.md#/functions/RefusalOutcome/verify/1/row/2)
@@ -141,7 +111,7 @@ and the Z3 tier's refusal both render from here.
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 <a id="/declarations/function/5472784f7574636f6d65"></a>
 
@@ -170,7 +140,7 @@ The build reserves `Error` for infrastructure failures.
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 <a id="/declarations/function/4a556e69744f7574636f6d65"></a>
 
@@ -198,7 +168,7 @@ An optional refusal appears as a skipped claim.
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 <a id="/declarations/function/546573744e6f64654f7574636f6d65"></a>
 
@@ -225,7 +195,7 @@ Test Explorer distinguishes an unverified example from a failed assertion (ADR-0
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 <a id="/declarations/function/436f756e747341734661696c757265"></a>
 
@@ -252,7 +222,7 @@ outcomes (TRX failed counter, JUnit failures attribute).
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
-**Mutation:** 3 variants · 3 by rows
+**Mutation:** 3 changes · 3 caught by examples
 
 - `true -> false` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.CountsAsFailure` ["Failure counting per state", row 2](Trulic.Verification.VerificationPolicy.md#/functions/CountsAsFailure/verify/1/row/2)
 - `true -> false` (occurrence 2) caught by `Trulic.Verification.VerificationPolicy.CountsAsFailure` ["Failure counting per state", row 3](Trulic.Verification.VerificationPolicy.md#/functions/CountsAsFailure/verify/1/row/3)
@@ -282,7 +252,7 @@ JUnit skipped).
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 2 variants · 2 by rows
+**Mutation:** 2 changes · 2 caught by examples
 
 - `true -> false` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.CountsAsSkipped` ["Skip counting per state", row 4](Trulic.Verification.VerificationPolicy.md#/functions/CountsAsSkipped/verify/1/row/4)
 - `false -> true` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.CountsAsSkipped` ["Skip counting per state", row 1](Trulic.Verification.VerificationPolicy.md#/functions/CountsAsSkipped/verify/1/row/1), `Trulic.Verification.VerificationPolicy.CountsAsSkipped` ["Skip counting per state", row 2](Trulic.Verification.VerificationPolicy.md#/functions/CountsAsSkipped/verify/1/row/2), `Trulic.Verification.VerificationPolicy.CountsAsSkipped` ["Skip counting per state", row 3](Trulic.Verification.VerificationPolicy.md#/functions/CountsAsSkipped/verify/1/row/3)
@@ -314,7 +284,7 @@ The badge of a verify block's outcome in the docs (#407).
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
-**Mutation:** 4 variants · 4 by rows
+**Mutation:** 4 changes · 4 caught by examples
 
 - `ClaimBadge.Verified -> ClaimBadge.Proven` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.DocBadge` ["Doc badge per state", row 1](Trulic.Verification.VerificationPolicy.md#/functions/DocBadge/verify/1/row/1)
 - `ClaimBadge.Failed -> ClaimBadge.Verified` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.DocBadge` ["Doc badge per state", row 2](Trulic.Verification.VerificationPolicy.md#/functions/DocBadge/verify/1/row/2), `Trulic.Verification.VerificationPolicy.ForallDocBadge` ["Forall badge per state", row 3](Trulic.Verification.VerificationPolicy.md#/functions/ForallDocBadge/verify/1/row/3), `Trulic.Verification.VerificationPolicy.ForallDocBadge` ["Forall badge per state", row 4](Trulic.Verification.VerificationPolicy.md#/functions/ForallDocBadge/verify/1/row/4)
@@ -353,7 +323,7 @@ held; the doc model carries the case count beside Sampled.
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
-**Mutation:** 2 variants · 2 by rows
+**Mutation:** 2 changes · 2 caught by examples
 
 - `ClaimBadge.Proven -> ClaimBadge.Sampled` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.ForallDocBadge` ["Forall badge per state", row 1](Trulic.Verification.VerificationPolicy.md#/functions/ForallDocBadge/verify/1/row/1)
 - `ClaimBadge.Sampled -> ClaimBadge.Refused` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.ForallDocBadge` ["Forall badge per state", row 2](Trulic.Verification.VerificationPolicy.md#/functions/ForallDocBadge/verify/1/row/2)
@@ -386,7 +356,7 @@ block-level status: failed > unverified > refused > verified.
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 <a id="/declarations/function/576f7273744f66"></a>
 
@@ -415,7 +385,7 @@ Fold two outcomes into the one that dominates the block badge.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 2 variants · 2 equivalent (Z3)
+**Mutation:** 2 changes · 2 proved equivalent
 
 <a id="/declarations/function/466f6c6457697468556e616e737765726564"></a>
 
@@ -449,7 +419,7 @@ Verified and Refused cannot hide an unanswered claim.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 3 variants · 2 by rows · 1 equivalent (Z3)
+**Mutation:** 3 changes · 2 caught by examples · 1 proved equivalent
 
 - `hasUnanswered ? … -> !hasUnanswered ? …` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.FoldWithUnanswered` ["Unanswered claim contributes Unverified", row 1](Trulic.Verification.VerificationPolicy.md#/functions/FoldWithUnanswered/verify/1/row/1), `Trulic.Verification.VerificationPolicy.FoldWithUnanswered` ["Unanswered claim contributes Unverified", row 2](Trulic.Verification.VerificationPolicy.md#/functions/FoldWithUnanswered/verify/1/row/2), `Trulic.Verification.VerificationPolicy.FoldWithUnanswered` ["Unanswered claim contributes Unverified", row 5](Trulic.Verification.VerificationPolicy.md#/functions/FoldWithUnanswered/verify/1/row/5), `Trulic.Verification.VerificationPolicy.FoldWithUnanswered` ["Unanswered claim contributes Unverified", row 6](Trulic.Verification.VerificationPolicy.md#/functions/FoldWithUnanswered/verify/1/row/6)
 - `VerificationState.Unverified -> VerificationState.Refused` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.FoldWithUnanswered` ["Unanswered claim contributes Unverified", row 5](Trulic.Verification.VerificationPolicy.md#/functions/FoldWithUnanswered/verify/1/row/5), `Trulic.Verification.VerificationPolicy.FoldWithUnanswered` ["Unanswered claim contributes Unverified", row 6](Trulic.Verification.VerificationPolicy.md#/functions/FoldWithUnanswered/verify/1/row/6)
@@ -483,7 +453,7 @@ the claim is not discharged and never will be by this route.
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
-**Mutation:** 5 variants · 5 by rows
+**Mutation:** 5 changes · 5 caught by examples
 
 - `VerificationState.Verified -> VerificationState.Failed` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.ProofOutcomeState` ["Engine outcome classification", row 1](Trulic.Verification.VerificationPolicy.md#/functions/ProofOutcomeState/verify/1/row/1)
 - `VerificationState.Failed -> VerificationState.Unverified` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.ProofOutcomeState` ["Engine outcome classification", row 2](Trulic.Verification.VerificationPolicy.md#/functions/ProofOutcomeState/verify/1/row/2)
@@ -519,7 +489,7 @@ An unsupported generator leaves the proof refusal in place.
 
 **Evidence:** 5 outcomes · 5 by rows · CC 4
 
-**Mutation:** 5 variants · 5 by rows
+**Mutation:** 5 changes · 5 caught by examples
 
 - `VerificationState.Verified -> VerificationState.Failed` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.SampledForallState` ["Sampler outcome after a Z3 refusal", row 1](Trulic.Verification.VerificationPolicy.md#/functions/SampledForallState/verify/1/row/1)
 - `VerificationState.Failed -> VerificationState.Unverified` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.SampledForallState` ["Sampler outcome after a Z3 refusal", row 2](Trulic.Verification.VerificationPolicy.md#/functions/SampledForallState/verify/1/row/2)
@@ -554,7 +524,7 @@ Resource loss leaves no completed verification outcome.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 2 variants · 2 by rows
+**Mutation:** 2 changes · 2 caught by examples
 
 - `resourceLoss ? … -> !resourceLoss ? …` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.StateAfterResourceLoss` ["Reported state", row 1](Trulic.Verification.VerificationPolicy.md#/functions/StateAfterResourceLoss/verify/1/row/1), `Trulic.Verification.VerificationPolicy.StateAfterResourceLoss` ["Reported state", row 2](Trulic.Verification.VerificationPolicy.md#/functions/StateAfterResourceLoss/verify/1/row/2), `Trulic.Verification.VerificationPolicy.StateAfterResourceLoss` ["Reported state", row 3](Trulic.Verification.VerificationPolicy.md#/functions/StateAfterResourceLoss/verify/1/row/3), `Trulic.Verification.VerificationPolicy.StateAfterResourceLoss` ["Reported state", row 5](Trulic.Verification.VerificationPolicy.md#/functions/StateAfterResourceLoss/verify/1/row/5), `Trulic.Verification.VerificationPolicy.StateAfterResourceLoss` ["Reported state", row 6](Trulic.Verification.VerificationPolicy.md#/functions/StateAfterResourceLoss/verify/1/row/6), `Trulic.Verification.VerificationPolicy.StateAfterResourceLoss` ["Reported state", row 7](Trulic.Verification.VerificationPolicy.md#/functions/StateAfterResourceLoss/verify/1/row/7)
 - `VerificationState.Unverified -> VerificationState.Refused` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.StateAfterResourceLoss` ["Reported state", row 5](Trulic.Verification.VerificationPolicy.md#/functions/StateAfterResourceLoss/verify/1/row/5), `Trulic.Verification.VerificationPolicy.StateAfterResourceLoss` ["Reported state", row 6](Trulic.Verification.VerificationPolicy.md#/functions/StateAfterResourceLoss/verify/1/row/6), `Trulic.Verification.VerificationPolicy.StateAfterResourceLoss` ["Reported state", row 7](Trulic.Verification.VerificationPolicy.md#/functions/StateAfterResourceLoss/verify/1/row/7), `Trulic.Verification.VerificationPolicy.StateAfterResourceLoss` ["Reported state", row 8](Trulic.Verification.VerificationPolicy.md#/functions/StateAfterResourceLoss/verify/1/row/8)
@@ -585,7 +555,7 @@ until the logic changes (#392).
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 2 variants · 2 by rows
+**Mutation:** 2 changes · 2 caught by examples
 
 - `false -> true` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.IsCacheable` ["Cache eligibility per state", row 4](Trulic.Verification.VerificationPolicy.md#/functions/IsCacheable/verify/1/row/4)
 - `true -> false` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.IsCacheable` ["Cache eligibility per state", row 1](Trulic.Verification.VerificationPolicy.md#/functions/IsCacheable/verify/1/row/1), `Trulic.Verification.VerificationPolicy.IsCacheable` ["Cache eligibility per state", row 2](Trulic.Verification.VerificationPolicy.md#/functions/IsCacheable/verify/1/row/2), `Trulic.Verification.VerificationPolicy.IsCacheable` ["Cache eligibility per state", row 3](Trulic.Verification.VerificationPolicy.md#/functions/IsCacheable/verify/1/row/3)
@@ -650,7 +620,7 @@ An empty assertion domain and a confirmed defect each stop the build.
 
 **Evidence:** 16 outcomes · 16 by rows · CC 16
 
-**Mutation:** 24 variants · 24 by rows
+**Mutation:** 24 changes · 24 caught by examples
 
 - `(externTaint: Boolean, transient: Boolean) -> (transient: Boolean, externTaint: Boolean)` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.DiagnosticFor` ["Diagnostic selection", row 13](Trulic.Verification.VerificationPolicy.md#/functions/DiagnosticFor/verify/1/row/13), `Trulic.Verification.VerificationPolicy.DiagnosticFor` ["Diagnostic selection", row 15](Trulic.Verification.VerificationPolicy.md#/functions/DiagnosticFor/verify/1/row/15)
 - `(transient: Boolean, defectReachable: Boolean) -> (defectReachable: Boolean, transient: Boolean)` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.DiagnosticFor` ["Diagnostic selection", row 11](Trulic.Verification.VerificationPolicy.md#/functions/DiagnosticFor/verify/1/row/11), `Trulic.Verification.VerificationPolicy.DiagnosticFor` ["Diagnostic selection", row 15](Trulic.Verification.VerificationPolicy.md#/functions/DiagnosticFor/verify/1/row/15), `Trulic.Verification.VerificationPolicy.DiagnosticFor` ["Diagnostic selection", row 8](Trulic.Verification.VerificationPolicy.md#/functions/DiagnosticFor/verify/1/row/8)
@@ -716,7 +686,7 @@ unknown is refused with the reason recorded.
 
 **Evidence:** 6 outcomes · 6 by rows · CC 6
 
-**Mutation:** 10 variants · 10 by rows
+**Mutation:** 10 changes · 10 caught by examples
 
 - `(hasWitness: Boolean, hasSite: Boolean) -> (hasSite: Boolean, hasWitness: Boolean)` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.RejectionVerdict` ["Rejection discharge tiers", row 10](Trulic.Verification.VerificationPolicy.md#/functions/RejectionVerdict/verify/1/row/10), `Trulic.Verification.VerificationPolicy.RejectionVerdict` ["Rejection discharge tiers", row 2](Trulic.Verification.VerificationPolicy.md#/functions/RejectionVerdict/verify/1/row/2), `Trulic.Verification.VerificationPolicy.RejectionVerdict` ["Rejection discharge tiers", row 3](Trulic.Verification.VerificationPolicy.md#/functions/RejectionVerdict/verify/1/row/3), `Trulic.Verification.VerificationPolicy.RejectionVerdict` ["Rejection discharge tiers", row 7](Trulic.Verification.VerificationPolicy.md#/functions/RejectionVerdict/verify/1/row/7), `Trulic.Verification.VerificationPolicy.RejectionVerdict` ["Rejection discharge tiers", row 8](Trulic.Verification.VerificationPolicy.md#/functions/RejectionVerdict/verify/1/row/8), `Trulic.Verification.VerificationPolicy.RejectionVerdict` ["Rejection discharge tiers", row 9](Trulic.Verification.VerificationPolicy.md#/functions/RejectionVerdict/verify/1/row/9)
 - `(hasSite: Boolean, handedOn: Boolean) -> (handedOn: Boolean, hasSite: Boolean)` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.RejectionVerdict` ["Rejection discharge tiers", row 10](Trulic.Verification.VerificationPolicy.md#/functions/RejectionVerdict/verify/1/row/10), `Trulic.Verification.VerificationPolicy.RejectionVerdict` ["Rejection discharge tiers", row 6](Trulic.Verification.VerificationPolicy.md#/functions/RejectionVerdict/verify/1/row/6), `Trulic.Verification.VerificationPolicy.RejectionVerdict` ["Rejection discharge tiers", row 7](Trulic.Verification.VerificationPolicy.md#/functions/RejectionVerdict/verify/1/row/7), `Trulic.Verification.VerificationPolicy.RejectionVerdict` ["Rejection discharge tiers", row 9](Trulic.Verification.VerificationPolicy.md#/functions/RejectionVerdict/verify/1/row/9)
@@ -758,7 +728,7 @@ The four-state verification outcome for a rejection discharge form.
 
 **Evidence:** 6 outcomes · 6 by rows · CC 6
 
-**Mutation:** 6 variants · 6 by rows
+**Mutation:** 6 changes · 6 caught by examples
 
 - `VerificationState.Verified -> VerificationState.Failed` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.RejectionState` ["Rejection discharge state", row 1](Trulic.Verification.VerificationPolicy.md#/functions/RejectionState/verify/1/row/1)
 - `VerificationState.Verified -> VerificationState.Failed` (occurrence 2) caught by `Trulic.Verification.VerificationPolicy.RejectionState` ["Rejection discharge state", row 2](Trulic.Verification.VerificationPolicy.md#/functions/RejectionState/verify/1/row/2)
@@ -809,7 +779,7 @@ A refusal on a mandatory check can still carry an error with an empty set.
 
 **Evidence:** 8 outcomes · 8 by rows · CC 5
 
-**Mutation:** 13 variants · 13 by rows
+**Mutation:** 13 changes · 13 caught by examples
 
 - `(failed: ResultCount, unverified: ResultCount) -> (unverified: ResultCount, failed: ResultCount)` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.FailingCount` ["Fail-on selection", row 7](Trulic.Verification.VerificationPolicy.md#/functions/FailingCount/verify/2/row/7), `Trulic.Verification.VerificationPolicy.FailingCount` ["Fail-on selection", row 8](Trulic.Verification.VerificationPolicy.md#/functions/FailingCount/verify/2/row/8), `Trulic.Verification.VerificationPolicy.VerifyExitCode` ["Exit code decision", row 7](Trulic.Verification.VerificationPolicy.md#/functions/VerifyExitCode/verify/1/row/7), `Trulic.Verification.VerificationPolicy.VerifyExitCode` ["Exit code decision", row 8](Trulic.Verification.VerificationPolicy.md#/functions/VerifyExitCode/verify/1/row/8)
 - `(unverified: ResultCount, refused: ResultCount) -> (refused: ResultCount, unverified: ResultCount)` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.FailingCount` ["Fail-on selection", row 1](Trulic.Verification.VerificationPolicy.md#/functions/FailingCount/verify/2/row/1), `Trulic.Verification.VerificationPolicy.FailingCount` ["Fail-on selection", row 5](Trulic.Verification.VerificationPolicy.md#/functions/FailingCount/verify/2/row/5), `Trulic.Verification.VerificationPolicy.FailingCount` ["Fail-on selection", row 8](Trulic.Verification.VerificationPolicy.md#/functions/FailingCount/verify/2/row/8), `Trulic.Verification.VerificationPolicy.VerifyExitCode` ["Exit code decision", row 3](Trulic.Verification.VerificationPolicy.md#/functions/VerifyExitCode/verify/1/row/3), `Trulic.Verification.VerificationPolicy.VerifyExitCode` ["Exit code decision", row 8](Trulic.Verification.VerificationPolicy.md#/functions/VerifyExitCode/verify/1/row/8)
@@ -855,7 +825,7 @@ Error diagnostics, mutation checks and output failures also stop the build (ADR-
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 13 variants · 13 by rows
+**Mutation:** 13 changes · 13 caught by examples
 
 - `(failed: ResultCount, unverified: ResultCount) -> (unverified: ResultCount, failed: ResultCount)` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.VerifyExitCode` ["Exit code decision", row 7](Trulic.Verification.VerificationPolicy.md#/functions/VerifyExitCode/verify/1/row/7), `Trulic.Verification.VerificationPolicy.VerifyExitCode` ["Exit code decision", row 8](Trulic.Verification.VerificationPolicy.md#/functions/VerifyExitCode/verify/1/row/8)
 - `(unverified: ResultCount, refused: ResultCount) -> (refused: ResultCount, unverified: ResultCount)` (occurrence 1) caught by `Trulic.Verification.VerificationPolicy.VerifyExitCode` ["Exit code decision", row 3](Trulic.Verification.VerificationPolicy.md#/functions/VerifyExitCode/verify/1/row/3), `Trulic.Verification.VerificationPolicy.VerifyExitCode` ["Exit code decision", row 8](Trulic.Verification.VerificationPolicy.md#/functions/VerifyExitCode/verify/1/row/8)
@@ -898,7 +868,7 @@ Error diagnostics, mutation checks and output failures also stop the build (ADR-
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 ## Types
 
@@ -925,7 +895,7 @@ The CLI counts results with non-negative 32-bit integers.
 
 **Evidence:**
 
-- checks: 4 outcomes · 4 by rows · CC 3; mutation: 5 variants · 3 by rows · 2 by analysis
+- checks: 4 outcomes · 4 by rows · CC 3; mutation: 5 changes · 3 caught by examples · 2 rejected by the compiler
 
 - `&& -> ||` (occurrence 1) caught by `check:Trulic.Verification.VerificationPolicy.ResultCount` ["limits of a result count", row 1](Trulic.Verification.VerificationPolicy.md#/types/ResultCount/verify/1/row/1), `check:Trulic.Verification.VerificationPolicy.ResultCount` ["limits of a result count", row 4](Trulic.Verification.VerificationPolicy.md#/types/ResultCount/verify/1/row/4), `check:Trulic.Verification.VerificationPolicy.ResultCount` ["limits of a result count", row 5](Trulic.Verification.VerificationPolicy.md#/types/ResultCount/verify/1/row/5)
 - `value >= 0 && value <= 2147483647 -> value <= 2147483647` (occurrence 1) caught by `check:Trulic.Verification.VerificationPolicy.ResultCount` ["limits of a result count", row 1](Trulic.Verification.VerificationPolicy.md#/types/ResultCount/verify/1/row/1)
@@ -1096,13 +1066,43 @@ The XML outcomes for a build check, an infrastructure error, an excluded claim o
 | `JUnitType` | `String` |
 | `Trx` | `String` |
 
+## Verification work
+
+- `Trulic.Verification.VerificationPolicy.DiagnosticFor` arguments · routine check · reached the input budget. Population 1536 before admission. Distinct inputs 292 of 292, checked 292, excluded 0, lost 0. Evaluator calls 292. Evaluator only. Sources Example 25, Boundary 14, Draw 260. Independent draws 29. Generator 4, seed 42.
+- `Trulic.Verification.VerificationPolicy.FailingCount` arguments · routine check · reached the input budget. Distinct inputs 291 of 291, checked 291, excluded 0, lost 0. Evaluator calls 291. Evaluator only. Sources Example 9, Trace 8, Boundary 17, Draw 257. Independent draws 29. Generator 4, seed 42.
+- `Trulic.Verification.VerificationPolicy.VerifyExitCode` arguments · routine check · reached the input budget. Distinct inputs 291 of 291, checked 291, excluded 0, lost 0. Evaluator calls 291. Evaluator only. Sources Example 8, Boundary 21, Draw 262. Independent draws 29. Generator 4, seed 42.
+- `Trulic.Verification.VerificationPolicy.RefusalOutcome` arguments · routine check · checked the full admitted domain. Population 3 before admission. Distinct inputs 3 of 3, checked 3, excluded 0, lost 0. Evaluator calls 3. Evaluator only. Sources Example 3, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Verification.VerificationPolicy.DefectLabel` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Verification.VerificationPolicy.TrxOutcome` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Verification.VerificationPolicy.JUnitOutcome` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Verification.VerificationPolicy.TestNodeOutcome` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Verification.VerificationPolicy.CountsAsFailure` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Verification.VerificationPolicy.CountsAsSkipped` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Verification.VerificationPolicy.DocBadge` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Trace 1, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Verification.VerificationPolicy.ForallDocBadge` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Verification.VerificationPolicy.SeverityRank` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Trace 1, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Verification.VerificationPolicy.WorstOf` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 4, Trace 1, Enumeration 16, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Verification.VerificationPolicy.FoldWithUnanswered` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Verification.VerificationPolicy.ProofOutcomeState` arguments · routine check · checked the full admitted domain. Population 5 before admission. Distinct inputs 5 of 5, checked 5, excluded 0, lost 0. Evaluator calls 5. Evaluator only. Sources Example 5, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Verification.VerificationPolicy.SampledForallState` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 6, Enumeration 6, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Verification.VerificationPolicy.StateAfterResourceLoss` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Verification.VerificationPolicy.IsCacheable` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Verification.VerificationPolicy.RejectionVerdict` arguments · routine check · checked the full admitted domain. Population 24 before admission. Distinct inputs 24 of 24, checked 24, excluded 0, lost 0. Evaluator calls 24. Evaluator only. Sources Example 10, Enumeration 23, Draw 2. Independent draws 2. Generator 4, seed 42.
+- `Trulic.Verification.VerificationPolicy.RejectionState` arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Verification.VerificationPolicy.BuildOutcome` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 22, failures 0, unresolved 3.
+- Inputs from the budget 1000. Evaluator calls 1000, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
 **Evidence:** 98 outcomes · 98 by rows · CC 93
 
-**Mutation:** 103 variants · 98 by rows · 2 by analysis · 3 equivalent (Z3)
+**Mutation:** 103 changes · 98 caught by examples · 2 rejected by the compiler · 3 proved equivalent
 
 ## Trust
 

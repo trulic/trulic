@@ -21,27 +21,14 @@ _Project: `src/Trulic.Compiler`_
 - each reason with its own step · `AfterNoInput` · verified
 - any other reason · `AfterNoInput` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `f650773ded99`
 
 - **Build:** passed
 - **Examples:** 17 passed ([Weakest](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/declarations/function/5765616b657374) 9, [AfterNoInput](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/declarations/function/41667465724e6f496e707574) 8)
-- **Forall claims:** 1 proven: [Weakest “a survivor is never left out”](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/functions/Weakest/forall/1) `forall (failed, uncheckedClaim, checkedInput, proven, atBudget)`
+- **Claims about all inputs:** 1 proven: [Weakest “a survivor is never left out”](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/functions/Weakest/forall/1) `forall (failed, uncheckedClaim, checkedInput, proven, atBudget)`
 - **Outcomes:** 27 of 27 with passing evidence (27 by examples: [Weakest](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/declarations/function/5765616b657374) 20, [AfterNoInput](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/declarations/function/41667465724e6f496e707574) 7)
-- **Mutations:** [21 variants](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/evidence) · 21 detected
-- **Trust:** none
-
-## Verification work
-
-- `Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest` at 49:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 0, lost 0. Completed checks per assertion #1 = 200. Evaluator calls 200, reused observations 0.
-- `Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest` arguments · routine check · reached the input budget. Population 64 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 9, Boundary 7, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Docs.WeakEvidencePolicy.AfterNoInput` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 8, Boundary 8, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest` claim at 49:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Population 32 before admission. Distinct inputs 12 of 16, checked 12, excluded 0, lost 0. Evaluator calls 12. Evaluator only. Sources Example 7, Boundary 6, Draw 1. Independent draws 0. Generator 4, seed 42.
-- Exploration · questions 3, failures 0, unresolved 2.
-- Inputs from the budget 32. Evaluator calls 44, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-- Claim samples 1 · evaluator calls 200, reused observations 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [21 changes](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/evidence) · 21 detected
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -86,14 +73,14 @@ survives keeps such a rule on the list.
   - <a id="/functions/Weakest/verify/3/row/1"></a>`(failed: true, uncheckedClaim: true, checkedInput: false, survives: false, proven: false, atBudget: true)` == Weakness.Covered _[verified]_ — returned a value
   - <a id="/functions/Weakest/verify/3/row/2"></a>`(failed: true, uncheckedClaim: true, checkedInput: false, survives: true, proven: false, atBudget: true)` == Weakness.Survivor _[verified]_ — returned a value
 
-**Forall claims:**
+**Claims about all inputs:**
 
 - <a id="/functions/Weakest/forall/1"></a>**a survivor is never left out** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (failed, uncheckedClaim, checkedInput, proven, atBudget)`
   - `(failed, uncheckedClaim, checkedInput, true, proven, atBudget)` != Weakness.Covered — inferred: `failed: Boolean`, `uncheckedClaim: Boolean`, `checkedInput: Boolean`, `proven: Boolean`, `atBudget: Boolean`
 
 **Evidence:** 20 outcomes · 20 by rows · CC 9
 
-**Mutation:** 21 variants · 21 by rows
+**Mutation:** 21 changes · 21 caught by examples
 
 - `(failed: Boolean, uncheckedClaim: Boolean) -> (uncheckedClaim: Boolean, failed: Boolean)` (occurrence 1) caught by `Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest` ["the worst cause decides", row 1](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/functions/Weakest/verify/1/row/1)
 - `(uncheckedClaim: Boolean, checkedInput: Boolean) -> (checkedInput: Boolean, uncheckedClaim: Boolean)` (occurrence 1) caught by `Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest` ["a proof stands in for a search", row 2](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/functions/Weakest/verify/2/row/2), `Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest` ["the worst cause decides", row 3](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/functions/Weakest/verify/1/row/3), `Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest` ["the worst cause decides", row 4](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/functions/Weakest/verify/1/row/4), `Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest` ["the worst cause decides", row 5](Trulic.Compiler.Docs.WeakEvidencePolicy.md#/functions/Weakest/verify/1/row/5)
@@ -150,7 +137,7 @@ The step that lets the search run, by the reason it gave.
 
 **Evidence:** 7 outcomes · 7 by rows · CC 7
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 ## Enums
 
@@ -165,13 +152,26 @@ The step that lets the search run, by the reason it gave.
 | `Survivor` | 2 | `Survivor` |
 | `Unfinished` | 3 | `Unfinished` |
 
+## Verification work
+
+- `Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest` at 49:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 0, lost 0. Completed checks per assertion #1 = 200. Evaluator calls 200, reused observations 0.
+- `Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest` arguments · routine check · reached the input budget. Population 64 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 9, Boundary 7, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Docs.WeakEvidencePolicy.AfterNoInput` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 8, Boundary 8, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Docs.WeakEvidencePolicy.Weakest` claim at 49:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Population 32 before admission. Distinct inputs 12 of 16, checked 12, excluded 0, lost 0. Evaluator calls 12. Evaluator only. Sources Example 7, Boundary 6, Draw 1. Independent draws 0. Generator 4, seed 42.
+- Exploration · questions 3, failures 0, unresolved 2.
+- Inputs from the budget 32. Evaluator calls 44, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+- Claim samples 1 · evaluator calls 200, reused observations 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
 **Evidence:** 27 outcomes · 27 by rows · CC 16
 
-**Mutation:** 21 variants · 21 by rows
+**Mutation:** 21 changes · 21 caught by examples
 
 ## Trust
 

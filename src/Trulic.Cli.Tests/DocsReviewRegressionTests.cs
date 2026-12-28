@@ -81,13 +81,50 @@ public sealed class DocsReviewRegressionTests : IDisposable
         Assert.Equal(new[] { 1, 2 }.Select(i => $"#m-{module}/unions/State/verify/1/row/{i}"), row.Descendants("a").Select(a => a.Attribute("href")!.Value));
     }
 
+    [Fact]
+    public void SettledRefundHasNoBranchOutcomesToCover()
+    {
+        Directory.CreateDirectory(_root);
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"docs":{"formats":["markdown","html"]}}""");
+        File.WriteAllText(Path.Combine(_root, "Refunds.trulic"), """
+            module Refunds
+            pure Eligible(days: Integer): Boolean {
+              return days <= 14 [#Window]
+              verify "refund window" {
+                (14) == true [#Window]
+                (15) == false
+              }
+            }
+            [#Window]: "How long can a customer claim a refund?" {
+              decision "Accept a claim through day 14."
+              date "2026-12-12"
+              because "The contract includes the last day."
+            }
+            """);
+        var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+        Assert.True(exit == 0, output);
+        foreach (var file in new[] { "Refunds.md", "index.html" })
+        {
+            var page = File.ReadAllText(Path.Combine(_root, "docs", "generated", file));
+            Assert.Contains(" · Settled ", page);
+            var lines = page.Split('\n').Where(line => line.StartsWith("- **Outcomes:**", StringComparison.Ordinal)
+                || line.StartsWith("<li><strong>Outcomes:</strong>", StringComparison.Ordinal)
+                || line.StartsWith("**Evidence:**", StringComparison.Ordinal)
+                || line.StartsWith("<p><strong>Evidence:</strong>", StringComparison.Ordinal));
+            var evidence = lines.Select(line => Regex.Replace(line, "<[^>]*>", "").Replace("**", "").TrimStart('-', ' '));
+            var expected = new[] { "Outcomes: no branch outcomes to cover", "Evidence: no branch outcomes to cover · CC 1",
+                "Evidence: no branch outcomes to cover · CC 1" };
+            Assert.Equal(expected, evidence.TakeLast(3));
+        }
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public void BusinessShowsTheBoundaryAndOnlyCreditsAnActualRun(bool pinned)
     {
         Directory.CreateDirectory(_root);
-        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"docs":{"formats":["html"]}}""");
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"docs":{"formats":["html","markdown"]}}""");
         File.WriteAllText(Path.Combine(_root, "Fees.trulic"), $$"""
             module Depot
             /// Always charge 99.
@@ -105,6 +142,9 @@ public sealed class DocsReviewRegressionTests : IDisposable
         var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
         Assert.True(exit == (pinned ? 0 : 1), output);
         var html = File.ReadAllText(Path.Combine(_root, "docs", "generated", "index.html"));
+        var markdown = File.ReadAllLines(Path.Combine(_root, "docs", "generated", "Depot.md"));
+        Assert.Equal(pinned ? Array.Empty<string>() : ["- The checks missed a change · `> -> >=` · What result does the policy require? `(20) == ___`"],
+            markdown.Where(line => line.StartsWith("- The checks missed", StringComparison.Ordinal)));
         var policy = XElement.Parse(Assert.Single(html.Split('\n'), line => line.StartsWith("<section class=\"policy\"", StringComparison.Ordinal)));
         Assert.Equal(new[] { "Unit count", "Result", "Verified examples" }, policy.Descendants("th").Select(el => el.Value));
         Assert.Equal(new[] { "20 or less", "5", pinned ? "10, 20" : "10", "Over 20", "12", "30" },
@@ -128,7 +168,7 @@ public sealed class DocsReviewRegressionTests : IDisposable
         Assert.Equal(pinned ? new[] { root + 2 } : Array.Empty<string>(), change.Descendants("a").Select(a => a.Attribute("href")!.Value));
         Assert.Equal(pinned ? "An example passed on the original rule and caught this change." : "No independent example caught the change.",
             change.Descendants("p").Single(p => p.Attribute("class")?.Value == "change-result").Value);
-        Assert.Equal(!pinned, html.Contains("Proposed example · <code>(20) == 5</code>", StringComparison.Ordinal));
+        Assert.Equal(!pinned, html.Contains("What result does the policy require? · <code>(20) == ___</code>", StringComparison.Ordinal));
         Assert.Contains("<summary>Author’s description</summary>", html);
         Assert.Contains("<summary>Example details</summary>", html);
     }

@@ -35,14 +35,14 @@ _Implemented by: `Security.impl.cs`_
 - RFC 1321 known-answer vectors · `Md5` · verified
 - known-answer vectors · `Sha1` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `f650773ded99`
 
 - **Build:** passed
 - **Examples:** 23 passed ([Sha256](Standard.Security.md#/declarations/function/536861323536) 2, [Sha512](Standard.Security.md#/declarations/function/536861353132) 2, [HmacSha256](Standard.Security.md#/declarations/function/486d6163536861323536) 1, [HmacSha512](Standard.Security.md#/declarations/function/486d6163536861353132) 1, [Pbkdf2](Standard.Security.md#/declarations/function/50626b646632) 5, [Pbkdf2Bytes](Standard.Security.md#/declarations/function/50626b6466324279746573) 5, [VerifyPbkdf2Bytes](Standard.Security.md#/declarations/function/56657269667950626b6466324279746573) 2, [Crc32](Standard.Security.md#/declarations/function/4372633332) 1, [Md5](Standard.Security.md#/declarations/function/4d6435) 2, [Sha1](Standard.Security.md#/declarations/function/53686131) 2)
-- **Forall claims:** none
-- **Outcomes:** no decision
-- **Mutations:** [10 variants](Standard.Security.md#/evidence) · 10 detected
-- **Trust:** none
+- **Claims about all inputs:** none
+- **Outcomes:** no branch outcomes to cover
+- **Would we notice a change?** [10 changes](Standard.Security.md#/evidence) · 10 detected
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -145,9 +145,9 @@ derivations, not a recommendation; prefer current OWASP guidance
   - <a id="/functions/Pbkdf2/verify/2/row/3"></a>`("password", Bytes.FromString("salt"), 99999, HashAlgorithm.SHA256)` rejects SecurityError.WeakSalt { ActualLength: 4, MinimumLength: 8 } _[verified]_ — execution unknown
     - checks `rejection` (member), `rejection.ActualLength`, `rejection.MinimumLength`
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 5 variants · 5 by rows
+**Mutation:** 5 changes · 5 caught by examples
 
 - `check salt.Length >= 8; check iterations >= 100000 -> check iterations >= 100000; check salt.Length >= 8` (occurrence 1) caught by `Standard.Security.Pbkdf2` ["parameter floors reject", row 3](Standard.Security.md#/functions/Pbkdf2/verify/2/row/3)
 - `salt.Length >= 8 -> true` (occurrence 1) caught by `Standard.Security.Pbkdf2` ["parameter floors reject", row 1](Standard.Security.md#/functions/Pbkdf2/verify/2/row/1), `Standard.Security.Pbkdf2` ["parameter floors reject", row 3](Standard.Security.md#/functions/Pbkdf2/verify/2/row/3)
@@ -185,9 +185,9 @@ Same parameter floors as Pbkdf2: salt >= 8 bytes, iterations >= 100_000.
   - <a id="/functions/Pbkdf2Bytes/verify/2/row/3"></a>`("password", Bytes.FromString("salt"), 99999, HashAlgorithm.SHA256)` rejects SecurityError.WeakSalt { ActualLength: 4, MinimumLength: 8 } _[verified]_ — execution unknown
     - checks `rejection` (member), `rejection.ActualLength`, `rejection.MinimumLength`
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 5 variants · 5 by rows
+**Mutation:** 5 changes · 5 caught by examples
 
 - `check salt.Length >= 8; check iterations >= 100000 -> check iterations >= 100000; check salt.Length >= 8` (occurrence 1) caught by `Standard.Security.Pbkdf2Bytes` ["parameter floors reject", row 3](Standard.Security.md#/functions/Pbkdf2Bytes/verify/2/row/3)
 - `salt.Length >= 8 -> true` (occurrence 1) caught by `Standard.Security.Pbkdf2Bytes` ["parameter floors reject", row 1](Standard.Security.md#/functions/Pbkdf2Bytes/verify/2/row/1), `Standard.Security.Pbkdf2Bytes` ["parameter floors reject", row 3](Standard.Security.md#/functions/Pbkdf2Bytes/verify/2/row/3)
@@ -291,9 +291,9 @@ that prevent silently-broken derivations (#436).
 
 ## Module evidence
 
-**Evidence:** no decision · CC 2
+**Evidence:** no branch outcomes to cover · CC 2
 
-**Mutation:** 10 variants · 10 by rows
+**Mutation:** 10 changes · 10 caught by examples
 
 ## Trust
 

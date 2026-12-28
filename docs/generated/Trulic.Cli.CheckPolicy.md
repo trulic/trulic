@@ -17,26 +17,14 @@ _Project: `src/Trulic.Cli`_
 - every widening reason · `WideningReason` · verified
 - exit codes · `CheckExitCode` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `f650773ded99`
 
 - **Build:** passed
 - **Examples:** 41 passed ([ValidateCheckOptions](Trulic.Cli.CheckPolicy.md#/declarations/function/56616c6964617465436865636b4f7074696f6e73) 15, [MustWiden](Trulic.Cli.CheckPolicy.md#/declarations/function/4d757374576964656e) 9, [WideningReason](Trulic.Cli.CheckPolicy.md#/declarations/function/576964656e696e67526561736f6e) 9, [CheckExitCode](Trulic.Cli.CheckPolicy.md#/declarations/function/436865636b45786974436f6465) 8)
-- **Forall claims:** none
+- **Claims about all inputs:** none
 - **Outcomes:** 65 of 65 with passing evidence (65 by examples: [ValidateCheckOptions](Trulic.Cli.CheckPolicy.md#/declarations/function/56616c6964617465436865636b4f7074696f6e73) 38, [MustWiden](Trulic.Cli.CheckPolicy.md#/declarations/function/4d757374576964656e) 2, [WideningReason](Trulic.Cli.CheckPolicy.md#/declarations/function/576964656e696e67526561736f6e) 9, [CheckExitCode](Trulic.Cli.CheckPolicy.md#/declarations/function/436865636b45786974436f6465) 16)
-- **Mutations:** [47 variants](Trulic.Cli.CheckPolicy.md#/evidence) · 45 detected · 2 equivalent
-- **Trust:** none
-
-## Verification work
-
-- `Trulic.Cli.CheckPolicy.ValidateCheckOptions` arguments · routine check · reached the input budget. Population 1024 before admission. Distinct inputs 86 of 86, checked 86, excluded 0, lost 0. Evaluator calls 86. Evaluator only. Sources Example 15, Boundary 11, Draw 61. Independent draws 8. Generator 4, seed 42.
-- `Trulic.Cli.CheckPolicy.CheckExitCode` arguments · routine check · reached the input budget. Distinct inputs 86 of 86, checked 86, excluded 0, lost 0. Evaluator calls 86. Evaluator only. Sources Example 8, Boundary 28, Draw 50. Independent draws 8. Generator 4, seed 42.
-- `Trulic.Cli.CheckPolicy.MustWiden` arguments · routine check · checked the full admitted domain. Population 9 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0. Evaluator calls 9. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Cli.CheckPolicy.WideningReason` arguments · routine check · checked the full admitted domain. Population 9 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0. Evaluator calls 9. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 4, failures 0, unresolved 2.
-- Inputs from the budget 190. Evaluator calls 190, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [47 changes](Trulic.Cli.CheckPolicy.md#/evidence) · 45 detected · 2 equivalent
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -97,7 +85,7 @@ Validate `trulic check` flag combinations before loading the project.
 
 **Evidence:** 38 outcomes · 38 by rows · CC 16
 
-**Mutation:** 33 variants · 33 by rows
+**Mutation:** 33 changes · 33 caught by examples
 
 - `(errorsOnly: Boolean, hasTargets: Boolean) -> (hasTargets: Boolean, errorsOnly: Boolean)` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.ValidateCheckOptions` ["option combinations", row 10](Trulic.Cli.CheckPolicy.md#/functions/ValidateCheckOptions/verify/1/row/10), `Trulic.Cli.CheckPolicy.ValidateCheckOptions` ["option combinations", row 11](Trulic.Cli.CheckPolicy.md#/functions/ValidateCheckOptions/verify/1/row/11), `Trulic.Cli.CheckPolicy.ValidateCheckOptions` ["option combinations", row 12](Trulic.Cli.CheckPolicy.md#/functions/ValidateCheckOptions/verify/1/row/12), `Trulic.Cli.CheckPolicy.ValidateCheckOptions` ["option combinations", row 13](Trulic.Cli.CheckPolicy.md#/functions/ValidateCheckOptions/verify/1/row/13), `Trulic.Cli.CheckPolicy.ValidateCheckOptions` ["option combinations", row 15](Trulic.Cli.CheckPolicy.md#/functions/ValidateCheckOptions/verify/1/row/15), `Trulic.Cli.CheckPolicy.ValidateCheckOptions` ["option combinations", row 3](Trulic.Cli.CheckPolicy.md#/functions/ValidateCheckOptions/verify/1/row/3), `Trulic.Cli.CheckPolicy.ValidateCheckOptions` ["option combinations", row 9](Trulic.Cli.CheckPolicy.md#/functions/ValidateCheckOptions/verify/1/row/9)
 - `(hasTargets: Boolean, hasBlankTarget: Boolean) -> (hasBlankTarget: Boolean, hasTargets: Boolean)` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.ValidateCheckOptions` ["option combinations", row 15](Trulic.Cli.CheckPolicy.md#/functions/ValidateCheckOptions/verify/1/row/15), `Trulic.Cli.CheckPolicy.ValidateCheckOptions` ["option combinations", row 3](Trulic.Cli.CheckPolicy.md#/functions/ValidateCheckOptions/verify/1/row/3), `Trulic.Cli.CheckPolicy.ValidateCheckOptions` ["option combinations", row 8](Trulic.Cli.CheckPolicy.md#/functions/ValidateCheckOptions/verify/1/row/8)
@@ -161,7 +149,7 @@ Whether uncertainty in the warm snapshot requires widening an affected run to al
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 2 variants · 2 by rows
+**Mutation:** 2 changes · 2 caught by examples
 
 - `false -> true` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.MustWiden` ["trust widening", row 1](Trulic.Cli.CheckPolicy.md#/functions/MustWiden/verify/1/row/1)
 - `true -> false` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.MustWiden` ["trust widening", row 2](Trulic.Cli.CheckPolicy.md#/functions/MustWiden/verify/1/row/2), `Trulic.Cli.CheckPolicy.MustWiden` ["trust widening", row 3](Trulic.Cli.CheckPolicy.md#/functions/MustWiden/verify/1/row/3), `Trulic.Cli.CheckPolicy.MustWiden` ["trust widening", row 4](Trulic.Cli.CheckPolicy.md#/functions/MustWiden/verify/1/row/4), `Trulic.Cli.CheckPolicy.MustWiden` ["trust widening", row 5](Trulic.Cli.CheckPolicy.md#/functions/MustWiden/verify/1/row/5), `Trulic.Cli.CheckPolicy.MustWiden` ["trust widening", row 6](Trulic.Cli.CheckPolicy.md#/functions/MustWiden/verify/1/row/6), `Trulic.Cli.CheckPolicy.MustWiden` ["trust widening", row 7](Trulic.Cli.CheckPolicy.md#/functions/MustWiden/verify/1/row/7), `Trulic.Cli.CheckPolicy.MustWiden` ["trust widening", row 8](Trulic.Cli.CheckPolicy.md#/functions/MustWiden/verify/1/row/8), `Trulic.Cli.CheckPolicy.MustWiden` ["trust widening", row 9](Trulic.Cli.CheckPolicy.md#/functions/MustWiden/verify/1/row/9)
@@ -201,7 +189,7 @@ Concise explanation of why an affected check widened to all own examples.
 
 **Evidence:** 9 outcomes · 9 by rows · CC 9
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 <a id="/declarations/function/436865636b45786974436f6465"></a>
 
@@ -242,7 +230,7 @@ Failed and unverified concrete examples always fail the check (ADR-0067); only r
 
 **Evidence:** 16 outcomes · 16 by rows · CC 7
 
-**Mutation:** 12 variants · 10 by rows · 2 equivalent (Z3)
+**Mutation:** 12 changes · 10 caught by examples · 2 proved equivalent
 
 - `(unverified: Integer, refused: Integer) -> (refused: Integer, unverified: Integer)` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.CheckExitCode` ["exit codes", row 6](Trulic.Cli.CheckPolicy.md#/functions/CheckExitCode/verify/1/row/6), `Trulic.Cli.CheckPolicy.CheckExitCode` ["exit codes", row 8](Trulic.Cli.CheckPolicy.md#/functions/CheckExitCode/verify/1/row/8)
 - `if (hasSourceErrors || hasSelectionError || failed > 0 || unverified > 0) { … } -> (removed)` (occurrence 1) caught by `Trulic.Cli.CheckPolicy.CheckExitCode` ["exit codes", row 3](Trulic.Cli.CheckPolicy.md#/functions/CheckExitCode/verify/1/row/3), `Trulic.Cli.CheckPolicy.CheckExitCode` ["exit codes", row 4](Trulic.Cli.CheckPolicy.md#/functions/CheckExitCode/verify/1/row/4), `Trulic.Cli.CheckPolicy.CheckExitCode` ["exit codes", row 5](Trulic.Cli.CheckPolicy.md#/functions/CheckExitCode/verify/1/row/5), `Trulic.Cli.CheckPolicy.CheckExitCode` ["exit codes", row 6](Trulic.Cli.CheckPolicy.md#/functions/CheckExitCode/verify/1/row/6)
@@ -287,13 +275,25 @@ Trust state of the warm check snapshot on disk.
 - **`ExternImplChanged`**
 - **`StructureUncertain`**
 
+## Verification work
+
+- `Trulic.Cli.CheckPolicy.ValidateCheckOptions` arguments · routine check · reached the input budget. Population 1024 before admission. Distinct inputs 86 of 86, checked 86, excluded 0, lost 0. Evaluator calls 86. Evaluator only. Sources Example 15, Boundary 11, Draw 61. Independent draws 8. Generator 4, seed 42.
+- `Trulic.Cli.CheckPolicy.CheckExitCode` arguments · routine check · reached the input budget. Distinct inputs 86 of 86, checked 86, excluded 0, lost 0. Evaluator calls 86. Evaluator only. Sources Example 8, Boundary 28, Draw 50. Independent draws 8. Generator 4, seed 42.
+- `Trulic.Cli.CheckPolicy.MustWiden` arguments · routine check · checked the full admitted domain. Population 9 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0. Evaluator calls 9. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Cli.CheckPolicy.WideningReason` arguments · routine check · checked the full admitted domain. Population 9 before admission. Distinct inputs 9 of 9, checked 9, excluded 0, lost 0. Evaluator calls 9. Evaluator only. Sources Example 9, Draw 1. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 4, failures 0, unresolved 2.
+- Inputs from the budget 190. Evaluator calls 190, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
 **Evidence:** 65 outcomes · 65 by rows · CC 34
 
-**Mutation:** 47 variants · 45 by rows · 2 equivalent (Z3)
+**Mutation:** 47 changes · 45 caught by examples · 2 proved equivalent
 
 ## Trust
 

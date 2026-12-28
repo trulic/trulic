@@ -11,6 +11,7 @@ pure Describe(result: String): String {
   return match result {
     "verified" => "listed examples checked"
     "proven" => "proved for every input in the stated scope; value comparisons assume applicable preconditions"
+    "refused" => "Trulic could not decide the claim. This check gives no result for the business rule."
     "sampled" => "each assertion held on at least this many samples"
     _ => ""
   }
@@ -21,7 +22,7 @@ pure Describe(result: String): String {
     ("sampled") == "each assertion held on at least this many samples"
     ("not run") == ""
     ("no result") == ""
-    ("refused") == ""
+    ("refused") == "Trulic could not decide the claim. This check gives no result for the business rule."
     ("unverified") == ""
     ("failed") == ""
     ("skipped: rows failed") == ""

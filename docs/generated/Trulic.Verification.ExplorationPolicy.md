@@ -15,29 +15,14 @@ _Project: `src/Trulic.Verification`_
 - the first missing condition decides · `Replay` · verified
 - prefer more gaps, then less text · `PreferDraft` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `f650773ded99`
 
 - **Build:** passed
 - **Examples:** 38 passed ([AfterTraversal](Trulic.Verification.ExplorationPolicy.md#/declarations/function/416674657254726176657273616c) 5, [CompareCalls](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6d7061726543616c6c73) 5, [Confirm](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6e6669726d) 5, [Prioritize](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5072696f726974697a65) 7, [Turns](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5475726e73) 7, [Replay](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5265706c6179) 4, [PreferDraft](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5072656665724472616674) 5)
-- **Forall claims:** none
+- **Claims about all inputs:** none
 - **Outcomes:** 60 of 60 with passing evidence (60 by examples: [AfterTraversal](Trulic.Verification.ExplorationPolicy.md#/declarations/function/416674657254726176657273616c) 8, [CompareCalls](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6d7061726543616c6c73) 8, [Confirm](Trulic.Verification.ExplorationPolicy.md#/declarations/function/436f6e6669726d) 10, [Prioritize](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5072696f726974697a65) 12, [Turns](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5475726e73) 14, [Replay](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5265706c6179) 6, [PreferDraft](Trulic.Verification.ExplorationPolicy.md#/declarations/function/5072656665724472616674) 2)
-- **Mutations:** [86 variants](Trulic.Verification.ExplorationPolicy.md#/evidence) · 84 detected · 2 equivalent
-- **Trust:** none
-
-## Verification work
-
-- `Trulic.Verification.ExplorationPolicy.Prioritize` arguments · routine check · reached the input budget. Population 64 before admission. Distinct inputs 54 of 54, checked 54, excluded 0, lost 0. Evaluator calls 54. Evaluator only. Sources Example 7, Boundary 7, Draw 53. Independent draws 5. Generator 4, seed 42.
-- `Trulic.Verification.ExplorationPolicy.PreferDraft` arguments · routine check · reached the input budget. Distinct inputs 54 of 54, checked 54, excluded 0, lost 0. Evaluator calls 54. Evaluator only. Sources Example 5, Boundary 25, Draw 24. Independent draws 5. Generator 4, seed 42.
-- `Trulic.Verification.ExplorationPolicy.AfterTraversal` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 14, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Verification.ExplorationPolicy.CompareCalls` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 14, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Verification.ExplorationPolicy.Confirm` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 16, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Verification.ExplorationPolicy.Turns` arguments · routine check · checked the full admitted domain. Population 7 before admission. Distinct inputs 7 of 7, checked 7, excluded 0, lost 0. Evaluator calls 7. Evaluator only. Sources Example 7, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Verification.ExplorationPolicy.Replay` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 4, Enumeration 6, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 7, failures 0, unresolved 2.
-- Inputs from the budget 171. Evaluator calls 171, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [86 changes](Trulic.Verification.ExplorationPolicy.md#/evidence) · 84 detected · 2 equivalent
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -76,7 +61,7 @@ Only a complete traversal can establish that a filter excludes every input.
 
 **Evidence:** 8 outcomes · 8 by rows · CC 5
 
-**Mutation:** 12 variants · 12 by rows
+**Mutation:** 12 changes · 12 caught by examples
 
 - `(lost: Boolean, complete: Boolean) -> (complete: Boolean, lost: Boolean)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.AfterTraversal` ["evidence at the limit", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/AfterTraversal/verify/1/row/2), `Trulic.Verification.ExplorationPolicy.AfterTraversal` ["evidence at the limit", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/AfterTraversal/verify/1/row/3)
 - `(complete: Boolean, checkedAny: Boolean) -> (checkedAny: Boolean, complete: Boolean)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.AfterTraversal` ["evidence at the limit", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/AfterTraversal/verify/1/row/3), `Trulic.Verification.ExplorationPolicy.AfterTraversal` ["evidence at the limit", row 5](Trulic.Verification.ExplorationPolicy.md#/functions/AfterTraversal/verify/1/row/5)
@@ -130,7 +115,7 @@ Agreement about a defect still gives the author a failure to correct.
 
 **Evidence:** 8 outcomes · 8 by rows · CC 5
 
-**Mutation:** 12 variants · 12 by rows
+**Mutation:** 12 changes · 12 caught by examples
 
 - `(lost: Boolean, refused: Boolean) -> (refused: Boolean, lost: Boolean)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.CompareCalls` ["a partial observation cannot establish a difference", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/CompareCalls/verify/2/row/1)
 - `(refused: Boolean, different: Boolean) -> (different: Boolean, refused: Boolean)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.CompareCalls` ["two complete observations", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/CompareCalls/verify/1/row/3)
@@ -180,7 +165,7 @@ A fresh call must reproduce the same failure before it can fail the build.
 
 **Evidence:** 10 outcomes · 10 by rows · CC 5
 
-**Mutation:** 12 variants · 11 by rows · 1 equivalent (Z3)
+**Mutation:** 12 changes · 11 caught by examples · 1 proved equivalent
 
 - `(reproduced: Boolean, disagreement: Boolean) -> (disagreement: Boolean, reproduced: Boolean)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Confirm` ["fresh evidence", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/Confirm/verify/1/row/1), `Trulic.Verification.ExplorationPolicy.Confirm` ["fresh evidence", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/Confirm/verify/1/row/3), `Trulic.Verification.ExplorationPolicy.Confirm` ["fresh evidence", row 4](Trulic.Verification.ExplorationPolicy.md#/functions/Confirm/verify/1/row/4), `Trulic.Verification.ExplorationPolicy.Confirm` ["fresh evidence", row 5](Trulic.Verification.ExplorationPolicy.md#/functions/Confirm/verify/1/row/5)
 - `(proved: Boolean, violation: Boolean) -> (violation: Boolean, proved: Boolean)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Confirm` ["fresh evidence", row 4](Trulic.Verification.ExplorationPolicy.md#/functions/Confirm/verify/1/row/4)
@@ -240,7 +225,7 @@ Use the strongest signal once. Several symptoms can have the same cause.
 
 **Evidence:** 12 outcomes · 12 by rows · CC 7
 
-**Mutation:** 18 variants · 18 by rows
+**Mutation:** 18 changes · 18 caught by examples
 
 - `(disputed: Boolean, survivor: Boolean) -> (survivor: Boolean, disputed: Boolean)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Prioritize` ["the first signal decides", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/Prioritize/verify/1/row/2)
 - `(survivor: Boolean, gap: Boolean) -> (gap: Boolean, survivor: Boolean)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Prioritize` ["the first signal decides", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/Prioritize/verify/1/row/3)
@@ -298,7 +283,7 @@ Each open question gets up to seven turns before the extra turns start.
 
 **Evidence:** 14 outcomes · 14 by rows · CC 6
 
-**Mutation:** 14 variants · 14 by rows
+**Mutation:** 14 changes · 14 caught by examples
 
 - `if (focus == Focus.Disagreement || focus == Focus.Survivor) { … } -> (removed)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 6](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/6), `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 7](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/7)
 - `|| -> &&` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 6](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/6), `Trulic.Verification.ExplorationPolicy.Turns` ["relative shares", row 7](Trulic.Verification.ExplorationPolicy.md#/functions/Turns/verify/1/row/7)
@@ -349,7 +334,7 @@ Only a fresh observation of the original failure permits a reduction.
 
 **Evidence:** 6 outcomes · 6 by rows · CC 4
 
-**Mutation:** 11 variants · 11 by rows
+**Mutation:** 11 changes · 11 caught by examples
 
 - `(current: Boolean, complete: Boolean) -> (complete: Boolean, current: Boolean)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Replay` ["the first missing condition decides", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/Replay/verify/1/row/2)
 - `(complete: Boolean, same: Boolean) -> (same: Boolean, complete: Boolean)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.Replay` ["the first missing condition decides", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/Replay/verify/1/row/3)
@@ -387,7 +372,7 @@ Count each open gap once. For equal gains, keep the shorter draft and then the f
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 7 variants · 6 by rows · 1 equivalent (Z3)
+**Mutation:** 7 changes · 6 caught by examples · 1 proved equivalent
 
 - `(gain: Integer, length: Integer) -> (length: Integer, gain: Integer)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.PreferDraft` ["prefer more gaps, then less text", row 2](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/2), `Trulic.Verification.ExplorationPolicy.PreferDraft` ["prefer more gaps, then less text", row 4](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/4), `Trulic.Verification.ExplorationPolicy.PreferDraft` ["prefer more gaps, then less text", row 5](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/5)
 - `(length: Integer, bestGain: Integer) -> (bestGain: Integer, length: Integer)` (occurrence 1) caught by `Trulic.Verification.ExplorationPolicy.PreferDraft` ["prefer more gaps, then less text", row 1](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/1), `Trulic.Verification.ExplorationPolicy.PreferDraft` ["prefer more gaps, then less text", row 3](Trulic.Verification.ExplorationPolicy.md#/functions/PreferDraft/verify/1/row/3)
@@ -462,13 +447,28 @@ Why a search stopped. An exhausted search can include a failed assertion.
 | `Irreproducible` | 2 | `Irreproducible` |
 | `Confirmed` | 3 | `Confirmed` |
 
+## Verification work
+
+- `Trulic.Verification.ExplorationPolicy.Prioritize` arguments · routine check · reached the input budget. Population 64 before admission. Distinct inputs 54 of 54, checked 54, excluded 0, lost 0. Evaluator calls 54. Evaluator only. Sources Example 7, Boundary 7, Draw 53. Independent draws 5. Generator 4, seed 42.
+- `Trulic.Verification.ExplorationPolicy.PreferDraft` arguments · routine check · reached the input budget. Distinct inputs 54 of 54, checked 54, excluded 0, lost 0. Evaluator calls 54. Evaluator only. Sources Example 5, Boundary 25, Draw 24. Independent draws 5. Generator 4, seed 42.
+- `Trulic.Verification.ExplorationPolicy.AfterTraversal` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 14, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Verification.ExplorationPolicy.CompareCalls` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 14, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Verification.ExplorationPolicy.Confirm` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Enumeration 16, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Verification.ExplorationPolicy.Turns` arguments · routine check · checked the full admitted domain. Population 7 before admission. Distinct inputs 7 of 7, checked 7, excluded 0, lost 0. Evaluator calls 7. Evaluator only. Sources Example 7, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Verification.ExplorationPolicy.Replay` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 4, Enumeration 6, Draw 1. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 7, failures 0, unresolved 2.
+- Inputs from the budget 171. Evaluator calls 171, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
 **Evidence:** 60 outcomes · 60 by rows · CC 34
 
-**Mutation:** 86 variants · 84 by rows · 2 equivalent (Z3)
+**Mutation:** 86 changes · 84 caught by examples · 2 proved equivalent
 
 ## Trust
 

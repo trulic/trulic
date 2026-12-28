@@ -25,25 +25,14 @@ _Project: `src/Trulic.Verification`_
 - Report credit per evidence kind · `CountsInReport` · verified
 - Obligation credit per evidence kind · `MeetsObligation` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `f650773ded99`
 
 - **Build:** passed
 - **Examples:** 44 passed ([EvidenceOf](Trulic.Verification.CoveragePolicy.md#/declarations/function/45766964656e63654f66) 32, [CountsInReport](Trulic.Verification.CoveragePolicy.md#/declarations/function/436f756e7473496e5265706f7274) 6, [MeetsObligation](Trulic.Verification.CoveragePolicy.md#/declarations/function/4d656574734f626c69676174696f6e) 6)
-- **Forall claims:** none
+- **Claims about all inputs:** none
 - **Outcomes:** 17 of 17 with passing evidence (17 by examples: [EvidenceOf](Trulic.Verification.CoveragePolicy.md#/declarations/function/45766964656e63654f66) 10, [CountsInReport](Trulic.Verification.CoveragePolicy.md#/declarations/function/436f756e7473496e5265706f7274) 3, [MeetsObligation](Trulic.Verification.CoveragePolicy.md#/declarations/function/4d656574734f626c69676174696f6e) 4)
-- **Mutations:** [22 variants](Trulic.Verification.CoveragePolicy.md#/evidence) · 22 detected
-- **Trust:** none
-
-## Verification work
-
-- `Trulic.Verification.CoveragePolicy.EvidenceOf` arguments · routine check · checked the full admitted domain. Population 32 before admission. Distinct inputs 32 of 32, checked 32, excluded 0, lost 0. Evaluator calls 32. Evaluator only. Sources Example 32, Draw 3. Independent draws 3. Generator 4, seed 42.
-- `Trulic.Verification.CoveragePolicy.CountsInReport` arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Verification.CoveragePolicy.MeetsObligation` arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 3, failures 0, unresolved 0.
-- Inputs from the budget 44. Evaluator calls 44, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [22 changes](Trulic.Verification.CoveragePolicy.md#/evidence) · 22 detected
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -117,7 +106,7 @@ row, any of them before a dead path, and a dead path before nothing
 
 **Evidence:** 10 outcomes · 10 by rows · CC 6
 
-**Mutation:** 15 variants · 15 by rows
+**Mutation:** 15 changes · 15 caught by examples
 
 - `(byRow: Boolean, byProof: Boolean) -> (byProof: Boolean, byRow: Boolean)` (occurrence 1) caught by `Trulic.Verification.CoveragePolicy.EvidenceOf` ["Evidence precedence over every combination", row 10](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/10), `Trulic.Verification.CoveragePolicy.EvidenceOf` ["Evidence precedence over every combination", row 11](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/11), `Trulic.Verification.CoveragePolicy.EvidenceOf` ["Evidence precedence over every combination", row 12](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/12), `Trulic.Verification.CoveragePolicy.EvidenceOf` ["Evidence precedence over every combination", row 13](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/13), `Trulic.Verification.CoveragePolicy.EvidenceOf` ["Evidence precedence over every combination", row 14](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/14), `Trulic.Verification.CoveragePolicy.EvidenceOf` ["Evidence precedence over every combination", row 15](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/15), `Trulic.Verification.CoveragePolicy.EvidenceOf` ["Evidence precedence over every combination", row 16](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/16), `Trulic.Verification.CoveragePolicy.EvidenceOf` ["Evidence precedence over every combination", row 17](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/17), `Trulic.Verification.CoveragePolicy.EvidenceOf` ["Evidence precedence over every combination", row 18](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/18), `Trulic.Verification.CoveragePolicy.EvidenceOf` ["Evidence precedence over every combination", row 19](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/19), `Trulic.Verification.CoveragePolicy.EvidenceOf` ["Evidence precedence over every combination", row 20](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/20), `Trulic.Verification.CoveragePolicy.EvidenceOf` ["Evidence precedence over every combination", row 21](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/21), `Trulic.Verification.CoveragePolicy.EvidenceOf` ["Evidence precedence over every combination", row 22](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/22), `Trulic.Verification.CoveragePolicy.EvidenceOf` ["Evidence precedence over every combination", row 23](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/23), `Trulic.Verification.CoveragePolicy.EvidenceOf` ["Evidence precedence over every combination", row 24](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/24), `Trulic.Verification.CoveragePolicy.EvidenceOf` ["Evidence precedence over every combination", row 9](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/9)
 - `(byProof: Boolean, bySample: Boolean) -> (bySample: Boolean, byProof: Boolean)` (occurrence 1) caught by `Trulic.Verification.CoveragePolicy.EvidenceOf` ["Evidence precedence over every combination", row 21](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/21), `Trulic.Verification.CoveragePolicy.EvidenceOf` ["Evidence precedence over every combination", row 22](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/22), `Trulic.Verification.CoveragePolicy.EvidenceOf` ["Evidence precedence over every combination", row 23](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/23), `Trulic.Verification.CoveragePolicy.EvidenceOf` ["Evidence precedence over every combination", row 24](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/24), `Trulic.Verification.CoveragePolicy.EvidenceOf` ["Evidence precedence over every combination", row 25](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/25), `Trulic.Verification.CoveragePolicy.EvidenceOf` ["Evidence precedence over every combination", row 26](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/26), `Trulic.Verification.CoveragePolicy.EvidenceOf` ["Evidence precedence over every combination", row 27](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/27), `Trulic.Verification.CoveragePolicy.EvidenceOf` ["Evidence precedence over every combination", row 28](Trulic.Verification.CoveragePolicy.md#/functions/EvidenceOf/verify/1/row/28)
@@ -162,7 +151,7 @@ evidence as covered: what ran, ran.
 
 **Evidence:** 3 outcomes · 3 by rows · CC 3
 
-**Mutation:** 3 variants · 3 by rows
+**Mutation:** 3 changes · 3 caught by examples
 
 - `false -> true` (occurrence 1) caught by `Trulic.Verification.CoveragePolicy.CountsInReport` ["Report credit per evidence kind", row 5](Trulic.Verification.CoveragePolicy.md#/functions/CountsInReport/verify/1/row/5)
 - `false -> true` (occurrence 2) caught by `Trulic.Verification.CoveragePolicy.CountsInReport` ["Report credit per evidence kind", row 6](Trulic.Verification.CoveragePolicy.md#/functions/CountsInReport/verify/1/row/6)
@@ -196,7 +185,7 @@ row meets none: a crash is no evidence of the outcome's result.
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
-**Mutation:** 4 variants · 4 by rows
+**Mutation:** 4 changes · 4 caught by examples
 
 - `true -> false` (occurrence 1) caught by `Trulic.Verification.CoveragePolicy.MeetsObligation` ["Obligation credit per evidence kind", row 1](Trulic.Verification.CoveragePolicy.md#/functions/MeetsObligation/verify/1/row/1)
 - `true -> false` (occurrence 2) caught by `Trulic.Verification.CoveragePolicy.MeetsObligation` ["Obligation credit per evidence kind", row 2](Trulic.Verification.CoveragePolicy.md#/functions/MeetsObligation/verify/1/row/2)
@@ -219,13 +208,24 @@ first.
 - **`Dead`** — Z3 proves that no legal input reaches it, and nothing else does.
 - **`Unestablished`** — Nothing establishes it.
 
+## Verification work
+
+- `Trulic.Verification.CoveragePolicy.EvidenceOf` arguments · routine check · checked the full admitted domain. Population 32 before admission. Distinct inputs 32 of 32, checked 32, excluded 0, lost 0. Evaluator calls 32. Evaluator only. Sources Example 32, Draw 3. Independent draws 3. Generator 4, seed 42.
+- `Trulic.Verification.CoveragePolicy.CountsInReport` arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Verification.CoveragePolicy.MeetsObligation` arguments · routine check · checked the full admitted domain. Population 6 before admission. Distinct inputs 6 of 6, checked 6, excluded 0, lost 0. Evaluator calls 6. Evaluator only. Sources Example 6, Draw 1. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 3, failures 0, unresolved 0.
+- Inputs from the budget 44. Evaluator calls 44, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
 **Evidence:** 17 outcomes · 17 by rows · CC 13
 
-**Mutation:** 22 variants · 22 by rows
+**Mutation:** 22 changes · 22 caught by examples
 
 ## Trust
 

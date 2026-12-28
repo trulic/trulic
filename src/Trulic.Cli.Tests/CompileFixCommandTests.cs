@@ -595,18 +595,17 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.True(untakenWitness <= 0);
         var dropMatch = System.Text.RegularExpressions.Regex.Match(
             lines[1],
-            @"^  ERR TRULIC3017 a\.trulic\(4,11\): Indistinguishable mutation variant of 'M\.Item': drop `value > 0` from its check — 1 oracle row\(s\) ran and passed\. An input tells it apart \(value = (-?\d+)\): add the row `\(\1\)\s*== ___` to a verify block of `Item`, and state the result the rule requires\. If the rule should accept that input, delete the check instead\.$");
+            @"^  ERR TRULIC3017 a\.trulic\(4,11\): The checks missed a change to 'M\.Item': drop `value > 0` from its check — Examples that reached the change and passed: 1\. The versions differ \(value = (-?\d+)\): ask the policy owner for the expected result\. Add `\(\1\)\s*== ___` to a verify block of `Item`\. If the rule should accept that input, delete the check instead\.$");
         Assert.True(dropMatch.Success, $"Unexpected diagnostic:\n{lines[1]}");
         Assert.True(long.Parse(dropMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture) <= 0);
         // The console wraps the line, and the harness joins its parts without the space at the wrap.
         Assert.Equal(
-            "  ERR TRULIC3017 a.trulic(4,11): Indistinguishable mutation variant of 'M.Item': `>` -> `>=` — 1 oracle row(s) ran and passed. "
-                + "An input tells it apart (value = 0): add the row `(0) == ___` to a verify block of `Item`, "
-                + "and state the result the rule requires.",
+            "  ERR TRULIC3017 a.trulic(4,11): The checks missed a change to 'M.Item': `>` -> `>=` — Examples that reached the change and passed: 1. "
+                + "The versions differ (value = 0): ask the policy owner for the expected result. Add `(0) == ___` to a verify block of `Item`.",
             System.Text.RegularExpressions.Regex.Replace(lines[2], "verifyblock", "verify block"));
         Assert.Equal("Build failed.", lines[3]);
         Assert.Equal((0, "  fixed a.trulic (1 fix(es))\nFixed 1 of 1 file(s).\n"), RunFix());
-        var expectedRow = $"({untakenWitness}) == ___";
+        var expectedRow = $"({untakenMatch.Groups[1].Value}) == ___";
         Assert.Equal(source.Replace("    verify \"positive\" { (1) == 1 }", $"    verify \"positive\" {{\n        (1) == 1\n        {expectedRow}\n    }}", StringComparison.Ordinal).ReplaceLineEndings("\n"), File.ReadAllText(path).ReplaceLineEndings("\n"));
         var blankCol = "        ".Length + expectedRow.IndexOf("___", StringComparison.Ordinal) + 1;
         var (after, afterOutput) = CliCommandHarness.RunIn<CompileCommand>(_dir, "compile");
@@ -1243,7 +1242,7 @@ public sealed class CompileFixCommandTests : IDisposable
 
                 verify "sign" {
                     (0) == 1
-                    ({{witness}}) == ___
+                    ({{redMatch.Groups[1].Value}}) == ___
                 }
             }
 
@@ -1296,7 +1295,7 @@ public sealed class CompileFixCommandTests : IDisposable
         var witness = long.Parse(rowMatch.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
         Assert.True(witness < 0);
         Assert.Equal(UntakenThen.Replace("    verify \"sign\" { (0) == 1 }\n",
-                $"    verify \"sign\" {{\n        (0) == 1\n        ({witness}) == ___\n    }}\n", StringComparison.Ordinal),
+                $"    verify \"sign\" {{\n        (0) == 1\n        ({rowMatch.Groups[1].Value}) == ___\n    }}\n", StringComparison.Ordinal),
             fixedText);
         Assert.Equal((0, "Nothing to fix across 1 file(s).\n"), RunFix());
     }

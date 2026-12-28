@@ -40,10 +40,10 @@ public sealed class ModuleEvidenceSummaryTests : IDisposable
         {
             "- **Build:** failed in this module (`TRULIC3005`)",
             "- **Examples:** 1 passed ([Fee] 1)",
-            "- **Forall claims:** none",
+            "- **Claims about all inputs:** none",
             "- **Outcomes:** 1 of 2 with passing evidence (1 by examples: [Fee] 1) · 1 reached by no example: [Fee] line 4",
-            "- **Mutations:** [1 variant] · 1 detected",
-            "- **Trust:** none",
+            "- **Would we notice a change?** [1 change] · 1 detected",
+            "- **Assumptions and limits:** none listed in the trust report",
         }, Summary("Shipping.Rates"));
         AssertReconciles("Shipping.Rates", "examples verified 1; outcomes ByExample 1, None 1");
 
@@ -53,10 +53,10 @@ public sealed class ModuleEvidenceSummaryTests : IDisposable
         {
             "- **Build:** passed",
             "- **Examples:** 2 passed ([Fee] 2)",
-            "- **Forall claims:** none",
+            "- **Claims about all inputs:** none",
             "- **Outcomes:** 2 of 2 with passing evidence (2 by examples: [Fee] 2)",
-            "- **Mutations:** [1 variant] · 1 detected",
-            "- **Trust:** none",
+            "- **Would we notice a change?** [1 change] · 1 detected",
+            "- **Assumptions and limits:** none listed in the trust report",
         }, Summary("Shipping.Rates"));
         AssertReconciles("Shipping.Rates", "examples verified 2; outcomes ByExample 2");
         Assert.Equal("- **Outcomes:** 2 of 2 with passing evidence (2 by examples: [Fee](Shipping.Rates.md#/declarations/function/466565) 2)",
@@ -88,10 +88,10 @@ public sealed class ModuleEvidenceSummaryTests : IDisposable
         {
             "- **Build:** failed in this module (`TRULIC3005`; `verify.failOn` rejects 1 failed example [Band “boundary”, row 1])",
             "- **Examples:** 1 passed ([Band] 1) · 1 failed: [Band “boundary”, row 1]",
-            "- **Forall claims:** none",
+            "- **Claims about all inputs:** none",
             "- **Outcomes:** 1 of 2 with passing evidence (1 by examples: [Band] 1) · 1 reached only by a failed example: [Band “boundary”, row 1]",
-            "- **Mutations:** not measured: [Band]",
-            "- **Trust:** none",
+            "- **Would we notice a change?** not measured: [Band]",
+            "- **Assumptions and limits:** none listed in the trust report",
         }, Summary("Dx.Rates"));
         AssertReconciles("Dx.Rates", "examples failed 1, verified 1; outcomes ByExample 1, UnverifiedOnly 1");
         Assert.Equal("| `< 0` | `true` | [\"boundary\", row 1](Dx.Rates.md#/functions/Band/verify/1/row/1) (failed) |",
@@ -188,8 +188,8 @@ public sealed class ModuleEvidenceSummaryTests : IDisposable
             """;
         Write("Rates.trulic", rates);
         Assert.Equal(0, Compile());
-        Assert.Equal("- **Forall claims:** 1 proven: [Fee “price”] `forall (kg)`", Summary("Shipping.Rates")[2]);
-        Assert.Equal("- **Trust:** none", Summary("Shipping.Rates")[5]);
+        Assert.Equal("- **Claims about all inputs:** 1 proven: [Fee “price”] `forall (kg)`", Summary("Shipping.Rates")[2]);
+        Assert.Equal("- **Assumptions and limits:** none listed in the trust report", Summary("Shipping.Rates")[5]);
 
         Write("Rates.trulic", rates.Replace("module Shipping.Rates\n", "module Shipping.Rates\n\nimport Shipping.Limits\n", StringComparison.Ordinal)
             .Replace("kg > 20", "kg > Limit()", StringComparison.Ordinal));
@@ -209,10 +209,10 @@ public sealed class ModuleEvidenceSummaryTests : IDisposable
         {
             "- **Build:** passed",
             "- **Examples:** 3 passed ([Fee] 3)",
-            "- **Forall claims:** 1 sampled: [Fee “price”] `forall (kg)` on 200 cases",
+            "- **Claims about all inputs:** 1 sampled: [Fee “price”] `forall (kg)` on 200 cases",
             "- **Outcomes:** 2 of 2 with passing evidence (2 by examples: [Fee] 2)",
-            "- **Mutations:** [1 variant] · 1 detected",
-            "- **Trust:** [1 sampled]",
+            "- **Would we notice a change?** [1 change] · 1 detected",
+            "- **Assumptions and limits:** [1 sampled]",
         }, Summary("Shipping.Rates"));
         AssertReconciles("Shipping.Rates", "examples verified 3; forall sampled 1; outcomes ByExample 2");
     }
@@ -232,10 +232,10 @@ public sealed class ModuleEvidenceSummaryTests : IDisposable
         {
             "- **Build:** passed",
             "- **Examples:** none",
-            "- **Forall claims:** none",
-            "- **Outcomes:** no decision",
-            "- **Mutations:** no variants",
-            "- **Trust:** none",
+            "- **Claims about all inputs:** none",
+            "- **Outcomes:** no branch outcomes to cover",
+            "- **Would we notice a change?** no changes tested",
+            "- **Assumptions and limits:** none listed in the trust report",
         }, Summary("Demo.Plain"));
         AssertReconciles("Demo.Plain", "");
 
@@ -352,8 +352,8 @@ public sealed class ModuleEvidenceSummaryTests : IDisposable
         }
         var claim = sampled ? "[Fee “price”]" : "[Half “refused: neither tier answers”]";
         var forallLine = sampled
-            ? "- **Forall claims:** 1 sampled: [Fee “price”] `forall (kg)` on 200 cases"
-            : "- **Forall claims:** 1 refused: [Half “refused: neither tier answers”] `forall (n, note, scope: SampleScope) where scope.Values == scope.Values`";
+            ? "- **Claims about all inputs:** 1 sampled: [Fee “price”] `forall (kg)` on 200 cases"
+            : "- **Claims about all inputs:** 1 refused: [Half “refused: neither tier answers”] `forall (n, note, scope: SampleScope) where scope.Values == scope.Values`";
         void Strict(string failOn) =>
             Write("trulic.json", """{"verify":{"failOn":[""" + failOn + """]},"docs":{"formats":["markdown","json","html"]}}""");
 

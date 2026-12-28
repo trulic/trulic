@@ -13,25 +13,14 @@ _Project: `examples`_
 
 - a capture pays only its order and starts one shipment · `Payment` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `f650773ded99`
 
 - **Build:** passed
 - **Examples:** 1 passed ([Payment](Commerce.Fulfilment.md#/declarations/entity/5061796d656e74) 1)
-- **Forall claims:** none
+- **Claims about all inputs:** none
 - **Outcomes:** 3 of 7 with passing evidence (3 by examples: [Payment](Commerce.Fulfilment.md#/declarations/entity/5061796d656e74) 1, [Order](Commerce.Fulfilment.md#/declarations/entity/4f72646572) 1, [Shipment](Commerce.Fulfilment.md#/declarations/entity/536869706d656e74) 1) · 4 plain, no example owed: [Order](Commerce.Fulfilment.md#/declarations/entity/4f72646572) 1, [Shipment](Commerce.Fulfilment.md#/declarations/entity/536869706d656e74) 3
-- **Mutations:** [5 variants](Commerce.Fulfilment.md#/evidence) · 5 detected
-- **Trust:** none
-
-## Verification work
-
-- `Commerce.Fulfilment.Payment` arguments · multi-step history · incomplete search. Reason · depth 4 of 4, 10 steps, 6 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 4 of 16, checked 4, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Boundary 4. Independent draws 0. Generator 4, seed 42.
-- `Commerce.Fulfilment.Order` arguments · multi-step history · reached the input budget. Reason · depth 4 of 4, 43 steps, 0 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 43. Evaluator only. Sources Boundary 16. Independent draws 0. Generator 4, seed 42.
-- `Commerce.Fulfilment.Shipment` arguments · multi-step history · incomplete search. Reason · depth 4 of 4, 43 steps, 0 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked, unsupported: facts for absent recipients. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 43. Evaluator only. Sources Boundary 16. Independent draws 0. Generator 4, seed 42.
-- Exploration · questions 3, failures 0, unresolved 3.
-- Inputs from the budget 36. Evaluator calls 96, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [5 changes](Commerce.Fulfilment.md#/evidence) · 5 detected
+- **Assumptions and limits:** none listed in the trust report
 
 ## Unions
 
@@ -149,7 +138,7 @@ flowchart LR
 
 **Evidence:**
 
-- `Capture`: 1 outcomes · 1 by rows · CC 1; mutation: 1 variants · 1 by rows
+- `Capture`: 1 outcome · 1 by rows · CC 1; mutation: 1 change · 1 caught by examples
 
 - `Authorized => Captured -> Authorized => Authorized` (occurrence 1) caught by `Commerce.Fulfilment.Payment` ["a capture pays only its order and starts one shipment", row 1](Commerce.Fulfilment.md#/entities/Payment/verify/1/row/1)
 
@@ -217,7 +206,7 @@ flowchart LR
 
 **Evidence:**
 
-- `PaymentEvent` facts: 2 outcomes · 1 by rows · 1 without evidence (1 plain; no row owed) · CC 2; mutation: 2 variants · 2 by rows
+- `PaymentEvent` facts: 2 outcomes · 1 by rows · 1 without evidence (1 plain; no row owed) · CC 2; mutation: 2 changes · 2 caught by examples
 
 - `Draft => Paid -> Draft => Draft` (occurrence 1) caught by `Commerce.Fulfilment.Payment` ["a capture pays only its order and starts one shipment", row 1](Commerce.Fulfilment.md#/entities/Payment/verify/1/row/1)
 - `OrderEvent.Paid(Id) -> OrderEvent.Cancelled(Id)` (occurrence 1) caught by `Commerce.Fulfilment.Payment` ["a capture pays only its order and starts one shipment", row 1](Commerce.Fulfilment.md#/entities/Payment/verify/1/row/1)
@@ -289,7 +278,18 @@ flowchart LR
 
 **Evidence:**
 
-- `OrderEvent` facts: 4 outcomes · 1 by rows · 3 without evidence (3 plain; no row owed) · CC 3; mutation: no variants
+- `OrderEvent` facts: 4 outcomes · 1 by rows · 3 without evidence (3 plain; no row owed) · CC 3; mutation: No changes tested
+
+## Verification work
+
+- `Commerce.Fulfilment.Payment` arguments · multi-step history · incomplete search. Reason · depth 4 of 4, 10 steps, 6 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 4 of 16, checked 4, excluded 0, lost 0. Evaluator calls 10. Evaluator only. Sources Boundary 4. Independent draws 0. Generator 4, seed 42.
+- `Commerce.Fulfilment.Order` arguments · multi-step history · reached the input budget. Reason · depth 4 of 4, 43 steps, 0 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 43. Evaluator only. Sources Boundary 16. Independent draws 0. Generator 4, seed 42.
+- `Commerce.Fulfilment.Shipment` arguments · multi-step history · incomplete search. Reason · depth 4 of 4, 43 steps, 0 rejections, 0 assertion checks, 0 missed outcomes not reached, longer histories unchecked, unsupported: facts for absent recipients. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 43. Evaluator only. Sources Boundary 16. Independent draws 0. Generator 4, seed 42.
+- Exploration · questions 3, failures 0, unresolved 3.
+- Inputs from the budget 36. Evaluator calls 96, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
 
 <a id="/evidence"></a>
 
@@ -297,7 +297,7 @@ flowchart LR
 
 **Evidence:** 7 outcomes · 3 by rows · 4 without evidence (4 plain; no row owed) · CC 6
 
-**Mutation:** 5 variants · 4 by rows · 1 by analysis
+**Mutation:** 5 changes · 4 caught by examples · 1 rejected by the compiler
 
 ## Trust
 

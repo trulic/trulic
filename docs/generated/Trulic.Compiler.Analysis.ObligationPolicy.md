@@ -27,28 +27,14 @@ _Project: `src/Trulic.Compiler`_
 - Value rejection boundary · `CarriesRejectionValue` · verified
 - Function check member values · `FunctionCheckReadsMemberValue` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `f650773ded99`
 
 - **Build:** passed
 - **Examples:** 26 passed ([OwnRowsOwed](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4f776e526f77734f776564) 2, [JudgeOwnRows](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4a756467654f776e526f7773) 5, [JudgeRun](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4a7564676552756e) 3, [RefuseForeignOwnedRow](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/526566757365466f726569676e4f776e6564526f77) 8, [CarriesRejectionValue](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4361727269657352656a656374696f6e56616c7565) 4, [FunctionCheckReadsMemberValue](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/46756e6374696f6e436865636b52656164734d656d62657256616c7565) 4)
-- **Forall claims:** none
+- **Claims about all inputs:** none
 - **Outcomes:** 6 of 6 with passing evidence (6 by examples: [OwnRowsOwed](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4f776e526f77734f776564) 2, [JudgeOwnRows](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4a756467654f776e526f7773) 2, [JudgeRun](Trulic.Compiler.Analysis.ObligationPolicy.md#/declarations/function/4a7564676552756e) 2)
-- **Mutations:** [16 variants](Trulic.Compiler.Analysis.ObligationPolicy.md#/evidence) · 12 detected · 4 equivalent
-- **Trust:** none
-
-## Verification work
-
-- `Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Boundary 10, Draw 6. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 3, Boundary 7, Draw 10. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed` arguments · routine check · checked the full admitted domain. Population 2 before admission. Distinct inputs 2 of 2, checked 2, excluded 0, lost 0. Evaluator calls 2. Evaluator only. Sources Example 2, Trace 1, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 6, failures 0, unresolved 2.
-- Inputs from the budget 50. Evaluator calls 50, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [16 changes](Trulic.Compiler.Analysis.ObligationPolicy.md#/evidence) · 12 detected · 4 equivalent
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -76,7 +62,7 @@ none for a private one.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 1 variants · 1 by rows
+**Mutation:** 1 change · 1 caught by examples
 
 - `isPublic ? … -> !isPublic ? …` (occurrence 1) caught by `Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows` ["Own rows before the run", row 1](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/1), `Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows` ["Own rows before the run", row 4](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/4), `Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed` ["Own rows per visibility", row 1](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/OwnRowsOwed/verify/1/row/1), `Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed` ["Own rows per visibility", row 2](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/OwnRowsOwed/verify/1/row/2)
 
@@ -107,7 +93,7 @@ rows of its own than it owes has nothing guarding it.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 4 variants · 4 by rows
+**Mutation:** 4 changes · 4 caught by examples
 
 - `if (ownHappyPaths < OwnRowsOwed(isPublic)) { … } -> (removed)` (occurrence 1) caught by `Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows` ["Own rows before the run", row 1](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/1)
 - `< -> <=` (occurrence 1) caught by `Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows` ["Own rows before the run", row 2](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/2), `Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows` ["Own rows before the run", row 4](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeOwnRows/verify/1/row/4)
@@ -137,7 +123,7 @@ regardless of visibility or the number of rows that ran the body.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 3 variants · 3 by rows
+**Mutation:** 3 changes · 3 caught by examples
 
 - `if (untakenOutcomes > 0) { … } -> (removed)` (occurrence 1) caught by `Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun` ["Obligation after the rows ran", row 2](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeRun/verify/1/row/2), `Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun` ["Obligation after the rows ran", row 3](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeRun/verify/1/row/3)
 - `> -> >=` (occurrence 1) caught by `Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun` ["Obligation after the rows ran", row 1](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/JudgeRun/verify/1/row/1)
@@ -163,9 +149,9 @@ An alias or record rejection outside a function's clause is not a false claim.
   - <a id="/functions/RefuseForeignOwnedRow/verify/1/row/7"></a>`(isFunction: true, isForeign: true, isOwned: false)` == false _[verified]_ — returned a value
   - `(isFunction: true, isForeign: true, isOwned: true)` == true _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 4 variants · 2 by rows · 2 equivalent (Z3)
+**Mutation:** 4 changes · 2 caught by examples · 2 proved equivalent
 
 - `&& -> ||` (occurrence 1) caught by `Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow` ["Row owner boundary", row 2](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/RefuseForeignOwnedRow/verify/1/row/2), `Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow` ["Row owner boundary", row 4](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/RefuseForeignOwnedRow/verify/1/row/4), `Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow` ["Row owner boundary", row 6](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/RefuseForeignOwnedRow/verify/1/row/6), `Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow` ["Row owner boundary", row 7](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/RefuseForeignOwnedRow/verify/1/row/7)
 - `&& -> ||` (occurrence 2) caught by `Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow` ["Row owner boundary", row 4](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/RefuseForeignOwnedRow/verify/1/row/4), `Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow` ["Row owner boundary", row 6](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/RefuseForeignOwnedRow/verify/1/row/6)
@@ -186,9 +172,9 @@ A rejection value must be an error whose members the clause carries.
   - <a id="/functions/CarriesRejectionValue/verify/1/row/3"></a>`(isError: true, carriesEveryMember: false)` == false _[verified]_ — returned a value
   - `(isError: true, carriesEveryMember: true)` == true _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 2 variants · 1 by rows · 1 equivalent (Z3)
+**Mutation:** 2 changes · 1 caught by examples · 1 proved equivalent
 
 - `&& -> ||` (occurrence 1) caught by `Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue` ["Value rejection boundary", row 2](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/CarriesRejectionValue/verify/1/row/2), `Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue` ["Value rejection boundary", row 3](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/CarriesRejectionValue/verify/1/row/3)
 
@@ -208,9 +194,9 @@ Function checks read members of bound values without admitting bare parameter he
   - <a id="/functions/FunctionCheckReadsMemberValue/verify/1/row/3"></a>`(isMemberAccess: true, isBoundValuePath: false)` == true _[verified]_ — returned a value
   - `(isMemberAccess: true, isBoundValuePath: true)` == true _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 2 variants · 1 by rows · 1 equivalent (Z3)
+**Mutation:** 2 changes · 1 caught by examples · 1 proved equivalent
 
 - `|| -> &&` (occurrence 1) caught by `Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue` ["Function check member values", row 2](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/FunctionCheckReadsMemberValue/verify/1/row/2), `Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue` ["Function check member values", row 3](Trulic.Compiler.Analysis.ObligationPolicy.md#/functions/FunctionCheckReadsMemberValue/verify/1/row/3)
 
@@ -226,13 +212,27 @@ What a function's verify rows leave owed.
 - **`MissingHappyPath`** — No row guards the body (TRULIC3001).
 - **`UntakenOutcomes`(Count: `Integer`)** — Outcomes no row, proof or sample takes (one TRULIC3005 each).
 
+## Verification work
+
+- `Trulic.Compiler.Analysis.ObligationPolicy.JudgeOwnRows` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 5, Boundary 10, Draw 6. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.ObligationPolicy.JudgeRun` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 3, Boundary 7, Draw 10. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.ObligationPolicy.OwnRowsOwed` arguments · routine check · checked the full admitted domain. Population 2 before admission. Distinct inputs 2 of 2, checked 2, excluded 0, lost 0. Evaluator calls 2. Evaluator only. Sources Example 2, Trace 1, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.ObligationPolicy.RefuseForeignOwnedRow` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.ObligationPolicy.CarriesRejectionValue` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.ObligationPolicy.FunctionCheckReadsMemberValue` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 6, failures 0, unresolved 2.
+- Inputs from the budget 50. Evaluator calls 50, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
 **Evidence:** 6 outcomes · 6 by rows · CC 9
 
-**Mutation:** 16 variants · 12 by rows · 4 equivalent (Z3)
+**Mutation:** 16 changes · 12 caught by examples · 4 proved equivalent
 
 ## Trust
 

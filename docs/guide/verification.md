@@ -9,7 +9,9 @@ It depends on the kind of evidence. Name the kind when you report a result.
 | Sample | the same claim, when the prover cannot decide it | `sampled(N)` | No counter-example, with N or more inputs for each assertion. N is 200 or less. It is not a proof |
 
 `failed` comes with an input that breaks the claim. `unverified` and `refused` establish
-nothing. An `unverified` claim fails the build, and a build can pass with a `refused` one.
+nothing. If Trulic cannot decide a claim about a payment, the check tells you
+neither that the rule accepted the payment nor that it rejected it. By default,
+an `unverified` claim fails the build, and a build can pass with a `refused` one.
 
 A claim about a result, such as `(n) <= 10`, covers the inputs that the types and the
 `where` filter allow and that the rule accepts. It says nothing about an input that the
@@ -71,6 +73,12 @@ refuses none of them, and `assert` states a law. `it` is the function under test
   `trulic guide mutation`
 
 A `___` marks a value that you still owe. The build stays red until you write it.
+
+## What else did Trulic try?
+
+Exploration tries extra inputs with the original rule. Run `trulic compile --explore`
+to see the results and limits. Mutation analysis tries small changes to the rule
+to see which ones the examples and claims detect.
 
 ## What it cannot tell
 

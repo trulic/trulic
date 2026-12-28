@@ -22,30 +22,14 @@ _Project: `src/Trulic.Cli`_
 - each pair of decisions · `LosesVariant` · verified
 - exit code · `Fails` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `f650773ded99`
 
 - **Build:** passed
 - **Examples:** 39 passed ([DomainOf](Trulic.Cli.ComparePolicy.md#/declarations/function/446f6d61696e4f66) 5, [Weaker](Trulic.Cli.ComparePolicy.md#/declarations/function/5765616b6572) 10, [FindingOf](Trulic.Cli.ComparePolicy.md#/declarations/function/46696e64696e674f66) 8, [FindingOfExpectation](Trulic.Cli.ComparePolicy.md#/declarations/function/46696e64696e674f664578706563746174696f6e) 5, [LosesVariant](Trulic.Cli.ComparePolicy.md#/declarations/function/4c6f73657356617269616e74) 8, [Fails](Trulic.Cli.ComparePolicy.md#/declarations/function/4661696c73) 3)
-- **Forall claims:** 1 proven: [Weaker “nothing is weaker than itself”](Trulic.Cli.ComparePolicy.md#/functions/Weaker/forall/1) `forall (before)`
+- **Claims about all inputs:** 1 proven: [Weaker “nothing is weaker than itself”](Trulic.Cli.ComparePolicy.md#/functions/Weaker/forall/1) `forall (before)`
 - **Outcomes:** 24 of 24 with passing evidence (24 by examples: [DomainOf](Trulic.Cli.ComparePolicy.md#/declarations/function/446f6d61696e4f66) 5, [Weaker](Trulic.Cli.ComparePolicy.md#/declarations/function/5765616b6572) 5, [FindingOf](Trulic.Cli.ComparePolicy.md#/declarations/function/46696e64696e674f66) 5, [FindingOfExpectation](Trulic.Cli.ComparePolicy.md#/declarations/function/46696e64696e674f664578706563746174696f6e) 4, [LosesVariant](Trulic.Cli.ComparePolicy.md#/declarations/function/4c6f73657356617269616e74) 5)
-- **Mutations:** [43 variants](Trulic.Cli.ComparePolicy.md#/evidence) · 41 detected · 2 equivalent
-- **Trust:** none
-
-## Verification work
-
-- `Trulic.Cli.ComparePolicy.Weaker` at 84:3 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.
-- `Trulic.Cli.ComparePolicy.DomainOf` arguments · routine check · reached the input budget. Distinct inputs 86 of 86, checked 86, excluded 0, lost 0. Evaluator calls 86. Evaluator only. Sources Example 5, Boundary 14, Draw 70. Independent draws 8. Generator 4, seed 42.
-- `Trulic.Cli.ComparePolicy.Weaker` arguments · routine check · reached the input budget. Distinct inputs 86 of 86, checked 86, excluded 0, lost 0. Evaluator calls 86. Evaluator only. Sources Example 10, Trace 5, Boundary 19, Draw 79. Independent draws 8. Generator 4, seed 42.
-- `Trulic.Cli.ComparePolicy.FindingOf` arguments · routine check · reached the input budget. Distinct inputs 86 of 86, checked 86, excluded 0, lost 0. Evaluator calls 86. Evaluator only. Sources Example 8, Boundary 22, Draw 71. Independent draws 8. Generator 4, seed 42.
-- `Trulic.Cli.ComparePolicy.Fails` arguments · routine check · reached the input budget. Distinct inputs 86 of 86, checked 86, excluded 0, lost 0. Evaluator calls 86. Evaluator only. Sources Example 3, Boundary 13, Draw 72. Independent draws 8. Generator 4, seed 42.
-- `Trulic.Cli.ComparePolicy.Weaker` claim at 84:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 28 of 86, checked 28, excluded 0, lost 0. Evaluator calls 28. Evaluator only. Sources Example 4, Trace 2, Boundary 10, Draw 27. Independent draws 0. Generator 4, seed 42.
-- `Trulic.Cli.ComparePolicy.FindingOfExpectation` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 5, Enumeration 5, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Cli.ComparePolicy.LosesVariant` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 8, Enumeration 12, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 7, failures 0, unresolved 4.
-- Inputs from the budget 368. Evaluator calls 396, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [43 changes](Trulic.Cli.ComparePolicy.md#/evidence) · 41 detected · 2 equivalent
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -83,7 +67,7 @@ conditions are comparable while the types and the called rules mean the same.
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
-**Mutation:** 8 variants · 8 by rows
+**Mutation:** 8 changes · 8 caught by examples
 
 - `(added: Integer, removed: Integer) -> (removed: Integer, added: Integer)` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.DomainOf` ["conditions that are new or gone", row 2](Trulic.Cli.ComparePolicy.md#/functions/DomainOf/verify/1/row/2), `Trulic.Cli.ComparePolicy.DomainOf` ["conditions that are new or gone", row 3](Trulic.Cli.ComparePolicy.md#/functions/DomainOf/verify/1/row/3)
 - `> -> >=` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.DomainOf` ["conditions that are new or gone", row 1](Trulic.Cli.ComparePolicy.md#/functions/DomainOf/verify/1/row/1), `Trulic.Cli.ComparePolicy.DomainOf` ["conditions that are new or gone", row 3](Trulic.Cli.ComparePolicy.md#/functions/DomainOf/verify/1/row/3)
@@ -127,14 +111,14 @@ left open can lose nothing.
   - <a id="/functions/Weaker/verify/1/row/9"></a>`(before: Standing.Checked, after: Standing.Open)` == true _[verified]_ — returned `true`
   - <a id="/functions/Weaker/verify/1/row/10"></a>`(before: Standing.Open, after: Standing.Open)` == false _[verified]_ — returned `false`
 
-**Forall claims:**
+**Claims about all inputs:**
 
 - <a id="/functions/Weaker/forall/1"></a>**nothing is weaker than itself** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (before)`
   - `(before: before, after: before)` == false — inferred: `before: Standing`
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
-**Mutation:** 7 variants · 7 by rows
+**Mutation:** 7 changes · 7 caught by examples
 
 - `(before: Standing, after: Standing) -> (after: Standing, before: Standing)` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 6](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/6), `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 2](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/2), `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 3](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/3), `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 4](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/4), `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 6](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/6), `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 7](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/7), `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 9](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/9)
 - `(Open, _); (_, Open) -> (_, Open); (Open, _)` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.Weaker` ["each pair of results", row 10](Trulic.Cli.ComparePolicy.md#/functions/Weaker/verify/1/row/10)
@@ -180,7 +164,7 @@ What the command reports for a claim of both builds.
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
-**Mutation:** 10 variants · 10 by rows
+**Mutation:** 10 changes · 10 caught by examples
 
 - `(before: Standing, after: Standing) -> (after: Standing, before: Standing)` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 2](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/2), `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 4](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/4), `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 6](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/6)
 - `Weaker(before: before, after: after) -> Weaker(before: after, after: before)` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.FindingOf` ["scope before strength", row 6](Trulic.Cli.ComparePolicy.md#/functions/FindingOf/verify/1/row/6)
@@ -221,7 +205,7 @@ The new claim must also fix as much of the result as the old one.
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
-**Mutation:** 8 variants · 7 by rows · 1 equivalent (Z3)
+**Mutation:** 8 changes · 7 caught by examples · 1 proved equivalent
 
 - `(fixesAsMuch: Boolean, weaker: Boolean) -> (weaker: Boolean, fixesAsMuch: Boolean)` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.FindingOfExpectation` ["a new expectation", row 1](Trulic.Cli.ComparePolicy.md#/functions/FindingOfExpectation/verify/1/row/1), `Trulic.Cli.ComparePolicy.FindingOfExpectation` ["a new expectation", row 3](Trulic.Cli.ComparePolicy.md#/functions/FindingOfExpectation/verify/1/row/3)
 - `(false, _, _); (_, _, true) -> (_, _, true); (false, _, _)` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.FindingOfExpectation` ["a new expectation", row 5](Trulic.Cli.ComparePolicy.md#/functions/FindingOfExpectation/verify/1/row/5)
@@ -262,7 +246,7 @@ decided nothing, so an unresolved variant loses nothing against it.
 
 **Evidence:** 5 outcomes · 5 by rows · CC 5
 
-**Mutation:** 6 variants · 6 by rows
+**Mutation:** 6 changes · 6 caught by examples
 
 - `(before: VariantStanding, after: VariantStanding) -> (after: VariantStanding, before: VariantStanding)` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.LosesVariant` ["each pair of decisions", row 1](Trulic.Cli.ComparePolicy.md#/functions/LosesVariant/verify/1/row/1), `Trulic.Cli.ComparePolicy.LosesVariant` ["each pair of decisions", row 2](Trulic.Cli.ComparePolicy.md#/functions/LosesVariant/verify/1/row/2), `Trulic.Cli.ComparePolicy.LosesVariant` ["each pair of decisions", row 4](Trulic.Cli.ComparePolicy.md#/functions/LosesVariant/verify/1/row/4), `Trulic.Cli.ComparePolicy.LosesVariant` ["each pair of decisions", row 5](Trulic.Cli.ComparePolicy.md#/functions/LosesVariant/verify/1/row/5)
 - `true -> false` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.LosesVariant` ["each pair of decisions", row 1](Trulic.Cli.ComparePolicy.md#/functions/LosesVariant/verify/1/row/1)
@@ -287,9 +271,9 @@ A changed expectation is a decision that the author already wrote.
   - <a id="/functions/Fails/verify/1/row/2"></a>`(lost: 1, unmatched: 0)` == true _[verified]_ — returned a value
   - <a id="/functions/Fails/verify/1/row/3"></a>`(lost: 0, unmatched: 1)` == true _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 4 variants · 3 by rows · 1 equivalent (Z3)
+**Mutation:** 4 changes · 3 caught by examples · 1 proved equivalent
 
 - `|| -> &&` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.Fails` ["exit code", row 2](Trulic.Cli.ComparePolicy.md#/functions/Fails/verify/1/row/2), `Trulic.Cli.ComparePolicy.Fails` ["exit code", row 3](Trulic.Cli.ComparePolicy.md#/functions/Fails/verify/1/row/3)
 - `> -> >=` (occurrence 1) caught by `Trulic.Cli.ComparePolicy.Fails` ["exit code", row 1](Trulic.Cli.ComparePolicy.md#/functions/Fails/verify/1/row/1)
@@ -347,13 +331,29 @@ How a build dealt with one mutation of a rule.
 | `SampledCredit` | 2 | `SampledCredit` | An earlier Trulic counted agreement on samples as equivalence. |
 | `Unresolved` | 3 | `Unresolved` | Nothing told the variant from the rule. |
 
+## Verification work
+
+- `Trulic.Cli.ComparePolicy.Weaker` at 84:3 · proven. Independent check confirms the solver result on the inputs it checked. The evaluator confirmed a solver input for assertion 1.
+- `Trulic.Cli.ComparePolicy.DomainOf` arguments · routine check · reached the input budget. Distinct inputs 86 of 86, checked 86, excluded 0, lost 0. Evaluator calls 86. Evaluator only. Sources Example 5, Boundary 14, Draw 70. Independent draws 8. Generator 4, seed 42.
+- `Trulic.Cli.ComparePolicy.Weaker` arguments · routine check · reached the input budget. Distinct inputs 86 of 86, checked 86, excluded 0, lost 0. Evaluator calls 86. Evaluator only. Sources Example 10, Trace 5, Boundary 19, Draw 79. Independent draws 8. Generator 4, seed 42.
+- `Trulic.Cli.ComparePolicy.FindingOf` arguments · routine check · reached the input budget. Distinct inputs 86 of 86, checked 86, excluded 0, lost 0. Evaluator calls 86. Evaluator only. Sources Example 8, Boundary 22, Draw 71. Independent draws 8. Generator 4, seed 42.
+- `Trulic.Cli.ComparePolicy.Fails` arguments · routine check · reached the input budget. Distinct inputs 86 of 86, checked 86, excluded 0, lost 0. Evaluator calls 86. Evaluator only. Sources Example 3, Boundary 13, Draw 72. Independent draws 8. Generator 4, seed 42.
+- `Trulic.Cli.ComparePolicy.Weaker` claim at 84:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Distinct inputs 28 of 86, checked 28, excluded 0, lost 0. Evaluator calls 28. Evaluator only. Sources Example 4, Trace 2, Boundary 10, Draw 27. Independent draws 0. Generator 4, seed 42.
+- `Trulic.Cli.ComparePolicy.FindingOfExpectation` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 5, Enumeration 5, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Cli.ComparePolicy.LosesVariant` arguments · routine check · checked the full admitted domain. Population 16 before admission. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 8, Enumeration 12, Draw 1. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 7, failures 0, unresolved 4.
+- Inputs from the budget 368. Evaluator calls 396, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
 **Evidence:** 24 outcomes · 24 by rows · CC 25
 
-**Mutation:** 43 variants · 41 by rows · 2 equivalent (Z3)
+**Mutation:** 43 changes · 41 caught by examples · 2 proved equivalent
 
 ## Trust
 

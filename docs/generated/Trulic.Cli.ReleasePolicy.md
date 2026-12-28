@@ -17,26 +17,14 @@ _Project: `src/Trulic.Cli`_
 
 - the first reason · `VerdictOf` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `f650773ded99`
 
 - **Build:** passed
 - **Examples:** 8 passed ([VerdictOf](Trulic.Cli.ReleasePolicy.md#/declarations/function/566572646963744f66) 8)
-- **Forall claims:** 1 proven: [VerdictOf “a record needs every input”](Trulic.Cli.ReleasePolicy.md#/functions/VerdictOf/forall/1) `forall (evidence, shared) where !(evidence.Passed && evidence.Present && evidence.Unchanged && shared.Toolchain && shared.Sources && shared.Settings && shared.Implementation)`
+- **Claims about all inputs:** 1 proven: [VerdictOf “a record needs every input”](Trulic.Cli.ReleasePolicy.md#/functions/VerdictOf/forall/1) `forall (evidence, shared) where !(evidence.Passed && evidence.Present && evidence.Unchanged && shared.Toolchain && shared.Sources && shared.Settings && shared.Implementation)`
 - **Outcomes:** 14 of 14 with passing evidence (14 by examples: [VerdictOf](Trulic.Cli.ReleasePolicy.md#/declarations/function/566572646963744f66) 14)
-- **Mutations:** [22 variants](Trulic.Cli.ReleasePolicy.md#/evidence) · 22 detected
-- **Trust:** none
-
-## Verification work
-
-- `Trulic.Cli.ReleasePolicy.VerdictOf` at 82:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 1, lost 0. Completed checks per assertion #1 = 199. Evaluator calls 199, reused observations 0.
-- `Trulic.Cli.ReleasePolicy.VerdictOf` arguments · routine check · reached the input budget. Population 128 before admission. Distinct inputs 85 of 85, checked 85, excluded 0, lost 0. Evaluator calls 85. Evaluator only. Sources Example 8, Boundary 23, Draw 74. Independent draws 8. Generator 4, seed 42.
-- `Trulic.Cli.ReleasePolicy.VerdictOf` claim at 82:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Population 128 before admission. Distinct inputs 85 of 85, checked 84, excluded 1, lost 0. Evaluator calls 84. Evaluator only. Sources Example 8, Boundary 23, Draw 74. Independent draws 0. Generator 4, seed 42.
-- Exploration · questions 2, failures 0, unresolved 1.
-- Inputs from the budget 85. Evaluator calls 169, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-- Claim samples 1 · evaluator calls 199, reused observations 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [22 changes](Trulic.Cli.ReleasePolicy.md#/evidence) · 22 detected
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -96,14 +84,14 @@ files.
   - <a id="/functions/VerdictOf/verify/1/row/7"></a>`(Complete, Same with { Settings: false, Implementation: false })` == Verdict.OtherSettings — inferred: `Complete: Evidence`, `Same with { Settings: false, Implementation: false }: Shared` _[verified]_ — returned a value
   - <a id="/functions/VerdictOf/verify/1/row/8"></a>`(Complete, Same with { Implementation: false })` == Verdict.OtherImplementation — inferred: `Complete: Evidence`, `Same with { Implementation: false }: Shared` _[verified]_ — returned a value
 
-**Forall claims:**
+**Claims about all inputs:**
 
 - <a id="/functions/VerdictOf/forall/1"></a>**a record needs every input** _[proven]_ — proved for every input in the stated scope; value comparisons assume applicable preconditions — `forall (evidence, shared) where !(evidence.Passed && evidence.Present && evidence.Unchanged && shared.Toolchain && shared.Sources && shared.Settings && shared.Implementation)`
   - `(evidence, shared)` != Verdict.Accepted — inferred: `evidence: Evidence`, `shared: Shared`
 
 **Evidence:** 14 outcomes · 14 by rows · CC 8
 
-**Mutation:** 22 variants · 22 by rows
+**Mutation:** 22 changes · 22 caught by examples
 
 - `if (!evidence.Passed) { … } -> (removed)` (occurrence 1) caught by `Trulic.Cli.ReleasePolicy.VerdictOf` ["the first reason", row 2](Trulic.Cli.ReleasePolicy.md#/functions/VerdictOf/verify/1/row/2)
 - `!evidence.Passed -> evidence.Passed` (occurrence 1) caught by `Trulic.Cli.ReleasePolicy.VerdictOf` ["the first reason", row 1](Trulic.Cli.ReleasePolicy.md#/functions/VerdictOf/verify/1/row/1), `Trulic.Cli.ReleasePolicy.VerdictOf` ["the first reason", row 2](Trulic.Cli.ReleasePolicy.md#/functions/VerdictOf/verify/1/row/2), `Trulic.Cli.ReleasePolicy.VerdictOf` ["the first reason", row 3](Trulic.Cli.ReleasePolicy.md#/functions/VerdictOf/verify/1/row/3), `Trulic.Cli.ReleasePolicy.VerdictOf` ["the first reason", row 4](Trulic.Cli.ReleasePolicy.md#/functions/VerdictOf/verify/1/row/4), `Trulic.Cli.ReleasePolicy.VerdictOf` ["the first reason", row 5](Trulic.Cli.ReleasePolicy.md#/functions/VerdictOf/verify/1/row/5), `Trulic.Cli.ReleasePolicy.VerdictOf` ["the first reason", row 6](Trulic.Cli.ReleasePolicy.md#/functions/VerdictOf/verify/1/row/6), `Trulic.Cli.ReleasePolicy.VerdictOf` ["the first reason", row 7](Trulic.Cli.ReleasePolicy.md#/functions/VerdictOf/verify/1/row/7), `Trulic.Cli.ReleasePolicy.VerdictOf` ["the first reason", row 8](Trulic.Cli.ReleasePolicy.md#/functions/VerdictOf/verify/1/row/8)
@@ -192,13 +180,25 @@ The inputs that the package shares with the evidence.
 | `Settings` | `Boolean` |
 | `Implementation` | `Boolean` |
 
+## Verification work
+
+- `Trulic.Cli.ReleasePolicy.VerdictOf` at 82:3 · proven. Independent check confirms the solver result on the inputs it checked. Sample attempts 200, excluded 1, lost 0. Completed checks per assertion #1 = 199. Evaluator calls 199, reused observations 0.
+- `Trulic.Cli.ReleasePolicy.VerdictOf` arguments · routine check · reached the input budget. Population 128 before admission. Distinct inputs 85 of 85, checked 85, excluded 0, lost 0. Evaluator calls 85. Evaluator only. Sources Example 8, Boundary 23, Draw 74. Independent draws 8. Generator 4, seed 42.
+- `Trulic.Cli.ReleasePolicy.VerdictOf` claim at 82:3, assertion 1 bindings · proof control on prior inputs only · checked only the available bindings. Population 128 before admission. Distinct inputs 85 of 85, checked 84, excluded 1, lost 0. Evaluator calls 84. Evaluator only. Sources Example 8, Boundary 23, Draw 74. Independent draws 0. Generator 4, seed 42.
+- Exploration · questions 2, failures 0, unresolved 1.
+- Inputs from the budget 85. Evaluator calls 169, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+- Claim samples 1 · evaluator calls 199, reused observations 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
 **Evidence:** 14 outcomes · 14 by rows · CC 8
 
-**Mutation:** 22 variants · 22 by rows
+**Mutation:** 22 changes · 22 caught by examples
 
 ## Trust
 

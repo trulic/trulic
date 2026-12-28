@@ -2,9 +2,9 @@
   "version": "0.77",
   "numericModel": "exact-rational-v1",
   "evidence": {
-    "cc": 1065,
+    "cc": 1066,
     "coverage": {
-      "byExample": 1160,
+      "byExample": 1161,
       "byProofOnly": 1,
       "sampledOnly": 0,
       "unverifiedOnly": 0,
@@ -9464,7 +9464,7 @@
         "references": [
           {
             "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
-            "entry": "Describe_Recorded_evidence_Case3",
+            "entry": "Describe_Recorded_evidence_Case6",
             "kind": "row"
           }
         ],
@@ -9483,6 +9483,25 @@
         "references": [
           {
             "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+            "entry": "Describe_Recorded_evidence_Case3",
+            "kind": "row"
+          }
+        ],
+        "obligation": "ByExample"
+      },
+      {
+        "id": {
+          "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+          "line": 11,
+          "column": 10,
+          "kind": "Match",
+          "ordinal": 4
+        },
+        "evidence": "ByExample",
+        "requiresEvidence": true,
+        "references": [
+          {
+            "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
             "entry": "Describe_Recorded_evidence_Case10",
             "kind": "row"
           },
@@ -9494,11 +9513,6 @@
           {
             "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
             "entry": "Describe_Recorded_evidence_Case5",
-            "kind": "row"
-          },
-          {
-            "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
-            "entry": "Describe_Recorded_evidence_Case6",
             "kind": "row"
           },
           {
@@ -9522,7 +9536,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-          "line": 33,
+          "line": 34,
           "column": 10,
           "kind": "Match",
           "ordinal": 0
@@ -9541,7 +9555,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-          "line": 33,
+          "line": 34,
           "column": 10,
           "kind": "Match",
           "ordinal": 1
@@ -9560,7 +9574,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-          "line": 33,
+          "line": 34,
           "column": 10,
           "kind": "Match",
           "ordinal": 2
@@ -9579,7 +9593,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-          "line": 33,
+          "line": 34,
           "column": 10,
           "kind": "Match",
           "ordinal": 3
@@ -9598,7 +9612,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-          "line": 33,
+          "line": 34,
           "column": 10,
           "kind": "Match",
           "ordinal": 4
@@ -9617,7 +9631,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-          "line": 33,
+          "line": 34,
           "column": 10,
           "kind": "Match",
           "ordinal": 5
@@ -9636,7 +9650,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-          "line": 33,
+          "line": 34,
           "column": 10,
           "kind": "Match",
           "ordinal": 6
@@ -9655,7 +9669,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-          "line": 33,
+          "line": 34,
           "column": 10,
           "kind": "Match",
           "ordinal": 7
@@ -9674,7 +9688,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-          "line": 33,
+          "line": 34,
           "column": 10,
           "kind": "Match",
           "ordinal": 8
@@ -9693,7 +9707,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-          "line": 33,
+          "line": 34,
           "column": 10,
           "kind": "Match",
           "ordinal": 9
@@ -9712,7 +9726,7 @@
       {
         "id": {
           "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-          "line": 33,
+          "line": 34,
           "column": 10,
           "kind": "Match",
           "ordinal": 10
@@ -189768,9 +189782,9 @@
       "name": "Trulic.Compiler.Docs.ClaimScopePolicy",
       "isExtern": false,
       "evidence": {
-        "cc": 15,
+        "cc": 16,
         "coverage": {
-          "byExample": 15,
+          "byExample": 16,
           "byProofOnly": 0,
           "sampledOnly": 0,
           "unverifiedOnly": 0,
@@ -189841,7 +189855,7 @@
             "references": [
               {
                 "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
-                "entry": "Describe_Recorded_evidence_Case3",
+                "entry": "Describe_Recorded_evidence_Case6",
                 "kind": "row"
               }
             ],
@@ -189860,6 +189874,25 @@
             "references": [
               {
                 "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                "entry": "Describe_Recorded_evidence_Case3",
+                "kind": "row"
+              }
+            ],
+            "obligation": "ByExample"
+          },
+          {
+            "id": {
+              "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+              "line": 11,
+              "column": 10,
+              "kind": "Match",
+              "ordinal": 4
+            },
+            "evidence": "ByExample",
+            "requiresEvidence": true,
+            "references": [
+              {
+                "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
                 "entry": "Describe_Recorded_evidence_Case10",
                 "kind": "row"
               },
@@ -189871,11 +189904,6 @@
               {
                 "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
                 "entry": "Describe_Recorded_evidence_Case5",
-                "kind": "row"
-              },
-              {
-                "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
-                "entry": "Describe_Recorded_evidence_Case6",
                 "kind": "row"
               },
               {
@@ -189899,7 +189927,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-              "line": 33,
+              "line": 34,
               "column": 10,
               "kind": "Match",
               "ordinal": 0
@@ -189918,7 +189946,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-              "line": 33,
+              "line": 34,
               "column": 10,
               "kind": "Match",
               "ordinal": 1
@@ -189937,7 +189965,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-              "line": 33,
+              "line": 34,
               "column": 10,
               "kind": "Match",
               "ordinal": 2
@@ -189956,7 +189984,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-              "line": 33,
+              "line": 34,
               "column": 10,
               "kind": "Match",
               "ordinal": 3
@@ -189975,7 +190003,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-              "line": 33,
+              "line": 34,
               "column": 10,
               "kind": "Match",
               "ordinal": 4
@@ -189994,7 +190022,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-              "line": 33,
+              "line": 34,
               "column": 10,
               "kind": "Match",
               "ordinal": 5
@@ -190013,7 +190041,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-              "line": 33,
+              "line": 34,
               "column": 10,
               "kind": "Match",
               "ordinal": 6
@@ -190032,7 +190060,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-              "line": 33,
+              "line": 34,
               "column": 10,
               "kind": "Match",
               "ordinal": 7
@@ -190051,7 +190079,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-              "line": 33,
+              "line": 34,
               "column": 10,
               "kind": "Match",
               "ordinal": 8
@@ -190070,7 +190098,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-              "line": 33,
+              "line": 34,
               "column": 10,
               "kind": "Match",
               "ordinal": 9
@@ -190089,7 +190117,7 @@
           {
             "id": {
               "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-              "line": 33,
+              "line": 34,
               "column": 10,
               "kind": "Match",
               "ordinal": 10
@@ -190118,11 +190146,11 @@
           "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
           "kind": "function",
           "declaration": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
-          "cc": 4,
+          "cc": 5,
           "evidence": {
-            "cc": 4,
+            "cc": 5,
             "coverage": {
-              "byExample": 4,
+              "byExample": 5,
               "byProofOnly": 0,
               "sampledOnly": 0,
               "unverifiedOnly": 0,
@@ -190193,7 +190221,7 @@
                 "references": [
                   {
                     "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
-                    "entry": "Describe_Recorded_evidence_Case3",
+                    "entry": "Describe_Recorded_evidence_Case6",
                     "kind": "row"
                   }
                 ],
@@ -190212,6 +190240,25 @@
                 "references": [
                   {
                     "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                    "entry": "Describe_Recorded_evidence_Case3",
+                    "kind": "row"
+                  }
+                ],
+                "obligation": "ByExample"
+              },
+              {
+                "id": {
+                  "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                  "line": 11,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 4
+                },
+                "evidence": "ByExample",
+                "requiresEvidence": true,
+                "references": [
+                  {
+                    "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
                     "entry": "Describe_Recorded_evidence_Case10",
                     "kind": "row"
                   },
@@ -190223,11 +190270,6 @@
                   {
                     "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
                     "entry": "Describe_Recorded_evidence_Case5",
-                    "kind": "row"
-                  },
-                  {
-                    "target": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
-                    "entry": "Describe_Recorded_evidence_Case6",
                     "kind": "row"
                   },
                   {
@@ -190251,8 +190293,8 @@
             ],
             "variants": []
           },
-          "lines": 5,
-          "outcomes": 4
+          "lines": 6,
+          "outcomes": 5
         },
         {
           "target": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
@@ -190285,7 +190327,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                  "line": 33,
+                  "line": 34,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -190304,7 +190346,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                  "line": 33,
+                  "line": 34,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -190323,7 +190365,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                  "line": 33,
+                  "line": 34,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -190342,7 +190384,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                  "line": 33,
+                  "line": 34,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 3
@@ -190361,7 +190403,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                  "line": 33,
+                  "line": 34,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 4
@@ -190380,7 +190422,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                  "line": 33,
+                  "line": 34,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 5
@@ -190399,7 +190441,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                  "line": 33,
+                  "line": 34,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 6
@@ -190418,7 +190460,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                  "line": 33,
+                  "line": 34,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 7
@@ -190437,7 +190479,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                  "line": 33,
+                  "line": 34,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 8
@@ -190456,7 +190498,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                  "line": 33,
+                  "line": 34,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 9
@@ -190475,7 +190517,7 @@
               {
                 "id": {
                   "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                  "line": 33,
+                  "line": 34,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 10
@@ -190576,6 +190618,23 @@
               {
                 "pattern": {
                   "kind": "shown",
+                  "text": "\"refused\""
+                },
+                "result": {
+                  "kind": "shown",
+                  "text": "\"Trulic could not decide the claim. This check gives no result for the business rule.\""
+                },
+                "outcome": {
+                  "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
+                  "line": 11,
+                  "column": 10,
+                  "kind": "Match",
+                  "ordinal": 2
+                }
+              },
+              {
+                "pattern": {
+                  "kind": "shown",
                   "text": "\"sampled\""
                 },
                 "result": {
@@ -190587,7 +190646,7 @@
                   "line": 11,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 2
+                  "ordinal": 3
                 }
               },
               {
@@ -190604,7 +190663,7 @@
                   "line": 11,
                   "column": 10,
                   "kind": "Match",
-                  "ordinal": 3
+                  "ordinal": 4
                 }
               }
             ]
@@ -190653,7 +190712,7 @@
                       "entry": "Describe_Recorded_evidence_Case1",
                       "kind": "row"
                     },
-                    "line": 19,
+                    "line": 20,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -190708,7 +190767,7 @@
                       "entry": "Describe_Recorded_evidence_Case2",
                       "kind": "row"
                     },
-                    "line": 20,
+                    "line": 21,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -190754,7 +190813,7 @@
                       "line": 11,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 2
+                      "ordinal": 3
                     }
                   ],
                   "example": {
@@ -190763,7 +190822,7 @@
                       "entry": "Describe_Recorded_evidence_Case3",
                       "kind": "row"
                     },
-                    "line": 21,
+                    "line": 22,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -190809,7 +190868,7 @@
                       "line": 11,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 3
+                      "ordinal": 4
                     }
                   ],
                   "example": {
@@ -190818,7 +190877,7 @@
                       "entry": "Describe_Recorded_evidence_Case4",
                       "kind": "row"
                     },
-                    "line": 22,
+                    "line": 23,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -190864,7 +190923,7 @@
                       "line": 11,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 3
+                      "ordinal": 4
                     }
                   ],
                   "example": {
@@ -190873,7 +190932,7 @@
                       "entry": "Describe_Recorded_evidence_Case5",
                       "kind": "row"
                     },
-                    "line": 23,
+                    "line": 24,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -190909,7 +190968,7 @@
                     "op": "==",
                     "value": {
                       "kind": "shown",
-                      "text": "\"\"",
+                      "text": "\"Trulic could not decide the claim. This check gives no result for the business rule.\"",
                       "type": "String"
                     }
                   },
@@ -190919,7 +190978,7 @@
                       "line": 11,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 3
+                      "ordinal": 2
                     }
                   ],
                   "example": {
@@ -190928,7 +190987,7 @@
                       "entry": "Describe_Recorded_evidence_Case6",
                       "kind": "row"
                     },
-                    "line": 24,
+                    "line": 25,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -190936,7 +190995,7 @@
                     "execution": "returned",
                     "observed": {
                       "kind": "shown",
-                      "text": "\"\""
+                      "text": "\"Trulic could not decide the claim. This check gives no result for the business rule.\""
                     }
                   },
                   "checks": [
@@ -190974,7 +191033,7 @@
                       "line": 11,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 3
+                      "ordinal": 4
                     }
                   ],
                   "example": {
@@ -190983,7 +191042,7 @@
                       "entry": "Describe_Recorded_evidence_Case7",
                       "kind": "row"
                     },
-                    "line": 25,
+                    "line": 26,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -191029,7 +191088,7 @@
                       "line": 11,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 3
+                      "ordinal": 4
                     }
                   ],
                   "example": {
@@ -191038,7 +191097,7 @@
                       "entry": "Describe_Recorded_evidence_Case8",
                       "kind": "row"
                     },
-                    "line": 26,
+                    "line": 27,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -191084,7 +191143,7 @@
                       "line": 11,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 3
+                      "ordinal": 4
                     }
                   ],
                   "example": {
@@ -191093,7 +191152,7 @@
                       "entry": "Describe_Recorded_evidence_Case9",
                       "kind": "row"
                     },
-                    "line": 27,
+                    "line": 28,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -191139,7 +191198,7 @@
                       "line": 11,
                       "column": 10,
                       "kind": "Match",
-                      "ordinal": 3
+                      "ordinal": 4
                     }
                   ],
                   "example": {
@@ -191148,7 +191207,7 @@
                       "entry": "Describe_Recorded_evidence_Case10",
                       "kind": "row"
                     },
-                    "line": 28,
+                    "line": 29,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -191206,7 +191265,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                  "line": 33,
+                  "line": 34,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 0
@@ -191223,7 +191282,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                  "line": 33,
+                  "line": 34,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 1
@@ -191240,7 +191299,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                  "line": 33,
+                  "line": 34,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 2
@@ -191257,7 +191316,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                  "line": 33,
+                  "line": 34,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 3
@@ -191274,7 +191333,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                  "line": 33,
+                  "line": 34,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 4
@@ -191291,7 +191350,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                  "line": 33,
+                  "line": 34,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 5
@@ -191308,7 +191367,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                  "line": 33,
+                  "line": 34,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 6
@@ -191325,7 +191384,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                  "line": 33,
+                  "line": 34,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 7
@@ -191342,7 +191401,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                  "line": 33,
+                  "line": 34,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 8
@@ -191359,7 +191418,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                  "line": 33,
+                  "line": 34,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 9
@@ -191376,7 +191435,7 @@
                 },
                 "outcome": {
                   "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                  "line": 33,
+                  "line": 34,
                   "column": 10,
                   "kind": "Match",
                   "ordinal": 10
@@ -191416,7 +191475,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                      "line": 33,
+                      "line": 34,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 0
@@ -191428,7 +191487,7 @@
                       "entry": "BadgeClass_One_class_for_each_claim_result_and_module_badge_Case1",
                       "kind": "row"
                     },
-                    "line": 48,
+                    "line": 49,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -191471,7 +191530,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                      "line": 33,
+                      "line": 34,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 1
@@ -191483,7 +191542,7 @@
                       "entry": "BadgeClass_One_class_for_each_claim_result_and_module_badge_Case2",
                       "kind": "row"
                     },
-                    "line": 49,
+                    "line": 50,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -191526,7 +191585,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                      "line": 33,
+                      "line": 34,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 2
@@ -191538,7 +191597,7 @@
                       "entry": "BadgeClass_One_class_for_each_claim_result_and_module_badge_Case3",
                       "kind": "row"
                     },
-                    "line": 50,
+                    "line": 51,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -191581,7 +191640,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                      "line": 33,
+                      "line": 34,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 3
@@ -191593,7 +191652,7 @@
                       "entry": "BadgeClass_One_class_for_each_claim_result_and_module_badge_Case4",
                       "kind": "row"
                     },
-                    "line": 51,
+                    "line": 52,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -191636,7 +191695,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                      "line": 33,
+                      "line": 34,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 4
@@ -191648,7 +191707,7 @@
                       "entry": "BadgeClass_One_class_for_each_claim_result_and_module_badge_Case5",
                       "kind": "row"
                     },
-                    "line": 52,
+                    "line": 53,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -191691,7 +191750,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                      "line": 33,
+                      "line": 34,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 5
@@ -191703,7 +191762,7 @@
                       "entry": "BadgeClass_One_class_for_each_claim_result_and_module_badge_Case6",
                       "kind": "row"
                     },
-                    "line": 53,
+                    "line": 54,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -191746,7 +191805,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                      "line": 33,
+                      "line": 34,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 6
@@ -191758,7 +191817,7 @@
                       "entry": "BadgeClass_One_class_for_each_claim_result_and_module_badge_Case7",
                       "kind": "row"
                     },
-                    "line": 54,
+                    "line": 55,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -191801,7 +191860,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                      "line": 33,
+                      "line": 34,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 7
@@ -191813,7 +191872,7 @@
                       "entry": "BadgeClass_One_class_for_each_claim_result_and_module_badge_Case8",
                       "kind": "row"
                     },
-                    "line": 55,
+                    "line": 56,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -191856,7 +191915,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                      "line": 33,
+                      "line": 34,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 8
@@ -191868,7 +191927,7 @@
                       "entry": "BadgeClass_One_class_for_each_claim_result_and_module_badge_Case9",
                       "kind": "row"
                     },
-                    "line": 56,
+                    "line": 57,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -191911,7 +191970,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                      "line": 33,
+                      "line": 34,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 9
@@ -191923,7 +191982,7 @@
                       "entry": "BadgeClass_One_class_for_each_claim_result_and_module_badge_Case10",
                       "kind": "row"
                     },
-                    "line": 57,
+                    "line": 58,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -191974,7 +192033,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                      "line": 33,
+                      "line": 34,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 10
@@ -191986,7 +192045,7 @@
                       "entry": "BadgeClass_Other_bracketed_text_is_not_a_badge_Case1",
                       "kind": "row"
                     },
-                    "line": 60,
+                    "line": 61,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -192029,7 +192088,7 @@
                   "taken": [
                     {
                       "owner": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-                      "line": 33,
+                      "line": 34,
                       "column": 10,
                       "kind": "Match",
                       "ordinal": 10
@@ -192041,7 +192100,7 @@
                       "entry": "BadgeClass_Other_bracketed_text_is_not_a_badge_Case2",
                       "kind": "row"
                     },
-                    "line": 61,
+                    "line": 62,
                     "column": 5,
                     "result": {
                       "kind": "verified"
@@ -192496,8 +192555,8 @@
             "disagreements": 0,
             "sources": {
               "Example": 10,
-              "Boundary": 8,
-              "Draw": 3
+              "Boundary": 5,
+              "Draw": 1
             },
             "generator": 4,
             "seed": 42,
@@ -192507,7 +192566,7 @@
           },
           {
             "target": "Trulic.Compiler.Docs.ClaimScopePolicy.BadgeClass",
-            "line": 32,
+            "line": 33,
             "column": 1,
             "proofControl": false,
             "engines": "evaluator",
@@ -420695,7 +420754,7 @@
           "outcomes": 2
         }
       ],
-      "rationale": "The strengthened half of the mutation-analysis worked pair\n(ADR-0019): the boundary row `(20) == 5` distinguishes the\nrelational variant `>` -> `>=` that\nExamples.MutationUnderConstrained cannot separate — under the\nvariant a 20 kg parcel takes the bulk rate, so the row fails and\nthe oracle has done its job.",
+      "rationale": "A parcel costs $5 up to and including 20 kg.\nOnly parcels over 20 kg cost $12.\nThe examples at 10 and 30 kg check both rates.\nBoth still pass if the bulk rate starts at 20 kg.\nThe example at exactly 20 kg confirms that the\nstandard rate still applies at the limit.",
       "imports": [],
       "tags": [],
       "types": [],
@@ -445519,10 +445578,10 @@
     "outcome": "passed"
   },
   "revision": {
-    "sourceDigest": "8a2412359cdd64c93e5332443b65a209bf8025acbf7d4a565f16c666f4acc890",
-    "logicDigest": "43807ad0f4c0ec9a763d58f7e0e4e4e00db08e9cdd6907a0ddf688c6ea1bddcb",
-    "toolchain": "0.4.0-alpha.0.300",
-    "evidenceRevision": "8a2412359cdd64c93e5332443b65a209bf8025acbf7d4a565f16c666f4acc890",
+    "sourceDigest": "f650773ded99fb8d21d1397c10f879f633597cbb486dd17cf1a2799429e14093",
+    "logicDigest": "2021d11acbfe20c78eaaed2e64cf6fc655197b80d49ddf66ce0179efd9fb7f87",
+    "toolchain": "0.5.0-alpha.0.77",
+    "evidenceRevision": "f650773ded99fb8d21d1397c10f879f633597cbb486dd17cf1a2799429e14093",
     "settings": [
       {
         "project": "src/Trulic.Compiler",
@@ -445593,7 +445652,7 @@
     "projects": [
       {
         "project": "src/Trulic.Compiler",
-        "sourceDigest": "c6fed1fe96f8f3777156643a4300d9ce4b06508a33fedeb1d7ff06b25e5a1145"
+        "sourceDigest": "eb10a8cd44c595a28664c6e0500cbf518ff49cbbd48dea2836b4d4910b0c6640"
       },
       {
         "project": "src/Trulic.Verification.Execution",
@@ -445601,15 +445660,15 @@
       },
       {
         "project": "src/Trulic.Verification",
-        "sourceDigest": "1f2b5f2c6b152ce804ee0298bc83a557247b7fad1ffe033a1e05eea53732102f"
+        "sourceDigest": "04d5cfbc8291cb9b5ebbe72e85e4a78b402aad64d017e43c5145795637b5ae93"
       },
       {
         "project": "src/Trulic.Lsp",
-        "sourceDigest": "0610702ddd74d38ef7b030c1be15787abb981e8356e7ead7293b83e0ca16ef6d"
+        "sourceDigest": "c1f71d8e86c76ec93b0dc36713f6dc28b632c8c9fee0ccdab11336d3c444c032"
       },
       {
         "project": "src/Trulic.Cli",
-        "sourceDigest": "04c886166d7114432bcffad9590b7fd4c909708b6965b6b31164d87a3ee2d1a0"
+        "sourceDigest": "79e3d7a4ac61ab2e9b780fd1c4b5d6465bd4f9c143f05b33e6f882a145ca6e99"
       },
       {
         "project": "stdlib",
@@ -445622,7 +445681,7 @@
       },
       {
         "project": "examples",
-        "sourceDigest": "3a5c28b09712f8c3c354865162f0efb86cd66cb86eeb8cf37a5f39789ba4572d"
+        "sourceDigest": "00a26251d93093cdecacc4d335a1919284b959c7ed663d860225724357c22f0d"
       }
     ]
   },
@@ -448515,7 +448574,7 @@
     {
       "name": "Trulic.Compiler.Docs.ClaimScopePolicy.Describe",
       "kind": "function",
-      "digest": "dbea05279f3c26038cdb78250e247f5c9e6e2d1dcc03a5feab2fdc097944cf9d"
+      "digest": "213ebf8a1a679fc2b05e0853075dbbfad976811c72283418ebaad3e3190cd8ac"
     },
     {
       "name": "Trulic.Compiler.Docs.WeakEvidencePolicy.AfterNoInput",
@@ -449617,15 +449676,15 @@
   "files": [
     {
       "name": "Commerce.Fulfilment.md",
-      "sha256": "60bb5e092f991ce601c66c423c8ccb7c6b8f30d7c8648a25c0374447959c16d6"
+      "sha256": "4cd045cdae8ce78015af7084e2c836c8989f4d370bd800a9ceae666115200bac"
     },
     {
       "name": "Commerce.Orders.md",
-      "sha256": "eecfaf3af5bab872dfa07678408682e1989d6791332c3ca77ff4c39d33586432"
+      "sha256": "3d123f90a903908667bb6337f0f740e6f1f6c42256c1663985eddc929fe4ec4b"
     },
     {
       "name": "Commerce.Shipping.md",
-      "sha256": "6e33f68fcaf801e4252518534a0f92c872a1ae5c7a982fec4d6fa94a1e591979"
+      "sha256": "32a5ede885aeb3394f7468ca87258cbca9c4ac4fa48a72ad4831110355144bc2"
     },
     {
       "name": "EVENT-FLOW.md",
@@ -449633,63 +449692,63 @@
     },
     {
       "name": "Examples.AdvancedPatterns.md",
-      "sha256": "5bfac4b1f506dd2a7679b2a378ce757ff19c44fbdc57e93258d93aecb9886673"
+      "sha256": "ba4380c106a7bbd0c798862094da28cb179e5843fc2216cdc0bb7dbcff882cf0"
     },
     {
       "name": "Examples.AliasVerification.md",
-      "sha256": "c2deaa181c73fca5fc90e0c0a0a73788600df1654ecb9ded6d259169b76de4a7"
+      "sha256": "edb56172b27011525464d029c30dad6ededbb45076c267483fc42b1acacfb9e0"
     },
     {
       "name": "Examples.CodedDispatch.md",
-      "sha256": "34244e8312924a90fe40aa744ca7350a52d29f4cba87174f7734fef5e70a2df4"
+      "sha256": "b1f583af5489b39b9e9096e7177f5036fcd28c727a41c0582875a5ddd292f2fe"
     },
     {
       "name": "Examples.Collation.md",
-      "sha256": "4de86c2c6cf55dcbfd2f75cb3782c85da37affdb7200d3a998e485cee5eed4c9"
+      "sha256": "a2b6ec8c8706023cf267d66693aef05a78a2d9244b39d37dfc2b67db14601ff9"
     },
     {
       "name": "Examples.Core.md",
-      "sha256": "34ea03bd02a8b77f0b981a6ee348ef4a178f78c1fab9b613e6d581519363e56d"
+      "sha256": "b9e979420bd3acbf83a8fdbc4b6f0df1aed5512f6075e9381b915cf05b17e640"
     },
     {
       "name": "Examples.CourierDispatch.md",
-      "sha256": "7fecbe6837144b8622769ecd499e9d3dda415c0a5f73f55e0baafa3a771c1ffb"
+      "sha256": "edde4798f202773bb4cf00a7306294a53d37539bca72d4f6463d97c4a834cb55"
     },
     {
       "name": "Examples.EventsAndProjections.md",
-      "sha256": "9e1ed98a424114ee84b6aef29feb882e6f21b56b0a9f31e8fab63530cee45399"
+      "sha256": "37aba8fa4da25150b6a06947b61fa2da0f20aa7ba24d8af18181236571c87886"
     },
     {
       "name": "Examples.FunctionImports.md",
-      "sha256": "5ac0265a94c741116b3f8bbd7b51a8df322af2d1823960ec3a0724db7d94e30c"
+      "sha256": "34e1606aeccaf3d59c081ba7281a922d2c3b9ad72bb82e22cfc0aa19468d5083"
     },
     {
       "name": "Examples.Governance.md",
-      "sha256": "d7bf190a8f41c74082a08cb35769aa58d31e9915965340bb40443dcb6a16b52e"
+      "sha256": "99282f6cf2bc7a60aa12157504cdc11fde00131e8bb2ff51d43e89fff3f3ec7e"
     },
     {
       "name": "Examples.GroupAndRank.md",
-      "sha256": "9645851554dfe7933edced8091255b87c16c6fe99253b569c9eb2854108dff7d"
+      "sha256": "e7e31eb38f1b6f42418952ca8ccf6545841ea1f167806edc290b94ce49670856"
     },
     {
       "name": "Examples.MutationStrengthened.md",
-      "sha256": "914634b31003c223a27b95e65e93f63a61cda0fcbc089e1f06cc48179e61ed38"
+      "sha256": "4eae84d3c637ca3d487e5a8b84fb11551aeb9536f505031647c96fb0a4f9f248"
     },
     {
       "name": "Examples.PropertyVerification.md",
-      "sha256": "7264c01f8119bc3a9d0b20769a8ea77e132d16243f4d50ed54f541d803047343"
+      "sha256": "a7f44d97348415a500ad27525103d10ff9eecec6ff14608d6afbe1c74c24a153"
     },
     {
       "name": "Examples.Shared.md",
-      "sha256": "6295bf2c52e78e77def8725b94d47862f175592f1882138c58d7d3e59a4d6027"
+      "sha256": "5a1afea5cc259a9fe7cafa30b0786974e1cb7ea9ff0df1d4647eccaace974cc1"
     },
     {
       "name": "Examples.TrustEntries.md",
-      "sha256": "650a0b1dfdf29557676421bdba99d4cbfbf8d70d086255faf7074139e5ba0142"
+      "sha256": "4921839f6b0ef76a55f7d1975792ac063bd5ec1cb337bea3a0286fa6056ec087"
     },
     {
       "name": "Examples.WeightedSettlement.md",
-      "sha256": "ac97997be61c21593d08d45631dbb6bb9d1ab88cfa087a2b1f8533b7ea433226"
+      "sha256": "e82f3f48b0f8c1f273d3075a7a9105757067322fd40ca0392ff5c4dde095e3b0"
     },
     {
       "name": "FLOWS.md",
@@ -449705,11 +449764,11 @@
     },
     {
       "name": "Patterns.Money.md",
-      "sha256": "74de87f9eacacd2df874234690993e40bfa3d9fae84dae500ccd3f042aac05c9"
+      "sha256": "5bff2517be81c706834c6130e94516da061135d7b0436e4e5966a17035c2c1cd"
     },
     {
       "name": "README.md",
-      "sha256": "b6b1a5748205cd64e49f3035ec27238ea5daa3ea685c3eca19e048fdef1e2633"
+      "sha256": "4a685616bf550b0946f87d31600e7b26698371291df6e5d6c4ee0abfbca5eb2e"
     },
     {
       "name": "REQUIREMENTS.md",
@@ -449717,147 +449776,147 @@
     },
     {
       "name": "Standard.Digests.md",
-      "sha256": "b4e0c8dcf46a7c01cd1f7ec1591a85ac09155fd95aca23c622e8af519e3e6fe3"
+      "sha256": "a77b6c93bbb79a6a0f700e63c0e416a0b2dcaf6b0dc5a1c6f3eded97fb619308"
     },
     {
       "name": "Standard.Encoding.md",
-      "sha256": "1421b4e64b4d070c9211e63c6211b572f2a6c6c4f1f666d7067ebc8dc8f0371a"
+      "sha256": "db607030c70479c70eeedad7c9af763532393a497e37716ed4f23d08dbb40b9f"
     },
     {
       "name": "Standard.Security.md",
-      "sha256": "a3a63eeb544d9e8363929ee96b62eb4feb8ba3cd6469090271aa76c61c831061"
+      "sha256": "3742d99f7287722822f25442141cf7a7d32088ddd0f485172b077550f04e1698"
     },
     {
       "name": "Trulic.Cli.CheckPolicy.md",
-      "sha256": "8ae4d3ffc07e39631ac83b50f83647cd350878b4eba0e4341bec520a4b64acf5"
+      "sha256": "b0200c09320633ace841bf6a646fe379fb89a23d79ae61e89c2e7b0324d36311"
     },
     {
       "name": "Trulic.Cli.CliPolicy.md",
-      "sha256": "f5427444694c9fb892b3c81483acc8bbcd3e973c8352531b64da387ebae3486d"
+      "sha256": "4749b47062fe2eef5ee61468b2bfa3b9274561e29ae70f1f949a018394bec9be"
     },
     {
       "name": "Trulic.Cli.ComparePolicy.md",
-      "sha256": "9746314ce2a037fd4bd1d49be81f2c59ca2b61568e29fc950169103c145b5f67"
+      "sha256": "2f54f2a1b0f09560a2de214426f725bc49c4fe352c32b026835e110ca12ce724"
     },
     {
       "name": "Trulic.Cli.OutputPolicy.md",
-      "sha256": "38cb378a7abd35515a54d214dceb8267bc262f097ed30940247ecd35841bf830"
+      "sha256": "9af6795ec27b9fecea29a6731a8d0947ab9f9b9bcef2f19c38670d1998829c5a"
     },
     {
       "name": "Trulic.Cli.ReleasePolicy.md",
-      "sha256": "31bca024c6c6a18db9c7177bb245e6521ab3470157aa3f4ea347a6391209f46a"
+      "sha256": "24c02dbe6bb92105941db97d851237eb553cb6f006fbb4b8260fb75e231faabe"
     },
     {
       "name": "Trulic.Compiler.Analysis.AliasHelpPolicy.md",
-      "sha256": "554bdc7c21e3e27ad0561ec136abde38e7de96263caa512cd318f8fe24abfa06"
+      "sha256": "465139bb43c7c01e2a447d5963721883d4bfc2fcf75319ba137db4923985d033"
     },
     {
       "name": "Trulic.Compiler.Analysis.CapabilityPolicy.md",
-      "sha256": "37ac03e6a620807ee457bc68ee9df1ff50010a65a3fabfed929ffd9d4dc7c582"
+      "sha256": "ff514bd47b308797647edd7a8be074d2c96c6cbadd6a75fa12d2d5b7bf0f7cd3"
     },
     {
       "name": "Trulic.Compiler.Analysis.ComplexityPolicy.md",
-      "sha256": "6ee89199347e409b654a513093771f83ba3f9f3322243db7fb23a2f4a863ec27"
+      "sha256": "b27f1cb16e264f79f89afd9576b827505e9f92120a42a46d8ad288f695cf6899"
     },
     {
       "name": "Trulic.Compiler.Analysis.ConversionLatticePolicy.md",
-      "sha256": "6fe237ee7d20c3c60a8090baf66424d71eea7948f026f48a96144cef5a355510"
+      "sha256": "a0826274c5db9664c1c150c3d859c01876adee185dc0ab266427786913608917"
     },
     {
       "name": "Trulic.Compiler.Analysis.IntegerRangePolicy.md",
-      "sha256": "3534e86f06ff07dd421393544a48bb883e5321c8d16906e3107f65f0e7b8c255"
+      "sha256": "5f09a48d1da6609990f42493188134779c76f4e36ed5d94cad6511e18f53efcb"
     },
     {
       "name": "Trulic.Compiler.Analysis.IntrinsicCallPolicy.md",
-      "sha256": "73c5b044ee75dfb44991e81b2630eaba48571ccba58810fdfbbdd988e99692c3"
+      "sha256": "79f0334bf024915c985ccb961165989921adfe3c33e499448532dcba84b3ac4b"
     },
     {
       "name": "Trulic.Compiler.Analysis.MatchPatternPolicy.md",
-      "sha256": "6bce5b348a7ed2a761ba9875da79583df5eb90cb6f82a9a48f22159c78a2e290"
+      "sha256": "919fa6a1a00a399bedf3f76d05b6443954221753c98798aefe09f76da305c654"
     },
     {
       "name": "Trulic.Compiler.Analysis.ObligationPolicy.md",
-      "sha256": "88cfc35b2416dc84c33b143ca589bd9cc86cd78a7ac2063c6d42e2957b0cc1e4"
+      "sha256": "134657bd5521a6240fd3b2c0762c312c549a77531773258c5086d16220e381c9"
     },
     {
       "name": "Trulic.Compiler.Analysis.ScalarArithmeticPolicy.md",
-      "sha256": "c25adb41630c41dd537fbce9e250a768a3bede53acb7e85cd44cd347a7075c76"
+      "sha256": "52125f95d93a4f6c50c496d76de102a9eb4cf0e107cbb9b354f79af743a569e7"
     },
     {
       "name": "Trulic.Compiler.Analysis.TypeSpellingPolicy.md",
-      "sha256": "bacd7b20e47583a0bec43000ce9cbce0f40d868e1997301cab9e1b346caa8319"
+      "sha256": "5eccbba316daec6c475da8ed47bbef1ad41e4adfd4cfbf6d96607151e03c670f"
     },
     {
       "name": "Trulic.Compiler.Analysis.VisibilityPolicy.md",
-      "sha256": "9c42ff4274acbf09a51a8c71828675d28a289a2de55bf5d249c2110b31d98ee5"
+      "sha256": "8b7e649a7481ea301c1b71c2a15c5ba207114e0db4c1ff3354c785da12816cb9"
     },
     {
       "name": "Trulic.Compiler.Config.ConfigSeverityPolicy.md",
-      "sha256": "a8f0ace0074f7f0d176508c6224503e369ec18020cec61e6c9b3b4a6cf64901e"
+      "sha256": "a9588f8df4560be70ec76ed856bec4743dc8167daa447454db191935fafcfa9a"
     },
     {
       "name": "Trulic.Compiler.Docs.ClaimScopePolicy.md",
-      "sha256": "8990cd583fbc274f9f07d8a0ab2adb8a9b6138505b061a7fd419191f88e02185"
+      "sha256": "b170e745fc6433ee43387d8d5eeab63cc234cb81e18c0b759f29180303a068ff"
     },
     {
       "name": "Trulic.Compiler.Docs.WeakEvidencePolicy.md",
-      "sha256": "d5db24359ddc3c952fa3104a2440c9c13677c31a68455f57a1eb459d38eaf2e2"
+      "sha256": "3b4301e1d621a895c52d37dc53ece97dc15a9439ec5c6cdc11de664330d8448e"
     },
     {
       "name": "Trulic.Compiler.Naming.TypeMappingPolicy.md",
-      "sha256": "959dac829bf454c612690bfec30859c361b32e0909eb48b297d4fc047945f8ef"
+      "sha256": "d29704af2191d96b4ea9fd9268ec490adefe9441e8d96c2f757852c0ab2eed67"
     },
     {
       "name": "Trulic.Compiler.TemporalRejectionPolicy.md",
-      "sha256": "b92f9606d689e65c8bbf0b3fba691e81959eff8d0d842ae493cb645c582dc189"
+      "sha256": "d9da0229d85db8841a81c90bb2e748feaedaf91ddace83eaed7361e397180e88"
     },
     {
       "name": "Trulic.Lsp.LspPolicy.md",
-      "sha256": "be4984426158111ed7b7e23fc093fef3250b8409ff7a64e3872e281e944d6063"
+      "sha256": "8cf3189d979836d95f236f9c3857ddd64ff9896d760cd1534a83c7ec40670b41"
     },
     {
       "name": "Trulic.Lsp.MutationFeedbackPolicy.md",
-      "sha256": "d050268236dd18f85d9dfd71266835952260c732d659d0fbbf615d6fd22c405b"
+      "sha256": "1f17a3fd98d4eb231552b350d9808043f4dfb3ae1e39a8b2b82b5e030c77e337"
     },
     {
       "name": "Trulic.Lsp.ProgressPolicy.md",
-      "sha256": "ba9c0c45bfaa6ad0ffe3108e2bb89934b6d9015cf97015774f741bf1aa2e025d"
+      "sha256": "af3ebaeaec01baad04b2419cd4b8f8a350fc73e88fa680c6c2f5ddf6fc7eda90"
     },
     {
       "name": "Trulic.Verification.CoveragePolicy.md",
-      "sha256": "9507bb0164d3ef0cebfc473f25f2b32c96e18114e6da06bfbc5e1c2cf87f91e3"
+      "sha256": "0d02ff7f13f6e66649018f685e6ed6301c080cf3b9017afefc127c6189f207f2"
     },
     {
       "name": "Trulic.Verification.DecisionPolicy.md",
-      "sha256": "32d251d555d66ec97be95e454d26d08445e2615bdf8a44b68e91561d6ed60f0e"
+      "sha256": "28b5c36804371f25b8644ef98994138dab99eae0841a9f5b4dc79796d7f4aebe"
     },
     {
       "name": "Trulic.Verification.ExplorationPolicy.md",
-      "sha256": "915f0bd36097443460e726c001617b13eb9a943c3d1e5edc7ed91dbde4d17b5d"
+      "sha256": "f7e093080271ae075b3e26e03e5b8df67d52f79232e79b2676d47b8c95d123b1"
     },
     {
       "name": "Trulic.Verification.MutationDisclosurePolicy.md",
-      "sha256": "6daeb36b2ca595ad16a96ce16e89dde4ae6444f52112f4139fd22d4c7d90763f"
+      "sha256": "9a14d48becdbd466008594668f4960c672becb98b1ae5bc2b099e98b80c0c8cd"
     },
     {
       "name": "Trulic.Verification.MutationPolicy.md",
-      "sha256": "2a2f386c052e280cf39987d47f8bf1aac10dbd31a476ba7a7e5edc74cc8a3ee4"
+      "sha256": "bb2946202fc88661b69e2f6c115695458869f8bf788a9fcab305f9874ca13202"
     },
     {
       "name": "Trulic.Verification.NumericEvidencePolicy.md",
-      "sha256": "5467cae9c5ee96916abfd901f0a18795fcf7a0c802cef8e17e698e570266ef56"
+      "sha256": "d94a8320bfcc5424e49e42b8396983e9c6f90902ab2c10326c9d63a4dc712b56"
     },
     {
       "name": "Trulic.Verification.SmtEncodingPolicy.md",
-      "sha256": "c0199b22b0d27ffd1394ce5005dbf108447013cb20449470beba9f772ed32315"
+      "sha256": "cba1ec579a8cec10edd4d5250364636ed2202350da96ad6bacc9062724af4e8e"
     },
     {
       "name": "Trulic.Verification.VerificationPolicy.md",
-      "sha256": "bcedd9bb8087d9246afd04d71f08d99e7e9411c368f56b2b6a316264983e0e4d"
+      "sha256": "daabd4091360a12bad2b90d68da142e5a66ff37706da898ec867e1225206c28f"
     },
     {
       "name": "index.html",
-      "sha256": "5dbd26567f72b9b8bf5499843061b7f94cc5d15d5ca6fb7243992f7c11292759"
+      "sha256": "073f3237ac979aef8244e9763b18dc481a758898d80f8f389399fa3c6bf58bfe"
     }
   ]
 }

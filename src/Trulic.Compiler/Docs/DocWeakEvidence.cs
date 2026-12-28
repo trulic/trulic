@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Text.Json.Serialization;
 using Trulic.Compiler.Docs.WeakEvidencePolicy;
-using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Docs;
 
@@ -129,7 +128,7 @@ public sealed record DocWeakEvidence(
     {
         static bool Shown(string? text) => text is not null && !text.Contains(DocRedaction.Placeholder);
         var shown = survivors.FirstOrDefault(v => Shown(v.Row)) ?? survivors.FirstOrDefault(v => Shown(v.Edit)) ?? survivors[0];
-        var row = Shown(shown.Row) ? RowDraft.Of(shown.Row!) : null;
+        var row = shown.Draft;
         return new(module, rule, DocWeakness.Survivor,
             "Every example and claim accepts " + (survivors.Length == 1 ? "a change to the rule"
                 : survivors.Length.ToString(CultureInfo.InvariantCulture) + " changes to the rule, one at a time"),

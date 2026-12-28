@@ -28,14 +28,14 @@ _Project: `stdlib`_
 - the digest has its declared length · `Md5Digest` · verified
 - the digest has its declared length · `Sha1Digest` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `f650773ded99`
 
 - **Build:** passed
 - **Examples:** 12 passed ([Sha256Digest](Standard.Digests.md#/declarations/alias/536861323536446967657374) 2, [Sha512Digest](Standard.Digests.md#/declarations/alias/536861353132446967657374) 2, [HmacSha256Tag](Standard.Digests.md#/declarations/alias/486d6163536861323536546167) 2, [HmacSha512Tag](Standard.Digests.md#/declarations/alias/486d6163536861353132546167) 2, [Md5Digest](Standard.Digests.md#/declarations/alias/4d6435446967657374) 2, [Sha1Digest](Standard.Digests.md#/declarations/alias/53686131446967657374) 2)
-- **Forall claims:** none
+- **Claims about all inputs:** none
 - **Outcomes:** 12 of 12 with passing evidence (12 by examples: [Sha256Digest](Standard.Digests.md#/declarations/alias/536861323536446967657374) 2, [Sha512Digest](Standard.Digests.md#/declarations/alias/536861353132446967657374) 2, [HmacSha256Tag](Standard.Digests.md#/declarations/alias/486d6163536861323536546167) 2, [HmacSha512Tag](Standard.Digests.md#/declarations/alias/486d6163536861353132546167) 2, [Md5Digest](Standard.Digests.md#/declarations/alias/4d6435446967657374) 2, [Sha1Digest](Standard.Digests.md#/declarations/alias/53686131446967657374) 2)
-- **Mutations:** [12 variants](Standard.Digests.md#/evidence) · 12 detected
-- **Trust:** none
+- **Would we notice a change?** [12 changes](Standard.Digests.md#/evidence) · 12 detected
+- **Assumptions and limits:** none listed in the trust report
 
 ## Types
 
@@ -61,7 +61,7 @@ A SHA-256 hash: 32 bytes.
 
 **Evidence:**
 
-- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
+- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 changes · 2 caught by examples
 
 - `value.Length == 32 -> true` (occurrence 1) caught by `check:Standard.Digests.Sha256Digest` ["the digest has its declared length", row 1](Standard.Digests.md#/types/Sha256Digest/verify/1/row/1)
 - `== -> !=` (occurrence 1) caught by `Standard.Security.Sha256` ["NIST known-answer vectors", row 1](Standard.Security.md#/functions/Sha256/verify/1/row/1), `Standard.Security.Sha256` ["NIST known-answer vectors", row 2](Standard.Security.md#/functions/Sha256/verify/1/row/2), `check:Standard.Digests.Sha256Digest` ["the digest has its declared length", row 1](Standard.Digests.md#/types/Sha256Digest/verify/1/row/1)
@@ -88,7 +88,7 @@ A SHA-512 hash: 64 bytes.
 
 **Evidence:**
 
-- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
+- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 changes · 2 caught by examples
 
 - `value.Length == 64 -> true` (occurrence 1) caught by `check:Standard.Digests.Sha512Digest` ["the digest has its declared length", row 1](Standard.Digests.md#/types/Sha512Digest/verify/1/row/1)
 - `== -> !=` (occurrence 1) caught by `Standard.Security.Sha512` ["NIST known-answer vectors", row 1](Standard.Security.md#/functions/Sha512/verify/1/row/1), `Standard.Security.Sha512` ["NIST known-answer vectors", row 2](Standard.Security.md#/functions/Sha512/verify/1/row/2), `check:Standard.Digests.Sha512Digest` ["the digest has its declared length", row 1](Standard.Digests.md#/types/Sha512Digest/verify/1/row/1)
@@ -115,7 +115,7 @@ An HMAC-SHA256 authentication tag: 32 bytes.
 
 **Evidence:**
 
-- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
+- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 changes · 2 caught by examples
 
 - `value.Length == 32 -> true` (occurrence 1) caught by `check:Standard.Digests.HmacSha256Tag` ["the digest has its declared length", row 1](Standard.Digests.md#/types/HmacSha256Tag/verify/1/row/1)
 - `== -> !=` (occurrence 1) caught by `Standard.Security.HmacSha256` ["RFC 4231 test case 1", row 1](Standard.Security.md#/functions/HmacSha256/verify/1/row/1), `check:Standard.Digests.HmacSha256Tag` ["the digest has its declared length", row 1](Standard.Digests.md#/types/HmacSha256Tag/verify/1/row/1)
@@ -142,7 +142,7 @@ An HMAC-SHA512 authentication tag: 64 bytes.
 
 **Evidence:**
 
-- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
+- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 changes · 2 caught by examples
 
 - `value.Length == 64 -> true` (occurrence 1) caught by `check:Standard.Digests.HmacSha512Tag` ["the digest has its declared length", row 1](Standard.Digests.md#/types/HmacSha512Tag/verify/1/row/1)
 - `== -> !=` (occurrence 1) caught by `Standard.Security.HmacSha512` ["RFC 4231 test case 1", row 1](Standard.Security.md#/functions/HmacSha512/verify/1/row/1), `check:Standard.Digests.HmacSha512Tag` ["the digest has its declared length", row 1](Standard.Digests.md#/types/HmacSha512Tag/verify/1/row/1)
@@ -170,7 +170,7 @@ interoperability, exactly as Standard.Security.Md5 does.
 
 **Evidence:**
 
-- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
+- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 changes · 2 caught by examples
 
 - `value.Length == 16 -> true` (occurrence 1) caught by `check:Standard.Digests.Md5Digest` ["the digest has its declared length", row 1](Standard.Digests.md#/types/Md5Digest/verify/1/row/1)
 - `== -> !=` (occurrence 1) caught by `Standard.Security.Md5` ["RFC 1321 known-answer vectors", row 1](Standard.Security.md#/functions/Md5/verify/1/row/1), `Standard.Security.Md5` ["RFC 1321 known-answer vectors", row 2](Standard.Security.md#/functions/Md5/verify/1/row/2), `check:Standard.Digests.Md5Digest` ["the digest has its declared length", row 1](Standard.Digests.md#/types/Md5Digest/verify/1/row/1)
@@ -198,7 +198,7 @@ interoperability, exactly as Standard.Security.Sha1 does.
 
 **Evidence:**
 
-- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
+- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 changes · 2 caught by examples
 
 - `value.Length == 20 -> true` (occurrence 1) caught by `check:Standard.Digests.Sha1Digest` ["the digest has its declared length", row 1](Standard.Digests.md#/types/Sha1Digest/verify/1/row/1)
 - `== -> !=` (occurrence 1) caught by `Standard.Security.Sha1` ["known-answer vectors", row 1](Standard.Security.md#/functions/Sha1/verify/1/row/1), `Standard.Security.Sha1` ["known-answer vectors", row 2](Standard.Security.md#/functions/Sha1/verify/1/row/2), `check:Standard.Digests.Sha1Digest` ["the digest has its declared length", row 1](Standard.Digests.md#/types/Sha1Digest/verify/1/row/1)
@@ -209,7 +209,7 @@ interoperability, exactly as Standard.Security.Sha1 does.
 
 **Evidence:** 12 outcomes · 12 by rows · CC 12
 
-**Mutation:** 12 variants · 12 by rows
+**Mutation:** 12 changes · 12 caught by examples
 
 ## Trust
 

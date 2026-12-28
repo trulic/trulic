@@ -29,27 +29,14 @@ _Project: `src/Trulic.Compiler`_
 - host fields · `NeedsBoundaryFieldConverter` · verified
 - time scalars · `IsTimeScalar` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `f650773ded99`
 
 - **Build:** passed
 - **Examples:** 77 passed ([CsType](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/437354797065) 18, [IsOrderable](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/49734f7264657261626c65) 18, [NeedsFieldConverter](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/4e656564734669656c64436f6e766572746572) 17, [NeedsBoundaryFieldConverter](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/4e65656473426f756e646172794669656c64436f6e766572746572) 16, [IsTimeScalar](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/497354696d655363616c6172) 8)
-- **Forall claims:** none
+- **Claims about all inputs:** none
 - **Outcomes:** 48 of 48 with passing evidence (48 by examples: [CsType](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/437354797065) 18, [IsOrderable](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/49734f7264657261626c65) 12, [NeedsFieldConverter](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/4e656564734669656c64436f6e766572746572) 4, [NeedsBoundaryFieldConverter](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/4e65656473426f756e646172794669656c64436f6e766572746572) 8, [IsTimeScalar](Trulic.Compiler.Naming.TypeMappingPolicy.md#/declarations/function/497354696d655363616c6172) 6)
-- **Mutations:** [29 variants](Trulic.Compiler.Naming.TypeMappingPolicy.md#/evidence) · 29 detected
-- **Trust:** none
-
-## Verification work
-
-- `Trulic.Compiler.Naming.TypeMappingPolicy.CsType` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsBoundaryFieldConverter` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 8, Trace 1, Boundary 7, Draw 10. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 5, failures 0, unresolved 5.
-- Inputs from the budget 80. Evaluator calls 80, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [29 changes](Trulic.Compiler.Naming.TypeMappingPolicy.md#/evidence) · 29 detected
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -106,7 +93,7 @@ The C# type a Trulic scalar type name emits as.
 
 **Evidence:** 18 outcomes · 18 by rows · CC 18
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 <a id="/declarations/function/49734f7264657261626c65"></a>
 
@@ -156,7 +143,7 @@ Bytes stays orderless although its host wrapper could gain unrelated members.
 
 **Evidence:** 12 outcomes · 12 by rows · CC 12
 
-**Mutation:** 12 variants · 12 by rows
+**Mutation:** 12 changes · 12 caught by examples
 
 - `true -> false` (occurrence 1) caught by `Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable` ["orderable runtime scalars", row 1](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/IsOrderable/verify/1/row/1)
 - `true -> false` (occurrence 2) caught by `Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable` ["orderable runtime scalars", row 2](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/IsOrderable/verify/1/row/2)
@@ -212,7 +199,7 @@ the boundary text rule of a time scalar (IsTimeScalar).
 
 **Evidence:** 4 outcomes · 4 by rows · CC 4
 
-**Mutation:** 4 variants · 4 by rows
+**Mutation:** 4 changes · 4 caught by examples
 
 - `true -> false` (occurrence 1) caught by `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter` ["wire forms", row 1](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/1), `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter` ["wire forms", row 12](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/12)
 - `true -> false` (occurrence 2) caught by `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter` ["wire forms", row 13](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/13), `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter` ["wire forms", row 2](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/2)
@@ -261,7 +248,7 @@ or in a generic union case.
 
 **Evidence:** 8 outcomes · 8 by rows · CC 8
 
-**Mutation:** 7 variants · 7 by rows
+**Mutation:** 7 changes · 7 caught by examples
 
 - `true -> false` (occurrence 1) caught by `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsBoundaryFieldConverter` ["host fields", row 1](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/NeedsBoundaryFieldConverter/verify/1/row/1), `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsBoundaryFieldConverter` ["host fields", row 9](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/NeedsBoundaryFieldConverter/verify/1/row/9)
 - `true -> false` (occurrence 2) caught by `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsBoundaryFieldConverter` ["host fields", row 10](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/NeedsBoundaryFieldConverter/verify/1/row/10), `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsBoundaryFieldConverter` ["host fields", row 2](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/NeedsBoundaryFieldConverter/verify/1/row/2)
@@ -306,7 +293,7 @@ host's own JSON converter does not follow.
 
 **Evidence:** 6 outcomes · 6 by rows · CC 6
 
-**Mutation:** 6 variants · 6 by rows
+**Mutation:** 6 changes · 6 caught by examples
 
 - `true -> false` (occurrence 1) caught by `Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar` ["time scalars", row 1](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/IsTimeScalar/verify/1/row/1), `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter` ["wire forms", row 4](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/4)
 - `true -> false` (occurrence 2) caught by `Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar` ["time scalars", row 2](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/IsTimeScalar/verify/1/row/2), `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter` ["wire forms", row 5](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/5)
@@ -315,13 +302,26 @@ host's own JSON converter does not follow.
 - `true -> false` (occurrence 5) caught by `Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar` ["time scalars", row 5](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/IsTimeScalar/verify/1/row/5), `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter` ["wire forms", row 8](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/8)
 - `false -> true` (occurrence 1) caught by `Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar` ["time scalars", row 6](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/IsTimeScalar/verify/1/row/6), `Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar` ["time scalars", row 7](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/IsTimeScalar/verify/1/row/7), `Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar` ["time scalars", row 8](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/IsTimeScalar/verify/1/row/8), `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter` ["wire forms", row 10](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/10), `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter` ["wire forms", row 11](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/11), `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter` ["wire forms", row 9](Trulic.Compiler.Naming.TypeMappingPolicy.md#/functions/NeedsFieldConverter/verify/1/row/9)
 
+## Verification work
+
+- `Trulic.Compiler.Naming.TypeMappingPolicy.CsType` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Naming.TypeMappingPolicy.IsOrderable` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsFieldConverter` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Naming.TypeMappingPolicy.NeedsBoundaryFieldConverter` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Naming.TypeMappingPolicy.IsTimeScalar` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 8, Trace 1, Boundary 7, Draw 10. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 5, failures 0, unresolved 5.
+- Inputs from the budget 80. Evaluator calls 80, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
 **Evidence:** 48 outcomes · 48 by rows · CC 48
 
-**Mutation:** 29 variants · 29 by rows
+**Mutation:** 29 changes · 29 caught by examples
 
 ## Trust
 

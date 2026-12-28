@@ -60,10 +60,10 @@ public static partial class DocumentationMarkdownEmitter
             return;
         }
         sb.Append("- **Examples:** ").Append(Claims(page, module, summary.Examples, forall: false)).Append('\n');
-        sb.Append("- **Forall claims:** ").Append(Claims(page, module, summary.ForallClaims, forall: true)).Append('\n');
+        sb.Append("- **Claims about all inputs:** ").Append(Claims(page, module, summary.ForallClaims, forall: true)).Append('\n');
         sb.Append("- **Outcomes:** ").Append(Outcomes(page, module)).Append('\n');
-        sb.Append("- **Mutations:** ").Append(Mutations(module)).Append('\n');
-        sb.Append("- **Trust:** ").Append(Trust(module)).Append("\n\n");
+        sb.Append("- **Would we notice a change?** ").Append(Mutations(module)).Append('\n');
+        sb.Append("- **Assumptions and limits:** ").Append(Trust(module)).Append("\n\n");
         page.Part(start, "evidence-summary");
     }
 
@@ -200,7 +200,7 @@ public static partial class DocumentationMarkdownEmitter
     private static string Outcomes(Page page, DocModule module)
     {
         if (module.Evidence is not { } evidence) return "not measured in this build";
-        if (evidence.Outcomes.Count == 0) return "no decision";
+        if (evidence.Outcomes.Count == 0) return DocOwnerEvidence.NoOutcomes;
         var outcomes = evidence.Outcomes;
         string Count(int count) => count.ToString(CultureInfo.InvariantCulture);
         // Each established kind names the declarations that hold it, as the examples line does.
@@ -267,21 +267,21 @@ public static partial class DocumentationMarkdownEmitter
         if (counts.Variants > 0)
         {
             var unresolved = counts.Survivors + counts.NoIndependentOracle + counts.Unassessed;
-            parts.Add($"[{counts.Variants.ToString(CultureInfo.InvariantCulture)} {(counts.Variants == 1 ? "variant" : "variants")}]({module.Name}.md#{EvidenceAnchor})");
+            parts.Add($"[{counts.Variants.ToString(CultureInfo.InvariantCulture)} {(counts.Variants == 1 ? "change" : "changes")}]({module.Name}.md#{EvidenceAnchor})");
             var settled = DocBuckets.Nonzero((counts.ByRow + counts.ByDefect + counts.ByAnalysis + counts.ByProof, "detected"),
                 (counts.EquivalentZ3 + counts.EquivalentExhaustive, "equivalent"));
             if (settled.Length > 0) parts.Add(settled);
             if (unresolved > 0)
                 parts.Add(unresolved.ToString(CultureInfo.InvariantCulture) + " unresolved ("
-                    + DocBuckets.Nonzero((counts.Survivors, counts.Survivors == 1 ? "survivor" : "survivors"),
-                        (counts.NoIndependentOracle, "no independent oracle"), (counts.Unassessed, "unassessed"))
+                    + DocBuckets.Nonzero((counts.Survivors, counts.Survivors == 1 ? "missed change" : "missed changes"),
+                        (counts.NoIndependentOracle, "no independent check"), (counts.Unassessed, "unassessed"))
                     + "): " + string.Join(", ", module.OutcomeOwners
                         .Where(o => o.Evidence?.Mutation is { Survivors: > 0 } or { NoIndependentOracle: > 0 } or { Unassessed: > 0 })
                         .Select(o => o.Declaration).Distinct(StringComparer.Ordinal).Select(subject => DeclarationNamed(module, subject))));
         }
         if (skipped.Count > 0)
             parts.Add("not measured: " + string.Join(", ", skipped));
-        return parts.Count == 0 ? "no variants" : string.Join(" · ", parts);
+        return parts.Count == 0 ? "no changes tested" : string.Join(" · ", parts);
     }
 
     /// <summary>A link to the declaration a qualified name gives, preferring a function to a type of one name.</summary>
@@ -295,7 +295,7 @@ public static partial class DocumentationMarkdownEmitter
 
     private static string Trust(DocModule module)
     {
-        if (module.Trust.Count == 0) return "none";
+        if (module.Trust.Count == 0) return "none listed in the trust report";
         return string.Join(" · ", module.Trust.GroupBy(entry => entry.Kind).OrderBy(group => group.Key).Select(group =>
             $"[{group.Count().ToString(CultureInfo.InvariantCulture)} {group.Key.Label()}]({module.Name}.md#{TrustAnchor})"));
     }

@@ -23,27 +23,14 @@ _Project: `src/Trulic.Compiler`_
 - argument advice · `ArgumentAdvice` · verified
 - advice texts · `Text` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `f650773ded99`
 
 - **Build:** passed
 - **Examples:** 33 passed ([SiblingAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/5369626c696e67416476696365) 6, [BaseAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/42617365416476696365) 4, [BuilderAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/4275696c646572416476696365) 4, [ArgumentAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/417267756d656e74416476696365) 4, [Text](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/54657874) 15)
-- **Forall claims:** none
+- **Claims about all inputs:** none
 - **Outcomes:** 35 of 35 with passing evidence (35 by examples: [SiblingAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/5369626c696e67416476696365) 8, [BaseAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/42617365416476696365) 4, [BuilderAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/4275696c646572416476696365) 4, [ArgumentAdvice](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/417267756d656e74416476696365) 4, [Text](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/declarations/function/54657874) 15)
-- **Mutations:** [35 variants](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/evidence) · 35 detected
-- **Trust:** none
-
-## Verification work
-
-- `Trulic.Compiler.Analysis.AliasHelpPolicy.Text` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 6, Enumeration 3, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 5, failures 0, unresolved 1.
-- Inputs from the budget 36. Evaluator calls 36, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [35 changes](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/evidence) · 35 detected
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -85,7 +72,7 @@ equality, and it must reach the aliases the unwrapped values still hold.
 
 **Evidence:** 8 outcomes · 8 by rows · CC 5
 
-**Mutation:** 12 variants · 12 by rows
+**Mutation:** 12 changes · 12 caught by examples
 
 - `(inside: Boolean, elements: Boolean) -> (elements: Boolean, inside: Boolean)` (occurrence 1) caught by `Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice` ["sibling advice", row 2](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/SiblingAdvice/verify/1/row/2), `Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice` ["sibling advice", row 3](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/SiblingAdvice/verify/1/row/3)
 - `(elements: Boolean, comparable: Boolean) -> (comparable: Boolean, elements: Boolean)` (occurrence 1) caught by `Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice` ["sibling advice", row 1](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/SiblingAdvice/verify/1/row/1), `Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice` ["sibling advice", row 3](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/SiblingAdvice/verify/1/row/3), `Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice` ["sibling advice", row 6](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/SiblingAdvice/verify/1/row/6)
@@ -124,7 +111,7 @@ container the alias renames, or at the operands.
 
 **Evidence:** 4 outcomes · 4 by rows · CC 3
 
-**Mutation:** 6 variants · 6 by rows
+**Mutation:** 6 changes · 6 caught by examples
 
 - `(inside: Boolean, container: Boolean) -> (container: Boolean, inside: Boolean)` (occurrence 1) caught by `Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice` ["base advice", row 1](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BaseAdvice/verify/1/row/1), `Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice` ["base advice", row 3](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BaseAdvice/verify/1/row/3)
 - `if (inside) { … } -> (removed)` (occurrence 1) caught by `Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice` ["base advice", row 1](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BaseAdvice/verify/1/row/1), `Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice` ["base advice", row 2](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BaseAdvice/verify/1/row/2)
@@ -158,7 +145,7 @@ to the target alias.
 
 **Evidence:** 4 outcomes · 4 by rows · CC 3
 
-**Mutation:** 7 variants · 7 by rows
+**Mutation:** 7 changes · 7 caught by examples
 
 - `(sourceAlias: Boolean, converts: Boolean) -> (converts: Boolean, sourceAlias: Boolean)` (occurrence 1) caught by `Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice` ["builder advice", row 2](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BuilderAdvice/verify/1/row/2), `Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice` ["builder advice", row 3](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BuilderAdvice/verify/1/row/3)
 - `if (!converts) { … } -> (removed)` (occurrence 1) caught by `Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice` ["builder advice", row 3](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BuilderAdvice/verify/1/row/3), `Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice` ["builder advice", row 4](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/BuilderAdvice/verify/1/row/4)
@@ -193,7 +180,7 @@ parameter's alias, and must reach the alias elements the argument holds.
 
 **Evidence:** 4 outcomes · 4 by rows · CC 3
 
-**Mutation:** 7 variants · 7 by rows
+**Mutation:** 7 changes · 7 caught by examples
 
 - `(elements: Boolean, converts: Boolean) -> (converts: Boolean, elements: Boolean)` (occurrence 1) caught by `Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice` ["argument advice", row 1](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/ArgumentAdvice/verify/1/row/1), `Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice` ["argument advice", row 4](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/ArgumentAdvice/verify/1/row/4)
 - `if (!converts) { … } -> (removed)` (occurrence 1) caught by `Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice` ["argument advice", row 3](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/ArgumentAdvice/verify/1/row/3), `Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice` ["argument advice", row 4](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/ArgumentAdvice/verify/1/row/4)
@@ -252,7 +239,7 @@ PassExpected. Every other advice reads no reason.
 
 **Evidence:** 15 outcomes · 15 by rows · CC 15
 
-**Mutation:** 3 variants · 3 by rows
+**Mutation:** 3 changes · 3 caught by examples
 
 - `["these values cannot be compared: their raw values are ", reason, ", which have no equality"].join("") -> ["these values cannot be compared: their raw values are ", reason, ", which have no equality"].Reverse.join("")` (occurrence 1) caught by `Trulic.Compiler.Analysis.AliasHelpPolicy.Text` ["advice texts", row 5](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/Text/verify/1/row/5)
 - `["use a value of the expected alias; ", reason].join("") -> ["use a value of the expected alias; ", reason].Reverse.join("")` (occurrence 1) caught by `Trulic.Compiler.Analysis.AliasHelpPolicy.Text` ["advice texts", row 12](Trulic.Compiler.Analysis.AliasHelpPolicy.md#/functions/Text/verify/1/row/12)
@@ -284,13 +271,26 @@ The advice a refusal gives.
 | `PassOrRevalidateElements` | 13 | `PassOrRevalidateElements` |
 | `PassExpected` | 14 | `PassExpected` |
 
+## Verification work
+
+- `Trulic.Compiler.Analysis.AliasHelpPolicy.Text` arguments · routine check · reached the input budget. Distinct inputs 16 of 16, checked 16, excluded 0, lost 0. Evaluator calls 16. Evaluator only. Sources Example 15, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.AliasHelpPolicy.SiblingAdvice` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 6, Enumeration 3, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.AliasHelpPolicy.BaseAdvice` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.AliasHelpPolicy.BuilderAdvice` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Compiler.Analysis.AliasHelpPolicy.ArgumentAdvice` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 5, failures 0, unresolved 1.
+- Inputs from the budget 36. Evaluator calls 36, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
 **Evidence:** 35 outcomes · 35 by rows · CC 29
 
-**Mutation:** 35 variants · 35 by rows
+**Mutation:** 35 changes · 35 caught by examples
 
 ## Trust
 

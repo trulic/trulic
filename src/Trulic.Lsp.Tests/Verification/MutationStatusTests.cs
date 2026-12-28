@@ -46,9 +46,9 @@ public sealed class MutationStatusTests : IDisposable
 
     // The TRULIC3017 message the build prints for WeakSource's survivor.
     private const string WeakMessage =
-        "Indistinguishable mutation variant of 'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — "
-        + "2 oracle row(s) ran and passed. Z3 found an input that tells it apart (weightKg = 20): add the row "
-        + "`(20) == ___` to a verify block of `ParcelFee`, and state the result the rule requires.";
+        "The checks missed a change to 'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — "
+        + "Examples that reached the change and passed: 2. The versions differ (weightKg = 20): ask the policy owner for the expected result. Add "
+        + "`(20) == ___` to a verify block of `ParcelFee`.";
 
     // The results file the build writes for WeakSource, as
     // MutationGateTests.TheBuildRecordsItsResults_ForTheEditor pins it.
@@ -518,7 +518,7 @@ public sealed class MutationStatusTests : IDisposable
             survivor.Range.Start.Character)).Order());
         Assert.Equal(tag.Length == 0 ? 1 : 0, survivors.Count(survivor => survivor.Message.Contains("917328", StringComparison.Ordinal)));
         Assert.Equal(tag.Length == 0 ? 0 : 2, survivors.Count(survivor => survivor.Message.EndsWith(
-            "An input tells it apart, but the hint leaves it out, because a protected value decides it. "
+            "The versions differ. Trulic hides the input to protect a value. "
             + "Add a verify row that pins the intended outcome.", StringComparison.Ordinal)));
         var titles = new List<string>();
         foreach (var survivor in survivors)

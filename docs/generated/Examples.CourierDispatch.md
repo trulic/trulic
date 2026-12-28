@@ -37,29 +37,14 @@ _Project: `examples`_
 - two of three free · `MostlyFree` · verified
 - exactly half is not more than half · `MostlyFree` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `f650773ded99`
 
 - **Build:** passed
 - **Examples:** 24 passed ([Nearest](Examples.CourierDispatch.md#/declarations/function/4e656172657374) 5, [FirstInQueue](Examples.CourierDispatch.md#/declarations/function/4669727374496e5175657565) 3, [ByDistance](Examples.CourierDispatch.md#/declarations/function/427944697374616e6365) 1, [RoomLeftKg](Examples.CourierDispatch.md#/declarations/function/526f6f6d4c6566744b67) 9, [Staffed](Examples.CourierDispatch.md#/declarations/function/53746166666564) 4, [MostlyFree](Examples.CourierDispatch.md#/declarations/function/4d6f73746c7946726565) 2)
-- **Forall claims:** none
+- **Claims about all inputs:** none
 - **Outcomes:** 10 of 10 with passing evidence (10 by examples: [Nearest](Examples.CourierDispatch.md#/declarations/function/4e656172657374) 2, [FirstInQueue](Examples.CourierDispatch.md#/declarations/function/4669727374496e5175657565) 2, [RoomLeftKg](Examples.CourierDispatch.md#/declarations/function/526f6f6d4c6566744b67) 6)
-- **Mutations:** [16 variants](Examples.CourierDispatch.md#/evidence) · 16 detected
-- **Trust:** none
-
-## Verification work
-
-- `Examples.CourierDispatch.CourierAt` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Boundary 9, Draw 8. Independent draws 1. Generator 4, seed 42.
-- `Examples.CourierDispatch.Nearest` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 5, Boundary 11, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Examples.CourierDispatch.FirstInQueue` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 3, Boundary 13, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Examples.CourierDispatch.ByDistance` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 1, Boundary 15, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Examples.CourierDispatch.RoomLeftKg` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 9, Boundary 9, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Examples.CourierDispatch.Staffed` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 4, Boundary 12, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Examples.CourierDispatch.MostlyFree` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Boundary 14, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 7, failures 0, unresolved 7.
-- Inputs from the budget 119. Evaluator calls 119, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [16 changes](Examples.CourierDispatch.md#/evidence) · 16 detected
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -96,7 +81,7 @@ listed first. Nobody qualifying leaves the job unassigned.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 2 variants · 2 by rows
+**Mutation:** 2 changes · 2 caught by examples
 
 - `&& -> ||` (occurrence 1) caught by `Examples.CourierDispatch.Nearest` ["a busy courier does not qualify, however near", row 1](Examples.CourierDispatch.md#/functions/Nearest/verify/2/row/1), `Examples.CourierDispatch.Nearest` ["a free courier outside the radius does not qualify", row 1](Examples.CourierDispatch.md#/functions/Nearest/verify/1/row/1)
 - `<= -> <` (occurrence 1) caught by `Examples.CourierDispatch.Nearest` ["a courier on the radius qualifies", row 1](Examples.CourierDispatch.md#/functions/Nearest/verify/5/row/1)
@@ -125,7 +110,7 @@ A queued job goes to the first free courier in queue order, however far.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 1 variants · 1 by rows
+**Mutation:** 1 change · 1 caught by examples
 
 - `queue.filter(c => c.Free).FirstOrNone -> queue.filter(c => c.Free).LastOrNone` (occurrence 1) caught by `Examples.CourierDispatch.FirstInQueue` ["queue order wins over distance", row 1](Examples.CourierDispatch.md#/functions/FirstInQueue/verify/2/row/1)
 
@@ -142,9 +127,9 @@ The ids of the couriers, nearest first, for the dispatcher's screen.
 - **nearest first** _[verified]_ — listed examples checked
   - `[CourierAt("b", 7, true), CourierAt("a", 2, false)]` == ["a", "b"] — inferred: `[CourierAt("b", 7, true), CourierAt("a", 2, false)]: List<Courier>` _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** no variants
+**Mutation:** No changes tested
 
 <a id="/declarations/function/526f6f6d4c6566744b67"></a>
 
@@ -182,7 +167,7 @@ the next.
 
 **Evidence:** 6 outcomes · 6 by rows · CC 4
 
-**Mutation:** 9 variants · 7 by rows · 2 by analysis
+**Mutation:** 9 changes · 7 caught by examples · 2 rejected by the compiler
 
 - `check capacityKg >= 0; check parcelsKg.all(kg => kg >= 0) -> check parcelsKg.all(kg => kg >= 0); check capacityKg >= 0` (occurrence 1) caught by `Examples.CourierDispatch.RoomLeftKg` ["capacity and weights cannot be negative", row 4](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/1/row/4)
 - `capacityKg >= 0 -> true` (occurrence 1) caught by `Examples.CourierDispatch.RoomLeftKg` ["capacity and weights cannot be negative", row 1](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/1/row/1), `Examples.CourierDispatch.RoomLeftKg` ["capacity and weights cannot be negative", row 4](Examples.CourierDispatch.md#/functions/RoomLeftKg/verify/1/row/4)
@@ -212,9 +197,9 @@ within the zone's radius.
 - **a free courier, one outside** _[verified]_ — listed examples checked
   - <a id="/functions/Staffed/verify/4/row/1"></a>`([CourierAt("a", 2, true), CourierAt("b", 8, true)], 5)` == false — inferred: `[CourierAt("a", 2, true), CourierAt("b", 8, true)]: List<Courier>` _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 2 variants · 2 by rows
+**Mutation:** 2 changes · 2 caught by examples
 
 - `&& -> ||` (occurrence 1) caught by `Examples.CourierDispatch.Staffed` ["a free courier, one outside", row 1](Examples.CourierDispatch.md#/functions/Staffed/verify/4/row/1), `Examples.CourierDispatch.Staffed` ["everyone inside, nobody free", row 1](Examples.CourierDispatch.md#/functions/Staffed/verify/2/row/1)
 - `<= -> <` (occurrence 1) caught by `Examples.CourierDispatch.Staffed` ["a courier on the radius is inside", row 1](Examples.CourierDispatch.md#/functions/Staffed/verify/3/row/1)
@@ -234,9 +219,9 @@ Whether more than half the fleet is free.
 - **exactly half is not more than half** _[verified]_ — listed examples checked
   - <a id="/functions/MostlyFree/verify/2/row/1"></a>`[CourierAt("a", 1, true), CourierAt("b", 2, false)]` == false — inferred: `[CourierAt("a", 1, true), CourierAt("b", 2, false)]: List<Courier>` _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 2 variants · 2 by rows
+**Mutation:** 2 changes · 2 caught by examples
 
 - `> -> >=` (occurrence 1) caught by `Examples.CourierDispatch.MostlyFree` ["exactly half is not more than half", row 1](Examples.CourierDispatch.md#/functions/MostlyFree/verify/2/row/1)
 - `* -> +` (occurrence 1) caught by `Examples.CourierDispatch.MostlyFree` ["exactly half is not more than half", row 1](Examples.CourierDispatch.md#/functions/MostlyFree/verify/2/row/1)
@@ -287,9 +272,24 @@ A courier at a distance from the pickup, free or busy.
 
 **Rule:** `Courier { Id: id, DistanceKm: distanceKm, Free: free }`
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** no variants
+**Mutation:** No changes tested
+
+## Verification work
+
+- `Examples.CourierDispatch.CourierAt` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Boundary 9, Draw 8. Independent draws 1. Generator 4, seed 42.
+- `Examples.CourierDispatch.Nearest` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 5, Boundary 11, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.CourierDispatch.FirstInQueue` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 3, Boundary 13, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.CourierDispatch.ByDistance` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 1, Boundary 15, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.CourierDispatch.RoomLeftKg` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 9, Boundary 9, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.CourierDispatch.Staffed` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 4, Boundary 12, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Examples.CourierDispatch.MostlyFree` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 2, Boundary 14, Draw 1. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 7, failures 0, unresolved 7.
+- Inputs from the budget 119. Evaluator calls 119, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
 
 <a id="/evidence"></a>
 
@@ -297,7 +297,7 @@ A courier at a distance from the pickup, free or busy.
 
 **Evidence:** 10 outcomes · 10 by rows · CC 12
 
-**Mutation:** 16 variants · 14 by rows · 2 by analysis
+**Mutation:** 16 changes · 14 caught by examples · 2 rejected by the compiler
 
 ## Trust
 

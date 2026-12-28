@@ -266,7 +266,7 @@ public sealed class DocsCallerCreditTests : IDisposable
 
             **Evidence:** 4 outcomes · 4 by rows · CC 3
 
-            **Mutation:** 4 variants · 3 by rows · 1 equivalent (Z3)
+            **Mutation:** 4 changes · 3 caught by examples · 1 proved equivalent
 
             - `n <= 100 -> true` (occurrence 1) caught by `Test.Docs.Through.Clamp` ["below zero", row 2](Test.Docs.Through.md#/functions/Clamp/verify/1/row/2), `Test.Docs.Through.Price` ["Price", row 2](Test.Docs.Through.md#/functions/Price/verify/1/row/2)
             - `<= -> <` (occurrence 1) caught by `Test.Docs.Through.Price` ["Price", row 1](Test.Docs.Through.md#/functions/Price/verify/1/row/1)
@@ -318,7 +318,7 @@ public sealed class DocsCallerCreditTests : IDisposable
 
             **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-            **Mutation:** 3 variants · 2 by rows · 1 equivalent (Z3)
+            **Mutation:** 3 changes · 2 caught by examples · 1 proved equivalent
             """.ReplaceLineEndings("\n"),
             Section(page, "### `pure Mask`(").TrimEnd('\n'));
         Assert.DoesNotContain("9876", page, StringComparison.Ordinal);

@@ -36,6 +36,8 @@ The code shows what Trulic does, not why. A `verify` block or a diagnostic pins 
 
 ## Writing for people
 
+Use the [reader language guide](docs/agents/reader-language.md) for verification results and their limits.
+
 Trulic is technical, and a reviewer reads many changes in a day. Write each text for a person so that the reader can act after one screen. This applies to a PR title and body, a commit message, an issue, a review comment, and a report.
 
 - **Start with what a Trulic author sees.** Give the behaviour first: the module that now compiles, the diagnostic that changed, the CLI output. Then give only as much of the mechanism as the reviewer needs. A title names the effect in plain words, not the internal mechanism.

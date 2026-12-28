@@ -182,7 +182,7 @@ for (const list of document.querySelectorAll(".tabs")) setupTabs(list);
 
 const back = document.querySelector(".back");
 const next = document.querySelector(".next");
-const actions = ["See test results", "See coverage", "See the mutation", "See the 20 kg fix", "Start over"];
+const actions = ["See example results", "See coverage", "Find the missed case", "See the 20 kg fix", "Start over"];
 const steps = setupTabs(document.querySelector(".steps"), index => {
   renderCode(trial, index === 4 ? correctedRule : initialRule, index === 4);
   back.disabled = index === 0;

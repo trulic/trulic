@@ -25,23 +25,14 @@ _Project: `examples`_
 - a zip code has five characters · `ZipCode` · verified
 - both bounds belong to the range · `Rate` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `f650773ded99`
 
 - **Build:** passed
 - **Examples:** 19 passed ([Clamp](Examples.Shared.md#/declarations/function/436c616d70) 5, [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579) 2, [Quantity](Examples.Shared.md#/declarations/alias/5175616e74697479) 2, [Sku](Examples.Shared.md#/declarations/alias/536b75) 2, [Email](Examples.Shared.md#/declarations/alias/456d61696c) 2, [ZipCode](Examples.Shared.md#/declarations/alias/5a6970436f6465) 2, [Rate](Examples.Shared.md#/declarations/alias/52617465) 4)
-- **Forall claims:** none
+- **Claims about all inputs:** none
 - **Outcomes:** 20 of 20 with passing evidence (20 by examples: [Money](Examples.Shared.md#/declarations/alias/4d6f6e6579) 2, [Quantity](Examples.Shared.md#/declarations/alias/5175616e74697479) 2, [Sku](Examples.Shared.md#/declarations/alias/536b75) 2, [Email](Examples.Shared.md#/declarations/alias/456d61696c) 2, [ZipCode](Examples.Shared.md#/declarations/alias/5a6970436f6465) 2, [Rate](Examples.Shared.md#/declarations/alias/52617465) 4, [Clamp](Examples.Shared.md#/declarations/function/436c616d70) 6)
-- **Mutations:** [22 variants](Examples.Shared.md#/evidence) · 20 detected · 2 equivalent
-- **Trust:** none
-
-## Verification work
-
-- `Examples.Shared.Clamp` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 5, Trace 1, Boundary 12, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 1, failures 0, unresolved 1.
-- Inputs from the budget 17. Evaluator calls 17, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [22 changes](Examples.Shared.md#/evidence) · 20 detected · 2 equivalent
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -92,7 +83,7 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 **Evidence:** 6 outcomes · 6 by rows · CC 4
 
-**Mutation:** 8 variants · 6 by rows · 2 equivalent (Z3)
+**Mutation:** 8 changes · 6 caught by examples · 2 proved equivalent
 
 - `(value: Integer, min: Integer) -> (min: Integer, value: Integer)` (occurrence 1) caught by `Examples.FunctionImports.BoundedValue` ["above range is clamped down", row 1](Examples.FunctionImports.md#/functions/BoundedValue/verify/2/row/1), `Examples.FunctionImports.BoundedValueQualified` ["qualified call above range", row 1](Examples.FunctionImports.md#/functions/BoundedValueQualified/verify/2/row/1), `Examples.Shared.Clamp` ["above maximum is clamped down", row 1](Examples.Shared.md#/functions/Clamp/verify/2/row/1)
 - `(min: Integer, max: Integer) -> (max: Integer, min: Integer)` (occurrence 1) caught by `Examples.FunctionImports.BoundedValue` ["above range is clamped down", row 1](Examples.FunctionImports.md#/functions/BoundedValue/verify/2/row/1), `Examples.FunctionImports.BoundedValue` ["below range is clamped up", row 1](Examples.FunctionImports.md#/functions/BoundedValue/verify/1/row/1), `Examples.FunctionImports.BoundedValue` ["value in range is unchanged", row 1](Examples.FunctionImports.md#/functions/BoundedValue/verify/3/row/1), `Examples.FunctionImports.BoundedValueQualified` ["qualified call above range", row 1](Examples.FunctionImports.md#/functions/BoundedValueQualified/verify/2/row/1), `Examples.FunctionImports.BoundedValueQualified` ["qualified call below range", row 1](Examples.FunctionImports.md#/functions/BoundedValueQualified/verify/1/row/1), `Examples.Shared.Clamp` ["above maximum is clamped down", row 1](Examples.Shared.md#/functions/Clamp/verify/2/row/1), `Examples.Shared.Clamp` ["below minimum is clamped up", row 1](Examples.Shared.md#/functions/Clamp/verify/1/row/1), `Examples.Shared.Clamp` ["value in range is unchanged", row 1](Examples.Shared.md#/functions/Clamp/verify/3/row/1)
@@ -123,7 +114,7 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 **Evidence:**
 
-- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 1 by rows · 1 by analysis
+- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 changes · 1 caught by examples · 1 rejected by the compiler
 
 - `value >= 0.0 -> true` (occurrence 1) caught by `check:Examples.Shared.Money` ["money admits zero and refuses debt", row 1](Examples.Shared.md#/types/Money/verify/1/row/1)
 
@@ -147,7 +138,7 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 **Evidence:**
 
-- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by analysis
+- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 changes · 2 rejected by the compiler
 
 <a id="/declarations/alias/536b75"></a>
 
@@ -169,7 +160,7 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 **Evidence:**
 
-- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 2 by rows
+- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 changes · 2 caught by examples
 
 - `value.Length > 0 -> true` (occurrence 1) caught by `check:Examples.Shared.Sku` ["not empty", row 1](Examples.Shared.md#/types/Sku/verify/1/row/1)
 - `> -> >=` (occurrence 1) caught by `check:Examples.Shared.Sku` ["not empty", row 1](Examples.Shared.md#/types/Sku/verify/1/row/1)
@@ -194,7 +185,7 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 **Evidence:**
 
-- checks: 2 outcomes · 2 by rows · CC 2; mutation: 1 variants · 1 by rows
+- checks: 2 outcomes · 2 by rows · CC 2; mutation: 1 change · 1 caught by examples
 
 - `value.contains("@") -> true` (occurrence 1) caught by `check:Examples.Shared.Email` ["an address needs its separator", row 1](Examples.Shared.md#/types/Email/verify/1/row/1)
 
@@ -218,7 +209,7 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 **Evidence:**
 
-- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 variants · 1 by rows · 1 by analysis
+- checks: 2 outcomes · 2 by rows · CC 2; mutation: 2 changes · 1 caught by examples · 1 rejected by the compiler
 
 - `value.Length == 5 -> true` (occurrence 1) caught by `check:Examples.Shared.ZipCode` ["a zip code has five characters", row 1](Examples.Shared.md#/types/ZipCode/verify/1/row/1)
 
@@ -244,7 +235,7 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 **Evidence:**
 
-- checks: 4 outcomes · 4 by rows · CC 3; mutation: 5 variants · 1 by rows · 2 by defect · 2 by analysis
+- checks: 4 outcomes · 4 by rows · CC 3; mutation: 5 changes · 1 caught by examples · 2 caused runtime errors · 2 rejected by the compiler
 
 - `value >= 0.0 && value <= 1.0 -> value <= 1.0` (occurrence 1) caught by `check:Examples.Shared.Rate` ["both bounds belong to the range", row 1](Examples.Shared.md#/types/Rate/verify/1/row/1)
 
@@ -258,13 +249,22 @@ Exploration does not prove a claim. Counts exclude fresh confirmation, reduction
 
 - **`BoundsCrossed`**
 
+## Verification work
+
+- `Examples.Shared.Clamp` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 5, Trace 1, Boundary 12, Draw 1. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 1, failures 0, unresolved 1.
+- Inputs from the budget 17. Evaluator calls 17, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+
 <a id="/evidence"></a>
 
 ## Module evidence
 
 **Evidence:** 20 outcomes · 20 by rows · CC 17
 
-**Mutation:** 22 variants · 12 by rows · 2 by defect · 6 by analysis · 2 equivalent (Z3)
+**Mutation:** 22 changes · 12 caught by examples · 2 caused runtime errors · 6 rejected by the compiler · 2 proved equivalent
 
 ## Trust
 

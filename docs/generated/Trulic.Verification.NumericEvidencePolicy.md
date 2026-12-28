@@ -10,25 +10,14 @@ _Project: `src/Trulic.Verification`_
 - all absence evidence states · `RequiresUniversalDefinedness` · verified
 - encoding allocation boundary · `EncodesDecimalGrid` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `f650773ded99`
 
 - **Build:** passed
 - **Examples:** 18 passed ([AdmitsModel](Trulic.Verification.NumericEvidencePolicy.md#/declarations/function/41646d6974734d6f64656c) 8, [RequiresUniversalDefinedness](Trulic.Verification.NumericEvidencePolicy.md#/declarations/function/5265717569726573556e6976657273616c446566696e65646e657373) 4, [EncodesDecimalGrid](Trulic.Verification.NumericEvidencePolicy.md#/declarations/function/456e636f646573446563696d616c47726964) 6)
-- **Forall claims:** none
-- **Outcomes:** no decision
-- **Mutations:** [9 variants](Trulic.Verification.NumericEvidencePolicy.md#/evidence) · 7 detected · 2 equivalent
-- **Trust:** none
-
-## Verification work
-
-- `Trulic.Verification.NumericEvidencePolicy.EncodesDecimalGrid` arguments · routine check · reached the input budget. Distinct inputs 54 of 54, checked 54, excluded 0, lost 0. Evaluator calls 54. Evaluator only. Sources Example 6, Boundary 13, Draw 47. Independent draws 5. Generator 4, seed 42.
-- `Trulic.Verification.NumericEvidencePolicy.AdmitsModel` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 4, seed 42.
-- `Trulic.Verification.NumericEvidencePolicy.RequiresUniversalDefinedness` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 3, failures 0, unresolved 1.
-- Inputs from the budget 66. Evaluator calls 66, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Claims about all inputs:** none
+- **Outcomes:** no branch outcomes to cover
+- **Would we notice a change?** [9 changes](Trulic.Verification.NumericEvidencePolicy.md#/evidence) · 7 detected · 2 equivalent
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -52,9 +41,9 @@ Concrete Rational evidence requires a complete query and rational assignments.
   - <a id="/functions/AdmitsModel/verify/1/row/7"></a>`(algebraic: false, realQuantifier: true, completeQuery: false)` == false _[verified]_ — returned a value
   - `(algebraic: true, realQuantifier: true, completeQuery: false)` == false _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 6 variants · 5 by rows · 1 equivalent (Z3)
+**Mutation:** 6 changes · 5 caught by examples · 1 proved equivalent
 
 - `(realQuantifier: Boolean, completeQuery: Boolean) -> (completeQuery: Boolean, realQuantifier: Boolean)` (occurrence 1) caught by `Trulic.Verification.NumericEvidencePolicy.AdmitsModel` ["all model evidence states", row 1](Trulic.Verification.NumericEvidencePolicy.md#/functions/AdmitsModel/verify/1/row/1), `Trulic.Verification.NumericEvidencePolicy.AdmitsModel` ["all model evidence states", row 7](Trulic.Verification.NumericEvidencePolicy.md#/functions/AdmitsModel/verify/1/row/7)
 - `&& -> ||` (occurrence 1) caught by `Trulic.Verification.NumericEvidencePolicy.AdmitsModel` ["all model evidence states", row 2](Trulic.Verification.NumericEvidencePolicy.md#/functions/AdmitsModel/verify/1/row/2), `Trulic.Verification.NumericEvidencePolicy.AdmitsModel` ["all model evidence states", row 3](Trulic.Verification.NumericEvidencePolicy.md#/functions/AdmitsModel/verify/1/row/3), `Trulic.Verification.NumericEvidencePolicy.AdmitsModel` ["all model evidence states", row 4](Trulic.Verification.NumericEvidencePolicy.md#/functions/AdmitsModel/verify/1/row/4), `Trulic.Verification.NumericEvidencePolicy.AdmitsModel` ["all model evidence states", row 5](Trulic.Verification.NumericEvidencePolicy.md#/functions/AdmitsModel/verify/1/row/5)
@@ -78,9 +67,9 @@ An absence query must also prove that excluded operational defects cannot occur.
   - <a id="/functions/RequiresUniversalDefinedness/verify/1/row/3"></a>`(unsatisfiable: true, hasOperations: false)` == false _[verified]_ — returned a value
   - `(unsatisfiable: true, hasOperations: true)` == true _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 2 variants · 1 by rows · 1 equivalent (Z3)
+**Mutation:** 2 changes · 1 caught by examples · 1 proved equivalent
 
 - `&& -> ||` (occurrence 1) caught by `Trulic.Verification.NumericEvidencePolicy.RequiresUniversalDefinedness` ["all absence evidence states", row 2](Trulic.Verification.NumericEvidencePolicy.md#/functions/RequiresUniversalDefinedness/verify/1/row/2), `Trulic.Verification.NumericEvidencePolicy.RequiresUniversalDefinedness` ["all absence evidence states", row 3](Trulic.Verification.NumericEvidencePolicy.md#/functions/RequiresUniversalDefinedness/verify/1/row/3)
 
@@ -102,19 +91,30 @@ Bounds backend numeral work, not the mathematical value or runtime precision.
   - `10000000` == false _[verified]_ — returned a value
   - `2147483647` == false _[verified]_ — returned a value
 
-**Evidence:** no decision · CC 1
+**Evidence:** no branch outcomes to cover · CC 1
 
-**Mutation:** 1 variants · 1 by rows
+**Mutation:** 1 change · 1 caught by examples
 
 - `<= -> <` (occurrence 1) caught by `Trulic.Verification.NumericEvidencePolicy.EncodesDecimalGrid` ["encoding allocation boundary", row 3](Trulic.Verification.NumericEvidencePolicy.md#/functions/EncodesDecimalGrid/verify/1/row/3)
+
+## Verification work
+
+- `Trulic.Verification.NumericEvidencePolicy.EncodesDecimalGrid` arguments · routine check · reached the input budget. Distinct inputs 54 of 54, checked 54, excluded 0, lost 0. Evaluator calls 54. Evaluator only. Sources Example 6, Boundary 13, Draw 47. Independent draws 5. Generator 4, seed 42.
+- `Trulic.Verification.NumericEvidencePolicy.AdmitsModel` arguments · routine check · checked the full admitted domain. Population 8 before admission. Distinct inputs 8 of 8, checked 8, excluded 0, lost 0. Evaluator calls 8. Evaluator only. Sources Example 8, Draw 1. Independent draws 1. Generator 4, seed 42.
+- `Trulic.Verification.NumericEvidencePolicy.RequiresUniversalDefinedness` arguments · routine check · checked the full admitted domain. Population 4 before admission. Distinct inputs 4 of 4, checked 4, excluded 0, lost 0. Evaluator calls 4. Evaluator only. Sources Example 4, Draw 1. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 3, failures 0, unresolved 1.
+- Inputs from the budget 66. Evaluator calls 66, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
 
 <a id="/evidence"></a>
 
 ## Module evidence
 
-**Evidence:** no decision · CC 3
+**Evidence:** no branch outcomes to cover · CC 3
 
-**Mutation:** 9 variants · 7 by rows · 2 equivalent (Z3)
+**Mutation:** 9 changes · 7 caught by examples · 2 proved equivalent
 
 ## Trust
 

@@ -6,34 +6,25 @@ _Project: `examples`_
 
 ## Rationale
 
-> The strengthened half of the mutation-analysis worked pair
-> (ADR-0019): the boundary row `(20) == 5` distinguishes the
-> relational variant `>` -> `>=` that
-> Examples.MutationUnderConstrained cannot separate — under the
-> variant a 20 kg parcel takes the bulk rate, so the row fails and
-> the oracle has done its job.
+> A parcel costs $5 up to and including 20 kg.
+> Only parcels over 20 kg cost $12.
+> The examples at 10 and 30 kg check both rates.
+> Both still pass if the bulk rate starts at 20 kg.
+> The example at exactly 20 kg confirms that the
+> standard rate still applies at the limit.
 
 ## Scenarios
 
 - Bulk and standard rates · `ParcelFee` · verified
 
-**Evidence in this build** · source `8a2412359cdd`
+**Evidence in this build** · source `f650773ded99`
 
 - **Build:** passed
 - **Examples:** 3 passed ([ParcelFee](Examples.MutationStrengthened.md#/declarations/function/50617263656c466565) 3)
-- **Forall claims:** none
+- **Claims about all inputs:** none
 - **Outcomes:** 2 of 2 with passing evidence (2 by examples: [ParcelFee](Examples.MutationStrengthened.md#/declarations/function/50617263656c466565) 2)
-- **Mutations:** [1 variant](Examples.MutationStrengthened.md#/evidence) · 1 detected
-- **Trust:** none
-
-## Verification work
-
-- `Examples.MutationStrengthened.ParcelFee` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 3, Boundary 15, Draw 1. Independent draws 1. Generator 4, seed 42.
-- Exploration · questions 1, failures 0, unresolved 1.
-- Inputs from the budget 17. Evaluator calls 17, emitted calls 0, reused observations 0.
-- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
-
-Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
+- **Would we notice a change?** [1 change](Examples.MutationStrengthened.md#/evidence) · 1 detected
+- **Assumptions and limits:** none listed in the trust report
 
 ## Functions
 
@@ -59,9 +50,18 @@ Flat shipping fee: parcels over 20 kg pay the bulk rate.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 1 variants · 1 by rows
+**Mutation:** 1 change · 1 caught by examples
 
 - `> -> >=` (occurrence 1) caught by `Examples.MutationStrengthened.ParcelFee` ["Bulk and standard rates", row 2](Examples.MutationStrengthened.md#/functions/ParcelFee/verify/1/row/2)
+
+## Verification work
+
+- `Examples.MutationStrengthened.ParcelFee` arguments · routine check · reached the input budget. Distinct inputs 17 of 17, checked 17, excluded 0, lost 0. Evaluator calls 17. Evaluator only. Sources Example 3, Boundary 15, Draw 1. Independent draws 1. Generator 4, seed 42.
+- Exploration · questions 1, failures 0, unresolved 1.
+- Inputs from the budget 17. Evaluator calls 17, emitted calls 0, reused observations 0.
+- Engine agreements 0, shared defects 0, disagreements 0. Lost inputs 0.
+
+Exploration does not prove a claim. Counts exclude fresh confirmation, reduction and draft comparisons. One input can have several sources.
 
 <a id="/evidence"></a>
 
@@ -69,7 +69,7 @@ Flat shipping fee: parcels over 20 kg pay the bulk rate.
 
 **Evidence:** 2 outcomes · 2 by rows · CC 2
 
-**Mutation:** 1 variants · 1 by rows
+**Mutation:** 1 change · 1 caught by examples
 
 ## Trust
 

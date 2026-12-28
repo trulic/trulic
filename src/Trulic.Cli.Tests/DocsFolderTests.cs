@@ -423,8 +423,8 @@ public sealed class DocsFolderTests : IDisposable
         Assert.Equal(1, counts.GetProperty("survivors").GetInt32());
         var markdown = File.ReadAllText(Path.Combine(folder, "Policy.Fraud.md"));
         Assert.Equal(1, counts.GetProperty("variants").GetInt32());
-        Assert.Contains("[1 variant]", markdown, StringComparison.Ordinal);
-        Assert.Contains("1 unresolved (1 survivor): [Other]", markdown, StringComparison.Ordinal);
+        Assert.Contains("[1 change]", markdown, StringComparison.Ordinal);
+        Assert.Contains("1 unresolved (1 missed change): [Other]", markdown, StringComparison.Ordinal);
         Assert.Contains("class=\"gap missed\"", File.ReadAllText(Path.Combine(folder, "index.html")), StringComparison.Ordinal);
         foreach (var text in new[] { output, File.ReadAllText(Path.Combine(root, "cases.xml")), File.ReadAllText(Path.Combine(root, "cases.trx")) })
         {

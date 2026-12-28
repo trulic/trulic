@@ -98,9 +98,9 @@ public sealed class GitHubActionsOutputTests : IDisposable
         var after = lines.Skip(Array.FindLastIndex(lines, l => l.StartsWith('╰')) + 1)
             .Where(l => !l.StartsWith("Docs: ", StringComparison.Ordinal) && !l.StartsWith(_dir[..10], StringComparison.Ordinal))
             .ToList();
-        const string message = "Indistinguishable mutation variant of 'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — "
-            + "2 oracle row(s) ran and passed. An input tells it apart (weightKg = 20): add the row `(20) == ___` to a verify block of "
-            + "`ParcelFee`, and state the result the rule requires.";
+        const string message = "The checks missed a change to 'Examples.MutationUnderConstrained.ParcelFee': `>` -> `>=` — "
+            + "Examples that reached the change and passed: 2. The versions differ (weightKg = 20): ask the policy owner for the expected result. Add `(20) == ___` to a verify block of "
+            + "`ParcelFee`.";
         Assert.Equal(
         [
             "Exploration: 1000/1000 inputs, seed 42, engines evaluator, 0 failures.",
@@ -108,9 +108,9 @@ public sealed class GitHubActionsOutputTests : IDisposable
             "Mutation: measuring 1 variant(s) in 1 declaration(s).",
             "::endgroup::",
             // The console wraps the diagnostic at 200 columns; the annotation is one line.
-            "  ERR TRULIC3017 Weak.trulic(5,10): Indistinguishable mutation variant of 'Examples.MutationUnderConstrained.ParcelFee': "
-                + "`>` -> `>=` — 2 oracle row(s) ran and passed. An input tells it apart (weightKg",
-            "= 20): add the row `(20) == ___` to a verify block of `ParcelFee`, and state the result the rule requires.",
+            "  ERR TRULIC3017 Weak.trulic(5,10): The checks missed a change to 'Examples.MutationUnderConstrained.ParcelFee': "
+                + "`>` -> `>=` — Examples that reached the change and passed: 2. The versions differ ",
+            "(weightKg = 20): ask the policy owner for the expected result. Add `(20) == ___` to a verify block of `ParcelFee`.",
             "::error file=Weak.trulic,line=5,col=10,title=TRULIC3017::" + message,
             "Mutation: 1 variant(s) from 1 changed declaration(s) with variants (use --update-baseline to record a baseline), 1 survivor(s).",
             "Draft Examples.MutationUnderConstrained.ParcelFee: (20) == ___ could address 1 additional variant(s) and 0 additional outcome(s), 0 already suggested.",
@@ -179,13 +179,13 @@ public sealed class GitHubActionsOutputTests : IDisposable
 
         Assert.Equal(1, exit);
         var lines = output.ReplaceLineEndings("\n").Split('\n');
-        const string hint = " — 1 oracle row(s) ran and passed. An input tells it apart, but the hint leaves it out, "
-            + "because a protected value decides it. Add a verify row that pins the intended outcome.";
+        const string hint = " — Examples that reached the change and passed: 1. The versions differ. Trulic hides the input "
+            + "to protect a value. Add a verify row that pins the intended outcome.";
         Assert.Equal(
         [
-            "::error file=Flag.trulic,line=4,col=11,title=TRULIC3017::Indistinguishable mutation variant of 'Demo.Flag.Flag': "
+            "::error file=Flag.trulic,line=4,col=11,title=TRULIC3017::The checks missed a change to 'Demo.Flag.Flag': "
                 + "`(b: Boolean, c: Boolean)` -> `(c: Boolean, b: Boolean)`" + hint,
-            "::error file=Flag.trulic,line=6,col=10,title=TRULIC3017::Indistinguishable mutation variant of 'Demo.Flag.Flag': [redacted]" + hint,
+            "::error file=Flag.trulic,line=6,col=10,title=TRULIC3017::The checks missed a change to 'Demo.Flag.Flag': [redacted]" + hint,
         ], lines.Where(line => line.StartsWith("::error ", StringComparison.Ordinal)));
         Assert.Equal(
         [
