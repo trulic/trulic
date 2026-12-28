@@ -43,7 +43,7 @@ There are three capabilities:
 |---|---|---|---|
 | `Moment` | `Instant` | `DateTimeOffset` | The time of the call. It stays the same during the call |
 | `CauseId` | `Uuid` | `Guid` | The identifier of the request that caused the call |
-| `Collation` | an argument of `sort` | `Trulic.Runtime.Collation` | The order of names in a language |
+| `Collation` | `Collation` | `Trulic.Runtime.Collation` | The order of a language: `names.sort(name => name, Collation)` |
 
 - A row supplies a capability with its label, such as `Moment: "…"`. Without the label,
   `Moment` is `2026-01-01T00:00:00Z`. Write the label when the result depends on it.

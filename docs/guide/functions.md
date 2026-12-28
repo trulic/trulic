@@ -74,10 +74,13 @@ can be zero: add `check parts != 0 rejects …`. Rounding is always written:
 `rounded HalfUp to 2` for cents, or `rounded HalfUp by 0.05`. To get back to a stored
 type, round and then use `.toDecimalExact()` or `.toIntegerExact()`.
 
-`Integer` arithmetic that leaves 64 bits throws. Set a limit with a type or a `check`.
+`Integer` arithmetic that leaves 64 bits throws. A conversion throws when the value does
+not fit the stored type. Set a limit with a type or a `check`.
 
 ## Lists
 
 `xs.Length`, `xs.FirstOrNone` and `xs.Distinct` take no argument, so they have a
 capital letter and no parentheses. `xs.map(f)`, `xs.filter(f)`, `xs.any(f)`,
-`xs.sum(f)` and `xs.fold(start, f)` take one. `xs.get(i)` gives an `Option`.
+`xs.sum(f)` and `xs.fold(start, f)` take one. `f` is always a lambda: to call the
+function `Fee` on each element, write `xs.map(x => Fee(x))`. `xs.get(i)` gives an
+`Option`.

@@ -2,7 +2,7 @@
 
 It depends on the kind of evidence. Name the kind when you report a result.
 
-| Evidence | You write | The build shows | It establishes |
+| Evidence | You write | The documentation shows | It establishes |
 |---|---|---|---|
 | Example | a row in `verify` | `verified` | The rule gives this result for these inputs |
 | Proof | `verify … forall` | `proven` | The claim holds for every input in its scope |
