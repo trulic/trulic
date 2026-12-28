@@ -1,0 +1,25 @@
+module Trulic.Verification.DecisionPolicy
+
+union ReviewStatus {
+  Current
+  Unconfirmed
+  NeedsReview
+}
+
+/// A known difference still needs review when another target lacks evidence.
+pure Status(changed: Boolean, unavailable: Boolean): ReviewStatus {
+  if (changed) {
+    return ReviewStatus.NeedsReview
+  }
+  if (unavailable) {
+    return ReviewStatus.Unconfirmed
+  }
+  return ReviewStatus.Current
+
+  verify "Review precedence" {
+    (changed: true, unavailable: true) == ReviewStatus.NeedsReview
+    (changed: true, unavailable: false) == ReviewStatus.NeedsReview
+    (changed: false, unavailable: true) == ReviewStatus.Unconfirmed
+    (changed: false, unavailable: false) == ReviewStatus.Current
+  }
+}

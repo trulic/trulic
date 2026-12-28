@@ -900,6 +900,39 @@ Write `@Secret` before a definition to protect it explicitly. Extract an inline 
 The guide shows only the status and **Restricted decision**. A public citation to that entry has no link.
 See [ADR-0117](adr/0117-business-decisions.md).
 
+#### Review a settled decision
+
+Settlement records the business answer. A review confirms one target against that answer.
+For example, change the refund rule from `days <= 14` to `days < 14`.
+Update the examples to accept day 13 and reject day 14. The examples pass.
+The rule and the changed example still need review.
+
+On each build, Trulic compares each settled target with its last explicit review.
+The file beside the definition has the same base name, for example `Refunds.decisions.json` beside `Refunds.trulic`.
+The build reads this file offline and never updates it. An unreadable or invalid file gives `TRULIC4030`.
+
+| Status | Meaning | Default diagnostic |
+| --- | --- | --- |
+| Needs review | A review is missing, ambiguous or different. | `TRULIC4028` warning |
+| Unconfirmed | The build cannot confirm the current evidence. | `TRULIC4029` warning |
+| Current | The comparison matches the review. | Silent |
+
+The first applicable status wins. The guide keeps the reasons for all targets.
+Both warnings can apply at once. Set their severities independently in the project configuration.
+When the evidence returns, a match restores **Current** automatically.
+
+- A rule includes its nested logic, the conditions and bindings that lead to it, and its executable dependencies.
+  A separate verification edit does not change the rule.
+- A verification row includes its specification, effective inputs and observed result. A block includes every row.
+  A proof and a successful sample give different evidence. A refusal cannot confirm a claim.
+- The question, answer, team, date, reason, method and external references apply to every target.
+  Trulic compares local file contents and paths. It compares tracker IDs and URLs without a network request.
+  Context, alternatives, consequences, tracker templates and links to other decisions do not affect review.
+- Formatting and comments do not affect review. An unambiguous rename or move within a module can retain a review.
+  A move to another module needs a new review.
+
+See [ADR-0118](adr/0118-review-business-decisions.md).
+
 ## 2.3 Names and Identifiers
 
 An identifier starts with a letter or `_` and continues with letters, digits,

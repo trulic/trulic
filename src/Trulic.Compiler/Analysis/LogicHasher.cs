@@ -181,12 +181,20 @@ public static partial class LogicHasher
         return sb.ToString();
     }
 
-    private static void WriteSyntaxNode(SyntaxNode node, LogicText output)
+    internal static string DecisionForm(SyntaxNode node, Func<SyntaxElement, bool> omit)
+    {
+        var sb = new StringBuilder(256);
+        WriteSyntaxNode(node, new LogicText(sb), omit);
+        return sb.ToString();
+    }
+
+    private static void WriteSyntaxNode(SyntaxNode node, LogicText output, Func<SyntaxElement, bool>? omit = null)
     {
         output.Open(node.Kind.ToString());
         var children = node.ChildrenArray;
         for (var i = 0; i < children.Length; i++)
         {
+            if (omit?.Invoke(children[i]) == true) continue;
             switch (children[i])
             {
                 case SyntaxNode child:
@@ -194,7 +202,7 @@ public static partial class LogicHasher
                         or SyntaxKind.BecauseClause or SyntaxKind.FulfillsClause
                         or SyntaxKind.DecisionGroup or SyntaxKind.DecisionDefinition)
                         continue;
-                    WriteSyntaxNode(child, output);
+                    WriteSyntaxNode(child, output, omit);
                     break;
                 case SyntaxToken token:
                     if (token.Kind is TokenKind.Newline or TokenKind.Eof

@@ -24,6 +24,8 @@ public sealed record VerifyRun(
 
     public AnalysisResult? Analysis { get; init; }
 
+    internal IReadOnlyList<DecisionComparison> DecisionReviews { get; init; } = [];
+
     /// <summary>The parsed text of each module of <see cref="Modules"/>, by module name. The mutation step writes its
     /// variants as edits of this text (ADR 0051).</summary>
     public IReadOnlyDictionary<string, Trulic.Compiler.Syntax.SourceModule> Sources { get; init; } =

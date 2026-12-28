@@ -11,10 +11,14 @@ using Trulic.Compiler.Syntax.Views;
 namespace Trulic.Compiler.Analysis;
 
 internal sealed record DecisionTarget(string Module, string? Declaration, SyntaxNode Owner,
-    DecisionMarkerSyntax Marker, bool Restricted);
+    DecisionMarkerSyntax Marker, bool Restricted)
+{
+    public DocDecisionReview? Review { get; internal set; }
+}
 
 internal sealed class BusinessDecision(string module, DecisionMarkerSyntax marker, DecisionDefinitionSyntax? definition)
 {
+    public DocDecisionReview? Review { get; internal set; }
     public string Module { get; } = module;
     public DecisionMarkerSyntax Marker { get; } = marker;
     public DecisionDefinitionSyntax? Definition { get; } = definition;

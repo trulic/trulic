@@ -193,6 +193,15 @@ public static class VerifyRunner
                 Inputs = inputs,
             };
 
+        VerifyRun Complete(IReadOnlyList<VerificationResult> results)
+        {
+            var run = MakeRun(results);
+            if (analysisResult is null || analysisResult.Decisions == DecisionIndex.Empty) return run;
+            var reviews = DecisionReviews.Compare(analysisResult, moduleFiles, configDirectory, run.Results,
+                diagnostic => AddAttributedDiagnostics([diagnostic]));
+            return run with { DecisionReviews = reviews };
+        }
+
         foreach (var (path, source, fileDiagnostics) in sources)
         {
             var module = source?.Module;
@@ -239,7 +248,7 @@ public static class VerifyRunner
             AddAttributedDiagnostics(ReferenceFailures(projects, sources, cancellationToken));
         ValidateProjectCSharpBoundary(
             sources, parsedModules, absolutePaths, config, configDirectory, claimedSubdirectories, ReferenceOf, AddDiagnostics, cancellationToken);
-        if (HasErrors(diagnostics, config) || !execute) return MakeRun(Array.Empty<VerificationResult>());
+        if (HasErrors(diagnostics, config) || !execute) return Complete(Array.Empty<VerificationResult>());
 
         // Only the project's own rows, claims and landings run; its references are verified by their own compile.
         var referencePaths = new HashSet<string>(
@@ -279,7 +288,7 @@ public static class VerifyRunner
         AddAttributedDiagnostics(ReferenceAnalysis.Failures(referenceBuildErrors.Select(found =>
             (found.Project!, found.Diagnostic.SourceFile, found.Diagnostic))));
         if (!fragment.Executed || HasErrors(diagnostics, config))
-            return MakeRun(Array.Empty<VerificationResult>());
+            return Complete(Array.Empty<VerificationResult>());
         executed = true;
         implTexts = fragment.ImplTexts?
             .DistinctBy(impl => ProjectFolders.CanonicalOrParent(impl.Path), StringComparer.Ordinal)
@@ -374,7 +383,7 @@ public static class VerifyRunner
 
         cancellationToken.ThrowIfCancellationRequested();
         if (cacheRoot is not null) callerContext?.Save(cacheRoot);
-        return MakeRun(results);
+        return Complete(results);
     }
 
     internal static void ValidateProjectCSharpBoundary(

@@ -580,6 +580,12 @@ public static class DiagnosticCodes
 
     public const string RestrictedDecision = "TRULIC4027";
 
+    public const string DecisionNeedsReview = "TRULIC4028";
+
+    public const string DecisionUnconfirmed = "TRULIC4029";
+
+    public const string InvalidDecisionReview = "TRULIC4030";
+
     public const string RenameBuiltInSymbol = "TRULIC5001";
 
     public const string RenameOutsideWorkspace = "TRULIC5002";

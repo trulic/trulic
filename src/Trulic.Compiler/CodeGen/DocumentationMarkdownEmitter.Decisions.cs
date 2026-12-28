@@ -19,12 +19,12 @@ public static partial class DocumentationMarkdownEmitter
             {
                 if (entry.Restricted)
                 {
-                    sb.Append("- Restricted decision · ").Append(entry.Status).Append("\n\n");
+                    sb.Append("- Restricted decision · ").Append(entry.Status).Append(ReviewText(entry.Review)).Append("\n\n");
                     continue;
                 }
                 sb.Append("<a id=\"/decision/").Append(entry.Id).Append("\"></a>\n\n### ")
                     .Append(EscapeInline(entry.Question!)).Append("\n\n");
-                sb.Append(InlineCode(entry.Id!)).Append(" · ").Append(Location(docs, entry.Definition!)).Append("\n\n");
+                sb.Append(InlineCode(entry.Id!)).Append(" · ").Append(Location(docs, entry.Definition!)).Append(ReviewText(entry.Review)).Append("\n\n");
                 foreach (var field in entry.Fields)
                 {
                     var text = EscapeInline(field.Text);
@@ -39,12 +39,19 @@ public static partial class DocumentationMarkdownEmitter
                 {
                     var at = target.Location;
                     sb.Append("- [").Append(TargetName(target)).Append("](").Append(at.Module).Append(".md#")
-                        .Append(TargetAnchor(at)).Append(") · ").Append(Location(docs, at)).Append('\n');
+                        .Append(TargetAnchor(at)).Append(") · ").Append(Location(docs, at)).Append(ReviewText(target.Review)).Append('\n');
                 }
                 sb.Append('\n');
             }
         }
         return sb.ToString();
+    }
+
+    private static string ReviewText(DocDecisionReview? review)
+    {
+        if (review is null) return "";
+        var status = review.Status == DocReviewStatus.NeedsReview ? "Needs review" : review.Status.ToString();
+        return " · " + status + (review.Reasons.Count == 0 ? "" : " — " + string.Join(" ", review.Reasons));
     }
 
     private static string TargetName(DocDecisionTarget target) =>
@@ -102,9 +109,9 @@ public static partial class DocumentationMarkdownEmitter
             if (location is null || !_targets.Contains(location)) return "";
             var sb = new StringBuilder();
             if (_written.Add(location)) sb.Append(page.Anchor(TargetAnchor(location)));
-            foreach (var (_, entry) in _targets[location])
+            foreach (var (target, entry) in _targets[location])
                 sb.Append(" · ").Append(entry.Status).Append(" [").Append(EscapeInline(entry.Question!)).Append("](")
-                    .Append(DecisionLink(docs, entry.Id!)).Append(')');
+                    .Append(DecisionLink(docs, entry.Id!)).Append(')').Append(ReviewText(target.Review));
             return sb.ToString();
         }
 

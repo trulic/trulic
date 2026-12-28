@@ -17,7 +17,7 @@
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.76",
+      "const": "0.77",
       "description": "Artifact schema version. Each change of the shape bumps it and adds an entry to `docs/spec/doc-artifact.CHANGELOG.md`."
     },
     "numericModel": {
@@ -1079,6 +1079,9 @@
         "restricted": {
           "type": "boolean"
         },
+        "review": {
+          "$ref": "#/$defs/decisionReview"
+        },
         "id": {
           "type": "string"
         },
@@ -1149,6 +1152,29 @@
         }
       }
     },
+    "decisionReview": {
+      "type": "object",
+      "required": [
+        "status",
+        "reasons"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "status": {
+          "enum": [
+            "needsReview",
+            "unconfirmed",
+            "current"
+          ]
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
     "decisionTarget": {
       "type": "object",
       "required": [
@@ -1165,6 +1191,9 @@
         },
         "declaration": {
           "type": "string"
+        },
+        "review": {
+          "$ref": "#/$defs/decisionReview"
         }
       }
     },
