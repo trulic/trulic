@@ -57,8 +57,9 @@ record. No value changes in place.
 
 A `Money` always passes its check. The check runs where a plain number becomes a
 `Money`: an argument, a field, a `return`, `let price: Money = …` or `Money(amount)`.
-When the build cannot prove that the check holds there, it reports `TRULIC3020`. Run
-`trulic explain TRULIC3020` for the corrections.
+When the build cannot prove that the check holds there, it reports `TRULIC3020`. A
+function that can pass the refusal on declares it: `rejects Money.Negative`. Run
+`trulic explain TRULIC3020` for the other corrections.
 
 `Money` and `type Weight: Decimal` do not mix, although both hold a `Decimal`.
 

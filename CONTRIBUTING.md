@@ -297,7 +297,7 @@ When adding a diagnostic, pick the next available number **within the appropriat
 `docs/language-reference.md` is user-facing spec and MUST stay in lockstep with the compiler. When you change language, codegen, or documentation-artifact behavior:
 
 - [ ] Describe only behavior that the toolchain supports in `docs/language-reference.md`. Keep proposals in the [issue tracker](https://github.com/trulic/trulic/issues).
-- [ ] If a topic of `docs/guide/` names the changed behavior, correct the topic. `trulic guide` prints these files, with a budget of 5 KB for each ([ADR-0115](docs/adr/0115-the-language-guide-ships-in-the-cli.md)).
+- [ ] If a topic of `docs/guide/` names the changed behavior, correct the topic. `trulic guide` prints these files, with a budget of 5 KB for each ([ADR-0115](docs/adr/0115-the-language-guide-ships-in-the-cli.md)). A new statement about the language needs Trulic source in the tests of the guide.
 - [ ] If you change the doc-artifact JSON shape, change the `DocSystem` records, bump `DocSystem.ArtifactVersion`, regenerate `docs/spec/doc-artifact.schema.json` (run `DocSchemaTests` with `UPDATE_GOLDENS=1`), and add a `## <version> —` entry to `docs/spec/doc-artifact.CHANGELOG.md`.
 
 Reviewers: reject PRs whose language-reference changes are not backed by tests (examples compiled, emitter output asserted, or golden files updated), and PRs that modify the doc-artifact shape without an accompanying schema + changelog bump.

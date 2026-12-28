@@ -78,8 +78,9 @@ entity Order {
 ## Test a history
 
 - `NotAllowed` is the built-in refusal of a command in a state that does not list it.
-- `then` runs the next command on the state that the line before gave. `and` reads that
-  state and does not change it. After a refusal, the state is the one before it.
+- `then` runs the next command on the state that the line before gave. `and` calls a
+  function on that state and does not change it. After a refusal, the state is the one
+  before it.
 - Check an entity with `is { … }`. `==` compares only its identity. See
   `trulic guide traps`.
 

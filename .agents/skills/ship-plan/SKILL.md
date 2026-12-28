@@ -70,6 +70,7 @@ Keep an eye on performance throughout the plan.
 Review the whole plan from a Trulic author's perspective, even when each PR has its own documentation.
 
 - Check the README, setup and usage guides, language reference, examples, and relevant decision records against the final behavior.
+- Check the [language guide](../../../docs/guide/README.md), which `trulic guide` prints from the CLI. Read each topic that the change can affect, and try its statements and forms with the final build. Correct what no longer holds, and add what an author now needs to write the language. Keep the Trulic source that tests each statement in step with the text, and each topic within its 5 KB.
 - Check the homepage, installation steps and examples. Does the combined change deserve a new explanation or a better example? Follow the [website release rules](../../../CONTRIBUTING.md#website).
 - Fix gaps in the final PR before review. If the code has already merged, use a documentation PR within the agreed scope. Leave accurate material alone outside the highlights below.
 - Verify affected examples and both website builds for site changes. Repeat the affected checks if review changes the behavior.
@@ -137,7 +138,7 @@ If GitHub Actions minutes run out (jobs fail with no steps), ask the user once w
 
 At handoff, summarize what merged — PRs, issues closed, and performance changes — and collect what is left: bugs found outside the plan, deferred work, optimization ideas, and open owner decisions.
 
-Report the documentation and website review. Say what changed, what awaits a release, or why the existing material still fits.
+Report the review of the documentation, the language guide and the website. Say what changed, what awaits a release, or why the existing material still fits.
 
 - Re-check each leftover on `main`, and search existing issues first; comment on a match instead of duplicating it.
 - Group by root cause or subsystem. Aim for a few issues, plus at most one `Decision` issue with one section per open owner question (evidence, options, recommendation, source SHA).

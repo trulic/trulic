@@ -43,13 +43,13 @@ public sealed class GuideCommandTests : IDisposable
             .Replace("```trulic emit\n", "```trulic\n", StringComparison.Ordinal)
             .Replace("```trulic ignore\n", "```trulic\n", StringComparison.Ordinal);
 
-    private static (int Exit, string Output) Guide(params string[] args)
+    internal static (int Exit, string Output) Guide(params string[] args)
     {
         var (exit, output) = CliCommandHarness.Run<GuideCommand>("guide", args);
         return (exit, output.ReplaceLineEndings("\n"));
     }
 
-    private static string[] Blocks(string text) =>
+    internal static string[] Blocks(string text) =>
         [.. Regex.Matches(text, "^```trulic\n(.*?)^```", RegexOptions.Multiline | RegexOptions.Singleline).Select(m => m.Groups[1].Value)];
 
     private (int Exit, string Output) Compile(params string[] modules)

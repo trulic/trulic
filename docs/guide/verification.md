@@ -2,14 +2,14 @@
 
 It depends on the kind of evidence. Name the kind when you report a result.
 
-| Evidence | You write | The build shows | It establishes |
+| Evidence | You write | The documentation shows | It establishes |
 |---|---|---|---|
 | Example | a row in `verify` | `verified` | The rule gives this result for these inputs |
 | Proof | `verify … forall` | `proven` | The claim holds for every input in its scope |
-| Sample | the same claim, when the prover cannot decide it | `sampled(200)` | No counter-example among 200 inputs. It is not a proof |
+| Sample | the same claim, when the prover cannot decide it | `sampled(N)` | No counter-example, with N or more inputs for each assertion. N is 200 or less. It is not a proof |
 
 `failed` comes with an input that breaks the claim. `unverified` and `refused` establish
-nothing, and a build can pass with a `refused` claim.
+nothing. An `unverified` claim fails the build, and a build can pass with a `refused` one.
 
 A claim about a result, such as `(n) <= 10`, covers the inputs that the types and the
 `where` filter allow and that the rule accepts. It says nothing about an input that the
