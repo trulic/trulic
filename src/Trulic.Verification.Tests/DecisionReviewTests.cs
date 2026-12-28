@@ -40,9 +40,11 @@ public sealed class DecisionReviewTests : IDisposable
     }
 
     [Theory]
-    [InlineData(true)]
-    [InlineData(false)]
-    public void OnlyTheNamedExampleInTheSpecificationAffectsTheReview(bool copy)
+    [InlineData(true, false)]
+    [InlineData(false, false)]
+    [InlineData(true, true)]
+    [InlineData(false, true)]
+    public void OnlyTheNamedExampleInTheSpecificationAffectsTheReview(bool copy, bool dotted)
     {
         const string account = """
             module Orders
@@ -63,10 +65,33 @@ public sealed class DecisionReviewTests : IDisposable
                 verify "minimum" { (50) >= Account.Seeded.Balance [#Window] }
             }
             """) + Settlement;
+        if (dotted) source = source.ReplaceLineEndings("\n").Replace("Holder: Account\n", "Holder: Integer\n")
+            .Replace("Holder: Account.Seeded }", "Holder: Account.Seeded.Balance }")
+            .Replace("Account.Seeded.Balance", "Account.Seeded.Balance.mod(100)");
         Reviewed(source);
         var sibling = source.Replace("example Seeded", "example Other { Balance: 5 }\n    example Seeded");
         Assert.Equal(Current, Assert.Single(Reviews(Run(sibling))).Status);
         var changed = Assert.Single(Reviews(Run(source.Replace("Balance: 10", "Balance: 90"))));
+        Assert.Equal(NeedsReview, changed.Status);
+        Assert.Equal(["A dependency changed."], changed.Reasons);
+    }
+
+    [Fact]
+    public void AReviewedSubjectCanAlsoSupplyAnExpectationThroughAnExample()
+    {
+        const string source = """
+            module Orders
+            shape Account {
+                Balance: Integer
+                example Seeded { Balance: Double(5) }
+            }
+            pure Double(n: Integer): Integer {
+                return n * 2
+                verify "minimum" { (50) >= Account.Seeded.Balance [#Window] }
+            }
+            """ + Settlement;
+        Reviewed(source);
+        var changed = Assert.Single(Reviews(Run(source.Replace("n * 2", "n + 50"))));
         Assert.Equal(NeedsReview, changed.Status);
         Assert.Equal(["A dependency changed."], changed.Reasons);
     }
@@ -835,6 +860,65 @@ public sealed class DecisionReviewTests : IDisposable
         var run = Run(source.Replace("(14) == true [#Window]", "(14) == true").Replace("(30)", "(29)"));
         Assert.Equal(["Detachment"], run.Ledger.Pending.Select(p => p.Change));
         Assert.Equal(["The specification changed.", "The inputs changed."], Assert.Single(Reviews(run)).Reasons);
+    }
+
+    [Fact]
+    public void ADeletedFunctionCannotSupplyApprovalToAnExistingReviewedSubject()
+    {
+        const string refund = """
+            pure Refund(days: Integer): Boolean {
+                return days <= 14
+                verify "refund" { (15) == false [#Window] }
+            }
+
+            """;
+        const string exchange = """
+            pure Exchange(days: Integer): Boolean {
+                return days <= 14
+                verify "exchange" {
+                    (14) == true [#Window]
+                    (15) == false
+                }
+            }
+            """;
+        Reviewed("module Orders\n" + refund + exchange + Settlement);
+        var changed = exchange.Replace("true [#Window]", "true").Replace("== false", "== false [#Window]");
+        var run = Run("module Orders\n" + changed + Settlement);
+        Assert.Equal(NeedsReview, Assert.Single(Reviews(run)).Status);
+        Assert.Equal(["Detachment"], run.Ledger.Pending.Select(p => p.Change));
+    }
+
+    [Fact]
+    public void ASeparateRemovalDoesNotPreventAUniqueDecisionRename()
+    {
+        const string rules = """
+            module Orders
+            pure Refund(days: Integer): Boolean {
+                return days <= 14
+                verify "refund" { (14) == true [#Window] }
+            }
+            pure Exchange(days: Integer): Boolean {
+                return days <= 30
+                verify "exchange" { (14) == true [#Other] }
+            }
+            """;
+        Reviewed(rules + Settlement + Settlement.Replace("Window", "Other"));
+        var run = Run((rules.Replace(" [#Other]", "") + Settlement).Replace("Window", "New"));
+        Assert.Equal(["Removal"], run.Ledger.Pending.Select(p => p.Change));
+        Assert.Equal(Current, Assert.Single(Reviews(run)).Status);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void ADecisionSplitOrMergeDoesNotTransferReviews(bool split)
+    {
+        var separate = Refund.Replace("true [#Window]", "true [#Other]") + Settlement.Replace("Window", "Other");
+        var together = Refund.Replace("Window", "Combined");
+        Reviewed(split ? together : separate);
+        var run = Run(split ? separate : together);
+        Assert.Equal(["Ambiguous match", "Ambiguous match"], run.Ledger.Pending.Select(p => p.Change));
+        Assert.All(Reviews(run), review => Assert.Equal(NeedsReview, review.Status));
     }
 
     [Fact]

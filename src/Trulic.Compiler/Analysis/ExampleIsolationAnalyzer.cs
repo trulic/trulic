@@ -1,6 +1,7 @@
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Syntax.Views;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -47,6 +48,13 @@ internal static class ExampleIsolationAnalyzer
             var root = hir.Analysis.ExampleRoot(path.Parts)?.Length ?? 2;
             return (pathOwner, root - 1 >= 0 && root - 1 < path.Parts.Length ? path.Parts[root - 1] : path.Parts[^1]);
         }
+
+        // A dotted call binds the method name on the member, but the example belongs to the receiver.
+        if (BoundModule.SymbolOf(node) is BoundMemberSymbol { ExampleOwner: not null } &&
+            (node is BoundCall call ? call.Callee : node) is BoundMemberAccess access &&
+            SyntaxView.Of(access.Syntax) is QualifiedNameExpressionSyntax dotted &&
+            hir.PathValueRootOf(dotted) is { Symbol: BoundExampleSymbol rootExample })
+            return (rootExample.Owner, rootExample.Name);
 
         return BoundModule.SymbolOf(node) switch
         {

@@ -124,6 +124,7 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
         ulong[]? domain = null;
         var references = new HashSet<string>(StringComparer.Ordinal);
         var examples = new SortedDictionary<string, ulong>(StringComparer.Ordinal);
+        var exampleReferences = new HashSet<string>(StringComparer.Ordinal);
         if (owner.Kind == SyntaxKind.IfStatement && owner.ChildNode(SyntaxKind.ElseClause) is { } alternative)
             ignored.Add(alternative);
         var declaredName = (SyntaxView.Of(owner) as DeclarationSyntax)?.NameToken;
@@ -147,6 +148,8 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
         }
         if (owner.Kind == SyntaxKind.ExampleBlock) references.Add(module.Name + "." + target.Declaration);
         else if (evidence is not null) references.Remove(module.Name + "." + target.Declaration);
+        // An example can call the subject to compute an independent expectation.
+        references.UnionWith(exampleReferences);
         var dependencies = references.Order(StringComparer.Ordinal).Where(r => _graph.Value.Hashes.ContainsKey(r))
             .Select(r => new { Name = r, Hash = _graph.Value.Hashes[r] })
             .Concat(examples.Select(e => new { Name = e.Key, Hash = e.Value }));
@@ -179,7 +182,7 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
                     .Examples.FirstOrDefault(e => e.Name == name);
                 if (example is null) continue;
                 examples.Add(key, LogicHasher.HirNodeHash(example));
-                references.UnionWith(LogicHasher.ExecutableReferences(example, source.Analysis));
+                exampleReferences.UnionWith(LogicHasher.ExecutableReferences(example, source.Analysis));
                 IncludeExamples(example, source);
             }
         }

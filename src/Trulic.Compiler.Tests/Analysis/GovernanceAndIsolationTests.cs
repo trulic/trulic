@@ -72,11 +72,16 @@ public sealed class GovernanceAndIsolationTests
 
               verify "read" { () == 10 }
             }
+
+            pure Call(): Integer {
+              return Item.Sample.Price.mod(100)
+              verify "call" { () == 10 }
+            }
             """);
 
         var iso = errors.Where(d => d.Code == DiagnosticCodes.ExampleReferencedInProduction).ToList();
-        Assert.Equal(3, iso.Count);
-        Assert.All(iso, d => Assert.Contains("Item.Sample", d.Message, StringComparison.Ordinal));
+        Assert.Equal(4, iso.Count);
+        Assert.All(iso, d => Assert.Equal("Example 'Item.Sample' is only available in 'example', 'verify', and 'forall' blocks and cannot be referenced in production code", d.Message));
     }
 
     [Fact]
@@ -152,6 +157,7 @@ public sealed class GovernanceAndIsolationTests
               example Leaf { Id: 4, Next: None }
               example Root { Id: Node.Leaf.Id, Next: Some(Node.Leaf) }
               example Above { Id: 5, Next: Some(Node.Alone) }
+              example Calls { Id: Node.Calls.Id.mod(10), Next: None }
             }
 
             pure IdOf(node: Node): Integer
@@ -173,6 +179,7 @@ public sealed class GovernanceAndIsolationTests
                 "TRULIC2231 10:3 Example 'Node.Second' reads itself: Node.Second → Node.First → Node.Second",
                 "TRULIC2231 11:3 Example 'Node.Reads' reads itself: Node.Reads → Node.Reads",
                 "TRULIC2231 12:3 Example 'Node.Adds' reads itself: Node.Adds → Node.Adds",
+                "TRULIC2231 16:3 Example 'Node.Calls' reads itself: Node.Calls → Node.Calls",
             ],
             errors.Select(d => $"{d.Code} {d.Location.Line}:{d.Location.Column} {d.Message}"));
     }

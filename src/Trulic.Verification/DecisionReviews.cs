@@ -170,10 +170,19 @@ internal static class DecisionReviews
         var liveNames = analysis.Decisions.Entries.Select(d =>
             (DecisionFingerprintBuilder.Digest(d.Module), DecisionFingerprintBuilder.Digest(d.Marker.Name))).ToHashSet();
         var savedNames = previous.Select(r => (r.Fingerprint.Definition, r.Fingerprint.Decision)).ToHashSet();
-        var removed = previous.Select(r => r.Fingerprint).Where(f => !liveNames.Contains((f.Definition, f.Decision)))
-            .ToLookup(f => (f.Definition, f.Answer), f => f.Decision);
-        var added = current.Select(c => c.Current).Where(f => !savedNames.Contains((f.Definition, f.Decision)))
-            .ToLookup(f => (f.Definition, f.Answer), f => f.Decision);
+        var savedSubjects = previous.Select(r => (r.Fingerprint.Module, r.Fingerprint.Declaration)).ToHashSet();
+        var removed = previous.Where(r => !liveNames.Contains((r.Fingerprint.Definition, r.Fingerprint.Decision)))
+            .ToLookup(r => RenameKey(r.Fingerprint));
+        var renames = (from item in current
+                       where !savedNames.Contains((item.Current.Definition, item.Current.Decision))
+                       from prior in removed[RenameKey(item.Current)]
+                       where CanMove(item, prior)
+                       select (From: prior.Fingerprint.Decision, To: item.Current.Decision)).Distinct().ToArray();
+        var sources = renames.ToLookup(pair => pair.To, pair => pair.From);
+        var destinations = renames.ToLookup(pair => pair.From, pair => pair.To);
+
+        static (string, string, string, string) RenameKey(DecisionFingerprint f) => (f.Definition, f.Module, f.Kind, f.Answer);
+
         Pair(f => (f.Decision, f.Declaration, f.Section, f.Content));
         Pair(f => (f.Decision, f.Declaration, f.Content));
         Pair(f => (f.Decision, f.Content));
@@ -189,6 +198,7 @@ internal static class DecisionReviews
 
         bool CanMove(DecisionComparison item, ReviewedTarget match) =>
             item.Evidence is null || match.Fingerprint.Declaration == item.Current.Declaration ||
+            !savedSubjects.Contains((item.Current.Module, item.Current.Declaration)) &&
             !analysis.Hir.First(m => m.Name == item.Target.Module).Declarations.Any(d =>
                 DecisionFingerprintBuilder.Digest(d.Name) == match.Fingerprint.Declaration);
 
@@ -218,9 +228,8 @@ internal static class DecisionReviews
                     continue;
                 if (rename)
                 {
-                    var key = (item.Current.Definition, item.Current.Answer);
-                    if (!removed[key].Distinct().SequenceEqual([match.Fingerprint.Decision]) ||
-                        !added[key].Distinct().SequenceEqual([item.Current.Decision]))
+                    if (!sources[item.Current.Decision].SequenceEqual([match.Fingerprint.Decision]) ||
+                        !destinations[match.Fingerprint.Decision].SequenceEqual([item.Current.Decision]))
                     {
                         item.Ambiguous = true;
                         item.AmbiguousMatches.Add(match);
