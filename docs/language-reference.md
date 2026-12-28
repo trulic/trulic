@@ -962,11 +962,15 @@ The warning persists while the change remains unacknowledged, even if only the r
 Use the opaque selector from the pending changes in `trulic decisions list`.
 Preview `trulic decisions acknowledge <selector> --reviewer "River" --reason "Contract ended"`.
 Repeat with `--confirm` and the token to retire the selected review and record the acknowledgement.
+When several targets fit an old review, the pending list shows **Ambiguous match**.
+Give identical examples distinct block titles. Restore one edit at a time to recover a unique match.
+If you cannot restore it, acknowledge the ambiguous entries with a reason before you review the current targets.
 Git records deletion of both the source and its review file.
 
 ### Check decisions
 
 `trulic decisions list` accepts `--open`, `--needs-review` and `--unconfirmed`. Filters combine by union.
+A changed decision with missing evidence counts under both filters. Its primary status remains **Needs review**.
 `trulic decisions show Orders.Window` selects one public record. In a workspace, use the project prefix from the list.
 Each command accepts `--json`. The list gives totals before and after the filter. Target totals exclude protected decisions.
 

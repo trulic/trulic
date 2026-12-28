@@ -20,6 +20,9 @@ internal sealed record DecisionFingerprint(string Definition, string Decision, s
     string Module, string Kind, string Declaration, string Content, string Dependencies, string? Implementations,
     RowEvidence?[]? Evidence)
 {
+    public int PeerCount { get; init; }
+    public string? Section { get; init; }
+
     internal bool Complete =>
         Implementations is not null && References.All(reference => reference?.Contents is not null) &&
         Enum.TryParse<SyntaxKind>(Kind, out var kind) && Enum.IsDefined(kind) &&
@@ -141,13 +144,19 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
                 references.UnionWith(LogicHasher.ExecutableReferences(host, module.Analysis));
             }
         }
-        if (evidence is not null) references.Remove(module.Name + "." + target.Declaration);
+        if (owner.Kind == SyntaxKind.ExampleBlock) references.Add(module.Name + "." + target.Declaration);
+        else if (evidence is not null) references.Remove(module.Name + "." + target.Declaration);
         var dependencies = references.Order(StringComparer.Ordinal).Where(r => _graph.Value.Hashes.ContainsKey(r))
             .Select(r => new { Name = r, Hash = _graph.Value.Hashes[r] });
         return new(Digest(decision.Module), Digest(decision.Marker.Name), record.Answer, record.References,
             Digest(target.Module), owner.Kind.ToString(), Digest(target.Declaration),
             Digest(new { Path = Branches(owner), Domain = domain, Parts = parts.Select(part => LogicHasher.DecisionForm(part, Omit)) }),
-            Digest(new { Host = hostDomain, Dependencies = dependencies }), HostDependencies(references, target), evidence?.Rows);
+            Digest(new { Host = hostDomain, Dependencies = dependencies }), HostDependencies(references, target), evidence?.Rows)
+        {
+            PeerCount = decision.Targets.Count(t => t.Module == target.Module && t.Owner.Kind == owner.Kind),
+            Section = owner.Kind == SyntaxKind.VerifyRow && owner.Parent is { } parent
+                ? Digest(parent.ChildToken(TokenKind.StringLiteral)?.Value) : null,
+        };
 
         bool Omit(SyntaxElement element) =>
             element == declaredName ||
@@ -195,7 +204,7 @@ internal sealed class DecisionFingerprintBuilder(AnalysisResult analysis, string
     internal static bool IsSpecification(SyntaxNode node) => IsSpecification(node.Kind);
 
     internal static bool IsSpecification(SyntaxKind kind) =>
-        kind is SyntaxKind.VerifyRow or SyntaxKind.VerifyBlock or SyntaxKind.VerifyForallBlock;
+        kind is SyntaxKind.VerifyRow or SyntaxKind.VerifyBlock or SyntaxKind.VerifyForallBlock or SyntaxKind.ExampleBlock;
 
     private static IEnumerable<SyntaxNode> Specification(SyntaxNode owner)
     {

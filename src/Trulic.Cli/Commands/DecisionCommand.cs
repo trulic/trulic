@@ -74,8 +74,12 @@ public static class DecisionCommands
 
     private sealed record Entry(string Status, bool Restricted, string? Id = null, string? Question = null,
         DocDecisionLocation? Definition = null, IReadOnlyList<DocDecisionField>? Fields = null,
-        IReadOnlyList<string>? Reasons = null, Target[]? Targets = null);
-    private sealed record Finding(string Code, string Severity, string Message);
+        IReadOnlyList<string>? Reasons = null, Target[]? Targets = null)
+    {
+        internal bool Unconfirmed { get; init; }
+    }
+    private sealed record Finding(string Code, string Severity, string Message,
+        DocDecisionLocation? Location = null, string? File = null);
     private sealed record Change(string Selector, string ChangeKind);
     private sealed record Choice(string Id, string Selector, string Path, ReviewFile File, DecisionComparison Item);
     private sealed record Removal(Change Summary, PendingReview Pending, ReviewFile File);
@@ -110,8 +114,16 @@ public static class DecisionCommands
             var run = VerifyRunner.RunParsed(sources, project.Directory, project.Config, project.Directory, null,
                 cancellationToken, projects: projects, claimedSubdirectories: project.ClaimedSubdirectories,
                 reviewFiles: project.ReviewFiles, decisionsOnly: true);
-            foreach (var diagnostic in run.ModuleDiagnostics) AddFinding(diagnostic, project.Config);
-            if (run.Analysis is not { } analysis || sources.Any(s => s.Module is null))
+            var hidden = new HashSet<Finding>();
+            foreach (var diagnostic in run.ModuleDiagnostics)
+            {
+                string? file = null;
+                if (diagnostic.ModuleName is { } module && run.ModuleFiles.TryGetValue(module, out var source))
+                    file = prefix + Path.GetRelativePath(project.Directory, source).Replace('\\', '/');
+                AddFinding(diagnostic, project.Config, file, hidden);
+            }
+            if (run.Analysis is not { } analysis || sources.Any(s => s.Module is null) ||
+                run.Diagnostics.Any(d => d.Code == DiagnosticCodes.DuplicateModule))
             {
                 Incomplete = true;
                 return;
@@ -139,11 +151,12 @@ public static class DecisionCommands
                         target.Declaration, target.Review?.Status.ToString() ?? status, target.Review?.Reasons ?? [],
                         item?.Evidence?.Sampled == true, item?.Eligible == true));
                 }
-                if (decision.Restricted) Entries.Add(new(status, true));
+                var unconfirmed = status == "Unconfirmed" || run.DecisionReviews.Any(r => r.Decision == decision && r.Unconfirmed);
+                if (decision.Restricted) Entries.Add(new(status, true) { Unconfirmed = unconfirmed });
                 else
                 {
                     var doc = docs[name];
-                    Entries.Add(new(status, false, id, doc.Question, doc.Definition, doc.Fields, doc.Review?.Reasons, [.. targets]));
+                    Entries.Add(new(status, false, id, doc.Question, doc.Definition, doc.Fields, doc.Review?.Reasons, [.. targets]) { Unconfirmed = unconfirmed });
                 }
             }
         }
@@ -154,7 +167,8 @@ public static class DecisionCommands
                 Removals.Add(new(new(prefix + change.Selector, change.Change), change, ledger.Files[change.Path]));
         }
 
-        private void AddFinding(ModuleDiagnostic md, TrulicProjectConfig config)
+        private void AddFinding(ModuleDiagnostic md, TrulicProjectConfig config, string? file = null,
+            HashSet<Finding>? hidden = null)
         {
             var d = md.Diagnostic;
             var decision = d.Code is DiagnosticCodes.InvalidDecision or DiagnosticCodes.InvalidDecisionReference
@@ -167,8 +181,12 @@ public static class DecisionCommands
                 return;
             }
             if (d.Severity == DiagnosticSeverity.Error) Incomplete = true;
-            if (TrulicProjectConfigLoader.TryApplyOverride(d, config, out var effective))
-                Diagnostics.Add(new(d.Code, effective.Severity.ToString(), d.Message));
+            if (!TrulicProjectConfigLoader.TryApplyOverride(d, config, out var effective)) return;
+            var finding = new Finding(d.Code, effective.Severity.ToString(), d.Message);
+            if (!d.RestrictedDecision && md.ModuleName is { } module)
+                finding = finding with { File = file, Location = new(module, d.Location.Line, d.Location.Column) };
+            if (d.RestrictedDecision && hidden?.Add(finding) == false) return;
+            Diagnostics.Add(finding);
         }
     }
 
@@ -201,7 +219,7 @@ public static class DecisionCommands
                 ShowSettings show => e.Id == show.Id,
                 ListSettings list => !list.Open && !list.NeedsReview && !list.Unconfirmed ||
                     list.Open && e.Status == "Open" || list.NeedsReview && e.Status == "NeedsReview" ||
-                    list.Unconfirmed && (e.Status == "Unconfirmed" || e.Targets?.Any(t => !t.Eligible && t.Status != "Open") == true),
+                    list.Unconfirmed && e.Unconfirmed,
                 _ => true,
             }).ToArray();
             if (action == "show" && shown.Length != 1) throw new InvalidDataException("Unknown decision.");
@@ -220,12 +238,14 @@ public static class DecisionCommands
             else
             {
                 if (action != "check")
-                {
                     foreach (var entry in shown) Describe(entry);
-                    Write($"{shown.Length} of {all.Length} decisions, {CountTargets(shown)} of {CountTargets(all)} public targets.");
-                }
+                Write($"{shown.Length} of {all.Length} decisions, {CountTargets(shown)} of {CountTargets(all)} public targets.");
                 foreach (var change in pending) Write($"{change.Selector}  {change.ChangeKind} requires acknowledgement.");
-                foreach (var d in report.Diagnostics) Write($"{d.Severity} {d.Code}  {d.Message}");
+                foreach (var d in report.Diagnostics)
+                {
+                    var at = d.Location is { } loc ? $"{d.File ?? loc.Module}({loc.Line},{loc.Column}) " : "";
+                    Write($"{d.Severity} {d.Code}  {at}{d.Message}");
+                }
                 if (report.Incomplete) Write("Project analysis incomplete.");
             }
             return report.Incomplete || action == "check" && report.Diagnostics.Any(d => d.Severity == "Error") ? 1 : 0;
@@ -243,13 +263,14 @@ public static class DecisionCommands
     {
         decisions = entries.Length, publicTargets = CountTargets(entries),
         open = entries.Count(e => e.Status == "Open"), needsReview = entries.Count(e => e.Status == "NeedsReview"),
-        unconfirmed = entries.Count(e => e.Status == "Unconfirmed"), current = entries.Count(e => e.Status == "Current"),
+        unconfirmed = entries.Count(e => e.Unconfirmed), current = entries.Count(e => e.Status == "Current"),
     };
 
     private static void Describe(Entry entry)
     {
         if (entry.Restricted) { Write("Restricted decision · " + entry.Status); return; }
         Write($"{entry.Id}  {entry.Status}  {entry.Question}");
+        if (entry.Definition is { } at) Write($"  {at.Module}:{at.Line}:{at.Column}");
         foreach (var field in entry.Fields ?? []) Write($"  {field.Kind}  {field.Text} {field.Reason}".TrimEnd());
         foreach (var t in entry.Targets!)
             Write($"  {t.Selector}  {t.Kind} {t.Declaration}  {t.Status}  {string.Join(" ", t.Reasons)}".TrimEnd());
@@ -257,9 +278,14 @@ public static class DecisionCommands
 
     private static string Passage(DecisionTarget target)
     {
-        var tokens = target.Owner.DescendantTokens().Where(t => t.Kind is not (TokenKind.DocComment or TokenKind.Newline)
+        var scope = target.Owner;
+        if (scope.Kind == SyntaxKind.ModuleHeader) scope = scope.Parent!;
+        else if (scope.Kind != SyntaxKind.FieldDeclaration)
+            while (scope.Parent is { Kind: not (SyntaxKind.Module or SyntaxKind.SourceFile) } parent)
+                scope = parent;
+        var tokens = scope.DescendantTokens().Where(t => t.Kind is not (TokenKind.DocComment or TokenKind.Newline)
             && t.FirstAncestor(SyntaxKind.DecisionGroup) is null && t.FirstAncestor(SyntaxKind.DecisionDefinition) is null);
-        return string.Join(" ", tokens.Take(64).Select(t => t.Text));
+        return string.Join(" ", tokens.Select(t => t.Text));
     }
 
     private static int Apply(string action, string[] ids, ChangeSettings settings, Report report, CancellationToken cancellationToken)

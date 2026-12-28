@@ -44,7 +44,8 @@ internal sealed record ReviewFile(int Version, ReviewedTarget[] Reviews)
 internal sealed record DecisionComparison(BusinessDecision Decision, DecisionTarget Target, DecisionFingerprint Current,
     DecisionEvidence? Evidence, bool Available)
 {
-    internal bool Eligible => DecisionPolicyFunctions.CanReview(Current.Complete && Available, Ambiguous, Evidence?.Failed == true);
+    internal bool Unconfirmed => !Current.Complete || !Available || Evidence is { Complete: false };
+    internal bool Eligible => DecisionPolicyFunctions.CanReview(!Unconfirmed, Ambiguous, Evidence?.Failed == true);
     internal ReviewedTarget? Previous { get; set; }
     internal bool Ambiguous { get; set; }
 }
@@ -68,7 +69,7 @@ internal static class DecisionReviews
                 var record = builder.Record(decision);
                 foreach (var target in decision.Targets)
                 {
-                    var evidence = DecisionEvidence.For(target, decision.Restricted, results, landingFailures, redaction);
+                    var evidence = DecisionEvidence.For(target, decision.Restricted, results, landingFailures, redaction, analysis);
                     var fingerprint = builder.Target(decision, target, record, evidence);
                     current.Add(new(decision, target, fingerprint, evidence, record.Available));
                 }
@@ -84,6 +85,7 @@ internal static class DecisionReviews
             }
             catch (InvalidDataException ex)
             {
+                ledger?.Invalid.Add(path);
                 foreach (var item in current) item.Previous = null;
                 report(new(group.Key, new Diagnostic(DiagnosticCodes.InvalidDecisionReview, ex.Message,
                     DiagnosticSeverity.Error, group.First().Marker.Location) { RestrictedDecision = group.Any(d => d.Restricted) }));
@@ -171,12 +173,18 @@ internal static class DecisionReviews
             .ToLookup(f => (f.Definition, f.Answer), f => f.Decision);
         var added = current.Select(c => c.Current).Where(f => !savedNames.Contains((f.Definition, f.Decision)))
             .ToLookup(f => (f.Definition, f.Answer), f => f.Decision);
+        Pair(f => (f.Decision, f.Declaration, f.Section, f.Content));
         Pair(f => (f.Decision, f.Declaration, f.Content));
         Pair(f => (f.Decision, f.Content));
+        Pair(f => (f.Decision, f.Declaration, f.Section));
         Pair(f => (f.Decision, f.Declaration));
         Pair(f => f.Decision);
         Pair(f => (f.Answer, f.Declaration, f.Content), rename: true);
         Pair(f => (f.Answer, f.Content), rename: true);
+
+        foreach (var group in current.GroupBy(c => (c.Current.Decision, c.Current.Module, c.Current.Kind,
+            c.Current.Declaration, c.Current.Section, c.Current.Content)).Where(g => g.Count() > 1))
+            foreach (var duplicate in group) duplicate.Ambiguous = true;
 
         void Pair<T>(Func<DecisionFingerprint, T> identity, bool rename = false)
         {
@@ -196,6 +204,11 @@ internal static class DecisionReviews
                 }
                 var match = matches.Single();
                 var item = group.Single();
+                // A missing peer may be the reviewed target. A weaker match must not consume its acknowledgement.
+                if (match.Fingerprint.PeerCount > item.Current.PeerCount &&
+                    (match.Fingerprint.Content != item.Current.Content || match.Fingerprint.Section != item.Current.Section ||
+                    match.Fingerprint.Declaration != item.Current.Declaration))
+                    continue;
                 if (rename)
                 {
                     var key = (item.Current.Definition, item.Current.Answer);

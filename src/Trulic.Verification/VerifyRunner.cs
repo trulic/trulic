@@ -271,7 +271,7 @@ public static class VerifyRunner
             d.Targets.Any(t => DecisionFingerprintBuilder.IsSpecification(t.Owner))) == true)
         {
             observe += DecisionEvidence.Observe;
-            selected = new DecisionSelection(analysisResult, cacheRoot);
+            selected = new DecisionSelection(analysisResult, cacheRoot, config);
         }
         if (decisionsOnly && selected is null && !parsedModules.Any(m => m.IsExtern))
             return Complete([]);

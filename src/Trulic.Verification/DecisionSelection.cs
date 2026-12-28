@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Config;
 using Trulic.Compiler.Hir;
 using Trulic.Compiler.Syntax;
 using Trulic.Compiler.Syntax.Tree;
@@ -19,13 +20,16 @@ internal sealed class DecisionSelection
     private readonly Dictionary<string, string> _keys = [];
     private readonly List<VerificationResult> _reused = [];
     private readonly string? _directory;
-    private readonly IReadOnlyDictionary<string, ulong>? _hashes;
-    internal int Reused => _reused.Count;
+    private readonly HashSet<(string Target, int Line, int Column)> _restricted = [];
+    private readonly Dictionary<(string Target, int Line, int Column), ulong> _hashes = [];
+    internal int Reused { get; private set; }
 
-    internal DecisionSelection(AnalysisResult analysis, string? root)
+    private readonly string? _namespaces;
+
+    internal DecisionSelection(AnalysisResult analysis, string? root, TrulicProjectConfig? config)
     {
-        foreach (var target in analysis.Decisions.Entries.Where(d => d.Settled).SelectMany(d => d.Targets)
-            .Where(t => IsSpecification(t.Owner)))
+        foreach (var decision in analysis.Decisions.Entries.Where(d => d.Settled))
+        foreach (var target in decision.Targets.Where(t => IsSpecification(t.Owner)))
         {
             var rows = target.Owner.Kind == SyntaxKind.VerifyBlock
                 ? target.Owner.ChildNodes(SyntaxKind.VerifyRow) : History(target.Owner);
@@ -33,14 +37,52 @@ internal sealed class DecisionSelection
             {
                 var claim = row.FirstAncestor(SyntaxKind.VerifyForallBlock) ?? row;
                 var at = SyntaxView.Of(claim)?.Location ?? claim.Location;
-                _sites.Add((target.Module + "." + target.Declaration, at.Line, at.Column));
+                var site = (target.Module + "." + target.Declaration, at.Line, at.Column);
+                _sites.Add(site);
+                if (decision.Restricted) _restricted.Add(site);
             }
         }
-        // External code can change without an edit to Trulic source.
-        if (root is null || _sites.Count == 0 ||
-            analysis.Hir.SelectMany(m => m.Declarations).OfType<BoundFunctionDecl>().Any(f => f.Kind == FunctionKind.Extern)) return;
+        if (root is null || _sites.Count == 0) return;
         _directory = Path.Combine(root, ".trulic", "decision-evidence");
-        _hashes = LogicHasher.ComputeBoundSpecifiedHashes(analysis.Hir);
+        _namespaces = Digest(new { Prefix = config?.NamespacePrefix,
+            References = config?.ReferencePrefixes?.OrderBy(p => p.Key, StringComparer.Ordinal) });
+        var hashes = LogicHasher.ComputeBoundTargetHashes(analysis.Hir);
+        var hostCalls = ExternalCallers(analysis);
+        foreach (var module in analysis.Hir)
+        foreach (var decl in module.Declarations.Where(d => !d.Synthesized))
+        {
+            var owner = module.Name + "." + decl.Name;
+            if (hostCalls.Contains(owner) || !hashes.TryGetValue(owner, out var hash)) continue;
+            foreach (var block in HirWalk.DescendantsAndSelf(decl).OfType<BoundVerify>())
+            {
+                var history = hash;
+                var external = false;
+                foreach (var row in block.Rows)
+                {
+                    var site = (owner, row.Location.Line, row.Location.Column);
+                    if (!_sites.Contains(site)) continue;
+                    if (!row.ContinuesHistory) external = false;
+                    history = LogicHasher.RowHashWithDependencies(row.ContinuesHistory ? history : hash, row, owner, hashes,
+                        out _, out var dependencies, out var examples);
+                    external |= hostCalls.Overlaps(dependencies) || hostCalls.Count != 0 && examples.Count != 0;
+                    if (!external) _hashes[site] = history;
+                }
+            }
+        }
+    }
+
+    private static HashSet<string> ExternalCallers(AnalysisResult analysis)
+    {
+        var external = analysis.Hir.SelectMany(m => m.Declarations.OfType<BoundFunctionDecl>()
+            .Where(f => f.Kind == FunctionKind.Extern).Select(f => m.Name + "." + f.Name)).ToHashSet(StringComparer.Ordinal);
+        if (external.Count == 0) return external;
+        var edges = LogicHasher.BuildReferenceGraph(analysis.Hir).Refs;
+        var callers = edges.SelectMany(pair => pair.Value.Select(name => (name, pair.Key))).ToLookup(e => e.name, e => e.Key);
+        var pending = new Stack<string>(external);
+        while (pending.TryPop(out var name))
+            foreach (var caller in callers[name])
+                if (external.Add(caller)) pending.Push(caller);
+        return external;
     }
 
     internal bool Includes(string target, int line, int column) =>
@@ -49,10 +91,11 @@ internal sealed class DecisionSelection
     internal bool Execute(VerifyEntry entry, bool focused)
     {
         if (!Includes(entry.TargetFunction, entry.Line, entry.Column)) return !focused;
-        if (_directory is null || !_hashes!.TryGetValue(CheckOwners.DeclarationTarget(entry.TargetFunction), out var hash))
+        var site = (CheckOwners.DeclarationTarget(entry.TargetFunction), entry.Line, entry.Column);
+        if (_directory is null || !_hashes.TryGetValue(site, out var hash))
             return true;
         var key = Digest(new { Version = typeof(DecisionSelection).Module.ModuleVersionId, entry.TargetFunction,
-            entry.Name, entry.LogicHash, Hash = hash });
+            entry.Name, entry.LogicHash, Hash = hash, Namespaces = _namespaces });
         _keys[VerifyRun.ClaimKey(entry.TargetFunction, entry.Name)] = key;
         if (!focused) return true;
         try
@@ -61,6 +104,7 @@ internal sealed class DecisionSelection
             if (File.Exists(path) && JsonSerializer.Deserialize<RowEvidence>(File.ReadAllBytes(path)) is
                 { Inputs.Length: 64, Observations.Length: 64, Strength: "example" } cached)
             {
+                if (!_restricted.Contains(site)) Reused++;
                 _reused.Add(new(entry.Name, entry.SourceFile, entry.Line, entry.Column, VerificationState.Verified,
                     TargetFunction: entry.TargetFunction) { ReviewObservation = (cached.Inputs, cached.Observations) });
                 return false;

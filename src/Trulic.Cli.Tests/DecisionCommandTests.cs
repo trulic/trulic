@@ -75,6 +75,195 @@ public sealed class DecisionCommandTests : IDisposable
     }
 
     [Fact]
+    public void AFaultInAMarkedNamedExampleBlocksApproval()
+    {
+        const string example = """
+            module Orders
+            pure Huge(n: Integer): Integer {
+                return n * 9223372036854775807
+                verify "huge" { (1) == 9223372036854775807 }
+            }
+            shape Line {
+                Item: Integer
+                example Sample [#Window] { Item: Huge(2) }
+            }
+
+            """;
+        File.WriteAllText(FileName, example + Settlement);
+        var preview = Run(1, "review", "Orders.Window", "--reviewer", "River");
+        Assert.Contains("Verification failed.", preview.GetProperty("changes")[0].GetString(), StringComparison.Ordinal);
+        File.WriteAllText(FileName, example.Replace("Huge(2)", "Huge(1)") + Settlement);
+        Approve("Orders.Window");
+        Assert.Equal(1, Run(0, "list").GetProperty("total").GetProperty("current").GetInt32());
+    }
+
+    private static string Settlement => Source[Source.IndexOf("[#Window]:", StringComparison.Ordinal)..];
+
+    [Fact]
+    public void AnUnrelatedExampleDoesNotInvalidateCurrentEvidence()
+    {
+        var list = Run(0, "list");
+        Assert.Equal(0, list.GetProperty("reused").GetInt32());
+        File.WriteAllText(FileName, Source.Replace("(15)", "(16)"));
+        Assert.Equal(1, Run(0, "check").GetProperty("reused").GetInt32());
+    }
+
+    [Fact]
+    public void NamespaceChangesRequireFreshObservations()
+    {
+        Run(0, "list");
+        File.WriteAllText(Path.Combine(_root, "trulic.json"), """{"namespace_prefix":"Shop.V2"}""");
+        Assert.Equal(0, Run(0, "check").GetProperty("reused").GetInt32());
+    }
+
+    [Fact]
+    public void AnUnreviewedRestrictedFailureAppearsUnderBothFilters()
+    {
+        File.WriteAllText(FileName, Source.Replace("[#Window]:", "@Secret\n[#Window]:").Replace("(14) == true", "(14) == false"));
+        foreach (var filter in new[] { "--unconfirmed", "--needs-review" })
+        {
+            var list = Run(0, "list", filter);
+            Assert.Equal(1, list.GetProperty("filtered").GetProperty("unconfirmed").GetInt32());
+            Assert.Equal(1, list.GetProperty("filtered").GetProperty("needsReview").GetInt32());
+            Assert.Equal("""{"status":"NeedsReview","restricted":true}""", list.GetProperty("decisions")[0].GetRawText());
+        }
+    }
+
+    [Fact]
+    public void PrivateRowsDiscloseNeitherDiagnosticMultiplicityNorReuse()
+    {
+        File.WriteAllText(FileName, Source.Replace("[#Window]:", "@Secret\n[#Window]:").Replace("(15) == false", "(15) == false [#Window]"));
+        Run(0, "list");
+        var warm = Run(0, "check");
+        Assert.Equal(0, warm.GetProperty("reused").GetInt32());
+        var diagnostic = Assert.Single(warm.GetProperty("diagnostics").EnumerateArray());
+        Assert.False(diagnostic.TryGetProperty("location", out _));
+    }
+
+    [Fact]
+    public void PublicDiagnosticsIdentifyTheExactMarker()
+    {
+        File.WriteAllText(FileName, Source.Replace("14 [#Window]", "14 [#Missing]"));
+        var diagnostic = Run(1, "check").GetProperty("diagnostics")[0];
+        Assert.Equal("TRULIC2234", diagnostic.GetProperty("code").GetString());
+        Assert.Equal("""{"module":"Orders","line":3,"column":24}""", diagnostic.GetProperty("location").GetRawText());
+    }
+
+    [Fact]
+    public void RemovingOneOfTwoReturnsPreservesItsReviewUntilAcknowledgement()
+    {
+        const string source = """
+            module Orders
+            pure Refund(days: Integer): Boolean {
+                if (days < 14) { return true [#Window] }
+                return false [#Window]
+                verify "boundary" { (14) == false }
+            }
+
+            """;
+        File.WriteAllText(FileName, source + Settlement);
+        var first = Run(0, "list").GetProperty("decisions")[0].GetProperty("targets")[0];
+        Approve(first.GetProperty("selector").GetString()!);
+        File.WriteAllText(FileName, source.Replace("true [#Window]", "true") + Settlement);
+        var pending = Assert.Single(Run(0, "list").GetProperty("pending").EnumerateArray());
+        Assert.Equal("Detachment", pending.GetProperty("changeKind").GetString());
+    }
+
+    [Fact]
+    public void RemovingAMarkedRowCannotTransferItsReviewToAnIdenticalPeer()
+    {
+        var source = Source.Replace("14 [#Window]", "14").Replace("(15) == false",
+            "}\n    verify \"second\" {\n        (14) == true [#Window]");
+        File.WriteAllText(FileName, source);
+        var targets = Run(0, "list").GetProperty("decisions")[0].GetProperty("targets");
+        Approve(targets[0].GetProperty("selector").GetString()!);
+        File.WriteAllText(FileName, source.Remove(source.IndexOf(" [#Window]", StringComparison.Ordinal), " [#Window]".Length));
+        var list = Run(0, "list");
+        Assert.Equal(0, list.GetProperty("total").GetProperty("current").GetInt32());
+        Assert.Equal("Detachment", Assert.Single(list.GetProperty("pending").EnumerateArray()).GetProperty("changeKind").GetString());
+    }
+
+    [Fact]
+    public void IdenticalRowsInSeparateBlocksCanBeReviewedAndRetiredIndividually()
+    {
+        File.WriteAllText(FileName, Source.Replace("14 [#Window]", "14").Replace("(15) == false",
+            "}\n    verify \"second\" {\n        (14) == true [#Window]"));
+        var targets = Run(0, "list").GetProperty("decisions")[0].GetProperty("targets");
+        foreach (var target in targets.EnumerateArray()) Approve(target.GetProperty("selector").GetString()!);
+        Assert.Equal(1, Run(0, "check").GetProperty("total").GetProperty("current").GetInt32());
+        File.Delete(FileName);
+        var pending = Run(0, "list").GetProperty("pending");
+        Assert.Equal(2, pending.EnumerateArray().Select(p => p.GetProperty("selector").GetString()).Distinct().Count());
+    }
+
+    [Fact]
+    public void AnAmbiguousPairIsNotADetachment()
+    {
+        var source = Source.Replace("14 [#Window]", "14").Replace("(15) == false", "(15) == false [#Window]");
+        File.WriteAllText(FileName, source);
+        var targets = Run(0, "list").GetProperty("decisions")[0].GetProperty("targets");
+        foreach (var target in targets.EnumerateArray()) Approve(target.GetProperty("selector").GetString()!);
+        File.WriteAllText(FileName, source.Replace("(14)", "(13)").Replace("(15)", "(16)"));
+        Assert.Empty(Run(0, "list", "--unconfirmed").GetProperty("decisions").EnumerateArray());
+        Assert.Equal(["Ambiguous match", "Ambiguous match"], Run(0, "list").GetProperty("pending")
+            .EnumerateArray().Select(p => p.GetProperty("changeKind").GetString()));
+    }
+
+    [Fact]
+    public void DuplicateModulesReturnAnIncompleteReportWithoutDecisionDetails()
+    {
+        const string example = "module Orders\nconst Limit: Integer = 50 [#\"Open?\"]";
+        File.WriteAllText(FileName, example);
+        File.WriteAllText(Path.Combine(_root, "Copy.trulic"), example);
+        var report = Run(1, "list");
+        Assert.True(report.GetProperty("incomplete").GetBoolean());
+        Assert.Empty(report.GetProperty("decisions").EnumerateArray());
+    }
+
+    [Fact]
+    public void PublicPreviewsOmitOtherDecisionsAndUnrelatedDeclarations()
+    {
+        var source = Source.Replace("14 [#Window]", "14 [#Window, #Internal]") + """
+
+            @Secret
+            [#Internal]: "Restricted text"
+            const Other: Integer = 1
+
+            """;
+        File.WriteAllText(FileName, source);
+        var preview = Run(0, "review", "Orders.Window@Orders:3:5", "--reviewer", "River");
+        var changes = preview.GetProperty("changes")[0].GetString()!;
+        Assert.DoesNotContain("Internal", changes, StringComparison.Ordinal);
+        Assert.DoesNotContain("Other", changes, StringComparison.Ordinal);
+        Assert.DoesNotContain("Restricted text", changes, StringComparison.Ordinal);
+        Assert.Contains("days <= 14", changes, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void APreviewIncludesTheDomainOfAClaimRow()
+    {
+        File.WriteAllText(FileName, Source.Replace(" [#Window]", "").Replace("    verify \"boundary\"", """
+                verify "all" forall (days) where days >= 100 {
+                    (days) == false [#Window]
+                }
+                verify "boundary"
+            """));
+        var preview = Run(0, "review", "Orders.Window", "--reviewer", "River");
+        Assert.Contains("where days >= 100", preview.GetProperty("changes")[0].GetString(), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ACorruptReviewFileHasOneFindingAndCannotBeOverwritten()
+    {
+        File.WriteAllText(Reviews, "broken");
+        var check = Run(1, "check");
+        Assert.Equal(["TRULIC4030", "TRULIC4028", "TRULIC4028"], check.GetProperty("diagnostics")
+            .EnumerateArray().Select(d => d.GetProperty("code").GetString()));
+        Run(1, "review", "Orders.Window@Orders:3:5", "--reviewer", "River");
+        Assert.Equal("broken", File.ReadAllText(Reviews));
+    }
+
+    [Fact]
     public void TheChangedRefundBoundaryNeedsANewPreviewForBothTargets()
     {
         var targets = Run(0, "list").GetProperty("decisions")[0].GetProperty("targets");
