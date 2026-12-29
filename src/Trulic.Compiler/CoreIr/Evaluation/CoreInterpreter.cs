@@ -1391,6 +1391,7 @@ internal sealed partial class CoreInterpreter
             var list = AsList(value, at);
             if (ConvertContainerProbe(sourceElement, targetElement, frame, depth + 1, at) is false)
                 return null;
+            _budget.Expand(list.Length);
             var items = new object?[list.Length];
             var i = 0;
             foreach (var item in list)
@@ -1427,7 +1428,9 @@ internal sealed partial class CoreInterpreter
             if (ConvertContainerProbe(sourceKey, targetKey, frame, depth + 1, at) is false
                 || ConvertContainerProbe(sourceValue, targetValue, frame, depth + 1, at) is false)
                 return null;
-            return new Box(TrulicMap.Of(AsMap(value, at)
+            var map = AsMap(value, at);
+            _budget.Expand(2L * map.Length);
+            return new Box(TrulicMap.Of(map
                 .Select(entry => (ConvertContainer(entry.Key, sourceKey, targetKey, frame, depth + 1, at)!.Value!,
                     ConvertContainer(entry.Value, sourceValue, targetValue, frame, depth + 1, at)!.Value))
                 .ToArray()));
@@ -1449,13 +1452,17 @@ internal sealed partial class CoreInterpreter
         if (value is EvaluatedRecord record)
         {
             var info = RecordOf(target, analysis, at);
+            _budget.Expand(record.Values.Length);
             return Construct(info, [.. record.Values.Select((part, i) => Part(part, info.FieldNames[i],
                 analysis.MemberTypeOf(source, info.FieldNames[i]), analysis.MemberTypeOf(target, info.FieldNames[i])))], frame, at);
         }
         var union = UnionOf(target, analysis) ?? throw Refuse(at, $"a conversion of {Kind(value)} between instances of a generic declaration");
         if ((value is EvaluatedTypeUnion inline ? inline.Value : value) is EvaluatedCase @case && @case.Owner == union.Key)
+        {
+            _budget.Expand(@case.Values.Length);
             return NewCase(union, @case.Rank, [.. @case.Values.Select((part, i) => Part(part, @case.FieldNames[i],
                 PayloadTypeOf(union, source, @case.Rank, i, analysis).Type, PayloadTypeOf(union, target, @case.Rank, i, analysis).Type))]);
+        }
         return value is EvaluatedTypeUnion held && union.TypeCases[held.CaseIndex] is { } listed
             ? IntoTypeUnion(
                 Part(held.Value, held.CaseTag, analysis.Instantiated(listed, source), analysis.Instantiated(listed, target)),

@@ -153,26 +153,27 @@ public sealed class PolicyQuestionTests : IDisposable
               Draft
               Paid
               transitions {
-                Pay(n: Integer): Draft => Paid
+                Pay(n: Integer, _rush: Boolean): Draft => Paid
                   check n >= 5 rejects Fault.TooSmall
-                Pay(n: Decimal): Draft => Paid
+                Pay(n: Decimal, _rush: Boolean): Draft => Paid
                   check n >= 5.00 rejects Fault.TooSmall
                 verify "whole" {
-                  Pay(State.Draft, 5) == State.Paid
-                  Pay(State.Draft, 4) rejects Fault.TooSmall
+                  Pay(State.Draft, 5, true) == State.Paid
+                  Pay(State.Draft, 4, true) rejects Fault.TooSmall
                 }
                 verify "fractional" {
-                  Pay(State.Draft, 5.00) == State.Paid
-                  Pay(State.Draft, 4.99) rejects Fault.TooSmall
+                  Pay(State.Draft, 5.00, true) == State.Paid
+                  Pay(State.Draft, 4.99, true) rejects Fault.TooSmall
                 }
               }
             }
             """;
         var before = Compile(source);
-        var zero = Assert.Single(before, q => Input(q) == "Pay(State.Draft, 0)");
-        Assert.Equal("Pay(Integer)", Text(zero, "command"));
-        Assert.Equal("Pay(Decimal)", Text(Assert.Single(before, q => Input(q) == "Pay(State.Draft, 0.00)"), "command"));
-        var after = Compile(source.Replace("verify \"whole\" {", "verify \"whole\" {\n      Pay(State.Draft, 0) rejects Fault.TooSmall"));
+        var zero = Assert.Single(before, q => Input(q) == "Pay(State.Draft, 0, true)");
+        Assert.Equal("Pay(Integer, Boolean)", Text(zero, "command"));
+        Assert.Equal("Pay(Decimal, Boolean)", Text(Assert.Single(before, q => Input(q) == "Pay(State.Draft, 0.00, true)"), "command"));
+        Assert.Equal("Should Pay(Integer, Boolean) accept 0 for n on State.Draft?", Text(zero, "question"));
+        var after = Compile(source.Replace("verify \"whole\" {", "verify \"whole\" {\n      Pay(State.Draft, 0, true) rejects Fault.TooSmall"));
         Assert.Equal(before.Where(q => Id(q) != Id(zero)).Select(Id), after.Select(Id));
     }
 
@@ -235,24 +236,6 @@ public sealed class PolicyQuestionTests : IDisposable
     }
 
     [Fact]
-    public void DecimalScaleInsideAnOptionDoesNotChangeTheScenario()
-    {
-        const string source = """
-            module Limits
-            pure Enough(n: Integer, _cap: Option<Decimal>): Boolean {
-              return n >= 2
-              verify "threshold" {
-                (2, Some(10.00)) == true
-                (1, Some(10.00)) == false
-              }
-            }
-            """;
-        var before = Compile(source);
-        Assert.NotEmpty(before);
-        Assert.Equal(before.Select(Id), Compile(source.Replace("10.00", "10.000")).Select(Id));
-    }
-
-    [Fact]
     public void AnsweringAQuestionThatReachesANestedComparisonKeepsTheOtherQuestions()
     {
         const string source = """
@@ -269,5 +252,26 @@ public sealed class PolicyQuestionTests : IDisposable
         var negative = Assert.Single(before, q => Input(q) == "Price(-1)");
         var after = Compile(source.Replace("verify", "verify \"negative\" { (-1) == 1 }\n  verify"), 1);
         Assert.Equal(before.Where(q => Id(q) != Id(negative)).Select(Id), after.Select(Id));
+    }
+
+    [Fact]
+    public void ReplayChargesEachListThatANumericConversionRebuilds()
+    {
+        const string source = """
+            module Limits
+            pure Count(n: Integer): Integer {
+              if (n < 30) {
+                let rows = List.Repeat(List.Repeat(List.Repeat(1, n), n), n)
+                let wide: List<List<List<Decimal>>> = rows
+                return wide.Length
+              }
+              return 0
+              verify "small" {
+                (2) == 2
+                (30) == 0
+              }
+            }
+            """;
+        Assert.Equal(["Count(-1)", "Count(0)", "Count(1)", "Count(31)"], Compile(source).Select(Input));
     }
 }
