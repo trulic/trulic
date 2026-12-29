@@ -47,8 +47,8 @@ OPTIONS:
         --errors-only       Check parse and semantic errors only, omitting example execution
         --all               Select all own examples instead of narrowing to affected edits
         --fresh             Run selected examples fresh without reusing cached results
-        --explain           Show full selection details, dependency paths and unselected rules
-    -v, --verbose           Show every passing and reused example along with selection details
+        --explain           Show full selection details, dependency paths, per-example reuse/invalidation reasons and unselected rules
+    -v, --verbose           Show every passing and reused example along with selection and invalidation details
 
 === trulic compare --help (exit 0) ===
 DESCRIPTION:

@@ -158,3 +158,115 @@ pure CheckExitCode(
     (hasSourceErrors: false, hasSelectionError: false, failed: 0, unverified: 0, refused: 1, failOnRefused: false) == 0
   }
 }
+
+/// Reason a verification example was reused or recomputed in a CLI check session.
+union CheckInvalidationKind {
+  Reused
+  ChangedLogicHash
+  EditedExample
+  ChangedSettings
+  NewToolchain
+  MissingResult
+  ForcedFresh
+  Unknown
+}
+
+/// Canonical author-facing phrase for a per-example reuse or invalidation reason.
+pure InvalidationReasonText(kind: CheckInvalidationKind): String {
+  return match kind {
+    Reused => "reused"
+    ChangedLogicHash => "changed Logic Hash"
+    EditedExample => "edited example"
+    ChangedSettings => "changed settings"
+    NewToolchain => "new toolchain"
+    MissingResult => "missing result"
+    ForcedFresh => "forced fresh"
+    Unknown => "unknown reason"
+  }
+
+  verify "every invalidation phrase" {
+    (CheckInvalidationKind.Reused) == "reused"
+    (CheckInvalidationKind.ChangedLogicHash) == "changed Logic Hash"
+    (CheckInvalidationKind.EditedExample) == "edited example"
+    (CheckInvalidationKind.ChangedSettings) == "changed settings"
+    (CheckInvalidationKind.NewToolchain) == "new toolchain"
+    (CheckInvalidationKind.MissingResult) == "missing result"
+    (CheckInvalidationKind.ForcedFresh) == "forced fresh"
+    (CheckInvalidationKind.Unknown) == "unknown reason"
+  }
+}
+
+/// Classifies why an example recomputed when a run cannot reuse the prior session snapshot as a whole.
+pure ClassifyGlobalInvalidation(trust: SnapshotTrust, forceFresh: Boolean): CheckInvalidationKind {
+  if (forceFresh) {
+    return CheckInvalidationKind.ForcedFresh
+  }
+  return match trust {
+    ToolchainChanged => CheckInvalidationKind.NewToolchain
+    ConfigChanged => CheckInvalidationKind.ChangedSettings
+    GlobalizationChanged => CheckInvalidationKind.ChangedSettings
+    ExternImplChanged => CheckInvalidationKind.ChangedSettings
+    Missing => CheckInvalidationKind.MissingResult
+    _ => CheckInvalidationKind.Unknown
+  }
+
+  verify "global invalidation reasons" {
+    (trust: SnapshotTrust.Trusted, forceFresh: true) == CheckInvalidationKind.ForcedFresh
+    (trust: SnapshotTrust.Missing, forceFresh: true) == CheckInvalidationKind.ForcedFresh
+    (trust: SnapshotTrust.ToolchainChanged, forceFresh: false) == CheckInvalidationKind.NewToolchain
+    (trust: SnapshotTrust.ConfigChanged, forceFresh: false) == CheckInvalidationKind.ChangedSettings
+    (trust: SnapshotTrust.GlobalizationChanged, forceFresh: false) == CheckInvalidationKind.ChangedSettings
+    (trust: SnapshotTrust.ExternImplChanged, forceFresh: false) == CheckInvalidationKind.ChangedSettings
+    (trust: SnapshotTrust.Missing, forceFresh: false) == CheckInvalidationKind.MissingResult
+    (trust: SnapshotTrust.Corrupt, forceFresh: false) == CheckInvalidationKind.Unknown
+    (trust: SnapshotTrust.PartialCoverage, forceFresh: false) == CheckInvalidationKind.Unknown
+    (trust: SnapshotTrust.StructureUncertain, forceFresh: false) == CheckInvalidationKind.Unknown
+    (trust: SnapshotTrust.Trusted, forceFresh: false) == CheckInvalidationKind.Unknown
+  }
+}
+
+/// Classifies why a single example recomputed when comparing against a prior session snapshot.
+pure ClassifyEntryInvalidation(
+  hasPriorEntry: Boolean,
+  hasPriorTargetHash: Boolean,
+  targetHashChanged: Boolean,
+  dependencyLogicHashChanged: Boolean,
+  rowOwnHashChanged: Boolean,
+  referencedExampleChanged: Boolean,
+  blockRenamed: Boolean,
+  priorDetailMissing: Boolean
+): CheckInvalidationKind {
+  if (!hasPriorEntry) {
+    return CheckInvalidationKind.MissingResult
+  }
+  if (hasPriorTargetHash && targetHashChanged || dependencyLogicHashChanged) {
+    return CheckInvalidationKind.ChangedLogicHash
+  }
+  if (rowOwnHashChanged || referencedExampleChanged || blockRenamed) {
+    return CheckInvalidationKind.EditedExample
+  }
+  if (!hasPriorTargetHash) {
+    return CheckInvalidationKind.Unknown
+  }
+  if (priorDetailMissing) {
+    return CheckInvalidationKind.MissingResult
+  }
+  return CheckInvalidationKind.Unknown
+
+  verify "per-entry invalidation reasons" {
+    (hasPriorEntry: false, hasPriorTargetHash: true, targetHashChanged: false, dependencyLogicHashChanged: false, rowOwnHashChanged: false, referencedExampleChanged: false, blockRenamed: false, priorDetailMissing: false) == CheckInvalidationKind.MissingResult
+    (hasPriorEntry: true, hasPriorTargetHash: false, targetHashChanged: false, dependencyLogicHashChanged: false, rowOwnHashChanged: false, referencedExampleChanged: false, blockRenamed: false, priorDetailMissing: false) == CheckInvalidationKind.Unknown
+    (hasPriorEntry: true, hasPriorTargetHash: false, targetHashChanged: true, dependencyLogicHashChanged: false, rowOwnHashChanged: false, referencedExampleChanged: false, blockRenamed: false, priorDetailMissing: false) == CheckInvalidationKind.Unknown
+    (hasPriorEntry: true, hasPriorTargetHash: false, targetHashChanged: false, dependencyLogicHashChanged: true, rowOwnHashChanged: false, referencedExampleChanged: false, blockRenamed: false, priorDetailMissing: false) == CheckInvalidationKind.ChangedLogicHash
+    (hasPriorEntry: true, hasPriorTargetHash: false, targetHashChanged: false, dependencyLogicHashChanged: false, rowOwnHashChanged: true, referencedExampleChanged: false, blockRenamed: false, priorDetailMissing: false) == CheckInvalidationKind.EditedExample
+    (hasPriorEntry: true, hasPriorTargetHash: false, targetHashChanged: false, dependencyLogicHashChanged: false, rowOwnHashChanged: false, referencedExampleChanged: false, blockRenamed: false, priorDetailMissing: true) == CheckInvalidationKind.Unknown
+    (hasPriorEntry: true, hasPriorTargetHash: true, targetHashChanged: true, dependencyLogicHashChanged: false, rowOwnHashChanged: false, referencedExampleChanged: false, blockRenamed: false, priorDetailMissing: false) == CheckInvalidationKind.ChangedLogicHash
+    (hasPriorEntry: true, hasPriorTargetHash: true, targetHashChanged: true, dependencyLogicHashChanged: false, rowOwnHashChanged: true, referencedExampleChanged: false, blockRenamed: false, priorDetailMissing: false) == CheckInvalidationKind.ChangedLogicHash
+    (hasPriorEntry: true, hasPriorTargetHash: true, targetHashChanged: false, dependencyLogicHashChanged: true, rowOwnHashChanged: false, referencedExampleChanged: false, blockRenamed: false, priorDetailMissing: false) == CheckInvalidationKind.ChangedLogicHash
+    (hasPriorEntry: true, hasPriorTargetHash: true, targetHashChanged: false, dependencyLogicHashChanged: false, rowOwnHashChanged: true, referencedExampleChanged: false, blockRenamed: false, priorDetailMissing: false) == CheckInvalidationKind.EditedExample
+    (hasPriorEntry: true, hasPriorTargetHash: true, targetHashChanged: false, dependencyLogicHashChanged: false, rowOwnHashChanged: false, referencedExampleChanged: true, blockRenamed: false, priorDetailMissing: false) == CheckInvalidationKind.EditedExample
+    (hasPriorEntry: true, hasPriorTargetHash: true, targetHashChanged: false, dependencyLogicHashChanged: false, rowOwnHashChanged: false, referencedExampleChanged: false, blockRenamed: true, priorDetailMissing: false) == CheckInvalidationKind.EditedExample
+    (hasPriorEntry: true, hasPriorTargetHash: true, targetHashChanged: false, dependencyLogicHashChanged: false, rowOwnHashChanged: false, referencedExampleChanged: false, blockRenamed: false, priorDetailMissing: true) == CheckInvalidationKind.MissingResult
+    (hasPriorEntry: true, hasPriorTargetHash: true, targetHashChanged: false, dependencyLogicHashChanged: false, rowOwnHashChanged: false, referencedExampleChanged: false, blockRenamed: false, priorDetailMissing: false) == CheckInvalidationKind.Unknown
+  }
+}
