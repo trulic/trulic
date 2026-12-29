@@ -9,7 +9,9 @@ namespace Trulic.Cli.Inspection;
 
 internal sealed record Guide(string State, string? Reason, string? Link);
 internal sealed record Example(string Name, int Row, string Input, string Expected, string? Result, string? Execution, string? Observed);
-internal sealed record Claim(string Name, string Scope, string[] Assertions, string? Result);
+internal sealed record Claim(string Name, string Scope, Assertion[] Assertions, string? Result);
+internal sealed record ResultCount(string Result, int Count);
+internal sealed record ProtectedResults(ResultCount[] Examples, ResultCount[] Claims);
 internal sealed record Question(string QuestionText, string Input, string Execution, string Observed, string? Link);
 internal sealed record Expectation(string? Text, string? Execution, string? Observed, string? Approval, string? ApprovedText);
 internal sealed record Decision(string? Id, string? Question, string Status, string? Answer, string? Review,
@@ -17,7 +19,8 @@ internal sealed record Decision(string? Id, string? Question, string Status, str
 internal sealed record Obligations(DocObligations? Authored, string[] Required, string[]? Missing, DocCoverageCounts? Coverage);
 
 internal sealed record RuleView(int Version, Target Target, BuildStamp Revision, Contract Contract, Guide Guide,
-    Target[]? Callers, HostScope? Host, RulePaths? Paths, Example[]? Examples, Claim[]? Claims, int? ProtectedExamples,
+    Target[]? Callers, HostScope? Host, RulePaths? Paths, Example[]? Examples, Claim[]? Claims,
+    int? ProtectedExamples, int? ProtectedClaims, ProtectedResults? ProtectedResults,
     Obligations? Obligations, DocMutationCounts? Mutation, Decision[]? Decisions, Question[]? Questions)
 {
     internal static RuleView Read(TrulicRoot root, SourceMap map, Declaration item, ShowOptions options, HostScope? host)
@@ -56,6 +59,14 @@ internal sealed record RuleView(int Version, Target Target, BuildStamp Revision,
                 (string?)section?["forallClaims"]?[c.Index]?["result"]?["kind"])).ToArray();
             var view = options.Review;
             var showExamples = (view || options.Examples) && target.Kind != "module";
+            var hidden = showExamples ? source.ProtectedClaims : null;
+            ProtectedResults? counts = null;
+            if (hidden is not null && section?["protected"] is { } savedCounts)
+            {
+                ResultCount[] ReadCounts(string key) => [.. Items(savedCounts, key).Select(c =>
+                    new ResultCount(Required(c["result"] ?? throw new JsonException(), "kind"), (int?)c["count"] ?? throw new JsonException()))];
+                counts = new(ReadCounts("examples"), ReadCounts("forallClaims"));
+            }
             var showEvidence = target.Kind is "function" or "transition" or "alias" || members;
             var callers = options.Callers || view || host is not null;
             Obligations? obligations = null;
@@ -69,7 +80,7 @@ internal sealed record RuleView(int Version, Target Target, BuildStamp Revision,
                     var outcomes = owners.Length == 0 ? null : owners.SelectMany(o => o.Outcomes ?? throw new JsonException()).ToArray();
                     if (outcomes?.Any(o => o?.Id is null) == true) throw new JsonException();
                     obligations = new(source.Obligations, source.Required,
-                        outcomes?.Where(o => o.Owed).Select(o => $"{o.Id.Kind} #{o.Id.Ordinal + 1} ({o.Obligation})").ToArray(),
+                        outcomes?.Where(o => o.Owed).Select(o => $"{o.Id.Owner} {o.Id.Kind} #{o.Id.Ordinal + 1} ({o.Obligation})").ToArray(),
                         outcomes is null ? null : DocCoverageCounts.Of(outcomes));
                 }
                 if ((options.Mutation || view) && owners.Length > 0) mutation = DocMutationCounts.Total(owners);
@@ -93,7 +104,7 @@ internal sealed record RuleView(int Version, Target Target, BuildStamp Revision,
                 (string?)q["rule"]?["module"] == target.Module);
             return new(1, target, item.Revision, source.Contract, new(evidence.State, evidence.Reason, Link(link)),
                 callers && target.Kind != "module" ? map.Index.Callers(target) : null, host, item.Paths,
-                showExamples ? examples : null, showExamples ? claims : null, source.Protected ? item.VerificationExamples : null,
+                showExamples ? examples : null, showExamples ? claims : null, hidden is null ? null : item.VerificationExamples, hidden, counts,
                 obligations, mutation,
                 view ? [.. decisions.Select(d => DecisionFor(d, artifact))] : null,
                 view ? [.. questions.Select(q => new Question(Required(q, "question"), Required(q, "input"),

@@ -4,10 +4,12 @@ using Trulic.Compiler.Docs;
 namespace Trulic.Cli.Inspection;
 
 internal sealed record SourceExample(string Name, int Block, int Row, string Input, string Expected);
-internal sealed record SourceClaim(int Index, string Name, string Scope, string[] Assertions);
+internal sealed record Assertion(string Text, string[] ExcludesRejectionsFrom);
+internal sealed record SourceClaim(int Index, string Name, string Scope, Assertion[] Assertions);
+internal sealed record Fact(string Name, string Arrow, Check[] Checks);
 internal sealed record Check(string Condition, string Rejects);
 internal sealed record Route(string From, string To, string? When, Check[] Checks, string[] Emits);
-internal sealed record Contract(string Signature, string? Description, string[] Body, Check[] Checks, Route[] Routes, string[] Otherwise, string[] Members);
+internal sealed record Contract(string Signature, string? Description, string[] Body, Fact[] Facts, Check[] Checks, Route[] Routes, string[] Otherwise, string[] Members);
 
 internal sealed class CurrentRule
 {
@@ -19,7 +21,7 @@ internal sealed class CurrentRule
     internal string? Section { get; }
     internal string? CommandAnchor { get; }
     internal string[] Required { get; } = [];
-    internal bool Protected { get; }
+    internal int? ProtectedClaims { get; }
 
     internal CurrentRule(Declaration item, DocModule module, List<Declaration> all)
     {
@@ -34,7 +36,7 @@ internal sealed class CurrentRule
             : function is not null ? "functions" : alias is not null ? "types" : null;
         var graph = entity?.TransitionGraph ?? shape?.TransitionGraph ?? union?.TransitionGraph;
         Obligations = function?.Obligations;
-        Protected = function?.Protected is not null;
+        ProtectedClaims = function?.Protected?.ForallClaims.Sum(c => c.Count);
         var routes = new List<Route>();
         string? description = function?.Docs ?? alias?.Docs ?? entity?.Docs ?? shape?.Docs ?? union?.Docs;
         var otherwise = new List<string>();
@@ -71,11 +73,11 @@ internal sealed class CurrentRule
         }
         var members = all.Where(d => d.Target.Module == module.Name &&
             (target.Kind == "module" || (target.Kind is "entity" or "shape" or "union" && d.Target.Owner == name)));
-        var body = graph is not null && target.Owner is null
+        var facts = graph is not null && target.Owner is null
             ? graph.Handles.SelectMany(group => group.Members.SelectMany(fact =>
-                fact.Arrows.Select(arrow => $"handles {group.Union}.{fact.Text}  {arrow.Text}"))).ToArray()
-            : Body(function?.Rule);
-        Contract = new(item.Signature, description, body,
+                fact.Arrows.Select(arrow => new Fact($"{group.Union}.{fact.Text}", arrow.Text, Checks(arrow.Checks))))).ToArray()
+            : [];
+        Contract = new(item.Signature, description, Body(function?.Rule), facts,
             target.Owner is null ? Checks(function?.Checks ?? alias?.Checks ?? entity?.Checks ?? shape?.Checks ?? []) : [],
             [.. routes], [.. otherwise], [.. members.Select(d => d.Signature)]);
         var blocks = graph?.Verifications ?? function?.Verifications ?? alias?.Verifications ?? [];
@@ -97,13 +99,19 @@ internal sealed class CurrentRule
         for (var index = 0; index < claims.Count; index++)
         {
             var claim = claims[index];
-            var rows = claim.Assertions.Where(r => target.Owner is null || r.CommandKey == target.Key).ToArray();
-            if (rows.Length == 0) continue;
-            if (claim.DecisionTarget is { } location) Locations.Add(location);
-            foreach (var row in rows)
-                if (row.DecisionTarget is { } at) Locations.Add(at);
-            Claims.Add(new(index, claim.Name, claim.Scope, [.. rows.Select(r => DocumentationMarkdownEmitter.InputBlock(r) +
-                " " + DocumentationMarkdownEmitter.FormatExpected(r.Expected))]));
+            var assertions = new List<Assertion>();
+            for (var r = 0; r < claim.Assertions.Count; r++)
+            {
+                var row = claim.Assertions[r];
+                if (target.Owner is not null && row.CommandKey != target.Key) continue;
+                if (row.DecisionTarget is { } location) Locations.Add(location);
+                var input = row.Expected is DocExpected.Law ? "" : DocumentationMarkdownEmitter.InputBlock(row) + " ";
+                assertions.Add(new(input + DocumentationMarkdownEmitter.FormatExpected(row.Expected),
+                    [.. claim.NarrowedBy.Where(c => c.Row == r + 1).Select(c => c.Target).Distinct(StringComparer.Ordinal)]));
+            }
+            if (assertions.Count == 0) continue;
+            if (claim.DecisionTarget is { } at) Locations.Add(at);
+            Claims.Add(new(index, claim.Name, claim.Scope, [.. assertions]));
         }
 
         Check[] Checks(IReadOnlyList<DocCheck> checks)

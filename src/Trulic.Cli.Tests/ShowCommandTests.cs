@@ -3,6 +3,7 @@ using System.IO;
 using System.Linq;
 using System.Text.Json.Nodes;
 using Trulic.Cli.Commands;
+using Trulic.Testing;
 using Xunit;
 
 namespace Trulic.Cli.Tests;
@@ -151,24 +152,34 @@ public sealed class ShowCommandTests : IDisposable
     }
 
     [Fact]
-    public void Protected_implementations_disclose_only_the_example_count()
+    public void Protected_implementations_disclose_only_result_counts()
     {
         File.WriteAllText(In("Code.trulic"), """
             module Shop
             tag Secret redacts
             @Secret
-            pure Code(): Integer {
-              return 134679
-              verify "private" { () == 134679 }
+            pure Code(x: Integer): Integer {
+              return x
+              verify "private" { (134679) == 134679 }
+              verify "private law" forall (x) { (x) >= 0 }
             }
             """);
         foreach (var build in new[] { false, true })
         {
-            if (build) Compile();
+            if (build)
+            {
+                var (exit, output) = CliCommandHarness.RunIn<CompileCommand>(_root, "compile");
+                Assert.True(exit == 1, output);
+            }
             var view = Show("Code", "--review");
             Assert.Empty(view["contract"]!["body"]!.AsArray());
             Assert.Empty(view["examples"]!.AsArray());
             Assert.Equal(1, (int?)view["protectedExamples"]);
+            Assert.Equal(1, (int?)view["protectedClaims"]);
+            if (build)
+                Assert.Equal("""{"examples":[{"result":"verified","count":1}],"claims":[{"result":"failed","count":1}]}""",
+                    view["protectedResults"]!.ToJsonString());
+            else Assert.Null(view["protectedResults"]);
             var text = CliCommandHarness.RunIn<ShowCommand>(_root, "show", "Code", "--review");
             Assert.True(text.ExitCode == 0, text.Output);
             Assert.DoesNotContain("134679", view.ToJsonString() + text.Output, StringComparison.Ordinal);
@@ -198,8 +209,11 @@ public sealed class ShowCommandTests : IDisposable
             Guide — absent Add json to docs.formats in trulic.json and run 'trulic compile'.
             Trulic callers — function:Shop.Cost
             """, text.Output.Trim().ReplaceLineEndings("\n"));
+        var module = Show("module:Shop", "--review");
         Assert.Equal(["pure Shop.Cost(): Integer", "pure Shop.Fee(): Integer"],
-            Show("module:Shop")["contract"]!["members"]!.AsArray().Select(s => (string?)s));
+            module["contract"]!["members"]!.AsArray().Select(s => (string?)s));
+        foreach (var key in new[] { "callers", "examples", "claims", "obligations", "mutation" })
+            Assert.Null(module[key]);
         Compile();
         var report = Show("Fee", "--examples");
         Assert.Equal("current", (string?)report["guide"]!["state"]);
@@ -324,5 +338,88 @@ public sealed class ShowCommandTests : IDisposable
         var callers = Show("Ok", "--callers")["callers"]!.AsArray();
         Assert.Equal(["transition:Shop.Lamp.Go(Integer, Integer)", "transition:Shop.Lamp.Go(String, Integer)"],
             callers.Select(c => (string?)c!["selector"]));
+    }
+
+    [Fact]
+    public void The_rule_for_a_fact_includes_its_rejection()
+    {
+        File.WriteAllText(In("Ledger.trulic"), """
+            module Orders
+            error Fault { NotReady }
+            union Notice { Submitted, Paid }
+            shape Ledger {
+              Ready: Boolean
+              transitions {
+                init { Ready: false }
+                Notice {
+                  Submitted: _ => with { Ready: true }
+                  Paid: _ => unchanged
+                    check Ready rejects Fault.NotReady
+                }
+                verify "payment" {
+                  [Notice.Paid] rejects Fault.NotReady
+                  [Notice.Submitted, Notice.Paid] is { Ready: true }
+                }
+              }
+            }
+            """);
+        Compile();
+        var report = Show("Ledger", "--review");
+        Assert.Equal(["verified", "verified"], report["examples"]!.AsArray().Select(e => (string?)e!["result"]));
+        Assert.Empty(report["obligations"]!["missing"]!.AsArray());
+        var fact = Assert.Single(report["contract"]!["facts"]!.AsArray(), f => (string?)f!["name"] == "Notice.Paid")!;
+        Assert.Equal("""[{"condition":"Ready","rejects":"Fault.NotReady"}]""", fact["checks"]!.ToJsonString());
+    }
+
+    [Fact]
+    public void A_law_names_the_calls_that_restrict_its_scope()
+    {
+        File.WriteAllText(In("Order.trulic"), """
+            module Orders
+            error Fault { Negative }
+            pure Count(x: Integer): Integer rejects Fault
+              check x >= 0 rejects Fault.Negative
+            {
+              return x
+              verify "examples" {
+                (1) == 1
+                (-1) rejects Fault.Negative
+              }
+              verify "count" forall (x) { assert it(x) == x }
+            }
+            """);
+        var claim = Assert.Single(Show("Count", "--examples")["claims"]!.AsArray())!;
+        Assert.Equal("assert it(x) == x", (string?)claim["assertions"]![0]!["text"]);
+        Assert.Equal("""["Orders.Count"]""", claim["assertions"]![0]!["excludesRejectionsFrom"]!.ToJsonString());
+    }
+
+    [Fact]
+    public void The_payment_question_has_an_observation_until_an_author_supplies_an_expectation()
+    {
+        const string query = "Commerce.Orders.Order.Pay";
+        const string input = "Pay(Order.Draft, 20.01)";
+        var source = File.ReadAllText(Path.Combine(GoldenFile.RepoRoot(), "examples", "Orders.trulic"));
+        File.WriteAllText(In("Orders.trulic"), source);
+        Compile();
+        var report = Show(query, "--review");
+        var question = Assert.Single(report["questions"]!.AsArray(), q => (string?)q!["input"] == input)!;
+        Assert.Equal("rejected", (string?)question["execution"]);
+        Assert.Equal("OrderError.InvalidPayment", (string?)question["observed"]);
+        Assert.StartsWith("docs/generated/Commerce.Orders.md#/declarations/entity/4f72646572/questions/", (string?)question["link"]);
+        Assert.DoesNotContain(report["examples"]!.AsArray(), row => (string?)row!["input"] == input);
+        File.WriteAllText(In("Orders.trulic"), source.Replace("verify \"lifecycle\"", """
+            verify "overpayment" { Pay(Order.Draft, 20.01) rejects OrderError.InvalidPayment }
+                verify "lifecycle"
+            """, StringComparison.Ordinal));
+        var edited = Show(query, "--review");
+        Assert.Empty(edited["questions"]!.AsArray());
+        var authored = Assert.Single(edited["examples"]!.AsArray(), row => (string?)row!["input"] == input)!;
+        Assert.Equal("rejects OrderError.InvalidPayment", (string?)authored["expected"]);
+        Assert.Null(authored["result"]);
+        Compile();
+        var answered = Show(query, "--review");
+        Assert.True(JsonNode.DeepEquals(report["contract"], answered["contract"]));
+        Assert.DoesNotContain(answered["questions"]!.AsArray(), q => (string?)q!["input"] == input);
+        Assert.Equal("verified", (string?)answered["examples"]![0]!["result"]);
     }
 }

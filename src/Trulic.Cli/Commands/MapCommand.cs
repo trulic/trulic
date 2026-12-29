@@ -102,6 +102,11 @@ internal static class InspectionCommand
         foreach (var member in contract.Members) Console.WriteLine($"  {member}");
         Checks(contract.Checks);
         foreach (var line in contract.Body) Console.WriteLine($"  {line}");
+        foreach (var fact in contract.Facts)
+        {
+            Console.WriteLine($"  handles {fact.Name}  {fact.Arrow}");
+            Checks(fact.Checks);
+        }
         foreach (var route in contract.Routes)
         {
             Console.WriteLine($"  {route.From} => {route.To}" + (route.When is null ? "" : $" when {route.When}"));
@@ -122,7 +127,12 @@ internal static class InspectionCommand
         }
         if (view.Examples is { } examples)
         {
-            Console.WriteLine("Authored examples — " + (view.ProtectedExamples is { } count ? $"{count} protected" : examples.Length));
+            static string Protected(int count, ResultCount[]? results) => $"{count} protected" +
+                (results is not { Length: > 0 } ? "" : " · " + string.Join(" · ", results.Select(r => $"{r.Count} {r.Result}")));
+            Console.WriteLine("Authored examples — " + (view.ProtectedExamples is { } count
+                ? Protected(count, view.ProtectedResults?.Examples) : examples.Length));
+            if (view.ProtectedClaims is > 0)
+                Console.WriteLine("Claims — " + Protected(view.ProtectedClaims.Value, view.ProtectedResults?.Claims));
             foreach (var example in examples)
                 Console.WriteLine($"  {example.Name} ({example.Row})  {example.Input} {example.Expected}" +
                     (example.Result is null ? "" : $" — {example.Result}"));
@@ -130,7 +140,12 @@ internal static class InspectionCommand
         foreach (var claim in view.Claims ?? [])
         {
             Console.WriteLine($"Claim — {claim.Name}  {claim.Scope}" + (claim.Result is null ? "" : $" — {claim.Result}"));
-            foreach (var assertion in claim.Assertions) Console.WriteLine($"  {assertion}");
+            foreach (var assertion in claim.Assertions)
+            {
+                Console.WriteLine($"  {assertion.Text}");
+                foreach (var call in assertion.ExcludesRejectionsFrom)
+                    Console.WriteLine($"    Excludes inputs that {call} rejects.");
+            }
         }
         if (view.Obligations is { } obligations)
         {
