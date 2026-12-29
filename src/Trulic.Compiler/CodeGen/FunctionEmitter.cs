@@ -40,6 +40,7 @@ public static class FunctionEmitter
             : paramStr;
         if (wrap)
         {
+            session.MarkRule(writer, null, decl.Name);
             using (writer.Block($"{decl.Visibility.CSharpAccessibility()} static {returnType} {decl.Name}({paramStr})"))
             {
                 session.Expressions.WriteHostArguments(writer, decl.Parameters, decl.Capabilities);
@@ -60,6 +61,7 @@ public static class FunctionEmitter
             var implName = ImplName(decl.Name);
             writer.WriteLine($"private static partial {implReturnType} {implName}({paramStr});");
             writer.WriteLine();
+            session.MarkRule(writer, null, decl.Name);
             using (writer.Block($"{access} static {returnType} {bodyName}({bodyParamStr})"))
             {
                 session.Expressions.SetRejectsSourceName(decl.EffectiveRejectsType?.Head);
@@ -77,6 +79,7 @@ public static class FunctionEmitter
         }
 
         var core = CoreFunctionOf(session, decl);
+        session.MarkRule(writer, null, decl.Name);
         using (writer.Block(wrap
             ? $"internal static {returnType} {bodyName}({bodyParamStr})"
             : $"{decl.Visibility.CSharpAccessibility()} static {returnType} {decl.Name}({paramStr})"))

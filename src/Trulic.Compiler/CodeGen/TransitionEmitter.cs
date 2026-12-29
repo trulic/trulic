@@ -155,6 +155,8 @@ internal sealed class TransitionEmitSession
             var result = $"{EmittedTypeNames.Result}<{successType}, {errorType}>";
             var access = decorated ? "internal" : "public";
             var target = $"{OwnerSpelling(selfType)}.__Transitions";
+            var key = entry.GuideKey(transitions);
+            _session.MarkRule(writer, declName, key);
             EmitRunWrapper(writer, entry, access, result, typeParamList, paramStr, callArgStr);
             using (writer.Block($"{(entry.Emits ? "internal" : access)} static {result} {RunName(entry)}{typeParamList}({WithEmitter(entry, paramStr, EmitParameter(selfType))})"))
             {
@@ -163,6 +165,7 @@ internal sealed class TransitionEmitSession
                 Expressions.WriteHostArguments(writer, entry.Parameters, capabilities);
                 writer.WriteLine($"return {target}.{RunName(entry)}({WithEmitter(entry, callArgStr, "__emit")});");
             }
+            _session.MarkRule(writer, declName, key, question: true);
             EmitCan(writer, entry, typeParamList, paramStr, capabilities);
             writer.WriteLine();
         }
@@ -304,6 +307,9 @@ internal sealed class TransitionEmitSession
         System.Collections.Immutable.ImmutableArray<BoundTransitionArrow> Arrows,
         BoundExpr? OtherwiseRejects)
     {
+        public string GuideKey(BoundTransitions block) => Key is BoundTransitionEntry entry
+            ? block.CommandKey(entry) : block.CommandKey((BoundLentTransition)Key);
+
         public bool Emits => Key is BoundTransitionEntry { Emits: true } or BoundLentTransition { Emits: true };
         public bool UnionEmits => Key is BoundLentTransition { UnionEmits: true };
     }
@@ -640,7 +646,7 @@ internal sealed class TransitionEmitSession
             try
             {
                 EmitTransitionMethod(
-                    writer, operation, entry, selfType, methodTypeParamList, fields, state, errorType,
+                    writer, operation, entry, machine.Owner, entry.GuideKey(trans), selfType, methodTypeParamList, fields, state, errorType,
                     capabilities, renames, context, _session.FoldDecorations && trans.Decorated, stateUnion);
             }
             finally
@@ -1376,6 +1382,8 @@ internal sealed class TransitionEmitSession
         IndentedCodeWriter writer,
         CoreOperation operation,
         CommandEntry entry,
+        string owner,
+        string key,
         string selfType,
         string typeParamList,
         System.Collections.Immutable.ImmutableArray<BoundField> fields,
@@ -1424,6 +1432,7 @@ internal sealed class TransitionEmitSession
             writer.WriteLine();
             access = _emittingInsideOwner ? "private" : "internal";
         }
+        _session.MarkRule(writer, owner, key);
         var methodName = _entryChecks is null ? RunName(entry) : BodyName(entry.Name);
         using (writer.Block($"{access} static {result} {methodName}{typeParamList}({runParams})"))
         {
@@ -1446,6 +1455,7 @@ internal sealed class TransitionEmitSession
             });
         }
         writer.WriteLine();
+        _session.MarkRule(writer, owner, key, question: true);
         EmitCan(writer, entry, typeParamList, paramStr, capabilities);
     }
 

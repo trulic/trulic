@@ -615,3 +615,9 @@ Trulic.Runtime.Internal.TrulicEntryStatesAttribute.States.get -> System.Collecti
 Trulic.Runtime.Internal.TrulicEntryStatesAttribute.TrulicEntryStatesAttribute(string? field, params string![]! states) -> void
 Trulic.Runtime.Internal.Verification.IVerificationEventRecorder
 Trulic.Runtime.Internal.Verification.IVerificationEventRecorder.Events(int call, System.Collections.Generic.IEnumerable<Trulic.Runtime.IDomainEvent!>! events) -> void
+Trulic.Runtime.Internal.TrulicRuleAttribute
+Trulic.Runtime.Internal.TrulicRuleAttribute.TrulicRuleAttribute(string! module, string? owner, string! key, bool question) -> void
+Trulic.Runtime.Internal.TrulicRuleAttribute.Module.get -> string!
+Trulic.Runtime.Internal.TrulicRuleAttribute.Owner.get -> string?
+Trulic.Runtime.Internal.TrulicRuleAttribute.Key.get -> string!
+Trulic.Runtime.Internal.TrulicRuleAttribute.Question.get -> bool

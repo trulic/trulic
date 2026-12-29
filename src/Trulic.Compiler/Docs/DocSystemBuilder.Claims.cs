@@ -78,6 +78,7 @@ public static partial class DocSystemBuilder
                 ClaimResult result = run?.Result ?? (claims is null ? new ClaimResult.NotRun() : new ClaimResult.NoResult());
                 return assertion with
                 {
+                    CommandKey = host.Transitions?.CommandKeyOf(row),
                     History = HistoryOf(block, index) is { } history ? history with { Observation = run?.Observation } : null,
                     Flow = row.GivenCount is { } count ? new DocFlow(
                         host.Transitions is { } machine && machine.EntryCalledBy(row) is { } entry

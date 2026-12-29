@@ -324,7 +324,7 @@ internal static class DocsOutput
 
     /// <summary>The digest of the files that the rows ran against, those of referenced projects included. An edit after the run
     /// is not part of it.</summary>
-    private static string? ImplDigest(VerifyRun run) => ExternImplPaths.DigestOf(ExternImplPaths.FilesOf(run.Modules, run.ModulePaths, (_, _, path) =>
+    internal static string? ImplDigest(VerifyRun run) => ExternImplPaths.DigestOf(ExternImplPaths.FilesOf(run.Modules, run.ModulePaths, (_, _, path) =>
         (run.ImplTexts is { } ran ? ran.GetValueOrDefault(path) : File.Exists(path) ? File.ReadAllText(path) : null) is { } text ? Digest.OfText(text) : null));
 
     /// <summary>One project's doc model from its run, with its findings reported under <paramref name="project"/>

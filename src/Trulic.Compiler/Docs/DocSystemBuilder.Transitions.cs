@@ -289,7 +289,7 @@ public static partial class DocSystemBuilder
                 entry.Rationale,
                 [.. entry.Parameters.Select(p => new DocParam(p.Name, p.Type.Spelling, TagUses(scope, p.Tags)))],
                 arrows,
-                entry.OtherwiseRejects is { } otherwise ? scope.Rejection(otherwise) : null);
+                entry.OtherwiseRejects is { } otherwise ? scope.Rejection(otherwise) : null) { Key = transitions.CommandKey(entry) };
         })];
 
     private static List<DocTransitionRationale> Rationale(ModuleScope scope, BoundTransitions shown, TransitionTargets.EnteredCases entered)

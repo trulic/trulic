@@ -156,7 +156,10 @@ public sealed record DocCommand(
     IReadOnlyList<DocCommandArrow> Arrows,
     [property: DocOptional]
     [property: Description("The rendered `rejects` value of the command's `otherwise`, taken when no guard of its chain holds. Omitted when it has none. A rejection that reads a value is followed by the declared error it rejects with (`Kind.Bad: Fault`).")]
-    string? Otherwise);
+    string? Otherwise)
+{
+    internal string Key { get; init; } = Name;
+}
 
 public sealed record DocCommandArrow(
     [property: Description("`_`, the record's one state.")]

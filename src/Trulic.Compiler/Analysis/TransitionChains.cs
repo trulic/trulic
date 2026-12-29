@@ -64,6 +64,9 @@ internal static class TransitionChains
             .Where(source => Chain(entry, source).All(arrow => arrow.Guard is not null))
             .ToList();
 
+    internal static string CommandKey(string name, bool overloaded, bool creation, IEnumerable<string> types) =>
+        overloaded ? $"{(creation ? "init " : "")}{name}({string.Join(", ", types)})" : name;
+
     // A written command such as Take_0 must never share an evidence target with an overload.
     internal static string OverloadName(string name, int index) =>
         name + "@" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);

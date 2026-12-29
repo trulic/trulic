@@ -27,6 +27,7 @@
     <PackageVersion Include="Microsoft.Z3" Version="5.1.0" />
 
     <!-- CLI -->
+    <PackageVersion Include="Mono.Cecil" Version="0.11.6" />
     <PackageVersion Include="Spectre.Console" Version="0.55.2" />
     <PackageVersion Include="Spectre.Console.Cli" Version="0.55.0" />
 

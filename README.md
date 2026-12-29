@@ -280,6 +280,8 @@ cd Orders.Domain
 trulic compile
 ```
 
+Use [`trulic map`](docs/usage-guide.md#trace-calls-from-a-net-application) to list rules and see which ones a .NET application can reach.
+
 For the editor, install [Trulic from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=trulic.trulic). It uses the `trulic` CLI on your PATH.
 
 To try changes before the next stable release, [install a preview or nightly](docs/getting-started.md#previews-and-nightlies).
