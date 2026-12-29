@@ -964,7 +964,7 @@ Eligible · verify row · Approval lost (one example) — The specification chan
 ```
 
 - If only the rule changes, the example for day 14 fails. It still states the approved result and stays unconfirmed until the rule gives it again.
-- A new name for one parameter keeps the approval. If two or more parameters change their name or place, the approval is lost, because the same inputs can mean another case. Labels on the inputs do not change this.
+- A new name for one parameter keeps the approval. If two or more parameters change their name or place, the approval is lost, because the same inputs can mean another case. Labels on the inputs do not change this. For a command, this applies to each overload.
 - If the example disappears or loses its marker, the log shows the approved text with **No current result**.
 - For a marked block or history, the log gives the result of each row, so that you can see which one disagrees.
 - A new wording of the answer asks for a review of each target. The approvals stay.
