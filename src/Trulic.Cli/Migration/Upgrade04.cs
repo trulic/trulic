@@ -62,6 +62,8 @@ internal static class Upgrade04
             var root = tree.GetRoot(cancellationToken);
             var old = previous.GetSemanticModel(tree);
             var now = current.GetSemanticModel(tree);
+            var errors = now.GetDiagnostics(cancellationToken: cancellationToken)
+                .Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
             var file = plan.Relative(tree.FilePath);
             var editable = !root.ContainsDiagnostics && !root.ContainsDirectives &&
                 !file.EndsWith(".g.cs", StringComparison.OrdinalIgnoreCase) &&
@@ -75,8 +77,12 @@ internal static class Upgrade04
                 if (expression.Parent is not (CastExpressionSyntax or ParenthesizedExpressionSyntax) &&
                     old.GetConversion(expression, cancellationToken) is { IsImplicit: true } conversion)
                 {
-                    if (conversion.IsTupleConversion)
+                    if (MayConvertTuple(conversion))
                     {
+                        // Tuple literals already report the conversion at each element.
+                        var value = expression;
+                        while (value is ParenthesizedExpressionSyntax parens) value = parens.Expression;
+                        if (value is TupleExpressionSyntax) continue;
                         var types = old.GetTypeInfo(expression, cancellationToken);
                         TupleEntries(expression, types.Type, types.ConvertedType);
                     }
@@ -96,8 +102,8 @@ internal static class Upgrade04
                     aliases.TryGetValue(Underlying(type).ToDisplayString(), out var updated))
                     AliasEntry(expression, updated);
             }
-            var missing = now.GetDiagnostics(cancellationToken: cancellationToken)
-                .FirstOrDefault(d => d.Id is "CS0246" or "CS0234" or "CS0012" or "CS0103" or "CS1061" or "CS1935" &&
+            var missing = errors
+                .FirstOrDefault(d => d.Id is "CS0246" or "CS0234" or "CS0012" or "CS0103" or "CS1061" or "CS1935" or "CS1955" &&
                     !converters.Contains(root.FindToken(d.Location.SourceSpan.Start).ValueText));
             if (missing is not null)
                 report.Add($"Review {At(root.FindToken(missing.Location.SourceSpan.Start).Parent!)}: unresolved C# names can hide calls. Check imports and dependencies in the host build.");
@@ -106,15 +112,20 @@ internal static class Upgrade04
                 type is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T } nullable
                     ? nullable.TypeArguments[0] : type;
 
+            static bool MayConvertTuple(Conversion conversion) =>
+                conversion.IsTupleConversion || conversion is { IsNullable: true, MethodSymbol: null };
+
             void TupleEntries(ExpressionSyntax expression, ITypeSymbol? source, ITypeSymbol? target, string prefix = "")
             {
-                if (source is not INamedTypeSymbol { IsTupleType: true } from ||
-                    target is not INamedTypeSymbol { IsTupleType: true } to) return;
+                if (source is null || target is null ||
+                    Underlying(source) is not INamedTypeSymbol { IsTupleType: true } from ||
+                    Underlying(target) is not INamedTypeSymbol { IsTupleType: true } to) return;
                 foreach (var (input, output) in from.TupleElements.Zip(to.TupleElements))
                 {
                     var item = previous.ClassifyConversion(input.Type, output.Type);
                     var name = prefix + output.Name;
-                    if (item.IsTupleConversion) TupleEntries(expression, input.Type, output.Type, name + ".");
+                    if (MayConvertTuple(item))
+                        TupleEntries(expression, input.Type, output.Type, name + ".");
                     else if (item.IsImplicit) Converted(expression, item.MethodSymbol, name);
                 }
             }
@@ -147,6 +158,7 @@ internal static class Upgrade04
                     binary.Kind() is SyntaxKind.EqualsExpression or SyntaxKind.NotEqualsExpression or
                         SyntaxKind.LessThanExpression or SyntaxKind.GreaterThanExpression or
                         SyntaxKind.LessThanOrEqualExpression or SyntaxKind.GreaterThanOrEqualExpression &&
+                    !errors.Any(d => binary.Span.IntersectsWith(d.Location.SourceSpan)) &&
                     now.GetConversion(expression, cancellationToken).MethodSymbol is null &&
                     now.GetOperation(binary, cancellationToken) is IBinaryOperation { OperatorMethod: null } or ITupleBinaryOperation)
                     advice = "In 0.5 the comparison uses base values and skips this conversion. Check the intended behavior.";

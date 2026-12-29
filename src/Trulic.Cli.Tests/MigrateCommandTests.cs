@@ -173,6 +173,8 @@ public sealed class MigrateCommandTests : IDisposable
                 bool Pair(Days d) => (d, 1) == ((-1L, 1));
                 (Days, Days) Convert((long, long) v) => v;
                 void Update(Days? d) { d++; }
+                (Days, Days)? N((long, long) v) => v;
+                (Days, Days)? Lit() => (1L, 2L);
             }
             """);
         const string report = """
@@ -181,6 +183,10 @@ public sealed class MigrateCommandTests : IDisposable
             Review Host.cs:5:45: 0.4 implicitly converted Item1 to Shop.Refunds.Days. Handle rejection with Create or cast a trusted value.
             Review Host.cs:5:45: 0.4 implicitly converted Item2 to Shop.Refunds.Days. Handle rejection with Create or cast a trusted value.
             Review Host.cs:6:28: 0.4 implicitly converted this value to Shop.Refunds.Days. Handle rejection with Create or cast a trusted value.
+            Review Host.cs:7:40: 0.4 implicitly converted Item1 to Shop.Refunds.Days. Handle rejection with Create or cast a trusted value.
+            Review Host.cs:7:40: 0.4 implicitly converted Item2 to Shop.Refunds.Days. Handle rejection with Create or cast a trusted value.
+            Review Host.cs:8:29: 0.4 implicitly converted this value to Shop.Refunds.Days. Handle rejection with Create or cast a trusted value.
+            Review Host.cs:8:33: 0.4 implicitly converted this value to Shop.Refunds.Days. Handle rejection with Create or cast a trusted value.
             Related Rules.trulic:2:1: Shop.Refunds.Days
             Related Rules.trulic:9:10: Shop.Refunds.Days
             """;
@@ -188,15 +194,40 @@ public sealed class MigrateCommandTests : IDisposable
     }
 
     [Fact]
-    public void WarnWhenAnImplicitImportCanHideAnAliasComparison()
+    public void OnlyValidComparisonsCanSkipAliasEntry()
     {
+        File.WriteAllText(Rules, Source + "\ntype Name: String");
         File.WriteAllText(Host, """
             using Shop.Refunds;
             class Caller {
-                bool Any(Days[] xs) => xs.Any(d => d == -1L);
+                bool Less(Name n) => n < "M";
+                bool Up(Days d) => (d += 1L) == 5L;
             }
             """);
-        Assert.Equal($"{Header}\nReview Host.cs:3:31: unresolved C# names can hide calls. Check imports and dependencies in the host build.\nNo safe edits. No files changed.\n{Footer}", Run(0));
+        const string report = """
+            Review Host.cs:3:30: 0.4 implicitly converted this value to Shop.Refunds.Name. Review the intended type and use an explicit conversion.
+            Review Host.cs:4:25: 0.4 implicitly converted this value to Shop.Refunds.Days. Handle rejection with Create or cast a trusted value.
+            Review Host.cs:4:37: 0.4 implicitly converted this value to Shop.Refunds.Days. Handle rejection with Create or cast a trusted value.
+            Related Rules.trulic:2:1: Shop.Refunds.Days
+            Related Rules.trulic:9:10: Shop.Refunds.Days
+            Related Rules.trulic:12:1: Shop.Refunds.Name
+            """;
+        Assert.Equal($"{Header}\n{report}\nNo safe edits. No files changed.\n{Footer}", Run(0));
+    }
+
+    [Theory]
+    [InlineData("bool Any(Days[] xs) => xs.Any(d => d == -1L);", 31)]
+    [InlineData("int Many(IReadOnlyList<Days> xs) => xs.Count(d => d == -1L);", 44)]
+    public void WarnWhenAnImplicitImportCanHideAnAliasComparison(string method, int column)
+    {
+        File.WriteAllText(Host, $$"""
+            using Shop.Refunds;
+            using System.Collections.Generic;
+            class Caller {
+                {{method}}
+            }
+            """);
+        Assert.Equal($"{Header}\nReview Host.cs:4:{column}: unresolved C# names can hide calls. Check imports and dependencies in the host build.\nNo safe edits. No files changed.\n{Footer}", Run(0));
     }
 
     [Fact]

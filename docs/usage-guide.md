@@ -507,7 +507,8 @@ A new preview after the edit can still show questions.
 The scan reads UTF-8 C# files under the project and host folders. It skips hidden folders, folder links, `bin`, `obj` and `node_modules`.
 It uses the available source and the generated API. It does not evaluate MSBuild, restore dependencies or run the application.
 External types, conditional code and project-specific imports can leave calls unresolved or invisible.
-The CLI flags unresolved names in each affected file. It cannot see inactive branches or model every overload.
+The CLI warns about unresolved names. One unresolved type can also hide calls in other files.
+The scan cannot see inactive branches or model every overload.
 Use one host at a time. Review the diff before you update the packages.
 
 Exit 0 means the preview or edit succeeded. Exit 1 indicates an unsupported release pair, an expired preview or a scan or write failure.
