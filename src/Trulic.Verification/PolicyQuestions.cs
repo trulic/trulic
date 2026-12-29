@@ -124,6 +124,8 @@ internal sealed class PolicyQuestions(VerifyRun run, string revision)
             _comparisons.Clear();
             evaluator.History.Compared = (module, node, left, right) =>
             {
+                if (node.Operator is CoreBinaryOperator.Equal or CoreBinaryOperator.NotEqual)
+                    ChargeEquality(left);
                 if (module == _module) _comparisons[node.Origin] = (left, right);
             };
             try
@@ -132,6 +134,47 @@ internal sealed class PolicyQuestions(VerifyRun run, string revision)
                     : evaluator.History.Step(Machine, block!.Entries.IndexOf(entry), seed.State, arguments, false);
             }
             finally { evaluator.History.Compared = null; }
+        }
+
+        // A repeated list shares its contents, but equality can visit every copy.
+        private void ChargeEquality(object? value, int depth = 0)
+        {
+            var budget = evaluator.Budget;
+            if (depth >= budget.MaxCallDepth)
+                throw new CoreEvaluationRefusal("a comparison exceeds the replay depth") { ResourceLimit = true };
+            switch (Scalar(value))
+            {
+                case TrulicList<object?> list:
+                    budget.Expand(list.Length);
+                    foreach (var item in list) ChargeEquality(item, depth + 1);
+                    break;
+                case TrulicMap<object, object?> map:
+                    budget.Expand(2L * map.Length);
+                    foreach (var item in map)
+                    {
+                        ChargeEquality(item.Key, depth + 1);
+                        ChargeEquality(item.Value, depth + 1);
+                    }
+                    break;
+                case EvaluatedRecord record:
+                    ChargeFields(record.Values);
+                    break;
+                case EvaluatedCase variant:
+                    ChargeFields(variant.Values);
+                    break;
+                case Option<object?> { IsNone: false } option:
+                    ChargeEquality(option.Value, depth + 1);
+                    break;
+                case EvaluatedTypeUnion union:
+                    ChargeEquality(union.Value, depth + 1);
+                    break;
+            }
+
+            void ChargeFields(object?[] fields)
+            {
+                budget.Expand(fields.Length);
+                foreach (var field in fields) ChargeEquality(field, depth + 1);
+            }
         }
 
         private Seed? Read(BoundVerifyRow row)

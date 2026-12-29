@@ -274,4 +274,25 @@ public sealed class PolicyQuestionTests : IDisposable
             """;
         Assert.Equal(["Count(-1)", "Count(0)", "Count(1)", "Count(31)"], Compile(source).Select(Input));
     }
+
+    [Fact]
+    public void ReplayBoundsEqualityOfNestedLists()
+    {
+        const string source = """
+            module Limits
+            pure Same(n: Integer): Boolean {
+              if (n < 30) {
+                let a = List.Repeat(List.Repeat(List.Repeat(1, n), n), n)
+                let b = List.Repeat(List.Repeat(List.Repeat(1, n), n), n)
+                return a == b
+              }
+              return false
+              verify "small" {
+                (2) == true
+                (30) == false
+              }
+            }
+            """;
+        Assert.Equal(["Same(-1)", "Same(0)", "Same(1)", "Same(31)"], Compile(source).Select(Input));
+    }
 }
