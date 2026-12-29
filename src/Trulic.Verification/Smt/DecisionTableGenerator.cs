@@ -92,7 +92,7 @@ internal static class DecisionTableGenerator
             Tier: VcTier.Fast,
             Discharge: (s, ctx) => DischargeCoverage(s, hir, site, context, table, lets, ctx.Diagnostics));
 
-        var columns = PlanColumns(table, site, hir, out var refusal);
+        var columns = PlanColumns(table, site.Scope, hir, out var refusal);
         var checkClosedTable = !table.IsMatch && (refusal is not null || columns is not null
             && (!root.SyntacticExhaustiveness || columns.Any(c => c.Kind != ColKind.Bool)));
         if (!table.Closed || checkClosedTable)
@@ -138,7 +138,7 @@ internal static class DecisionTableGenerator
             if (table.Closed)
                 return Verified(subject, ModuleVcClaim.DecisionTableCoverage);
 
-            var columns = PlanColumns(table, site, hir, out var refusal);
+            var columns = PlanColumns(table, site.Scope, hir, out var refusal);
             if (columns is null)
             {
                 if (table.Expression.View is TableExpressionSyntax syntax
@@ -217,7 +217,7 @@ internal static class DecisionTableGenerator
     {
         try
         {
-            var columns = PlanColumns(table, site, hir, out var refusal)
+            var columns = PlanColumns(table, site.Scope, hir, out var refusal)
                 ?? throw new EncoderUnknownException(refusal ?? "table columns could not be resolved to encodable types");
             using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
             var enc = new Encoding(ctx, hir, site);
@@ -315,10 +315,6 @@ internal static class DecisionTableGenerator
         public int Index { get; }
         public string Label { get; }
         public ColKind Kind { get; }
-        private Dictionary<int, string>? _aliases;
-        public bool HasAliases => _aliases is not null;
-        public void AddAlias(int index, string name) => (_aliases ??= [])[index] = name;
-        public string LabelAt(int index) => _aliases?.GetValueOrDefault(index) ?? Label;
 
         // Declared (possibly refined-alias) type name, for inherited checks.
         public string DeclaredType { get; }
@@ -326,23 +322,12 @@ internal static class DecisionTableGenerator
         // Bound at encoding time.
         public Expr? Const { get; set; }
 
-        public Dictionary<string, int> StringIds { get; } = new(System.StringComparer.Ordinal);
-        public Dictionary<int, string> StringById { get; } = new();
-
-        public FuncDecl? LengthOf { get; set; }
-
-        public int StringId(string raw)
-        {
-            if (StringIds.TryGetValue(raw, out var id)) return id;
-            id = StringIds.Count;
-            StringIds[raw] = id;
-            StringById[id] = raw;
-            return id;
-        }
+        public BoundExpr? Field { get; init; }
+        public ArithExpr? Length { get; set; }
     }
 
     private static List<Column>? PlanColumns(
-        Decision table, BoundSite site, BoundModule hir, out string? refusal)
+        Decision table, IReadOnlyDictionary<string, string> scope, BoundModule hir, out string? refusal)
     {
         refusal = null;
         // A row with the wrong arity is malformed AST — refuse the table.
@@ -357,51 +342,38 @@ internal static class DecisionTableGenerator
         {
             var input = table.Inputs[j];
             if (table.IsMatch && input.WrittenName is null) return null;
-            var (declaredType, label) = hir.TableColumn(input.Syntax, site.Scope);
+            var (declaredType, label) = ResolveColumn(input, scope, hir);
             if (declaredType is null) return null;
             if (input.Type is { } type && hir.Analysis.InputReadRefusal(type) is { } reason)
             {
                 refusal = reason;
                 return null;
             }
+            if (byInput.TryGetValue(label, out var prior))
+            {
+                columns.Add(prior);
+                continue;
+            }
             var baseType = hir.Analysis.BaseTypeName(declaredType);
             var kind = ClassifyColumn(baseType);
-            var written = label;
-            // Each String column numbers its literals independently. All names for one field
-            // must share that numbering, its length and its declared refinements.
-            if (kind == ColKind.StringHybrid && site.Lets.ContainsKey(label)
-                && site.BindingInitializers.TryGetValue(label, out var source)
-                && IsFieldPath(hir.Bind(source))
-                && hir.TableColumn(source, site.Scope) is ({ } fieldType, var path)
-                && hir.Analysis.BaseTypeName(fieldType) == "String")
-            {
-                declaredType = fieldType;
-                label = path;
-            }
-            if (!byInput.TryGetValue(label, out var column))
-            {
-                if (kind is not null)
-                    column = new Column(j, label, kind.Value, declaredType);
-                else if (MatchVariantModel.DecisionVariants(hir.Analysis, baseType, input.Type) is { Count: > 0 } variants
-                    && variants.All(v => v.IsPayloadFree))
-                    column = new Column(j, label, ColKind.Union, declaredType) { Union = baseType, Variants = variants };
-                else return null;
-                byInput.Add(label, column);
-            }
-            if (written != label) column.AddAlias(j, written);
-            columns.Add(column);
+            if (kind is not null)
+                columns.Add(new Column(j, label, kind.Value, declaredType)
+                {
+                    Field = kind == ColKind.StringHybrid && HirBinder.Unwrap(input) is BoundMemberAccess or BoundPath
+                        && !scope.ContainsKey(label) ? input : null,
+                });
+            else if (MatchVariantModel.DecisionVariants(hir.Analysis, baseType, input.Type) is { Count: > 0 } variants
+                && variants.All(v => v.IsPayloadFree))
+                columns.Add(new Column(j, label, ColKind.Union, declaredType) { Union = baseType, Variants = variants });
+            else return null;
+            byInput.Add(label, columns[^1]);
         }
         return columns;
     }
 
-    private static bool IsFieldPath(BoundExpr expression)
-    {
-        var node = HirBinder.Unwrap(expression);
-        if (node is not BoundMemberAccess) return node is BoundPath or BoundFieldReference;
-        while (node is BoundMemberAccess member)
-            node = HirBinder.Unwrap(member.Object);
-        return node is BoundPath or BoundReference;
-    }
+    private static (string? DeclaredType, string Label) ResolveColumn(
+        BoundExpr input, IReadOnlyDictionary<string, string> scope, BoundModule hir)
+        => hir.TableColumn(input.Syntax, scope);
 
     private static ColKind? ClassifyColumn(string baseType) =>
         SmtEncodingPolicy.SmtEncodingPolicyFunctions.SortFamily(baseType) switch
@@ -420,12 +392,13 @@ internal static class DecisionTableGenerator
         private readonly SmtExprEncoder _encoder;
         private bool _completeWitness;
         private List<BoolExpr>? _definitions;
-        private readonly List<(Column Column, Expr Value)> _hybridBindings = new();
+        private readonly Dictionary<string, Expr> _literals = new(StringComparer.Ordinal);
+        private readonly BoundSite _site;
         private readonly Dictionary<string, Expr> _witnessTerms = new(System.StringComparer.Ordinal);
 
         public Expr[] WitnessTerms(IReadOnlyList<Column> columns) =>
             [.. columns.Select(column => column.Const!), .. _witnessTerms.Values,
-                .. columns.Where(c => c.LengthOf is not null).Select(c => _ctx.MkApp(c.LengthOf!, c.Const!)),
+                .. _literals.Values, .. columns.Select(c => c.Length).OfType<ArithExpr>(),
                 .. columns.SelectMany(c => (c.Variants ?? []).Select(v =>
                     _ctx.MkApp(_encoder.RecogniserFor(c.Const!, c.Union!, v.Name), c.Const!)))];
 
@@ -459,6 +432,7 @@ internal static class DecisionTableGenerator
             _completeWitness = !site.UnrecordedCondition && !site.InLambda;
             _ctx = ctx;
             _hir = hir;
+            _site = site;
             _encoder = SmtEncoder.ForModuleVc(
                 ctx,
                 hir,
@@ -477,12 +451,15 @@ internal static class DecisionTableGenerator
         public void Bind(IReadOnlyList<Column> columns, IReadOnlyDictionary<string, BoundExpr> lets)
         {
             _lets = lets;
+            if (columns.Any(c => c.Kind == ColKind.StringHybrid && (c.Field is not null || lets.ContainsKey(c.Label))))
+                _encoder.Encoded += CheckStringComparison;
             foreach (var c in columns)
             {
                 if (c.Const is not null) continue;
                 var sort = c.Kind switch
                 {
                     ColKind.Union => SmtTypeMapping.SortFor(_ctx, c.Union!),
+                    ColKind.StringHybrid => SmtTypeMapping.SortFor(_ctx, "String"),
                     ColKind.Int => (Sort)_ctx.IntSort,
                     ColKind.Real => _ctx.RealSort,
                     ColKind.Bool => _ctx.BoolSort,
@@ -495,18 +472,38 @@ internal static class DecisionTableGenerator
                     _encoder.SeedIntWidth(c.Const, SmtExprEncoder.WidthForBaseType(_hir.Analysis.BaseTypeName(c.DeclaredType)));
                 }
                 else _encoder.NoteInput(c.Const, _hir.Analysis.BaseTypeName(c.DeclaredType));
+                if (c.Kind == ColKind.StringHybrid)
+                    c.Length = (ArithExpr)_encoder.Project(c.Const, "Length");
                 if (c.Variants is { } variants)
                     _encoder.AssertVariantDomain(c.Const, c.Union!, variants);
             }
+        }
+
+        // The witness cannot reproduce a comparison between two unlisted texts.
+        // The table handles supported literal comparisons before the general encoder runs.
+        private void CheckStringComparison(BoundExpr expression, Expr _)
+        {
+            if (expression is BoundBinary { Operator: "==" or "!=" or SmtExprEncoder.SameInEachField } comparison
+                && _hir.TypeAt(comparison.Left) is { } type
+                && _hir.Analysis.ResolveBaseType(type)?.Base.Identity is BoundTypeIdentity.BuiltIn { Name: "String" })
+                throw StringGuardUnmodelled();
         }
 
         public void CollectRefinements(IReadOnlyList<Column> columns, List<BoolExpr> into)
         {
             foreach (var c in columns)
             {
-                if (_lets.ContainsKey(c.Label)) continue;
+                var declaredType = c.DeclaredType;
+                if (_lets.ContainsKey(c.Label))
+                {
+                    if (c.Kind != ColKind.StringHybrid) continue;
+                    if (!_site.BindingInitializers.TryGetValue(c.Label, out var source)
+                        || _hir.TableColumn(source, _site.Scope).TypeName is not { } sourceType)
+                        throw new EncoderUnknownException($"cannot determine the source type of `{c.Label}`");
+                    declaredType = sourceType;
+                }
                 var env = new Dictionary<string, Expr> { ["value"] = c.Const! };
-                foreach (var clause in _hir.Checks(_hir.Analysis.CollectInheritedChecks(c.DeclaredType)))
+                foreach (var clause in _hir.Checks(_hir.Analysis.CollectInheritedChecks(declaredType)))
                 {
                     into.Add(c.Kind == ColKind.StringHybrid
                         ? EncodeStringRefinement(clause.Condition, c)
@@ -521,40 +518,28 @@ internal static class DecisionTableGenerator
                 into.Add(axiom);
         }
 
-        private FuncDecl LengthFuncFor(Column col) =>
-            col.LengthOf ??= _ctx.MkFuncDecl($"len_col{col.Index}", _ctx.IntSort, _ctx.IntSort);
+        private Expr StringLiteral(string value)
+        {
+            if (!_literals.TryGetValue(value, out var text))
+            {
+                text = _ctx.MkConst($"__table_text_{_literals.Count}", SmtTypeMapping.SortFor(_ctx, "String"));
+                _literals.Add(value, text);
+            }
+            return text;
+        }
 
         public void CollectStringLengthFacts(IReadOnlyList<Column> columns, List<BoolExpr> into)
         {
-            var literals = new Dictionary<string, Expr>(System.StringComparer.Ordinal);
-            foreach (var (column, value) in _hybridBindings)
-                foreach (var literal in column.StringIds)
-                {
-                    if (!literals.TryGetValue(literal.Key, out var text))
-                    {
-                        text = _ctx.MkConst("__table_text_" + literals.Count, value.Sort);
-                        literals.Add(literal.Key, text);
-                    }
-                    into.Add(_ctx.MkIff(_ctx.MkEq(column.Const!, _ctx.MkInt(literal.Value)), _ctx.MkEq(value, text)));
-                }
-            if (literals.Count > 1) into.Add(_ctx.MkDistinct(literals.Values.ToArray()));
-            var recorded = new HashSet<uint>();
-            foreach (var col in columns)
+            if (_literals.Count > 1) into.Add(_ctx.MkDistinct(_literals.Values.ToArray()));
+            foreach (var (value, text) in _literals)
+                into.Add(_ctx.MkEq(_encoder.Project(text, "Length"), _ctx.MkInt(TrulicString.Length(value))));
+            for (var i = 0; i < columns.Count; i++)
             {
-                if (col.LengthOf is not { } len) continue;
-                // A duplicate input shares the function; its facts are one set.
-                if (!recorded.Add(len.Id)) continue;
-
-                var length = (ArithExpr)_ctx.MkApp(len, col.Const!);
+                var col = columns[i];
+                if (col.Index != i || col.Length is not { } length) continue;
                 into.Add(_ctx.MkGe(length, _ctx.MkInt(0)));
-                if (col.StringIds.TryGetValue("", out var empty))
-                    into.Add(_ctx.MkIff(_ctx.MkEq(length, _ctx.MkInt(0)), _ctx.MkEq(col.Const!, _ctx.MkInt(empty))));
-                foreach (var interned in col.StringIds)
-                {
-                    into.Add(_ctx.MkEq(
-                        _ctx.MkApp(len, _ctx.MkInt(interned.Value)),
-                        _ctx.MkInt(TrulicString.Length(interned.Key))));
-                }
+                if (_literals.TryGetValue("", out var empty))
+                    into.Add(_ctx.MkIff(_ctx.MkEq(length, _ctx.MkInt(0)), _ctx.MkEq(col.Const!, empty)));
             }
         }
 
@@ -590,7 +575,7 @@ internal static class DecisionTableGenerator
                 return null;
             }
 
-            var length = (ArithExpr)_ctx.MkApp(LengthFuncFor(col), col.Const!);
+            var length = col.Length!;
             var bound = (ArithExpr)_ctx.MkInt(n);
             return op switch
             {
@@ -623,7 +608,7 @@ internal static class DecisionTableGenerator
                 case BoundBinary { Operator: "==" or "!=" } b:
                 {
                     var literal = StringEqualityLiteral(b.Left, b.Right, col);
-                    var eq = _ctx.MkEq(col.Const!, _ctx.MkInt(col.StringId(literal)));
+                    var eq = _ctx.MkEq(col.Const!, StringLiteral(literal));
                     return b.Operator == "==" ? eq : _ctx.MkNot(eq);
                 }
                 case BoundUnary { Operator: "!" } u:
@@ -711,23 +696,14 @@ internal static class DecisionTableGenerator
 
             var env = new Dictionary<string, Expr>(StringComparer.Ordinal);
             var byLabel = new Dictionary<string, Column>(StringComparer.Ordinal);
-            for (var i = 0; i < columns.Count; i++)
-            {
-                var c = columns[i];
-                var name = c.LabelAt(i);
-                while (byLabel.TryAdd(name, c))
-                {
-                    env[name] = c.Const!;
-                    if (!c.HasAliases || !lets.TryGetValue(name, out var value)
-                        || HirBinder.Unwrap(value).WrittenName is not { } previous) break;
-                    name = previous;
-                }
-            }
+            foreach (var c in columns) { env[c.Label] = c.Const!; byLabel[c.Label] = c; }
             var bindingEnv = new Dictionary<string, Expr>(env, StringComparer.Ordinal);
             var referenced = new HashSet<string>(StringComparer.Ordinal);
             var work = new Stack<string>();
-            foreach (var name in env.Keys) work.Push(name);
+            foreach (var c in columns) work.Push(c.Label);
             var heads = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var c in byLabel.Values)
+                if (c.Field is { } field) CollectHeads(field, selfAsField, heads);
             foreach (var g in guards)
             {
                 if (g.SubjectVar is null && g.RowPatterns is null) CollectHeads(_hir.Bind(g.Node), selfAsField, heads);
@@ -740,7 +716,12 @@ internal static class DecisionTableGenerator
             {
                 var name = work.Pop();
                 if (!referenced.Add(name)) continue;
-                if (!lets.TryGetValue(name, out var init)) continue;
+                if (!lets.TryGetValue(name, out var init))
+                {
+                    if (_site.BindingInitializers.ContainsKey(name))
+                        throw new EncoderUnknownException($"a name in the initializer of `{name}` has been shadowed");
+                    continue;
+                }
                 heads.Clear();
                 CollectHeads(init, selfAsField, heads);
                 foreach (var head in heads) work.Push(head);
@@ -786,32 +767,21 @@ internal static class DecisionTableGenerator
                 try { encoded = _encoder.Encode(initializer, bindingEnv); }
                 catch (EncoderUnknownException resourceCandidate) when (resourceCandidate is not EncoderResourceException && !isColumn) { _completeWitness = false; return; }
                 finally { _encoder.TrimPath(depth); }
-                BoolExpr definition;
                 if (encoded.Sort == nameConst.Sort)
-                    definition = _ctx.MkEq(nameConst, encoded);
-                else if (byLabel.TryGetValue(name, out var column) && column.HasAliases
-                    && encoded.Sort == SmtTypeMapping.SortFor(_ctx, "String"))
                 {
-                    _hybridBindings.Add((column, encoded));
-                    definition = _ctx.MkEq(_ctx.MkApp(LengthFuncFor(column), nameConst), _encoder.Project(encoded, "Length"));
+                    var definition = _ctx.MkEq(nameConst, encoded);
+                    into.Add(definition);
+                    (_definitions ??= []).Add(definition);
                 }
                 else if (isColumn)
                     throw new EncoderUnknownException(
                         $"decision-table column '{name}' is a let-alias whose initializer encodes to sort " +
-                        $"{encoded.Sort} but the column is {nameConst.Sort} (e.g. a String projection vs the " +
-                        "id-hybrid): refusing rather than dropping the column's defining equality (:1331)");
-                else
-                {
-                    _completeWitness = false;
-                    return;
-                }
-                into.Add(definition);
-                (_definitions ??= []).Add(definition);
+                        $"{encoded.Sort} but the column is {nameConst.Sort}");
+                else _completeWitness = false;
             }
 
             foreach (var (name, term) in bindingEnv)
                 if (!env.ContainsKey(name)) _witnessTerms[name] = term;
-            if (guards.Count == 0) { InitializersBefore(null); return; }
             foreach (var g in guards)
             {
                 InitializersBefore(g.Node.WrittenLocation ?? g.Node.Location);
@@ -874,6 +844,8 @@ internal static class DecisionTableGenerator
                 }
             }
             InitializersBefore(null);
+            foreach (var c in byLabel.Values)
+                if (c.Field is { } field) Initializer(c.Label, field);
         }
 
         private BoolExpr PathPattern(string name, BoundPattern pattern, Dictionary<string, Expr> env,
@@ -890,10 +862,7 @@ internal static class DecisionTableGenerator
                     if (env.TryGetValue(binding, out var known) && !known.Equals(value))
                     {
                         definesName = true;
-                        if (columns.TryGetValue(binding, out var hybrid) && hybrid.Kind == ColKind.StringHybrid)
-                            _hybridBindings.Add((hybrid, value));
-                        else
-                            predicate = _ctx.MkAnd(predicate, _ctx.MkEq(known, value));
+                        predicate = _ctx.MkAnd(predicate, _ctx.MkEq(known, value));
                     }
             // The payload has this value only on the constructor that binds it.
             if (definesName) (_definitions ??= []).Add(predicate);
@@ -923,7 +892,7 @@ internal static class DecisionTableGenerator
                 case BoundBinary { Operator: "==" or "!=" } b when TouchesAnyStringColumn(b, byLabel):
                 {
                     var (col, literal) = StringGuardEquality(b, byLabel);
-                    var eq = _ctx.MkEq(col.Const!, _ctx.MkInt(col.StringId(literal)));
+                    var eq = _ctx.MkEq(col.Const!, StringLiteral(literal));
                     return b.Operator == "==" ? eq : _ctx.MkNot(eq);
                 }
                 default:
@@ -1027,14 +996,13 @@ internal static class DecisionTableGenerator
                 if (pattern is BoundRecordPattern { Fields: [{ Path: ["Length"], Pattern: var lengthPattern }] })
                 {
                     if (lengthPattern is BoundWildcardPattern or BoundBinderPattern) return _ctx.MkTrue();
-                    var length = _ctx.MkApp(LengthFuncFor(col), col.Const!);
+                    var length = col.Length!;
                     _encoder.NoteInput(length, "Integer");
                     return _encoder.SubjectMatches(lengthPattern, length);
                 }
                 if (pattern is BoundLiteralPattern { Value: var sv } && HirBinder.Unwrap(sv) is BoundLiteral { Kind: LiteralKind.String } s)
                 {
-                    var idExpr = _ctx.MkInt(col.StringId(s.Value));
-                    return _ctx.MkEq(col.Const!, idExpr);
+                    return _ctx.MkEq(col.Const!, StringLiteral(s.Value));
                 }
                 throw new EncoderUnknownException(
                     $"non-string pattern on String column `{col.Label}` is not encoded");
@@ -1078,21 +1046,19 @@ internal static class DecisionTableGenerator
             foreach (var (name, term) in _witnessTerms)
                 fields[name] = new WitnessModel(WitnessKind.Primitive, PrimitiveValue: _encoder.Show(model, term));
             var parts = new List<string>(columns.Count);
-            for (var i = 0; i < columns.Count; i++)
+            foreach (var c in columns)
             {
-                var c = columns[i];
                 var raw = model.Eval(c.Const!);
                 var rendered = c.Variants is { } variants
                     ? MatchVariantModel.WitnessOwner(_hir.Analysis, c.Union!, c.DeclaredType)
                         + "." + (_encoder.VariantInModel(model, c.Const!, c.Union!, variants)
                             ?? throw new EncoderUnknownException("no case identifies the decision input"))
                     : RenderValue(c, raw, model);
-                var label = c.LabelAt(i);
-                var key = label;
+                var key = c.Label;
                 for (var n = 2; fields.ContainsKey(key); n++)
-                    key = $"{label}#{n}";
+                    key = $"{c.Label}#{n}";
                 fields[key] = new WitnessModel(WitnessKind.Primitive, PrimitiveValue: rendered);
-                parts.Add($"{label} = {rendered}");
+                parts.Add($"{c.Label} = {rendered}");
             }
             var witness = new WitnessModel(WitnessKind.Shape, Fields: fields);
             return (witness, string.Join(", ", parts));
@@ -1101,37 +1067,20 @@ internal static class DecisionTableGenerator
         private string RenderValue(Column col, string value, RemoteModel model)
         {
             if (col.Kind != ColKind.StringHybrid) return Z3Values.Render(value);
-            if (int.TryParse(value, CultureInfo.InvariantCulture, out var id) && col.StringById.ContainsKey(id))
-                return RenderStringHybridValue(col.StringById, value);
+            foreach (var (literal, text) in _literals)
+                if (model.Eval(text) == value) return TreeDocBuilder.Quote(literal);
 
-            // The solver represents every unlisted string by an id. A witness must also meet the length constraint.
-            var length = 1;
-            if (col.LengthOf is { } len
-                && (!int.TryParse(model.Eval(_ctx.MkApp(len, col.Const!)), CultureInfo.InvariantCulture, out length)
-                    || length is < 0 or > 4096))
+            if (!int.TryParse(model.Eval(col.Length!), CultureInfo.InvariantCulture, out var length)
+                || length is < 0 or > 4096)
                 throw new EncoderUnknownException("the string witness exceeds the rendering limit");
             for (var c = 'a'; c <= 'z'; c++)
             {
                 var candidate = new string(c, length);
-                if (!col.StringIds.ContainsKey(candidate)) return $"\"{candidate}\"";
+                if (!_literals.ContainsKey(candidate)) return $"\"{candidate}\"";
             }
             throw new EncoderUnknownException("no unlisted string witness was constructed at the required length");
         }
     }
-
-    internal static string RenderStringHybridValue(
-        IReadOnlyDictionary<int, string> byId, string value)
-    {
-        if (System.Numerics.BigInteger.TryParse(value, CultureInfo.InvariantCulture, out var number)
-            && number >= 0 && number <= int.MaxValue
-            && byId.TryGetValue((int)number, out var s))
-            return TreeDocBuilder.Quote(s);
-        return "<a string other than the listed literals>";
-    }
-
-    internal static string RenderStringHybridValue(
-        IReadOnlyDictionary<int, string> byId, Expr value) =>
-        RenderStringHybridValue(byId, value.ToString());
 
     private static VerificationResult Verified(ModuleVcSubject subject, ModuleVcClaim claim) =>
         new(

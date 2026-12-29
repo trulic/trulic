@@ -1039,7 +1039,7 @@ pure Route(e: Email): Integer {
 ");
         // `e: Email` is a referenced non-column binding (`let s = e`), so its
         // inherited check `value.contains(""@"")` is asserted. That check is
-        // unencodable (a String projection the id-hybrid can't model), so it
+        // unencodable, so it
         // PROPAGATES and every table VC Refuses honestly — rather than being
         // swallowed, which would drop the refinement and let the `""noat""` row
         // (dead under the @ constraint) read as reachable (a silent pass).
@@ -1416,6 +1416,43 @@ shape Acct {
     }
 
     [Theory]
+    [InlineData("zip.Length")]
+    [InlineData("order.Zip.Length")]
+    public void StringFieldAlias_LengthColumnAgreesWithItsText(string length)
+    {
+        var results = AnalysisCleanResults($$"""
+            module Probe.Zip
+            shape Order { Zip: String }
+
+            pure Fee(order: Order): Integer {
+              let zip = order.Zip
+              let n = {{length}}
+              return match (zip, n) {
+                ("00000", 1) => 1
+                ("00000", 5) => 2
+                (_, _) => 5
+              }
+
+              verify "rows" {
+                (Order { Zip: "00000" }) == 2
+                (Order { Zip: "a" }) == 5
+              }
+            }
+            """);
+
+        var rows = Reachability(results);
+        Assert.Equal([VerificationState.Failed, VerificationState.Verified, VerificationState.Verified],
+            rows.Select(r => r.State));
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, rows[0].Reason);
+        foreach (var row in rows.Skip(1))
+        {
+            var fields = row.Witness!.Fields!;
+            Assert.Equal(fields["zip"].PrimitiveValue!.Trim('"').Length.ToString(CultureInfo.InvariantCulture),
+                fields["n"].PrimitiveValue);
+        }
+    }
+
+    [Theory]
     [InlineData("order.Zip.Length == 5")]
     [InlineData("zip.Length == 5")]
     public void StringFieldAlias_LengthGuardRulesOutAShorterLiteral(string guard)
@@ -1444,6 +1481,123 @@ shape Acct {
         Assert.Equal([VerificationState.Failed, VerificationState.Verified], rows.Select(r => r.State));
         Assert.Equal(VerificationFailureReason.TableRowUnreachable, rows[0].Reason);
         Assert.Equal(5, rows[1].Witness!.Fields!["zip"].PrimitiveValue!.Trim('"').Length);
+    }
+
+    [Theory]
+    [InlineData("if (order.Zip == order.Zone)", "true")]
+    [InlineData("if (true)", "zip == zone")]
+    public void StringFieldAlias_CrossColumnEqualityCannotSupplyAWitness(string guard, string comparison)
+    {
+        var results = AnalysisCleanResults($$"""
+            module Probe.Zip
+            shape Order {
+              Zip: String
+              Zone: String
+            }
+
+            pure Fee(order: Order): Integer {
+              let zip = order.Zip
+              let zone = order.Zone
+              let same = {{comparison}}
+              {{guard}} {
+                return match (zip, zone, same) {
+                  ("abc", _, true) => 1
+                  (_, _, _) => 5
+                }
+              }
+              return 0
+
+              verify "rows" {
+                (Order { Zip: "abc", Zone: "abc" }) == 1
+              }
+            }
+            """);
+
+        Assert.Equal(VerificationState.Verified, Assert.Single(Coverage(results)).State);
+        Assert.Equal([VerificationState.Refused, VerificationState.Refused], Reachability(results).Select(r => r.State));
+    }
+
+    [Fact]
+    public void StringFieldAlias_ShadowedReceiverCannotCloseTheTable()
+    {
+        var results = AnalysisCleanResults("""
+            module Probe.Zip
+            shape Order { Zip: String }
+
+            pure Fee(order: Order, next: Option<Order>): Integer {
+              let zip = order.Zip
+              let copy = zip
+              if (copy == "a") {
+                return match next {
+                  Some(order) => match (copy, order.Zip) { ("a", "a") => 1 }
+                  None => 0
+                }
+              }
+              return 7
+
+              verify "rows" {
+                (Order { Zip: "a" }, Some(Order { Zip: "a" })) == 1
+              }
+            }
+            """);
+
+        Assert.Equal(VerificationState.Refused, Assert.Single(Coverage(results)).State);
+        Assert.Equal(VerificationState.Refused, Assert.Single(Reachability(results), r => r.Line == 9).State);
+    }
+
+    [Theory]
+    [InlineData("order.Other.Length == 5", "order.Other", "abc")]
+    [InlineData("true", "order.Zip", "def")]
+    public void StringFieldAlias_DirectColumnKeepsItsValueAndLength(string guard, string field, string literal)
+    {
+        var results = AnalysisCleanResults($$"""
+            module Probe.Zip
+            shape Order {
+              Zip: String
+              Other: String
+            }
+
+            pure Fee(order: Order): Integer {
+              let original = order
+              let zip = original.Zip
+              if ({{guard}}) {
+                return match (zip, {{field}}) {
+                  ("abc", "{{literal}}") => 1
+                  (_, _) => 5
+                }
+              }
+              return 0
+
+              verify "fallback" {
+                (Order { Zip: "abc", Other: "00000" }) == 5
+              }
+            }
+            """);
+
+        var rows = Reachability(results);
+        Assert.Equal([VerificationState.Failed, VerificationState.Verified], rows.Select(r => r.State));
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, rows[0].Reason);
+    }
+
+    [Fact]
+    public void StringParameterAlias_CannotMatchTwoDifferentLiterals()
+    {
+        var results = AnalysisCleanResults("""
+            module Probe.Zip
+            pure Fee(p: String): Integer {
+              let z = p
+              return match (z, p) {
+                ("a", "b") => 1
+                (_, _) => 5
+              }
+
+              verify "fallback" { ("a") == 5 }
+            }
+            """);
+
+        var rows = Reachability(results);
+        Assert.Equal([VerificationState.Failed, VerificationState.Verified], rows.Select(r => r.State));
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, rows[0].Reason);
     }
 
     [Fact]
@@ -1619,14 +1773,21 @@ pure Classify(o: Order): Integer {
     }
 
     [Fact]
-    public void RenderStringHybridValue_EscapesSpecialCharacters()
+    public void StringWitness_EscapesSpecialCharacters()
     {
-        using var ctx = new Trulic.Verification.Smt.Ir.Context();
-        var byId = new Dictionary<int, string> { [0] = "a\"b\\c\td" };
-        var rendered = DecisionTableGenerator.RenderStringHybridValue(byId, ctx.MkInt(0));
-        // A witness string with quotes / backslashes / control chars renders
-        // as an unambiguous, pasteable literal (escaped), not a broken raw splice.
-        Assert.Equal("\"a\\\"b\\\\c\\td\"", rendered);
+        var results = AnalysisCleanResults("""
+            module Probe.Zip
+            pure Fee(zip: String): Integer {
+              return match (zip, zip) {
+                ("a\"b\\c\td", _) => 1
+                (_, _) => 5
+              }
+            }
+            """);
+
+        var rows = Reachability(results);
+        Assert.Equal([VerificationState.Verified, VerificationState.Verified], rows.Select(r => r.State));
+        Assert.Equal("\"a\\\"b\\\\c\\td\"", rows[0].Witness!.Fields!["zip"].PrimitiveValue);
     }
 
     // ------------------------------------------------------------------
@@ -1988,7 +2149,7 @@ pure Route(x: T): Integer {
     }
 
     [Fact]
-    public void StringGuardBindsIdToOneValue_UncoveredRow_IsBoundedFailed_NotOpen()
+    public void StringGuardBindsOneValue_UncoveredRow_IsBoundedFailed_NotOpen()
     {
         var results = RunResults(@"
 module Test.Tables
@@ -2172,30 +2333,6 @@ pure Route(s: Status): Integer {
         Assert.Equal(VerificationFailureReason.RefusedOperator, cov.Reason);
         // No reachability rows — the single Refusal is the honest signal.
         Assert.Empty(Reachability(results));
-    }
-
-    // ------------------------------------------------------------------
-    // String-hybrid witness rendering must not crash when Z3
-    // picks a model id beyond int32 (an unlisted string is unconstrained).
-    // ------------------------------------------------------------------
-
-    [Fact]
-    public void RenderStringHybridValue_OutOfRangeInt_FallsBack_DoesNotThrow()
-    {
-        using var ctx = new Trulic.Verification.Smt.Ir.Context();
-        var byId = new Dictionary<int, string> { [0] = "a" };
-        // long.MaxValue is well beyond int.MaxValue — an `IntNum.Int` cast
-        // would throw here.
-        var rendered = DecisionTableGenerator.RenderStringHybridValue(byId, ctx.MkInt(long.MaxValue));
-        Assert.Equal("<a string other than the listed literals>", rendered);
-    }
-
-    [Fact]
-    public void RenderStringHybridValue_InRangeListedId_RendersQuotedLiteral()
-    {
-        using var ctx = new Trulic.Verification.Smt.Ir.Context();
-        var byId = new Dictionary<int, string> { [0] = "a", [1] = "b" };
-        Assert.Equal("\"b\"", DecisionTableGenerator.RenderStringHybridValue(byId, ctx.MkInt(1)));
     }
 
     // ------------------------------------------------------------------
@@ -2966,12 +3103,6 @@ shape Bumped {
         Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
     }
 
-    // ------------------------------------------------------------------
-    // A String column's EQUALITY/membership alias check is
-    // encoded (against the literal-id hybrid), so a singleton alias is total and
-    // a row outside it is dead; an unmodellable string refinement Refuses.
-    // ------------------------------------------------------------------
-
     [Fact]
     public void StringEqualityRefinement_SingletonAlias_IsVerified_NotRefusedOpen()
     {
@@ -3031,9 +3162,6 @@ pure Route(z: Ordered): Integer {
   }
 }
 ");
-        // Ordering on the abstract string can't be modelled by the id hybrid — so
-        // the table Refuses (honest four-state), never silently discharged while
-        // ignoring the refinement.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Refused, cov.State);
         Assert.Equal(VerificationFailureReason.RefusedOperator, cov.Reason);
@@ -3705,15 +3833,8 @@ pure Route(x: Pct): Integer {
         Assert.All(Coverage(results), c => Assert.Equal(VerificationState.Verified, c.State));
     }
 
-    // ------------------------------------------------------------------
-    // A guard comparing two DISTINCT String columns can't
-    // be soundly encoded (per-column literal-id interners are not a shared
-    // universe), so it must Refuse rather than assert id equality over unrelated
-    // ids and false-Verify a dead row.
-    // ------------------------------------------------------------------
-
     [Fact]
-    public void CrossColumnStringGuard_UnsoundIdEquality_Refuses_NotFalseVerifiedDeadRow()
+    public void CrossColumnStringGuard_RefusesRatherThanReportADeadRowAsReachable()
     {
         var results = RunResults(@"
 module Test.Tables
@@ -3728,10 +3849,6 @@ pure Route(a: String, b: String): Integer {
   return 0
 }
 ");
-        // Under `a == b` the row (""red"",""blue"") is unreachable for every real
-        // input, but per-column id interning would make col_a == col_b satisfiable
-        // (both literals are id 0 in their own interner) → a false-Verified dead
-        // row. The guard now Refuses, so reachability is honestly Refused.
         Assert.NotEmpty(Reachability(results));
         Assert.All(Reachability(results), r => Assert.Equal(VerificationState.Refused, r.State));
         Assert.All(Reachability(results), r => Assert.Equal(VerificationFailureReason.RefusedOperator, r.Reason));
@@ -3754,23 +3871,10 @@ pure Route(a: Integer, b: Integer): Integer {
   return 0
 }
 ");
-        // Control: comparing two NUMERIC columns is sound (one shared Int domain,
-        // no per-column interner), so the String-only refusal doesn't touch it —
-        // the guard encodes and the table is not Refused (the `(_,_)` catch-all
-        // makes coverage trivially total, and both rows stay reachable under a==b).
         Assert.DoesNotContain(Reachability(results), r => r.State == VerificationState.Refused);
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
     }
-
-    // ------------------------------------------------------------------
-    // A guard that touches a String column in a form the
-    // id-hybrid can't model (a format projection, ordering) must Refuse, like a
-    // string refinement — not encode a meaningless projection and false-Verify a
-    // dead row. Equality/inequality against a string LITERAL is modellable, and
-    // so is `.Length` against an integer literal (LengthGuard_* below); every
-    // other projection is not.
-    // ------------------------------------------------------------------
 
     [Fact]
     public void StringColumnGuard_UnmodellableProjection_Refuses_NotFalseVerifiedDeadRow()
@@ -3788,10 +3892,6 @@ pure Route(z: String): Integer {
   return 0
 }
 ");
-        // `z.startsWith(...)` on a String column is unmodellable by the literal-id
-        // hybrid, so the guard Refuses rather than encode the projection as an
-        // uninterpreted term over the id and false-Verify the (""abc"") row (which
-        // starts with ""a"", so it is unreachable under the guard) as reachable.
         Assert.NotEmpty(Reachability(results));
         Assert.All(Reachability(results), r => Assert.Equal(VerificationState.Refused, r.State));
         Assert.All(Reachability(results), r => Assert.Equal(VerificationFailureReason.RefusedOperator, r.Reason));
@@ -3813,9 +3913,6 @@ pure Route(z: String): Integer {
   return 0
 }
 ");
-        // Control: `z == ""abc""` is the ONE modellable String-column guard form —
-        // the literal interns into z's own space — so it encodes and works; the
-        // (""abc"") row is reachable under it, not Refused.
         Assert.DoesNotContain(Reachability(results), r => r.State == VerificationState.Refused);
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
@@ -4543,9 +4640,6 @@ pure Route(z: Zone): Integer {
   }
 }
 ");
-        // Zone is the singleton {"local"}; the table covers only "remote", so the
-        // in-domain "local" is uncovered — a BOUNDED hole (Failed), not an open
-        // tail, since the refinement id is a threshold.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Failed, cov.State);
         Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
@@ -4724,12 +4818,6 @@ pure Holed(n: Integer): String {
     /// Every row literal satisfies the alias's length, so the table discharges
     /// on its merits rather than Refusing.
     /// </summary>
-    /// <remarks>
-    /// The id hybrid gives each literal a number, which says nothing about the
-    /// string it stands for. The length projection says exactly one thing more:
-    /// how long each INTERNED literal is. That is enough to answer this table,
-    /// and nothing else.
-    /// </remarks>
     [Fact]
     public void LengthRefinement_RowLiteralsSatisfyIt_Discharges_NotRefused()
     {
